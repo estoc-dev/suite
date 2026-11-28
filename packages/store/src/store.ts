@@ -11,8 +11,8 @@ import {
 } from "./batch.ts";
 import { derivationOf, type Index } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
+import { Rows } from "./rows.ts";
 import { blobSetOf, KeptRows, recordedStatementsIn } from "./scan.ts";
-import type { Rows } from "./sorted-rows.ts";
 
 export interface Scannable {
   /**
@@ -58,10 +58,12 @@ export interface Store extends Scannable {
   recordedStatements(): Promise<RecordedStatements>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
   /**
-   * - An index scanned over the collection gives the rows and the failures that it gives of the
-   *   members in the store, and none of any other blob held. Each member is read with its closure,
-   *   which the store holds; a blob that is in a closure and is not a member is not read for rows of
-   *   its own.
+   * - Over the collection `heldBlobs` gives the members. So an index made of it alone gives the
+   *   rows and the failures that it gives of the members in the store, and none of any other blob
+   *   held. Each member is read with its closure, which the store holds; a blob that is in a closure
+   *   and is not a member is not read for rows of its own.
+   * - The rows that another scan gave have their members written down, so what is made of them gives
+   *   of those rows here as well, whether or not any came of a member.
    * - The scan is over the members and their closures, and over no other blob that the store
    *   holds.
    * - What is recorded in a collection is what the Records among its members link to, which the
@@ -141,11 +143,11 @@ export class StoreOf implements Store {
     const members = membersOf(await readObject(this, link, collectionSchema));
     // Each scan reads the closures anew, so one that follows a failure of the store to read is not
     // given that failure.
-    return { scan: async (index) => (await blobSetOf(members, this)).rowsOf(derivationOf(index)) };
+    return { scan: async (index) => new Rows(await (await blobSetOf(members, this)).rowsOf(derivationOf(index))) };
   }
 
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {
-    return this.#keptRows.read((blobSet) => blobSet.rowsOf(derivationOf(index)));
+    return this.#keptRows.read(async (blobSet) => new Rows(await blobSet.rowsOf(derivationOf(index))));
   }
 }
 

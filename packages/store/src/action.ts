@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import type { Batch, RecordBatch } from "./batch.ts";
 import type { Index } from "./collection.ts";
-import type { Rows } from "./sorted-rows.ts";
+import type { Rows } from "./rows.ts";
 import type { RecordedStatements, Scannable, Store } from "./store.ts";
 
 export interface ActionOutcome<R extends ValueMap> {

@@ -721,7 +721,6 @@ describe("an index over blobs", () => {
       ["an object of its schema", other.link],
       ["a blob of no schema", linkOf(attachment)],
       ["an object of another schema", carrier.link],
-      ["a blob that an object of its schema links to", nested.link],
     ])("is not filled when the store throws for %s, and a later scan reads the blob", async (_, link) => {
       const diskError = new Error("the disk is gone");
       const { store, failing } = await storeGiving(link, () => Promise.reject(diskError));

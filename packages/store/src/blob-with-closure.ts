@@ -13,7 +13,6 @@ import { closureIn, linksIn } from "./batch.ts";
 export class BlobWithClosure {
   readonly link: Link<unknown>;
   readonly bytes: Uint8Array;
-  /** Each blob in the closure of this one, its own among them. */
   readonly closure: ReadonlyMap<Link<unknown>, Uint8Array>;
   readonly reader: Reader;
 

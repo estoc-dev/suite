@@ -39,15 +39,13 @@ export interface Acknowledgements {
 
 export const acknowledgementsView: View<DataOf<typeof acknowledgements.rowSchema>, Acknowledgements> = {
   index: acknowledgements,
-  read: (rows) => {
-    const orderedRows = rows.orderedBy("acceptance", "acknowledgement");
-    return {
-      async acknowledgementOf(acceptance) {
-        for await (const { data } of orderedRows.range([new LinkValue(acceptance)])) return data.acknowledgement.link;
-        return undefined;
-      },
-    };
-  },
+  read: (rows, reader) => ({
+    async acknowledgementOf(acceptance) {
+      const signed = await reader.scan(rows.rowsWhere("acceptance", new LinkValue(acceptance)));
+      for await (const { data } of signed.orderedBy("acknowledgement").range([])) return data.acknowledgement.link;
+      return undefined;
+    },
+  }),
 };
 
 /**
@@ -62,13 +60,11 @@ export interface OpenedMailboxes {
 
 export const openedMailboxesView: View<DataOf<typeof openedMailboxes.rowSchema>, OpenedMailboxes> = {
   index: openedMailboxes,
-  read: (rows) => {
-    const orderedRows = rows.orderedBy("transport", "acknowledgement");
-    return {
-      async acknowledgementOf(transport) {
-        for await (const { data } of orderedRows.range([new LinkValue(transport)])) return data.acknowledgement.link;
-        return undefined;
-      },
-    };
-  },
+  read: (rows, reader) => ({
+    async acknowledgementOf(transport) {
+      const opened = await reader.scan(rows.rowsWhere("transport", new LinkValue(transport)));
+      for await (const { data } of opened.orderedBy("acknowledgement").range([])) return data.acknowledgement.link;
+      return undefined;
+    },
+  }),
 };

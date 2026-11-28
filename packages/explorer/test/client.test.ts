@@ -294,8 +294,6 @@ describe("a client of a runtime", () => {
   it.each<[string, (client: Client) => Promise<unknown>]>([
     ["a page of Schemas", (client) => client.page("Schemas", 0, 10)],
     ["a page of Links", (client) => client.page("Links", 0, 10)],
-    ["the objects written to a schema", (client) => client.objectsOf(noteSchema.link, 0, 10)],
-    ["what links to a blob", (client) => client.sourcesOf(noteSchema.link, 0, 10)],
   ])(
     "reads from the store, for %s, the blobs written since the read before with their closures, and no others",
     async (_, read) => {

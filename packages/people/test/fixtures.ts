@@ -24,8 +24,8 @@ function rowsOf(...signedIdentities: readonly SignedIdentityObject[]): IdentityV
     (a, b) => a.at - b.at || (versionLinkOf(a) < versionLinkOf(b) ? -1 : versionLinkOf(a) > versionLinkOf(b) ? 1 : 0),
   );
   return {
-    async *range([root]) {
-      yield* rows.filter(({ identifier }) => identifier.link === root.link).map((data) => ({ data }));
+    async *rowsOf(root) {
+      yield* rows.filter(({ identifier }) => identifier.link === root).map((data) => ({ data }));
     },
   };
 }

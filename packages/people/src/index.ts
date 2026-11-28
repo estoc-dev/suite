@@ -15,12 +15,20 @@ export interface StorePeople extends People {
 export const peopleView: View<IdentityVersionData, StorePeople> = {
   index: identityVersions,
   read: (rows, reader) => {
-    const orderedRows = rows.orderedBy("identifier", "at", "signedIdentity");
-    const people = peopleSeenIn(orderedRows, reader);
+    const scannedRowsOf = (identifier: Link<unknown>) =>
+      reader.scan(rows.rowsWhere("identifier", new LinkValue(identifier)));
+    const people = peopleSeenIn(
+      {
+        async *rowsOf(identifier) {
+          yield* await scannedRowsOf(identifier);
+        },
+      },
+      reader,
+    );
     return {
       ...people,
       personIdentifiedBy: async (identifier) => {
-        for await (const { data } of orderedRows.range([new LinkValue(identifier)])) {
+        for await (const { data } of (await scannedRowsOf(identifier)).orderedBy("at", "signedIdentity").range([])) {
           return people.personOf(await identityKit.signedIdentities.read(data.signedIdentity.link, reader));
         }
         return undefined;

@@ -81,7 +81,6 @@ export function mailboxGrantTo(
 export const grantSeriesView: View<DataOf<typeof mailboxGrants.rowSchema>, GrantSeries> = {
   index: mailboxGrants,
   read: (rows, reader) => {
-    const orderedRows = rows.orderedBy("from", "to", "at", "signature");
     const grantOf = async (signature: Signature): Promise<MailboxGrant> => {
       const object = await readObject(reader, signature.object, mailboxGrantSchema);
       return { object, signature, to: await signedIdentities.read(object.data.to.link, reader) };
@@ -91,7 +90,8 @@ export const grantSeriesView: View<DataOf<typeof mailboxGrants.rowSchema>, Grant
       to: Link<unknown>,
       seenIdentityVersions: SeenIdentityVersions,
     ) {
-      for await (const { data } of orderedRows.range([new LinkValue(from), new LinkValue(to)])) {
+      const grants = await reader.scan(rows.rowsWhere("from", new LinkValue(from)).rowsWhere("to", new LinkValue(to)));
+      for await (const { data } of grants.orderedBy("at", "signature").range([])) {
         const signature = await signatures.read(data.signature.link, reader);
         if (await seenIdentityVersions.honors(signature)) yield signature;
       }

@@ -69,8 +69,8 @@ export interface Store extends Scannable {
   heldCollection(link: Link<unknown>): Promise<Scannable>;
   /**
    * A store keeps the rows of each index it is scanned for, and what the index failed on, so a
-   * later scan gives the index only what was put since the last scan for it that gave rows. Each
-   * is read with its closure, which can hold blobs put before.
+   * later scan gives the index only the members listed since the last scan for it that gave rows.
+   * Each is read with its closure, and any of these can be a blob put before.
    */
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>>;
 }

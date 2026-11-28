@@ -93,7 +93,7 @@ describe("records", () => {
     expect(await listOf(new Store(backend).records())).toEqual([statement.link]);
   });
 
-  it("are read once: listing them again asks the store for nothing, and one recorded later that links to none of those before it is read without them", async () => {
+  it("are read once: listing them again asks the store for nothing, and one recorded later is read without those before it that are not in its closure", async () => {
     const backend = new MemoryBackend();
     const requestedLinks: Link<unknown>[] = [];
     const store = new Store({

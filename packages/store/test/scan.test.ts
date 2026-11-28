@@ -17,7 +17,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type Backend,
   type Batch,
-  type FieldNames,
   heldBlobs,
   heldObjectsOf,
   type Index,
@@ -54,14 +53,13 @@ const noteNames: NameIndex = indexOverObjects(recordedStatements, note, named, n
 
 const pair = schema("Pair", { key: string(), value: string() });
 
-async function rowDataOf<F>(range: AsyncIterable<{ readonly data: F }>): Promise<F[]> {
+async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promise<F[]> {
   const rows: F[] = [];
-  for await (const { data } of range) rows.push(data);
+  for await (const { data } of objects) rows.push(data);
   return rows;
 }
 
-const namesOf = async (rows: Rows<Named>) =>
-  (await rowDataOf(rows.orderedBy("name").range([]))).map(({ name }) => name);
+const namesOf = async (rows: Rows<Named>) => (await rowDataOf(rows.orderedBy("name"))).map(({ name }) => name);
 
 const backendNoting = (requestedLinks: Link<unknown>[], backend: Backend): Backend => ({
   get: (link) => {
@@ -145,32 +143,28 @@ describe("an index over records", () => {
     const entry = schema("Entry", { name: string(), n: optional(integer()), of: optional(link()) });
     type EntryData = DataOf<typeof entry>;
 
-    async function rowsOf<const By extends FieldNames<EntryData>>(by: By, entries: readonly EntryData[]) {
+    async function rowsOf(entries: readonly EntryData[]) {
       const store = newStore();
       await recordIn(store, [encodeObject(note, {})], schemas);
-      return (await store.scan(indexOverObjects(recordedStatements, note, entry, () => entries))).orderedBy(...by);
+      return store.scan(indexOverObjects(recordedStatements, note, entry, () => entries));
     }
 
-    it("gives the rows that hold a prefix, a field left out before any value and numbers in their order", async () => {
+    it("gives a row that leaves a field out before those that hold any value, and numbers in their order", async () => {
       const entries = [{ name: "b", n: 2 }, { name: "a", n: 10 }, { name: "a", n: 9 }, { name: "a" }, { name: "ab" }];
-      const rows = await rowsOf(["name", "n"], entries);
-      expect(await rowDataOf(rows.range([]))).toEqual([
+      const rows = (await rowsOf(entries)).orderedBy("name", "n");
+      expect(await rowDataOf(rows)).toEqual([
         { name: "a" },
         { name: "a", n: 9 },
         { name: "a", n: 10 },
         { name: "ab" },
         { name: "b", n: 2 },
       ]);
-      expect(await rowDataOf(rows.range(["a"]))).toEqual([{ name: "a" }, { name: "a", n: 9 }, { name: "a", n: 10 }]);
-      expect(await rowDataOf(rows.range(["a", 10]))).toEqual([{ name: "a", n: 10 }]);
-      expect(await rowDataOf(rows.range(["a", undefined]))).toEqual([{ name: "a" }]);
-      expect(await rowDataOf(rows.range(["c"]))).toEqual([]);
     });
 
     it("orders links by their bytes, and rows that hold the same in its fields by their own links", async () => {
       const links = ["x", "y", "z"].map((name) => encodeObject(note, { name }).link).sort();
       const entries = links.flatMap((link) => ["b", "a"].map((name) => ({ name, of: new LinkValue(link) })));
-      const rows = await rowsOf(["of"], entries);
+      const rows = (await rowsOf(entries)).orderedBy("of");
       const expectedRows = links.flatMap((of) =>
         entries
           .filter((each) => each.of.link === of)
@@ -178,8 +172,7 @@ describe("an index over records", () => {
           .sort((a, b) => (a.link < b.link ? -1 : 1))
           .map(({ data }) => data),
       );
-      expect(await rowDataOf(rows.range([]))).toEqual(expectedRows);
-      expect(await rowDataOf(rows.range([new LinkValue(links[1] as Link<unknown>)]))).toEqual(expectedRows.slice(2, 4));
+      expect(await rowDataOf(rows)).toEqual(expectedRows);
     });
 
     it.each(["constructor", "__proto__"])(
@@ -192,19 +185,22 @@ describe("an index over records", () => {
         const rows = (await store.scan(indexOverObjects(recordedStatements, note, labeled, () => entries))).orderedBy(
           field,
         );
-        expect((await rowDataOf(rows.range([]))).map(({ id }) => id)).toEqual(["without", "with"]);
-        // @ts-expect-error: a field whose name is not a literal is typed as one every row holds
-        expect((await rowDataOf(rows.range([undefined]))).map(({ id }) => id)).toEqual(["without"]);
+        expect((await rowDataOf(rows)).map(({ id }) => id)).toEqual(["without", "with"]);
       },
     );
 
-    it("takes as a prefix any start of its fields, of the types they hold", async () => {
-      const rows = await rowsOf(["name", "n"], [{ name: "a", n: 1 }]);
-      expect(await rowDataOf(rows.range(["a", 1]))).toEqual([{ name: "a", n: 1 }]);
-      // @ts-expect-error: a name is a string
-      expect(await rowDataOf(rows.range([1]))).toEqual([]);
-      // @ts-expect-error: `of` does not order these rows
-      expect(await rowDataOf(rows.range(["a", 1, new LinkValue(note.link)]))).toEqual([]);
+    it("is by fields of its rows, and by none where the order is that of their links", async () => {
+      const entries = [{ name: "b" }, { name: "a" }];
+      const links = entries.map((each) => encodeObject(entry, each).link).sort();
+      const linksOf = async (rows: AsyncIterable<{ readonly link: Link<unknown> }>) => {
+        const given: Link<unknown>[] = [];
+        for await (const { link } of rows) given.push(link);
+        return given;
+      };
+      const rows = await rowsOf(entries);
+      expect(await linksOf(rows.orderedBy())).toEqual(links);
+      // @ts-expect-error: the rows have no field of that name
+      rows.orderedBy("title");
     });
   });
 
@@ -275,7 +271,7 @@ describe("an index over records", () => {
         if (name !== undefined) yield { key, value: name };
       });
     const rows = await store.scan(cardNameAs("a").union(cardNameAs("b"), cardNameAs("b")));
-    expect(await rowDataOf(rows.orderedBy("key", "value").range([]))).toEqual([
+    expect(await rowDataOf(rows.orderedBy("key", "value"))).toEqual([
       { key: "a", value: "Alice" },
       { key: "b", value: "Alice" },
     ]);
@@ -541,9 +537,9 @@ describe("the rows of an index", () => {
     encodeObject(note, { name: "b", n: 2 }),
   ];
   const sortedNamesOf = async (rows: Rows<DataOf<typeof counted>>) =>
-    (await rowDataOf(rows.orderedBy("name").range([]))).map(({ name }) => name);
+    (await rowDataOf(rows.orderedBy("name"))).map(({ name }) => name);
   const sortedCountsOf = async (rows: Rows<DataOf<typeof counted>>) =>
-    (await rowDataOf(rows.orderedBy("n").range([]))).map(({ n }) => n);
+    (await rowDataOf(rows.orderedBy("n"))).map(({ n }) => n);
 
   it("are each given once when gone through", async () => {
     const store = newStore();
@@ -556,28 +552,19 @@ describe("the rows of an index", () => {
     const store = newStore();
     await recordIn(store, [first, second, third], schemas);
     const rows = await store.scan(countedNotes);
-    expect(await rowDataOf(rows.orderedBy("name").range([]))).toEqual([
+    expect(await rowDataOf(rows.orderedBy("name"))).toEqual([
       { name: "a", n: 3 },
       { name: "b", n: 2 },
       { name: "c", n: 1 },
     ]);
-    expect(await rowDataOf(rows.orderedBy("n").range([]))).toEqual([
+    expect(await rowDataOf(rows.orderedBy("n"))).toEqual([
       { name: "c", n: 1 },
       { name: "b", n: 2 },
       { name: "a", n: 3 },
     ]);
-    expect(await rowDataOf(rows.orderedBy("n").range([2]))).toEqual([{ name: "b", n: 2 }]);
   });
 
-  it("are sorted once for an order asked again", async () => {
-    const store = newStore();
-    await recordIn(store, [first, second], schemas);
-    const rows = await store.scan(countedNotes);
-    expect(rows.orderedBy("name")).toBe(rows.orderedBy("name"));
-    expect((await store.scan(countedNotes)).orderedBy("name")).toBe(rows.orderedBy("name"));
-  });
-
-  it("take into each order the rows given since those of an earlier scan were put in that order", async () => {
+  it("are put in each order with the rows given since an earlier scan", async () => {
     const store = newStore();
     await recordIn(store, [first], schemas);
     expect(await sortedNamesOf(await store.scan(countedNotes))).toEqual(["a"]);
@@ -589,7 +576,7 @@ describe("the rows of an index", () => {
     expect(await sortedCountsOf(rows)).toEqual([1, 2, 3]);
   });
 
-  it("keep to what their scan read, in an order that the rows of a later scan are put in first", async () => {
+  it("keep to what their scan read, in an order asked for after a later scan gave more", async () => {
     const store = newStore();
     await recordIn(store, [first], schemas);
     const rows = await store.scan(countedNotes);

@@ -91,7 +91,7 @@ export const grantSeriesView: View<DataOf<typeof mailboxGrants.rowSchema>, Grant
       seenIdentityVersions: SeenIdentityVersions,
     ) {
       const grants = await reader.scan(rows.rowsWhere("from", new LinkValue(from)).rowsWhere("to", new LinkValue(to)));
-      for await (const { data } of grants.orderedBy("at", "signature").range([])) {
+      for await (const { data } of grants.orderedBy("at", "signature")) {
         const signature = await signatures.read(data.signature.link, reader);
         if (await seenIdentityVersions.honors(signature)) yield signature;
       }

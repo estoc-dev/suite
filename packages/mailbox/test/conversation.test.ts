@@ -15,7 +15,6 @@ import {
   inboundSchema,
   indexOver,
   MemoryBackend,
-  type Rows,
   recordedStatements,
   recordSchema,
   Store,
@@ -70,12 +69,17 @@ async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
 
 // What came in at `mine` and went out to `theirs`, in the order of when. A
 // bundle that came in, or went out, more than once is there once, at the
-// first time: a range gives its rows in the order of when.
-async function conversation(rows: Rows<Delivery>, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
-  const orderedRows = rows.orderedBy("direction", "mailbox", "at", "bundle");
-  const first = async (range: AsyncIterable<{ readonly data: Delivery }>) => {
+// first time: each way gives its rows in the order of when. Both ways are
+// selected from the rows of one scan, so a write between the two leaves no
+// delivery in one that the other was read without.
+async function conversation(store: Store, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
+  const rows = await store.scan(deliveries);
+  const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<never>>();
-    return (await all(range))
+    const selectedRows = await store.scan(
+      rows.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox)),
+    );
+    return (await all(selectedRows.orderedBy("at", "bundle")))
       .map(({ data }) => data)
       .filter(({ bundle }) => {
         const isFirst = !seenBundles.has(bundle.link);
@@ -83,10 +87,7 @@ async function conversation(rows: Rows<Delivery>, mine: Mailbox, theirs: Mailbox
         return isFirst;
       });
   };
-  const ways = await Promise.all([
-    first(orderedRows.range(["inbound", new LinkValue(mine)])),
-    first(orderedRows.range(["outbound", new LinkValue(theirs)])),
-  ]);
+  const ways = await Promise.all([first("inbound", mine), first("outbound", theirs)]);
   return ways.flat().sort((a, b) => a.at - b.at);
 }
 
@@ -161,7 +162,7 @@ async function chat(faults: Faults = {}) {
   // which way it went and who wrote it. What came in and is no message from
   // anyone the person gave that mailbox is left out.
   const show = async (person: Person, mine: Mailbox, theirs: Mailbox) => {
-    const rows = await conversation(await person.store.scan(deliveries), mine, theirs);
+    const rows = await conversation(person.store, mine, theirs);
     const lines = await Promise.all(
       rows.map(async ({ direction, mailbox, bundle }) => {
         const signature: Signature | undefined =
@@ -177,7 +178,7 @@ async function chat(faults: Faults = {}) {
   };
   // What the person's store records as having come in, or gone out, at any mailbox.
   const recorded = async ({ store }: Person, direction: Direction) =>
-    all((await store.scan(deliveries)).orderedBy("direction", "mailbox", "at", "bundle").range([direction]));
+    all((await store.scan(deliveries.rowsWhere("direction", direction))).orderedBy("mailbox", "at", "bundle"));
 
   // Someone who was given no grant, and was passed the mailbox that Alice gave
   // Bob, sends a line of their own there.
@@ -192,7 +193,7 @@ async function chat(faults: Faults = {}) {
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: (root: Link<unknown>) => alice.correspondence.send(bob.signedIdentity, root),
       store: alice.store,
-      conversation: async (store: Store) => conversation(await store.scan(deliveries), atAlice.mailbox, atBob.mailbox),
+      conversation: async (store: Store) => conversation(store, atAlice.mailbox, atBob.mailbox),
     },
     bob: {
       say: (text: string) => say(bob, alice.signedIdentity, text),

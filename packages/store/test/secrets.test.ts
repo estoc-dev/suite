@@ -40,7 +40,7 @@ describe("a store", () => {
       statements: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
-    const [row] = await listOf((await store.scan(recordedKeys())).orderedBy("name").range(["a"]));
+    const [row] = await listOf(await store.scan(recordedKeys().rowsWhere("name", "a")));
     expect(row?.data.secret.link).toBe(secret.link);
     expect(await listOf(store.records())).toEqual([key.link]);
   });

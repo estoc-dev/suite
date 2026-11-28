@@ -55,7 +55,7 @@ async function collectionIn(store: Store, members: readonly Link<unknown>[]) {
 
 async function rowDataOf(rows: TextRows): Promise<Text[]> {
   const data: Text[] = [];
-  for await (const row of rows.orderedBy("text").range([])) data.push(row.data);
+  for await (const row of rows.orderedBy("text")) data.push(row.data);
   return data;
 }
 

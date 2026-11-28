@@ -102,7 +102,7 @@ const recordedIdentityView: View<
     async signedIdentity() {
       const identifiers = new Set<Link<unknown>>();
       let recorded: Link<unknown> | undefined;
-      for await (const { data } of rows.orderedBy("identifier", "signedIdentity").range([])) {
+      for await (const { data } of rows.orderedBy("identifier", "signedIdentity")) {
         identifiers.add(data.identifier.link);
         recorded = data.signedIdentity.link;
       }
@@ -124,7 +124,7 @@ const recordedSignaturesView: View<
     async signaturesOver(object) {
       const links: Link<unknown>[] = [];
       const recorded = await reader.scan(rows.rowsWhere("object", new LinkValue(object)));
-      for await (const { data } of recorded.orderedBy("signature").range([])) links.push(data.signature.link);
+      for await (const { data } of recorded.orderedBy("signature")) links.push(data.signature.link);
       return links;
     },
   }),

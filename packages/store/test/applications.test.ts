@@ -110,7 +110,7 @@ describe("an object slipped into a bundle", () => {
       ({ data }) => [data],
     );
     const names: string[] = [];
-    for await (const { data } of (await bob.scan(writtenContacts)).orderedBy("name").range([])) names.push(data.name);
+    for await (const { data } of (await bob.scan(writtenContacts)).orderedBy("name")) names.push(data.name);
     expect(names).toEqual(["Alice"]);
   });
 });

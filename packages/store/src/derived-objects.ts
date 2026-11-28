@@ -10,14 +10,12 @@ import {
 import {
   type Collection,
   type Derivation,
-  type FieldNames,
   type ItemFailure,
   LinkedBlobError,
   Listing,
   listingIn,
 } from "./collection.ts";
 import type { BlobSet } from "./scan.ts";
-import { SortedRows } from "./sorted-rows.ts";
 
 class LinkedBlobs<T> extends Listing<T> {
   readonly links: readonly Link<T>[];
@@ -49,7 +47,6 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
   readonly #objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>>;
   readonly #listings: ReadonlyMap<Collection, Listing>;
   readonly #ownFailures: readonly ItemFailure[];
-  readonly #sortedRowsByOrder: Map<string, unknown>;
   readonly #linksByField = new Map<string, Listing>();
 
   constructor(
@@ -58,7 +55,6 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
     listings: ReadonlyMap<Collection, Listing> = new Map(),
     ownFailures: readonly ItemFailure[] = [],
     blobCount = 0,
-    sortedRowsByOrder = new Map<string, unknown>(),
   ) {
     super();
     this.#derivation = derivation;
@@ -68,7 +64,6 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
     this.#listings = listings;
     this.#ownFailures = ownFailures;
     this.blobCount = blobCount;
-    this.#sortedRowsByOrder = sortedRowsByOrder;
     // Two of the indexes it reads may read one index, whose failures are then listed once.
     this.failures = [...new Set([...[...listings.values()].flatMap((listing) => listing.failures), ...ownFailures])];
   }
@@ -78,11 +73,9 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
   }
 
   /**
-   * - The rows it gives do not hold these, and take a copy of the orders these keep: they come to be
-   *   sorted with rows that these do not hold.
-   * - It gives these where nothing was listed since and `blobSet` counts as many blobs. What reads
-   *   written members alone has nothing more listed as a store grows, and its `blobCount` is still
-   *   that of the scan it is given in.
+   * It gives these where nothing was listed since and `blobSet` counts as many blobs. What reads
+   * written members alone has nothing more listed as a store grows, and its `blobCount` is still
+   * that of the scan it is given in.
    */
   async adding(blobSet: BlobSet): Promise<DerivedObjects<F>> {
     const { schema, partsByCollection } = this.#derivation;
@@ -109,24 +102,7 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
         }
       }
     }
-    return new DerivedObjects(
-      this.#derivation,
-      objectsByLink,
-      listings,
-      ownFailures,
-      blobSet.blobCount,
-      new Map(this.#sortedRowsByOrder),
-    );
-  }
-
-  orderedBy<const By extends FieldNames<F>>(...by: By): SortedRows<F, By> {
-    const order = JSON.stringify(by);
-    // The orders kept are of the rows of one index, each under all the fields it is by, in turn. So
-    // what is kept under these fields is rows of this schema sorted by them.
-    const kept = this.#sortedRowsByOrder.get(order) as SortedRows<F, By> | undefined;
-    const sortedRows = (kept ?? new SortedRows(this.#derivation.schema, by)).including(this.objects);
-    this.#sortedRowsByOrder.set(order, sortedRows);
-    return sortedRows;
+    return new DerivedObjects(this.#derivation, objectsByLink, listings, ownFailures, blobSet.blobCount);
   }
 
   /**

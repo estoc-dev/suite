@@ -19,9 +19,7 @@ export {
   type Index,
   type ItemFailure,
   indexOver,
-  type KeyOf,
   linkedBlob,
-  type Prefix,
   recordedStatements,
 } from "./collection.ts";
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
@@ -43,7 +41,6 @@ export { MemoryBackend } from "./memory.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
 export type { Rows } from "./rows.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";
-export type { OrderedRows } from "./sorted-rows.ts";
 export { type RecordedStatements, type Scannable, Store } from "./store.ts";
 export { type View, view } from "./view.ts";
 export {

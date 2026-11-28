@@ -15,11 +15,7 @@ export function pageIn<T>(rows: readonly T[], start: number, limit: number): { s
   return { start: first, rows: rows.slice(first, first + Math.max(limit, 0)) };
 }
 
-export function listOfIndex<F extends ValueMap, const By extends FieldNames<F>>(
-  index: Index<F>,
-  name: string,
-  order: By,
-): List {
+export function listOfIndex<F extends ValueMap>(index: Index<F>, name: string, order: FieldNames<F>): List {
   return {
     name,
     rowSchema: index.rowSchema,
@@ -27,7 +23,7 @@ export function listOfIndex<F extends ValueMap, const By extends FieldNames<F>>(
     async page(store, start, limit) {
       const scannedRows = await store.scan(index);
       const rows: Uint8Array[] = [];
-      for await (const { bytes } of scannedRows.orderedBy(...order).range([])) rows.push(bytes);
+      for await (const { bytes } of scannedRows.orderedBy(...order)) rows.push(bytes);
       const page = pageIn(rows, start, limit);
       return { start: page.start, rowCount: rows.length, blobCount: scannedRows.blobCount, rows: page.rows };
     },

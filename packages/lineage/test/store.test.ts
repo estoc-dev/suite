@@ -43,7 +43,7 @@ async function recordHeads(store: Store, ...chains: readonly Lineage[]) {
 
 async function readHeads(store: Store, index: HeadIndex, key: Link<unknown>): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];
-  for await (const { data } of (await store.scan(index)).orderedBy("of", "head").range([new LinkValue(key)]))
+  for await (const { data } of (await store.scan(index.rowsWhere("of", new LinkValue(key)))).orderedBy("head"))
     heads.push(data.head.link);
   return heads;
 }
@@ -113,7 +113,7 @@ describe("an index that reads by a schema lineage", () => {
       yield { text, title: title ?? "" };
     });
     const rows: DataOf<typeof titled>[] = [];
-    for await (const { data } of (await store.scan(titledNotes)).orderedBy("text").range([])) rows.push(data);
+    for await (const { data } of (await store.scan(titledNotes)).orderedBy("text")) rows.push(data);
     expect(rows).toEqual([
       { text: "titled", title: "Greeting" },
       { text: "untitled", title: "" },

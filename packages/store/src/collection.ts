@@ -27,18 +27,6 @@ import type { BlobSet } from "./scan.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
-export type KeyOf<F, By extends FieldNames<F>> = {
-  readonly [At in keyof By]: By[At] extends keyof F ? F[By[At]] : never;
-};
-
-/**
- * The empty prefix stands outside the condition, so that it fits even a `K` that is still a type
- * parameter.
- */
-export type Prefix<K extends readonly unknown[]> =
-  | readonly []
-  | (K extends readonly [infer First, ...infer Rest] ? readonly [First, ...Prefix<Rest>] : K);
-
 interface Part<F> {
   readonly collection: Collection;
   /** Left out where a function gives the rows. */

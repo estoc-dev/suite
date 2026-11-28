@@ -23,7 +23,7 @@ const heldCards = indexOverObjects(heldObjectsOf(cardSchema), cardSchema, cardSc
 
 async function cardNamesIn(store: Store): Promise<string[]> {
   const names: string[] = [];
-  for await (const { data } of (await store.scan(heldCards)).orderedBy("name").range([])) names.push(data.name);
+  for await (const { data } of (await store.scan(heldCards)).orderedBy("name")) names.push(data.name);
   return names;
 }
 

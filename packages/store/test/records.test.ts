@@ -58,7 +58,7 @@ const takenNames = () =>
 
 async function namesIn(store: Store, index = takenNames()): Promise<string[]> {
   const names: string[] = [];
-  for await (const { data } of (await store.scan(index)).orderedBy("at").range([])) names.push(data.name);
+  for await (const { data } of (await store.scan(index)).orderedBy("at")) names.push(data.name);
   return names;
 }
 
@@ -363,9 +363,7 @@ describe("an index over records", () => {
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     await store.scan(index);
     await store.record(batchOf([taken(alice, 2)]));
-    expect((await listOf((await store.scan(index)).orderedBy("at").range([]))).map(({ data }) => data.at)).toEqual([
-      1, 2,
-    ]);
+    expect((await listOf((await store.scan(index)).orderedBy("at"))).map(({ data }) => data.at)).toEqual([1, 2]);
     expect(readTimes).toEqual([1, 2]);
   });
 
@@ -389,7 +387,7 @@ describe("an index over records", () => {
     const latest = await view(store, {
       index: indexOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]),
       read: async (rows, reader) => {
-        const [row] = await listOf(rows.orderedBy("at").range([]));
+        const [row] = await listOf(rows.orderedBy("at"));
         return row && (await readObject(reader, row.data.card.link, cardSchema)).data.name;
       },
     });
@@ -403,7 +401,7 @@ describe("an index over written objects", () => {
       { name: data.name, at: 0 },
     ]);
   const namesByName = async (store: Store, index: ReturnType<typeof writtenNames>) =>
-    (await listOf((await store.scan(index)).orderedBy("name").range([]))).map(({ data }) => data.name);
+    (await listOf((await store.scan(index)).orderedBy("name"))).map(({ data }) => data.name);
 
   it("reads the objects that the Written Objects among the records link to", async () => {
     const { store } = sides();
@@ -520,7 +518,7 @@ describe("an index over blobs", () => {
     const index = indexOverObjects(heldObjectsOf(takenSchema), takenSchema, namedSchema, ({ data }) => [
       { name: "", at: data.at },
     ]);
-    const rows = await listOf((await store.scan(index)).orderedBy("at").range([]));
+    const rows = await listOf((await store.scan(index)).orderedBy("at"));
     expect(rows.map(({ data }) => data.at)).toEqual([0, 1]);
   });
 });

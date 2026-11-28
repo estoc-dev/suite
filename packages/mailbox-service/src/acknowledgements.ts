@@ -42,7 +42,7 @@ export const acknowledgementsView: View<DataOf<typeof acknowledgements.rowSchema
   read: (rows, reader) => ({
     async acknowledgementOf(acceptance) {
       const signed = await reader.scan(rows.rowsWhere("acceptance", new LinkValue(acceptance)));
-      for await (const { data } of signed.orderedBy("acknowledgement").range([])) return data.acknowledgement.link;
+      for await (const { data } of signed.orderedBy("acknowledgement")) return data.acknowledgement.link;
       return undefined;
     },
   }),
@@ -63,7 +63,7 @@ export const openedMailboxesView: View<DataOf<typeof openedMailboxes.rowSchema>,
   read: (rows, reader) => ({
     async acknowledgementOf(transport) {
       const opened = await reader.scan(rows.rowsWhere("transport", new LinkValue(transport)));
-      for await (const { data } of opened.orderedBy("acknowledgement").range([])) return data.acknowledgement.link;
+      for await (const { data } of opened.orderedBy("acknowledgement")) return data.acknowledgement.link;
       return undefined;
     },
   }),

@@ -7,57 +7,19 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import type { FieldNames, KeyOf, Prefix } from "./collection.ts";
-
-export interface OrderedRows<F extends ValueMap, By extends FieldNames<F>> {
-  range(prefix: Prefix<KeyOf<F, By>>): AsyncIterable<EncodedObject<F>>;
-}
+import type { FieldNames } from "./collection.ts";
 
 type KeyPart = number | string | Uint8Array | undefined;
 
-interface KeyedRow<F extends ValueMap> {
-  readonly key: readonly KeyPart[];
-  readonly row: EncodedObject<F>;
-}
-
-// biome-ignore-start lint/style/noNonNullAssertion: each index is below the length it is checked against
-export class SortedRows<F extends ValueMap, By extends FieldNames<F>> implements OrderedRows<F, By> {
-  readonly #schema: Schema<F>;
-  readonly #by: By;
-  readonly #rows: readonly KeyedRow<F>[];
-
-  constructor(schema: Schema<F>, by: By, rows: readonly KeyedRow<F>[] = []) {
-    this.#schema = schema;
-    this.#by = by;
-    this.#rows = rows;
-  }
-
-  /** `rows` start with the rows that these were sorted from, in the same order. */
-  including(rows: readonly EncodedObject<F>[]): SortedRows<F, By> {
-    if (rows.length === this.#rows.length) return this;
-    const keyedRows = rows.slice(this.#rows.length).map((row) => ({
-      key: this.#by.map((name) => keyPartOf(name, memberOf(row.data, name), this.#schema)),
-      row,
-    }));
-    return new SortedRows(
-      this.#schema,
-      this.#by,
-      [...this.#rows, ...keyedRows].sort((a, b) => compareKeys(a.key, b.key) || compareParts(a.row.link, b.row.link)),
-    );
-  }
-
-  async *range(prefix: Prefix<KeyOf<F, By>>): AsyncIterable<EncodedObject<F>> {
-    const start = prefix.map((value, at) => keyPartOf(this.#by[at]!, value as Value | undefined, this.#schema));
-    const rows = this.#rows;
-    let low = 0;
-    for (let high = rows.length; low < high; ) {
-      const middle = (low + high) >>> 1;
-      if (compareKeys(rows[middle]!.key, start) < 0) low = middle + 1;
-      else high = middle;
-    }
-    for (let at = low; at < rows.length && compareKeys(rows[at]!.key.slice(0, start.length), start) === 0; at++)
-      yield rows[at]!.row;
-  }
+export function rowsSortedBy<F extends ValueMap>(
+  rows: readonly EncodedObject<F>[],
+  by: FieldNames<F>,
+  schema: Schema<F>,
+): EncodedObject<F>[] {
+  return rows
+    .map((row) => ({ key: by.map((name) => keyPartOf(name, memberOf(row.data, name), schema)), row }))
+    .sort((a, b) => compareKeys(a.key, b.key) || compareParts(a.row.link, b.row.link))
+    .map(({ row }) => row);
 }
 
 function keyPartOf(name: string, value: Value | undefined, { link }: Schema): KeyPart {
@@ -78,6 +40,7 @@ function compareKeys(a: readonly KeyPart[], b: readonly KeyPart[]): number {
 
 function compareParts(a: KeyPart, b: KeyPart): number {
   if (a instanceof Uint8Array && b instanceof Uint8Array) {
+    // biome-ignore lint/style/noNonNullAssertion: each index is below the length it is checked against
     for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
     return a.length - b.length;
   }
@@ -88,4 +51,3 @@ function compareParts(a: KeyPart, b: KeyPart): number {
 function rankOf(part: KeyPart): number {
   return part === undefined ? 0 : typeof part === "number" ? 1 : typeof part === "string" ? 2 : 3;
 }
-// biome-ignore-end lint/style/noNonNullAssertion: each index is below the length it is checked against

@@ -97,7 +97,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     expect(rows.map((row) => Object.entries(row))).toEqual([[["__proto__", "a"]]]);
   });
 
-  it("reads the statements, and no other blob held", async () => {
+  it("reads the statements with their closures, and no other blob held", async () => {
     const backend = new MemoryBackend();
     const requestedLinks: Link<unknown>[] = [];
     const noting: Backend = {
@@ -116,7 +116,10 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     for await (const _ of store.records());
     requestedLinks.length = 0;
     expect(await titlesIn(store, cardRows)).toEqual(["a"]);
-    expect(new Set(requestedLinks)).toEqual(new Set([statement.link]));
+    const requestedBlobs = [...requestedLinks];
+    const statementClosure = await store.closure(statement.link);
+    expect(requestedBlobs).toContain(statement.link);
+    expect(requestedBlobs.filter((link) => !statementClosure.has(link))).toEqual([]);
   });
 
   it("decodes a statement once, to write it and for all the parts of a union that read it", async () => {
@@ -227,26 +230,6 @@ describe("an index of rows taken along paths, reading the rows of another index"
     expect(
       await rowDataOf(await store.scan(pointers.rowsJoinedAt("row", linkedBlob.rowsTaking(titled, rowTitle)))),
     ).toEqual([{ row: pointer.row, title: "recorded" }]);
-  });
-
-  it("asks the store for no blob where its paths take what a row holds", async () => {
-    const backend = new MemoryBackend();
-    const requestedLinks: Link<unknown>[] = [];
-    const store = new Store({
-      get: (link) => {
-        requestedLinks.push(link);
-        return backend.get(link);
-      },
-      has: (link) => backend.has(link),
-      put: (blobs) => backend.put(blobs),
-      blobs: (start) => backend.blobs(start),
-    });
-    const statement = cardOf("a");
-    await store.record({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
-    await store.scan(cardRows);
-    requestedLinks.length = 0;
-    expect(await titlesIn(store, titlesOfRecordedCards)).toEqual(["a"]);
-    expect(requestedLinks).toEqual([]);
   });
 });
 

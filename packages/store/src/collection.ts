@@ -21,9 +21,9 @@ import {
   rowReaderOf,
   type ValuePath,
 } from "./definition.ts";
+import type { Member } from "./member.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import type { BlobSet } from "./scan.ts";
-import type { ScannedBlob } from "./scanned-blob.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
@@ -43,7 +43,7 @@ interface Part<F> {
   readonly origin: Origin;
   /** Left out where a function gives the rows. */
   readonly definition?: PartDefinition;
-  rowsOf(blob: ScannedBlob): AsyncIterable<F>;
+  rowsOf(member: Member): AsyncIterable<F>;
 }
 
 export interface Origin {
@@ -133,8 +133,8 @@ export class Collection {
     const part: Part<F> = {
       origin: this.#origin,
       definition,
-      async *rowsOf(blob) {
-        const row = await rowOf(blob);
+      async *rowsOf(member) {
+        const row = await rowOf(member);
         if (row !== undefined) yield row as F;
       },
     };
@@ -192,17 +192,17 @@ type WithLinksToAnything<F> = {
 function rowsOfEachLinked<N extends string>(
   index: Index<LinkedRow<N>>,
   field: N,
-  linksOf: (linkedBlob: ScannedBlob) => Promise<Iterable<Link<unknown>>>,
+  linksOf: (linkedMember: Member) => Iterable<Link<unknown>>,
 ): Index<ValueMap> {
   const derivation = derivationOf(index);
   const { schema } = derivation;
   requireLinkAt(schema, field);
   const part: Part<ValueMap> = {
     origin: derivation,
-    async *rowsOf(blob) {
-      const row = await blob.objectOf(schema);
+    async *rowsOf(member) {
+      const row = await member.objectOf(schema);
       if (row === undefined) return;
-      for (const link of await linksOf(blob.blobAt(row.data[field].link)))
+      for (const link of linksOf(await member.memberAt(row.data[field].link)))
         yield { ...row.data, [field]: new LinkValue(link) };
     },
   };
@@ -246,7 +246,6 @@ export class Index<F extends ValueMap> extends Collection {
    *   blob as `heldBlobs` gives one, and what it fails on is the blob, and not the row.
    * - They are the store's own as far as the rows are: what a row that comes of a stranger's object
    *   links to is whatever the stranger named.
-   * - A scan throws where neither the store nor what the rows are read from holds a blob linked to.
    */
   linksAt<N extends string>(this: Index<LinkedRow<N>>, field: N): Collection {
     // What reads the same links of the same rows reads one collection, so that in a union each blob is
@@ -279,8 +278,8 @@ export class Index<F extends ValueMap> extends Collection {
       throw new Error(`a row of ${title} holds ${rowField.type} under ${field}, and the value given is not one`);
     const part: Part<F> = {
       origin: this.#derivation,
-      async *rowsOf(blob) {
-        const row = await blob.objectOf(schema);
+      async *rowsOf(member) {
+        const row = await member.objectOf(schema);
         if (row !== undefined && isSameValue(memberOf(row.data, field), value)) yield row.data;
       },
     };
@@ -295,10 +294,9 @@ export class Index<F extends ValueMap> extends Collection {
    * - The link of the schema that the object is written to is among them, unless the object is
    *   written to itself.
    * - What this index failed on is among the failures of the one given.
-   * - A scan throws where neither the store nor what the rows are read from holds a blob linked to.
    */
   rowsOfEachLinkFrom<N extends string>(this: Index<LinkedRow<N>>, field: N): Index<WithLinksToAnything<F>> {
-    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.links()) as Index<WithLinksToAnything<F>>;
+    return rowsOfEachLinked(this, field, (linkedMember) => linkedMember.links) as Index<WithLinksToAnything<F>>;
   }
 
   /**
@@ -306,11 +304,11 @@ export class Index<F extends ValueMap> extends Collection {
    *   that blob among them and whatever the bytes of each are: it holds the link of that blob under
    *   `field`, and what the row holds under every other field.
    * - What this index failed on is among the failures of the one given.
-   * - A scan throws where neither the store nor what the rows are read from holds a blob of the
-   *   closure.
    */
   rowsOfEachInClosureAt<N extends string>(this: Index<LinkedRow<N>>, field: N): Index<WithLinksToAnything<F>> {
-    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.closureLinks()) as Index<WithLinksToAnything<F>>;
+    return rowsOfEachLinked(this, field, (linkedMember) => linkedMember.closure.keys()) as Index<
+      WithLinksToAnything<F>
+    >;
   }
 
   /**
@@ -326,8 +324,6 @@ export class Index<F extends ValueMap> extends Collection {
    * - Where a part of `linked` fails on the blob, or gives a row that does not fit the schema of
    *   `linked`, the index given fails on that blob, once for each row that links to it. What this
    *   index failed on is among its failures as well.
-   * - A scan throws where neither the store nor what the rows are read from holds a blob that
-   *   `linked` reads.
    */
   rowsJoinedAt<N extends string, G extends ValueMap>(
     this: Index<LinkedRow<N>>,
@@ -349,18 +345,18 @@ export class Index<F extends ValueMap> extends Collection {
     const parts = linkedParts.map(
       (linkedPart): Part<ValueMap> => ({
         origin: derivation,
-        async *rowsOf(blob) {
-          const row = await blob.objectOf(derivation.schema);
+        async *rowsOf(member) {
+          const row = await member.objectOf(derivation.schema);
           if (row === undefined) return;
-          const linkedBlob = blob.blobAt(row.data[field].link);
+          const linkedMember = await member.memberAt(row.data[field].link);
           const linkedRows: ValueMap[] = [];
           try {
             // A row that does not fit the schema of `linked` is a failure on the blob linked to, so
             // it is found before it is put with the row that links to it.
-            for await (const linkedRow of linkedPart.rowsOf(linkedBlob))
+            for await (const linkedRow of linkedPart.rowsOf(linkedMember))
               linkedRows.push(encodeObject(linkedSchema, linkedRow).data);
           } catch (error) {
-            throw new LinkedBlobError({ item: linkedBlob.link, error });
+            throw new LinkedBlobError({ item: linkedMember.link, error });
           }
           for (const linkedRow of linkedRows) yield { ...row.data, ...linkedRow };
         },
@@ -381,11 +377,10 @@ export class Index<F extends ValueMap> extends Collection {
 }
 
 /**
- * - The rows depend on what is read and its closure, which `reader` gives by link, and on nothing
- *   else; what depends on what else is written, such as whether something replaced an object, is
- *   worked out from the rows when they are read.
- * - `reader` throws for a blob the store fails to give, and a scan of the index fails with that
- *   even where `rows` catch it.
+ * - `reader` gives the blobs of the closure of what is read, and none for any other link.
+ * - The rows are to depend on that closure alone, as those of what was read before are kept. What
+ *   depends on what else is written, such as whether something replaced an object, is worked out
+ *   from the rows when they are read.
  */
 export function indexOver<F extends ValueMap>(
   collection: Collection,
@@ -394,8 +389,8 @@ export function indexOver<F extends ValueMap>(
 ): Index<F> {
   const part: Part<F> = {
     origin: originOf(collection),
-    async *rowsOf({ link, reader }) {
-      yield* rows({ link, bytes: await reader.get(link) }, reader);
+    async *rowsOf({ link, bytes, reader }) {
+      yield* rows({ link, bytes }, reader);
     },
   };
   return new Index(new Derivation(schema, [part]));

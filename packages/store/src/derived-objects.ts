@@ -1,12 +1,4 @@
-import {
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  type LinkValue,
-  linkOf,
-  type Reader,
-  type ValueMap,
-} from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, type LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import {
   type Derivation,
   type FieldNames,
@@ -16,7 +8,6 @@ import {
   type Origin,
 } from "./collection.ts";
 import type { BlobSet } from "./scan.ts";
-import { ClosureReader, ScannedBlob } from "./scanned-blob.ts";
 import { type Rows, SortedRows } from "./sorted-rows.ts";
 
 export class DerivedObjects<F extends ValueMap> implements Listing, Rows<F> {
@@ -56,7 +47,7 @@ export class DerivedObjects<F extends ValueMap> implements Listing, Rows<F> {
    * The rows it gives do not hold these, and take a copy of the orders these keep: they come to be
    * sorted with rows that these do not hold.
    */
-  async adding(store: Reader, blobSet: BlobSet): Promise<DerivedObjects<F>> {
+  async adding(blobSet: BlobSet): Promise<DerivedObjects<F>> {
     const { schema, partsByOrigin } = this.#derivation;
     const listings = new Map<Origin, Listing>();
     for (const origin of partsByOrigin.keys()) listings.set(origin, await origin.listingIn(blobSet));
@@ -66,22 +57,18 @@ export class DerivedObjects<F extends ValueMap> implements Listing, Rows<F> {
     for (const [origin, listing] of listings) {
       const originParts = partsByOrigin.get(origin) ?? [];
       const readCount = this.#listings.get(origin)?.links.length ?? 0;
-      const reader: Reader = { get: (link) => listing.bytesOf(link) ?? store.get(link) };
       for (const link of listing.links.slice(readCount)) {
-        const closureReader = new ClosureReader(link, reader);
-        const blob = new ScannedBlob(link, closureReader);
+        const member = await blobSet.memberAt(link, listing);
         for (const part of originParts) {
           const partObjects: EncodedObject<F>[] = [];
           try {
-            for await (const data of part.rowsOf(blob)) partObjects.push(encodeObject(schema, data));
+            for await (const data of part.rowsOf(member)) partObjects.push(encodeObject(schema, data));
           } catch (error) {
             ownFailures.push(error instanceof LinkedBlobError ? error.failure : { item: link, error });
             continue;
           }
           for (const object of partObjects) if (!objectsByLink.has(object.link)) objectsByLink.set(object.link, object);
         }
-        // What a part threw because the store failed is not a failure of the part.
-        if (closureReader.failure !== undefined) throw closureReader.failure.error;
       }
     }
     return new DerivedObjects(

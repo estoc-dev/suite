@@ -20,8 +20,9 @@ export interface Scannable {
    *   `failures` of the rows.
    * - A failure does not make the scan throw: anyone can send a blob that an index fails on, and
    *   that would stop the other rows from being read. What needs every row looks at the `failures`.
-   * - When the store throws, or gives no blob, for a link that is read, the scan throws even where
-   *   the `rows` of the index catch it. That is not listed in the `failures`.
+   * - What an index reads, a blob or a row of another index, is read with its closure before any
+   *   part is given it. When the store throws, or gives no blob, for a link of that closure, the
+   *   scan throws, and that is not listed in the `failures`.
    */
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>>;
 }

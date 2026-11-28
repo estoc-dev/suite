@@ -55,7 +55,7 @@ export function arrivalsView(schema: Schema): ArrivalsView {
     read: (rows, reader) => ({
       async atOf(link) {
         const arrivals = await reader.scan(rows.rowsWhere("object", new LinkValue(link)));
-        for await (const { data } of arrivals.orderedBy("at").range([])) return data.at;
+        for await (const { data } of arrivals.orderedBy("at")) return data.at;
         return undefined;
       },
     }),

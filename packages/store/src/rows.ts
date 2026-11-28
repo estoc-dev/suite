@@ -1,7 +1,7 @@
 import type { EncodedObject, ValueMap } from "@estoc/object";
 import { derivationOfRows, type FieldNames, Index, type ItemFailure } from "./collection.ts";
 import type { DerivedObjects } from "./derived-objects.ts";
-import type { OrderedRows } from "./sorted-rows.ts";
+import { rowsSortedBy } from "./sorted-rows.ts";
 
 /**
  * - The rows that one scan gave of an index, as an index whose members are written down: these are
@@ -23,19 +23,13 @@ export class Rows<F extends ValueMap> extends Index<F> implements AsyncIterable<
     this.#objects = objects;
   }
 
-  /**
-   * - Rows keep each order they are asked for, so the same order asked again sorts nothing.
-   * - Those of a later scan of the store take the orders kept by then with the sort keys in them,
-   *   and work out keys for the rows added alone.
-   */
-  orderedBy<const By extends FieldNames<F>>(...by: By): OrderedRows<F, By> {
-    return this.#objects.orderedBy(...by);
+  async *orderedBy(...by: FieldNames<F>): AsyncIterable<EncodedObject<F>> {
+    yield* rowsSortedBy(this.#objects.objects, by, this.#objects.rowSchema);
   }
 
   /**
    * What the index, and each index it reads, failed on. These rows are short of whatever those
-   * would have given, in any order and under any prefix: what failed gave no row to tell where it
-   * belongs.
+   * would have given, in any order: what failed gave no row to tell where it belongs.
    */
   get failures(): readonly ItemFailure[] {
     return this.#objects.failures;

@@ -28,7 +28,7 @@ export const peopleView: View<IdentityVersionData, StorePeople> = {
     return {
       ...people,
       personIdentifiedBy: async (identifier) => {
-        for await (const { data } of (await scannedRowsOf(identifier)).orderedBy("at", "signedIdentity").range([])) {
+        for await (const { data } of (await scannedRowsOf(identifier)).orderedBy("at", "signedIdentity")) {
           return people.personOf(await identityKit.signedIdentities.read(data.signedIdentity.link, reader));
         }
         return undefined;

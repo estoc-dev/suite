@@ -45,7 +45,7 @@ export const locationsView: View<DataOf<typeof locations.rowSchema>, Locations> 
       // The signature comes after `at`, so that of two Services at the same `at`, as services started
       // at once on one store can sign, every store takes the same one for the latest, whatever order
       // it took them in.
-      for await (const { data } of locationsOfIdentifier.orderedBy("at", "service").range([])) {
+      for await (const { data } of locationsOfIdentifier.orderedBy("at", "service")) {
         const signature = await signatures.read(data.service.link, reader);
         if (await seenIdentityVersions.honors(signature)) services.unshift(signature);
       }

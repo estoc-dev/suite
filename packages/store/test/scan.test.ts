@@ -17,7 +17,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type Backend,
   type Batch,
-  type FieldNames,
   heldBlobs,
   heldObjectsOf,
   type Index,
@@ -144,15 +143,15 @@ describe("an index over records", () => {
     const entry = schema("Entry", { name: string(), n: optional(integer()), of: optional(link()) });
     type EntryData = DataOf<typeof entry>;
 
-    async function rowsOf(by: FieldNames<EntryData>, entries: readonly EntryData[]) {
+    async function rowsOf(entries: readonly EntryData[]) {
       const store = newStore();
       await recordIn(store, [encodeObject(note, {})], schemas);
-      return (await store.scan(indexOverObjects(recordedStatements, note, entry, () => entries))).orderedBy(...by);
+      return store.scan(indexOverObjects(recordedStatements, note, entry, () => entries));
     }
 
     it("gives a row that leaves a field out before those that hold any value, and numbers in their order", async () => {
       const entries = [{ name: "b", n: 2 }, { name: "a", n: 10 }, { name: "a", n: 9 }, { name: "a" }, { name: "ab" }];
-      const rows = await rowsOf(["name", "n"], entries);
+      const rows = (await rowsOf(entries)).orderedBy("name", "n");
       expect(await rowDataOf(rows)).toEqual([
         { name: "a" },
         { name: "a", n: 9 },
@@ -165,7 +164,7 @@ describe("an index over records", () => {
     it("orders links by their bytes, and rows that hold the same in its fields by their own links", async () => {
       const links = ["x", "y", "z"].map((name) => encodeObject(note, { name }).link).sort();
       const entries = links.flatMap((link) => ["b", "a"].map((name) => ({ name, of: new LinkValue(link) })));
-      const rows = await rowsOf(["of"], entries);
+      const rows = (await rowsOf(entries)).orderedBy("of");
       const expectedRows = links.flatMap((of) =>
         entries
           .filter((each) => each.of.link === of)
@@ -198,9 +197,10 @@ describe("an index over records", () => {
         for await (const { link } of rows) given.push(link);
         return given;
       };
-      expect(await linksOf(await rowsOf([], entries))).toEqual(links);
+      const rows = await rowsOf(entries);
+      expect(await linksOf(rows.orderedBy())).toEqual(links);
       // @ts-expect-error: the rows have no field of that name
-      await rowsOf(["title"], entries);
+      rows.orderedBy("title");
     });
   });
 

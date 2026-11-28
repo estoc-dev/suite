@@ -69,14 +69,17 @@ async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
 
 // What came in at `mine` and went out to `theirs`, in the order of when. A
 // bundle that came in, or went out, more than once is there once, at the
-// first time: each way gives its rows in the order of when.
+// first time: each way gives its rows in the order of when. Both ways are
+// selected from the rows of one scan, so a write between the two leaves no
+// delivery in one that the other was read without.
 async function conversation(store: Store, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
+  const rows = await store.scan(deliveries);
   const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<never>>();
-    const rows = await store.scan(
-      deliveries.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox)),
+    const selectedRows = await store.scan(
+      rows.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox)),
     );
-    return (await all(rows.orderedBy("at", "bundle")))
+    return (await all(selectedRows.orderedBy("at", "bundle")))
       .map(({ data }) => data)
       .filter(({ bundle }) => {
         const isFirst = !seenBundles.has(bundle.link);

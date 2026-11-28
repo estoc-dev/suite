@@ -20,7 +20,7 @@ const identityVersionSchema = schema("Identity Version", {
 export type IdentityVersionData = DataOf<typeof identityVersionSchema>;
 
 export interface IdentityVersionRows {
-  range(prefix: readonly [identifier: LinkValue<unknown>]): AsyncIterable<{ readonly data: IdentityVersionData }>;
+  rowsOf(identifier: Link<unknown>): AsyncIterable<{ readonly data: IdentityVersionData }>;
 }
 
 /**
@@ -65,7 +65,7 @@ export function peopleSeenIn(rows: IdentityVersionRows, reader: Reader): People 
     const seen = new Map<Link<unknown>, IdentityVersionData>(
       [...inHand.values()].map((each) => [each.link, identityVersionOf(each)] as const),
     );
-    for await (const { data } of rows.range([new LinkValue(signedIdentity.identity.identifier)]))
+    for await (const { data } of rows.rowsOf(signedIdentity.identity.identifier))
       seen.set(data.signedIdentity.link, data);
     const signedIdentityOf = async (link: Link<unknown>) => inHand.get(link) ?? read(link);
     return {

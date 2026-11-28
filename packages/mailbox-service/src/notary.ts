@@ -120,11 +120,11 @@ const recordedSignaturesView: View<
   { signaturesOver(object: Link<unknown>): Promise<Link<unknown>[]> }
 > = {
   index: recordedSignatures,
-  read: (rows) => ({
+  read: (rows, reader) => ({
     async signaturesOver(object) {
       const links: Link<unknown>[] = [];
-      for await (const { data } of rows.orderedBy("object", "signature").range([new LinkValue(object)]))
-        links.push(data.signature.link);
+      const recorded = await reader.scan(rows.rowsWhere("object", new LinkValue(object)));
+      for await (const { data } of recorded.orderedBy("signature").range([])) links.push(data.signature.link);
       return links;
     },
   }),

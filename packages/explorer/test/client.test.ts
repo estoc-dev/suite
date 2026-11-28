@@ -296,21 +296,26 @@ describe("a client of a runtime", () => {
     ["a page of Links", (client) => client.page("Links", 0, 10)],
     ["the objects written to a schema", (client) => client.objectsOf(noteSchema.link, 0, 10)],
     ["what links to a blob", (client) => client.sourcesOf(noteSchema.link, 0, 10)],
-  ])("reads from the store, for %s, the blobs written since the read before and no others", async (_, read) => {
-    const requestedLinks: Link<unknown>[] = [];
-    const store = await storeOfNote(backendNoting(requestedLinks));
-    const client = clientOf(store);
-    await read(client);
-    const later = encodeObject(noteSchema, { text: "written later" });
-    await store.write({ roots: [later.link], blobs: [later.bytes] });
-    requestedLinks.length = 0;
-    await read(client);
-    // Links asks for an object twice: for the row with its own link, and for the links written in it.
-    expect([...new Set(requestedLinks)]).toEqual([later.link]);
-    requestedLinks.length = 0;
-    await read(client);
-    expect(requestedLinks).toEqual([]);
-  });
+  ])(
+    "reads from the store, for %s, the blobs written since the read before with their closures, and no others",
+    async (_, read) => {
+      const requestedLinks: Link<unknown>[] = [];
+      const store = await storeOfNote(backendNoting(requestedLinks));
+      const client = clientOf(store);
+      await read(client);
+      const later = encodeObject(noteSchema, { text: "written later" });
+      await store.write({ roots: [later.link], blobs: [later.bytes] });
+      requestedLinks.length = 0;
+      await read(client);
+      const requestedBlobs = [...requestedLinks];
+      const closureOfLater = await store.closure(later.link);
+      expect(requestedBlobs).toContain(later.link);
+      expect(requestedBlobs.filter((link) => !closureOfLater.has(link))).toEqual([]);
+      requestedLinks.length = 0;
+      await read(client);
+      expect(requestedLinks).toEqual([]);
+    },
+  );
 
   it("fails a call with the reason the runtime gives", async () => {
     const client = clientOf(await storeOfNote());

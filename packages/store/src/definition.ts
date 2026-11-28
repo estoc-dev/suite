@@ -12,7 +12,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { any, array, type DataOf, link, schema } from "@estoc/schema";
-import type { ScannedBlob } from "./scanned-blob.ts";
+import type { BlobWithClosure } from "./blob-with-closure.ts";
 
 /** Where there is a `memberSchema`, the path takes a value of an object written to it, and of no other. */
 type Path =
@@ -116,7 +116,7 @@ function requirePathsToFit(rows: Schema, { paths }: PartDefinition): void {
   }
 }
 
-async function valueTakenBy(path: Path, blob: ScannedBlob, namedSchema: Link<Schema>): Promise<Value | undefined> {
+async function valueTakenBy(path: Path, blob: BlobWithClosure, namedSchema: Link<Schema>): Promise<Value | undefined> {
   const data = path.memberSchema === undefined ? {} : (await blob.objectOf(path.memberSchema))?.data;
   if (data === undefined) return undefined;
   if (path.take === "field") return memberOf(data, path.name);
@@ -130,11 +130,11 @@ const hasValue = (entry: RowEntry): entry is readonly [string, Value] => entry[1
 export function rowReaderOf(
   rows: Schema,
   definition: PartDefinition,
-): (blob: ScannedBlob) => Promise<ValueMap | undefined> {
+): (blob: BlobWithClosure) => Promise<ValueMap | undefined> {
   requirePathsToFit(rows, definition);
   const paths = Object.entries(definition.paths);
   return async (blob) => {
-    const namedSchema = await blob.namedSchema();
+    const { namedSchema } = blob;
     if (namedSchema === undefined) return undefined;
     // Every path is taken before any of them is found to take nothing: where two paths take the
     // object as two schemas, one that names either and does not fit it fails whichever is given

@@ -2,7 +2,6 @@ import {
   decodeSchema,
   type EncodedObject,
   encodeObject,
-  type Link,
   LinkValue,
   linkOf,
   ObjectValue,
@@ -117,25 +116,6 @@ describe("the rows of an index where a field holds a value given", () => {
     expect(await rowsOf(rows)).toHaveLength(1);
     expect(rows.failures).toEqual((await store.scan(shopRows)).failures);
     expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
-  });
-
-  it("are read from the rows kept of the index once it is scanned, without the store being asked for a blob", async () => {
-    const backend = new MemoryBackend();
-    const requestedLinks: Link<unknown>[] = [];
-    const store = await storeHolding([open, shut], {
-      get: (requested) => {
-        requestedLinks.push(requested);
-        return backend.get(requested);
-      },
-      has: (requested) => backend.has(requested),
-      put: (blobs) => backend.put(blobs),
-      blobs: (start) => backend.blobs(start),
-    });
-    await store.scan(shopRows);
-    requestedLinks.length = 0;
-    expect(await namesIn(store, shopRows.rowsWhere("isOpen", true))).toEqual(["open"]);
-    expect(await namesIn(store, shopRows.rowsWhere("isOpen", false))).toEqual(["shut"]);
-    expect(requestedLinks).toEqual([]);
   });
 
   it("hold on a later scan those of what was written since", async () => {

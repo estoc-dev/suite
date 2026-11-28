@@ -93,7 +93,7 @@ describe("records", () => {
     expect(await listOf(new Store(backend).records())).toEqual([statement.link]);
   });
 
-  it("are found by reading each blob the store holds once and each Record once more, however often they are listed", async () => {
+  it("are read once: listing them again asks the store for nothing, and one recorded later is read without those before it that are not in its closure", async () => {
     const backend = new MemoryBackend();
     const requestedLinks: Link<unknown>[] = [];
     const store = new Store({
@@ -108,16 +108,16 @@ describe("records", () => {
     const alice = card("Alice");
     const first = taken(alice, 1);
     await store.record(batchOf([first], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
-    const blobs = await listOf(store.blobs());
     await listOf(store.records());
-    await listOf(store.records());
-    expect(requestedLinks.sort()).toEqual([...blobs, recordOf(first).link].sort());
-    const second = taken(alice, 2);
-    await store.record(batchOf([second]));
     requestedLinks.length = 0;
     await listOf(store.records());
-    expect(requestedLinks.filter((link) => blobs.includes(link))).toEqual([]);
+    expect(requestedLinks).toEqual([]);
+    const second = taken(alice, 2);
+    await store.record(batchOf([second]));
+    await listOf(store.records());
     expect(requestedLinks).toContain(second.link);
+    expect(requestedLinks).not.toContain(first.link);
+    expect(requestedLinks).not.toContain(recordOf(first).link);
   });
 
   it("are listed with how many blobs the store held, as they were then though more are recorded meanwhile", async () => {

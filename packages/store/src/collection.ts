@@ -3,16 +3,16 @@ import {
   encodeSchema,
   type Link,
   LinkValue,
-  memberOf,
   type Reader,
   type Schema,
-  type Value,
   type ValueMap,
 } from "@estoc/object";
-import { link, schema } from "@estoc/schema";
+import { type DataOf, link, schema } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 import {
   anyMemberObject,
+  type ComparedValue,
+  comparisonAlong,
   fieldOf,
   type IndexDefinition,
   indexDefinitionOf,
@@ -140,7 +140,27 @@ export class Collection {
     };
     return new Index(new Derivation(schema, [part]));
   }
+
+  /**
+   * - The blobs of this that `path` takes `value` of. So a blob that is not an object is not among
+   *   them, nor one that the path does not take as its schema, nor one that leaves the field out.
+   * - Where a blob names the schema that the path takes it as and does not fit it, the collection
+   *   given fails on that blob. What this failed on is among its failures as well.
+   */
+  membersWhere<T>(path: ValuePath<T>, value: Extract<T, ComparedValue>): Collection {
+    const isSelected = comparisonAlong(path, value);
+    const part: Part<DataOf<typeof memberSchema>> = {
+      origin: this.#origin,
+      async *rowsOf(blob) {
+        if (await isSelected(blob)) yield { member: new LinkValue(blob.link) };
+      },
+    };
+    return new Index(new Derivation(memberSchema, [part])).linksAt("member");
+  }
 }
+
+// Which blobs are selected is worked out as the rows of an index are, each row linking to one.
+const memberSchema = schema("Member", { member: link() });
 
 export interface HeldBlob {
   readonly link: Link<unknown>;
@@ -163,16 +183,6 @@ const linkedBlobOrigin: Origin = {
  * `rowsJoinedAt` gives it to an index that reads it, and a scan of such an index throws.
  */
 export const linkedBlob = new Collection(linkedBlobOrigin);
-
-type ComparedValue = LinkValue<unknown> | string | number | boolean;
-
-const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
-
-const comparedTypeOf = (value: ComparedValue): string =>
-  value instanceof LinkValue ? "link" : Number.isSafeInteger(value) ? "integer" : typeof value;
-
-const isSameValue = (value: Value | undefined, compared: ComparedValue): boolean =>
-  value instanceof LinkValue && compared instanceof LinkValue ? value.link === compared.link : value === compared;
 
 function requireLinkAt({ document }: Schema, field: string): void {
   const rowField = fieldOf(document, field);
@@ -209,6 +219,18 @@ function rowsOfEachLinked<N extends string>(
   // A schema says that a field holds a link, and not what the link leads to, so the rows given are
   // of the schema of the index read.
   return new Index<ValueMap>(new Derivation(schema, [part]));
+}
+
+/** `rows` gives rows of `schema`. */
+function indexOfRows<F extends ValueMap>(rows: Collection, schema: Schema<F>): Index<F> {
+  const part: Part<F> = {
+    origin: originOf(rows),
+    async *rowsOf(blob) {
+      const row = await blob.objectOf(schema);
+      if (row !== undefined) yield row.data;
+    },
+  };
+  return new Index(new Derivation(schema, [part]));
 }
 
 /**
@@ -267,23 +289,7 @@ export class Index<F extends ValueMap> extends Collection {
    */
   rowsWhere<N extends keyof F & string>(field: N, value: Extract<F[N], ComparedValue>): Index<F> {
     const { schema } = this.#derivation;
-    const { title } = schema.document;
-    const rowField = fieldOf(schema.document, field);
-    if (rowField === undefined) throw new Error(`a row of ${title} has no field ${field}`);
-    if (!comparedTypes.includes(rowField.type))
-      throw new Error(
-        `a row of ${title} holds ${rowField.type} under ${field}, and what is compared is a link, a string, an integer or a boolean`,
-      );
-    if (comparedTypeOf(value) !== rowField.type)
-      throw new Error(`a row of ${title} holds ${rowField.type} under ${field}, and the value given is not one`);
-    const part: Part<F> = {
-      origin: this.#derivation,
-      async *rowsOf(blob) {
-        const row = await blob.objectOf(schema);
-        if (row !== undefined && isSameValue(memberOf(row.data, field), value)) yield row.data;
-      },
-    };
-    return new Index(new Derivation(schema, [part]));
+    return indexOfRows(this.membersWhere(memberObjectOf(schema).field(field), value), schema);
   }
 
   /**
@@ -314,7 +320,7 @@ export class Index<F extends ValueMap> extends Collection {
    *   `field`: it holds what both hold. So a row gives none where `linked` gives none of that blob.
    * - Each part of `linked` reads `linkedBlob` itself, which here is that blob. One that reads
    *   anything else is refused, as `linkedBlob.rowsTaking(...).rowsWhere(...)` is: its part reads
-   *   the rows that were taken.
+   *   rows, and not `linkedBlob`.
    * - The rows are of a schema with the fields of both and an empty title. A field that both have
    *   is refused.
    * - The index given has a part for each part of `linked`, so its rows and failures are those of a
@@ -405,17 +411,15 @@ export const heldObjects = heldBlobs.rowsTaking(heldObjectSchema, {
 const heldObjectsBySchema = new Map<Link<Schema>, Collection>();
 
 /**
- * - The objects that name `schema` among the blobs read, whether they fit it or not, and wherever
- *   they came from: anyone can send a bundle with an object of any schema in it.
- * - Each is the blob that a row of `heldObjects` whose schema is this one links to under `object`,
- *   so what reads them is given no blob of another schema, and no attachment.
+ * The objects that name `schema` among the blobs read, whether they fit it or not, and wherever
+ * they came from: anyone can send a bundle with an object of any schema in it.
  */
 export function heldObjectsOf(schema: Schema): Collection {
   // What reads the objects of one schema reads one collection: in a union each of them is read once, and
   // which they are is worked out once for all that read them.
   const kept = heldObjectsBySchema.get(schema.link);
   if (kept !== undefined) return kept;
-  const objects = heldObjects.rowsWhere("schema", new LinkValue(schema.link)).linksAt("object");
+  const objects = heldBlobs.membersWhere(anyMemberObject.schema, new LinkValue(schema.link));
   heldObjectsBySchema.set(schema.link, objects);
   return objects;
 }

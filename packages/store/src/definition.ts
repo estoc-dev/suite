@@ -28,8 +28,6 @@ declare const end: unique symbol;
 
 let pathOf: (valuePath: ValuePath<unknown>) => Path;
 
-type FieldsHeldIn<F> = { [N in keyof F & string]-?: undefined extends F[N] ? never : N }[keyof F & string];
-
 /** `F` holds the fields that the path can take: none where it does not say the schema of the object. */
 export class ObjectPath<F extends ValueMap> {
   readonly #memberSchema: Schema<F> | undefined;
@@ -38,11 +36,7 @@ export class ObjectPath<F extends ValueMap> {
     this.#memberSchema = memberSchema;
   }
 
-  /**
-   * What a row takes of a field that an object left out is not settled, so a path takes a field that
-   * every object of the schema holds.
-   */
-  field<N extends FieldsHeldIn<F>>(name: N): ValuePath<F[N]> {
+  field<N extends keyof F & string>(name: N): ValuePath<F[N]> {
     if (this.#memberSchema === undefined)
       throw new Error(`a path takes the field ${name} of an object whose schema it does not say`);
     return new ValuePath({ take: "field", name, memberSchema: this.#memberSchema });
@@ -91,14 +85,12 @@ export const fieldOf = ({ fields }: SchemaDocument, name: string): Field | undef
 
 const typeOf = ({ optional: _, ...type }: Field): Item => type;
 
-function typeTakenBy(path: Path, refuse: (reason: string) => never): Item {
+function fieldTakenBy(path: Path, refuse: (reason: string) => never): Field {
   if (path.take !== "field") return { type: "link" };
   const { document } = path.memberSchema;
   const field = fieldOf(document, path.name);
   if (field === undefined) return refuse(`takes the field ${path.name}, which ${document.title} has not`);
-  if (field.optional === true)
-    return refuse(`takes the field ${path.name}, which an object of ${document.title} may leave out`);
-  return typeOf(field);
+  return field;
 }
 
 function requirePathsToFit(rows: Schema, { paths }: PartDefinition): void {
@@ -111,7 +103,11 @@ function requirePathsToFit(rows: Schema, { paths }: PartDefinition): void {
     const refuse = (reason: string): never => {
       throw new Error(`the path of ${name} in ${rowDocument.title} ${reason}`);
     };
-    const [type, rowType] = [nameOf(typeTakenBy(path, refuse)), nameOf(typeOf(rowField))];
+    const field = fieldTakenBy(path, refuse);
+    // What a row takes of a field that an object left out is not settled.
+    if (path.take === "field" && field.optional === true)
+      refuse(`takes the field ${path.name}, which an object of ${path.memberSchema.document.title} may leave out`);
+    const [type, rowType] = [nameOf(typeOf(field)), nameOf(typeOf(rowField))];
     if (type !== rowType) refuse(`gives ${type}, and the row takes ${rowType}`);
   }
 }
@@ -121,6 +117,34 @@ async function valueTakenBy(path: Path, blob: BlobWithClosure, namedSchema: Link
   if (data === undefined) return undefined;
   if (path.take === "field") return memberOf(data, path.name);
   return new LinkValue(path.take === "link" ? blob.link : namedSchema);
+}
+
+export type ComparedValue = LinkValue<unknown> | string | number | boolean;
+
+const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
+
+const comparedTypeOf = (value: ComparedValue): string =>
+  value instanceof LinkValue ? "link" : Number.isSafeInteger(value) ? "integer" : typeof value;
+
+const isSameValue = (value: Value | undefined, compared: ComparedValue): boolean =>
+  value instanceof LinkValue && compared instanceof LinkValue ? value.link === compared.link : value === compared;
+
+export function comparisonAlong(
+  valuePath: ValuePath<unknown>,
+  value: ComparedValue,
+): (blob: BlobWithClosure) => Promise<boolean> {
+  const path = pathOf(valuePath);
+  const refuse = (reason: string): never => {
+    throw new Error(`the path compared ${reason}`);
+  };
+  const type = nameOf(typeOf(fieldTakenBy(path, refuse)));
+  if (!comparedTypes.includes(type))
+    refuse(`gives ${type}, and what is compared is a link, a string, an integer or a boolean`);
+  if (comparedTypeOf(value) !== type) refuse(`gives ${type}, and the value given is not one`);
+  return async (blob) => {
+    const { namedSchema } = blob;
+    return namedSchema !== undefined && isSameValue(await valueTakenBy(path, blob, namedSchema), value);
+  };
 }
 
 type RowEntry = readonly [rowField: string, value: Value | undefined];

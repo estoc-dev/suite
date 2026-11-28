@@ -21,8 +21,10 @@ export interface Scannable {
    * - A failure does not make the scan throw: anyone can send a blob that an index fails on, and
    *   that would stop the other rows from being read. What needs every row looks at the `failures`.
    * - What an index reads, a blob or a row of another index, is read with its closure before any
-   *   part is given it. When the store throws, or gives no blob, for a link of that closure, the
-   *   scan throws, and that is not listed in the `failures`.
+   *   part is given it. A blob of that closure is taken from the indexes read, which give their
+   *   rows and the schema of those, or from the blobs that the scan is over. When it is in neither,
+   *   or the store throws or gives no blob for it, the scan throws, and that is not listed in the
+   *   `failures`.
    */
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>>;
 }
@@ -60,6 +62,8 @@ export interface Store extends Scannable {
    *   members in the store, and none of any other blob held. Each member is read with its closure,
    *   which the store holds; a blob that is in a closure and is not a member is not read for rows of
    *   its own.
+   * - The scan is over the members and their closures. Where a row links to any other blob, the
+   *   scan of an index that reads that blob throws, though the store holds it.
    * - What is recorded in a collection is what the Records among its members link to, which the
    *   store wrote as it did every Record it holds. A statement that the store recorded gives no row
    *   of what an index reads from the records unless its Record is a member, whether or not the
@@ -68,9 +72,11 @@ export interface Store extends Scannable {
    */
   heldCollection(link: Link<unknown>): Promise<Scannable>;
   /**
-   * A store keeps the rows of each index it is scanned for, and what the index failed on, so a
-   * later scan gives the index only the members listed since the last scan for it that gave rows.
-   * Each is read with its closure, and any of these can be a blob put before.
+   * - A store keeps the rows of each index it is scanned for, and what the index failed on, so a
+   *   later scan gives the index only the members listed since the last scan for it that gave rows.
+   *   Each is read with its closure, and any of these can be a blob put before.
+   * - A scan is over the blobs that the store held when the scan listed them. One written after
+   *   that is not among them, though the store holds it by the time a row that links to it is read.
    */
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>>;
 }

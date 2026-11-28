@@ -205,6 +205,26 @@ describe("an index scanned over a collection", () => {
     expect(await textsOf(await collection.scan(texts))).toEqual(["a remark"]);
   });
 
+  it("reads what a row links to in the closure of a member, and is not filled where a row links to any other blob held", async () => {
+    const store = newStore();
+    const [soup, salad] = [note("soup"), note("salad")];
+    const remark = note("a remark", soup.link);
+    await keepIn(store, [remark, soup, salad]);
+    const collection = await collectionIn(store, [remark.link]);
+
+    const textsLinkedTo = (target: Link<unknown>) =>
+      indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, ({ data }) => [
+        { text: data.text, note: new LinkValue(target) },
+      ])
+        .linksAt("note")
+        .rowsTaking(textSchema, textPaths);
+    expect(await textsOf(await collection.scan(textsLinkedTo(soup.link)))).toEqual(["soup"]);
+    await expect(collection.scan(textsLinkedTo(salad.link))).rejects.toThrow(
+      `a scan reads ${salad.link}, and what it is over gives no blob for ${salad.link} of its closure`,
+    );
+    expect(await textsOf(await store.scan(textsLinkedTo(salad.link)))).toEqual(["salad"]);
+  });
+
   it("reads an index that it is over from the members as well", async () => {
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];

@@ -119,7 +119,10 @@ async function valueTakenBy(path: Path, blob: BlobWithClosure, namedSchema: Link
   return new LinkValue(path.take === "link" ? blob.link : namedSchema);
 }
 
-export type ComparedValue = LinkValue<unknown> | string | number | boolean;
+type ComparedValue = LinkValue<unknown> | string | number | boolean;
+
+/** Links are compared as addresses, so a link is compared with one that is said to link to anything. */
+export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
 
 const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
 

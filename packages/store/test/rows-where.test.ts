@@ -227,6 +227,12 @@ describe("the blobs of a collection that a path takes a value given of", () => {
     expect(failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
   });
 
+  it("are the object that a link given is of, whatever the link is said to link to", async () => {
+    const store = await storeHolding([open]);
+    const shopSchema = heldBlobs.membersWhere(anyMemberObject.link, new LinkValue(shop.link));
+    expect(await linksIn(store, shopSchema)).toEqual({ links: [shop.link], failures: [] });
+  });
+
   it("are refused where the value is of another type than the path takes", () => {
     // @ts-expect-error A string is not the link that the path takes.
     expect(() => heldBlobs.membersWhere(anyMemberObject.link, "open")).toThrow(

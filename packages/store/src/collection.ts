@@ -11,7 +11,6 @@ import { type DataOf, link, schema } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 import {
   anyMemberObject,
-  type ComparedValue,
   comparisonAlong,
   fieldOf,
   type IndexDefinition,
@@ -20,6 +19,7 @@ import {
   type PartDefinition,
   partAlong,
   rowReaderOf,
+  type ValueComparedWith,
   type ValuePath,
 } from "./definition.ts";
 import { type RecordData, recordSchema } from "./record.ts";
@@ -147,7 +147,7 @@ export class Collection {
    * - Where a blob names the schema that the path takes it as and does not fit it, the collection
    *   given fails on that blob. What this failed on is among its failures as well.
    */
-  membersWhere<T>(path: ValuePath<T>, value: Extract<T, ComparedValue>): Collection {
+  membersWhere<T>(path: ValuePath<T>, value: ValueComparedWith<T>): Collection {
     const isSelected = comparisonAlong(path, value);
     const part: Part<DataOf<typeof memberSchema>> = {
       origin: this.#origin,
@@ -159,7 +159,6 @@ export class Collection {
   }
 }
 
-// Which blobs are selected is worked out as the rows of an index are, each row linking to one.
 const memberSchema = schema("Member", { member: link() });
 
 export interface HeldBlob {
@@ -287,7 +286,7 @@ export class Index<F extends ValueMap> extends Collection {
    * The rows of this index that hold `value` under `field`, each with the link it has here. What
    * this index failed on is among the failures of the one given.
    */
-  rowsWhere<N extends keyof F & string>(field: N, value: Extract<F[N], ComparedValue>): Index<F> {
+  rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Index<F> {
     const { schema } = this.#derivation;
     return indexOfRows(this.membersWhere(memberObjectOf(schema).field(field), value), schema);
   }

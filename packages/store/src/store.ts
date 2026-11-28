@@ -1,4 +1,4 @@
-import { type Bytes, type EncodedObject, type Link, type Reader, readObject, type ValueMap } from "@estoc/object";
+import { type Bytes, type EncodedObject, type Link, readObject, type ValueMap } from "@estoc/object";
 import { type Backend, blobIn } from "./backend.ts";
 import {
   type Batch,
@@ -47,7 +47,6 @@ export interface Store extends Scannable {
   // and signatures: TypeScript infers `T` from one kind and refuses the others.
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   write(batch: Batch): Promise<void>;
-  stage(batch: Batch): Promise<StagedStore>;
   record(batch: RecordBatch): Promise<void>;
   /** A write cut short can leave a blob here that no root reaches. */
   blobs(): AsyncIterable<Link<unknown>>;
@@ -84,25 +83,6 @@ export interface RecordedStatements {
   readonly blobCount: number;
 }
 
-/**
- * - What is written to the store after the batch is staged shows here too, so a write in between,
- *   such as of an identity version that takes an agent out, can change what a view comes to.
- *   `commit` does not verify the batch again.
- * - A store only grows, so the batch can still be committed after other writes, and what it found
- *   held is still held.
- */
-export interface StagedStore extends Scannable {
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  commit(): Promise<void>;
-  /**
-   * The rows and their failures come of the blobs the store holds at the scan together with the
-   * closures of the roots of the batch. No Record is staged, so the batch adds nothing to what is
-   * recorded.
-   */
-  scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>>;
-}
-
 export class StoreOf implements Store {
   readonly #backend: Backend;
   readonly #keptRows: KeptRows;
@@ -118,13 +98,8 @@ export class StoreOf implements Store {
     return blobIn(this.#backend, link);
   }
 
-  async write(batch: Batch): Promise<void> {
-    await (await this.stage(batch)).commit();
-  }
-
-  async stage({ roots, blobs }: Batch): Promise<StagedStore> {
-    const stagedBlobs = await leavesFirst(roots, hashedBlobs(blobs), this.#backend);
-    return new StagedStoreOf(this, this.#keptRows, this.#backend, stagedBlobs);
+  async write({ roots, blobs }: Batch): Promise<void> {
+    await this.#backend.put(await leavesFirst(roots, hashedBlobs(blobs), this.#backend));
   }
 
   async record({ statements, blobs }: RecordBatch): Promise<void> {
@@ -163,36 +138,6 @@ export class StoreOf implements Store {
 
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {
     return this.#keptRows.read((blobSet) => blobSet.rowsOf(derivationOf(index)));
-  }
-}
-
-class StagedStoreOf implements StagedStore {
-  readonly #store: Reader;
-  readonly #keptRows: KeptRows;
-  readonly #backend: Backend;
-  readonly #blobs: ReadonlyMap<Link<unknown>, Uint8Array>;
-
-  constructor(store: Reader, keptRows: KeptRows, backend: Backend, blobs: ReadonlyMap<Link<unknown>, Uint8Array>) {
-    this.#store = store;
-    this.#keptRows = keptRows;
-    this.#backend = backend;
-    this.#blobs = blobs;
-  }
-
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return this.#blobs.get(link) ?? this.#store.get(link);
-  }
-
-  commit(): Promise<void> {
-    return this.#backend.put(this.#blobs);
-  }
-
-  scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {
-    return this.#keptRows.read(async (blobSet) =>
-      (await blobSet.adding([...this.#blobs.keys()], this)).rowsOf(derivationOf(index)),
-    );
   }
 }
 

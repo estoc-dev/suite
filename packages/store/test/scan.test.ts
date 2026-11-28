@@ -339,7 +339,6 @@ describe("an index that fails on something it reads", () => {
     return rows;
   };
   const readableNames: NameIndex = indexOverObjects(recordedStatements, note, named, readableNamedOf);
-  const readableBlobNames = indexOverObjects(heldObjectsOf(note), note, named, readableNamedOf);
   const upperNamesOf = (index: NameIndex): NameIndex =>
     indexOverRows(index, named, ({ data }) => [{ name: data.name.toUpperCase() }]);
   /** An index that reads `index` by two indexes over it, each a collection of its own. */
@@ -419,16 +418,6 @@ describe("an index that fails on something it reads", () => {
     expect(rows.failures).toEqual([]);
   });
 
-  it("lists, on a staged batch, what it failed on of the batch, which its store does not keep", async () => {
-    const store = new Store(new MemoryBackend());
-    await store.write(batchOf([readable], schemas));
-    const stagedStore = await store.stage(batchOf([unreadable]));
-    const rows = await stagedStore.scan(readableBlobNames);
-    expect(await namesOf(rows)).toEqual(["a"]);
-    expect(rows.failures).toEqual([{ item: unreadable.link, error: readError }]);
-    expect((await store.scan(readableBlobNames)).failures).toEqual([]);
-  });
-
   describe("read by another index", () => {
     it("is among the failures of that index, which is scanned as it is", async () => {
       const store = await storeRecording(unreadable, readable);
@@ -443,20 +432,6 @@ describe("an index that fails on something it reads", () => {
       const rows = await (await storeRecording(unreadable, readable)).scan(eitherNames);
       expect(await namesOf(rows)).toEqual(["A", "a!"]);
       expect(rows.failures).toEqual([{ item: unreadable.link, error: readError }]);
-    });
-
-    it("is read once on a staged batch for an index that reads it by two indexes, with each failure listed once", async () => {
-      const readNames: string[] = [];
-      const notedNames: NameIndex = indexOverObjects(heldObjectsOf(note), note, named, (object) => {
-        readNames.push(...(object.data.names ?? []));
-        return readableNamedOf(object);
-      });
-      const eitherNames = eitherNamesOf(notedNames);
-      const stagedStore = await new Store(new MemoryBackend()).stage(batchOf([unreadable, readable], schemas));
-      const rows = await stagedStore.scan(eitherNames);
-      expect(await namesOf(rows)).toEqual(["A", "a!"]);
-      expect(rows.failures).toEqual([{ item: unreadable.link, error: readError }]);
-      expect(readNames.sort()).toEqual(["a", "unreadable"]);
     });
 
     it("gives that index, as a failure of its own, the row that its rows throw on", async () => {
@@ -603,41 +578,6 @@ describe("the rows of an index", () => {
     expect(await sortedNamesOf(await store.scan(countedNotes))).toEqual(["a", "c"]);
     expect(await sortedNamesOf(rows)).toEqual(["a"]);
   });
-
-  it("are sorted, on a staged batch, on top of the order its store keeps, which the batch adds nothing to", async () => {
-    const countedBlobs = indexOverObjects(heldObjectsOf(note), note, counted, countedOf);
-    const requestedLinks: Link<unknown>[] = [];
-    const store = new Store(backendNoting(requestedLinks, new MemoryBackend()));
-    await store.write(batchOf([first], schemas));
-    expect(await sortedCountsOf(await store.scan(countedBlobs))).toEqual([3]);
-    requestedLinks.length = 0;
-    const stagedStore = await store.stage(batchOf([second]));
-    expect(await sortedCountsOf(await stagedStore.scan(countedBlobs))).toEqual([1, 3]);
-    expect(requestedLinks).not.toContain(first.link);
-    expect(await sortedCountsOf(await store.scan(countedBlobs))).toEqual([3]);
-  });
-
-  it("take an order first asked on a staged batch from the rows of its store, which keep it for the next batch", async () => {
-    const countedBlobs = indexOverObjects(heldObjectsOf(note), note, counted, countedOf);
-    const store = new Store(new MemoryBackend());
-    await store.write(batchOf([first], schemas));
-    const rowsWith = async (object: KeptObject) => (await store.stage(batchOf([object], tag.blobs))).scan(countedBlobs);
-
-    const stagedRows = await rowsWith(encodeObject(tag, { name: "x" }));
-    expect(stagedRows).not.toBe(await store.scan(countedBlobs));
-    const sortedRows = stagedRows.orderedBy("n");
-    expect((await store.scan(countedBlobs)).orderedBy("n")).toBe(sortedRows);
-    expect((await rowsWith(encodeObject(tag, { name: "y" }))).orderedBy("n")).toBe(sortedRows);
-  });
-
-  it("are, in an order first asked on staged batches, those of each batch with its store and those of the store", async () => {
-    const countedBlobs = indexOverObjects(heldObjectsOf(note), note, counted, countedOf);
-    const store = new Store(new MemoryBackend());
-    await store.write(batchOf([first], schemas));
-    expect(await sortedCountsOf(await (await store.stage(batchOf([second]))).scan(countedBlobs))).toEqual([1, 3]);
-    expect(await sortedCountsOf(await (await store.stage(batchOf([third]))).scan(countedBlobs))).toEqual([2, 3]);
-    expect(await sortedCountsOf(await store.scan(countedBlobs))).toEqual([3]);
-  });
 });
 
 describe("an index", () => {
@@ -750,20 +690,6 @@ describe("an index over blobs", () => {
         readableNamedOf(object);
       });
       expect(await namesOf(await rowsOf(index))).toEqual(["a"]);
-    });
-
-    it("fails once, on a staged batch, on a blob that its store holds already", async () => {
-      const index = indexOverObjects(heldObjectsOf(tag), tag, named, readableNamedOf);
-      const carrierNamed = (name: string) => encodeObject(note, { names: [name], of: new LinkValue(unreadable.link) });
-      const [first, second] = [carrierNamed("first"), carrierNamed("second")];
-      const store = new Store(new MemoryBackend());
-      await store.write(batchOf([first], [unreadable.bytes, ...schemas]));
-      const stagedStore = await store.stage(batchOf([second, readable], [unreadable.bytes]));
-      const stagedRows = await stagedStore.scan(index);
-      expect(await namesOf(stagedRows)).toEqual(["a"]);
-      expect(stagedRows.failures.map(({ item }) => item)).toEqual([unreadable.link]);
-      await stagedStore.commit();
-      expect((await store.scan(index)).failures).toEqual(stagedRows.failures);
     });
   });
 
@@ -937,22 +863,6 @@ describe("an index over blobs", () => {
       expect(requestedLinks).not.toContain(first.link);
       expect(requestedLinks).not.toContain(firstTag.link);
     });
-
-    it("reads, on a staged batch, the blobs the batch keeps on top of the rows its store keeps", async () => {
-      const requestedLinks: Link<unknown>[] = [];
-      const store = new Store(backendNoting(requestedLinks, new MemoryBackend()));
-      await store.write(batchOf([first], [firstTag.bytes, ...schemas]));
-      await store.scan(tagNames);
-      requestedLinks.length = 0;
-      const stagedStore = await store.stage(
-        batchOf([second], [secondTag.bytes, encodeObject(tag, { names: ["outside the closure"] }).bytes]),
-      );
-      expect(await namesOf(await stagedStore.scan(tagNames))).toEqual(["x", "y"]);
-      expect(requestedLinks).not.toContain(firstTag.link);
-      expect(await namesOf(await store.scan(tagNames))).toEqual(["x"]);
-      await stagedStore.commit();
-      expect(await namesOf(await store.scan(tagNames))).toEqual(["x", "y"]);
-    });
   });
 });
 
@@ -987,14 +897,6 @@ describe("an index over every blob held", () => {
     expect(await sizesIn(store)).toEqual(sizesOf(first.bytes, second.bytes, text, ...schemas));
     expect(requestedLinks).not.toContain(first.link);
     expect(requestedLinks).toContain(linkOf(text));
-  });
-
-  it("holds, on a staged batch, the rows of the blobs the batch keeps on top of those of its store", async () => {
-    const store = newStore();
-    await store.write(batchOf([first], tag.blobs));
-    const stagedStore = await store.stage(batchOf([second], [text, ...note.blobs]));
-    expect(await sizesIn(stagedStore)).toEqual(sizesOf(first.bytes, second.bytes, text, ...schemas));
-    expect(await sizesIn(store)).toEqual(sizesOf(first.bytes, ...tag.blobs));
   });
 });
 
@@ -1050,18 +952,6 @@ describe("the rows of a scan", () => {
     const laterRows = await store.scan(union);
     expect(await namesOf(laterRows)).toEqual(["a", "b", "x", "y"]);
     expect(laterRows.blobCount).toBe(await blobCountOf(writer));
-  });
-
-  it("count, on a staged batch, the blobs the store would hold once the batch is written", async () => {
-    const store = newStore();
-    await store.write(batchOf([firstTag], schemas));
-    const heldCount = await blobCountOf(store);
-    const stagedStore = await store.stage(batchOf([firstTag, secondTag]));
-    const stagedRows = await stagedStore.scan(tagNames);
-    expect(await namesOf(stagedRows)).toEqual(["x", "y"]);
-    expect(stagedRows.blobCount).toBe(heldCount + 1);
-    await stagedStore.commit();
-    expect(await blobCountOf(store)).toBe(heldCount + 1);
   });
 });
 
@@ -1193,20 +1083,6 @@ describe("an index over another index", () => {
       await store.scan(upperNamesNoting([]));
       expect(requestedLinks.filter((link) => link === first.link)).toHaveLength(1);
     });
-
-    it("reads, on a staged batch, the rows that the other index gives of the batch on top of those its store keeps", async () => {
-      const readNames: string[] = [];
-      const index = upperNamesNoting(readNames, indexOverObjects(heldObjectsOf(note), note, named, namedOf));
-      const store = new Store(new MemoryBackend());
-      await store.write(batchOf([first], schemas));
-      await store.scan(index);
-      const stagedStore = await store.stage(batchOf([second]));
-      expect(await namesOf(await stagedStore.scan(index))).toEqual(["A", "B"]);
-      expect(readNames).toEqual(["a", "b"]);
-      expect(await namesOf(await store.scan(index))).toEqual(["A"]);
-      await stagedStore.commit();
-      expect(await namesOf(await store.scan(index))).toEqual(["A", "B"]);
-    });
   });
 });
 
@@ -1288,19 +1164,6 @@ describe("an index over the blobs that the rows of another index link to", () =>
     expect(await store.scan(cardSizes)).toBe(rows);
   });
 
-  it("holds, on a staged batch, the rows of what the rows of the batch link to on top of those its store keeps", async () => {
-    const blobCards = indexOverObjects(heldObjectsOf(note), note, cardSchema, ({ data }) =>
-      data.card === undefined ? [] : [{ card: data.card, by: "" }],
-    );
-    const index = sizesOver(blobCards);
-    const store = newStore();
-    await store.write(batchOf([noteOf(card.link, "a")], [card.bytes, ...schemas]));
-    expect(await sizesIn(store, index)).toEqual(sizesOf(card.bytes));
-    const stagedStore = await store.stage(batchOf([noteOf(linkOf(image), "b")], [image]));
-    expect(await sizesIn(stagedStore, index)).toEqual(sizesOf(card.bytes, image));
-    expect(await sizesIn(store, index)).toEqual(sizesOf(card.bytes));
-  });
-
   it("lists the blob that its rows throw on, and not the row that links to it", async () => {
     const readError = new Error("does not read");
     const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
@@ -1348,18 +1211,11 @@ describe("an index over the blobs that the rows of another index link to", () =>
     );
     const refusal = `a scan reads ${linkOf(image)}, and the store does not hold ${linkOf(image)} of its closure`;
 
-    it("is not filled", async () => {
+    it("is not filled, and is once the store holds the blob", async () => {
       const store = newStore();
       await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
       await expect(store.scan(absentCardSizes)).rejects.toThrow(refusal);
-    });
-
-    it("is not filled over a staged batch that holds the blob, and is once the batch is committed", async () => {
-      const store = newStore();
-      await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
-      const stagedStore = await store.stage({ roots: [linkOf(image)], blobs: [image] });
-      await expect(stagedStore.scan(absentCardSizes)).rejects.toThrow(refusal);
-      await stagedStore.commit();
+      await store.write({ roots: [linkOf(image)], blobs: [image] });
       expect(await sizesIn(store, absentCardSizes)).toEqual(sizesOf(image));
     });
   });

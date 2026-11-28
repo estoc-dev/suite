@@ -247,8 +247,6 @@ export class Index<F extends ValueMap> extends Collection {
    * - They are the store's own as far as the rows are: what a row that comes of a stranger's object
    *   links to is whatever the stranger named.
    * - A scan throws where neither the store nor what the rows are read from holds a blob linked to.
-   *   A staged batch that holds the blob does not change that for a row the store already has: the
-   *   rows of the store are worked out before those of the batch.
    */
   linksAt<N extends string>(this: Index<LinkedRow<N>>, field: N): Collection {
     // What reads the same links of the same rows reads one collection, so that in a union each blob is

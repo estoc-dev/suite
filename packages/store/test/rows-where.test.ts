@@ -146,14 +146,6 @@ describe("the rows of an index where a field holds a value given", () => {
     expect(await namesIn(store, index)).toEqual(["late", "open"]);
   });
 
-  it("hold over a staged batch those of the batch as well, which its store has not", async () => {
-    const index = shopRows.rowsWhere("count", 2);
-    const store = await storeHolding([open, shut]);
-    const stagedStore = await store.stage(batchOf(late));
-    expect(await namesIn(stagedStore, index)).toEqual(["late", "open"]);
-    expect(await namesIn(store, index)).toEqual(["open"]);
-  });
-
   it("are of an index with no definition, where the index read has one", () => {
     expect(shopRows.definition).toBeDefined();
     expect(shopRows.rowsWhere("name", "open").definition).toBeUndefined();

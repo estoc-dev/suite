@@ -18,8 +18,6 @@ export interface Rows<F extends ValueMap> extends AsyncIterable<EncodedObject<F>
    * - Rows keep each order they are asked for, so the same order asked again sorts nothing.
    * - Those of a later scan of the store take the orders kept by then with the sort keys in them,
    *   and work out keys for the rows added alone.
-   * - Those of a staged batch have the rows of its store put in the order first, which those keep,
-   *   and work out keys for the rows the batch adds alone.
    */
   orderedBy<const By extends FieldNames<F>>(...by: By): OrderedRows<F, By>;
   /**
@@ -29,10 +27,9 @@ export interface Rows<F extends ValueMap> extends AsyncIterable<EncodedObject<F>
    */
   readonly failures: readonly ItemFailure[];
   /**
-   * How many blobs were held where the rows were read: by the store, or by the staged store with
-   * its batch, which is not the count of the store it is staged on. Either only grows and the rows
-   * come of the blobs held alone, so the rows of the same index read there while it holds as many
-   * are these. Of a collection it is how many members it has, which is the same at every scan.
+   * How many blobs the store held when the rows were read. A store only grows and the rows come of
+   * the blobs held alone, so the rows of the same index read while it holds as many are these. Of a
+   * collection it is how many members it has, which is the same at every scan.
    */
   readonly blobCount: number;
 }

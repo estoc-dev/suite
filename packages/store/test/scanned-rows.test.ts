@@ -109,6 +109,15 @@ describe("the rows that a scan gave of an index", () => {
     expect(await namesIn(store, rows.rowsWhere("count", 3))).toEqual(["shut"]);
   });
 
+  it("are given over a collection that the index gives no row of", async () => {
+    const store = await storeHolding(open);
+    const rows = await store.scan(shopRows);
+    const collection = await collectionIn(store, [lisbon.link]);
+    expect(await namesIn(collection, shopRows)).toEqual([]);
+    expect(await namesIn(collection, rows)).toEqual(["open"]);
+    expect((await collection.scan(rows)).blobCount).toBe(1);
+  });
+
   it("are refused by a scan over blobs that leave out one a row links to", async () => {
     const store = await storeHolding(open, shut);
     const rows = await store.scan(shopRows);

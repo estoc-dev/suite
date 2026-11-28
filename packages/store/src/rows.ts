@@ -4,12 +4,13 @@ import type { DerivedObjects } from "./derived-objects.ts";
 import type { OrderedRows } from "./sorted-rows.ts";
 
 /**
- * - The rows that one scan gave of an index, as an index whose members are written down. So what is
- *   made of them, as `rowsWhere` makes a selection, gives of these rows alone whenever it is
- *   scanned, whatever was written since.
- * - A scan of what is made of them reads each row with its closure. The row is taken from here, and
- *   what it links to from the blobs that the scan is over, so a scan over blobs that leave one of
- *   those out throws.
+ * - The rows that one scan gave of an index, as an index whose members are written down: these are
+ *   its rows whenever it is scanned, whatever was written since. So a selection of them, as
+ *   `rowsWhere` makes one, gives of these rows alone.
+ * - A scan of what is made of them reads each row with its closure. The row, the rows of the
+ *   indexes that the index scanned reads and the schemas of those rows are taken from here. Any
+ *   other blob is taken from those that the scan is over, so a scan over blobs that leave one out
+ *   throws.
  * - Going through them gives each row once. The order they come in is no part of what a scan gives,
  *   and `orderedBy` is how to ask for one.
  * - The paths of the index scanned do not give the rows of this one, so it has no definition.

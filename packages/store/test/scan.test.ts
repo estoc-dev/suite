@@ -1106,7 +1106,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     expect(readLinks).toEqual([linkOf(image)]);
   });
 
-  it("reads nothing on a later scan where nothing was put since", async () => {
+  it("is given no blob on a later scan where nothing was put since", async () => {
     const readLinks: Link<unknown>[] = [];
     const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
       readLinks.push(link);

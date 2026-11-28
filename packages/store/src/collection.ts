@@ -93,7 +93,10 @@ export const listingIn: unique symbol = Symbol("listingIn");
  * which gives each once.
  */
 export abstract class Collection {
-  /** Its members among the blobs of `blobSet`. */
+  /**
+   * What it gives in a later scan of a store starts with the links it gave in an earlier one, in
+   * that order: an index reads only those after the ones it read before.
+   */
   abstract [listingIn](blobSet: BlobSet): Promise<Listing>;
 
   /**

@@ -41,8 +41,9 @@ export {
 } from "./inbound.ts";
 export { MemoryBackend } from "./memory.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
+export type { Rows } from "./rows.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";
-export type { OrderedRows, Rows } from "./sorted-rows.ts";
+export type { OrderedRows } from "./sorted-rows.ts";
 export { type RecordedStatements, type Scannable, Store } from "./store.ts";
 export { type View, view } from "./view.ts";
 export {

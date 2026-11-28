@@ -1,11 +1,12 @@
 import type { Reader, ValueMap } from "@estoc/object";
 import type { Index } from "./collection.ts";
-import type { Rows } from "./sorted-rows.ts";
-import type { Store } from "./store.ts";
+import type { Rows } from "./rows.ts";
+import type { Scannable, Store } from "./store.ts";
 
 export interface View<F extends ValueMap, V> {
   readonly index: Index<F>;
-  read(rows: Rows<F>, reader: Reader): V;
+  /** `reader` is what `rows` were scanned of, so it holds what they link to and scans what is made of them. */
+  read(rows: Rows<F>, reader: Scannable & Reader): V;
 }
 
 /**

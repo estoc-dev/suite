@@ -1106,11 +1106,18 @@ describe("an index over the blobs that the rows of another index link to", () =>
     expect(readLinks).toEqual([linkOf(image)]);
   });
 
-  it("gives the rows of its last scan again where nothing was put since", async () => {
+  it("reads nothing on a later scan where nothing was put since", async () => {
+    const readLinks: Link<unknown>[] = [];
+    const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
+      readLinks.push(link);
+      return [{ blob: new LinkValue(link), size: bytes.length }];
+    });
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a")], [card.bytes, ...schemas]);
-    const rows = await store.scan(cardSizes);
-    expect(await store.scan(cardSizes)).toBe(rows);
+    expect(await sizesIn(store, index)).toEqual(sizesOf(card.bytes));
+    readLinks.length = 0;
+    expect(await sizesIn(store, index)).toEqual(sizesOf(card.bytes));
+    expect(readLinks).toEqual([]);
   });
 
   it("lists the blob that its rows throw on, and not the row that links to it", async () => {

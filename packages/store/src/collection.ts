@@ -40,14 +40,10 @@ export type Prefix<K extends readonly unknown[]> =
   | (K extends readonly [infer First, ...infer Rest] ? readonly [First, ...Prefix<Rest>] : K);
 
 interface Part<F> {
-  readonly origin: Origin;
+  readonly collection: Collection;
   /** Left out where a function gives the rows. */
   readonly definition?: PartDefinition;
   rowsOf(blob: BlobWithClosure): AsyncIterable<F>;
-}
-
-export interface Origin {
-  listingIn(blobSet: BlobSet): Promise<Listing>;
 }
 
 export interface ItemFailure {
@@ -65,57 +61,40 @@ export class LinkedBlobError extends Error {
   }
 }
 
-export interface Listing<T = unknown> {
-  readonly links: readonly Link<T>[];
-  readonly failures: readonly ItemFailure[];
-  bytesOf(link: Link<unknown>): Uint8Array | undefined;
-}
-
-const blobOrigin: Origin = { listingIn: (blobSet) => blobSet.blobs() };
-
-export class Derivation<F extends ValueMap> implements Origin {
+export class Derivation<F extends ValueMap> {
   readonly schema: Schema<F>;
   /** In the order they were given in, which the definition keeps whatever each of them reads. */
   readonly parts: readonly Part<F>[];
-  readonly partsByOrigin: ReadonlyMap<Origin, readonly Part<F>[]>;
+  readonly partsByCollection: ReadonlyMap<Collection, readonly Part<F>[]>;
   readonly definition: IndexDefinition | undefined;
 
   constructor(schema: Schema<F>, parts: readonly Part<F>[]) {
     this.schema = schema;
     this.parts = parts;
-    const partsByOrigin = new Map<Origin, Part<F>[]>();
-    for (const part of parts) partsByOrigin.set(part.origin, [...(partsByOrigin.get(part.origin) ?? []), part]);
-    this.partsByOrigin = partsByOrigin;
+    const partsByCollection = new Map<Collection, Part<F>[]>();
+    for (const part of parts)
+      partsByCollection.set(part.collection, [...(partsByCollection.get(part.collection) ?? []), part]);
+    this.partsByCollection = partsByCollection;
     const definitions = parts.map(({ definition }) => definition);
     this.definition = definitions.every((definition) => definition !== undefined)
       ? indexDefinitionOf(schema, definitions)
       : undefined;
   }
-
-  listingIn(blobSet: BlobSet): Promise<Listing> {
-    return blobSet.rowsOf(this);
-  }
 }
 
-// `indexOver` and the scan of a store read what a collection and an index are made of, which nothing outside this
-// package can.
-let originOf: (collection: Collection) => Origin;
+// The scan of a store reads what an index is made of, which nothing outside this package can.
 export let derivationOf: <F extends ValueMap>(index: Index<F>) => Derivation<F>;
+
+/** It is not among what the package exports, so only a collection made here says how its members are listed. */
+export const listingIn: unique symbol = Symbol("listingIn");
 
 /**
  * A set of links, for an index to read the blob of each. Which they are is worked out in a scan,
  * which gives each once.
  */
-export class Collection {
-  readonly #origin: Origin;
-
-  static {
-    originOf = (collection) => collection.#origin;
-  }
-
-  constructor(origin: Origin) {
-    this.#origin = origin;
-  }
+export abstract class Collection {
+  /** Its members among the blobs of `blobSet`. */
+  abstract [listingIn](blobSet: BlobSet): Promise<Listing>;
 
   /**
    * - A row of each blob that this gives, where the blob is an object that every path takes a value
@@ -131,7 +110,7 @@ export class Collection {
     const definition = partAlong(paths);
     const rowOf = rowReaderOf(schema, definition);
     const part: Part<F> = {
-      origin: this.#origin,
+      collection: this,
       definition,
       async *rowsOf(blob) {
         const row = await rowOf(blob);
@@ -150,7 +129,7 @@ export class Collection {
   membersWhere<T>(path: ValuePath<T>, value: ValueComparedWith<T>): Collection {
     const isSelected = comparisonAlong(path, value);
     const part: Part<DataOf<typeof memberSchema>> = {
-      origin: this.#origin,
+      collection: this,
       async *rowsOf(blob) {
         if (await isSelected(blob)) yield { member: new LinkValue(blob.link) };
       },
@@ -161,6 +140,21 @@ export class Collection {
 
 const memberSchema = schema("Member", { member: link() });
 
+/**
+ * A collection with its members written down: it gives these whatever blobs it is listed among. So
+ * what reads it reads the same members at every scan.
+ */
+export abstract class Listing<T = unknown> extends Collection {
+  abstract readonly links: readonly Link<T>[];
+  abstract readonly failures: readonly ItemFailure[];
+  /** Of a member or a blob in the closure of one. A row is not written to a store, so its bytes come of here. */
+  abstract bytesOf(link: Link<unknown>): Uint8Array | undefined;
+
+  [listingIn](): Promise<Listing> {
+    return Promise.resolve(this);
+  }
+}
+
 export interface HeldBlob {
   readonly link: Link<unknown>;
   readonly bytes: Uint8Array;
@@ -170,18 +164,23 @@ export interface HeldBlob {
  * Every blob that a scan is over, whatever its bytes are: an attachment and what a stranger sent as
  * well as an object of the store's own. A scan reads each of them once for each index.
  */
-export const heldBlobs = new Collection(blobOrigin);
-
-const linkedBlobOrigin: Origin = {
-  listingIn: () =>
-    Promise.reject(new Error("an index that reads linkedBlob is what rows are joined to, and a scan gives it no blob")),
-};
+export const heldBlobs: Collection = new (class extends Collection {
+  [listingIn](blobSet: BlobSet): Promise<Listing> {
+    return blobSet.blobs();
+  }
+})();
 
 /**
  * The blob that a row links to under the field it is joined at, whatever its bytes are.
  * `rowsJoinedAt` gives it to an index that reads it, and a scan of such an index throws.
  */
-export const linkedBlob = new Collection(linkedBlobOrigin);
+export const linkedBlob: Collection = new (class extends Collection {
+  [listingIn](): Promise<Listing> {
+    return Promise.reject(
+      new Error("an index that reads linkedBlob is what rows are joined to, and a scan gives it no blob"),
+    );
+  }
+})();
 
 function requireLinkAt({ document }: Schema, field: string): void {
   const rowField = fieldOf(document, field);
@@ -203,11 +202,10 @@ function rowsOfEachLinked<N extends string>(
   field: N,
   linksOf: (linkedBlob: BlobWithClosure) => Iterable<Link<unknown>>,
 ): Index<ValueMap> {
-  const derivation = derivationOf(index);
-  const { schema } = derivation;
+  const { schema } = derivationOf(index);
   requireLinkAt(schema, field);
   const part: Part<ValueMap> = {
-    origin: derivation,
+    collection: index,
     async *rowsOf(blob) {
       const row = await blob.objectOf(schema);
       if (row === undefined) return;
@@ -220,16 +218,31 @@ function rowsOfEachLinked<N extends string>(
   return new Index<ValueMap>(new Derivation(schema, [part]));
 }
 
-/** `rows` gives rows of `schema`. */
-function indexOfRows<F extends ValueMap>(rows: Collection, schema: Schema<F>): Index<F> {
+/** `rows` gives rows of `schema`, and each is a row of what is derived, with the link it has there. */
+export function derivationOfRows<F extends ValueMap>(rows: Collection, schema: Schema<F>): Derivation<F> {
   const part: Part<F> = {
-    origin: originOf(rows),
+    collection: rows,
     async *rowsOf(blob) {
       const row = await blob.objectOf(schema);
       if (row !== undefined) yield row.data;
     },
   };
-  return new Index(new Derivation(schema, [part]));
+  return new Derivation(schema, [part]);
+}
+
+class BlobsLinkedAt<N extends string> extends Collection {
+  readonly #derivation: Derivation<LinkedRow<N>>;
+  readonly #field: N;
+
+  constructor(derivation: Derivation<LinkedRow<N>>, field: N) {
+    super();
+    this.#derivation = derivation;
+    this.#field = field;
+  }
+
+  async [listingIn](blobSet: BlobSet): Promise<Listing> {
+    return (await blobSet.rowsOf(this.#derivation)).linksAt(this.#field);
+  }
 }
 
 /**
@@ -245,8 +258,12 @@ export class Index<F extends ValueMap> extends Collection {
   }
 
   constructor(derivation: Derivation<F>) {
-    super(derivation);
+    super();
     this.#derivation = derivation;
+  }
+
+  [listingIn](blobSet: BlobSet): Promise<Listing> {
+    return blobSet.rowsOf(this.#derivation);
   }
 
   get rowSchema(): Schema<F> {
@@ -275,9 +292,7 @@ export class Index<F extends ValueMap> extends Collection {
     if (kept !== undefined) return kept;
     const derivation = this.#derivation;
     requireLinkAt(derivation.schema, field);
-    const linkedBlobs = new Collection({
-      listingIn: async (blobSet) => (await blobSet.rowsOf(derivation)).linksAt(field),
-    });
+    const linkedBlobs = new BlobsLinkedAt(derivation, field);
     this.#linkedBlobsByField.set(field, linkedBlobs);
     return linkedBlobs;
   }
@@ -288,7 +303,7 @@ export class Index<F extends ValueMap> extends Collection {
    */
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Index<F> {
     const { schema } = this.#derivation;
-    return indexOfRows(this.membersWhere(memberObjectOf(schema).field(field), value), schema);
+    return new Index(derivationOfRows(this.membersWhere(memberObjectOf(schema).field(field), value), schema));
   }
 
   /**
@@ -340,14 +355,14 @@ export class Index<F extends ValueMap> extends Collection {
     const sharedName = Object.keys(linkedFields).find((name) => fieldOf(document, name) !== undefined);
     if (sharedName !== undefined) throw new Error(`the rows joined both have a field ${sharedName}`);
     const linkedParts = linked.#derivation.parts;
-    if (linkedParts.some((linkedPart) => linkedPart.origin !== linkedBlobOrigin))
+    if (linkedParts.some((linkedPart) => linkedPart.collection !== linkedBlob))
       throw new Error(
         "the rows of an index are joined to those of one that reads linkedBlob, and this one reads something else",
       );
     const linkedSchema = linked.rowSchema;
     const parts = linkedParts.map(
       (linkedPart): Part<ValueMap> => ({
-        origin: derivation,
+        collection: this,
         async *rowsOf(blob) {
           const row = await blob.objectOf(derivation.schema);
           if (row === undefined) return;
@@ -391,7 +406,7 @@ export function indexOver<F extends ValueMap>(
   rows: (blob: HeldBlob, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Index<F> {
   const part: Part<F> = {
-    origin: originOf(collection),
+    collection,
     async *rowsOf({ link, bytes, reader }) {
       yield* rows({ link, bytes }, reader);
     },

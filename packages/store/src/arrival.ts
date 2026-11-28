@@ -52,14 +52,12 @@ export function arrivalsView(schema: Schema): ArrivalsView {
     index: rootArrivals.union(
       arrivalsOfSchema.rowsTaking(arrivalSchema, { object: arrival.field("object"), at: arrival.field("at") }),
     ),
-    read: (rows) => {
-      const orderedRows = rows.orderedBy("object", "at");
-      return {
-        async atOf(link) {
-          for await (const { data } of orderedRows.range([new LinkValue(link)])) return data.at;
-          return undefined;
-        },
-      };
-    },
+    read: (rows, reader) => ({
+      async atOf(link) {
+        const arrivals = await reader.scan(rows.rowsWhere("object", new LinkValue(link)));
+        for await (const { data } of arrivals.orderedBy("at").range([])) return data.at;
+        return undefined;
+      },
+    }),
   };
 }

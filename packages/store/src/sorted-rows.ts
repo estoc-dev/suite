@@ -7,32 +7,7 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import type { FieldNames, ItemFailure, KeyOf, Prefix } from "./collection.ts";
-
-/**
- * Going through them gives each row once. The order they come in is no part of what a scan gives,
- * and `orderedBy` is how to ask for one.
- */
-export interface Rows<F extends ValueMap> extends AsyncIterable<EncodedObject<F>> {
-  /**
-   * - Rows keep each order they are asked for, so the same order asked again sorts nothing.
-   * - Those of a later scan of the store take the orders kept by then with the sort keys in them,
-   *   and work out keys for the rows added alone.
-   */
-  orderedBy<const By extends FieldNames<F>>(...by: By): OrderedRows<F, By>;
-  /**
-   * What the index, and each index it reads, failed on. These rows are short of whatever those
-   * would have given, in any order and under any prefix: what failed gave no row to tell where it
-   * belongs.
-   */
-  readonly failures: readonly ItemFailure[];
-  /**
-   * How many blobs the store held when the rows were read. A store only grows and the rows come of
-   * the blobs held alone, so the rows of the same index read while it holds as many are these. Of a
-   * collection it is how many members it has, which is the same at every scan.
-   */
-  readonly blobCount: number;
-}
+import type { FieldNames, KeyOf, Prefix } from "./collection.ts";
 
 export interface OrderedRows<F extends ValueMap, By extends FieldNames<F>> {
   range(prefix: Prefix<KeyOf<F, By>>): AsyncIterable<EncodedObject<F>>;

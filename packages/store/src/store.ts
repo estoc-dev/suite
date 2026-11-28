@@ -11,8 +11,8 @@ import {
 } from "./batch.ts";
 import { derivationOf, type Index } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
+import { Rows } from "./rows.ts";
 import { blobSetOf, KeptRows, recordedStatementsIn } from "./scan.ts";
-import type { Rows } from "./sorted-rows.ts";
 
 export interface Scannable {
   /**
@@ -141,11 +141,11 @@ export class StoreOf implements Store {
     const members = membersOf(await readObject(this, link, collectionSchema));
     // Each scan reads the closures anew, so one that follows a failure of the store to read is not
     // given that failure.
-    return { scan: async (index) => (await blobSetOf(members, this)).rowsOf(derivationOf(index)) };
+    return { scan: async (index) => new Rows(await (await blobSetOf(members, this)).rowsOf(derivationOf(index))) };
   }
 
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {
-    return this.#keptRows.read((blobSet) => blobSet.rowsOf(derivationOf(index)));
+    return this.#keptRows.read(async (blobSet) => new Rows(await blobSet.rowsOf(derivationOf(index))));
   }
 }
 

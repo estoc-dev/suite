@@ -12,7 +12,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { any, array, type DataOf, link, schema } from "@estoc/schema";
-import type { Member } from "./member.ts";
+import type { BlobWithClosure } from "./blob-with-closure.ts";
 
 /** Where there is a `memberSchema`, the path takes a value of an object written to it, and of no other. */
 type Path =
@@ -116,11 +116,11 @@ function requirePathsToFit(rows: Schema, { paths }: PartDefinition): void {
   }
 }
 
-async function valueTakenBy(path: Path, member: Member, namedSchema: Link<Schema>): Promise<Value | undefined> {
-  const data = path.memberSchema === undefined ? {} : (await member.objectOf(path.memberSchema))?.data;
+async function valueTakenBy(path: Path, blob: BlobWithClosure, namedSchema: Link<Schema>): Promise<Value | undefined> {
+  const data = path.memberSchema === undefined ? {} : (await blob.objectOf(path.memberSchema))?.data;
   if (data === undefined) return undefined;
   if (path.take === "field") return memberOf(data, path.name);
-  return new LinkValue(path.take === "link" ? member.link : namedSchema);
+  return new LinkValue(path.take === "link" ? blob.link : namedSchema);
 }
 
 type RowEntry = readonly [rowField: string, value: Value | undefined];
@@ -130,17 +130,17 @@ const hasValue = (entry: RowEntry): entry is readonly [string, Value] => entry[1
 export function rowReaderOf(
   rows: Schema,
   definition: PartDefinition,
-): (member: Member) => Promise<ValueMap | undefined> {
+): (blob: BlobWithClosure) => Promise<ValueMap | undefined> {
   requirePathsToFit(rows, definition);
   const paths = Object.entries(definition.paths);
-  return async (member) => {
-    const { namedSchema } = member;
+  return async (blob) => {
+    const { namedSchema } = blob;
     if (namedSchema === undefined) return undefined;
     // Every path is taken before any of them is found to take nothing: where two paths take the
     // object as two schemas, one that names either and does not fit it fails whichever is given
     // first.
     const entries: RowEntry[] = [];
-    for (const [rowField, path] of paths) entries.push([rowField, await valueTakenBy(path, member, namedSchema)]);
+    for (const [rowField, path] of paths) entries.push([rowField, await valueTakenBy(path, blob, namedSchema)]);
     // A row may hold a field named `__proto__`, which assigning to an object would leave out.
     return entries.every(hasValue) ? Object.fromEntries(entries) : undefined;
   };

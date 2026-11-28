@@ -58,11 +58,11 @@ export class DerivedObjects<F extends ValueMap> implements Listing, Rows<F> {
       const originParts = partsByOrigin.get(origin) ?? [];
       const readCount = this.#listings.get(origin)?.links.length ?? 0;
       for (const link of listing.links.slice(readCount)) {
-        const member = await blobSet.memberAt(link, listing);
+        const blob = await blobSet.blobAt(link, listing);
         for (const part of originParts) {
           const partObjects: EncodedObject<F>[] = [];
           try {
-            for await (const data of part.rowsOf(member)) partObjects.push(encodeObject(schema, data));
+            for await (const data of part.rowsOf(blob)) partObjects.push(encodeObject(schema, data));
           } catch (error) {
             ownFailures.push(error instanceof LinkedBlobError ? error.failure : { item: link, error });
             continue;

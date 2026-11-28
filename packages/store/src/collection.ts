@@ -10,6 +10,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
+import type { BlobWithClosure } from "./blob-with-closure.ts";
 import {
   anyMemberObject,
   fieldOf,
@@ -21,7 +22,6 @@ import {
   rowReaderOf,
   type ValuePath,
 } from "./definition.ts";
-import type { Member } from "./member.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import type { BlobSet } from "./scan.ts";
 
@@ -43,7 +43,7 @@ interface Part<F> {
   readonly origin: Origin;
   /** Left out where a function gives the rows. */
   readonly definition?: PartDefinition;
-  rowsOf(member: Member): AsyncIterable<F>;
+  rowsOf(blob: BlobWithClosure): AsyncIterable<F>;
 }
 
 export interface Origin {
@@ -133,8 +133,8 @@ export class Collection {
     const part: Part<F> = {
       origin: this.#origin,
       definition,
-      async *rowsOf(member) {
-        const row = await rowOf(member);
+      async *rowsOf(blob) {
+        const row = await rowOf(blob);
         if (row !== undefined) yield row as F;
       },
     };
@@ -192,17 +192,17 @@ type WithLinksToAnything<F> = {
 function rowsOfEachLinked<N extends string>(
   index: Index<LinkedRow<N>>,
   field: N,
-  linksOf: (linkedMember: Member) => Iterable<Link<unknown>>,
+  linksOf: (linkedBlob: BlobWithClosure) => Iterable<Link<unknown>>,
 ): Index<ValueMap> {
   const derivation = derivationOf(index);
   const { schema } = derivation;
   requireLinkAt(schema, field);
   const part: Part<ValueMap> = {
     origin: derivation,
-    async *rowsOf(member) {
-      const row = await member.objectOf(schema);
+    async *rowsOf(blob) {
+      const row = await blob.objectOf(schema);
       if (row === undefined) return;
-      for (const link of linksOf(await member.memberAt(row.data[field].link)))
+      for (const link of linksOf(await blob.blobAt(row.data[field].link)))
         yield { ...row.data, [field]: new LinkValue(link) };
     },
   };
@@ -278,8 +278,8 @@ export class Index<F extends ValueMap> extends Collection {
       throw new Error(`a row of ${title} holds ${rowField.type} under ${field}, and the value given is not one`);
     const part: Part<F> = {
       origin: this.#derivation,
-      async *rowsOf(member) {
-        const row = await member.objectOf(schema);
+      async *rowsOf(blob) {
+        const row = await blob.objectOf(schema);
         if (row !== undefined && isSameValue(memberOf(row.data, field), value)) yield row.data;
       },
     };
@@ -296,7 +296,7 @@ export class Index<F extends ValueMap> extends Collection {
    * - What this index failed on is among the failures of the one given.
    */
   rowsOfEachLinkFrom<N extends string>(this: Index<LinkedRow<N>>, field: N): Index<WithLinksToAnything<F>> {
-    return rowsOfEachLinked(this, field, (linkedMember) => linkedMember.links) as Index<WithLinksToAnything<F>>;
+    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.links) as Index<WithLinksToAnything<F>>;
   }
 
   /**
@@ -306,9 +306,7 @@ export class Index<F extends ValueMap> extends Collection {
    * - What this index failed on is among the failures of the one given.
    */
   rowsOfEachInClosureAt<N extends string>(this: Index<LinkedRow<N>>, field: N): Index<WithLinksToAnything<F>> {
-    return rowsOfEachLinked(this, field, (linkedMember) => linkedMember.closure.keys()) as Index<
-      WithLinksToAnything<F>
-    >;
+    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.closure.keys()) as Index<WithLinksToAnything<F>>;
   }
 
   /**
@@ -345,18 +343,18 @@ export class Index<F extends ValueMap> extends Collection {
     const parts = linkedParts.map(
       (linkedPart): Part<ValueMap> => ({
         origin: derivation,
-        async *rowsOf(member) {
-          const row = await member.objectOf(derivation.schema);
+        async *rowsOf(blob) {
+          const row = await blob.objectOf(derivation.schema);
           if (row === undefined) return;
-          const linkedMember = await member.memberAt(row.data[field].link);
+          const linkedBlob = await blob.blobAt(row.data[field].link);
           const linkedRows: ValueMap[] = [];
           try {
             // A row that does not fit the schema of `linked` is a failure on the blob linked to, so
             // it is found before it is put with the row that links to it.
-            for await (const linkedRow of linkedPart.rowsOf(linkedMember))
+            for await (const linkedRow of linkedPart.rowsOf(linkedBlob))
               linkedRows.push(encodeObject(linkedSchema, linkedRow).data);
           } catch (error) {
-            throw new LinkedBlobError({ item: linkedMember.link, error });
+            throw new LinkedBlobError({ item: linkedBlob.link, error });
           }
           for (const linkedRow of linkedRows) yield { ...row.data, ...linkedRow };
         },

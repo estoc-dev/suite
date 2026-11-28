@@ -124,16 +124,11 @@ async function closuresIn(
  * Over `members` and their closures, which `reader` holds. `members` lists each of them once, and
  * they alone are the blobs that the set lists.
  */
-export function blobSetOf(members: readonly Link<unknown>[], reader: Reader): BlobSet {
+export async function blobSetOf(members: readonly Link<unknown>[], reader: Reader): Promise<BlobSet> {
   const blobs = new ListedLinks(members);
   const objectsByDerivation = new Map<object, Promise<unknown>>();
-  let closures: Promise<ReadonlyMap<Link<unknown>, Uint8Array>> | undefined;
-  const memberClosures: Reader = {
-    get: async (link) => {
-      closures ??= closuresIn(reader, members);
-      return (await closures).get(link);
-    },
-  };
+  const closures = await closuresIn(reader, members);
+  const memberClosures: Reader = { get: (link) => closures.get(link) };
   const blobSet: BlobSet = {
     blobCount: members.length,
     blobs: async () => blobs,

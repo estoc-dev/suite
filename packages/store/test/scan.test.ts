@@ -75,23 +75,20 @@ const backendNoting = (requestedLinks: Link<unknown>[], backend: Backend): Backe
 
 const newStore = (backend: Backend = new MemoryBackend()) => new Store(backend);
 
-interface AfterListing {
-  write: (() => Promise<void>) | undefined;
-}
-
-/** A store on `backend` that runs `afterListing.write` once it has listed the blobs, and then drops it. */
-const storeWritingAfterListing = (backend: Backend, afterListing: AfterListing) =>
-  newStore({
+function storeWritingAfterFirstListing(backend: Backend, write: () => Promise<void>): Store {
+  let pendingWrite: (() => Promise<void>) | undefined = write;
+  return newStore({
     get: (link) => backend.get(link),
     has: (link) => backend.has(link),
     put: (blobs) => backend.put(blobs),
     async *blobs(start) {
       yield* backend.blobs(start);
-      const { write } = afterListing;
-      afterListing.write = undefined;
-      await write?.();
+      const writeNow = pendingWrite;
+      pendingWrite = undefined;
+      await writeNow?.();
     },
   });
+}
 
 interface KeptObject {
   readonly link: Link<EncodedObject>;
@@ -891,12 +888,10 @@ describe("the rows of a scan", () => {
   it("are those of the blobs they count, though more are written while an index of records and of blobs is read", async () => {
     const backend = new MemoryBackend();
     const writer = newStore(backend);
-    const afterListing: AfterListing = { write: undefined };
-    const store = storeWritingAfterListing(backend, afterListing);
     const union = noteNames.union(tagNames);
     await recordIn(writer, [first], [firstTag.bytes, ...schemas]);
     const heldCount = await blobCountOf(writer);
-    afterListing.write = () => recordIn(writer, [second], [secondTag.bytes]);
+    const store = storeWritingAfterFirstListing(backend, () => recordIn(writer, [second], [secondTag.bytes]));
     const rows = await store.scan(union);
     expect(await namesOf(rows)).toEqual(["a", "x"]);
     expect(rows.blobCount).toBe(heldCount);
@@ -1187,14 +1182,14 @@ describe("an index over the blobs that the rows of another index link to", () =>
   it("is not filled where a row links to a blob written after the scan listed the blobs, and is by a later scan", async () => {
     const backend = new MemoryBackend();
     const writer = newStore(backend);
-    const afterListing: AfterListing = { write: undefined };
-    const store = storeWritingAfterListing(backend, afterListing);
     const imageCards = indexOverObjects(recordedStatements, note, cardSchema, () => [
       { card: new LinkValue(linkOf(image)), by: "" },
     ]);
     const imageCardSizes = sizesOver(imageCards);
     await recordIn(writer, [encodeObject(note, { names: ["a"] })], schemas);
-    afterListing.write = () => writer.write({ roots: [linkOf(image)], blobs: [image] });
+    const store = storeWritingAfterFirstListing(backend, () =>
+      writer.write({ roots: [linkOf(image)], blobs: [image] }),
+    );
     await expect(store.scan(imageCardSizes)).rejects.toThrow(
       `a scan reads ${linkOf(image)}, and what it is over gives no blob for ${linkOf(image)} of its closure`,
     );

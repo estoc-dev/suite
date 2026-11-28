@@ -62,8 +62,8 @@ export interface Store extends Scannable {
    *   members in the store, and none of any other blob held. Each member is read with its closure,
    *   which the store holds; a blob that is in a closure and is not a member is not read for rows of
    *   its own.
-   * - The scan is over the members and their closures. Where a row links to any other blob, the
-   *   scan of an index that reads that blob throws, though the store holds it.
+   * - The scan is over the members and their closures, and over no other blob that the store
+   *   holds.
    * - What is recorded in a collection is what the Records among its members link to, which the
    *   store wrote as it did every Record it holds. A statement that the store recorded gives no row
    *   of what an index reads from the records unless its Record is a member, whether or not the
@@ -139,9 +139,9 @@ export class StoreOf implements Store {
 
   async heldCollection(link: Link<unknown>): Promise<Scannable> {
     const members = membersOf(await readObject(this, link, collectionSchema));
-    // A blob set keeps what it has worked out, a failure of the store to read as well, so each scan
-    // is given a new one.
-    return { scan: (index) => blobSetOf(members, this).rowsOf(derivationOf(index)) };
+    // Each scan reads the closures anew, so one that follows a failure of the store to read is not
+    // given that failure.
+    return { scan: async (index) => (await blobSetOf(members, this)).rowsOf(derivationOf(index)) };
   }
 
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {

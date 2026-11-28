@@ -15,11 +15,6 @@ export interface BlobSet {
    * it read before.
    */
   rowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<DerivedObjects<F>>;
-  /**
-   * - `blobs` can list what the set has already, and `reader` gives each of them with its closure.
-   * - The rows of the set it gives are not kept with those of this one.
-   */
-  adding(blobs: readonly Link<unknown>[], reader: Reader): Promise<BlobSet>;
 }
 
 class ListedLinks implements Listing {
@@ -30,12 +25,11 @@ class ListedLinks implements Listing {
     this.links = links;
   }
 
-  async adding(links: Iterable<Link<unknown>> | AsyncIterable<Link<unknown>>): Promise<ListedLinks> {
+  /** `links` gives none of these. */
+  async adding(links: AsyncIterable<Link<unknown>>): Promise<ListedLinks> {
     const addedLinks: Link<unknown>[] = [];
     for await (const link of links) addedLinks.push(link);
-    if (addedLinks.length === 0) return this;
-    const listedLinks = new Set([...this.links, ...addedLinks]);
-    return listedLinks.size === this.links.length ? this : new ListedLinks([...listedLinks]);
+    return addedLinks.length === 0 ? this : new ListedLinks([...this.links, ...addedLinks]);
   }
 
   bytesOf(): undefined {
@@ -87,7 +81,6 @@ export class KeptRows {
         this.#objectsByDerivation.set(derivation, objects);
         return objects;
       },
-      adding: async (addedBlobs, reader) => new ListedBlobSet(await blobs.adding(addedBlobs), reader, blobSet),
     };
     return blobSet;
   }
@@ -95,40 +88,20 @@ export class KeptRows {
 
 /** `members` lists each of them once. */
 export function blobSetOf(members: readonly Link<unknown>[], reader: Reader): BlobSet {
-  return new ListedBlobSet(new ListedLinks(members), reader);
-}
-
-/** `blobs` lists those of `base` first, so the blobs after them are the ones added. */
-class ListedBlobSet implements BlobSet {
-  readonly blobCount: number;
-  readonly #blobs: ListedLinks;
-  readonly #reader: Reader;
-  readonly #base: BlobSet | undefined;
-  readonly #objectsByDerivation = new Map<object, Promise<unknown>>();
-
-  constructor(blobs: ListedLinks, reader: Reader, base?: BlobSet) {
-    this.blobCount = blobs.links.length;
-    this.#blobs = blobs;
-    this.#reader = reader;
-    this.#base = base;
-  }
-
-  async blobs(): Promise<ListedLinks> {
-    return this.#blobs;
-  }
-
-  rowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<DerivedObjects<F>> {
-    // What is worked out under what an index is made of are rows of it.
-    let objects = this.#objectsByDerivation.get(derivation) as Promise<DerivedObjects<F>> | undefined;
-    if (objects === undefined) {
-      const baseObjects = this.#base?.rowsOf(derivation) ?? Promise.resolve(new DerivedObjects(derivation));
-      objects = baseObjects.then((base) => base.addingOnTop(this.#reader, this));
-      this.#objectsByDerivation.set(derivation, objects);
-    }
-    return objects;
-  }
-
-  async adding(blobs: readonly Link<unknown>[], reader: Reader): Promise<BlobSet> {
-    return new ListedBlobSet(await this.#blobs.adding(blobs), reader, this);
-  }
+  const blobs = new ListedLinks(members);
+  const objectsByDerivation = new Map<object, Promise<unknown>>();
+  const blobSet: BlobSet = {
+    blobCount: members.length,
+    blobs: async () => blobs,
+    rowsOf: <F extends ValueMap>(derivation: Derivation<F>) => {
+      // What is worked out under what an index is made of are rows of it.
+      let objects = objectsByDerivation.get(derivation) as Promise<DerivedObjects<F>> | undefined;
+      if (objects === undefined) {
+        objects = new DerivedObjects(derivation).adding(reader, blobSet);
+        objectsByDerivation.set(derivation, objects);
+      }
+      return objects;
+    },
+  };
+  return blobSet;
 }

@@ -1,17 +1,6 @@
-import {
-  type Bytes,
-  blobsOf,
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  type ValueMap,
-} from "@estoc/object";
+import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
-import type { RecordBatch } from "./batch.ts";
-import type { Index } from "./collection.ts";
-import type { Rows } from "./sorted-rows.ts";
-import type { StagedStore, Store } from "./store.ts";
+import type { Store } from "./store.ts";
 
 /**
  * - `at` is in milliseconds since the Unix epoch, by the clock of the device that wrote the object.
@@ -49,51 +38,11 @@ export class Intake {
   }
 
   async receive(bundle: ReceivedBundle, via?: EncodedObject): Promise<InboundObject> {
-    const { inbound, stagedStore } = await this.#arrivalOf(bundle, via);
-    await stagedStore.commit();
-    return inbound;
-  }
-
-  async stage(bundle: ReceivedBundle, via?: EncodedObject): Promise<StagedStore> {
-    return (await this.#arrivalOf(bundle, via)).stagedStore;
-  }
-
-  async #arrivalOf(
-    bundle: ReceivedBundle,
-    via?: EncodedObject,
-  ): Promise<{ readonly inbound: InboundObject; readonly stagedStore: StagedStore }> {
     const data: InboundData = { bundle: new LinkValue(bundle.link), at: this.#clock() };
     const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: new LinkValue(via.link) });
     const viaBlobs = via === undefined ? [] : blobsOf(via);
-    const record = { statements: [inbound.link], blobs: [...blobsOf(inbound), ...viaBlobs] };
-    const stagedBundle = await this.#store.stage({ roots: [bundle.link], blobs: bundle.blobs() });
-    return { inbound, stagedStore: new StagedArrival(stagedBundle, this.#store, record) };
-  }
-}
-
-class StagedArrival implements StagedStore {
-  readonly #stagedBundle: StagedStore;
-  readonly #store: Store;
-  readonly #record: RecordBatch;
-
-  constructor(stagedBundle: StagedStore, store: Store, record: RecordBatch) {
-    this.#stagedBundle = stagedBundle;
-    this.#store = store;
-    this.#record = record;
-  }
-
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return this.#stagedBundle.get(link);
-  }
-
-  async commit(): Promise<void> {
-    await this.#stagedBundle.commit();
-    await this.#store.record(this.#record);
-  }
-
-  scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {
-    return this.#stagedBundle.scan(index);
+    await this.#store.write({ roots: [bundle.link], blobs: bundle.blobs() });
+    await this.#store.record({ statements: [inbound.link], blobs: [...blobsOf(inbound), ...viaBlobs] });
+    return inbound;
   }
 }

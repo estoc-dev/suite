@@ -19,7 +19,7 @@ import {
 } from "@estoc/object";
 import { checkHonors, peopleView } from "@estoc/people";
 import type { DataOf } from "@estoc/schema";
-import { Intake, type StagedStore, type Store, view } from "@estoc/store";
+import { Intake, type Store, view } from "@estoc/store";
 import { hex } from "@scure/base";
 import { openedMailboxesView } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
@@ -194,21 +194,20 @@ async function post<K extends string, F extends Readonly<Record<K, LinkValue<unk
   },
   signature: Signature,
   blobs: readonly Bytes<unknown>[],
-  { intake, origin }: Posting,
+  { store, intake, origin }: Posting,
 ): Promise<{ readonly signature: Signature; readonly data: F }> {
   const answer = await postSigned(to.url, signature, blobs, { statuses: [200, 201] });
-  const stagedStore = await intake.stage(answer, origin);
-  const stagedPeople = await view(stagedStore, peopleView);
-  const acknowledgement = await signatures.read(answer.link, stagedStore);
-  await checkHonors(stagedPeople, acknowledgement);
-  if (!stagedPeople.personOf(to.service).hasSigned(acknowledgement)) {
+  await intake.receive(answer, origin);
+  const people = await view(store, peopleView);
+  const acknowledgement = await signatures.read(answer.link, store);
+  await checkHonors(people, acknowledgement);
+  if (!people.personOf(to.service).hasSigned(acknowledgement)) {
     throw new Error("the acknowledgement is signed for another identifier than the service's");
   }
-  const { data } = await readObject(stagedStore, acknowledgement.object, to.schema);
+  const { data } = await readObject(store, acknowledgement.object, to.schema);
   const acknowledgedSignature = data[to.field].link;
   if (acknowledgedSignature !== signature.link)
     throw new Error(`the acknowledgement is of ${acknowledgedSignature}, not the one sent`);
-  await stagedStore.commit();
   return { signature: acknowledgement, data };
 }
 
@@ -289,16 +288,17 @@ export class Services {
   }
 
   /**
-   * What the origin answers over TLS is the service's, so the identity that signed the Service is
-   * taken as the service's.
+   * - What the origin answers over TLS is the service's, so the identity that signed the Service is
+   *   taken as the service's.
+   * - The answer is kept as come in from the origin before it is read, so a Service refused here
+   *   is one the store holds, and is found by its identifier as one that came in at a mailbox is.
    */
   async fetch(origin: string): Promise<Service> {
     checkOrigin(origin);
     const bundle = await bundleIn(await fetch(new URL("/", origin), REQUEST), [200]);
-    const stagedStore = await this.#intake.stage(bundle, this.#originOf(origin));
-    const { service } = await this.#read(bundle.link, stagedStore);
+    await this.#intake.receive(bundle, this.#originOf(origin));
+    const { service } = await this.#read(bundle.link);
     if (service.origin !== origin) throw new Error(`the Service at ${origin} names ${service.origin}`);
-    await stagedStore.commit();
     return service;
   }
 
@@ -351,7 +351,7 @@ export class Services {
     const locations = await view(this.#store, locationsView);
     const people = await view(this.#store, peopleView);
     const [latest] = await locations.servicesOf(identifier, people);
-    return latest === undefined ? undefined : this.#read(latest.link, this.#store);
+    return latest === undefined ? undefined : this.#read(latest.link);
   }
 
   async #listedOffer<
@@ -367,13 +367,13 @@ export class Services {
     return offer;
   }
 
-  async #read(link: Link<unknown>, reader: Store | StagedStore): Promise<ServiceListing> {
-    const people = await view(reader, peopleView);
-    const serviceSignature = await signatures.read(link, reader);
+  async #read(link: Link<unknown>): Promise<ServiceListing> {
+    const people = await view(this.#store, peopleView);
+    const serviceSignature = await signatures.read(link, this.#store);
     await checkHonors(people, serviceSignature);
     const { signedIdentity, object } = serviceSignature;
     const { identifier } = signedIdentity.identity;
-    const { origin, at, offers } = (await readObject(reader, object, serviceSchema)).data;
+    const { origin, at, offers } = (await readObject(this.#store, object, serviceSchema)).data;
     checkOrigin(origin);
     const posting = {
       store: this.#store,
@@ -383,7 +383,7 @@ export class Services {
     const accountOffers: AccountOffer[] = [];
     const mailboxOffers: MailboxOffer[] = [];
     for (const { link: listed } of offers) {
-      const bytes: Uint8Array | undefined = await reader.get(listed);
+      const bytes: Uint8Array | undefined = await this.#store.get(listed);
       if (bytes === undefined) throw new AbsentBlob(listed);
       const schema = schemaOf(bytes);
       const url = new URL(`/${listed}`, origin);

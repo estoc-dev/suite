@@ -1,27 +1,8 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  linkOf,
-  readObject,
-  type ValueMap,
-} from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import {
-  arrivalsView,
-  heldObjectsOf,
-  type InboundObject,
-  Intake,
-  inboundSchema,
-  MemoryBackend,
-  RefusedBatch,
-  recordedStatements,
-  Store,
-  view,
-} from "../src/index.ts";
+import { Intake, inboundSchema, MemoryBackend, RefusedBatch, recordedStatements, Store } from "../src/index.ts";
 import { indexOverObjects } from "./objects.ts";
 
 // Every field these tests write, each optional, so that one schema takes all their objects.
@@ -151,54 +132,6 @@ describe("an intake", () => {
     await expect(intake.receive(bundleOf(note))).rejects.toThrow(RefusedBatch);
     expect(await listOf(store.records())).toEqual([]);
     expect(await store.get(note.link)).toBeUndefined();
-  });
-
-  it("stages a bundle, and neither keeps it nor records that it came in until that is committed", async () => {
-    const { store, intake } = sides();
-    const channel = schema("Channel", { name: string() });
-    const mailbox = encodeObject(channel, { name: "a mailbox" });
-    const note = object({ text: "hello" });
-    const stagedStore = await intake.stage(bundleOf(note), mailbox);
-    expect(await stagedStore.get(note.link)).toEqual(note.bytes);
-    expect(await store.get(note.link)).toBeUndefined();
-    expect(await listOf(store.records())).toEqual([]);
-    await stagedStore.commit();
-    expect(await store.get(note.link)).toEqual(note.bytes);
-    const [inbound, ...others] = (await listOf(store.records())) as Link<InboundObject>[];
-    expect(others).toEqual([]);
-    expect((await readObject(store, inbound as Link<InboundObject>, inboundSchema)).data).toEqual({
-      bundle: new LinkValue(note.link),
-      at: 1000,
-      via: new LinkValue(mailbox.link),
-    });
-  });
-
-  it("gives a view of the arrivals, on a staged bundle, no arrival of the bundle until that is committed", async () => {
-    const { store, intake } = sides();
-    const note = object({ text: "hello" });
-    const arrivals = arrivalsView(anything);
-    const stagedStore = await intake.stage(bundleOf(note));
-    expect(await (await view(stagedStore, arrivals)).atOf(note.link)).toBeUndefined();
-    await stagedStore.commit();
-    expect(await (await view(store, arrivals)).atOf(note.link)).toBe(1000);
-  });
-
-  it("gives an index over blobs, on a staged bundle, the blobs of the bundle", async () => {
-    const { intake } = sides();
-    const textSchema = schema("Text", { text: string() });
-    const texts = indexOverObjects(heldObjectsOf(anything), anything, textSchema, ({ data }) =>
-      data.text === undefined ? [] : [{ text: data.text }],
-    );
-    const stagedStore = await intake.stage(bundleOf(object({ text: "hello" })));
-    expect(
-      (await listOf((await stagedStore.scan(texts)).orderedBy("text").range([]))).map(({ data }) => data.text),
-    ).toEqual(["hello"]);
-  });
-
-  it("refuses to stage a bundle that it refuses to receive", async () => {
-    const { intake } = sides();
-    const note = object({ image: new LinkValue(linkOf(utf8("not in the bundle"))) });
-    await expect(intake.stage(bundleOf(note))).rejects.toThrow(RefusedBatch);
   });
 
   it("keeps a bundle with no record of it when the channel links to a blob that nothing holds", async () => {

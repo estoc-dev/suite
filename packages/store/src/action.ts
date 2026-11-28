@@ -12,7 +12,7 @@ import {
 import type { Batch, RecordBatch } from "./batch.ts";
 import type { Index } from "./collection.ts";
 import type { Rows } from "./sorted-rows.ts";
-import type { RecordedStatements, Scannable, StagedStore, Store } from "./store.ts";
+import type { RecordedStatements, Scannable, Store } from "./store.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
@@ -82,8 +82,8 @@ export class Action<Q extends ValueMap, R extends ValueMap, E extends object = o
  *   the store it is given.
  * - A batch `run` leaves under way when it answers is waited for, and does not fail the action when
  *   it is refused: the action fails as `run` throws.
- * - Once `perform` has taken what `run` answered or threw, the store given to `run` refuses `write`,
- *   `record` and the `commit` of what it staged.
+ * - Once `perform` has taken what `run` answered or threw, the store given to `run` refuses `write`
+ *   and `record`.
  */
 export function actionOver<Q extends ValueMap, R extends ValueMap, E extends object = object>(
   requestSchema: Schema<Q>,
@@ -188,12 +188,6 @@ class NotingStore implements Store {
     await this.#commitNotes.note(writtenRoots, () => this.#store.write({ roots: writtenRoots, blobs }));
   }
 
-  async stage({ roots, blobs }: Batch): Promise<StagedStore> {
-    const stagedRoots = [...roots];
-    const stagedStore = await this.#store.stage({ roots: stagedRoots, blobs });
-    return new NotingStagedStore(stagedStore, stagedRoots, this.#commitNotes);
-  }
-
   async record({ statements, blobs }: RecordBatch): Promise<void> {
     const statementLinks = [...statements];
     await this.#commitNotes.note(statementLinks, () => this.#store.record({ statements: statementLinks, blobs }));
@@ -221,31 +215,5 @@ class NotingStore implements Store {
 
   scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {
     return this.#store.scan(index);
-  }
-}
-
-class NotingStagedStore implements StagedStore {
-  readonly #stagedStore: StagedStore;
-  readonly #roots: readonly Link<unknown>[];
-  readonly #commitNotes: CommitNotes;
-
-  constructor(stagedStore: StagedStore, roots: readonly Link<unknown>[], commitNotes: CommitNotes) {
-    this.#stagedStore = stagedStore;
-    this.#roots = roots;
-    this.#commitNotes = commitNotes;
-  }
-
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return this.#stagedStore.get(link);
-  }
-
-  async commit(): Promise<void> {
-    await this.#commitNotes.note(this.#roots, () => this.#stagedStore.commit());
-  }
-
-  scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {
-    return this.#stagedStore.scan(index);
   }
 }

@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { array, boolean, type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, test } from "vitest";
 import {
   actionOver,
@@ -8,7 +8,6 @@ import {
   MemoryBackend,
   perform,
   RefusedBatch,
-  type StagedStore,
   Store,
   writtenObjectSchema,
   writtenObjectsOf,
@@ -22,7 +21,7 @@ const writtenAt = (object: { readonly link: Link<unknown> }, at: number) =>
 
 const heldCards = indexOverObjects(heldObjectsOf(cardSchema), cardSchema, cardSchema, ({ data }) => [data]);
 
-async function cardNamesIn(store: Store | StagedStore): Promise<string[]> {
+async function cardNamesIn(store: Store): Promise<string[]> {
   const names: string[] = [];
   for await (const { data } of (await store.scan(heldCards)).orderedBy("name").range([])) names.push(data.name);
   return names;
@@ -59,17 +58,6 @@ const listCards = actionOver(
   }),
 );
 
-const draftCard = actionOver(
-  schema("Draft Card", { name: string(), isKept: boolean() }),
-  schema("Card Draft", { names: array(string()) }),
-  async ({ name, isKept }, store) => {
-    const draft = card(name);
-    const stagedStore = await store.stage({ roots: [draft.link], blobs: [draft.bytes, ...cardSchema.blobs] });
-    if (isKept) await stagedStore.commit();
-    return { names: await cardNamesIn(stagedStore) };
-  },
-);
-
 describe("an action performed on a store", () => {
   it("gives its result as an object of its result schema, which the store does not come to hold", async () => {
     const store = newStore();
@@ -97,19 +85,6 @@ describe("an action performed on a store", () => {
     expect(result.data.names).toEqual(["ace", "king"]);
     expect(commits).toEqual([]);
     expect(await blobsOf(store)).toEqual(blobs);
-  });
-
-  it("gives the roots of a batch it staged once the batch is committed, and scans what it staged", async () => {
-    const store = newStore();
-    await perform(store, addCard, { name: "king" });
-    const discardedDraft = await perform(store, draftCard, { name: "ace", isKept: false });
-    expect(discardedDraft.result.data.names).toEqual(["ace", "king"]);
-    expect(discardedDraft.commits).toEqual([]);
-    expect(await store.get(card("ace").link)).toBeUndefined();
-    const keptDraft = await perform(store, draftCard, { name: "ace", isKept: true });
-    expect(keptDraft.result.data.names).toEqual(["ace", "king"]);
-    expect(keptDraft.commits).toEqual([card("ace").link]);
-    expect(await cardNamesIn(store)).toEqual(["ace", "king"]);
   });
 
   it("gives the commits of a batch that adds nothing to what the store holds", async () => {
@@ -165,14 +140,10 @@ describe("an action performed on a store", () => {
 
   it("gives the commits of batches under way at once, in either order", async () => {
     const addBoth = actionOver(schema("Add Both Cards", {}), schema("Added Both Cards", {}), async (_, store) => {
-      const stagedStore = await store.stage({
-        roots: [card("king").link],
-        blobs: [card("king").bytes, ...cardSchema.blobs],
-      });
       const { statements, blobs } = writtenObjectsOf([card("ace").link], 0);
       await Promise.all([
         store.record({ statements, blobs: [...blobs, card("ace").bytes, ...cardSchema.blobs] }),
-        stagedStore.commit(),
+        store.write({ roots: [card("king").link], blobs: [card("king").bytes, ...cardSchema.blobs] }),
       ]);
       return {};
     });
@@ -256,24 +227,20 @@ describe("an action performed on a store", () => {
     await expect(perform(newStore(), failInOtherRealm, {})).rejects.toBe(failure);
   });
 
-  it("refuses a batch begun on its store, and the commit of what it staged, after its promise was fulfilled", async () => {
+  it("refuses a batch begun on its store after its promise was fulfilled", async () => {
     const storesGiven: Store[] = [];
-    const stagedStoresGiven: StagedStore[] = [];
-    const keepStores = actionOver(schema("Keep Stores", {}), schema("Kept Stores", {}), async (_, store) => {
+    const keepStore = actionOver(schema("Keep Store", {}), schema("Kept Store", {}), async (_, store) => {
       storesGiven.push(store);
-      stagedStoresGiven.push(
-        await store.stage({ roots: [card("ace").link], blobs: [card("ace").bytes, ...cardSchema.blobs] }),
-      );
       return {};
     });
     const store = newStore();
-    const { commits } = await perform(store, keepStores, {});
+    const { commits } = await perform(store, keepStore, {});
     const [storeGiven] = storesGiven;
-    const [stagedStoreGiven] = stagedStoresGiven;
     assert.exists(storeGiven);
-    assert.exists(stagedStoreGiven);
     await expect(storeGiven.record({ statements: [], blobs: [] })).rejects.toThrow(noBatchAfterAnswer);
-    await expect(stagedStoreGiven.commit()).rejects.toThrow(noBatchAfterAnswer);
+    await expect(
+      storeGiven.write({ roots: [card("ace").link], blobs: [card("ace").bytes, ...cardSchema.blobs] }),
+    ).rejects.toThrow(noBatchAfterAnswer);
     expect(await cardNamesIn(storeGiven)).toEqual([]);
     expect(commits).toEqual([]);
     expect(await blobsOf(store)).toEqual([]);

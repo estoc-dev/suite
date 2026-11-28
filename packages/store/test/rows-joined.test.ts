@@ -179,13 +179,6 @@ describe("the rows of an index joined to those of the blob that a field links to
     expect(Object.keys(await endsByName(store)).sort()).toEqual(["north", "south"]);
   });
 
-  it("hold over a staged batch those of the batch as well, which its store has not", async () => {
-    const store = await storeHolding(north);
-    const stagedStore = await store.stage(batchOf(south));
-    expect(Object.keys(await endsByName(stagedStore)).sort()).toEqual(["north", "south"]);
-    expect(Object.keys(await endsByName(store))).toEqual(["north"]);
-  });
-
   it("are of an index with no definition, where both of those joined have one", () => {
     expect(trips.definition).toBeDefined();
     expect(routeEnds.definition).toBeDefined();

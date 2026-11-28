@@ -252,11 +252,6 @@ describe("a store given a batch with a Record among its blobs", () => {
     await expect(store.write({ roots: [statement.link], blobs })).rejects.toThrow(refusal);
   });
 
-  it("refuses to stage it", async () => {
-    const { store } = sides();
-    await expect(store.stage({ roots: [record.link], blobs })).rejects.toThrow(refusal);
-  });
-
   it("refuses to record it, though it would write the same Record", async () => {
     const { store } = sides();
     await expect(store.record({ statements: [statement.link], blobs })).rejects.toThrow(refusal);
@@ -277,13 +272,6 @@ describe("a store given a batch that links to a Record", () => {
     await store.write({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] });
     expect(await store.get(shown.link)).toEqual(shown.bytes);
     expect(await listOf(store.records())).toEqual([statement.link]);
-  });
-
-  it("stages it once it holds the Record", async () => {
-    const { store } = sides();
-    await store.record(batchOf([statement], statementBlobs));
-    const stagedStore = await store.stage({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] });
-    expect(await stagedStore.get(shown.link)).toEqual(shown.bytes);
   });
 
   it("refuses to write it before it holds the Record, for a blob it does not hold", async () => {

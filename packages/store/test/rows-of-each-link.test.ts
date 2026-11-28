@@ -211,14 +211,6 @@ describe("the rows of an index of each link from what a field links to", () => {
     expect(await stopsIn(store, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
   });
 
-  it("hold over a staged batch those of the batch as well, which its store has not", async () => {
-    const store = await storeHolding(north);
-    const stagedStore = await store.stage(batchOf(south));
-    expect(await stopsIn(stagedStore, stops, "south")).toEqual([route.link, lisbon.link, faro.link].sort());
-    expect(await stopsIn(stagedStore, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
-    expect(await stopsIn(store, stops, "south")).toEqual([]);
-  });
-
   it("are of an index with no definition, where the index read has one", () => {
     expect(trips.definition).toBeDefined();
     expect(stops.definition).toBeUndefined();

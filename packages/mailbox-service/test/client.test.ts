@@ -163,22 +163,27 @@ describe("a service reached at its origin", () => {
     await expect(services.fetch(origin)).rejects.toThrow();
   });
 
-  it("refuses a Service that names another origin, and writes nothing", async () => {
+  it("refuses a Service that names another origin, which the store keeps as come in from the origin that gave it", async () => {
     const { service } = await memoryService({ origin: "https://mail.example" });
     const { origin } = await startServer((request) => service.fetch(request));
     const { store, services } = client();
     await expect(services.fetch(origin)).rejects.toThrow(`the Service at ${origin} names https://mail.example`);
-    expect(await inboundRowsOf(store)).toEqual([]);
+    const [[link, via] = []] = await inboundRowsOf(store);
+    assert.exists(link);
+    expect(via).toBe(origin);
+    const { signedIdentity } = await signatures.read(link, store);
+    expect(await services.latestOf(signedIdentity)).toMatchObject({ origin: "https://mail.example", link });
   });
 
-  it("refuses a Service by an agent that an identity version of the service, which the store holds, takes out, and writes nothing", async () => {
+  it("refuses a Service by an agent that an identity version of the service, which the store holds, takes out, and keeps it as come in from there", async () => {
     const { store, services } = client();
     const removedActor = await removeAgent(store);
     const { origin } = await startServer(
       async (_, origin) => new Response(await signedService(origin, [offer], removedActor)),
     );
     await expect(services.fetch(origin)).rejects.toThrow(/is not honored/);
-    expect(await inboundRowsOf(store)).toEqual([]);
+    expect((await inboundRowsOf(store)).map(([, via]) => via)).toEqual([origin]);
+    expect(await services.latestOf(removedActor.signedIdentity)).toBeUndefined();
   });
 
   it("takes what a service signs by its root while the store holds a later identity version that lists the root, which the service has not seen", async () => {
@@ -438,15 +443,15 @@ describe("an account offer", () => {
 });
 
 describe("accepting an account offer", () => {
-  it("refuses an acknowledgement signed for another identifier than the service's, and writes nothing", async () => {
+  it("refuses an acknowledgement signed for another identifier than the service's, which the store keeps as come in from there", async () => {
     const { origin } = await startService({}, async (_, request) => acknowledgementBy(await actorOf(mallory), request));
     const { store, services } = client();
     const account = await accountAt(services, origin);
     await expect(account.accept(await actorOf(alice))).rejects.toThrow(/signed for another identifier/);
-    expect(await inboundRowsOf(store)).toHaveLength(1);
+    expect((await inboundRowsOf(store)).map(([, via]) => via)).toEqual([origin, origin]);
   });
 
-  it("refuses an acknowledgement by an agent that a later identity version of the service, which the store holds, does not list", async () => {
+  it("refuses an acknowledgement by an agent that a later identity version of the service, which the store holds, does not list, and keeps it as come in from there", async () => {
     const [removedAgent, listedAgent] = [signer(ed25519, 7), signer(ed25519, 8)];
     const earlier = actorSigningBy(
       removedAgent,
@@ -464,10 +469,10 @@ describe("accepting an account offer", () => {
     const { store, services } = client();
     const account = await accountAt(services, origin);
     await expect(account.accept(await actorOf(alice))).rejects.toThrow(/is not honored/);
-    expect(await inboundRowsOf(store)).toHaveLength(1);
+    expect((await inboundRowsOf(store)).map(([, via]) => via)).toEqual([origin, origin]);
   });
 
-  it("refuses the service's acknowledgement of another acceptance than the one it sent, and writes nothing", async () => {
+  it("refuses the service's acknowledgement of another acceptance than the one it sent, which the store keeps as come in from there", async () => {
     const bobs = await (await actorOf(bob)).sign(offer);
     const { origin } = await startService({}, async (service, request) =>
       service.fetch(
@@ -480,7 +485,7 @@ describe("accepting an account offer", () => {
     const { store, services } = client();
     const account = await accountAt(services, origin);
     await expect(account.accept(await actorOf(alice))).rejects.toThrow(/not the one sent/);
-    expect(await inboundRowsOf(store)).toHaveLength(1);
+    expect((await inboundRowsOf(store)).map(([, via]) => via)).toEqual([origin, origin]);
   });
 });
 

@@ -11,7 +11,9 @@ import {
 import { array, boolean, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
+  anyMemberObject,
   type Backend,
+  type Collection,
   heldBlobs,
   heldObjectsOf,
   type Index,
@@ -134,23 +136,107 @@ describe("the rows of an index where a field holds a value given", () => {
   it("are refused where the rows have no such field", () => {
     // The compiler takes a name typed as a string where the fields of the rows are not said.
     const rowsOfAny: Index<Record<string, string>> = indexOver(shopRows, schema("Named", { name: string() }), () => []);
-    expect(() => rowsOfAny.rowsWhere("nmae", "open")).toThrow("a row of Named has no field nmae");
+    expect(() => rowsOfAny.rowsWhere("nmae", "open")).toThrow(
+      "the path compared takes the field nmae, which Named has not",
+    );
   });
 
   it("are refused where the field is not a link, a string, an integer or a boolean", () => {
     // @ts-expect-error An array is not compared.
     expect(() => shopRows.rowsWhere("tags", [])).toThrow(
-      "a row of Shop Row holds array under tags, and what is compared is a link, a string, an integer or a boolean",
+      "the path compared gives array of string, and what is compared is a link, a string, an integer or a boolean",
     );
   });
 
   it("are refused where the value is of another type than the field", () => {
     // @ts-expect-error An integer is not the string that the rows hold.
     expect(() => shopRows.rowsWhere("name", 2)).toThrow(
-      "a row of Shop Row holds string under name, and the value given is not one",
+      "the path compared gives string, and the value given is not one",
     );
     expect(() => shopRows.rowsWhere("count", 1.5)).toThrow(
-      "a row of Shop Row holds integer under count, and the value given is not one",
+      "the path compared gives integer, and the value given is not one",
+    );
+  });
+});
+
+describe("the blobs of a collection that a path takes a value given of", () => {
+  const held = schema("Held", { blob: link() });
+  const linksIn = async (store: Store, collection: Collection) => {
+    const rows = await store.scan(indexOver(collection, held, ({ link }) => [{ blob: new LinkValue(link) }]));
+    return { links: (await rowsOf(rows)).map(({ data }) => data.blob.link).sort(), failures: rows.failures };
+  };
+  const image = new TextEncoder().encode("an image");
+  const noted = schema("Noted", { name: string(), note: optional(string()) });
+
+  it("are the objects that name a schema, where the path takes the schema of any object", async () => {
+    const store = await storeHolding([open, shut]);
+    await store.write({ roots: [linkOf(image)], blobs: [image] });
+    const shops = heldBlobs.membersWhere(anyMemberObject.schema, new LinkValue(shop.link));
+    expect(await linksIn(store, shops)).toEqual({ links: [open.link, shut.link].sort(), failures: [] });
+  });
+
+  it("are those of the schema that the path takes a field of which hold the value, and no other blob", async () => {
+    const store = await storeHolding([open, shut, late]);
+    await store.write({ roots: [linkOf(image)], blobs: [image] });
+    const withTwo = heldBlobs.membersWhere(member.field("count"), 2);
+    expect(await linksIn(store, withTwo)).toEqual({ links: [open.link, late.link].sort(), failures: [] });
+  });
+
+  it("are none of an object that leaves the field out", async () => {
+    const [bare, away] = [
+      encodeObject(noted, { name: "bare" }),
+      encodeObject(noted, { name: "away", note: "back soon" }),
+    ];
+    const store = new Store(new MemoryBackend());
+    await store.write({ roots: [bare.link, away.link], blobs: [bare.bytes, away.bytes, ...noted.blobs] });
+    const backSoon = heldBlobs.membersWhere(memberObjectOf(noted).field("note"), "back soon");
+    expect(await linksIn(store, backSoon)).toEqual({ links: [away.link], failures: [] });
+  });
+
+  it("are the rows that `rowsWhere` gives, where the path takes a field of the rows of an index", async () => {
+    const store = await storeHolding([open, shut, late]);
+    const { links } = await linksIn(store, shopRows.membersWhere(memberObjectOf(shopRow).field("count"), 2));
+    const rows = await rowsOf(await store.scan(shopRows.rowsWhere("count", 2)));
+    expect(links).toEqual(rows.map(({ link }) => link).sort());
+    expect(links).toHaveLength(2);
+  });
+
+  it("are read by an index that takes paths of them", async () => {
+    const named = schema("Named", { name: string() });
+    const namesOfTwo = heldBlobs
+      .membersWhere(member.field("count"), 2)
+      .rowsTaking(named, { name: member.field("name") });
+    const store = await storeHolding([open, shut, late]);
+    expect(await namesIn(store, namesOfTwo)).toEqual(["late", "open"]);
+  });
+
+  it("hold on a later scan those of what was written since", async () => {
+    const withTwo = heldBlobs.membersWhere(member.field("count"), 2);
+    const store = await storeHolding([open, shut]);
+    expect((await linksIn(store, withTwo)).links).toEqual([open.link]);
+    await store.write(batchOf(late));
+    expect((await linksIn(store, withTwo)).links).toEqual([open.link, late.link].sort());
+  });
+
+  it("have among their failures one that names the schema that the path takes it as and does not fit it", async () => {
+    const misfit = objectFormat.encode(new ObjectValue(shop.link, { name: 1 }));
+    const store = await storeHolding([open]);
+    await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
+    const { links, failures } = await linksIn(store, heldBlobs.membersWhere(member.field("name"), "open"));
+    expect(links).toEqual([open.link]);
+    expect(failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
+  });
+
+  it("are the object that a link given is of, whatever the link is said to link to", async () => {
+    const store = await storeHolding([open]);
+    const shopSchema = heldBlobs.membersWhere(anyMemberObject.link, new LinkValue(shop.link));
+    expect(await linksIn(store, shopSchema)).toEqual({ links: [shop.link], failures: [] });
+  });
+
+  it("are refused where the value is of another type than the path takes", () => {
+    // @ts-expect-error A string is not the link that the path takes.
+    expect(() => heldBlobs.membersWhere(anyMemberObject.link, "open")).toThrow(
+      "the path compared gives link, and the value given is not one",
     );
   });
 });

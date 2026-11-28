@@ -290,8 +290,9 @@ export class Services {
   /**
    * - What the origin answers over TLS is the service's, so the identity that signed the Service is
    *   taken as the service's.
-   * - The answer is kept as come in from the origin before it is read, so a Service refused here
-   *   is one the store holds, and is found by its identifier as one that came in at a mailbox is.
+   * - The answer is kept as come in from the origin before it is read, so the store holds a Service
+   *   that is refused here, and what looks for the Service of its identifier reads this one as it
+   *   does one that came in at a mailbox.
    */
   async fetch(origin: string): Promise<Service> {
     checkOrigin(origin);

@@ -141,6 +141,21 @@ async function acknowledgementBy(by: Actor, request: Request) {
   return new Response(encodeBundle(signature.link, [...signature.blobs, ...blobs]), { status: 201 });
 }
 
+/** Answers as `answer` does, and lists the root of each bundle it answers with. */
+function listingRoots<Given extends readonly unknown[]>(answer: (...given: Given) => Promise<Response>) {
+  const roots: Link<unknown>[] = [];
+  return {
+    roots,
+    answer: async (...given: Given) => {
+      const response = await answer(...given);
+      roots.push(decodeBundle(new Uint8Array(await response.clone().arrayBuffer())).link);
+      return response;
+    },
+  };
+}
+
+const rowsFrom = (origin: string, links: readonly Link<unknown>[]) => [...links].sort().map((link) => [link, origin]);
+
 describe("a service reached at its origin", () => {
   it("is the identity that signed the Service there, which the store keeps as come in from that origin", async () => {
     const { origin } = await startService({ start: 2_000 });
@@ -235,6 +250,19 @@ describe("a service found by its identifier", () => {
     const { signedIdentity } = await services.fetch(first.origin);
     await Promise.all([first.close(), movedService.close()]);
     expect(await services.latestOf(signedIdentity)).toMatchObject({ origin: movedService.origin, at: 5_000 });
+  });
+
+  it("is refused while the latest Service that the store holds names plain http to another machine, and the one before it is not taken in its place", async () => {
+    const actor = await actorOf(serviceSigner);
+    const first = await startServer(async (_, origin) => new Response(await signedService(origin, [offer], actor, 1)));
+    const movedService = await startServer(
+      async () => new Response(await signedService("http://mail.example", [offer], actor, 2)),
+    );
+    const { services } = client();
+    const { signedIdentity } = await services.fetch(first.origin);
+    await expect(services.fetch(movedService.origin)).rejects.toThrow(/not at http:\/\/mail\.example/);
+    await expect(services.latestOf(signedIdentity)).rejects.toThrow(/not at http:\/\/mail\.example/);
+    await expect(services.accountOffer(offer.link)).rejects.toThrow(/not at http:\/\/mail\.example/);
   });
 
   it("gives the offer of an account that the latest Service lists, taken at its origin", async () => {
@@ -444,11 +472,15 @@ describe("an account offer", () => {
 
 describe("accepting an account offer", () => {
   it("refuses an acknowledgement signed for another identifier than the service's, which the store keeps as come in from there", async () => {
-    const { origin } = await startService({}, async (_, request) => acknowledgementBy(await actorOf(mallory), request));
+    const posts = listingRoots(async (_: MailboxService, request: Request) =>
+      acknowledgementBy(await actorOf(mallory), request),
+    );
+    const { origin } = await startService({}, posts.answer);
     const { store, services } = client();
-    const account = await accountAt(services, origin);
-    await expect(account.accept(await actorOf(alice))).rejects.toThrow(/signed for another identifier/);
-    expect((await inboundRowsOf(store)).map(([, via]) => via)).toEqual([origin, origin]);
+    const service = await services.fetch(origin);
+    assert.exists(service.account);
+    await expect(service.account.accept(await actorOf(alice))).rejects.toThrow(/signed for another identifier/);
+    expect(await inboundRowsOf(store)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
   });
 
   it("refuses an acknowledgement by an agent that a later identity version of the service, which the store holds, does not list, and keeps it as come in from there", async () => {
@@ -461,20 +493,20 @@ describe("accepting an account offer", () => {
       listedAgent,
       await publish(serviceSigner, { prior: earlier.signedIdentity, agents: [listedAgent.key], at: 2_000 }),
     );
+    const posts = listingRoots((request: Request) => acknowledgementBy(earlier, request));
     const { origin } = await startServer(async (request, origin) =>
-      request.method === "POST"
-        ? acknowledgementBy(earlier, request)
-        : new Response(await signedService(origin, [offer], later)),
+      request.method === "POST" ? posts.answer(request) : new Response(await signedService(origin, [offer], later)),
     );
     const { store, services } = client();
-    const account = await accountAt(services, origin);
-    await expect(account.accept(await actorOf(alice))).rejects.toThrow(/is not honored/);
-    expect((await inboundRowsOf(store)).map(([, via]) => via)).toEqual([origin, origin]);
+    const service = await services.fetch(origin);
+    assert.exists(service.account);
+    await expect(service.account.accept(await actorOf(alice))).rejects.toThrow(/is not honored/);
+    expect(await inboundRowsOf(store)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
   });
 
   it("refuses the service's acknowledgement of another acceptance than the one it sent, which the store keeps as come in from there", async () => {
     const bobs = await (await actorOf(bob)).sign(offer);
-    const { origin } = await startService({}, async (service, request) =>
+    const posts = listingRoots(async (service: MailboxService, request: Request) =>
       service.fetch(
         new Request(request.url, {
           method: "POST",
@@ -482,10 +514,12 @@ describe("accepting an account offer", () => {
         }),
       ),
     );
+    const { origin } = await startService({}, posts.answer);
     const { store, services } = client();
-    const account = await accountAt(services, origin);
-    await expect(account.accept(await actorOf(alice))).rejects.toThrow(/not the one sent/);
-    expect((await inboundRowsOf(store)).map(([, via]) => via)).toEqual([origin, origin]);
+    const service = await services.fetch(origin);
+    assert.exists(service.account);
+    await expect(service.account.accept(await actorOf(alice))).rejects.toThrow(/not the one sent/);
+    expect(await inboundRowsOf(store)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
   });
 });
 

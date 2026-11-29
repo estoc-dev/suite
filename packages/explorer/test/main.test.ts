@@ -41,7 +41,6 @@ async function run(script: string, args: readonly string[]) {
   return { code, stderr };
 }
 
-/** Starts main.ts with `args`, resolving once it serves, with the origin it writes then. */
 async function start(args: readonly string[]) {
   const child = spawn(process.execPath, [main, ...args], { stdio: ["ignore", "pipe", "inherit"] });
   onTestFinished(() => void child.kill());

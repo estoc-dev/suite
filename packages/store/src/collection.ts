@@ -199,7 +199,6 @@ function rowsOfEachLinked<N extends string>(
   return new UniformCollection<ValueMap>(new Derivation(schema, [part]));
 }
 
-/** `rows` gives rows of `schema`, and each is a row of what is derived, with the link it has there. */
 export function derivationOfRows<F extends ValueMap>(rows: Collection, schema: Schema<F>): Derivation<F> {
   const part: Part<F> = {
     collection: rows,
@@ -313,7 +312,6 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     return linkedBlobs;
   }
 
-  /** The rows that hold `value` under `field`, each with the link it has here. */
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): UniformCollection<F> {
     const { schema } = this.#derivation;
     return this.membersWhere(memberObjectOf(schema).field(field), value).rowsOf(schema);
@@ -456,7 +454,6 @@ export function heldObjectsOf(schema: Schema): Collection {
   return objects;
 }
 
-/** The Records among the blobs read, which what reads the records of a store reads. */
 export const heldRecords: UniformCollection<RecordData> = heldObjectsOf(recordSchema).rowsOf(recordSchema);
 
 /**

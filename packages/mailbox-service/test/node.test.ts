@@ -3,7 +3,6 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { readBody } from "../src/http.ts";
 import { serve } from "../src/node.ts";
 
-/** A handler served at 127.0.0.1 that reads a body of up to 1 KiB, or none at `/unread`, or throws at `/throw`. */
 async function startServer() {
   const server = await serve(async (request) => {
     const { pathname } = new URL(request.url);
@@ -16,7 +15,6 @@ async function startServer() {
   return server;
 }
 
-/** A client that sends a request once the one before is sent whole and answered. */
 function oneAtATime() {
   const agent = new Agent({ keepAlive: true, maxSockets: 1 });
   onTestFinished(() => agent.destroy());

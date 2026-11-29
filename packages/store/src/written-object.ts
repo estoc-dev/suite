@@ -26,10 +26,7 @@ export function writtenObjectsOf(objects: Iterable<Link<unknown>>, at: number): 
 
 const writtenObject = memberObjectOf(writtenObjectSchema);
 
-/**
- * The Written Objects among the statements the store recorded. A row is encoded to the same bytes
- * as the Written Object it comes of, so the rows are those Written Objects.
- */
+/** A row is encoded to the same bytes as the Written Object it comes of, so the rows are those Written Objects. */
 export const recordedWrittenObjects: Index<WrittenObjectData> = recordedStatements.rowsTaking(writtenObjectSchema, {
   object: writtenObject.field("object"),
   at: writtenObject.field("at"),

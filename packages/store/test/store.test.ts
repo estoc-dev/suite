@@ -18,7 +18,6 @@ const unnamedSchemas = [schema("Card", { name: string() }), schema("Tag", { text
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
 
-/** The batch that keeps `objects`, with those of `blobs` in their closures. */
 const batchOf = (
   objects: readonly { readonly link: Link<unknown>; readonly bytes: Uint8Array }[],
   blobs: Iterable<Uint8Array> = [],

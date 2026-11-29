@@ -23,7 +23,6 @@ export async function storeOfNote(backend: Backend = new MemoryBackend()): Promi
   return store;
 }
 
-/** The two ends of a channel, which closes once the test finishes. */
 export function channelEnds(): [Channel, Channel] {
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());

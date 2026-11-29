@@ -81,7 +81,6 @@ async function openInbox({ post }: Person, on = network): Promise<OpenedInbox> {
   return { queue, inbox, pickup: queue.pickup(inbox.mailbox) };
 }
 
-// `from` hands what its store holds under `root` to `to` out of band, and `to` keeps it.
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())));
 }
@@ -109,7 +108,6 @@ async function grantInbox(from: Person, to: Person): Promise<OpenedInbox> {
   return openedInbox;
 }
 
-// A signed note in the store of whoever acts, to send.
 async function writeNote({ actor, store }: Person, text: string) {
   const object = encodeObject(note, { text });
   const signature = await actor.sign(object);

@@ -46,7 +46,6 @@ const readFrom = (bytes: Uint8Array, ...blobs: Uint8Array[]) => {
   const signedIdentityBytes = unsignedOf(linkOf(bytes));
   return signedIdentities.read(linkOf(signedIdentityBytes), byLink([signedIdentityBytes, bytes, ...blobs]));
 };
-// The link and the bytes of a signed identity of `data`, written as an identity and signed by `root`.
 const signedFrom = async (root: SoftwareSigner, data: ValueMap) => {
   const bytes = written(data);
   const signedIdentityBytes = writtenSigned({

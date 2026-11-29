@@ -54,10 +54,6 @@ const offer = encodeObject(accountOfferSchema, { identity: new LinkValue(service
 const agentOf = async (agent: Signer, root: Signer) =>
   actorSigningBy(agent, await publish(root, { agents: [agent.key] }));
 
-/**
- * What the Inbounds among the records of `store` say came in, each as the link of its root and the origin it
- * came from.
- */
 async function inboundRowsOf(store: Store) {
   const rows: (readonly [Link<never>, string])[] = [];
   for await (const statement of store.records()) {
@@ -94,7 +90,6 @@ async function signedService(origin: string, offers: readonly EncodedObject[], b
   return encodeBundle(signature.link, [...signature.blobs, ...blobs]);
 }
 
-/** Writes to `store` a mailbox whose messages are sealed to `keyOf(7)`, at an HTTP transport object at `url`. */
 async function writeMailbox(store: Store, url: string) {
   const transport = encodeObject(http.schema, { url });
   const mailbox = encodeObject(mailboxSchema, { key: keyOf(7), transport: new LinkValue(transport.link) });
@@ -105,17 +100,11 @@ async function writeMailbox(store: Store, url: string) {
   return mailbox;
 }
 
-/** Keeps `bundle` in `store` as come in at a mailbox elsewhere. */
 async function receiveAtMailbox(store: Store, bundle: Bundle) {
   const mailbox = await writeMailbox(store, `https://elsewhere.example/${"1".repeat(32)}`);
   await new Intake(store).receive(bundle, mailbox);
 }
 
-/**
- * Writes to `store` an identity version of the service that takes out an
- * agent that the one before listed, and gives an actor for that agent by the
- * one before.
- */
 async function removeAgent(store: Store) {
   const agent = signer(ed25519, 7);
   const earlier = await publish(serviceSigner, { agents: [agent.key], at: 1_500 });
@@ -124,7 +113,6 @@ async function removeAgent(store: Store) {
   return actorSigningBy(agent, earlier);
 }
 
-/** The answer to a posted acceptance with `by`'s signature over an acknowledgement of it, with its closure. */
 async function acknowledgementBy(by: Actor, request: Request) {
   const acceptance = decodeBundle(new Uint8Array(await request.arrayBuffer()));
   const acknowledgement = encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: 1 });
@@ -141,7 +129,6 @@ async function acknowledgementBy(by: Actor, request: Request) {
   return new Response(encodeBundle(signature.link, [...signature.blobs, ...blobs]), { status: 201 });
 }
 
-/** Answers as `answer` does, and lists the root of each bundle it answers with. */
 function listingRoots<Given extends readonly unknown[]>(answer: (...given: Given) => Promise<Response>) {
   const roots: Link<unknown>[] = [];
   return {
@@ -551,7 +538,6 @@ async function openMailbox(store: Store, offer: MailboxOffer, actor: Actor, key 
   return { transport, mailbox: mailbox.link };
 }
 
-/** The ciphertexts that `pickup` hands out, each dropped once it is. */
 async function pickUpAll(pickup: Pickup, signal?: AbortSignal) {
   const ciphertexts: Uint8Array[] = [];
   for await (const arrival of pickup.arrivals(signal)) {

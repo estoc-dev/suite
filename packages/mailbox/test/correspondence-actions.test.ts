@@ -30,7 +30,6 @@ interface Person {
   readonly environment: PostOptions;
 }
 
-// Someone whose store records the Secret Key of their root and holds their identity.
 async function person(): Promise<Person> {
   const store = new Store(new MemoryBackend());
   const keyring = new Keyring(store, secretKeys);
@@ -41,13 +40,11 @@ async function person(): Promise<Person> {
   return { store, signedIdentity, environment: { transports: [network.transport], clock } };
 }
 
-// `from` hands what its store holds under `root` to `to` out of band, and `to` keeps it.
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
   await new Intake(to.store, to.environment.clock).receive(bundle);
 }
 
-// Two people who each hold the identity of the other.
 async function acquaintances(): Promise<[Person, Person]> {
   const [alice, bob] = await Promise.all([person(), person()]);
   await handOver(alice, bob, alice.signedIdentity.link);
@@ -61,7 +58,6 @@ async function openInbox({ store, environment }: Person) {
   return { queue, inbox, pickup: queue.pickup(inbox.mailbox) };
 }
 
-// `from` opens an inbox and grants it to `to`, who is handed the grant.
 async function grantInbox(from: Person, to: Person) {
   const openedInbox = await openInbox(from);
   const request = {

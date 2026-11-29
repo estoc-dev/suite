@@ -106,7 +106,6 @@ export async function readObject<F extends ValueMap>(
   return decodeObjectAt(link, await readBlob(reader, link), schema);
 }
 
-/** Nothing where the blob is not an object, and where it is an object that names another schema. */
 export async function readObjectNaming<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
@@ -116,7 +115,6 @@ export async function readObjectNaming<F extends ValueMap>(
   return namedSchemaAt(link, bytes) === schema.link ? decodeObjectAt(link, bytes, schema) : undefined;
 }
 
-/** Nothing where the blob is not an object, names another schema, or names `schema` and does not fit it. */
 export async function readObjectFitting<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,

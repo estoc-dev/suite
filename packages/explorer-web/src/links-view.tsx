@@ -5,7 +5,6 @@ import { fragmentOf, type LinkSet, type LinksPlace } from "./place.ts";
 import { quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
-/** Where the set has more links than `links`, leads to the page of all of them. */
 export function remainingLinksView(
   { links, linkCount }: { readonly links: readonly unknown[]; readonly linkCount: number },
   set: LinkSet,

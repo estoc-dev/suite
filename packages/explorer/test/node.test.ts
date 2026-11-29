@@ -9,7 +9,6 @@ import { serve } from "../src/node.ts";
 import { Runtime } from "../src/runtime.ts";
 import { makeTemporaryFolder, note, storeOfNote } from "./fixtures.ts";
 
-/** A runtime over the store of the note, served with a folder of pages that has a file beside it. */
 async function startServer() {
   const folder = await makeTemporaryFolder();
   const pages = join(folder, "pages");

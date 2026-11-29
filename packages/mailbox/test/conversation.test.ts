@@ -101,7 +101,6 @@ interface Person {
   readonly correspondence: Correspondence;
 }
 
-// `from` hands what its store holds under `root` to `to` out of band, and `to` keeps it.
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())));
 }
@@ -176,7 +175,6 @@ async function chat(faults: Faults = {}) {
     );
     return lines.filter((shown) => shown !== undefined);
   };
-  // What the person's store records as having come in, or gone out, at any mailbox.
   const recorded = async ({ store }: Person, direction: Direction) =>
     all((await store.scan(deliveries.rowsWhere("direction", direction))).orderedBy("mailbox", "at", "bundle"));
 

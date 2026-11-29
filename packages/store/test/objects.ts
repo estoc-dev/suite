@@ -20,7 +20,6 @@ export interface Failure {
   readonly error: string;
 }
 
-/** The failures among the results of `collection`, and none of what it reads. */
 export async function failuresOf<F extends ValueMap>(
   scannable: Scannable,
   collection: UniformCollection<F>,
@@ -31,7 +30,6 @@ export async function failuresOf<F extends ValueMap>(
   return failures;
 }
 
-/** The rows that `rows` gives of each object of `objectSchema` among the blobs of `collection`. */
 export function indexOverObjects<S extends ValueMap, F extends ValueMap>(
   collection: Collection,
   objectSchema: Schema<S>,
@@ -44,7 +42,6 @@ export function indexOverObjects<S extends ValueMap, F extends ValueMap>(
   });
 }
 
-/** The rows that `rows` gives of each row of `collection`. */
 export function indexOverRows<S extends ValueMap, F extends ValueMap>(
   collection: UniformCollection<S>,
   rowSchema: Schema<F>,

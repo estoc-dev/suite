@@ -102,7 +102,6 @@ export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Ui
   return { ...source, get: async (link) => (await held.get(link)) ?? source.get(link) };
 }
 
-/** `perform` is given the data of a request, and gives the data of the result and what it committed. */
 export interface GivenAction {
   readonly requestSchema: Schema;
   readonly resultSchema: Schema;

@@ -25,10 +25,6 @@ export const listsCall = {
   result: schema("Lists Result", { lists: array(bytes()) }),
 };
 
-/**
- * - `rows` names the schema that every row of the list is written to.
- * - `order` names the fields the rows are sorted by, and is empty for a list sorted by none.
- */
 export const listSchema = schema("List", {
   name: string(),
   rows: link<Schema>(),
@@ -38,11 +34,8 @@ export const listSchema = schema("List", {
 export type ListData = DataOf<typeof listSchema>;
 
 /**
- * - A `start` below zero counts from the end of the list, and the `start` of the result is where
- *   the page begins counted from the front.
- * - `rowCount` is how many rows the list has, and `blobCount` how many blobs the store held when
- *   the page was read. A store only grows and a list comes of the blobs held alone, so every list
- *   is as it was while that count is.
+ * `blobCount` is how many blobs the store held when the page was read. A store only grows and a
+ * list comes of the blobs held alone, so every list is as it was while that count is.
  */
 export const pageCall = {
   name: "page",
@@ -89,12 +82,9 @@ export const actionsCall = {
 };
 
 /**
- * - `request` names the schema that a request of the action is written to, which is what tells the
- *   action from the others, and `result` the schema that its result is written to.
- * - `targetSchemas` is a map. Under the name of a field of the request it holds a link to the
- *   schema that each link of that field is to an object of. The request schema gives the type of
- *   each field. Where the map leaves out a field of links, the schema of what those links are to
- *   is unspecified.
+ * `targetSchemas` is a map. Under the name of a field of the request it holds a link to the schema
+ * that each link of that field is to an object of. Where the map leaves out a field of links, the
+ * schema of what those links are to is unspecified.
  */
 export const actionSchema = schema("Action", {
   request: link<Schema>(),
@@ -104,12 +94,6 @@ export const actionSchema = schema("Action", {
 
 export type ActionData = DataOf<typeof actionSchema>;
 
-/**
- * - `request` is the bytes of an object written to the request schema of an action, and `result`
- *   the bytes of the result of the action. The runtime writes neither of them to the store.
- * - `commits` are the roots written and the statements recorded as the action was performed. When
- *   it fails, what it committed before stays in the store, and the reply holds the reason alone.
- */
 export const performCall = {
   name: "perform",
   parameters: schema("Perform Parameters", { request: bytes() }),

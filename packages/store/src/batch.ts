@@ -22,16 +22,9 @@ export interface RecordBatch {
 }
 
 /**
- * A batch that a store refuses for what it is.
- *
- * - A Record among its blobs, or one of its `statements` whose blob it does not give or that is
- *   not an object: the same batch is refused again whatever comes to be held.
- * - One of its `roots`, or a blob in the closure of one of its `roots` or `statements`, that is
- *   neither in the batch nor held already: the same batch is refused again until what was missing
- *   is held.
- *
- * A backend that fails rejects with an error of its own, and may write the same batch the next
- * time.
+ * A store refuses the batch for what it is, and refuses the same batch again unless what it was
+ * missing has come to be held. A backend that fails rejects with an error of its own, and may write
+ * the same batch the next time.
  */
 export class RefusedBatch extends Error {
   override readonly name = "RefusedBatch";

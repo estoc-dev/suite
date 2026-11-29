@@ -169,16 +169,8 @@ export function rowReaderOf(
 }
 
 /**
- * - It says how rows come of the blobs that an index reads. Which blobs those are, what the rows are
- *   called and what they are ordered by are no part of it, so none of them changes its link.
- * - `rows` is the schema of the rows, and the rows are those that any part gives. A part gives a row
- *   of an object among the blobs, and its `paths` hold under each field of the row what the row
- *   takes of that object: `{ take: "field", name }` a field of it, `{ take: "link" }` its link, and
- *   `{ take: "schema" }` the link of the schema it is written to.
- * - `memberSchema` in a path is the link of the schema that the object is taken as. A path that
- *   takes a field has one, and the others may.
- * - An object gives a row where every path takes a value of it, and none where a path takes it as a
- *   schema that it is not written to, or is written to and does not fit.
+ * It says how rows come of the blobs that an index reads. Which blobs those are, what the rows are
+ * called and what they are ordered by are no part of it, so none of them changes its link.
  */
 const indexDefinitionSchema = schema("Index Definition", { rows: link<Schema>(), parts: array(any()) });
 

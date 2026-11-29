@@ -4,14 +4,12 @@ import type { DerivedObjects } from "./derived-objects.ts";
 import { rowsSortedBy } from "./sorted-rows.ts";
 
 /**
- * - The rows that one scan gave of a uniform collection, as one whose members are written down:
- *   these are its rows whenever it is scanned, whatever was written since. So a selection of them,
- *   as `rowsWhere` makes one, gives of these rows alone.
- * - A scan of what is made of them reads each row with its closure. The row, the rows that what
- *   was scanned reads and the schemas of those rows are taken from here. Any other blob is taken
- *   from those that the scan is over, so a scan over blobs that leave one out throws.
- * - Going through them gives each row once. The order they come in is no part of what a scan gives,
- *   and `orderedBy` is how to ask for one.
+ * The rows that one scan gave of a uniform collection, as one whose members are written down:
+ * these are its rows whenever it is scanned, whatever was written since. So a selection of them,
+ * as `rowsWhere` makes one, gives of these rows alone.
+ *
+ * The order they come in when gone through is no part of what a scan gives, and `orderedBy` is how
+ * to ask for one.
  */
 export class Rows<F extends ValueMap> extends UniformCollection<F> implements AsyncIterable<EncodedObject<F>> {
   readonly #objects: DerivedObjects<F>;

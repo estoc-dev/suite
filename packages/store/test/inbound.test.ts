@@ -156,7 +156,10 @@ describe("what an intake records", () => {
     await intake.receive(bundle);
     await intake.receive(bundle);
     const rows = await listOf(
-      (await store.scan(cameIn.rowsWhere("bundle", new LinkValue(bundle.link)))).orderedBy("at"),
+      cameIn
+        .rowsWhere("bundle", new LinkValue(bundle.link))
+        .boundTo(await store.snapshot())
+        .orderedBy("at"),
     );
     expect(rows.map(({ data }) => data.at)).toEqual([1000, 1001]);
   });
@@ -167,7 +170,7 @@ describe("what an intake records", () => {
     const sentInbound = encodeObject(inboundSchema, { bundle: new LinkValue(note.link as Link<never>), at: 0 });
     await intake.receive(bundleOf(sentInbound, [note.bytes, ...anything.blobs, ...inboundSchema.blobs]));
     expect(await store.get(sentInbound.link)).toEqual(sentInbound.bytes);
-    const rows = await listOf((await store.scan(cameIn)).orderedBy("bundle", "at"));
+    const rows = await listOf(cameIn.boundTo(await store.snapshot()).orderedBy("bundle", "at"));
     expect(rows.map(({ data }) => data)).toEqual([{ bundle: new LinkValue(sentInbound.link), at: 1000 }]);
   });
 });

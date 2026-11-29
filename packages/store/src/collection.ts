@@ -25,8 +25,8 @@ import {
 } from "./definition.ts";
 import type { DerivedObjects } from "./derived-objects.ts";
 import { type RecordData, recordSchema } from "./record.ts";
-import type { BlobSet, Source } from "./scan.ts";
 import { rowsSortedBy } from "./sorted-rows.ts";
+import type { BlobSet, Source } from "./source.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
@@ -94,10 +94,10 @@ export class Derivation<F extends ValueMap> extends Expression {
   }
 }
 
-// A store reads what a collection is made of and is bound to, which nothing outside this package can.
+// A store reads what a collection is made of, which nothing outside this package can.
 export let expressionOf: (collection: Collection) => Expression;
-export let sourceOf: (collection: Collection) => Source | undefined;
 export let derivationOf: <F extends ValueMap>(rows: UniformCollection<F>) => Derivation<F>;
+let sourceOf: (collection: Collection) => Source | undefined;
 
 function boundSourceOf(collection: Collection): Source {
   const source = sourceOf(collection);
@@ -304,9 +304,14 @@ function derivationOfUnion<F extends ValueMap>(
 }
 
 /**
- * A collection whose members are objects of one schema, its rows. They are the set that what it
- * reads gives, so going through all of that and adding each as it is written come to the same rows,
- * whatever the order and however often one is added.
+ * A collection whose members are objects of one schema, its rows.
+ * - They are the set that what it reads gives, so going through all of that and adding each as it
+ *   is written come to the same rows, whatever the order and however often one is added.
+ * - A part that throws on a blob does not make the reading throw: anyone can send a blob that a
+ *   part fails on, and that would stop the other rows from being read. What needs every row reads
+ *   the `results` for failures, and those of each collection that this one reads, where it holds
+ *   that one: a module may keep to itself a collection that the one it gives reads.
+ * - Rows are worked out when they are read, so what the source fails to read is thrown there.
  */
 export class UniformCollection<F extends ValueMap> extends Collection implements AsyncIterable<EncodedObject<F>> {
   readonly #derivation: Derivation<F>;

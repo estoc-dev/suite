@@ -40,7 +40,11 @@ describe("a store", () => {
       statements: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
-    const [row] = await listOf(await store.scan(recordedKeys().rowsWhere("name", "a")));
+    const [row] = await listOf(
+      recordedKeys()
+        .rowsWhere("name", "a")
+        .boundTo(await store.snapshot()),
+    );
     expect(row?.data.secret.link).toBe(secret.link);
     expect(await listOf(store.records())).toEqual([key.link]);
   });
@@ -56,7 +60,7 @@ describe("an intake", () => {
     );
     await new Intake(store).receive(bundle);
     expect(await store.get(secret.link)).toEqual(secret.bytes);
-    expect(await listOf(await store.scan(recordedKeys()))).toEqual([]);
+    expect(await listOf(recordedKeys().boundTo(await store.snapshot()))).toEqual([]);
   });
 });
 

@@ -85,7 +85,7 @@ describe("a collection that a store holds", () => {
 
     const listed = (await readObject(store, outer.link, collectionSchema)).data.members;
     const collections = await Promise.all(listed.map(({ link }) => store.heldCollection(link)));
-    const textsByCollection = collections.map(async (collection) => textsOf(await collection.scan(texts)));
+    const textsByCollection = collections.map(async (collection) => textsOf(texts.boundTo(collection)));
     expect(await Promise.all(textsByCollection)).toEqual([["soup"]]);
   });
 
@@ -120,7 +120,7 @@ describe("a collection that a store holds", () => {
   });
 });
 
-describe("an index scanned over a collection", () => {
+describe("an index bound to a collection that a store holds", () => {
   it("holds the rows that it gives in the store of the members, and none of another blob held", async () => {
     const store = newStore();
     const [soup, salad, stew] = [note("soup"), note("salad"), note("stew")];
@@ -128,8 +128,10 @@ describe("an index scanned over a collection", () => {
     const members: Link<unknown>[] = [soup.link, stew.link];
     const collection = await collectionIn(store, members);
 
-    const rowsOfMembers = (await rowDataOf(await store.scan(texts))).filter(({ note }) => members.includes(note.link));
-    expect(await rowDataOf(await collection.scan(texts))).toEqual(rowsOfMembers);
+    const rowsOfMembers = (await rowDataOf(texts.boundTo(await store.snapshot()))).filter(({ note }) =>
+      members.includes(note.link),
+    );
+    expect(await rowDataOf(texts.boundTo(collection))).toEqual(rowsOfMembers);
     expect(rowsOfMembers.map(({ text }) => text)).toEqual(["soup", "stew"]);
   });
 
@@ -142,10 +144,8 @@ describe("an index scanned over a collection", () => {
     const textsByFunction = indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, ({ link, data }) => [
       { text: data.text, note: new LinkValue(link) },
     ]);
-    expect(await rowDataOf(await collection.scan(textsByFunction))).toEqual(
-      await rowDataOf(await collection.scan(texts)),
-    );
-    expect(await textsOf(await collection.scan(textsByFunction))).toEqual(["salad"]);
+    expect(await rowDataOf(textsByFunction.boundTo(collection))).toEqual(await rowDataOf(texts.boundTo(collection)));
+    expect(await textsOf(textsByFunction.boundTo(collection))).toEqual(["salad"]);
   });
 
   it("holds the rows of the store where it lists every blob the store holds, of what is recorded as well", async () => {
@@ -156,7 +156,7 @@ describe("an index scanned over a collection", () => {
 
     const indexes = [texts, ...recordedTextIndexes()];
     const rowsInStore: Text[][] = [];
-    for (const index of indexes) rowsInStore.push(await rowDataOf(await store.scan(index)));
+    for (const index of indexes) rowsInStore.push(await rowDataOf(index.boundTo(await store.snapshot())));
     expect(rowsInStore.map((rows) => rows.map(({ text }) => text))).toEqual([
       ["salad", "soup", "stew"],
       ["soup", "stew"],
@@ -167,7 +167,7 @@ describe("an index scanned over a collection", () => {
     for await (const blob of store.blobs()) heldLinks.push(blob);
     const collection = await collectionIn(store, heldLinks);
     const rowsInCollection: Text[][] = [];
-    for (const index of indexes) rowsInCollection.push(await rowDataOf(await collection.scan(index)));
+    for (const index of indexes) rowsInCollection.push(await rowDataOf(index.boundTo(collection)));
     expect(rowsInCollection).toEqual(rowsInStore);
   });
 
@@ -178,10 +178,10 @@ describe("an index scanned over a collection", () => {
     const collection = await collectionIn(store, [recordOf(soup.link).link, salad.link]);
 
     for (const index of recordedTextIndexes()) {
-      expect(await textsOf(await store.scan(index))).toEqual(["salad", "soup"]);
-      expect(await textsOf(await collection.scan(index))).toEqual(["soup"]);
+      expect(await textsOf(index.boundTo(await store.snapshot()))).toEqual(["salad", "soup"]);
+      expect(await textsOf(index.boundTo(collection))).toEqual(["soup"]);
     }
-    expect(await textsOf(await collection.scan(texts))).toEqual(["salad"]);
+    expect(await textsOf(texts.boundTo(collection))).toEqual(["salad"]);
   });
 
   it("reads the closure of a member from the store, and gives no row of its own to what is only there", async () => {
@@ -201,8 +201,8 @@ describe("an index scanned over a collection", () => {
         yield { text: subject.data.text, note: data.about };
       },
     );
-    expect(await textsOf(await collection.scan(subjects))).toEqual(["soup"]);
-    expect(await textsOf(await collection.scan(texts))).toEqual(["a remark"]);
+    expect(await textsOf(subjects.boundTo(collection))).toEqual(["soup"]);
+    expect(await textsOf(texts.boundTo(collection))).toEqual(["a remark"]);
   });
 
   it("reads what a row links to in the closure of a member, and is not filled where a row links to any other blob held", async () => {
@@ -218,11 +218,11 @@ describe("an index scanned over a collection", () => {
       ])
         .linksAt("note")
         .rowsTaking(textSchema, textPaths);
-    expect(await textsOf(await collection.scan(textsLinkedTo(soup.link)))).toEqual(["soup"]);
-    await expect(textsOf(await collection.scan(textsLinkedTo(salad.link)))).rejects.toThrow(
-      `a scan reads ${salad.link}, and what it is over gives no blob for ${salad.link} of its closure`,
+    expect(await textsOf(textsLinkedTo(soup.link).boundTo(collection))).toEqual(["soup"]);
+    await expect(textsOf(textsLinkedTo(salad.link).boundTo(collection))).rejects.toThrow(
+      `${salad.link} is read of a source that gives no blob for ${salad.link} of its closure`,
     );
-    expect(await textsOf(await store.scan(textsLinkedTo(salad.link)))).toEqual(["salad"]);
+    expect(await textsOf(textsLinkedTo(salad.link).boundTo(await store.snapshot()))).toEqual(["salad"]);
   });
 
   it("reads an index that it is over from the members as well", async () => {
@@ -234,8 +234,8 @@ describe("an index scanned over a collection", () => {
     const shouted = indexOverRows(texts, textSchema, ({ data }) => [
       { text: data.text.toUpperCase(), note: data.note },
     ]);
-    expect(await textsOf(await store.scan(shouted))).toEqual(["SALAD", "SOUP"]);
-    expect(await textsOf(await collection.scan(shouted))).toEqual(["SOUP"]);
+    expect(await textsOf(shouted.boundTo(await store.snapshot()))).toEqual(["SALAD", "SOUP"]);
+    expect(await textsOf(shouted.boundTo(collection))).toEqual(["SOUP"]);
   });
 
   it("reads a member that is not an object as a blob held", async () => {
@@ -248,7 +248,7 @@ describe("an index scanned over a collection", () => {
     const sizes = indexOver(heldBlobs, textSchema, ({ link, bytes }) => [
       { text: String(bytes.length), note: new LinkValue(link) },
     ]);
-    expect(await rowDataOf(await collection.scan(sizes))).toEqual([
+    expect(await rowDataOf(sizes.boundTo(collection))).toEqual([
       { text: String(image.length), note: new LinkValue(linkOf(image)) },
     ]);
   });
@@ -258,12 +258,23 @@ describe("an index scanned over a collection", () => {
     const [soup, salad] = [note("soup"), note("salad")];
     await keepIn(store, [soup, salad]);
     const collection = await collectionIn(store, [soup.link, salad.link]);
-    expect((await collection.scan(texts)).blobCount).toBe(2);
+    expect(texts.boundTo(collection).blobCount).toBe(2);
 
     await keepIn(store, [note("stew")]);
-    const rows = await collection.scan(texts);
+    const rows = texts.boundTo(collection);
     expect(rows.blobCount).toBe(2);
     expect(await textsOf(rows)).toEqual(["salad", "soup"]);
+  });
+
+  it("gives under `rowsWhere` the rows selected among those of its members", async () => {
+    const store = newStore();
+    const [soup, salad, stew] = [note("soup"), note("salad"), note("stew")];
+    await keepIn(store, [soup, salad, stew]);
+    const collection = await collectionIn(store, [soup.link, salad.link]);
+
+    const rows = texts.boundTo(collection);
+    expect(await textsOf(rows.rowsWhere("text", "soup"))).toEqual(["soup"]);
+    expect(await textsOf(rows.rowsWhere("text", "stew"))).toEqual([]);
   });
 
   it("has a failure of the member that its rows throw on", async () => {
@@ -275,7 +286,7 @@ describe("an index scanned over a collection", () => {
     const refusing = indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, () => {
       throw new Error("no row of soup");
     });
-    expect(await failuresOf(collection, refusing)).toEqual([{ input: soup.link, error: "no row of soup" }]);
+    expect(await failuresOf(refusing.boundTo(collection))).toEqual([{ input: soup.link, error: "no row of soup" }]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { type Bytes, type EncodedObject, type Link, readObject, type ValueMap } from "@estoc/object";
+import { type Bytes, type EncodedObject, type Link, readObject } from "@estoc/object";
 import { type Backend, blobIn } from "./backend.ts";
 import {
   type Batch,
@@ -9,24 +9,9 @@ import {
   type RecordBatch,
   recordsOf,
 } from "./batch.ts";
-import { Collection, expressionOf, heldBlobs, sourceOf, type UniformCollection } from "./collection.ts";
+import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
-import { blobSetOf, KeptRows, recordedStatementsIn, type Source } from "./scan.ts";
-
-export interface Scannable {
-  /**
-   * - A collection bound to a source is given back as it is. One bound to none is bound to what is
-   *   scanned, as it is now.
-   * - A part that throws on a blob does not make the reading throw: anyone can send a blob that a
-   *   part fails on, and that would stop the other rows from being read. What needs every row reads
-   *   the `results` of the collection for failures, and those of each one it reads, where it holds
-   *   that one: a module may keep to itself a collection that the one it gives reads.
-   * - Rows are worked out when the collection is read, so what the store fails to read of them is
-   *   thrown there. A scan throws only where it binds the collection and the store fails to list
-   *   its blobs.
-   */
-  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<UniformCollection<F>>;
-}
+import { blobSetOf, KeptRows, recordedStatementsIn, type Source } from "./source.ts";
 
 /**
  * - Holding a blob says that it came in, and not whose it is: what reads the blobs themselves reads
@@ -42,7 +27,7 @@ export interface Scannable {
  *   missing will both write it, so what has to come out as one is written so that every device
  *   writes the same object, with the same link.
  */
-export interface Store extends Scannable {
+export interface Store {
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   write(batch: Batch): Promise<void>;
@@ -53,7 +38,11 @@ export interface Store extends Scannable {
   records(): AsyncIterable<Link<EncodedObject>>;
   recordedStatements(): Promise<RecordedStatements>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
-  heldCollection(link: Link<unknown>): Promise<Scannable>;
+  /**
+   * The blobs that the collection object at `link` lists, as a collection to read and to bind
+   * others to: they are its members, whatever the store comes to hold.
+   */
+  heldCollection(link: Link<unknown>): Promise<Collection>;
   /**
    * The blobs held now, as a collection to read and to bind others to. What is written afterwards
    * is no part of it, and another snapshot holds that.
@@ -114,29 +103,17 @@ export class StoreOf implements Store {
     return closureIn(this, link);
   }
 
-  async heldCollection(link: Link<unknown>): Promise<Scannable> {
+  async heldCollection(link: Link<unknown>): Promise<Collection> {
     const members = membersOf(await readObject(this, link, collectionSchema));
     // Each reading reads the closures anew, so one that follows a failure of the store to read is
     // not given that failure.
     const source: Source = { blobCount: members.length, read: async (use) => use(await blobSetOf(members, this)) };
-    const heldMembers = new Collection(expressionOf(heldBlobs), source);
-    return { scan: (collection) => boundWhereUnbound(collection, async () => heldMembers) };
-  }
-
-  async scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<UniformCollection<F>> {
-    return boundWhereUnbound(collection, () => this.snapshot());
+    return new Collection(expressionOf(heldBlobs), source);
   }
 
   async snapshot(): Promise<Collection> {
     return new Collection(expressionOf(heldBlobs), await this.#keptRows.source());
   }
-}
-
-async function boundWhereUnbound<F extends ValueMap>(
-  collection: UniformCollection<F>,
-  scanned: () => Promise<Collection>,
-): Promise<UniformCollection<F>> {
-  return sourceOf(collection) === undefined ? collection.boundTo(await scanned()) : collection;
 }
 
 export const Store: new (backend: Backend) => Store = StoreOf;

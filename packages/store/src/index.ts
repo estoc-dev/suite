@@ -41,7 +41,7 @@ export { MemoryBackend } from "./memory.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";
-export { type RecordedStatements, type Scannable, Store } from "./store.ts";
+export { type RecordedStatements, Store } from "./store.ts";
 export { type View, view } from "./view.ts";
 export {
   recordedWrittenObjects,

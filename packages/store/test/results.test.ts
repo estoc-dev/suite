@@ -6,7 +6,6 @@ import {
   failureSchema,
   heldBlobs,
   MemoryBackend,
-  type Scannable,
   Store,
   successSchema,
   type UniformCollection,
@@ -44,41 +43,42 @@ async function linksOf(rows: AsyncIterable<EncodedObject>): Promise<Link<unknown
   return links.sort();
 }
 
-async function successesOf<F extends ValueMap>(scannable: Scannable, collection: UniformCollection<F>) {
+async function successesOf<F extends ValueMap>(rows: UniformCollection<F>) {
   const successes: (readonly [input: Link<unknown>, output: Link<unknown>])[] = [];
-  for await (const { data } of await scannable.scan(collection.results.rowsOf(successSchema)))
-    successes.push([data.input.link, data.output.link]);
+  for await (const { data } of rows.results.rowsOf(successSchema)) successes.push([data.input.link, data.output.link]);
   return successes.sort();
 }
 
 describe("the results of a uniform collection", () => {
   it("are a success of each row that a part gave of a member, which holds the member and the row", async () => {
     const store = await storeHolding(greeting);
-    expect(await successesOf(store, words)).toEqual(
+    expect(await successesOf(words.boundTo(await store.snapshot()))).toEqual(
       [
         [greeting.link, wordOf("hello").link],
         [greeting.link, wordOf("world").link],
       ].sort(),
     );
-    expect(await failuresOf(store, words)).toEqual([]);
+    expect(await failuresOf(words.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("link, in their successes, to the rows of the collection and to no other", async () => {
     const store = await storeHolding(greeting, blank, unread);
-    const outputs = (await successesOf(store, words)).map(([, output]) => output);
-    expect(outputs.sort()).toEqual(await linksOf(await store.scan(words)));
+    const outputs = (await successesOf(words.boundTo(await store.snapshot()))).map(([, output]) => output);
+    expect(outputs.sort()).toEqual(await linksOf(words.boundTo(await store.snapshot())));
   });
 
   it("are none of a member that a part gave no row of", async () => {
     const store = await storeHolding(blank);
-    expect(await linksOf(await store.scan(words.results.rowsOf(successSchema)))).toEqual([]);
-    expect(await linksOf(await store.scan(words.results.rowsOf(failureSchema)))).toEqual([]);
+    expect(await linksOf(words.results.rowsOf(successSchema).boundTo(await store.snapshot()))).toEqual([]);
+    expect(await linksOf(words.results.rowsOf(failureSchema).boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("are one failure, and no success, of a member that a part threw on after it gave rows", async () => {
     const store = await storeHolding(unread);
-    expect(await successesOf(store, words)).toEqual([]);
-    expect(await failuresOf(store, words)).toEqual([{ input: unread.link, error: "!unread is not read" }]);
+    expect(await successesOf(words.boundTo(await store.snapshot()))).toEqual([]);
+    expect(await failuresOf(words.boundTo(await store.snapshot()))).toEqual([
+      { input: unread.link, error: "!unread is not read" },
+    ]);
   });
 
   it("hold, of a part that threw a message with a lone surrogate in it, a failure with U+FFFD in its place, and the other rows are given", async () => {
@@ -88,23 +88,27 @@ describe("the results of a uniform collection", () => {
     });
     const hello = noteOf("hello");
     const store = await storeHolding(hello, blank);
-    expect(await linksOf(await store.scan(whole))).toEqual([wordOf("hello").link]);
-    expect(await failuresOf(store, whole)).toEqual([{ input: blank.link, error: "\ufffd is half a character" }]);
+    expect(await linksOf(whole.boundTo(await store.snapshot()))).toEqual([wordOf("hello").link]);
+    expect(await failuresOf(whole.boundTo(await store.snapshot()))).toEqual([
+      { input: blank.link, error: "\ufffd is half a character" },
+    ]);
   });
 
-  it("hold on a later scan those of what was written since", async () => {
+  it("hold in a later snapshot those of what was written since", async () => {
     const store = await storeHolding(unread);
-    expect(await failuresOf(store, words)).toHaveLength(1);
+    expect(await failuresOf(words.boundTo(await store.snapshot()))).toHaveLength(1);
     const later = noteOf("!later");
     await store.write({ roots: [later.link], blobs: [later.bytes] });
-    expect((await failuresOf(store, words)).map(({ input }) => input).sort()).toEqual([unread.link, later.link].sort());
+    expect((await failuresOf(words.boundTo(await store.snapshot()))).map(({ input }) => input).sort()).toEqual(
+      [unread.link, later.link].sort(),
+    );
   });
 
   it("are selected by what a field holds, as the rows of any schema are", async () => {
     const store = await storeHolding(unread, noteOf("!other"));
     const ofUnread = words.results.rowsOf(failureSchema).rowsWhere("input", new LinkValue(unread.link));
     const errors: string[] = [];
-    for await (const { data } of await store.scan(ofUnread)) errors.push(data.error);
+    for await (const { data } of ofUnread.boundTo(await store.snapshot())) errors.push(data.error);
     expect(errors).toEqual(["!unread is not read"]);
   });
 
@@ -113,14 +117,21 @@ describe("the results of a uniform collection", () => {
       text.split(" ").map((each) => ({ word: each === "hello" ? each : each.toUpperCase() })),
     );
     const store = await storeHolding(greeting, unread);
-    const ofUnion = await linksOf(await store.scan(words.union(shouted).results.rowsOf(successSchema)));
+    const ofUnion = await linksOf(
+      words
+        .union(shouted)
+        .results.rowsOf(successSchema)
+        .boundTo(await store.snapshot()),
+    );
     const ofEach = [
-      ...(await linksOf(await store.scan(words.results.rowsOf(successSchema)))),
-      ...(await linksOf(await store.scan(shouted.results.rowsOf(successSchema)))),
+      ...(await linksOf(words.results.rowsOf(successSchema).boundTo(await store.snapshot()))),
+      ...(await linksOf(shouted.results.rowsOf(successSchema).boundTo(await store.snapshot()))),
     ];
     expect(ofUnion).toEqual([...new Set(ofEach)].sort());
     expect(ofUnion).toHaveLength(ofEach.length - 1);
-    expect(await failuresOf(store, words.union(shouted))).toEqual(await failuresOf(store, words));
+    expect(await failuresOf(words.union(shouted).boundTo(await store.snapshot()))).toEqual(
+      await failuresOf(words.boundTo(await store.snapshot())),
+    );
   });
 
   it("are, of rows read from another collection, results whose inputs are those rows", async () => {
@@ -130,9 +141,11 @@ describe("the results of a uniform collection", () => {
       return [{ length: String(data.word.length) }];
     });
     const store = await storeHolding(greeting);
-    expect(await successesOf(store, lengthsOfWords)).toEqual([
+    expect(await successesOf(lengthsOfWords.boundTo(await store.snapshot()))).toEqual([
       [wordOf("hello").link, encodeObject(lengths, { length: "5" }).link],
     ]);
-    expect(await failuresOf(store, lengthsOfWords)).toEqual([{ input: wordOf("world").link, error: "too wide" }]);
+    expect(await failuresOf(lengthsOfWords.boundTo(await store.snapshot()))).toEqual([
+      { input: wordOf("world").link, error: "too wide" },
+    ]);
   });
 });

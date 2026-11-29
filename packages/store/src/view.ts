@@ -6,7 +6,7 @@ export interface View<F extends ValueMap, V> {
   readonly index: Index<F>;
   /**
    * `reader` is what `rows` are read of. A row may link to what it does not hold: a row of
-   * another index, which is not written to it, or a blob that is yet to be.
+   * another index, which is not written to it.
    */
   read(rows: UniformCollection<F>, reader: Reader): V;
 }

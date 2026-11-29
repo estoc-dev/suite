@@ -135,9 +135,10 @@ describe("an index over records", () => {
     const entry = schema("Entry", { name: string(), n: optional(integer()), of: optional(link()) });
     type EntryData = DataOf<typeof entry>;
 
-    async function rowsOf(entries: readonly EntryData[]) {
+    async function rowsOf(entries: readonly EntryData[], linkedObjects: readonly KeptObject[] = []) {
       const store = newStore();
-      await recordIn(store, [encodeObject(note, {})], schemas);
+      const attachments = linkedObjects.map(({ link }) => new LinkValue(link));
+      await recordIn(store, [encodeObject(note, { attachments })], batchOf(linkedObjects, schemas).blobs);
       return indexOverObjects(recordedStatements, note, entry, () => entries).boundTo(await store.snapshot());
     }
 
@@ -154,9 +155,10 @@ describe("an index over records", () => {
     });
 
     it("orders links by their bytes, and rows that hold the same in its fields by their own links", async () => {
-      const links = ["x", "y", "z"].map((name) => encodeObject(note, { name }).link).sort();
+      const linkedObjects = ["x", "y", "z"].map((name) => encodeObject(note, { name }));
+      const links = linkedObjects.map(({ link }) => link).sort();
       const entries = links.flatMap((link) => ["b", "a"].map((name) => ({ name, of: new LinkValue(link) })));
-      const rows = (await rowsOf(entries)).orderedBy("of");
+      const rows = (await rowsOf(entries, linkedObjects)).orderedBy("of");
       const expectedRows = links.flatMap((of) =>
         entries
           .filter((each) => each.of.link === of)
@@ -1119,47 +1121,49 @@ describe("an index over the blobs that the rows of another index link to", () =>
     expect(await store.get(row.link)).toBeUndefined();
   });
 
-  describe("where a row links to a blob that the store does not hold", () => {
-    const absentCard = { card: new LinkValue(linkOf(image)), by: "" };
-    const absentCards = indexOverObjects(recordedStatements, note, cardSchema, () => [absentCard]);
-    const absentCardSizes = sizesOver(absentCards);
-    const refusal = `${linkOf(image)} is read of a source that gives no blob for ${linkOf(image)} of its closure`;
+  describe("where a row links to a blob outside the closure of what it is read of", () => {
+    const read = encodeObject(note, { names: ["a"] });
+    const failure = {
+      input: read.link,
+      error: `a row of ${read.link} links to ${linkOf(image)}, which is not in its closure`,
+    };
 
-    it("is not filled, and is once the store holds the blob", async () => {
+    it("has a failure of what was read and no row of it, whether or not the store holds the blob", async () => {
+      const imageCards = indexOverObjects(recordedStatements, note, cardSchema, () => [
+        { card: new LinkValue(linkOf(image)), by: "" },
+      ]);
       const store = newStore();
-      await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
-      await expect(rowDataOf(absentCardSizes.boundTo(await store.snapshot()))).rejects.toThrow(refusal);
-      await store.write({ roots: [linkOf(image)], blobs: [image] });
-      expect(await sizesIn(store, absentCardSizes)).toEqual(sizesOf(image));
+      await recordIn(store, [read], schemas);
+      expect(await rowDataOf(imageCards.boundTo(await store.snapshot()))).toEqual([]);
+      expect(await failuresOf(imageCards.boundTo(await store.snapshot()))).toEqual([failure]);
+      const holdingStore = newStore();
+      await holdingStore.write({ roots: [linkOf(image)], blobs: [image] });
+      await recordIn(holdingStore, [read], schemas);
+      expect(await rowDataOf(imageCards.boundTo(await holdingStore.snapshot()))).toEqual([]);
+      expect(await failuresOf(imageCards.boundTo(await holdingStore.snapshot()))).toEqual([failure]);
+      expect(await sizesIn(holdingStore, sizesOver(imageCards))).toEqual([]);
     });
 
-    it("leaves unfilled each index that reads the rows, and not the one that gives them", async () => {
+    it("has none of the rows of what was read, where another of them links to a blob in the closure", async () => {
+      const cards = indexOverObjects(recordedStatements, note, cardSchema, ({ link }) => [
+        { card: new LinkValue(link), by: "" },
+        { card: new LinkValue(linkOf(image)), by: "" },
+      ]);
       const store = newStore();
-      await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
-      expect(await rowDataOf(absentCards.boundTo(await store.snapshot()))).toEqual([absentCard]);
-      const { link } = encodeObject(cardSchema, absentCard);
-      await expect(rowDataOf(absentCards.rowsWhere("by", "").boundTo(await store.snapshot()))).rejects.toThrow(
-        `${link} is read of a source that gives no blob for ${linkOf(image)} of its closure`,
-      );
+      await recordIn(store, [read], schemas);
+      expect(await rowDataOf(cards.boundTo(await store.snapshot()))).toEqual([]);
+      expect(await failuresOf(cards.boundTo(await store.snapshot()))).toEqual([failure]);
     });
   });
 
-  it("is not filled where a row links to a blob written after the snapshot, and is once bound to a later one", async () => {
-    const backend = new MemoryBackend();
-    const writer = newStore(backend);
-    const imageCards = indexOverObjects(recordedStatements, note, cardSchema, () => [
-      { card: new LinkValue(linkOf(image)), by: "" },
+  it("holds a row that links to a blob of the schema of the rows", async () => {
+    const schemaCards = indexOverObjects(recordedStatements, note, cardSchema, () => [
+      { card: new LinkValue(cardSchema.link), by: "" },
     ]);
-    const imageCardSizes = sizesOver(imageCards);
-    await recordIn(writer, [encodeObject(note, { names: ["a"] })], schemas);
-    const store = storeWritingAfterFirstListing(backend, () =>
-      writer.write({ roots: [linkOf(image)], blobs: [image] }),
-    );
-    await expect(rowDataOf(imageCardSizes.boundTo(await store.snapshot()))).rejects.toThrow(
-      `${linkOf(image)} is read of a source that gives no blob for ${linkOf(image)} of its closure`,
-    );
-    expect(await store.get(linkOf(image))).toEqual(image);
-    expect(await sizesIn(store, imageCardSizes)).toEqual(sizesOf(image));
+    const store = newStore();
+    await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
+    expect(await sizesIn(store, sizesOver(schemaCards))).toEqual(sizesOf(cardSchema.bytes));
+    expect(await failuresOf(schemaCards.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("is refused where a row may hold no link under the field", () => {

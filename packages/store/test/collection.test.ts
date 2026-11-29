@@ -206,24 +206,25 @@ describe("an index bound to a collection that a store holds", () => {
     expect(await textsOf(collection.rowsTaking(textSchema, textPaths))).toEqual(["a remark"]);
   });
 
-  it("reads what a row links to in the closure of a member, and is not filled where a row links to any other blob held", async () => {
+  it("reads what a row links to in the closure of a member, and has a failure of a member whose row links to any other blob held", async () => {
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
     const remark = note("a remark", soup.link);
     await keepIn(store, [remark, soup, salad]);
     const collection = await collectionIn(store, [remark.link]);
 
-    const textsLinkedTo = (target: Link<unknown>) =>
+    const rowsLinkedTo = (target: Link<unknown>) =>
       indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, ({ data }) => [
         { text: data.text, note: new LinkValue(target) },
-      ])
-        .linksAt("note")
-        .rowsTaking(textSchema, textPaths);
+      ]);
+    const textsLinkedTo = (target: Link<unknown>) =>
+      rowsLinkedTo(target).linksAt("note").rowsTaking(textSchema, textPaths);
     expect(await textsOf(textsLinkedTo(soup.link).boundTo(collection))).toEqual(["soup"]);
-    await expect(textsOf(textsLinkedTo(salad.link).boundTo(collection))).rejects.toThrow(
-      `${salad.link} is read of a source that gives no blob for ${salad.link} of its closure`,
-    );
-    expect(await textsOf(textsLinkedTo(salad.link).boundTo(await store.snapshot()))).toEqual(["salad"]);
+    expect(await failuresOf(rowsLinkedTo(soup.link).boundTo(collection))).toEqual([]);
+    expect(await textsOf(textsLinkedTo(salad.link).boundTo(collection))).toEqual([]);
+    expect(await failuresOf(rowsLinkedTo(salad.link).boundTo(collection))).toEqual([
+      { input: remark.link, error: `a row of ${remark.link} links to ${salad.link}, which is not in its closure` },
+    ]);
   });
 
   it("reads an index that it is over from the members as well", async () => {

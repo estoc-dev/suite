@@ -4,11 +4,13 @@ import {
   encodeSchema,
   type Link,
   LinkValue,
+  linkOf,
   type Reader,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
+import { linksIn } from "./batch.ts";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 import {
   anyMemberObject,
@@ -446,19 +448,29 @@ export class Index<F extends ValueMap> extends UniformCollection<F> {
 }
 
 /**
- * The rows are to depend on the closure of what is read alone, which is all that `reader` gives, as
- * those of what was read before are kept. What depends on what else is written, such as whether
- * something replaced an object, is worked out from the rows when they are read.
+ * - The rows are to depend on the closure of what is read alone, which is all that `reader` gives,
+ *   as those of what was read before are kept. What depends on what else is written, such as
+ *   whether something replaced an object, is worked out from the rows when they are read.
+ * - What a row links to is a blob of that closure or of the rows' schema. Reading a blob fails, as
+ *   where `rows` throws, when a row of it links to any other, so what a row links to is read
+ *   wherever the blob it is of is.
  */
 export function indexOver<F extends ValueMap>(
   collection: Collection,
   schema: Schema<F>,
   rows: (blob: HeldBlob, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Index<F> {
+  const schemaLinks = new Set<Link<unknown>>(schema.blobs.map(linkOf));
   const part: Part<F> = {
     collection: expressionOf(collection),
-    async *rowsOf({ link, bytes, reader }) {
-      for await (const row of rows({ link, bytes }, reader)) yield encodeObject(schema, row);
+    async *rowsOf({ link, bytes, reader, closure }) {
+      for await (const row of rows({ link, bytes }, reader)) {
+        const object = encodeObject(schema, row);
+        for (const linked of linksIn(object.link, object.bytes))
+          if (!closure.has(linked) && !schemaLinks.has(linked))
+            throw new Error(`a row of ${link} links to ${linked}, which is not in its closure`);
+        yield object;
+      }
     },
   };
   return new Index(new Derivation(schema, [part]), sourceOf(collection));

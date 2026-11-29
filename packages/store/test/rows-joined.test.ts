@@ -21,7 +21,7 @@ import {
   Store,
   type UniformCollection,
 } from "../src/index.ts";
-import { failuresOf, indexOverRows } from "./objects.ts";
+import { failuresOf } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const route = schema("Route", { from: link(), to: link() });
@@ -120,15 +120,6 @@ describe("the rows of an index joined to those of the blob that a field links to
     await store.write({ roots: [astray.link], blobs: [astray.bytes, misfit] });
     expect((await rowsOf(tripEnds.boundTo(await store.snapshot()))).map(({ name }) => name)).toEqual(["north"]);
     expect(await failuresOf(tripEnds.boundTo(await store.snapshot()))).toEqual([]);
-  });
-
-  it("fail to be read where the store does not hold a blob that a row links to", async () => {
-    const absent = linkOf(new TextEncoder().encode("held by no store"));
-    const astray = indexOverRows(trips, tripRow, ({ data: { name } }) => [{ name, route: new LinkValue(absent) }]);
-    const store = await storeHolding(north);
-    await expect(rowsOf(astray.rowsJoinedAt("route", routeEnds).boundTo(await store.snapshot()))).rejects.toThrow(
-      `gives no blob for ${absent}`,
-    );
   });
 
   it("are joined again at a field that the join brought", async () => {

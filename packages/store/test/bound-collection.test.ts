@@ -64,13 +64,6 @@ async function blobCountOf(store: Store): Promise<number> {
 }
 
 describe("a collection bound to a snapshot of a store", () => {
-  it("gives the rows that a scan of the store then gives", async () => {
-    const store = await storeHolding(open, shut);
-    const scanned = await linksOf(await store.scan(shopRows));
-    expect(await linksOf(shopRows.boundTo(await store.snapshot()))).toEqual(scanned);
-    expect(scanned).toHaveLength(2);
-  });
-
   it("gives no row of what was written since, and gives it once bound to a later snapshot", async () => {
     const store = await storeHolding(open);
     const bound = shopRows.boundTo(await store.snapshot());
@@ -160,6 +153,29 @@ describe("what is made of a collection bound to a snapshot", () => {
     expect(await citiesOf(bound.rowsJoinedAt("home", linkedCity))).toEqual(["Lisbon", "Porto"]);
     expect(await namesOf(bound.union(shopRows.rowsWhere("count", 3)))).toEqual(["open", "shut"]);
     expect(await namesOf(shopRows.rowsWhere("count", 3).union(bound))).toEqual(["open", "shut"]);
+  });
+
+  it("gives under `rowsWhere` the rows that are selected before it is bound, once and twice over", async () => {
+    const store = await storeHolding(open, shut, late);
+    const snapshot = await store.snapshot();
+    const bound = shopRows.boundTo(snapshot);
+    expect(await linksOf(bound.rowsWhere("count", 2))).toEqual(
+      await linksOf(shopRows.rowsWhere("count", 2).boundTo(snapshot)),
+    );
+    const home = new LinkValue(porto.link);
+    expect(await linksOf(bound.rowsWhere("count", 2).rowsWhere("home", home))).toEqual(
+      await linksOf(shopRows.rowsWhere("count", 2).rowsWhere("home", home).boundTo(snapshot)),
+    );
+    expect(await namesOf(bound.rowsWhere("count", 2).rowsWhere("home", home))).toEqual(["late"]);
+  });
+
+  it("gives the blobs that its rows link to under a field, and none that a row written since links to", async () => {
+    const store = await storeHolding(open);
+    const bound = shopRows.boundTo(await store.snapshot());
+    await store.write(batchOf(shut));
+    expect(
+      await citiesOf(bound.linksAt("home").rowsTaking(cityRow, { city: memberObjectOf(place).field("city") })),
+    ).toEqual(["Lisbon"]);
   });
 
   it("reads the results of the rows in the snapshot", async () => {

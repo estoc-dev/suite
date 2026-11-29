@@ -14,8 +14,8 @@ export interface BlobSet {
   blobs(): Promise<Listing>;
   /**
    * `link` is one that `listing` gives. The closure is read before any part is given the blob:
-   * the bytes that `listing` holds are taken from it, and the others from the blobs that the scan
-   * is over, whatever else the store holds. It throws where neither gives a blob of the closure.
+   * the bytes that `listing` holds are taken from it, and the others from the blobs of the set,
+   * whatever else the store holds. It throws where neither gives a blob of the closure.
    */
   blobAt(link: Link<unknown>, listing: Listing): Promise<BlobWithClosure>;
   /**
@@ -46,13 +46,13 @@ class ListedLinks implements Listing {
   }
 }
 
-/** `scannedBlobs` gives the blobs that the scan is over, and none for any other link. */
-function blobWithClosureIn(scannedBlobs: Reader, link: Link<unknown>, listing: Listing): Promise<BlobWithClosure> {
+/** `sourceBlobs` gives the blobs of the source, and none for any other link. */
+function blobWithClosureIn(sourceBlobs: Reader, link: Link<unknown>, listing: Listing): Promise<BlobWithClosure> {
   const closureReader: Reader = {
     get: async (blobLink) => {
-      const bytes = listing.bytesOf(blobLink) ?? (await scannedBlobs.get(blobLink));
+      const bytes = listing.bytesOf(blobLink) ?? (await sourceBlobs.get(blobLink));
       if (bytes === undefined)
-        throw new Error(`a scan reads ${link}, and what it is over gives no blob for ${blobLink} of its closure`);
+        throw new Error(`${link} is read of a source that gives no blob for ${blobLink} of its closure`);
       return bytes;
     },
   };
@@ -68,11 +68,11 @@ interface KeptObjects {
  * `keptObjects` holds, under what a uniform collection is made of, the rows it gave of blobs that
  * `blobs` starts with, and none of any other.
  */
-function blobSetOver(blobs: ListedLinks, scannedBlobs: Reader, keptObjects: KeptObjects): BlobSet {
+function blobSetOver(blobs: ListedLinks, sourceBlobs: Reader, keptObjects: KeptObjects): BlobSet {
   const blobSet: BlobSet = {
     blobCount: blobs.links.length,
     blobs: async () => blobs,
-    blobAt: (link, listing) => blobWithClosureIn(scannedBlobs, link, listing),
+    blobAt: (link, listing) => blobWithClosureIn(sourceBlobs, link, listing),
     rowsOf: async <F extends ValueMap>(derivation: Derivation<F>) => {
       const kept = keptObjects.get(derivation) as DerivedObjects<F> | undefined;
       const objects = await (kept ?? new DerivedObjects(derivation)).adding(blobSet);

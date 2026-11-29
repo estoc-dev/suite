@@ -58,7 +58,7 @@ const takenNames = () =>
 
 async function namesIn(store: Store, index = takenNames()): Promise<string[]> {
   const names: string[] = [];
-  for await (const { data } of (await store.scan(index)).orderedBy("at")) names.push(data.name);
+  for await (const { data } of index.boundTo(await store.snapshot()).orderedBy("at")) names.push(data.name);
   return names;
 }
 
@@ -351,7 +351,7 @@ describe("an index over records", () => {
     expect(await namesIn(store)).toEqual(["Alice"]);
   });
 
-  it("reads on a later scan only the statements recorded since", async () => {
+  it("reads of a later snapshot only the statements recorded since", async () => {
     const { store } = sides();
     const alice = card("Alice");
     await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
@@ -361,9 +361,11 @@ describe("an index over records", () => {
       return [{ name: "", at: data.at }];
     });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    await listOf(await store.scan(index));
+    await listOf(index.boundTo(await store.snapshot()));
     await store.record(batchOf([taken(alice, 2)]));
-    expect((await listOf((await store.scan(index)).orderedBy("at"))).map(({ data }) => data.at)).toEqual([1, 2]);
+    expect((await listOf(index.boundTo(await store.snapshot()).orderedBy("at"))).map(({ data }) => data.at)).toEqual([
+      1, 2,
+    ]);
     expect(readTimes).toEqual([1, 2]);
   });
 
@@ -375,7 +377,9 @@ describe("an index over records", () => {
     const index = indexOverObjects(recordedStatements, takenSchema, namedSchema, () => {
       throw new Error("not read");
     });
-    expect(await failuresOf(store, index)).toEqual([{ input: taken(alice, 1).link, error: "not read" }]);
+    expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([
+      { input: taken(alice, 1).link, error: "not read" },
+    ]);
   });
 
   it("gives a view its rows, with the store to read what they name", async () => {
@@ -400,7 +404,7 @@ describe("an index over written objects", () => {
       { name: data.name, at: 0 },
     ]);
   const namesByName = async (store: Store, index: ReturnType<typeof writtenNames>) =>
-    (await listOf((await store.scan(index)).orderedBy("name"))).map(({ data }) => data.name);
+    (await listOf(index.boundTo(await store.snapshot()).orderedBy("name"))).map(({ data }) => data.name);
 
   it("reads the objects that the Written Objects among the records link to", async () => {
     const { store } = sides();
@@ -428,7 +432,7 @@ describe("an index over written objects", () => {
     expect(await namesByName(store, writtenNames())).toEqual([]);
   });
 
-  it("reads on a later scan only what was recorded since, among statements of other schemas", async () => {
+  it("reads of a later snapshot only what was recorded since, among statements of other schemas", async () => {
     const { store } = sides();
     const [alice, bob] = [card("Alice"), card("Bob")];
     await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
@@ -467,7 +471,7 @@ describe("an index over written objects", () => {
 
 describe("the Written Objects among the records", () => {
   const writtenLinksIn = async (store: Store) =>
-    (await listOf(await store.scan(recordedWrittenObjects))).map(({ link }) => link);
+    (await listOf(recordedWrittenObjects.boundTo(await store.snapshot()))).map(({ link }) => link);
 
   it("are rows with the links of the Written Objects, and none of a statement of another schema", async () => {
     const { store } = sides();
@@ -499,7 +503,7 @@ describe("the Written Objects among the records", () => {
     const readLinks = indexOver(recordedWrittenObjects.linksAt("object"), shownSchema, ({ link }) => [
       { card: new LinkValue(link) },
     ]);
-    const links = (await listOf(await store.scan(readLinks))).map(({ data }) => data.card.link);
+    const links = (await listOf(readLinks.boundTo(await store.snapshot()))).map(({ data }) => data.card.link);
     expect(links.sort()).toEqual([alice.link, linkOf(image)].sort());
   });
 });
@@ -517,7 +521,7 @@ describe("an index over blobs", () => {
     const index = indexOverObjects(heldObjectsOf(takenSchema), takenSchema, namedSchema, ({ data }) => [
       { name: "", at: data.at },
     ]);
-    const rows = await listOf((await store.scan(index)).orderedBy("at"));
+    const rows = await listOf(index.boundTo(await store.snapshot()).orderedBy("at"));
     expect(rows.map(({ data }) => data.at)).toEqual([0, 1]);
   });
 });

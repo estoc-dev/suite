@@ -6,26 +6,16 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import {
-  type Collection,
-  failureSchema,
-  type Index,
-  indexOver,
-  type Scannable,
-  type UniformCollection,
-} from "../src/index.ts";
+import { type Collection, failureSchema, type Index, indexOver, type UniformCollection } from "../src/index.ts";
 
 export interface Failure {
   readonly input: Link<unknown>;
   readonly error: string;
 }
 
-export async function failuresOf<F extends ValueMap>(
-  scannable: Scannable,
-  collection: UniformCollection<F>,
-): Promise<Failure[]> {
+export async function failuresOf<F extends ValueMap>(rows: UniformCollection<F>): Promise<Failure[]> {
   const failures: Failure[] = [];
-  for await (const { data } of await scannable.scan(collection.results.rowsOf(failureSchema)))
+  for await (const { data } of rows.results.rowsOf(failureSchema))
     failures.push({ input: data.input.link, error: data.error });
   return failures;
 }

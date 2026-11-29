@@ -23,7 +23,7 @@ const heldCards = indexOverObjects(heldObjectsOf(cardSchema), cardSchema, cardSc
 
 async function cardNamesIn(store: Store): Promise<string[]> {
   const names: string[] = [];
-  for await (const { data } of (await store.scan(heldCards)).orderedBy("name")) names.push(data.name);
+  for await (const { data } of heldCards.boundTo(await store.snapshot()).orderedBy("name")) names.push(data.name);
   return names;
 }
 
@@ -76,7 +76,7 @@ describe("an action performed on a store", () => {
     expect((await store.recordedStatements()).statements).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
-  it("gives no commits when it only reads, and scans the store as what it is performed on is scanned", async () => {
+  it("gives no commits when it only reads, and reads a snapshot of the store that it is performed on", async () => {
     const store = newStore();
     await perform(store, addCard, { name: "king" });
     await perform(store, addCard, { name: "ace" });

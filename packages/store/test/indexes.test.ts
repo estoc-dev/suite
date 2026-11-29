@@ -118,7 +118,7 @@ describe("an index over records", () => {
       ],
       [unlistedNote.bytes, ...schemas],
     );
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a", "b"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
   });
 
   it("holds a row once, however many objects give it", async () => {
@@ -128,7 +128,7 @@ describe("an index over records", () => {
       [encodeObject(note, { names: ["a"], n: 1 }), encodeObject(note, { names: ["a", "a"], n: 2 })],
       schemas,
     );
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
   });
 
   describe("with its rows ordered by some of their fields", () => {
@@ -138,7 +138,7 @@ describe("an index over records", () => {
     async function rowsOf(entries: readonly EntryData[]) {
       const store = newStore();
       await recordIn(store, [encodeObject(note, {})], schemas);
-      return store.scan(indexOverObjects(recordedStatements, note, entry, () => entries));
+      return indexOverObjects(recordedStatements, note, entry, () => entries).boundTo(await store.snapshot());
     }
 
     it("gives a row that leaves a field out before those that hold any value, and numbers in their order", async () => {
@@ -174,9 +174,9 @@ describe("an index over records", () => {
         const store = newStore();
         await recordIn(store, [encodeObject(note, {})], schemas);
         const entries = [{ id: "with", [field]: "a" }, { id: "without" }];
-        const rows = (await store.scan(indexOverObjects(recordedStatements, note, labeled, () => entries))).orderedBy(
-          field,
-        );
+        const rows = indexOverObjects(recordedStatements, note, labeled, () => entries)
+          .boundTo(await store.snapshot())
+          .orderedBy(field);
         expect((await rowDataOf(rows)).map(({ id }) => id)).toEqual(["without", "with"]);
       },
     );
@@ -205,7 +205,7 @@ describe("an index over records", () => {
     const store = newStore();
     await recordIn(store, [encodeObject(note, { card: new LinkValue(inside.link) })], [inside.bytes, ...schemas]);
     await store.write(batchOf([outside]));
-    expect(await namesOf(await store.scan(givenNames))).toEqual(["inside"]);
+    expect(await namesOf(givenNames.boundTo(await store.snapshot()))).toEqual(["inside"]);
   });
 
   it("gives rows that depend on an object's closure", async () => {
@@ -221,7 +221,7 @@ describe("an index over records", () => {
       cards.map(({ link }) => encodeObject(note, { card: new LinkValue(link) })),
       [...cards.map(({ bytes }) => bytes), ...schemas],
     );
-    expect(await namesOf(await store.scan(cardNames))).toEqual(["Alice", "Bob"]);
+    expect(await namesOf(cardNames.boundTo(await store.snapshot()))).toEqual(["Alice", "Bob"]);
   });
 
   it("holds the rows of each index that it is a union of, each row once", async () => {
@@ -232,7 +232,7 @@ describe("an index over records", () => {
       schemas,
     );
     const noteOrTagNames = noteNames.union(indexOverObjects(recordedStatements, tag, named, namedOf));
-    expect(await namesOf(await store.scan(noteOrTagNames))).toEqual(["a", "b", "c"]);
+    expect(await namesOf(noteOrTagNames.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
   });
 
   it("reads a blob from the store once for a recorded object, the object among them, however many indexes read it", async () => {
@@ -249,7 +249,9 @@ describe("an index over records", () => {
         const { name } = (await readObject(reader, data.card.link, tag)).data;
         if (name !== undefined) yield { key, value: name };
       });
-    const rows = await store.scan(cardNameAs("a").union(cardNameAs("b"), cardNameAs("b")));
+    const rows = cardNameAs("a")
+      .union(cardNameAs("b"), cardNameAs("b"))
+      .boundTo(await store.snapshot());
     expect(await rowDataOf(rows.orderedBy("key", "value"))).toEqual([
       { key: "a", value: "Alice" },
       { key: "b", value: "Alice" },
@@ -273,7 +275,7 @@ describe("an index over records", () => {
         put: (blobs) => backend.put(blobs),
         blobs: (start) => backend.blobs(start),
       };
-      await expect(rowDataOf(await newStore(swappedBackend).scan(noteNames))).rejects.toThrow(
+      await expect(rowDataOf(noteNames.boundTo(await newStore(swappedBackend).snapshot()))).rejects.toThrow(
         `another blob under ${listedObject.link}`,
       );
     },
@@ -304,23 +306,23 @@ describe("an index whose rows read a blob of a recorded object's closure", () =>
     return { store, readOverride };
   }
 
-  it("is not filled when the store throws for the blob, before its rows are given the object, and a later scan reads the object", async () => {
+  it("is not filled when the store throws for the blob, before its rows are given the object, and a later reading reads the object", async () => {
     const readError = new Error("the disk is gone");
     const { store, readOverride } = await storeFailingToRead(() => Promise.reject(readError));
     const givenObjects: Link<unknown>[] = [];
     const aboutNames = aboutNamesNoting(givenObjects);
-    await expect(rowDataOf(await store.scan(aboutNames))).rejects.toBe(readError);
+    await expect(rowDataOf(aboutNames.boundTo(await store.snapshot()))).rejects.toBe(readError);
     expect(givenObjects).toEqual([]);
     delete readOverride.get;
-    expect(await namesOf(await store.scan(aboutNames))).toEqual(["a"]);
+    expect(await namesOf(aboutNames.boundTo(await store.snapshot()))).toEqual(["a"]);
     expect(givenObjects).toEqual([record.link]);
   });
 
   it("is not filled when the store does not hold the blob, before its rows are given the object", async () => {
     const { store } = await storeFailingToRead(async () => undefined);
     const givenObjects: Link<unknown>[] = [];
-    await expect(rowDataOf(await store.scan(aboutNamesNoting(givenObjects)))).rejects.toThrow(
-      `a scan reads ${record.link}, and what it is over gives no blob for ${about.link} of its closure`,
+    await expect(rowDataOf(aboutNamesNoting(givenObjects).boundTo(await store.snapshot()))).rejects.toThrow(
+      `${record.link} is read of a source that gives no blob for ${about.link} of its closure`,
     );
     expect(givenObjects).toEqual([]);
   });
@@ -346,8 +348,10 @@ describe("an index that fails on something it reads", () => {
 
   it("gives the rows of what else it reads, and has a failure of what it threw on with the message", async () => {
     const store = await storeRecording(unreadable, readable);
-    expect(await namesOf(await store.scan(readableNames))).toEqual(["a"]);
-    expect(await failuresOf(store, readableNames)).toEqual([{ input: unreadable.link, error: "does not read" }]);
+    expect(await namesOf(readableNames.boundTo(await store.snapshot()))).toEqual(["a"]);
+    expect(await failuresOf(readableNames.boundTo(await store.snapshot()))).toEqual([
+      { input: unreadable.link, error: "does not read" },
+    ]);
   });
 
   it("has the text of what was thrown as the error, where that is not an Error", async () => {
@@ -355,7 +359,7 @@ describe("an index that fails on something it reads", () => {
       throw 7;
     });
     const store = await storeRecording(readable);
-    expect(await failuresOf(store, index)).toEqual([{ input: readable.link, error: "7" }]);
+    expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([{ input: readable.link, error: "7" }]);
   });
 
   it("fails on a recorded object when the data of a row does not fit its schema", async () => {
@@ -363,8 +367,8 @@ describe("an index that fails on something it reads", () => {
       object.data.names?.[0] === "unreadable" ? [{ name: 1 as unknown as string }] : namedOf(object),
     );
     const store = await storeRecording(unreadable, readable);
-    expect(await namesOf(await store.scan(index))).toEqual(["a"]);
-    expect(await failuresOf(store, index)).toEqual([
+    expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["a"]);
+    expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([
       { input: unreadable.link, error: expect.stringContaining("#/name: not a string") },
     ]);
   });
@@ -375,25 +379,27 @@ describe("an index that fails on something it reads", () => {
       readableNamedOf(object);
     });
     const store = await storeRecording(unreadable, readable);
-    expect(await namesOf(await store.scan(index))).toEqual(["a"]);
-    expect(await failuresOf(store, index)).toEqual([{ input: unreadable.link, error: "does not read" }]);
+    expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["a"]);
+    expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([
+      { input: unreadable.link, error: "does not read" },
+    ]);
   });
 
   it("does not read again what it failed on, and reads what is listed after it", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
     await recordIn(store, [readable], schemas);
-    expect(await failuresOf(store, readableNames)).toEqual([]);
+    expect(await failuresOf(readableNames.boundTo(await store.snapshot()))).toEqual([]);
     await recordIn(store, [unreadable]);
-    expect(await failuresOf(store, readableNames)).toHaveLength(1);
+    expect(await failuresOf(readableNames.boundTo(await store.snapshot()))).toHaveLength(1);
     requestedLinks.length = 0;
     await recordIn(store, [encodeObject(note, { names: ["b"] })]);
-    expect(await namesOf(await store.scan(readableNames))).toEqual(["a", "b"]);
+    expect(await namesOf(readableNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
     expect(requestedLinks).not.toContain(unreadable.link);
-    expect(await failuresOf(store, readableNames)).toHaveLength(1);
+    expect(await failuresOf(readableNames.boundTo(await store.snapshot()))).toHaveLength(1);
   });
 
-  it("has no failure where the store failed to give what its rows read, and a later scan reads that again", async () => {
+  it("has no failure where the store failed to give what its rows read, and a later reading reads that again", async () => {
     const about = encodeObject(note, { names: ["a"] });
     const record = encodeObject(note, { about: new LinkValue(about.link) });
     const aboutNames = indexOverObjects(recordedStatements, note, named, async function* ({ data }, reader) {
@@ -408,19 +414,21 @@ describe("an index that fails on something it reads", () => {
     });
     await recordIn(store, [record], [about.bytes, ...schemas]);
     isGone = true;
-    await expect(rowDataOf(await store.scan(aboutNames))).rejects.toBe(diskError);
+    await expect(rowDataOf(aboutNames.boundTo(await store.snapshot()))).rejects.toBe(diskError);
     isGone = false;
-    expect(await namesOf(await store.scan(aboutNames))).toEqual(["a"]);
-    expect(await failuresOf(store, aboutNames)).toEqual([]);
+    expect(await namesOf(aboutNames.boundTo(await store.snapshot()))).toEqual(["a"]);
+    expect(await failuresOf(aboutNames.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   describe("read by another index", () => {
-    it("has its failure among its own results, and not among those of that index, which is scanned as it is", async () => {
+    it("has its failure among its own results, and not among those of that index, which is read as it is", async () => {
       const store = await storeRecording(unreadable, readable);
       const upperNames = upperNamesOf(readableNames);
-      expect(await namesOf(await store.scan(upperNames))).toEqual(["A"]);
-      expect(await failuresOf(store, upperNames)).toEqual([]);
-      expect(await failuresOf(store, readableNames)).toEqual([{ input: unreadable.link, error: "does not read" }]);
+      expect(await namesOf(upperNames.boundTo(await store.snapshot()))).toEqual(["A"]);
+      expect(await failuresOf(upperNames.boundTo(await store.snapshot()))).toEqual([]);
+      expect(await failuresOf(readableNames.boundTo(await store.snapshot()))).toEqual([
+        { input: unreadable.link, error: "does not read" },
+      ]);
     });
 
     it("gives that index, as a failure of its own, the row that its rows throw on", async () => {
@@ -429,26 +437,26 @@ describe("an index that fails on something it reads", () => {
         if (data.name === "unreadable") throw readError;
         return [data];
       });
-      expect(await namesOf(await store.scan(index))).toEqual(["a"]);
-      expect(await failuresOf(store, index)).toEqual([
+      expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["a"]);
+      expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([
         { input: encodeObject(named, { name: "unreadable" }).link, error: "does not read" },
       ]);
-      expect(await namesOf(await store.scan(noteNames))).toEqual(["a", "unreadable"]);
+      expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "unreadable"]);
     });
   });
 });
 
-describe("an index over records, scanned again", () => {
+describe("an index over records, read of a later snapshot", () => {
   const [first, second] = [encodeObject(note, { names: ["a"] }), encodeObject(note, { names: ["b"] })];
 
-  it("reads only the objects recorded since the last scan", async () => {
+  it("reads only the objects recorded since the last reading", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
     await recordIn(store, [first], schemas);
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
     await recordIn(store, [second]);
     requestedLinks.length = 0;
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a", "b"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
     expect(requestedLinks).toContain(second.link);
     expect(requestedLinks).not.toContain(first.link);
   });
@@ -456,17 +464,19 @@ describe("an index over records, scanned again", () => {
   it("holds the rows of all the recorded objects for another index", async () => {
     const store = newStore();
     await recordIn(store, [first, encodeObject(tag, { names: ["t"] })], schemas);
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a"]);
-    expect(await namesOf(await store.scan(indexOverObjects(recordedStatements, tag, named, namedOf)))).toEqual(["t"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
+    expect(
+      await namesOf(indexOverObjects(recordedStatements, tag, named, namedOf).boundTo(await store.snapshot())),
+    ).toEqual(["t"]);
   });
 
   it("takes in the objects that are recorded through another store on the same backend", async () => {
     const backend = new MemoryBackend();
     const [store, others] = [newStore(backend), newStore(backend)];
     await recordIn(store, [first], schemas);
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
     await recordIn(others, [second]);
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a", "b"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
   });
 
   it("reads each recorded object once for readings that overlap", async () => {
@@ -475,12 +485,15 @@ describe("an index over records, scanned again", () => {
     await recordIn(store, [first], schemas);
     await listRecordsOf(store);
     requestedLinks.length = 0;
-    const scans = await Promise.all([store.scan(noteNames), store.scan(noteNames)]);
-    expect(await Promise.all(scans.map(namesOf))).toEqual([["a"], ["a"]]);
+    const snapshots = await Promise.all([store.snapshot(), store.snapshot()]);
+    expect(await Promise.all(snapshots.map((snapshot) => namesOf(noteNames.boundTo(snapshot))))).toEqual([
+      ["a"],
+      ["a"],
+    ]);
     expect(requestedLinks.filter((link) => link === first.link)).toHaveLength(1);
   });
 
-  it("goes on from the last scan that went through, after one that fails", async () => {
+  it("goes on from the last reading that went through, after one that fails", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const backend = backendNoting(requestedLinks, new MemoryBackend());
     const diskError = new Error("the disk is gone");
@@ -490,13 +503,13 @@ describe("an index over records, scanned again", () => {
       get: (link) => (isGone ? Promise.reject(diskError) : backend.get(link)),
     });
     await recordIn(store, [first], schemas);
-    await rowDataOf(await store.scan(noteNames));
+    await rowDataOf(noteNames.boundTo(await store.snapshot()));
     await recordIn(store, [second]);
     isGone = true;
-    await expect(rowDataOf(await store.scan(noteNames))).rejects.toBe(diskError);
+    await expect(rowDataOf(noteNames.boundTo(await store.snapshot()))).rejects.toBe(diskError);
     isGone = false;
     requestedLinks.length = 0;
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a", "b"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
     expect(requestedLinks).not.toContain(first.link);
   });
 });
@@ -519,14 +532,14 @@ describe("the rows of an index", () => {
   it("are each given once when gone through", async () => {
     const store = newStore();
     await recordIn(store, [first, second, third], schemas);
-    const names = (await rowDataOf(await store.scan(countedNotes))).map(({ name }) => name);
+    const names = (await rowDataOf(countedNotes.boundTo(await store.snapshot()))).map(({ name }) => name);
     expect(names.sort()).toEqual(["a", "b", "c"]);
   });
 
   it("are the same in each order", async () => {
     const store = newStore();
     await recordIn(store, [first, second, third], schemas);
-    const rows = await store.scan(countedNotes);
+    const rows = countedNotes.boundTo(await store.snapshot());
     expect(await rowDataOf(rows.orderedBy("name"))).toEqual([
       { name: "a", n: 3 },
       { name: "b", n: 2 },
@@ -539,24 +552,24 @@ describe("the rows of an index", () => {
     ]);
   });
 
-  it("are put in each order with the rows given since an earlier scan", async () => {
+  it("are put in each order with the rows given since an earlier reading", async () => {
     const store = newStore();
     await recordIn(store, [first], schemas);
-    expect(await sortedNamesOf(await store.scan(countedNotes))).toEqual(["a"]);
+    expect(await sortedNamesOf(countedNotes.boundTo(await store.snapshot()))).toEqual(["a"]);
     await recordIn(store, [second]);
-    expect(await sortedCountsOf(await store.scan(countedNotes))).toEqual([1, 3]);
+    expect(await sortedCountsOf(countedNotes.boundTo(await store.snapshot()))).toEqual([1, 3]);
     await recordIn(store, [third]);
-    const rows = await store.scan(countedNotes);
+    const rows = countedNotes.boundTo(await store.snapshot());
     expect(await sortedNamesOf(rows)).toEqual(["a", "b", "c"]);
     expect(await sortedCountsOf(rows)).toEqual([1, 2, 3]);
   });
 
-  it("keep to what their scan read, in an order asked for after a later scan gave more", async () => {
+  it("keep to their snapshot, in an order asked for after a later one gave more", async () => {
     const store = newStore();
     await recordIn(store, [first], schemas);
-    const rows = await store.scan(countedNotes);
+    const rows = countedNotes.boundTo(await store.snapshot());
     await recordIn(store, [second]);
-    expect(await sortedNamesOf(await store.scan(countedNotes))).toEqual(["a", "c"]);
+    expect(await sortedNamesOf(countedNotes.boundTo(await store.snapshot()))).toEqual(["a", "c"]);
     expect(await sortedNamesOf(rows)).toEqual(["a"]);
   });
 });
@@ -577,9 +590,9 @@ describe("an index over blobs", () => {
     const near = encodeObject(tag, { names: ["near"], of: new LinkValue(deep.link) });
     const store = newStore();
     await recordIn(store, [carrying(near.bytes)], [deep.bytes, near.bytes, ...schemas]);
-    expect(await namesOf(await store.scan(tagNames))).toEqual(["deep", "near"]);
+    expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["deep", "near"]);
     const recordedTagNames = indexOverObjects(recordedStatements, tag, named, namedOf);
-    expect(await namesOf(await store.scan(recordedTagNames))).toEqual([]);
+    expect(await namesOf(recordedTagNames.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("holds the rows of a root of its schema, and of no blob of another schema", async () => {
@@ -587,7 +600,7 @@ describe("an index over blobs", () => {
     await store.write(
       batchOf([encodeObject(tag, { names: ["tag"] }), encodeObject(note, { names: ["note"] })], schemas),
     );
-    expect(await namesOf(await store.scan(tagNames))).toEqual(["tag"]);
+    expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["tag"]);
   });
 
   it("holds no rows of a blob of the batch that the write did not keep", async () => {
@@ -595,7 +608,7 @@ describe("an index over blobs", () => {
     await store.write(
       batchOf([encodeObject(note, {})], [encodeObject(tag, { names: ["outside the closure"] }).bytes, ...schemas]),
     );
-    expect(await namesOf(await store.scan(tagNames))).toEqual([]);
+    expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it.each([
@@ -607,8 +620,8 @@ describe("an index over blobs", () => {
     const other = encodeObject(tag, { names: ["other"] });
     const store = new Store(new MemoryBackend());
     await store.write(batchOf([carrying(blob, other.bytes)], [blob, other.bytes, ...schemas]));
-    expect(await namesOf(await store.scan(tagNames))).toEqual(["other"]);
-    expect(await failuresOf(store, tagNames)).toEqual([]);
+    expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["other"]);
+    expect(await failuresOf(tagNames.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("gives no row of a blob that names its schema and does not fit it, which is no failure", async () => {
@@ -618,8 +631,8 @@ describe("an index over blobs", () => {
     const store = new Store(new MemoryBackend());
     await store.write(batchOf([carrying(misfit, fitting.bytes)], [misfit, fitting.bytes, strict.bytes, ...schemas]));
     const index = indexOverObjects(heldObjectsOf(strict), strict, named, namedOf);
-    expect(await namesOf(await store.scan(index))).toEqual(["fitting"]);
-    expect(await failuresOf(store, index)).toEqual([]);
+    expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["fitting"]);
+    expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   describe("whose rows throw on a blob", () => {
@@ -639,8 +652,10 @@ describe("an index over blobs", () => {
     it("fails on the blob its rows throw on, and still gives the rows of the other blobs", async () => {
       const store = await storeHoldingBoth();
       const index = indexOverObjects(heldObjectsOf(tag), tag, named, readableNamedOf);
-      expect(await namesOf(await store.scan(index))).toEqual(["a"]);
-      expect(await failuresOf(store, index)).toEqual([{ input: unreadable.link, error: "does not read" }]);
+      expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["a"]);
+      expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([
+        { input: unreadable.link, error: "does not read" },
+      ]);
     });
 
     it("keeps no row that its rows gave of the blob before they threw", async () => {
@@ -648,7 +663,7 @@ describe("an index over blobs", () => {
         yield* namedOf(object);
         readableNamedOf(object);
       });
-      expect(await namesOf(await (await storeHoldingBoth()).scan(index))).toEqual(["a"]);
+      expect(await namesOf(index.boundTo(await (await storeHoldingBoth()).snapshot()))).toEqual(["a"]);
     });
   });
 
@@ -660,8 +675,8 @@ describe("an index over blobs", () => {
       ...namedOf(object),
       ...(object.data.n === undefined ? [] : [{ name: object.data.n as unknown as string }]),
     ]);
-    expect(await namesOf(await store.scan(index))).toEqual(["a"]);
-    expect((await failuresOf(store, index)).map(({ input }) => input)).toEqual([misfit.link]);
+    expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["a"]);
+    expect((await failuresOf(index.boundTo(await store.snapshot()))).map(({ input }) => input)).toEqual([misfit.link]);
   });
 
   describe("on a store that fails", () => {
@@ -688,49 +703,51 @@ describe("an index over blobs", () => {
       ["an object of its schema", other.link],
       ["a blob of no schema", linkOf(attachment)],
       ["an object of another schema", carrier.link],
-    ])("is not filled when the store throws for %s, and a later scan reads the blob", async (_, link) => {
+    ])("is not filled when the store throws for %s, and a later reading reads the blob", async (_, link) => {
       const diskError = new Error("the disk is gone");
       const { store, failing } = await storeGiving(link, () => Promise.reject(diskError));
-      await expect(rowDataOf(await store.scan(tagNames))).rejects.toBe(diskError);
+      await expect(rowDataOf(tagNames.boundTo(await store.snapshot()))).rejects.toBe(diskError);
       failing.isOn = false;
-      expect(await namesOf(await store.scan(tagNames))).toEqual(["nested", "other", "reaching"]);
+      expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["nested", "other", "reaching"]);
     });
 
     it("is not filled when the store does not hold a blob that it lists", async () => {
       const { store } = await storeGiving(other.link, async () => undefined);
-      await expect(rowDataOf(await store.scan(tagNames))).rejects.toThrow(
-        `a scan reads ${other.link}, and what it is over gives no blob for ${other.link} of its closure`,
+      await expect(rowDataOf(tagNames.boundTo(await store.snapshot()))).rejects.toThrow(
+        `${other.link} is read of a source that gives no blob for ${other.link} of its closure`,
       );
     });
 
     it("is not filled when the store holds another blob under a link", async () => {
       const { store } = await storeGiving(other.link, async () => nested.bytes);
-      await expect(rowDataOf(await store.scan(tagNames))).rejects.toThrow(`another blob under ${other.link}`);
+      await expect(rowDataOf(tagNames.boundTo(await store.snapshot()))).rejects.toThrow(
+        `another blob under ${other.link}`,
+      );
     });
   });
 
-  describe("scanned again", () => {
+  describe("read of a later snapshot", () => {
     const [firstTag, secondTag] = [encodeObject(tag, { names: ["x"] }), encodeObject(tag, { names: ["y"] })];
     const [first, second] = [
       encodeObject(note, { names: ["a"], of: new LinkValue(firstTag.link) }),
       encodeObject(note, { names: ["b"], of: new LinkValue(secondTag.link) }),
     ];
 
-    it("reads the blobs put since the last scan with their closures, and no other blob", async () => {
+    it("reads the blobs put since the last reading with their closures, and no other blob", async () => {
       const requestedLinks: Link<unknown>[] = [];
       const store = new Store(backendNoting(requestedLinks, new MemoryBackend()));
       await store.write(batchOf([first], [firstTag.bytes, ...schemas]));
-      expect(await namesOf(await store.scan(tagNames))).toEqual(["x"]);
+      expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["x"]);
       await store.write(batchOf([second], [secondTag.bytes]));
       requestedLinks.length = 0;
-      expect(await namesOf(await store.scan(tagNames))).toEqual(["x", "y"]);
+      expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["x", "y"]);
       const requestedBlobs = [...requestedLinks];
       const closureOfSecond = await store.closure(second.link);
       expect(requestedBlobs).toEqual(expect.arrayContaining([second.link, secondTag.link]));
       expect(requestedBlobs.filter((link) => !closureOfSecond.has(link))).toEqual([]);
     });
 
-    it("goes on from the last scan that went through, after one that fails", async () => {
+    it("goes on from the last reading that went through, after one that fails", async () => {
       const requestedLinks: Link<unknown>[] = [];
       const backend = backendNoting(requestedLinks, new MemoryBackend());
       const diskError = new Error("the disk is gone");
@@ -740,13 +757,13 @@ describe("an index over blobs", () => {
         get: (link) => (isGone ? Promise.reject(diskError) : backend.get(link)),
       });
       await store.write(batchOf([first], [firstTag.bytes, ...schemas]));
-      await rowDataOf(await store.scan(tagNames));
+      await rowDataOf(tagNames.boundTo(await store.snapshot()));
       await store.write(batchOf([second], [secondTag.bytes]));
       isGone = true;
-      await expect(rowDataOf(await store.scan(tagNames))).rejects.toBe(diskError);
+      await expect(rowDataOf(tagNames.boundTo(await store.snapshot()))).rejects.toBe(diskError);
       isGone = false;
       requestedLinks.length = 0;
-      expect(await namesOf(await store.scan(tagNames))).toEqual(["x", "y"]);
+      expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["x", "y"]);
       expect(requestedLinks).not.toContain(firstTag.link);
     });
 
@@ -754,9 +771,9 @@ describe("an index over blobs", () => {
       const backend = new MemoryBackend();
       const [store, other] = [new Store(backend), new Store(backend)];
       await store.write(batchOf([first], [firstTag.bytes, ...schemas]));
-      expect(await namesOf(await store.scan(tagNames))).toEqual(["x"]);
+      expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["x"]);
       await other.write(batchOf([second], [secondTag.bytes]));
-      expect(await namesOf(await store.scan(tagNames))).toEqual(["x", "y"]);
+      expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["x", "y"]);
     });
 
     it("goes on with records and with blobs each from where it left off, in a union with an index of records", async () => {
@@ -764,10 +781,10 @@ describe("an index over blobs", () => {
       const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
       const union = noteNames.union(tagNames);
       await recordIn(store, [first], [firstTag.bytes, ...schemas]);
-      expect(await namesOf(await store.scan(union))).toEqual(["a", "x"]);
+      expect(await namesOf(union.boundTo(await store.snapshot()))).toEqual(["a", "x"]);
       await recordIn(store, [second], [secondTag.bytes]);
       requestedLinks.length = 0;
-      expect(await namesOf(await store.scan(union))).toEqual(["a", "b", "x", "y"]);
+      expect(await namesOf(union.boundTo(await store.snapshot()))).toEqual(["a", "b", "x", "y"]);
       expect(requestedLinks).toContain(second.link);
       expect(requestedLinks).toContain(secondTag.link);
       expect(requestedLinks).not.toContain(first.link);
@@ -781,8 +798,8 @@ describe("an index over every blob held", () => {
   const blobSizes = indexOver(heldBlobs, blobSizeSchema, ({ link, bytes }) => [
     { blob: new LinkValue(link), size: bytes.length },
   ]);
-  const sizesIn = async (store: Pick<Store, "scan">) =>
-    (await rowDataOf(await store.scan(blobSizes))).map(({ blob, size }) => [blob.link, size]).sort();
+  const sizesIn = async (store: Pick<Store, "snapshot">) =>
+    (await rowDataOf(blobSizes.boundTo(await store.snapshot()))).map(({ blob, size }) => [blob.link, size]).sort();
   // A blob that two schemas share is held once.
   const sizesOf = (...blobs: readonly Uint8Array[]) =>
     [...new Map(blobs.map((blob) => [linkOf(blob), blob.length]))].sort();
@@ -794,10 +811,10 @@ describe("an index over every blob held", () => {
     const store = newStore();
     await store.write(batchOf([first, second], [text, ...schemas]));
     expect(await sizesIn(store)).toEqual(sizesOf(first.bytes, second.bytes, text, ...schemas));
-    expect(await failuresOf(store, blobSizes)).toEqual([]);
+    expect(await failuresOf(blobSizes.boundTo(await store.snapshot()))).toEqual([]);
   });
 
-  it("reads only the blobs put since the last scan", async () => {
+  it("reads only the blobs put since the last reading", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const store = new Store(backendNoting(requestedLinks, new MemoryBackend()));
     await store.write(batchOf([first], tag.blobs));
@@ -810,7 +827,7 @@ describe("an index over every blob held", () => {
   });
 });
 
-describe("the rows of a scan", () => {
+describe("the rows of an index bound to a snapshot", () => {
   const tagNames: NameIndex = indexOverObjects(heldObjectsOf(tag), tag, named, namedOf);
   const [firstTag, secondTag] = [encodeObject(tag, { names: ["x"] }), encodeObject(tag, { names: ["y"] })];
   const [first, second] = [
@@ -824,17 +841,17 @@ describe("the rows of a scan", () => {
     return count;
   }
 
-  it("say how many blobs the store held when they were read", async () => {
+  it("say how many blobs the store held when the snapshot was taken", async () => {
     const store = newStore();
     await recordIn(store, [first], [firstTag.bytes, ...schemas]);
     const heldCount = await blobCountOf(store);
-    expect((await store.scan(noteNames)).blobCount).toBe(heldCount);
+    expect(noteNames.boundTo(await store.snapshot()).blobCount).toBe(heldCount);
     const attachment = new TextEncoder().encode("an attachment");
     await store.write({ roots: [linkOf(attachment)], blobs: [attachment] });
-    const rows = await store.scan(noteNames);
+    const rows = noteNames.boundTo(await store.snapshot());
     expect(await namesOf(rows)).toEqual(["a"]);
     expect(rows.blobCount).toBe(heldCount + 1);
-    expect((await store.scan(noteNames)).blobCount).toBe(heldCount + 1);
+    expect(noteNames.boundTo(await store.snapshot()).blobCount).toBe(heldCount + 1);
   });
 
   it("are those of the blobs they count, though more are written while an index of records and of blobs is read", async () => {
@@ -844,10 +861,10 @@ describe("the rows of a scan", () => {
     await recordIn(writer, [first], [firstTag.bytes, ...schemas]);
     const heldCount = await blobCountOf(writer);
     const store = storeWritingAfterFirstListing(backend, () => recordIn(writer, [second], [secondTag.bytes]));
-    const rows = await store.scan(union);
+    const rows = union.boundTo(await store.snapshot());
     expect(await namesOf(rows)).toEqual(["a", "x"]);
     expect(rows.blobCount).toBe(heldCount);
-    const laterRows = await store.scan(union);
+    const laterRows = union.boundTo(await store.snapshot());
     expect(await namesOf(laterRows)).toEqual(["a", "b", "x", "y"]);
     expect(laterRows.blobCount).toBe(await blobCountOf(writer));
   });
@@ -860,8 +877,8 @@ describe("an index over another index", () => {
   it("holds the rows that its rows give of each row of the other index", async () => {
     const store = newStore();
     await recordIn(store, [encodeObject(note, { names: ["b", "a"] })], schemas);
-    expect(await namesOf(await store.scan(upperNames))).toEqual(["A", "B"]);
-    expect(await namesOf(await store.scan(noteNames))).toEqual(["a", "b"]);
+    expect(await namesOf(upperNames.boundTo(await store.snapshot()))).toEqual(["A", "B"]);
+    expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
   });
 
   it("holds no rows of an object of the schema of those rows that the store holds", async () => {
@@ -872,16 +889,16 @@ describe("an index over another index", () => {
       [first, listed, encodeObject(note, { of: new LinkValue(unlisted.link) })],
       [unlisted.bytes, named.bytes, ...schemas],
     );
-    expect(await namesOf(await store.scan(upperNames))).toEqual(["A"]);
+    expect(await namesOf(upperNames.boundTo(await store.snapshot()))).toEqual(["A"]);
   });
 
   it("leaves its rows and those it reads out of the store, and out of an index over the blobs of their schema", async () => {
     const store = newStore();
     await recordIn(store, [first], [named.bytes, ...schemas]);
-    const rows = [await store.scan(noteNames), await store.scan(upperNames)];
+    const rows = [noteNames.boundTo(await store.snapshot()), upperNames.boundTo(await store.snapshot())];
     for (const each of rows) for await (const { link } of each) expect(await store.get(link)).toBeUndefined();
     const namedBlobs = indexOverObjects(heldObjectsOf(named), named, named, ({ data }) => [data]);
-    expect(await namesOf(await store.scan(namedBlobs))).toEqual([]);
+    expect(await namesOf(namedBlobs.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("reads through the indexes it is over: their rows by link, and what those link to from the store", async () => {
@@ -899,7 +916,7 @@ describe("an index over another index", () => {
     });
     const store = newStore();
     await recordIn(store, [encodeObject(note, { names: ["a", "b"], n: 1 })], schemas);
-    expect(await namesOf(await store.scan(sources))).toEqual(["A from a of 1", "B from b of 1"]);
+    expect(await namesOf(sources.boundTo(await store.snapshot()))).toEqual(["A from a of 1", "B from b of 1"]);
   });
 
   it("reads the closure of a row through the indexes it is over, with the schemas of their rows, which the store does not hold", async () => {
@@ -926,7 +943,7 @@ describe("an index over another index", () => {
     const retracedRow = encodeObject(retraced, { name: "A", from: new LinkValue(tracedRow.link) });
     const store = newStore();
     await recordIn(store, [first], schemas);
-    expect(await namesOf(await store.scan(closures))).toEqual(["A"]);
+    expect(await namesOf(closures.boundTo(await store.snapshot()))).toEqual(["A"]);
     expect(closure).toEqual(
       new Set([retracedRow.link, retraced.link, tracedRow.link, traced.link, first.link, note.link, rootSchema.link]),
     );
@@ -937,24 +954,24 @@ describe("an index over another index", () => {
     const store = newStore();
     await recordIn(store, [first, encodeObject(tag, { names: ["t"] })], schemas);
     const union = upperNames.union(indexOverObjects(recordedStatements, tag, named, namedOf));
-    expect(await namesOf(await store.scan(union))).toEqual(["A", "t"]);
+    expect(await namesOf(union.boundTo(await store.snapshot()))).toEqual(["A", "t"]);
   });
 
-  describe("scanned again", () => {
+  describe("read of a later snapshot", () => {
     const upperNamesNoting = (readNames: string[], names: NameIndex = noteNames): NameIndex =>
       indexOverRows(names, named, ({ data }) => {
         readNames.push(data.name);
         return [{ name: data.name.toUpperCase() }];
       });
 
-    it("reads only the rows that the other index gave since the last scan", async () => {
+    it("reads only the rows that the other index gave since the last reading", async () => {
       const readNames: string[] = [];
       const index = upperNamesNoting(readNames);
       const store = newStore();
       await recordIn(store, [first], schemas);
-      expect(await namesOf(await store.scan(index))).toEqual(["A"]);
+      expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["A"]);
       await recordIn(store, [second]);
-      expect(await namesOf(await store.scan(index))).toEqual(["A", "B"]);
+      expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["A", "B"]);
       expect(readNames).toEqual(["a", "b"]);
     });
 
@@ -964,9 +981,9 @@ describe("an index over another index", () => {
       await recordIn(store, [first], schemas);
       await listRecordsOf(store);
       requestedLinks.length = 0;
-      await rowDataOf(await store.scan(upperNames));
-      await rowDataOf(await store.scan(noteNames));
-      await rowDataOf(await store.scan(upperNamesNoting([])));
+      await rowDataOf(upperNames.boundTo(await store.snapshot()));
+      await rowDataOf(noteNames.boundTo(await store.snapshot()));
+      await rowDataOf(upperNamesNoting([]).boundTo(await store.snapshot()));
       expect(requestedLinks.filter((link) => link === first.link)).toHaveLength(1);
     });
   });
@@ -983,8 +1000,8 @@ describe("an index over the blobs that the rows of another index link to", () =>
       { blob: new LinkValue(link), size: bytes.length },
     ]);
   const cardSizes = sizesOver(noteCards);
-  const sizesIn = async (store: Pick<Store, "scan">, index = cardSizes) =>
-    (await rowDataOf(await store.scan(index))).map(({ blob, size }) => [blob.link, size]).sort();
+  const sizesIn = async (store: Pick<Store, "snapshot">, index = cardSizes) =>
+    (await rowDataOf(index.boundTo(await store.snapshot()))).map(({ blob, size }) => [blob.link, size]).sort();
   const sizesOf = (...blobs: readonly Uint8Array[]) => blobs.map((blob) => [linkOf(blob), blob.length]).sort();
   const image = new TextEncoder().encode("an image");
   const card = encodeObject(tag, { name: "Alice" });
@@ -995,7 +1012,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a"), noteOf(linkOf(image), "b")], [card.bytes, image, ...schemas]);
     expect(await sizesIn(store)).toEqual(sizesOf(card.bytes, image));
-    expect(await failuresOf(store, cardSizes)).toEqual([]);
+    expect(await failuresOf(cardSizes.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("holds no rows of a blob that the store holds and no row links to", async () => {
@@ -1022,7 +1039,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const requestedLinks: Link<unknown>[] = [];
     const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
     await recordIn(store, [noteOf(card.link, "a")], [card.bytes, ...schemas]);
-    await rowDataOf(await store.scan(noteCards));
+    await rowDataOf(noteCards.boundTo(await store.snapshot()));
     requestedLinks.length = 0;
     const lengths = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link }) => [
       { blob: new LinkValue(link), size: link.length },
@@ -1031,7 +1048,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     expect(requestedLinks.filter((link) => link === card.link)).toHaveLength(1);
   });
 
-  it("reads on a later scan only the blobs that rows have linked to since", async () => {
+  it("reads of a later snapshot only the blobs that rows have linked to since", async () => {
     const readLinks: Link<unknown>[] = [];
     const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
       readLinks.push(link);
@@ -1046,7 +1063,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     expect(readLinks).toEqual([linkOf(image)]);
   });
 
-  it("is given no blob on a later scan where nothing was put since", async () => {
+  it("is given no blob of a later snapshot where nothing was put since", async () => {
     const readLinks: Link<unknown>[] = [];
     const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
       readLinks.push(link);
@@ -1068,7 +1085,9 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a"), noteOf(linkOf(image), "b")], [card.bytes, image, ...schemas]);
     expect(await sizesIn(store, index)).toEqual(sizesOf(image));
-    expect(await failuresOf(store, index)).toEqual([{ input: card.link, error: "does not read" }]);
+    expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([
+      { input: card.link, error: "does not read" },
+    ]);
   });
 
   it("has among its results no failure of the index that gives the rows", async () => {
@@ -1079,8 +1098,10 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const unreadable = encodeObject(note, { names: ["unreadable"] });
     const store = newStore();
     await recordIn(store, [unreadable, noteOf(card.link, "a")], [card.bytes, ...schemas]);
-    expect(await failuresOf(store, sizesOver(readableCards))).toEqual([]);
-    expect(await failuresOf(store, readableCards)).toEqual([{ input: unreadable.link, error: "does not read" }]);
+    expect(await failuresOf(sizesOver(readableCards).boundTo(await store.snapshot()))).toEqual([]);
+    expect(await failuresOf(readableCards.boundTo(await store.snapshot()))).toEqual([
+      { input: unreadable.link, error: "does not read" },
+    ]);
   });
 
   it("reads a row of an index that the rows link to, which the store does not hold", async () => {
@@ -1102,12 +1123,12 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const absentCard = { card: new LinkValue(linkOf(image)), by: "" };
     const absentCards = indexOverObjects(recordedStatements, note, cardSchema, () => [absentCard]);
     const absentCardSizes = sizesOver(absentCards);
-    const refusal = `a scan reads ${linkOf(image)}, and what it is over gives no blob for ${linkOf(image)} of its closure`;
+    const refusal = `${linkOf(image)} is read of a source that gives no blob for ${linkOf(image)} of its closure`;
 
     it("is not filled, and is once the store holds the blob", async () => {
       const store = newStore();
       await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
-      await expect(rowDataOf(await store.scan(absentCardSizes))).rejects.toThrow(refusal);
+      await expect(rowDataOf(absentCardSizes.boundTo(await store.snapshot()))).rejects.toThrow(refusal);
       await store.write({ roots: [linkOf(image)], blobs: [image] });
       expect(await sizesIn(store, absentCardSizes)).toEqual(sizesOf(image));
     });
@@ -1115,15 +1136,15 @@ describe("an index over the blobs that the rows of another index link to", () =>
     it("leaves unfilled each index that reads the rows, and not the one that gives them", async () => {
       const store = newStore();
       await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
-      expect(await rowDataOf(await store.scan(absentCards))).toEqual([absentCard]);
+      expect(await rowDataOf(absentCards.boundTo(await store.snapshot()))).toEqual([absentCard]);
       const { link } = encodeObject(cardSchema, absentCard);
-      await expect(rowDataOf(await store.scan(absentCards.rowsWhere("by", "")))).rejects.toThrow(
-        `a scan reads ${link}, and what it is over gives no blob for ${linkOf(image)} of its closure`,
+      await expect(rowDataOf(absentCards.rowsWhere("by", "").boundTo(await store.snapshot()))).rejects.toThrow(
+        `${link} is read of a source that gives no blob for ${linkOf(image)} of its closure`,
       );
     });
   });
 
-  it("is not filled where a row links to a blob written after the scan listed the blobs, and is by a later scan", async () => {
+  it("is not filled where a row links to a blob written after the snapshot, and is once bound to a later one", async () => {
     const backend = new MemoryBackend();
     const writer = newStore(backend);
     const imageCards = indexOverObjects(recordedStatements, note, cardSchema, () => [
@@ -1134,8 +1155,8 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const store = storeWritingAfterFirstListing(backend, () =>
       writer.write({ roots: [linkOf(image)], blobs: [image] }),
     );
-    await expect(rowDataOf(await store.scan(imageCardSizes))).rejects.toThrow(
-      `a scan reads ${linkOf(image)}, and what it is over gives no blob for ${linkOf(image)} of its closure`,
+    await expect(rowDataOf(imageCardSizes.boundTo(await store.snapshot()))).rejects.toThrow(
+      `${linkOf(image)} is read of a source that gives no blob for ${linkOf(image)} of its closure`,
     );
     expect(await store.get(linkOf(image))).toEqual(image);
     expect(await sizesIn(store, imageCardSizes)).toEqual(sizesOf(image));

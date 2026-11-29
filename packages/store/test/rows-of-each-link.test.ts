@@ -61,8 +61,8 @@ type RowOf<C> = C extends UniformCollection<infer F> ? F : never;
 
 type Stop = { readonly name: string; readonly stop: LinkValue<unknown> };
 
-const stopsIn = async (store: Pick<Store, "scan">, index: UniformCollection<Stop>, name: string) =>
-  (await rowsOf(await store.scan(index)))
+const stopsIn = async (store: Pick<Store, "snapshot">, index: UniformCollection<Stop>, name: string) =>
+  (await rowsOf(index.boundTo(await store.snapshot())))
     .filter((row) => row.name === name)
     .map(({ stop }) => stop.link)
     .sort();
@@ -72,11 +72,11 @@ const linksWrittenIn = (bytes: Uint8Array): Link<unknown>[] => [...objectFormat.
 describe("the rows of an index of each link from what a field links to", () => {
   it("are one of each link written in the object linked to, that of its schema among them, with the other fields as they are", async () => {
     const store = await storeHolding(north, south);
-    const rows = await store.scan(stops);
+    const rows = stops.boundTo(await store.snapshot());
     expect(await stopsIn(store, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
     expect(await stopsIn(store, stops, "south")).toEqual([route.link, lisbon.link, faro.link].sort());
     expect(await rowsOf(rows)).toHaveLength(6);
-    expect(await failuresOf(store, stops)).toEqual([]);
+    expect(await failuresOf(stops.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("are none of a row that links to a blob that is not an object", async () => {
@@ -84,8 +84,11 @@ describe("the rows of an index of each link from what a field links to", () => {
     const pictured = encodeObject(trip, { name: "pictured", route: new LinkValue(linkOf(image)) });
     const store = await storeHolding(north);
     await store.write({ roots: [pictured.link], blobs: [pictured.bytes, image] });
-    expect((await rowsOf(await store.scan(trips))).map(({ name }) => name).sort()).toEqual(["north", "pictured"]);
-    expect((await rowsOf(await store.scan(stops))).map(({ name }) => name)).not.toContain("pictured");
+    expect((await rowsOf(trips.boundTo(await store.snapshot()))).map(({ name }) => name).sort()).toEqual([
+      "north",
+      "pictured",
+    ]);
+    expect((await rowsOf(stops.boundTo(await store.snapshot()))).map(({ name }) => name)).not.toContain("pictured");
   });
 
   it("are one of a link that the object holds twice", async () => {
@@ -107,7 +110,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     const image = new TextEncoder().encode("an image");
     const store = await storeHolding(north);
     await store.write({ roots: [linkOf(image)], blobs: [image] });
-    const rows = await rowsOf(await store.scan(links));
+    const rows = await rowsOf(links.boundTo(await store.snapshot()));
     const targetsFrom = (source: Link<unknown>) =>
       rows.filter((row) => row.source.link === source).map(({ target }) => target.link);
     expect(targetsFrom(north.link).sort()).toEqual([trip.link, northward.link].sort());
@@ -119,7 +122,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     const absent = linkOf(new TextEncoder().encode("held by no store"));
     const astray = indexOverRows(trips, tripRow, ({ data: { name } }) => [{ name, stop: new LinkValue(absent) }]);
     const store = await storeHolding(north);
-    await expect(rowsOf(await store.scan(astray.rowsOfEachLinkFrom("stop")))).rejects.toThrow(
+    await expect(rowsOf(astray.rowsOfEachLinkFrom("stop").boundTo(await store.snapshot()))).rejects.toThrow(
       `gives no blob for ${absent}`,
     );
   });
@@ -140,16 +143,18 @@ describe("the rows of an index of each link from what a field links to", () => {
     const store = await storeHolding(north);
     const written = [route.link, lisbon.link, porto.link];
     const pairings = written.flatMap((left) => written.map((right) => `${left} ${right}`));
-    const listed = (await rowsOf(await store.scan(pairs))).map(({ left, right }) => `${left.link} ${right.link}`);
+    const listed = (await rowsOf(pairs.boundTo(await store.snapshot()))).map(
+      ({ left, right }) => `${left.link} ${right.link}`,
+    );
     expect(listed.sort()).toEqual(pairings.sort());
   });
 
   it("are filtered and taken links of as the rows of any index are", async () => {
     const store = await storeHolding(north, south);
     const toPorto = stops.rowsWhere("stop", new LinkValue(porto.link));
-    expect((await rowsOf(await store.scan(toPorto))).map(({ name }) => name)).toEqual(["north"]);
+    expect((await rowsOf(toPorto.boundTo(await store.snapshot()))).map(({ name }) => name)).toEqual(["north"]);
     const cities = stops.linksAt("stop").rowsTaking(place, { city: memberObjectOf(place).field("city") });
-    expect((await rowsOf(await store.scan(cities))).map(({ city }) => city).sort()).toEqual([
+    expect((await rowsOf(cities.boundTo(await store.snapshot()))).map(({ city }) => city).sort()).toEqual([
       "Faro",
       "Lisbon",
       "Porto",
@@ -194,7 +199,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     expectTypeOf<Linked[number]>().toEqualTypeOf<LinkValue<unknown>>();
   });
 
-  it("hold on a later scan those of what was written since", async () => {
+  it("hold in a later snapshot those of what was written since", async () => {
     const store = await storeHolding(north);
     expect(await stopsIn(store, stops, "south")).toEqual([]);
     await store.write(batchOf(south));
@@ -239,7 +244,7 @@ describe("the rows of an index of each blob in the closure of what a field links
     expect(await stopsIn(store, closureStops, "south")).toEqual(
       [...new Set([southward.link, faro.link, ...shared])].sort(),
     );
-    expect(await failuresOf(store, closureStops)).toEqual([]);
+    expect(await failuresOf(closureStops.boundTo(await store.snapshot()))).toEqual([]);
   });
 
   it("are one, of the blob itself, where the field links to a blob that is not an object", async () => {
@@ -256,7 +261,7 @@ describe("the rows of an index of each blob in the closure of what a field links
       .rowsTaking(own, { root: memberTrip.link, member: memberTrip.link })
       .rowsOfEachInClosureAt("member");
     const store = await storeHolding(north);
-    const rows = await rowsOf(await store.scan(members));
+    const rows = await rowsOf(members.boundTo(await store.snapshot()));
     expect(new Set(rows.map(({ root }) => root.link))).toEqual(new Set([north.link]));
     expect(rows.map(({ member }) => member.link)).toContain(north.link);
     expect(rows.map(({ member }) => member.link)).toContain(porto.link);
@@ -266,7 +271,7 @@ describe("the rows of an index of each blob in the closure of what a field links
     const absent = linkOf(new TextEncoder().encode("held by no store"));
     const astray = indexOverRows(trips, tripRow, ({ data: { name } }) => [{ name, stop: new LinkValue(absent) }]);
     const store = await storeHolding(north);
-    await expect(rowsOf(await store.scan(astray.rowsOfEachInClosureAt("stop")))).rejects.toThrow(
+    await expect(rowsOf(astray.rowsOfEachInClosureAt("stop").boundTo(await store.snapshot()))).rejects.toThrow(
       `gives no blob for ${absent}`,
     );
   });
@@ -282,7 +287,7 @@ describe("the rows of an index of each blob in the closure of what a field links
     }>();
   });
 
-  it("hold on a later scan those of what was written since", async () => {
+  it("hold in a later snapshot those of what was written since", async () => {
     const store = await storeHolding(north);
     expect(await stopsIn(store, closureStops, "south")).toEqual([]);
     await store.write(batchOf(south));

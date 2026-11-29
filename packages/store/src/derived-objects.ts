@@ -1,7 +1,7 @@
 import { type EncodedObject, type Link, type LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import type { Derivation, Expression, Listing } from "./collection.ts";
 import { failureOf, failureSchema, type StepResult, successOf, successSchema } from "./result.ts";
-import type { BlobSet } from "./scan.ts";
+import type { BlobSet } from "./source.ts";
 
 class LinkedBlobs<T> implements Listing<T> {
   readonly links: readonly Link<T>[];

@@ -10,8 +10,8 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import type { Batch, RecordBatch } from "./batch.ts";
-import type { Collection, UniformCollection } from "./collection.ts";
-import type { RecordedStatements, Scannable, Store } from "./store.ts";
+import type { Collection } from "./collection.ts";
+import type { RecordedStatements, Store } from "./store.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
@@ -193,12 +193,8 @@ class NotingStore implements Store {
     return this.#store.closure(link);
   }
 
-  heldCollection(link: Link<unknown>): Promise<Scannable> {
+  heldCollection(link: Link<unknown>): Promise<Collection> {
     return this.#store.heldCollection(link);
-  }
-
-  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<UniformCollection<F>> {
-    return this.#store.scan(collection);
   }
 
   snapshot(): Promise<Collection> {

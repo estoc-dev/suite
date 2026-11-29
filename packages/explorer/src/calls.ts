@@ -34,8 +34,8 @@ export const listSchema = schema("List", {
 export type ListData = DataOf<typeof listSchema>;
 
 /**
- * `blobCount` is how many blobs the store held when the page was read. A store only grows and a
- * list comes of the blobs held alone, so every list is as it was while that count is.
+ * `blobCount` is how many blobs the store held when the page was read, and every list is as it was
+ * while that count is.
  */
 export const pageCall = {
   name: "page",
@@ -64,10 +64,7 @@ export const objectsCall = {
   result: linkPageSchema,
 };
 
-/**
- * The page is of what the store holds that links to `target`. An object that gives its schema by a
- * link to `target` is among them.
- */
+/** The page is of what the store holds that links to `target`. */
 export const sourcesCall = {
   name: "sources",
   parameters: schema("Sources Parameters", { target: link(), start: integer(), limit: integer() }),

@@ -72,10 +72,6 @@ export class Post {
     return this.#inbox(mailbox, object.link, key);
   }
 
-  /**
-   * Anyone can send a Mailbox Key and its Secret in a bundle, so an inbox opens only by a Mailbox
-   * Key among the records of the store.
-   */
   async inbox(key: Link<EncodedObject<MailboxKeyData>>): Promise<Inbox> {
     for await (const { data } of await this.#store.scan(heldMailboxKeys.rowsWhere("key", new LinkValue(key)))) {
       const mailbox = await readObject(this.#store, data.mailbox.link, mailboxSchema);

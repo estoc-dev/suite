@@ -3,6 +3,11 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 declare const target: unique symbol;
 
+/**
+ * Where links or bytes of several kinds are given at once, as in an array of the links of objects
+ * and signatures, TypeScript infers `T` from one kind and refuses the others. So what takes them
+ * has an overload for those of `unknown`.
+ */
 export type Link<T> = `sha256:${string}` & { readonly [target]?: T };
 
 /**
@@ -21,8 +26,6 @@ export function isLink(value: unknown): value is Link<never> {
 }
 
 export function linkOf<T = never>(bytes: Bytes<T>): Link<T>;
-// For bytes of several kinds at once, as in an array of objects and
-// signatures: TypeScript infers `T` from one kind and refuses the others.
 export function linkOf(bytes: Bytes<unknown>): Link<unknown>;
 export function linkOf(bytes: Uint8Array): Link<unknown> {
   return `sha256:${bytesToHex(sha256(bytes))}` as const;

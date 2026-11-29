@@ -26,9 +26,8 @@ export interface Scannable {
 
 /**
  * - Holding a blob says that it came in, and not whose it is: what reads the blobs themselves reads
- *   a stranger's among them. A statement is the store's own where a Record links to it, and only
- *   `record` writes a Record: every batch that gives one is refused, so a statement of the same
- *   schema that came in a bundle records nothing.
+ *   a stranger's among them. A statement is the store's own where a Record links to it, so one of
+ *   the same schema that came in a bundle records nothing.
  * - A store keeps no rule about who reads what. Packages are given the whole of it, Secrets and
  *   Records as well, and what shows a part of it to an app, or sends a closure to another party,
  *   leaves out or refuses what is not to go there.
@@ -41,8 +40,6 @@ export interface Scannable {
  */
 export interface Store extends Scannable {
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  // For links of several kinds at once, as in an array of the links of objects
-  // and signatures: TypeScript infers `T` from one kind and refuses the others.
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   write(batch: Batch): Promise<void>;
   record(batch: RecordBatch): Promise<void>;
@@ -58,10 +55,7 @@ export interface Store extends Scannable {
 export interface RecordedStatements {
   /** In the order their Records were first written. */
   readonly statements: readonly Link<EncodedObject>[];
-  /**
-   * How many blobs the store held when the statements were read. A store only grows and its records
-   * come of the blobs held alone, so the statements read while it holds as many are these.
-   */
+  /** As the `blobCount` of the rows of a scan: the statements read while the store holds as many are these. */
   readonly blobCount: number;
 }
 

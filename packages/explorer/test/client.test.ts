@@ -459,6 +459,16 @@ describe("a client of a runtime that is given the list of an index", () => {
     expect(textsIn(page.rows)).toEqual(["a", "b"]);
   });
 
+  it("reads a page of it as the store is, whatever the index of the list is bound to", async () => {
+    const store = await storeRecording("b");
+    const boundList = listOfRows(notedTexts.boundTo(await store.snapshot()), "Notes by text", ["text"]);
+    const client = clientOf(store, [boundList]);
+    await recordNotes(store, "a");
+    const page = await client.page("Notes by text", 0, 10);
+    expect(page).toMatchObject({ rowCount: 2, blobCount: await blobCountOf(store) });
+    expect(textsIn(page.rows)).toEqual(["a", "b"]);
+  });
+
   it("reads a page of it without the rows of what the index fails on", async () => {
     const client = clientOf(await storeRecording("b", "unreadable", "a"), [notesList]);
     const page = await client.page("Notes by text", 0, 10);

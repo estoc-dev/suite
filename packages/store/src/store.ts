@@ -21,6 +21,9 @@ export interface Scannable {
    *   part fails on, and that would stop the other rows from being read. What needs every row reads
    *   the `results` of the collection for failures, and those of each one it reads, where it holds
    *   that one: a module may keep to itself a collection that the one it gives reads.
+   * - Rows are worked out when the collection is read, so what the store fails to read of them is
+   *   thrown there. A scan throws only where it binds the collection and the store fails to list
+   *   its blobs.
    */
   scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<UniformCollection<F>>;
 }
@@ -117,11 +120,11 @@ export class StoreOf implements Store {
     // not given that failure.
     const source: Source = { blobCount: members.length, read: async (use) => use(await blobSetOf(members, this)) };
     const heldMembers = new Collection(expressionOf(heldBlobs), source);
-    return { scan: async (collection) => boundWhereUnbound(collection, heldMembers) };
+    return { scan: (collection) => boundWhereUnbound(collection, async () => heldMembers) };
   }
 
   async scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<UniformCollection<F>> {
-    return boundWhereUnbound(collection, await this.snapshot());
+    return boundWhereUnbound(collection, () => this.snapshot());
   }
 
   async snapshot(): Promise<Collection> {
@@ -129,11 +132,11 @@ export class StoreOf implements Store {
   }
 }
 
-function boundWhereUnbound<F extends ValueMap>(
+async function boundWhereUnbound<F extends ValueMap>(
   collection: UniformCollection<F>,
-  scanned: Collection,
-): UniformCollection<F> {
-  return sourceOf(collection) === undefined ? collection.boundTo(scanned) : collection;
+  scanned: () => Promise<Collection>,
+): Promise<UniformCollection<F>> {
+  return sourceOf(collection) === undefined ? collection.boundTo(await scanned()) : collection;
 }
 
 export const Store: new (backend: Backend) => Store = StoreOf;

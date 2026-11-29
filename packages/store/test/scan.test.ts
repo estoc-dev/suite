@@ -469,14 +469,14 @@ describe("an index over records, scanned again", () => {
     expect(await namesOf(await store.scan(noteNames))).toEqual(["a", "b"]);
   });
 
-  it("reads each recorded object once for scans that overlap", async () => {
+  it("reads each recorded object once for readings that overlap", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
     await recordIn(store, [first], schemas);
     await listRecordsOf(store);
     requestedLinks.length = 0;
     const scans = await Promise.all([store.scan(noteNames), store.scan(noteNames)]);
-    for (const rows of scans) expect(await namesOf(rows)).toEqual(["a"]);
+    expect(await Promise.all(scans.map(namesOf))).toEqual([["a"], ["a"]]);
     expect(requestedLinks.filter((link) => link === first.link)).toHaveLength(1);
   });
 

@@ -115,7 +115,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     expect(targetsFrom(linkOf(image))).toEqual([]);
   });
 
-  it("fail the scan where the store does not hold a blob that a row links to", async () => {
+  it("fail to be read where the store does not hold a blob that a row links to", async () => {
     const absent = linkOf(new TextEncoder().encode("held by no store"));
     const astray = indexOverRows(trips, tripRow, ({ data: { name } }) => [{ name, stop: new LinkValue(absent) }]);
     const store = await storeHolding(north);
@@ -262,7 +262,7 @@ describe("the rows of an index of each blob in the closure of what a field links
     expect(rows.map(({ member }) => member.link)).toContain(porto.link);
   });
 
-  it("fail the scan where the store does not hold a blob that a row links to", async () => {
+  it("fail to be read where the store does not hold a blob that a row links to", async () => {
     const absent = linkOf(new TextEncoder().encode("held by no store"));
     const astray = indexOverRows(trips, tripRow, ({ data: { name } }) => [{ name, stop: new LinkValue(absent) }]);
     const store = await storeHolding(north);

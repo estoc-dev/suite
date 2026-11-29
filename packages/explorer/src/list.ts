@@ -25,11 +25,11 @@ export function listOfRows<F extends ValueMap>(
     rowSchema: collection.rowSchema,
     order,
     async page(store, start, limit) {
-      const scannedRows = await store.scan(collection);
+      const rowsOfStore = collection.boundTo(await store.snapshot());
       const rows: Uint8Array[] = [];
-      for await (const { bytes } of scannedRows.orderedBy(...order)) rows.push(bytes);
+      for await (const { bytes } of rowsOfStore.orderedBy(...order)) rows.push(bytes);
       const page = pageIn(rows, start, limit);
-      return { start: page.start, rowCount: rows.length, blobCount: scannedRows.blobCount, rows: page.rows };
+      return { start: page.start, rowCount: rows.length, blobCount: rowsOfStore.blobCount, rows: page.rows };
     },
   };
 }

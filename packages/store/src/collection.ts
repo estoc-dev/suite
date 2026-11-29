@@ -190,7 +190,7 @@ export interface HeldBlob {
 
 /**
  * Every blob of a source, whatever its bytes are: an attachment and what a stranger sent as well as
- * an object of the store's own. Each of them is read once for each index.
+ * an object of the store's own.
  */
 export const heldBlobs: Collection = new Collection(
   new (class extends Expression {

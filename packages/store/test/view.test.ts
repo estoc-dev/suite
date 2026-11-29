@@ -66,6 +66,14 @@ describe("the value of a view", () => {
     expect(await (await view(store, latest)).noteTagged("lunch")).toMatchObject({ text: "salad" });
   });
 
+  it("is of the store it is viewed on, whatever the index of the view is bound to", async () => {
+    const [store, other] = [newStore(), newStore()];
+    await record(store, { text: "soup", tags: ["lunch"], at: 1 });
+    await record(other, { text: "salad", tags: ["lunch"], at: 2 });
+    const boundLatest = { ...latest, index: taggedNotes.boundTo(await store.snapshot()) };
+    expect(await (await view(other, boundLatest)).noteTagged("lunch")).toMatchObject({ text: "salad" });
+  });
+
   it("is what `read` resolves to, when it gives a promise", async () => {
     const tags: View<Tagged, Promise<Set<string>>> = {
       index: taggedNotes,

@@ -10,6 +10,7 @@ import {
   type Link,
   LinkValue,
   linkOf,
+  linksIn,
   memberOf,
   ObjectValue,
   objectFormat,
@@ -229,6 +230,13 @@ describe("the links in an object", () => {
       map: { [a]: 1 },
     });
     expect([...objectFormat.links(value)]).toEqual([anything.link]);
+  });
+});
+
+describe("the links in the data of an object", () => {
+  it("are those in the object less its schema", () => {
+    const object = encodeObject(anything, { list: [new LinkValue(a), { nested: [new LinkValue(b)] }] });
+    expect([...linksIn(object.data)]).toEqual([a, b]);
   });
 });
 

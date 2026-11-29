@@ -133,7 +133,7 @@ function objectValueOf(value: unknown): ObjectValue {
   return new ObjectValue(schemaValue.link, dataMapOf(data));
 }
 
-function* linksIn(value: Value): Generator<Link<unknown>> {
+export function* linksIn(value: Value): Generator<Link<unknown>> {
   if (value instanceof LinkValue) yield value.link;
   else if (Array.isArray(value)) for (const item of value) yield* linksIn(item);
   else if (typeof value === "object" && !(value instanceof Uint8Array) && isMap(value))

@@ -21,6 +21,7 @@ export {
   isValueMap,
   itself,
   LinkValue,
+  linksIn,
   memberOf,
   ObjectValue,
   objectFormat,

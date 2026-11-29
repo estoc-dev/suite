@@ -639,7 +639,7 @@ describe("an index over blobs", () => {
     expect(await failuresOf(store, tagNames)).toEqual([]);
   });
 
-  it("fails on a blob that names its schema and does not fit it, and still gives the rows of the other blobs", async () => {
+  it("gives no row of a blob that names its schema and does not fit it, which is no failure", async () => {
     const strict = encodeSchema<Entry>({ title: "Named", fields: { name: string(), names: array(string()) } });
     const misfit = objectFormat.encode(new ObjectValue(strict.link, { names: ["misfit"] }));
     const fitting = encodeObject(strict, { name: "a", names: ["fitting"] });
@@ -647,7 +647,7 @@ describe("an index over blobs", () => {
     await store.write(batchOf([carrying(misfit, fitting.bytes)], [misfit, fitting.bytes, strict.bytes, ...schemas]));
     const index = indexOverObjects(heldObjectsOf(strict), strict, named, namedOf);
     expect(await namesOf(await store.scan(index))).toEqual(["fitting"]);
-    expect((await failuresOf(store, index)).map(({ input }) => input)).toEqual([linkOf(misfit)]);
+    expect(await failuresOf(store, index)).toEqual([]);
   });
 
   describe("whose rows throw on a blob", () => {

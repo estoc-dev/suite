@@ -124,11 +124,11 @@ describe("the index of identity versions", () => {
     expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedInputs: [linkOf(signedIdentityBytes)] });
   });
 
-  it("fails on an object that names the schema of a Signed Identity and does not fit it", async () => {
+  it("gives no row of an object that names the schema of a Signed Identity and does not fit it, and that is no failure", async () => {
     const { identity, blobs } = await publish(root, { at: 1_000 });
     const misfit = writtenSigned({ identity: new LinkValue(identity.link) });
     const store = await storeHolding([linkOf(misfit)], [misfit, ...blobs]);
-    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedInputs: [linkOf(misfit)] });
+    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedInputs: [] });
   });
 
   it("gives no row of an object of another schema, and that is no failure", async () => {

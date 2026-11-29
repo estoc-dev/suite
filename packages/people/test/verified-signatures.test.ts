@@ -100,6 +100,13 @@ describe("the verified signatures over a collection", () => {
     await store.record(writtenObjectsOf([retargetedSignature.link], 1));
     expect(await scanOf(store, recordedSignatures)).toEqual({ data: [], failedInputs: [retargetedSignature.link] });
   });
+
+  it("hold none of an object given that names the schema of a Signature and does not fit it, and that is no failure", async () => {
+    const misfit = objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }));
+    const store = await storeHolding([linkOf(misfit)], [misfit]);
+    await store.record(writtenObjectsOf([linkOf(misfit)], 1));
+    expect(await scanOf(store, recordedSignatures)).toEqual({ data: [], failedInputs: [] });
+  });
 });
 
 describe("the verified signatures of a schema", () => {

@@ -15,6 +15,7 @@ import {
   objectFormat,
   objectValueAt,
   readObject,
+  readObjectFitting,
   readObjectNaming,
   schemaOf,
   type ValueMap,
@@ -207,6 +208,29 @@ describe("the object read that names a schema", () => {
   it("is refused where the reader gives no blob", async () => {
     const { link } = encodeObject(login, greeting);
     await expect(readObjectNaming({ get: async () => undefined }, link, login)).rejects.toThrow(AbsentBlob);
+  });
+});
+
+describe("the object read that fits a schema", () => {
+  it("is the object where the blob names the schema and fits it, and none where it names another", async () => {
+    const object = encodeObject(login, greeting);
+    const reader = { get: async () => object.bytes };
+    expect(await readObjectFitting(reader, object.link, login)).toEqual(object);
+    expect(await readObjectFitting(reader, object.link, anything)).toBeUndefined();
+  });
+
+  it.each(malformed)("is none of a blob %s", async (_, bytes) => {
+    expect(await readObjectFitting({ get: async () => bytes }, linkOf(bytes), login)).toBeUndefined();
+  });
+
+  it("is none where the blob names the schema and its data does not fit it", async () => {
+    const bytes = objectFormat.encode(new ObjectValue(login.link, { v: 1 }));
+    expect(await readObjectFitting({ get: async () => bytes }, linkOf(bytes), login)).toBeUndefined();
+  });
+
+  it("is refused where the reader gives no blob", async () => {
+    const { link } = encodeObject(login, greeting);
+    await expect(readObjectFitting({ get: async () => undefined }, link, login)).rejects.toThrow(AbsentBlob);
   });
 });
 

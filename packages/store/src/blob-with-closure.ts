@@ -2,9 +2,8 @@ import {
   type EncodedObject,
   type Link,
   namedSchemaAt,
-  objectValueAt,
   type Reader,
-  readObject,
+  readObjectFitting,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
@@ -47,9 +46,7 @@ export class BlobWithClosure {
   }
 
   /** None where the blob names `schema` and does not fit it, as where it is not an object or names another. */
-  async objectOf<F extends ValueMap>(schema: Schema<F>): Promise<EncodedObject<F> | undefined> {
-    if (this.namedSchema !== schema.link) return undefined;
-    const { data } = objectValueAt(this.link, this.bytes);
-    return schema.problemsIn(data).length === 0 ? readObject(this.reader, this.link, schema) : undefined;
+  objectOf<F extends ValueMap>(schema: Schema<F>): Promise<EncodedObject<F> | undefined> {
+    return readObjectFitting(this.reader, this.link, schema);
   }
 }

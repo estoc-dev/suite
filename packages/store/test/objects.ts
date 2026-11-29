@@ -2,7 +2,7 @@ import {
   type EncodedObject,
   type Link,
   type Reader,
-  readObjectNaming,
+  readObjectFitting,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
@@ -31,7 +31,7 @@ export async function failuresOf<F extends ValueMap>(
   return failures;
 }
 
-/** The rows that `rows` gives of each object that names `objectSchema` among the blobs of `collection`. */
+/** The rows that `rows` gives of each object of `objectSchema` among the blobs of `collection`. */
 export function indexOverObjects<S extends ValueMap, F extends ValueMap>(
   collection: Collection,
   objectSchema: Schema<S>,
@@ -39,7 +39,7 @@ export function indexOverObjects<S extends ValueMap, F extends ValueMap>(
   rows: (object: EncodedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Index<F> {
   return indexOver(collection, rowSchema, async function* ({ link }, reader) {
-    const object = await readObjectNaming(reader, link, objectSchema);
+    const object = await readObjectFitting(reader, link, objectSchema);
     if (object !== undefined) yield* rows(object, reader);
   });
 }

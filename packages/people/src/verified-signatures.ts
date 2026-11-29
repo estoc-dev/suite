@@ -1,5 +1,5 @@
 import { identityKit } from "@estoc/identity";
-import { LinkValue, readObjectNaming, type Schema } from "@estoc/object";
+import { LinkValue, readObjectFitting, type Schema } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { anyMemberObject, type Collection, type Index, indexOver, linkedBlob, memberObjectOf } from "@estoc/store";
 
@@ -15,14 +15,14 @@ export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
 /**
  * - A row of each Signature among the blobs that `collection` gives, where the identity version it
- *   carries verifies it. One that does not verify fails, and so does one that does not fit its
- *   schema.
+ *   carries verifies it. One that does not verify fails. A blob that names the schema of a
+ *   Signature and does not fit it is not one, and gives no row.
  * - A row says nothing of what is signed but its link, and nothing of whether the signature is
  *   honored: that depends on the identity versions a reader has seen.
  */
 export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
   return indexOver(collection, verifiedSignatureSchema, async function* ({ link }, reader) {
-    const object = await readObjectNaming(reader, link, signatures.schema);
+    const object = await readObjectFitting(reader, link, signatures.schema);
     if (object === undefined) return;
     const signature = await signatures.verify(object, reader);
     yield {

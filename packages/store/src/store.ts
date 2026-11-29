@@ -20,7 +20,8 @@ export interface Scannable {
    *   among the `results` of the collection.
    * - A failure does not make the scan throw: anyone can send a blob that a part fails on, and that
    *   would stop the other rows from being read. What needs every row scans the `results` of the
-   *   collection, and of each one it reads, for failures.
+   *   collection for failures, and those of each one it reads, where it holds that one: a module
+   *   may keep to itself a collection that the one it gives reads.
    * - What a part reads, a blob or a row of another collection, is read with its closure before the
    *   part is given it. A blob of that closure is taken from the collections read, which give their
    *   rows and the schema of those, or from the blobs that the scan is over. When it is in neither,

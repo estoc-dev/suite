@@ -7,7 +7,8 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
  *   it gave no row.
  * - A step that threw has one Failure and no Success, whatever it gave before it threw. `error` is
  *   the message of what was thrown, so where a runtime words an error itself, the same failure is
- *   another row in another runtime.
+ *   another row in another runtime. A string of an object holds no lone surrogate and a message
+ *   may, so `error` has U+FFFD for each.
  */
 export const successSchema = schema("Success", { input: link(), output: link() });
 
@@ -23,9 +24,12 @@ export function successOf(input: Link<unknown>, output: Link<unknown>): EncodedO
   return encodeObject(successSchema, { input: new LinkValue(input), output: new LinkValue(output) });
 }
 
+const loneSurrogates = /\p{Surrogate}/gu;
+
 export function failureOf(input: Link<unknown>, thrown: unknown): EncodedObject<FailureData> {
+  const message = thrown instanceof Error ? thrown.message : String(thrown);
   return encodeObject(failureSchema, {
     input: new LinkValue(input),
-    error: thrown instanceof Error ? thrown.message : String(thrown),
+    error: message.replace(loneSurrogates, "\uFFFD"),
   });
 }

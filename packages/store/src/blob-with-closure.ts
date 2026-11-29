@@ -45,7 +45,6 @@ export class BlobWithClosure {
     return linksIn(this.link, this.bytes);
   }
 
-  /** None where the blob names `schema` and does not fit it, as where it is not an object or names another. */
   objectOf<F extends ValueMap>(schema: Schema<F>): Promise<EncodedObject<F> | undefined> {
     return readObjectFitting(this.reader, this.link, schema);
   }

@@ -16,7 +16,6 @@ import { failuresOf, indexOverObjects, indexOverRows } from "./objects.ts";
 const note = schema("Note", { text: string() });
 const word = schema("Word", { word: string() });
 
-/** The words of each note, where one that starts with `!` is thrown on, and one after it has given its other words. */
 const wordsOver = (collection: Collection) =>
   indexOverObjects(collection, note, word, function* ({ data: { text } }) {
     for (const each of text.split(" ").filter((part) => part !== "")) {
@@ -80,6 +79,17 @@ describe("the results of a uniform collection", () => {
     const store = await storeHolding(unread);
     expect(await successesOf(store, words)).toEqual([]);
     expect(await failuresOf(store, words)).toEqual([{ input: unread.link, error: "!unread is not read" }]);
+  });
+
+  it("hold, of a part that threw a message with a lone surrogate in it, a failure with U+FFFD in its place, and the other rows are given", async () => {
+    const whole = indexOverObjects(heldBlobs, note, word, ({ data: { text } }) => {
+      if (text === "") throw new Error("\ud83c is half a character");
+      return [{ word: text }];
+    });
+    const hello = noteOf("hello");
+    const store = await storeHolding(hello, blank);
+    expect(await linksOf(await store.scan(whole))).toEqual([wordOf("hello").link]);
+    expect(await failuresOf(store, whole)).toEqual([{ input: blank.link, error: "\ufffd is half a character" }]);
   });
 
   it("are one collection each time they are asked for", () => {

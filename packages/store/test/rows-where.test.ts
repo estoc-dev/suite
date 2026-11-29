@@ -2,10 +2,12 @@ import {
   decodeSchema,
   type EncodedObject,
   encodeObject,
+  encodeSchema,
   LinkValue,
   linkOf,
   ObjectValue,
   objectFormat,
+  rootSchema,
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, string } from "@estoc/schema";
@@ -21,6 +23,7 @@ import {
   MemoryBackend,
   memberObjectOf,
   Store,
+  successSchema,
   type UniformCollection,
 } from "../src/index.ts";
 import { failuresOf, indexOverRows } from "./objects.ts";
@@ -283,6 +286,19 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
     const rows = await rowsOf(await (await storeHoldingNoted()).scan(heldBlobs.rowsOf(noted)));
     expect(rows.map(({ link }) => link).sort()).toEqual([bare.link, away.link].sort());
     expect(rows.map(({ data }) => data)).toEqual(expect.arrayContaining([bare.data, away.data]));
+  });
+
+  it("are, of the schema that schemas are written to, the one written to itself and one that names it by link, each with its own link", async () => {
+    const named = encodeSchema(rootSchema.document);
+    const store = new Store(new MemoryBackend());
+    await store.write({ roots: [rootSchema.link, named.link], blobs: named.blobs });
+    const schemas = heldBlobs.rowsOf(rootSchema);
+    const held = [rootSchema.link, named.link].sort();
+    expect((await rowsOf(await store.scan(schemas))).map(({ link }) => link).sort()).toEqual(held);
+    const successes = await rowsOf(await store.scan(schemas.results.rowsOf(successSchema)));
+    expect(successes.map(({ data }) => [data.input.link, data.output.link]).sort()).toEqual(
+      held.map((link) => [link, link]),
+    );
   });
 
   it("are none of one that names the schema and does not fit it, which is no failure", async () => {

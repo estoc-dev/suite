@@ -1,4 +1,5 @@
 import {
+  type EncodedObject,
   encodeObject,
   encodeSchema,
   type Link,
@@ -27,11 +28,11 @@ import type { BlobSet } from "./scan.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
-interface Part<F> {
+interface Part<F extends ValueMap> {
   readonly collection: Collection;
   /** Left out where a function gives the rows. */
   readonly definition?: PartDefinition;
-  rowsOf(blob: BlobWithClosure): AsyncIterable<F>;
+  rowsOf(blob: BlobWithClosure): AsyncIterable<EncodedObject<F>>;
 }
 
 export class Derivation<F extends ValueMap> {
@@ -88,7 +89,7 @@ export abstract class Collection {
       definition,
       async *rowsOf(blob) {
         const row = await rowOf(blob);
-        if (row !== undefined) yield row as F;
+        if (row !== undefined) yield encodeObject(schema, row as F);
       },
     };
     return new Index(new Derivation(schema, [part]));
@@ -104,7 +105,7 @@ export abstract class Collection {
     const part: Part<DataOf<typeof memberSchema>> = {
       collection: this,
       async *rowsOf(blob) {
-        if (await isSelected(blob)) yield { member: new LinkValue(blob.link) };
+        if (await isSelected(blob)) yield encodeObject(memberSchema, { member: new LinkValue(blob.link) });
       },
     };
     return new UniformCollection(new Derivation(memberSchema, [part])).linksAt("member");
@@ -190,7 +191,7 @@ function rowsOfEachLinked<N extends string>(
       const row = await blob.objectOf(schema);
       if (row === undefined) return;
       for (const link of linksOf(await blob.blobAt(row.data[field].link)))
-        yield { ...row.data, [field]: new LinkValue(link) };
+        yield encodeObject(schema, { ...row.data, [field]: new LinkValue(link) });
     },
   };
   // A schema says that a field holds a link, and not what the link leads to, so the rows given are
@@ -204,7 +205,7 @@ export function derivationOfRows<F extends ValueMap>(rows: Collection, schema: S
     collection: rows,
     async *rowsOf(blob) {
       const row = await blob.objectOf(schema);
-      if (row !== undefined) yield row.data;
+      if (row !== undefined) yield row;
     },
   };
   return new Derivation(schema, [part]);
@@ -243,8 +244,7 @@ function derivationOfUnion<F extends ValueMap>(
   others: readonly UniformCollection<F>[],
 ): Derivation<F> {
   const { schema } = derivationOf(first);
-  // The compiler takes two schemas whose fields fit each other as one, and the rows of every part
-  // are encoded to the schema of the first.
+  // The compiler takes two schemas whose fields fit each other as one.
   if (others.some((other) => derivationOf(other).schema.link !== schema.link))
     throw new Error("the collections in a union hold rows of one schema, and one of these holds rows of another");
   return new Derivation(
@@ -373,7 +373,7 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     const linkedParts = linked.#derivation.parts;
     if (linkedParts.some((linkedPart) => linkedPart.collection !== linkedBlob))
       throw new Error("rows are joined to those of an index that reads linkedBlob, and this one reads something else");
-    const linkedSchema = linked.rowSchema;
+    const schema = encodeSchema({ title: "", fields: { ...document.fields, ...linkedFields } });
     const parts = linkedParts.map(
       (linkedPart): Part<ValueMap> => ({
         collection: this,
@@ -381,14 +381,11 @@ export class UniformCollection<F extends ValueMap> extends Collection {
           const row = await blob.objectOf(derivation.schema);
           if (row === undefined) return;
           const linkedBlob = await blob.blobAt(row.data[field].link);
-          // A field that the schema of `linked` has not could stand for one of the row that links
-          // to the blob, so what `linked` gives is fitted to its own schema first.
           for await (const linkedRow of linkedPart.rowsOf(linkedBlob))
-            yield { ...row.data, ...encodeObject(linkedSchema, linkedRow).data };
+            yield encodeObject(schema, { ...row.data, ...linkedRow.data });
         },
       }),
     );
-    const schema = encodeSchema({ title: "", fields: { ...document.fields, ...linkedFields } });
     return new UniformCollection<ValueMap>(new Derivation(schema, parts)) as UniformCollection<F & G>;
   }
 
@@ -429,7 +426,7 @@ export function indexOver<F extends ValueMap>(
   const part: Part<F> = {
     collection,
     async *rowsOf({ link, bytes, reader }) {
-      yield* rows({ link, bytes }, reader);
+      for await (const row of rows({ link, bytes }, reader)) yield encodeObject(schema, row);
     },
   };
   return new Index(new Derivation(schema, [part]));

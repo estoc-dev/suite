@@ -168,23 +168,20 @@ describe("the rows that a scan gave of an index", () => {
     expect(rows.blobCount).toBe(heldCount);
   });
 
-  it("have the results that gave them, as they were at the scan", async () => {
+  it("have a success of each as their results, which holds the row as what was read and what was given, and none of what gave them", async () => {
     const openShops = indexOver(heldBlobs, shopRow, ({ link }) => {
-      if (link === shut.link || link === late.link) throw new Error("not open");
+      if (link === shut.link) throw new Error("not open");
       return link === open.link ? [open.data] : [];
     });
     const store = await storeHolding(open, shut);
     const rows = await store.scan(openShops);
-    await store.write(batchOf(late));
+    const [row] = await rowLinksIn(store, rows);
     const successes: (readonly Link<unknown>[])[] = [];
     for await (const { data } of await store.scan(rows.results.rowsOf(successSchema)))
       successes.push([data.input.link, data.output.link]);
-    expect(successes).toEqual([[open.link, ...(await rowLinksIn(store, rows))]]);
-    expect(await failuresOf(store, rows)).toEqual([{ input: shut.link, error: "not open" }]);
-    expect(await failuresOf(store, openShops)).toEqual([
-      { input: shut.link, error: "not open" },
-      { input: late.link, error: "not open" },
-    ]);
+    expect(successes).toEqual([[row, row]]);
+    expect(await failuresOf(store, rows)).toEqual([]);
+    expect(await failuresOf(store, openShops)).toEqual([{ input: shut.link, error: "not open" }]);
   });
 
   it("are read by an index made over them with a function", async () => {

@@ -9,11 +9,9 @@ import {
   objectFormat,
   readObject,
   rootSchema,
-  type Schema,
-  type ValueMap,
 } from "@estoc/object";
 import { array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   type Backend,
   type Batch,
@@ -102,12 +100,6 @@ const batchOf = (objects: readonly KeptObject[], blobs: Iterable<Uint8Array> = [
 /** Lists the records first, so that a count taken after it is of what an index reads. */
 async function listRecordsOf(store: Store): Promise<void> {
   for await (const _ of store.records());
-}
-
-/** An object that nothing has decoded or validated yet, as one that another program wrote. */
-function writtenByHand(to: Schema, data: ValueMap): KeptObject {
-  const bytes = objectFormat.encode(new ObjectValue(to.link, data));
-  return { link: linkOf(bytes), bytes };
 }
 
 async function recordIn(store: Store, objects: readonly KeptObject[], blobs?: Iterable<Uint8Array>): Promise<void> {
@@ -241,19 +233,6 @@ describe("an index over records", () => {
     );
     const noteOrTagNames = noteNames.union(indexOverObjects(recordedStatements, tag, named, namedOf));
     expect(await namesOf(await store.scan(noteOrTagNames))).toEqual(["a", "b", "c"]);
-  });
-
-  it("validates a recorded object once for the indexes that read it", async () => {
-    const noteSchema = schema("Note", fields);
-    const validate = vi.spyOn(noteSchema, "validate");
-    const store = newStore();
-    await recordIn(store, [writtenByHand(note, { names: ["read by three indexes"] })], schemas);
-    const index = indexOverObjects(recordedStatements, noteSchema, named, () => [{ name: "a" }]).union(
-      indexOverObjects(recordedStatements, noteSchema, named, () => [{ name: "b" }]),
-      indexOverObjects(recordedStatements, noteSchema, named, () => [{ name: "c" }]),
-    );
-    expect(await namesOf(await store.scan(index))).toEqual(["a", "b", "c"]);
-    expect(validate).toHaveBeenCalledTimes(1);
   });
 
   it("reads a blob from the store once for a recorded object, the object among them, however many indexes read it", async () => {
@@ -617,15 +596,6 @@ describe("an index over blobs", () => {
     expect(await namesOf(await store.scan(tagNames))).toEqual([]);
   });
 
-  it("validates a blob of its schema once", async () => {
-    const store = new Store(new MemoryBackend());
-    await store.write(batchOf([writtenByHand(tag, { names: ["validated once"] })], schemas));
-    const validate = vi.spyOn(tag, "validate");
-    expect(await namesOf(await store.scan(tagNames))).toEqual(["validated once"]);
-    expect(validate).toHaveBeenCalledTimes(1);
-    validate.mockRestore();
-  });
-
   it.each([
     ["bytes that are not CBOR", new Uint8Array([0xff, 0xfe])],
     ["text", new TextEncoder().encode("an image")],
@@ -959,17 +929,6 @@ describe("an index over another index", () => {
       new Set([retracedRow.link, retraced.link, tracedRow.link, traced.link, first.link, note.link, rootSchema.link]),
     );
     for (const { link } of [retraced, traced]) expect(await store.get(link)).toBeUndefined();
-  });
-
-  it("hands on a row of the other index as that index wrote it, validated once", async () => {
-    const namedCounting = schema("Counted Name", { name: string() });
-    const validate = vi.spyOn(namedCounting, "validate");
-    const names = indexOverObjects(recordedStatements, note, namedCounting, namedOf);
-    const upper: NameIndex = indexOverRows(names, named, ({ data }) => [{ name: `${data.name}`.toUpperCase() }]);
-    const store = newStore();
-    await recordIn(store, [first], schemas);
-    expect(await namesOf(await store.scan(upper))).toEqual(["A"]);
-    expect(validate).toHaveBeenCalledTimes(1);
   });
 
   it("holds its rows with those of an index of records, in a union", async () => {

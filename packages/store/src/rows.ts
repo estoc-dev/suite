@@ -1,5 +1,5 @@
 import type { EncodedObject, ValueMap } from "@estoc/object";
-import { type Collection, derivationOfRows, type FieldNames, UniformCollection } from "./collection.ts";
+import { derivationOfRows, type FieldNames, UniformCollection } from "./collection.ts";
 import type { DerivedObjects } from "./derived-objects.ts";
 import { rowsSortedBy } from "./sorted-rows.ts";
 
@@ -23,11 +23,6 @@ export class Rows<F extends ValueMap> extends UniformCollection<F> implements As
 
   async *orderedBy(...by: FieldNames<F>): AsyncIterable<EncodedObject<F>> {
     yield* rowsSortedBy(this.#objects.objects, by, this.#objects.rowSchema);
-  }
-
-  /** The results of the collection scanned that gave these rows, as they were at the scan. */
-  override get results(): Collection {
-    return this.#objects.results;
   }
 
   /**

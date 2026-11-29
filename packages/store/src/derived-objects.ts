@@ -1,12 +1,4 @@
-import {
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  type LinkValue,
-  linkOf,
-  type Schema,
-  type ValueMap,
-} from "@estoc/object";
+import { type EncodedObject, type Link, type LinkValue, linkOf, type Schema, type ValueMap } from "@estoc/object";
 import { type Collection, type Derivation, Listing, listingIn } from "./collection.ts";
 import { failureOf, failureSchema, type StepResult, successOf, successSchema } from "./result.ts";
 import type { BlobSet } from "./scan.ts";
@@ -94,7 +86,7 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
    * that of the scan it is given in.
    */
   async adding(blobSet: BlobSet): Promise<DerivedObjects<F>> {
-    const { schema, partsByCollection } = this.#derivation;
+    const { partsByCollection } = this.#derivation;
     const listings = new Map<Collection, Listing>();
     for (const collection of partsByCollection.keys()) listings.set(collection, await collection[listingIn](blobSet));
     const isAsListed = [...listings].every(([collection, listing]) => this.#listings.get(collection) === listing);
@@ -109,7 +101,7 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
         for (const part of collectionParts) {
           const partObjects: EncodedObject<F>[] = [];
           try {
-            for await (const data of part.rowsOf(blob)) partObjects.push(encodeObject(schema, data));
+            for await (const object of part.rowsOf(blob)) partObjects.push(object);
           } catch (thrown) {
             const failure = failureOf(link, thrown);
             resultsByLink.set(failure.link, failure);

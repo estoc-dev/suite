@@ -11,7 +11,6 @@ import {
 } from "@estoc/object";
 import type { Batch, RecordBatch } from "./batch.ts";
 import type { Collection, UniformCollection } from "./collection.ts";
-import type { Rows } from "./rows.ts";
 import type { RecordedStatements, Scannable, Store } from "./store.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
@@ -198,7 +197,7 @@ class NotingStore implements Store {
     return this.#store.heldCollection(link);
   }
 
-  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>> {
+  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<UniformCollection<F>> {
     return this.#store.scan(collection);
   }
 

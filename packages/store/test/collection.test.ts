@@ -9,10 +9,10 @@ import {
   indexOver,
   MemoryBackend,
   memberObjectOf,
-  type Rows,
   recordedStatements,
   Store,
   sendableBlobs,
+  type UniformCollection,
 } from "../src/index.ts";
 import { recordOf } from "../src/record.ts";
 import { failuresOf, indexOverObjects, indexOverRows } from "./objects.ts";
@@ -24,7 +24,7 @@ const note = (text: string, about?: Link<unknown>) =>
 const textSchema = schema("Text", { text: string(), note: link() });
 type Text = DataOf<typeof textSchema>;
 
-type TextRows = Rows<Text>;
+type TextRows = UniformCollection<Text>;
 
 const textPaths = { text: memberObjectOf(noteSchema).field("text"), note: memberObjectOf(noteSchema).link };
 const texts = heldBlobs.rowsTaking(textSchema, textPaths);
@@ -219,7 +219,7 @@ describe("an index scanned over a collection", () => {
         .linksAt("note")
         .rowsTaking(textSchema, textPaths);
     expect(await textsOf(await collection.scan(textsLinkedTo(soup.link)))).toEqual(["soup"]);
-    await expect(collection.scan(textsLinkedTo(salad.link))).rejects.toThrow(
+    await expect(textsOf(await collection.scan(textsLinkedTo(salad.link)))).rejects.toThrow(
       `a scan reads ${salad.link}, and what it is over gives no blob for ${salad.link} of its closure`,
     );
     expect(await textsOf(await store.scan(textsLinkedTo(salad.link)))).toEqual(["salad"]);

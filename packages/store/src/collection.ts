@@ -114,8 +114,8 @@ function sharedSourceOf(collections: readonly Collection[]): Source | undefined 
 
 /**
  * A set of links, for an index to read the blob of each. Which they are is worked out among the
- * blobs of a source, which gives each once: the source it is bound to, or the store that scans it.
- * What is made of a collection is bound to the same source.
+ * blobs of the source it is bound to, which gives each once. What is made of a collection is bound
+ * to the same source.
  */
 export class Collection {
   readonly #expression: Expression;
@@ -176,18 +176,11 @@ export class Collection {
 
 const memberSchema = schema("Member", { member: link() });
 
-/**
- * Members written down: it gives these whatever blobs it is listed among. So what reads it reads
- * the same members at every scan.
- */
-export abstract class Listing<T = unknown> extends Expression {
-  abstract readonly links: readonly Link<T>[];
+/** The members that an expression gives among the blobs of one source. */
+export interface Listing<T = unknown> {
+  readonly links: readonly Link<T>[];
   /** Of a member or a blob in the closure of one. A row is not written to a store, so its bytes come of here. */
-  abstract bytesOf(link: Link<unknown>): Uint8Array | undefined;
-
-  listingIn(): Promise<Listing> {
-    return Promise.resolve(this);
-  }
+  bytesOf(link: Link<unknown>): Uint8Array | undefined;
 }
 
 export interface HeldBlob {
@@ -196,8 +189,8 @@ export interface HeldBlob {
 }
 
 /**
- * Every blob that a scan is over, whatever its bytes are: an attachment and what a stranger sent as
- * well as an object of the store's own. A scan reads each of them once for each index.
+ * Every blob of a source, whatever its bytes are: an attachment and what a stranger sent as well as
+ * an object of the store's own. Each of them is read once for each index.
  */
 export const heldBlobs: Collection = new Collection(
   new (class extends Expression {
@@ -209,13 +202,13 @@ export const heldBlobs: Collection = new Collection(
 
 /**
  * The blob that a row links to under the field it is joined at, whatever its bytes are.
- * `rowsJoinedAt` gives it to an index that reads it, and a scan of such an index throws.
+ * `rowsJoinedAt` gives it to an index that reads it, and reading such an index throws.
  */
 export const linkedBlob: Collection = new Collection(
   new (class extends Expression {
     listingIn(): Promise<Listing> {
       return Promise.reject(
-        new Error("an index that reads linkedBlob is what rows are joined to, and a scan gives it no blob"),
+        new Error("an index that reads linkedBlob is what rows are joined to, and a source gives it no blob"),
       );
     }
   })(),
@@ -257,7 +250,7 @@ function rowsOfEachLinked<N extends string>(
   return new UniformCollection<ValueMap>(new Derivation(schema, [part]), sourceOf(rows));
 }
 
-export function derivationOfRows<F extends ValueMap>(rows: Expression, schema: Schema<F>): Derivation<F> {
+function derivationOfRows<F extends ValueMap>(rows: Expression, schema: Schema<F>): Derivation<F> {
   const part: Part<F> = {
     collection: rows,
     async *rowsOf(blob) {

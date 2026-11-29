@@ -361,7 +361,7 @@ describe("an index over records", () => {
       return [{ name: "", at: data.at }];
     });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    await store.scan(index);
+    await listOf(await store.scan(index));
     await store.record(batchOf([taken(alice, 2)]));
     expect((await listOf((await store.scan(index)).orderedBy("at"))).map(({ data }) => data.at)).toEqual([1, 2]);
     expect(readTimes).toEqual([1, 2]);

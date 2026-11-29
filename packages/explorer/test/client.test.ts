@@ -473,7 +473,9 @@ describe("a client of a runtime that is given the list of an index", () => {
       readCount += 1;
       return [{ text: data.text, note: new LinkValue(link) }];
     });
-    await store.scan(countedTexts);
+    const texts: string[] = [];
+    for await (const { data } of await store.scan(countedTexts)) texts.push(data.text);
+    expect(texts).toEqual(["a"]);
     const page = await clientOf(store, [listOfRows(countedTexts, "Counted texts", ["text"])]).page(
       "Counted texts",
       0,

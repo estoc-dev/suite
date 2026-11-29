@@ -1,6 +1,5 @@
 import type { Reader, ValueMap } from "@estoc/object";
-import type { Index } from "./collection.ts";
-import type { Rows } from "./rows.ts";
+import type { Index, UniformCollection } from "./collection.ts";
 import type { Scannable, Store } from "./store.ts";
 
 export interface View<F extends ValueMap, V> {
@@ -9,7 +8,7 @@ export interface View<F extends ValueMap, V> {
    * `reader` is what `rows` were scanned of. A row may link to what it does not hold: a row of
    * another index, which is not written to it, or a blob that is yet to be.
    */
-  read(rows: Rows<F>, reader: Scannable & Reader): V;
+  read(rows: UniformCollection<F>, reader: Scannable & Reader): V;
 }
 
 /**

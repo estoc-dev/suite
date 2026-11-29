@@ -272,7 +272,7 @@ describe("an index of rows taken along paths from every object held", () => {
     const decode = vi.spyOn(objectFormat, "decode");
     const store = await storeHoldingAnImage();
     await store.write({ roots: [linkOf(braga)], blobs: [braga] });
-    await store.scan(schemasOfObjects);
+    await rowDataOf(await store.scan(schemasOfObjects));
     expect(decode.mock.calls.filter(([bytes]) => linkOf(bytes) === linkOf(braga))).toHaveLength(1);
   });
 });

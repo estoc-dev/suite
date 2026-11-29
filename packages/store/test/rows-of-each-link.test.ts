@@ -119,7 +119,9 @@ describe("the rows of an index of each link from what a field links to", () => {
     const absent = linkOf(new TextEncoder().encode("held by no store"));
     const astray = indexOverRows(trips, tripRow, ({ data: { name } }) => [{ name, stop: new LinkValue(absent) }]);
     const store = await storeHolding(north);
-    await expect(store.scan(astray.rowsOfEachLinkFrom("stop"))).rejects.toThrow(`gives no blob for ${absent}`);
+    await expect(rowsOf(await store.scan(astray.rowsOfEachLinkFrom("stop")))).rejects.toThrow(
+      `gives no blob for ${absent}`,
+    );
   });
 
   it("are of what is two links away where they are asked of one field twice", async () => {
@@ -264,7 +266,9 @@ describe("the rows of an index of each blob in the closure of what a field links
     const absent = linkOf(new TextEncoder().encode("held by no store"));
     const astray = indexOverRows(trips, tripRow, ({ data: { name } }) => [{ name, stop: new LinkValue(absent) }]);
     const store = await storeHolding(north);
-    await expect(store.scan(astray.rowsOfEachInClosureAt("stop"))).rejects.toThrow(`gives no blob for ${absent}`);
+    await expect(rowsOf(await store.scan(astray.rowsOfEachInClosureAt("stop")))).rejects.toThrow(
+      `gives no blob for ${absent}`,
+    );
   });
 
   it("are rows of the schema of the index read, with a link to anything under every field that holds a link", () => {

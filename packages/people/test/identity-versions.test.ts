@@ -1,6 +1,13 @@
 import { ed25519, eip191, loadIdentity, type Signer, SoftwareSigner } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
-import { MemoryBackend, recordedWrittenObjects, Store, type UniformCollection, writtenObjectsOf } from "@estoc/store";
+import {
+  failureSchema,
+  MemoryBackend,
+  recordedWrittenObjects,
+  Store,
+  type UniformCollection,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import {
   type IdentityVersionData,
@@ -53,10 +60,12 @@ describe("the identity version of a signed identity", () => {
 });
 
 async function scanOf(store: Store, collection: UniformCollection<IdentityVersionData>) {
-  const rows = await store.scan(collection);
   const data: IdentityVersionData[] = [];
-  for await (const row of rows) data.push(row.data);
-  return { data, failedItems: rows.failures.map(({ item }) => item) };
+  for await (const row of await store.scan(collection)) data.push(row.data);
+  const failedInputs: Link<unknown>[] = [];
+  for await (const failure of await store.scan(collection.results.rowsOf(failureSchema)))
+    failedInputs.push(failure.data.input.link);
+  return { data, failedInputs };
 }
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
@@ -78,12 +87,12 @@ describe("the index of identity versions", () => {
     const ofAnother = await publish(signer(ed25519, 6), { at: 1_000 });
     const store = await storeHolding([ofAnother.link, second.link], [...ofAnother.blobs, ...second.blobs]);
 
-    const { data, failedItems } = await scanOf(store, identityVersions);
+    const { data, failedInputs } = await scanOf(store, identityVersions);
     expect(data).toHaveLength(3);
     expect(data).toEqual(
       expect.arrayContaining([identityVersionOf(first), identityVersionOf(second), identityVersionOf(ofAnother)]),
     );
-    expect(failedItems).toEqual([]);
+    expect(failedInputs).toEqual([]);
   });
 
   it.each([
@@ -94,7 +103,7 @@ describe("the index of identity versions", () => {
     const store = await storeHolding([signedIdentity.link], signedIdentity.blobs);
     expect(await scanOf(store, identityVersions)).toEqual({
       data: [identityVersionOf(signedIdentity)],
-      failedItems: [],
+      failedInputs: [],
     });
   });
 
@@ -105,27 +114,27 @@ describe("the index of identity versions", () => {
       signature: await signer(ed25519, 9).sign(digestOf(identity.link)),
     });
     const store = await storeHolding([linkOf(forgedBytes)], [forgedBytes, ...blobs]);
-    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedItems: [linkOf(forgedBytes)] });
+    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedInputs: [linkOf(forgedBytes)] });
   });
 
   it("fails on a Signed Identity that names what is not an identity", async () => {
     const rootKey = keys.encode(root.key);
     const signedIdentityBytes = unsignedOf(rootKey.link);
     const store = await storeHolding([linkOf(signedIdentityBytes)], [signedIdentityBytes, ...rootKey.blobs]);
-    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedItems: [linkOf(signedIdentityBytes)] });
+    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedInputs: [linkOf(signedIdentityBytes)] });
   });
 
   it("fails on an object that names the schema of a Signed Identity and does not fit it", async () => {
     const { identity, blobs } = await publish(root, { at: 1_000 });
     const misfit = writtenSigned({ identity: new LinkValue(identity.link) });
     const store = await storeHolding([linkOf(misfit)], [misfit, ...blobs]);
-    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedItems: [linkOf(misfit)] });
+    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedInputs: [linkOf(misfit)] });
   });
 
   it("gives no row of an object of another schema, and that is no failure", async () => {
     const rootKey = keys.encode(root.key);
     const store = await storeHolding([rootKey.link], rootKey.blobs);
-    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedItems: [] });
+    expect(await scanOf(store, identityVersions)).toEqual({ data: [], failedInputs: [] });
   });
 });
 
@@ -142,7 +151,7 @@ describe("the identity versions over a collection", () => {
     await store.record(writtenObjectsOf([recordedVersion.link], 1));
     expect(await scanOf(store, recordedVersions)).toEqual({
       data: [identityVersionOf(recordedVersion)],
-      failedItems: [],
+      failedInputs: [],
     });
   });
 
@@ -150,7 +159,7 @@ describe("the identity versions over a collection", () => {
     const rootKey = keys.encode(signer(ed25519, 4).key);
     const store = await storeHolding([rootKey.link], rootKey.blobs);
     await store.record(writtenObjectsOf([rootKey.link], 1));
-    expect(await scanOf(store, recordedVersions)).toEqual({ data: [], failedItems: [] });
+    expect(await scanOf(store, recordedVersions)).toEqual({ data: [], failedInputs: [] });
   });
 });
 

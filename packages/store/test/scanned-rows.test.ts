@@ -1,12 +1,4 @@
-import {
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  linkOf,
-  ObjectValue,
-  objectFormat,
-} from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
@@ -18,8 +10,10 @@ import {
   memberObjectOf,
   type Scannable,
   Store,
+  successSchema,
   type UniformCollection,
 } from "../src/index.ts";
+import { failuresOf } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const fields = { name: string(), count: integer(), home: link() };
@@ -174,13 +168,23 @@ describe("the rows that a scan gave of an index", () => {
     expect(rows.blobCount).toBe(heldCount);
   });
 
-  it("have among the failures of what is made of them what the index failed on", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(shop.link, { name: 1 }));
-    const store = await storeHolding(open);
-    await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
-    const rows = await store.scan(shopRows);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
-    expect((await store.scan(rows.rowsWhere("name", "open"))).failures).toEqual(rows.failures);
+  it("have the results that gave them, as they were at the scan", async () => {
+    const openShops = indexOver(heldBlobs, shopRow, ({ link }) => {
+      if (link === shut.link || link === late.link) throw new Error("not open");
+      return link === open.link ? [open.data] : [];
+    });
+    const store = await storeHolding(open, shut);
+    const rows = await store.scan(openShops);
+    await store.write(batchOf(late));
+    const successes: (readonly Link<unknown>[])[] = [];
+    for await (const { data } of await store.scan(rows.results.rowsOf(successSchema)))
+      successes.push([data.input.link, data.output.link]);
+    expect(successes).toEqual([[open.link, ...(await rowLinksIn(store, rows))]]);
+    expect(await failuresOf(store, rows)).toEqual([{ input: shut.link, error: "not open" }]);
+    expect(await failuresOf(store, openShops)).toEqual([
+      { input: shut.link, error: "not open" },
+      { input: late.link, error: "not open" },
+    ]);
   });
 
   it("are read by an index made over them with a function", async () => {

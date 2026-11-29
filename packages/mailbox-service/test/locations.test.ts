@@ -18,10 +18,7 @@ async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uin
   return store;
 }
 
-async function scanOf(store: Store) {
-  const rows = await store.scan(locations);
-  return { data: await dataOf(rows), failedItems: rows.failures.map(({ item }) => item) };
-}
+const locationsIn = async (store: Store) => dataOf(await store.scan(locations));
 
 describe("the locations", () => {
   it("hold the identifier that signed a Service, its at and the Signature, and none of a Signature over anything else", async () => {
@@ -31,27 +28,20 @@ describe("the locations", () => {
       [serviceSignature.link, noteSignature.link],
       [...serviceSignature.blobs, ...noteSignature.blobs],
     );
-    expect(await scanOf(store)).toEqual({
-      data: [{ identifier: new LinkValue(actor.identifier), at: 5_000, service: new LinkValue(serviceSignature.link) }],
-      failedItems: [],
-    });
+    expect(await locationsIn(store)).toEqual([
+      { identifier: new LinkValue(actor.identifier), at: 5_000, service: new LinkValue(serviceSignature.link) },
+    ]);
   });
 
-  it("fail on a Service signed that does not fit its schema, and not on the Signature over it", async () => {
+  it("hold none of a Service signed that does not fit its schema", async () => {
     const misfitSignature = await (await actorOf(signer(ed25519, 42))).sign({ link: linkOf(misfit) });
     const store = await storeHolding([misfitSignature.link], misfitSignature.blobs);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [linkOf(misfit)] });
+    expect(await locationsIn(store)).toEqual([]);
   });
 
-  it("fail on a Signature over a Service that does not verify", async () => {
+  it("hold none of a Signature over a Service that does not verify", async () => {
     const unverifiedSignature = await unverifiedSignatureOver(service.link, signer(ed25519, 43));
     const store = await storeHolding([unverifiedSignature.link], unverifiedSignature.blobs);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [unverifiedSignature.link] });
-  });
-
-  it("do not fail on a Signature over what is not a Service that would not verify", async () => {
-    const unverifiedSignature = await unverifiedSignatureOver(note.link, signer(ed25519, 44));
-    const store = await storeHolding([unverifiedSignature.link], unverifiedSignature.blobs);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [] });
+    expect(await locationsIn(store)).toEqual([]);
   });
 });

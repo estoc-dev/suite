@@ -15,7 +15,7 @@ import {
   sendableBlobs,
 } from "../src/index.ts";
 import { recordOf } from "../src/record.ts";
-import { indexOverObjects, indexOverRows } from "./objects.ts";
+import { failuresOf, indexOverObjects, indexOverRows } from "./objects.ts";
 
 const noteSchema = schema("Note", { text: string(), about: optional(link()) });
 const note = (text: string, about?: Link<unknown>) =>
@@ -266,17 +266,16 @@ describe("an index scanned over a collection", () => {
     expect(await textsOf(rows)).toEqual(["salad", "soup"]);
   });
 
-  it("lists the member that it fails on", async () => {
+  it("has a failure of the member that its rows throw on", async () => {
     const store = newStore();
     const soup = note("soup");
     await keepIn(store, [soup]);
     const collection = await collectionIn(store, [soup.link]);
 
-    const refusal = new Error("no row of soup");
     const refusing = indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, () => {
-      throw refusal;
+      throw new Error("no row of soup");
     });
-    expect((await collection.scan(refusing)).failures).toEqual([{ item: soup.link, error: refusal }]);
+    expect(await failuresOf(collection, refusing)).toEqual([{ input: soup.link, error: "no row of soup" }]);
   });
 });
 

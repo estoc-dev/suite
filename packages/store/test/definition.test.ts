@@ -27,7 +27,7 @@ import {
   type UniformCollection,
   type ValuePath,
 } from "../src/index.ts";
-import { indexOverObjects } from "./objects.ts";
+import { failuresOf, indexOverObjects } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const person = schema("Person", { name: string(), home: link(), nickname: optional(string()) });
@@ -184,26 +184,23 @@ describe("an index of rows taken along paths, reading every blob held", () => {
     expect(await titlesIn(store, heldTitles)).toEqual(["deep", "held", "recorded"]);
   });
 
-  it("fails on an object that names the schema and does not fit it, and holds the rows of the others", async () => {
+  it("holds no row of an object that names the schema and does not fit it, which is no failure", async () => {
     const untitled = objectFormat.encode(new ObjectValue(card.link, { owner: new LinkValue(ada.link), tags: [] }));
     const store = await storeRecording(cardOf("a"));
     await store.write({ roots: [linkOf(untitled)], blobs: [untitled] });
-    const { failures } = await store.scan(heldTitles);
     expect(await titlesIn(store, heldTitles)).toEqual(["a"]);
-    expect(failures.map(({ item }) => item)).toEqual([linkOf(untitled)]);
-    expect(failures.map(({ error }) => String(error))).toEqual([expect.stringContaining("#/title: left out")]);
+    expect(await failuresOf(store, heldTitles)).toEqual([]);
   });
 
-  it("holds no row where its paths take an object as two schemas, and fails on one that names either and does not fit it, whichever path is given first", async () => {
+  it("holds no row where its paths take an object as two schemas, one that names either and does not fit it among them, whichever path is given first", async () => {
     const names = schema("Names", { name: string(), city: string() });
     const [name, city] = [memberObjectOf(person).field("name"), memberObjectOf(place).field("city")];
     const nameless = objectFormat.encode(new ObjectValue(person.link, { home: new LinkValue(lisbon.link) }));
     const store = await storeRecording(cardOf("a"));
     await store.write({ roots: [linkOf(nameless)], blobs: [nameless] });
     for (const index of [heldBlobs.rowsTaking(names, { name, city }), heldBlobs.rowsTaking(names, { city, name })]) {
-      const rows = await store.scan(index);
-      expect(await rowDataOf(rows)).toEqual([]);
-      expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(nameless)]);
+      expect(await rowDataOf(await store.scan(index))).toEqual([]);
+      expect(await failuresOf(store, index)).toEqual([]);
     }
   });
 });
@@ -262,11 +259,11 @@ describe("an index of rows taken along paths from every object held", () => {
   it("holds no row of a blob that is not an object", async () => {
     const held = schema("Held", { object: link() });
     const objects = heldBlobs.rowsTaking(held, { object: anyMemberObject.link });
-    const rows = await (await storeHoldingAnImage()).scan(objects);
-    const links = (await rowDataOf(rows)).map(({ object }) => object.link);
+    const store = await storeHoldingAnImage();
+    const links = (await rowDataOf(await store.scan(objects))).map(({ object }) => object.link);
     expect(links).toContain(statement.link);
     expect(links).not.toContain(linkOf(image));
-    expect(rows.failures).toEqual([]);
+    expect(await failuresOf(store, objects)).toEqual([]);
   });
 
   it("decodes an object once, to write it and for its link and its schema", async () => {

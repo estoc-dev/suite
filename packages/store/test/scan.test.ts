@@ -25,9 +25,8 @@ import {
   type Rows,
   recordedStatements,
   Store,
-  type UniformCollection,
 } from "../src/index.ts";
-import { indexOverObjects, indexOverRows } from "./objects.ts";
+import { failuresOf, indexOverObjects, indexOverRows } from "./objects.ts";
 
 // Every field these tests write, each optional, so that a note or a tag holds any of them.
 const fields = {
@@ -357,13 +356,6 @@ describe("an index that fails on something it reads", () => {
   const readableNames: NameIndex = indexOverObjects(recordedStatements, note, named, readableNamedOf);
   const upperNamesOf = (index: NameIndex): NameIndex =>
     indexOverRows(index, named, ({ data }) => [{ name: data.name.toUpperCase() }]);
-  /** An index that reads `index` by two indexes over it, each a collection of its own. */
-  const eitherNamesOf = (index: NameIndex) => {
-    const markedNames: NameIndex = indexOverRows(index, named, ({ data }) => [{ name: `${data.name}!` }]);
-    return indexOverRows(upperNamesOf(index), named, ({ data }) => [data]).union(
-      indexOverRows(markedNames, named, ({ data }) => [data]),
-    );
-  };
 
   async function storeRecording(...objects: readonly KeptObject[]) {
     const store = newStore();
@@ -371,10 +363,18 @@ describe("an index that fails on something it reads", () => {
     return store;
   }
 
-  it("gives the rows of what else it reads, and lists what it failed on with the error", async () => {
-    const rows = await (await storeRecording(unreadable, readable)).scan(readableNames);
-    expect(await namesOf(rows)).toEqual(["a"]);
-    expect(rows.failures).toEqual([{ item: unreadable.link, error: readError }]);
+  it("gives the rows of what else it reads, and has a failure of what it threw on with the message", async () => {
+    const store = await storeRecording(unreadable, readable);
+    expect(await namesOf(await store.scan(readableNames))).toEqual(["a"]);
+    expect(await failuresOf(store, readableNames)).toEqual([{ input: unreadable.link, error: "does not read" }]);
+  });
+
+  it("has the text of what was thrown as the error, where that is not an Error", async () => {
+    const index = indexOverObjects(recordedStatements, note, named, () => {
+      throw 7;
+    });
+    const store = await storeRecording(readable);
+    expect(await failuresOf(store, index)).toEqual([{ input: readable.link, error: "7" }]);
   });
 
   it("fails on a recorded object when the data of a row does not fit its schema", async () => {
@@ -382,10 +382,10 @@ describe("an index that fails on something it reads", () => {
       object.data.names?.[0] === "unreadable" ? [{ name: 1 as unknown as string }] : namedOf(object),
     );
     const store = await storeRecording(unreadable, readable);
-    const rows = await store.scan(index);
-    expect(await namesOf(rows)).toEqual(["a"]);
-    expect(rows.failures.map(({ item }) => item)).toEqual([unreadable.link]);
-    expect(rows.failures.map(({ error }) => String(error))).toEqual([expect.stringContaining("#/name: not a string")]);
+    expect(await namesOf(await store.scan(index))).toEqual(["a"]);
+    expect(await failuresOf(store, index)).toEqual([
+      { input: unreadable.link, error: expect.stringContaining("#/name: not a string") },
+    ]);
   });
 
   it("keeps no row that its rows gave of something before they threw on it", async () => {
@@ -393,26 +393,26 @@ describe("an index that fails on something it reads", () => {
       yield* namedOf(object);
       readableNamedOf(object);
     });
-    const rows = await (await storeRecording(unreadable, readable)).scan(index);
-    expect(await namesOf(rows)).toEqual(["a"]);
+    const store = await storeRecording(unreadable, readable);
+    expect(await namesOf(await store.scan(index))).toEqual(["a"]);
+    expect(await failuresOf(store, index)).toEqual([{ input: unreadable.link, error: "does not read" }]);
   });
 
   it("does not read again what it failed on, and reads what is listed after it", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
     await recordIn(store, [readable], schemas);
-    expect((await store.scan(readableNames)).failures).toEqual([]);
+    expect(await failuresOf(store, readableNames)).toEqual([]);
     await recordIn(store, [unreadable]);
-    expect((await store.scan(readableNames)).failures).toHaveLength(1);
+    expect(await failuresOf(store, readableNames)).toHaveLength(1);
     requestedLinks.length = 0;
     await recordIn(store, [encodeObject(note, { names: ["b"] })]);
-    const rows = await store.scan(readableNames);
-    expect(await namesOf(rows)).toEqual(["a", "b"]);
-    expect(rows.failures).toHaveLength(1);
+    expect(await namesOf(await store.scan(readableNames))).toEqual(["a", "b"]);
     expect(requestedLinks).not.toContain(unreadable.link);
+    expect(await failuresOf(store, readableNames)).toHaveLength(1);
   });
 
-  it("lists no failure where the store failed to give what its rows read, and a later scan reads that again", async () => {
+  it("has no failure where the store failed to give what its rows read, and a later scan reads that again", async () => {
     const about = encodeObject(note, { names: ["a"] });
     const record = encodeObject(note, { about: new LinkValue(about.link) });
     const aboutNames = indexOverObjects(recordedStatements, note, named, async function* ({ data }, reader) {
@@ -429,25 +429,17 @@ describe("an index that fails on something it reads", () => {
     isGone = true;
     await expect(store.scan(aboutNames)).rejects.toBe(diskError);
     isGone = false;
-    const rows = await store.scan(aboutNames);
-    expect(await namesOf(rows)).toEqual(["a"]);
-    expect(rows.failures).toEqual([]);
+    expect(await namesOf(await store.scan(aboutNames))).toEqual(["a"]);
+    expect(await failuresOf(store, aboutNames)).toEqual([]);
   });
 
   describe("read by another index", () => {
-    it("is among the failures of that index, which is scanned as it is", async () => {
+    it("has its failure among its own results, and not among those of that index, which is scanned as it is", async () => {
       const store = await storeRecording(unreadable, readable);
       const upperNames = upperNamesOf(readableNames);
-      const rows = await store.scan(upperNames);
-      expect(await namesOf(rows)).toEqual(["A"]);
-      expect(rows.failures).toEqual([{ item: unreadable.link, error: readError }]);
-    });
-
-    it("is listed once among the failures of an index that reads it by two indexes", async () => {
-      const eitherNames = eitherNamesOf(readableNames);
-      const rows = await (await storeRecording(unreadable, readable)).scan(eitherNames);
-      expect(await namesOf(rows)).toEqual(["A", "a!"]);
-      expect(rows.failures).toEqual([{ item: unreadable.link, error: readError }]);
+      expect(await namesOf(await store.scan(upperNames))).toEqual(["A"]);
+      expect(await failuresOf(store, upperNames)).toEqual([]);
+      expect(await failuresOf(store, readableNames)).toEqual([{ input: unreadable.link, error: "does not read" }]);
     });
 
     it("gives that index, as a failure of its own, the row that its rows throw on", async () => {
@@ -456,9 +448,10 @@ describe("an index that fails on something it reads", () => {
         if (data.name === "unreadable") throw readError;
         return [data];
       });
-      const rows = await store.scan(index);
-      expect(await namesOf(rows)).toEqual(["a"]);
-      expect(rows.failures).toEqual([{ item: encodeObject(named, { name: "unreadable" }).link, error: readError }]);
+      expect(await namesOf(await store.scan(index))).toEqual(["a"]);
+      expect(await failuresOf(store, index)).toEqual([
+        { input: encodeObject(named, { name: "unreadable" }).link, error: "does not read" },
+      ]);
       expect(await namesOf(await store.scan(noteNames))).toEqual(["a", "unreadable"]);
     });
   });
@@ -642,9 +635,8 @@ describe("an index over blobs", () => {
     const other = encodeObject(tag, { names: ["other"] });
     const store = new Store(new MemoryBackend());
     await store.write(batchOf([carrying(blob, other.bytes)], [blob, other.bytes, ...schemas]));
-    const rows = await store.scan(tagNames);
-    expect(await namesOf(rows)).toEqual(["other"]);
-    expect(rows.failures).toEqual([]);
+    expect(await namesOf(await store.scan(tagNames))).toEqual(["other"]);
+    expect(await failuresOf(store, tagNames)).toEqual([]);
   });
 
   it("fails on a blob that names its schema and does not fit it, and still gives the rows of the other blobs", async () => {
@@ -653,9 +645,9 @@ describe("an index over blobs", () => {
     const fitting = encodeObject(strict, { name: "a", names: ["fitting"] });
     const store = new Store(new MemoryBackend());
     await store.write(batchOf([carrying(misfit, fitting.bytes)], [misfit, fitting.bytes, strict.bytes, ...schemas]));
-    const rows = await store.scan(indexOverObjects(heldObjectsOf(strict), strict, named, namedOf));
-    expect(await namesOf(rows)).toEqual(["fitting"]);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
+    const index = indexOverObjects(heldObjectsOf(strict), strict, named, namedOf);
+    expect(await namesOf(await store.scan(index))).toEqual(["fitting"]);
+    expect((await failuresOf(store, index)).map(({ input }) => input)).toEqual([linkOf(misfit)]);
   });
 
   describe("whose rows throw on a blob", () => {
@@ -666,16 +658,17 @@ describe("an index over blobs", () => {
       return rows;
     };
 
-    async function rowsOf(collection: UniformCollection<Named>) {
+    async function storeHoldingBoth() {
       const store = new Store(new MemoryBackend());
       await store.write(batchOf([unreadable, readable], schemas));
-      return store.scan(collection);
+      return store;
     }
 
     it("fails on the blob its rows throw on, and still gives the rows of the other blobs", async () => {
-      const rows = await rowsOf(indexOverObjects(heldObjectsOf(tag), tag, named, readableNamedOf));
-      expect(await namesOf(rows)).toEqual(["a"]);
-      expect(rows.failures).toEqual([{ item: unreadable.link, error: new Error("does not read") }]);
+      const store = await storeHoldingBoth();
+      const index = indexOverObjects(heldObjectsOf(tag), tag, named, readableNamedOf);
+      expect(await namesOf(await store.scan(index))).toEqual(["a"]);
+      expect(await failuresOf(store, index)).toEqual([{ input: unreadable.link, error: "does not read" }]);
     });
 
     it("keeps no row that its rows gave of the blob before they threw", async () => {
@@ -683,7 +676,7 @@ describe("an index over blobs", () => {
         yield* namedOf(object);
         readableNamedOf(object);
       });
-      expect(await namesOf(await rowsOf(index))).toEqual(["a"]);
+      expect(await namesOf(await (await storeHoldingBoth()).scan(index))).toEqual(["a"]);
     });
   });
 
@@ -695,9 +688,8 @@ describe("an index over blobs", () => {
       ...namedOf(object),
       ...(object.data.n === undefined ? [] : [{ name: object.data.n as unknown as string }]),
     ]);
-    const rows = await store.scan(index);
-    expect(await namesOf(rows)).toEqual(["a"]);
-    expect(rows.failures.map(({ item }) => item)).toEqual([misfit.link]);
+    expect(await namesOf(await store.scan(index))).toEqual(["a"]);
+    expect((await failuresOf(store, index)).map(({ input }) => input)).toEqual([misfit.link]);
   });
 
   describe("on a store that fails", () => {
@@ -830,7 +822,7 @@ describe("an index over every blob held", () => {
     const store = newStore();
     await store.write(batchOf([first, second], [text, ...schemas]));
     expect(await sizesIn(store)).toEqual(sizesOf(first.bytes, second.bytes, text, ...schemas));
-    expect((await store.scan(blobSizes)).failures).toEqual([]);
+    expect(await failuresOf(store, blobSizes)).toEqual([]);
   });
 
   it("reads only the blobs put since the last scan", async () => {
@@ -1043,7 +1035,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a"), noteOf(linkOf(image), "b")], [card.bytes, image, ...schemas]);
     expect(await sizesIn(store)).toEqual(sizesOf(card.bytes, image));
-    expect((await store.scan(cardSizes)).failures).toEqual([]);
+    expect(await failuresOf(store, cardSizes)).toEqual([]);
   });
 
   it("holds no rows of a blob that the store holds and no row links to", async () => {
@@ -1108,30 +1100,27 @@ describe("an index over the blobs that the rows of another index link to", () =>
     expect(readLinks).toEqual([]);
   });
 
-  it("lists the blob that its rows throw on, and not the row that links to it", async () => {
-    const readError = new Error("does not read");
+  it("has as the input of a failure the blob that its rows throw on, and not the row that links to it", async () => {
     const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
-      if (link === card.link) throw readError;
+      if (link === card.link) throw new Error("does not read");
       return [{ blob: new LinkValue(link), size: bytes.length }];
     });
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a"), noteOf(linkOf(image), "b")], [card.bytes, image, ...schemas]);
-    const rows = await store.scan(index);
     expect(await sizesIn(store, index)).toEqual(sizesOf(image));
-    expect(rows.failures).toEqual([{ item: card.link, error: readError }]);
+    expect(await failuresOf(store, index)).toEqual([{ input: card.link, error: "does not read" }]);
   });
 
-  it("has among its failures what the index that gives the rows failed on", async () => {
-    const readError = new Error("does not read");
+  it("has among its results no failure of the index that gives the rows", async () => {
     const readableCards = indexOverObjects(recordedStatements, note, cardSchema, ({ data }) => {
-      if (data.card === undefined) throw readError;
+      if (data.card === undefined) throw new Error("does not read");
       return [{ card: data.card, by: "" }];
     });
     const unreadable = encodeObject(note, { names: ["unreadable"] });
     const store = newStore();
     await recordIn(store, [unreadable, noteOf(card.link, "a")], [card.bytes, ...schemas]);
-    const rows = await store.scan(sizesOver(readableCards));
-    expect(rows.failures).toEqual([{ item: unreadable.link, error: readError }]);
+    expect(await failuresOf(store, sizesOver(readableCards))).toEqual([]);
+    expect(await failuresOf(store, readableCards)).toEqual([{ input: unreadable.link, error: "does not read" }]);
   });
 
   it("reads a row of an index that the rows link to, which the store does not hold", async () => {

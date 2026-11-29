@@ -4,7 +4,6 @@ import {
   type Link,
   LinkValue,
   linkOf,
-  ObjectValue,
   objectFormat,
   type Schema,
   type ValueMap,
@@ -20,7 +19,7 @@ import {
   Store,
   type UniformCollection,
 } from "../src/index.ts";
-import { indexOverRows } from "./objects.ts";
+import { failuresOf, indexOverRows } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const route = schema("Route", { from: link(), to: link() });
@@ -77,7 +76,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     expect(await stopsIn(store, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
     expect(await stopsIn(store, stops, "south")).toEqual([route.link, lisbon.link, faro.link].sort());
     expect(await rowsOf(rows)).toHaveLength(6);
-    expect(rows.failures).toEqual([]);
+    expect(await failuresOf(store, stops)).toEqual([]);
   });
 
   it("are none of a row that links to a blob that is not an object", async () => {
@@ -193,16 +192,6 @@ describe("the rows of an index of each link from what a field links to", () => {
     expectTypeOf<Linked[number]>().toEqualTypeOf<LinkValue<unknown>>();
   });
 
-  it("have among their failures what the index read failed on", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(trip.link, { name: 1 }));
-    const store = await storeHolding(north);
-    await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
-    const rows = await store.scan(stops);
-    expect(await rowsOf(rows)).toHaveLength(3);
-    expect(rows.failures).toEqual((await store.scan(trips)).failures);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
-  });
-
   it("hold on a later scan those of what was written since", async () => {
     const store = await storeHolding(north);
     expect(await stopsIn(store, stops, "south")).toEqual([]);
@@ -241,7 +230,6 @@ const closureStops = trips.rowsOfEachInClosureAt("stop");
 describe("the rows of an index of each blob in the closure of what a field links to", () => {
   it("are one of each blob in the closure, the blob linked to and the schemas among them, with the other fields as they are", async () => {
     const store = await storeHolding(north, south);
-    const rows = await store.scan(closureStops);
     const shared = [route.link, ...linksWrittenIn(route.bytes), lisbon.link, place.link];
     expect(await stopsIn(store, closureStops, "north")).toEqual(
       [...new Set([northward.link, porto.link, ...shared])].sort(),
@@ -249,7 +237,7 @@ describe("the rows of an index of each blob in the closure of what a field links
     expect(await stopsIn(store, closureStops, "south")).toEqual(
       [...new Set([southward.link, faro.link, ...shared])].sort(),
     );
-    expect(rows.failures).toEqual([]);
+    expect(await failuresOf(store, closureStops)).toEqual([]);
   });
 
   it("are one, of the blob itself, where the field links to a blob that is not an object", async () => {
@@ -288,15 +276,6 @@ describe("the rows of an index of each blob in the closure of what a field links
       readonly name: string;
       readonly schema: LinkValue<unknown>;
     }>();
-  });
-
-  it("have among their failures what the index read failed on", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(trip.link, { name: 1 }));
-    const store = await storeHolding(north);
-    await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
-    const rows = await store.scan(closureStops);
-    expect(rows.failures).toEqual((await store.scan(trips)).failures);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
   });
 
   it("hold on a later scan those of what was written since", async () => {

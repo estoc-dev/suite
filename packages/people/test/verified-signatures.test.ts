@@ -2,6 +2,7 @@ import { ed25519, type Signature } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import {
+  failureSchema,
   heldBlobs,
   MemoryBackend,
   recordedWrittenObjects,
@@ -46,10 +47,12 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
   });
 
 async function scanOf(store: Store, collection: UniformCollection<VerifiedSignatureData>) {
-  const rows = await store.scan(collection);
   const data: VerifiedSignatureData[] = [];
-  for await (const row of rows) data.push(row.data);
-  return { data, failedItems: rows.failures.map(({ item }) => item) };
+  for await (const row of await store.scan(collection)) data.push(row.data);
+  const failedInputs: Link<unknown>[] = [];
+  for await (const failure of await store.scan(collection.results.rowsOf(failureSchema)))
+    failedInputs.push(failure.data.input.link);
+  return { data, failedInputs };
 }
 
 describe("the verified signatures over a collection", () => {
@@ -63,10 +66,10 @@ describe("the verified signatures over a collection", () => {
       [...noteSignature.blobs, ...imageSignature.blobs],
     );
     await store.record(writtenObjectsOf([noteSignature.link, imageSignature.link], 1));
-    const { data, failedItems } = await scanOf(store, recordedSignatures);
+    const { data, failedInputs } = await scanOf(store, recordedSignatures);
     expect(data).toHaveLength(2);
     expect(data).toEqual(expect.arrayContaining([rowOf(noteSignature), rowOf(imageSignature)]));
-    expect(failedItems).toEqual([]);
+    expect(failedInputs).toEqual([]);
   });
 
   it("hold none of a Signature that is held and not given", async () => {
@@ -77,14 +80,14 @@ describe("the verified signatures over a collection", () => {
       [...recordedSignature.blobs, ...unrecordedSignature.blobs],
     );
     await store.record(writtenObjectsOf([recordedSignature.link], 1));
-    expect(await scanOf(store, recordedSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedItems: [] });
+    expect(await scanOf(store, recordedSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedInputs: [] });
   });
 
   it("hold none of what the collection gives that is not a Signature, and that is no failure", async () => {
     const recordedSignature = await signatureBy(36, note);
     const store = await storeHolding([recordedSignature.link, linkOf(image)], recordedSignature.blobs);
     await store.record(writtenObjectsOf([note.link, linkOf(image), recordedSignature.link], 1));
-    expect(await scanOf(store, recordedSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedItems: [] });
+    expect(await scanOf(store, recordedSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedInputs: [] });
   });
 
   it("hold none of a Signature that the identity version it carries does not verify, and fail on it", async () => {
@@ -95,7 +98,7 @@ describe("the verified signatures over a collection", () => {
       [retargetedSignature.bytes, ...imageSignature.signedIdentity.blobs],
     );
     await store.record(writtenObjectsOf([retargetedSignature.link], 1));
-    expect(await scanOf(store, recordedSignatures)).toEqual({ data: [], failedItems: [retargetedSignature.link] });
+    expect(await scanOf(store, recordedSignatures)).toEqual({ data: [], failedInputs: [retargetedSignature.link] });
   });
 });
 
@@ -110,7 +113,7 @@ describe("the verified signatures of a schema", () => {
       [noteSignature.link, cardSignature.link, imageSignature.link],
       [...noteSignature.blobs, ...cardSignature.blobs, ...imageSignature.blobs],
     );
-    expect(await scanOf(store, noteSignatures)).toEqual({ data: [rowOf(noteSignature)], failedItems: [] });
+    expect(await scanOf(store, noteSignatures)).toEqual({ data: [rowOf(noteSignature)], failedInputs: [] });
   });
 
   it("hold none of a Signature over such an object that is held and that the collection does not give", async () => {
@@ -122,7 +125,7 @@ describe("the verified signatures of a schema", () => {
     );
     await store.record(writtenObjectsOf([recordedSignature.link], 1));
     const recordedNoteSignatures = verifiedSignaturesOf(noteSchema, recordedWrittenObjects.linksAt("object"));
-    expect(await scanOf(store, recordedNoteSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedItems: [] });
+    expect(await scanOf(store, recordedNoteSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedInputs: [] });
   });
 
   it("fail on a Signature over such an object that does not verify", async () => {
@@ -132,7 +135,7 @@ describe("the verified signatures of a schema", () => {
       [retargetedSignature.link],
       [retargetedSignature.bytes, ...cardSignature.signedIdentity.blobs],
     );
-    expect(await scanOf(store, noteSignatures)).toEqual({ data: [], failedItems: [retargetedSignature.link] });
+    expect(await scanOf(store, noteSignatures)).toEqual({ data: [], failedInputs: [retargetedSignature.link] });
   });
 
   it.each([
@@ -145,12 +148,12 @@ describe("the verified signatures of a schema", () => {
       [retargetedSignature.link],
       [retargetedSignature.bytes, ...noteSignature.signedIdentity.blobs],
     );
-    expect(await scanOf(store, noteSignatures)).toEqual({ data: [], failedItems: [] });
+    expect(await scanOf(store, noteSignatures)).toEqual({ data: [], failedInputs: [] });
   });
 
-  it("fail on a Signature that does not fit its schema, whatever it signs", async () => {
+  it("hold none of a Signature that does not fit its schema, whatever it signs, and that is no failure", async () => {
     const misfit = objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }));
     const store = await storeHolding([linkOf(misfit)], [misfit]);
-    expect(await scanOf(store, noteSignatures)).toEqual({ data: [], failedItems: [linkOf(misfit)] });
+    expect(await scanOf(store, noteSignatures)).toEqual({ data: [], failedInputs: [] });
   });
 });

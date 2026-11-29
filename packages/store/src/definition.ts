@@ -163,9 +163,6 @@ export function rowReaderOf(
   return async (blob) => {
     const { namedSchema } = blob;
     if (namedSchema === undefined) return undefined;
-    // Every path is taken before any of them is found to take nothing: where two paths take the
-    // object as two schemas, one that names either and does not fit it fails whichever is given
-    // first.
     const entries: RowEntry[] = [];
     for (const [rowField, path] of paths) entries.push([rowField, await valueTakenBy(path, blob, namedSchema)]);
     // A row may hold a field named `__proto__`, which assigning to an object would leave out.
@@ -183,8 +180,7 @@ export function rowReaderOf(
  * - `memberSchema` in a path is the link of the schema that the object is taken as. A path that
  *   takes a field has one, and the others may.
  * - An object gives a row where every path takes a value of it, and none where a path takes it as a
- *   schema that it is not written to. Where it names a schema that a path takes it as and does not
- *   fit it, the part fails on it.
+ *   schema that it is not written to, or is written to and does not fit.
  */
 const indexDefinitionSchema = schema("Index Definition", { rows: link<Schema>(), parts: array(any()) });
 

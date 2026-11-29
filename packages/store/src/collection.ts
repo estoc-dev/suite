@@ -34,21 +34,6 @@ interface Part<F> {
   rowsOf(blob: BlobWithClosure): AsyncIterable<F>;
 }
 
-export interface ItemFailure {
-  readonly item: Link<unknown>;
-  readonly error: unknown;
-}
-
-/** What a part throws where it failed on a blob that the one it was given links to. */
-export class LinkedBlobError extends Error {
-  readonly failure: ItemFailure;
-
-  constructor(failure: ItemFailure) {
-    super(`a part failed on ${failure.item}`, { cause: failure.error });
-    this.failure = failure;
-  }
-}
-
 export class Derivation<F extends ValueMap> {
   readonly schema: Schema<F>;
   /** In the order they were given in, which the definition keeps whatever each of them reads. */
@@ -91,10 +76,8 @@ export abstract class Collection {
    * - A row of each blob that this gives, where the blob is an object that every path takes a value
    *   of: it holds under each field what the path of the field takes. The paths say all of it, so
    *   the index has a definition, which is the same whatever this is.
-   * - Where a blob names the schema that a path takes it as and does not fit it, the index fails on
-   *   that blob, and not on the row that links to it.
-   * - The failures of an index that this takes links of stay failures of the one given, each on the
-   *   item it was on.
+   * - A path that takes the blob as a schema takes nothing of one that names the schema and does
+   *   not fit it.
    * - Its rows are the store's own as far as those blobs are.
    */
   rowsTaking<F extends ValueMap>(schema: Schema<F>, paths: { readonly [N in keyof F]-?: ValuePath<F[N]> }): Index<F> {
@@ -112,10 +95,9 @@ export abstract class Collection {
   }
 
   /**
-   * - The blobs of this that `path` takes `value` of. So a blob that is not an object is not among
-   *   them, nor one that the path does not take as its schema, nor one that leaves the field out.
-   * - Where a blob names the schema that the path takes it as and does not fit it, the collection
-   *   given fails on that blob. What this failed on is among its failures as well.
+   * The blobs of this that `path` takes `value` of. So a blob that is not an object is not among
+   * them, nor one that the path does not take as its schema, nor one that names that schema and
+   * does not fit it, nor one that leaves the field out.
    */
   membersWhere<T>(path: ValuePath<T>, value: ValueComparedWith<T>): Collection {
     const isSelected = comparisonAlong(path, value);
@@ -127,6 +109,14 @@ export abstract class Collection {
     };
     return new UniformCollection(new Derivation(memberSchema, [part])).linksAt("member");
   }
+
+  /**
+   * The blobs of this that are objects of `schema`, as rows: each has the link it has here. One
+   * that names `schema` and does not fit it is not among them.
+   */
+  rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {
+    return new UniformCollection(derivationOfRows(this, schema));
+  }
 }
 
 const memberSchema = schema("Member", { member: link() });
@@ -137,7 +127,6 @@ const memberSchema = schema("Member", { member: link() });
  */
 export abstract class Listing<T = unknown> extends Collection {
   abstract readonly links: readonly Link<T>[];
-  abstract readonly failures: readonly ItemFailure[];
   /** Of a member or a blob in the closure of one. A row is not written to a store, so its bytes come of here. */
   abstract bytesOf(link: Link<unknown>): Uint8Array | undefined;
 
@@ -221,6 +210,19 @@ export function derivationOfRows<F extends ValueMap>(rows: Collection, schema: S
   return new Derivation(schema, [part]);
 }
 
+class DerivationResults<F extends ValueMap> extends Collection {
+  readonly #derivation: Derivation<F>;
+
+  constructor(derivation: Derivation<F>) {
+    super();
+    this.#derivation = derivation;
+  }
+
+  async [listingIn](blobSet: BlobSet): Promise<Listing> {
+    return (await blobSet.rowsOf(this.#derivation)).results;
+  }
+}
+
 class BlobsLinkedAt<N extends string> extends Collection {
   readonly #derivation: Derivation<LinkedRow<N>>;
   readonly #field: N;
@@ -259,6 +261,7 @@ function derivationOfUnion<F extends ValueMap>(
 export class UniformCollection<F extends ValueMap> extends Collection {
   readonly #derivation: Derivation<F>;
   readonly #linkedBlobsByField = new Map<string, Collection>();
+  #results: Collection | undefined;
 
   static {
     derivationOf = (rows) => rows.#derivation;
@@ -278,9 +281,23 @@ export class UniformCollection<F extends ValueMap> extends Collection {
   }
 
   /**
+   * - What each part gave of each member it read: an object of `successSchema` for every row given,
+   *   and one of `failureSchema` where the part threw. `rowsOf` takes those of either schema.
+   * - The rows are what the successes link to under `output`. Where two parts gave the same row of
+   *   the same member, that is one success.
+   * - What a collection that this reads gave is among the results of that one, and not among these.
+   */
+  get results(): Collection {
+    // What reads the results of the same rows reads one collection.
+    this.#results ??= new DerivationResults(this.#derivation);
+    return this.#results;
+  }
+
+  /**
    * - The blobs that the rows link to under `field`, each once however many rows link to it, and
    *   whatever its bytes are. Only the link is taken from a row: what reads these is given each
-   *   blob as `heldBlobs` gives one, and what it fails on is the blob, and not the row.
+   *   blob as `heldBlobs` gives one, and what fails on one has the blob as its input, and not the
+   *   row.
    * - They are the store's own as far as the rows are: what a row that comes of a stranger's object
    *   links to is whatever the stranger named.
    */
@@ -296,15 +313,10 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     return linkedBlobs;
   }
 
-  /**
-   * The rows that hold `value` under `field`, each with the link it has here. What these rows
-   * failed on is among the failures of the ones given.
-   */
+  /** The rows that hold `value` under `field`, each with the link it has here. */
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): UniformCollection<F> {
     const { schema } = this.#derivation;
-    return new UniformCollection(
-      derivationOfRows(this.membersWhere(memberObjectOf(schema).field(field), value), schema),
-    );
+    return this.membersWhere(memberObjectOf(schema).field(field), value).rowsOf(schema);
   }
 
   /**
@@ -313,7 +325,6 @@ export class UniformCollection<F extends ValueMap> extends Collection {
    *   that is not an object gives none, and rows that hold the same under every field are one row.
    * - The link of the schema that the object is written to is among them, unless the object is
    *   written to itself.
-   * - What these rows failed on is among the failures of the ones given.
    */
   rowsOfEachLinkFrom<N extends string>(
     this: UniformCollection<LinkedRow<N>>,
@@ -323,10 +334,9 @@ export class UniformCollection<F extends ValueMap> extends Collection {
   }
 
   /**
-   * - A row of each blob in the closure of the blob that a row links to under `field`, that blob
-   *   among them and whatever the bytes of each are: it holds the link of that blob under `field`,
-   *   and what the row holds under every other field.
-   * - What these rows failed on is among the failures of the ones given.
+   * A row of each blob in the closure of the blob that a row links to under `field`, that blob
+   * among them and whatever the bytes of each are: it holds the link of that blob under `field`,
+   * and what the row holds under every other field.
    */
   rowsOfEachInClosureAt<N extends string>(
     this: UniformCollection<LinkedRow<N>>,
@@ -344,11 +354,10 @@ export class UniformCollection<F extends ValueMap> extends Collection {
    *   anything else is refused.
    * - The rows are of a schema with the fields of both and an empty title. A field that both have
    *   is refused.
-   * - There is a part for each part of `linked`, so the rows and failures are those of a union of
+   * - There is a part for each part of `linked`, so the rows and results are those of a union of
    *   the joins to each.
-   * - Where a part of `linked` fails on the blob, or gives a row that does not fit the schema of
-   *   `linked`, the rows given fail on that blob, once for each row that links to it. What these
-   *   rows failed on is among their failures as well.
+   * - Where a part of `linked` throws on the blob, or gives a row that does not fit the schema of
+   *   `linked`, the part of the rows given fails, with the row that links to the blob as its input.
    */
   rowsJoinedAt<N extends string, G extends ValueMap>(
     this: UniformCollection<LinkedRow<N>>,
@@ -372,16 +381,10 @@ export class UniformCollection<F extends ValueMap> extends Collection {
           const row = await blob.objectOf(derivation.schema);
           if (row === undefined) return;
           const linkedBlob = await blob.blobAt(row.data[field].link);
-          const linkedRows: ValueMap[] = [];
-          try {
-            // A row that does not fit the schema of `linked` is a failure on the blob linked to, so
-            // it is found before it is put with the row that links to it.
-            for await (const linkedRow of linkedPart.rowsOf(linkedBlob))
-              linkedRows.push(encodeObject(linkedSchema, linkedRow).data);
-          } catch (error) {
-            throw new LinkedBlobError({ item: linkedBlob.link, error });
-          }
-          for (const linkedRow of linkedRows) yield { ...row.data, ...linkedRow };
+          // A field that the schema of `linked` has not could stand for one of the row that links
+          // to the blob, so what `linked` gives is fitted to its own schema first.
+          for await (const linkedRow of linkedPart.rowsOf(linkedBlob))
+            yield { ...row.data, ...encodeObject(linkedSchema, linkedRow).data };
         },
       }),
     );
@@ -456,13 +459,8 @@ export function heldObjectsOf(schema: Schema): Collection {
   return objects;
 }
 
-/**
- * The Records among the blobs read. A row is encoded to the same bytes as the Record it comes of,
- * so the rows are those Records, and what reads the records of a store reads this index.
- */
-export const heldRecords: Index<RecordData> = heldObjectsOf(recordSchema).rowsTaking(recordSchema, {
-  object: memberObjectOf(recordSchema).field("object"),
-});
+/** The Records among the blobs read, which what reads the records of a store reads. */
+export const heldRecords: UniformCollection<RecordData> = heldObjectsOf(recordSchema).rowsOf(recordSchema);
 
 /**
  * The statements the store recorded. One of the same schema that only came to the store, as in a

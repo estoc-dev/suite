@@ -1,7 +1,7 @@
 import type { EncodedObject, Link, Reader, ValueMap } from "@estoc/object";
 import { closureIn } from "./batch.ts";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import { type Derivation, derivationOf, heldRecords, type ItemFailure, Listing } from "./collection.ts";
+import { type Derivation, derivationOf, heldRecords, Listing } from "./collection.ts";
 import { DerivedObjects } from "./derived-objects.ts";
 
 /** In the order their Records come among the blobs of `blobSet`. */
@@ -27,7 +27,6 @@ export interface BlobSet {
 
 class ListedLinks extends Listing {
   readonly links: readonly Link<unknown>[];
-  readonly failures: readonly ItemFailure[] = [];
 
   constructor(links: readonly Link<unknown>[] = []) {
     super();

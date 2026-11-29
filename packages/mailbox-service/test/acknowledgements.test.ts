@@ -43,45 +43,33 @@ async function storeRecording(
   return store;
 }
 
-async function scanOf(store: Store) {
-  const rows = await store.scan(acknowledgements);
-  return { data: await dataOf(rows), failedItems: rows.failures.map(({ item }) => item) };
-}
+const acknowledgementsIn = async (store: Store) => dataOf(await store.scan(acknowledgements));
 
 describe("the acknowledgements", () => {
   it("hold the acceptance and the Signature of an Acknowledgement that was signed and recorded, and none of a Signature recorded over anything else", async () => {
     const actor = await actorOf(signer(ed25519, 51));
     const [acknowledgementSignature, noteSignature] = [await actor.sign(acknowledgement), await actor.sign(acceptance)];
     const store = await storeRecording([acknowledgementSignature, noteSignature]);
-    expect(await scanOf(store)).toEqual({
-      data: [
-        { acceptance: new LinkValue(acceptance.link), acknowledgement: new LinkValue(acknowledgementSignature.link) },
-      ],
-      failedItems: [],
-    });
+    expect(await acknowledgementsIn(store)).toEqual([
+      { acceptance: new LinkValue(acceptance.link), acknowledgement: new LinkValue(acknowledgementSignature.link) },
+    ]);
   });
 
   it("hold none of a Signature over an Acknowledgement that is held and not recorded", async () => {
     const unrecordedSignature = await (await actorOf(signer(ed25519, 52))).sign(acknowledgement);
     const store = await storeRecording([], [unrecordedSignature]);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [] });
+    expect(await acknowledgementsIn(store)).toEqual([]);
   });
 
-  it("fail on an Acknowledgement signed that does not fit its schema, and not on the Signature over it", async () => {
+  it("hold none of an Acknowledgement signed that does not fit its schema", async () => {
     const misfitSignature = await (await actorOf(signer(ed25519, 53))).sign({ link: linkOf(misfit) });
     const store = await storeRecording([misfitSignature]);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [linkOf(misfit)] });
+    expect(await acknowledgementsIn(store)).toEqual([]);
   });
 
-  it("fail on a Signature recorded over an Acknowledgement that does not verify", async () => {
+  it("hold none of a Signature recorded over an Acknowledgement that does not verify", async () => {
     const unverifiedSignature = await unverifiedSignatureOver(acknowledgement.link, signer(ed25519, 54));
     const store = await storeRecording([unverifiedSignature]);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [unverifiedSignature.link] });
-  });
-
-  it("do not fail on a Signature recorded over what is not an Acknowledgement that would not verify", async () => {
-    const unverifiedSignature = await unverifiedSignatureOver(acceptance.link, signer(ed25519, 55));
-    const store = await storeRecording([unverifiedSignature]);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [] });
+    expect(await acknowledgementsIn(store)).toEqual([]);
   });
 });

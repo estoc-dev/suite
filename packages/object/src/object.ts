@@ -116,6 +116,18 @@ export async function readObjectNaming<F extends ValueMap>(
   return namedSchemaAt(link, bytes) === schema.link ? decodeObjectAt(link, bytes, schema) : undefined;
 }
 
+/** Nothing where the blob is not an object, names another schema, or names `schema` and does not fit it. */
+export async function readObjectFitting<F extends ValueMap>(
+  reader: Reader,
+  link: Link<unknown>,
+  schema: Schema<F>,
+): Promise<EncodedObject<F> | undefined> {
+  const bytes = await readBlob(reader, link);
+  if (namedSchemaAt(link, bytes) !== schema.link) return undefined;
+  const { data } = objectValueAt(link, bytes);
+  return schema.problemsIn(data).length === 0 ? decodeObjectAt(link, bytes, schema) : undefined;
+}
+
 export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Uint8Array> {
   const bytes = await reader.get(link);
   if (bytes === undefined) throw new AbsentBlob(link);

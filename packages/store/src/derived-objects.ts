@@ -1,20 +1,6 @@
-import {
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  type LinkValue,
-  linkOf,
-  type Schema,
-  type ValueMap,
-} from "@estoc/object";
-import {
-  type Collection,
-  type Derivation,
-  type ItemFailure,
-  LinkedBlobError,
-  Listing,
-  listingIn,
-} from "./collection.ts";
+import { type EncodedObject, type Link, type LinkValue, linkOf, type Schema, type ValueMap } from "@estoc/object";
+import { type Collection, type Derivation, Listing, listingIn } from "./collection.ts";
+import { failureOf, failureSchema, type StepResult, successOf, successSchema } from "./result.ts";
 import type { BlobSet } from "./scan.ts";
 
 class LinkedBlobs<T> extends Listing<T> {
@@ -27,12 +13,31 @@ class LinkedBlobs<T> extends Listing<T> {
     this.#rows = rows;
   }
 
-  get failures(): readonly ItemFailure[] {
-    return this.#rows.failures;
+  bytesOf(link: Link<unknown>): Uint8Array | undefined {
+    return this.#rows.bytesOf(link);
+  }
+}
+
+const resultSchemaBlobs = [...successSchema.blobs, ...failureSchema.blobs];
+
+class StepResults extends Listing {
+  readonly links: readonly Link<unknown>[];
+  readonly #resultsByLink: ReadonlyMap<Link<unknown>, StepResult>;
+  readonly #rows: Listing;
+
+  constructor(resultsByLink: ReadonlyMap<Link<unknown>, StepResult>, rows: Listing) {
+    super();
+    this.links = [...resultsByLink.keys()];
+    this.#resultsByLink = resultsByLink;
+    this.#rows = rows;
   }
 
   bytesOf(link: Link<unknown>): Uint8Array | undefined {
-    return this.#rows.bytesOf(link);
+    return (
+      this.#resultsByLink.get(link)?.bytes ??
+      resultSchemaBlobs.find((bytes) => linkOf(bytes) === link) ??
+      this.#rows.bytesOf(link)
+    );
   }
 }
 
@@ -41,19 +46,23 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
   /** What comes of adding to these starts with them, in this order. */
   readonly objects: readonly EncodedObject<F>[];
   readonly links: readonly Link<unknown>[];
-  readonly failures: readonly ItemFailure[];
+  /**
+   * What each step gave, in the order the steps were taken, so what comes of adding to these rows
+   * lists these first. It is the same listing for these rows each time.
+   */
+  readonly results: Listing;
   readonly blobCount: number;
   readonly #derivation: Derivation<F>;
   readonly #objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>>;
   readonly #listings: ReadonlyMap<Collection, Listing>;
-  readonly #ownFailures: readonly ItemFailure[];
+  readonly #resultsByLink: ReadonlyMap<Link<unknown>, StepResult>;
   readonly #linksByField = new Map<string, Listing>();
 
   constructor(
     derivation: Derivation<F>,
     objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>> = new Map(),
     listings: ReadonlyMap<Collection, Listing> = new Map(),
-    ownFailures: readonly ItemFailure[] = [],
+    resultsByLink: ReadonlyMap<Link<unknown>, StepResult> = new Map(),
     blobCount = 0,
   ) {
     super();
@@ -62,10 +71,9 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
     this.links = [...objectsByLink.keys()];
     this.#objectsByLink = objectsByLink;
     this.#listings = listings;
-    this.#ownFailures = ownFailures;
+    this.#resultsByLink = resultsByLink;
+    this.results = new StepResults(resultsByLink, this);
     this.blobCount = blobCount;
-    // Two of the collections it reads may read one, whose failures are then listed once.
-    this.failures = [...new Set([...[...listings.values()].flatMap((listing) => listing.failures), ...ownFailures])];
   }
 
   get rowSchema(): Schema<F> {
@@ -78,13 +86,13 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
    * that of the scan it is given in.
    */
   async adding(blobSet: BlobSet): Promise<DerivedObjects<F>> {
-    const { schema, partsByCollection } = this.#derivation;
+    const { partsByCollection } = this.#derivation;
     const listings = new Map<Collection, Listing>();
     for (const collection of partsByCollection.keys()) listings.set(collection, await collection[listingIn](blobSet));
     const isAsListed = [...listings].every(([collection, listing]) => this.#listings.get(collection) === listing);
     if (isAsListed && blobSet.blobCount === this.blobCount) return this;
     const objectsByLink = new Map(this.#objectsByLink);
-    const ownFailures = [...this.#ownFailures];
+    const resultsByLink = new Map(this.#resultsByLink);
     for (const [collection, listing] of listings) {
       const collectionParts = partsByCollection.get(collection) ?? [];
       const readCount = this.#listings.get(collection)?.links.length ?? 0;
@@ -93,16 +101,21 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
         for (const part of collectionParts) {
           const partObjects: EncodedObject<F>[] = [];
           try {
-            for await (const data of part.rowsOf(blob)) partObjects.push(encodeObject(schema, data));
-          } catch (error) {
-            ownFailures.push(error instanceof LinkedBlobError ? error.failure : { item: link, error });
+            for await (const object of part.rowsOf(blob)) partObjects.push(object);
+          } catch (thrown) {
+            const failure = failureOf(link, thrown);
+            resultsByLink.set(failure.link, failure);
             continue;
           }
-          for (const object of partObjects) if (!objectsByLink.has(object.link)) objectsByLink.set(object.link, object);
+          for (const object of partObjects) {
+            if (!objectsByLink.has(object.link)) objectsByLink.set(object.link, object);
+            const success = successOf(link, object.link);
+            resultsByLink.set(success.link, success);
+          }
         }
       }
     }
-    return new DerivedObjects(this.#derivation, objectsByLink, listings, ownFailures, blobSet.blobCount);
+    return new DerivedObjects(this.#derivation, objectsByLink, listings, resultsByLink, blobSet.blobCount);
   }
 
   /**

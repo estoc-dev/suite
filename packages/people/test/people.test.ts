@@ -1,7 +1,7 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { MemoryBackend, Store, view } from "@estoc/store";
+import { failureSchema, MemoryBackend, Store, view } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { checkHonors, identityVersions, peopleView } from "../src/index.ts";
 import { identityVersionInHand } from "./fixtures.ts";
@@ -26,7 +26,10 @@ describe("the index of the people of a store", () => {
     for await (const { data } of rows.orderedBy("identifier", "at", "signedIdentity"))
       signedIdentitiesOfRows.push(data.signedIdentity.link);
     expect(signedIdentitiesOfRows).toEqual([first.link, second.link]);
-    expect(rows.failures.map(({ item }) => item)).toEqual([forged.link]);
+    const failedInputs = [];
+    for await (const { data } of await store.scan(identityVersions.results.rowsOf(failureSchema)))
+      failedInputs.push(data.input.link);
+    expect(failedInputs).toEqual([forged.link]);
     expect((await (await view(store, peopleView)).current(first)).link).toBe(second.link);
   });
 });

@@ -3,7 +3,7 @@ import {
   type Link,
   namedSchemaAt,
   type Reader,
-  readObjectNaming,
+  readObjectFitting,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
@@ -46,6 +46,6 @@ export class BlobWithClosure {
   }
 
   objectOf<F extends ValueMap>(schema: Schema<F>): Promise<EncodedObject<F> | undefined> {
-    return readObjectNaming(this.reader, this.link, schema);
+    return readObjectFitting(this.reader, this.link, schema);
   }
 }

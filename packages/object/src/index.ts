@@ -12,6 +12,7 @@ export {
   objectValueAt,
   type Reader,
   readObject,
+  readObjectFitting,
   readObjectNaming,
   schemaOf,
 } from "./object.ts";

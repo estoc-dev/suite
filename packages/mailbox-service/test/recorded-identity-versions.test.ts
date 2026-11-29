@@ -16,10 +16,7 @@ async function storeRecording(
   return store;
 }
 
-async function scanOf(store: Store) {
-  const rows = await store.scan(recordedIdentityVersions);
-  return { data: await dataOf(rows), failedItems: rows.failures.map(({ item }) => item) };
-}
+const recordedIdentityVersionsIn = async (store: Store) => dataOf(await store.scan(recordedIdentityVersions));
 
 describe("the recorded identity versions", () => {
   it("hold the identifier and the link of a Signed Identity that a Written Object among the records links to, and none of one that is held and not recorded", async () => {
@@ -30,24 +27,21 @@ describe("the recorded identity versions", () => {
       [recordedVersion.link, unrecordedVersion.link],
       [...recordedVersion.blobs, ...unrecordedVersion.blobs],
     );
-    expect(await scanOf(store)).toEqual({
-      data: [
-        {
-          identifier: new LinkValue(recordedVersion.identity.identifier),
-          signedIdentity: new LinkValue(recordedVersion.link),
-        },
-      ],
-      failedItems: [],
-    });
+    expect(await recordedIdentityVersionsIn(store)).toEqual([
+      {
+        identifier: new LinkValue(recordedVersion.identity.identifier),
+        signedIdentity: new LinkValue(recordedVersion.link),
+      },
+    ]);
   });
 
-  it("hold none of what was written that is not a Signed Identity, and that is no failure", async () => {
+  it("hold none of what was written that is not a Signed Identity", async () => {
     const rootKey = keys.encode(signer(ed25519, 63).key);
     const store = await storeRecording([rootKey.link], [rootKey.link], rootKey.blobs);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [] });
+    expect(await recordedIdentityVersionsIn(store)).toEqual([]);
   });
 
-  it("fail on a Signed Identity written that another key signed, and not on the Written Object that links to it", async () => {
+  it("hold none of a Signed Identity written that another key signed", async () => {
     const { identity, blobs } = await publish(signer(ed25519, 64), { at: 1_000 });
     const forgedBytes = objectFormat.encode(
       new ObjectValue(signedIdentities.schema.link, {
@@ -56,6 +50,6 @@ describe("the recorded identity versions", () => {
       }),
     );
     const store = await storeRecording([linkOf(forgedBytes)], [linkOf(forgedBytes)], [forgedBytes, ...blobs]);
-    expect(await scanOf(store)).toEqual({ data: [], failedItems: [linkOf(forgedBytes)] });
+    expect(await recordedIdentityVersionsIn(store)).toEqual([]);
   });
 });

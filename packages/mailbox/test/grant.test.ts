@@ -128,11 +128,10 @@ const grantFrom = async ({ store }: Person, from: Person, to: Person) =>
   );
 
 describe("the index of mailbox grants", () => {
-  const scanIn = async (store: Store) => {
-    const rows = await store.scan(mailboxGrants);
+  const grantsIn = async (store: Store) => {
     const data = [];
-    for await (const row of rows) data.push(row.data);
-    return { data, failedItems: rows.failures.map(({ item }) => item) };
+    for await (const row of await store.scan(mailboxGrants)) data.push(row.data);
+    return data;
   };
 
   it("gives the row of each grant of one person, with whom it is to and its at", async () => {
@@ -147,15 +146,14 @@ describe("the index of mailbox grants", () => {
       at,
       signature: new LinkValue(signature.link),
     });
-    const { data, failedItems } = await scanIn(alice.store);
+    const data = await grantsIn(alice.store);
     expect(data).toHaveLength(3);
     expect(data).toEqual(
       expect.arrayContaining([rowOf(bob, 2_000, first), rowOf(bob, 3_000, second), rowOf(carol, 1_000, toCarol)]),
     );
-    expect(failedItems).toEqual([]);
   });
 
-  it("fails on an object signed that names the schema of a grant and does not fit it, and not on the Signature over it", async () => {
+  it("gives no row of an object signed that names the schema of a grant and does not fit it", async () => {
     const [alice, bob, mallory] = await Promise.all([person(1), person(2), person(4)]);
     const signature = await give(alice, bob, [alice.inbox.mailbox], 1_000);
     await send(alice, bob, signature.link);
@@ -167,12 +165,11 @@ describe("the index of mailbox grants", () => {
     const blobs = [...misfitSignature.blobs, misfit, ...mailboxGrantSchema.blobs, ...bob.signedIdentity.blobs];
     await bob.intake.receive(decodeBundle(encodeBundle(misfitSignature.link, blobs)));
 
-    const { data, failedItems } = await scanIn(bob.store);
+    const data = await grantsIn(bob.store);
     expect(data.map((row) => row.signature.link)).toEqual([signature.link]);
-    expect(failedItems).toEqual([linkOf(misfit)]);
   });
 
-  it("gives no row of a grant to what is not a Signed Identity, and that is no failure", async () => {
+  it("gives no row of a grant to what is not a Signed Identity", async () => {
     const alice = await person(1);
     const grant = encodeObject(mailboxGrantSchema, {
       to: new LinkValue(alice.inbox.mailbox),
@@ -183,10 +180,10 @@ describe("the index of mailbox grants", () => {
     const blobs = [...signature.blobs, grant.bytes, ...mailboxGrantSchema.blobs];
     await alice.store.write({ roots: [signature.link], blobs });
 
-    expect(await scanIn(alice.store)).toEqual({ data: [], failedItems: [] });
+    expect(await grantsIn(alice.store)).toEqual([]);
   });
 
-  it("fails on the Signed Identity that a grant is to where another key signed it", async () => {
+  it("gives no row of a grant to a Signed Identity that another key signed", async () => {
     const [alice, bob] = await Promise.all([person(1), person(2)]);
     const { identity } = bob.signedIdentity;
     const forgedBytes = objectFormat.encode(
@@ -210,7 +207,7 @@ describe("the index of mailbox grants", () => {
     ];
     await alice.store.write({ roots: [signature.link], blobs });
 
-    expect(await scanIn(alice.store)).toEqual({ data: [], failedItems: [linkOf(forgedBytes)] });
+    expect(await grantsIn(alice.store)).toEqual([]);
   });
 });
 

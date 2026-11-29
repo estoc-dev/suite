@@ -21,7 +21,7 @@ import {
   Store,
   type UniformCollection,
 } from "../src/index.ts";
-import { indexOverRows } from "./objects.ts";
+import { failuresOf, indexOverRows } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const route = schema("Route", { from: link(), to: link() });
@@ -78,12 +78,11 @@ const tripTo = (name: string, routeLink: Link<unknown>) =>
 describe("the rows of an index joined to those of the blob that a field links to", () => {
   it("hold what the row holds and what the row of the blob linked to holds", async () => {
     const store = await storeHolding(north, south);
-    const rows = await store.scan(tripEnds);
     expect(await endsByName(store)).toEqual({
       north: [northward.link, lisbon.link, porto.link],
       south: [southward.link, lisbon.link, faro.link],
     });
-    expect(rows.failures).toEqual([]);
+    expect(await failuresOf(store, tripEnds)).toEqual([]);
   });
 
   it("are none of a row that links to a blob that gives no row", async () => {
@@ -94,7 +93,7 @@ describe("the rows of an index joined to those of the blob that a field links to
     await store.write({ roots: [toPlace.link, pictured.link], blobs: [toPlace.bytes, pictured.bytes, image] });
     expect(await rowsOf(await store.scan(trips))).toHaveLength(3);
     expect(Object.keys(await endsByName(store))).toEqual(["north"]);
-    expect((await store.scan(tripEnds)).failures).toEqual([]);
+    expect(await failuresOf(store, tripEnds)).toEqual([]);
   });
 
   it("are of a schema that has the fields of both and an empty title", () => {
@@ -114,25 +113,13 @@ describe("the rows of an index joined to those of the blob that a field links to
     expect(joined.rowSchema.link).toBe(tripEnds.rowSchema.link);
   });
 
-  it("fail on the blob linked to where it gives a failure, once for each row that links to it, and keep the other rows", async () => {
+  it("are none of a row that links to an object that names the schema taken and does not fit it, which is no failure", async () => {
     const misfit = objectFormat.encode(new ObjectValue(route.link, { from: 1 }));
-    const [astray, lost] = [tripTo("astray", linkOf(misfit)), tripTo("lost", linkOf(misfit))];
+    const astray = tripTo("astray", linkOf(misfit));
     const store = await storeHolding(north);
-    await store.write({ roots: [astray.link, lost.link], blobs: [astray.bytes, lost.bytes, misfit] });
-    const rows = await store.scan(tripEnds);
-    expect((await rowsOf(rows)).map(({ name }) => name)).toEqual(["north"]);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit), linkOf(misfit)]);
-    expect((await store.scan(trips)).failures).toEqual([]);
-  });
-
-  it("have among their failures what the index read failed on", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(trip.link, { name: 1 }));
-    const store = await storeHolding(north);
-    await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
-    const rows = await store.scan(tripEnds);
-    expect(await rowsOf(rows)).toHaveLength(1);
-    expect(rows.failures).toEqual((await store.scan(trips)).failures);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
+    await store.write({ roots: [astray.link], blobs: [astray.bytes, misfit] });
+    expect((await rowsOf(await store.scan(tripEnds))).map(({ name }) => name)).toEqual(["north"]);
+    expect(await failuresOf(store, tripEnds)).toEqual([]);
   });
 
   it("fail the scan where the store does not hold a blob that a row links to", async () => {
@@ -215,26 +202,26 @@ describe("the rows of an index joined to those of the blob that a field links to
     );
   });
 
-  it("hold, where one part of the union fails on the blob linked to, the rows and failures of a union of the joins to each part", async () => {
+  it("hold, where one part of the union throws on the blob linked to, the rows and failures of a union of the joins to each part", async () => {
     const reference = schema("Reference", { reference: link() });
     const ofAnyObject = linkedBlob.rowsTaking(reference, { reference: anyMemberObject.link });
-    const ofRoute = linkedBlob.rowsTaking(reference, { reference: memberRoute.link });
-    const misfit = objectFormat.encode(new ObjectValue(route.link, { from: 1 }));
-    const astray = tripTo("astray", linkOf(misfit));
-    const store = await storeHolding(north);
-    await store.write({ roots: [astray.link], blobs: [astray.bytes, misfit] });
-    const scanned = async (joined: UniformCollection<RowOf<typeof trips> & RowOf<typeof ofRoute>>) => {
-      const rows = await store.scan(joined);
-      return {
-        names: (await rowsOf(rows)).map(({ name }) => name).sort(),
-        failedItems: rows.failures.map(({ item }) => item),
-      };
-    };
-    const joinTo = (linked: typeof ofRoute) => trips.rowsJoinedAt("route", linked);
-    const ofEachJoin = await scanned(joinTo(ofAnyObject).union(joinTo(ofRoute)));
-    expect(ofEachJoin).toEqual({ names: ["astray", "north"], failedItems: [linkOf(misfit)] });
-    expect(await scanned(joinTo(ofAnyObject.union(ofRoute)))).toEqual(ofEachJoin);
-    expect(await scanned(joinTo(ofRoute.union(ofAnyObject)))).toEqual(ofEachJoin);
+    const ofNorthward: typeof ofAnyObject = indexOver(linkedBlob, reference, ({ link }) => {
+      if (link !== northward.link) throw new Error("not northward");
+      return [{ reference: new LinkValue(link) }];
+    });
+    const store = await storeHolding(north, south);
+    const scanned = async (joined: UniformCollection<RowOf<typeof trips> & RowOf<typeof ofAnyObject>>) => ({
+      names: (await rowsOf(await store.scan(joined))).map(({ name }) => name).sort(),
+      failures: await failuresOf(store, joined),
+    });
+    const joinTo = (linked: typeof ofAnyObject) => trips.rowsJoinedAt("route", linked);
+    const ofEachJoin = await scanned(joinTo(ofAnyObject).union(joinTo(ofNorthward)));
+    expect(ofEachJoin).toEqual({
+      names: ["north", "south"],
+      failures: [{ input: encodeObject(tripRow, south.data).link, error: "not northward" }],
+    });
+    expect(await scanned(joinTo(ofAnyObject.union(ofNorthward)))).toEqual(ofEachJoin);
+    expect(await scanned(joinTo(ofNorthward.union(ofAnyObject)))).toEqual(ofEachJoin);
   });
 
   it("hold what a function gives of the blob linked to", async () => {
@@ -246,7 +233,7 @@ describe("the rows of an index joined to those of the blob that a field links to
     ]);
   });
 
-  it("fail on the blob linked to where a function gives a row of it that does not fit, as the function fails over the blobs held", async () => {
+  it("fail on the row that links to a blob where a function gives a row of the blob that does not fit, with the error the function fails with over the blobs held", async () => {
     const counted = schema("Counted", { count: integer() });
     const countsOver = (collection: Collection) =>
       indexOver(collection, counted, ({ bytes }) => {
@@ -261,10 +248,15 @@ describe("the rows of an index joined to those of the blob that a field links to
       roots: [toWhole.link, toFraction.link],
       blobs: [toWhole.bytes, toFraction.bytes, whole, fraction],
     });
-    const rows = await store.scan(trips.rowsJoinedAt("route", countsOver(linkedBlob)));
-    expect(await rowsOf(rows)).toEqual([{ name: "whole", route: new LinkValue(linkOf(whole)), count: 2 }]);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(fraction)]);
-    expect((await store.scan(countsOver(heldBlobs))).failures).toEqual(rows.failures);
+    const joined = trips.rowsJoinedAt("route", countsOver(linkedBlob));
+    expect(await rowsOf(await store.scan(joined))).toEqual([
+      { name: "whole", route: new LinkValue(linkOf(whole)), count: 2 },
+    ]);
+    const [overHeld] = await failuresOf(store, countsOver(heldBlobs));
+    expect(overHeld?.input).toBe(linkOf(fraction));
+    expect(await failuresOf(store, joined)).toEqual([
+      { input: encodeObject(tripRow, toFraction.data).link, error: overHeld?.error },
+    ]);
   });
 
   it("fail the scan of what they are joined to, which a scan gives no blob", async () => {

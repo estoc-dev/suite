@@ -23,7 +23,7 @@ import {
   writtenObjectSchema,
   writtenObjectsOf,
 } from "../src/index.ts";
-import { indexOverObjects } from "./objects.ts";
+import { failuresOf, indexOverObjects } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
@@ -367,16 +367,15 @@ describe("an index over records", () => {
     expect(readTimes).toEqual([1, 2]);
   });
 
-  it("lists the statement that its rows throw on, and not its Record", async () => {
+  it("has as the input of a failure the statement that its rows throw on, and not its Record", async () => {
     const { store } = sides();
     const alice = card("Alice");
     await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    const refusal = new Error("not read");
     const index = indexOverObjects(recordedStatements, takenSchema, namedSchema, () => {
-      throw refusal;
+      throw new Error("not read");
     });
-    expect((await store.scan(index)).failures).toEqual([{ item: taken(alice, 1).link, error: refusal }]);
+    expect(await failuresOf(store, index)).toEqual([{ input: taken(alice, 1).link, error: "not read" }]);
   });
 
   it("gives a view its rows, with the store to read what they name", async () => {

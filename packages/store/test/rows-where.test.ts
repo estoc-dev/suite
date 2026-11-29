@@ -2,10 +2,12 @@ import {
   decodeSchema,
   type EncodedObject,
   encodeObject,
+  encodeSchema,
   LinkValue,
   linkOf,
   ObjectValue,
   objectFormat,
+  rootSchema,
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, string } from "@estoc/schema";
@@ -21,9 +23,10 @@ import {
   MemoryBackend,
   memberObjectOf,
   Store,
+  successSchema,
   type UniformCollection,
 } from "../src/index.ts";
-import { indexOverRows } from "./objects.ts";
+import { failuresOf, indexOverRows } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const fields = { name: string(), count: integer(), isOpen: boolean(), home: link(), tags: array(string()) };
@@ -74,9 +77,8 @@ describe("the rows of an index where a field holds a value given", () => {
     ["a link, whichever value holds it", shopRows.rowsWhere("home", new LinkValue(lisbon.link))],
   ])("are those that hold it where it is %s, and no other", async (_, index) => {
     const store = await storeHolding([open, shut]);
-    const rows = await store.scan(index);
-    expect((await rowsOf(rows)).map(({ data }) => data)).toEqual([open.data]);
-    expect(rows.failures).toEqual([]);
+    expect((await rowsOf(await store.scan(index))).map(({ data }) => data)).toEqual([open.data]);
+    expect(await failuresOf(store, index)).toEqual([]);
   });
 
   it("are rows of the schema of the index read, each with the link it has there", async () => {
@@ -97,9 +99,9 @@ describe("the rows of an index where a field holds a value given", () => {
 
   it("are none where two values are asked of one field, and that is no failure", async () => {
     const store = await storeHolding([open, shut]);
-    const rows = await store.scan(shopRows.rowsWhere("name", "open").rowsWhere("name", "shut"));
-    expect(await rowsOf(rows)).toEqual([]);
-    expect(rows.failures).toEqual([]);
+    const neither = shopRows.rowsWhere("name", "open").rowsWhere("name", "shut");
+    expect(await rowsOf(await store.scan(neither))).toEqual([]);
+    expect(await failuresOf(store, neither)).toEqual([]);
   });
 
   it("are none of a row that leaves the field out", async () => {
@@ -109,16 +111,6 @@ describe("the rows of an index where a field holds a value given", () => {
     ]);
     const store = await storeHolding([open, shut]);
     expect(await namesIn(store, notedShops.rowsWhere("note", "back soon"))).toEqual(["shut"]);
-  });
-
-  it("have among their failures what the index read failed on", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(shop.link, { name: 1 }));
-    const store = await storeHolding([open]);
-    await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
-    const rows = await store.scan(shopRows.rowsWhere("name", "open"));
-    expect(await rowsOf(rows)).toHaveLength(1);
-    expect(rows.failures).toEqual((await store.scan(shopRows)).failures);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
   });
 
   it("hold on a later scan those of what was written since", async () => {
@@ -164,7 +156,7 @@ describe("the blobs of a collection that a path takes a value given of", () => {
   const held = schema("Held", { blob: link() });
   const linksIn = async (store: Store, collection: Collection) => {
     const rows = await store.scan(indexOver(collection, held, ({ link }) => [{ blob: new LinkValue(link) }]));
-    return { links: (await rowsOf(rows)).map(({ data }) => data.blob.link).sort(), failures: rows.failures };
+    return (await rowsOf(rows)).map(({ data }) => data.blob.link).sort();
   };
   const image = new TextEncoder().encode("an image");
   const noted = schema("Noted", { name: string(), note: optional(string()) });
@@ -173,14 +165,14 @@ describe("the blobs of a collection that a path takes a value given of", () => {
     const store = await storeHolding([open, shut]);
     await store.write({ roots: [linkOf(image)], blobs: [image] });
     const shops = heldBlobs.membersWhere(anyMemberObject.schema, new LinkValue(shop.link));
-    expect(await linksIn(store, shops)).toEqual({ links: [open.link, shut.link].sort(), failures: [] });
+    expect(await linksIn(store, shops)).toEqual([open.link, shut.link].sort());
   });
 
   it("are those of the schema that the path takes a field of which hold the value, and no other blob", async () => {
     const store = await storeHolding([open, shut, late]);
     await store.write({ roots: [linkOf(image)], blobs: [image] });
     const withTwo = heldBlobs.membersWhere(member.field("count"), 2);
-    expect(await linksIn(store, withTwo)).toEqual({ links: [open.link, late.link].sort(), failures: [] });
+    expect(await linksIn(store, withTwo)).toEqual([open.link, late.link].sort());
   });
 
   it("are none of an object that leaves the field out", async () => {
@@ -191,12 +183,12 @@ describe("the blobs of a collection that a path takes a value given of", () => {
     const store = new Store(new MemoryBackend());
     await store.write({ roots: [bare.link, away.link], blobs: [bare.bytes, away.bytes, ...noted.blobs] });
     const backSoon = heldBlobs.membersWhere(memberObjectOf(noted).field("note"), "back soon");
-    expect(await linksIn(store, backSoon)).toEqual({ links: [away.link], failures: [] });
+    expect(await linksIn(store, backSoon)).toEqual([away.link]);
   });
 
   it("are the rows that `rowsWhere` gives, where the path takes a field of the rows of an index", async () => {
     const store = await storeHolding([open, shut, late]);
-    const { links } = await linksIn(store, shopRows.membersWhere(memberObjectOf(shopRow).field("count"), 2));
+    const links = await linksIn(store, shopRows.membersWhere(memberObjectOf(shopRow).field("count"), 2));
     const rows = await rowsOf(await store.scan(shopRows.rowsWhere("count", 2)));
     expect(links).toEqual(rows.map(({ link }) => link).sort());
     expect(links).toHaveLength(2);
@@ -214,24 +206,22 @@ describe("the blobs of a collection that a path takes a value given of", () => {
   it("hold on a later scan those of what was written since", async () => {
     const withTwo = heldBlobs.membersWhere(member.field("count"), 2);
     const store = await storeHolding([open, shut]);
-    expect((await linksIn(store, withTwo)).links).toEqual([open.link]);
+    expect(await linksIn(store, withTwo)).toEqual([open.link]);
     await store.write(batchOf(late));
-    expect((await linksIn(store, withTwo)).links).toEqual([open.link, late.link].sort());
+    expect(await linksIn(store, withTwo)).toEqual([open.link, late.link].sort());
   });
 
-  it("have among their failures one that names the schema that the path takes it as and does not fit it", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(shop.link, { name: 1 }));
+  it("are none of one that names the schema that the path takes it as and does not fit it, though it holds the value", async () => {
+    const misfit = objectFormat.encode(new ObjectValue(shop.link, { name: "open" }));
     const store = await storeHolding([open]);
     await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
-    const { links, failures } = await linksIn(store, heldBlobs.membersWhere(member.field("name"), "open"));
-    expect(links).toEqual([open.link]);
-    expect(failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
+    expect(await linksIn(store, heldBlobs.membersWhere(member.field("name"), "open"))).toEqual([open.link]);
   });
 
   it("are the object that a link given is of, whatever the link is said to link to", async () => {
     const store = await storeHolding([open]);
     const shopSchema = heldBlobs.membersWhere(anyMemberObject.link, new LinkValue(shop.link));
-    expect(await linksIn(store, shopSchema)).toEqual({ links: [shop.link], failures: [] });
+    expect(await linksIn(store, shopSchema)).toEqual([shop.link]);
   });
 
   it("are refused where the value is of another type than the path takes", () => {
@@ -259,18 +249,78 @@ describe("the objects of a schema among the blobs held", () => {
     expect(await namesIn(store, shopNames)).toEqual(["open", "shut"]);
   });
 
-  it("hold one that names the schema and does not fit it, which an index that takes it as the schema fails on", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(shop.link, { name: 1 }));
+  it("hold one that names the schema and does not fit it, which an index that takes it as the schema holds no row of", async () => {
+    const misfit = objectFormat.encode(new ObjectValue(shop.link, { name: "misfit" }));
     const store = await storeHolding([open]);
     await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
-    const rows = await store.scan(shopNames);
     expect(await namesIn(store, shopNames)).toEqual(["open"]);
-    expect(rows.failures.map(({ item }) => item)).toEqual([linkOf(misfit)]);
+    expect(await failuresOf(store, shopNames)).toEqual([]);
     expect(await heldShopLinksIn(store)).toContain(linkOf(misfit));
   });
 
   it("are one collection for one schema, whichever object holds the schema", () => {
     expect(heldObjectsOf(decodeSchema(shop.bytes))).toBe(heldObjectsOf(shop));
     expect(heldObjectsOf(place)).not.toBe(heldObjectsOf(shop));
+  });
+});
+
+describe("the blobs of a collection that are objects of a schema, as rows", () => {
+  const noted = schema("Noted", { name: string(), note: optional(string()) });
+  const [bare, away] = [
+    encodeObject(noted, { name: "bare" }),
+    encodeObject(noted, { name: "away", note: "back soon" }),
+  ];
+  const misfit = objectFormat.encode(new ObjectValue(noted.link, { name: "misfit", note: 1 }));
+  const image = new TextEncoder().encode("an image");
+
+  async function storeHoldingNoted(): Promise<Store> {
+    const store = await storeHolding([open]);
+    await store.write({
+      roots: [bare.link, away.link, linkOf(misfit), linkOf(image)],
+      blobs: [bare.bytes, away.bytes, misfit, image, ...noted.blobs],
+    });
+    return store;
+  }
+
+  it("are each one with the link it has there, one that leaves out a field that may be left out among them", async () => {
+    const rows = await rowsOf(await (await storeHoldingNoted()).scan(heldBlobs.rowsOf(noted)));
+    expect(rows.map(({ link }) => link).sort()).toEqual([bare.link, away.link].sort());
+    expect(rows.map(({ data }) => data)).toEqual(expect.arrayContaining([bare.data, away.data]));
+  });
+
+  it("are, of the schema that schemas are written to, the one written to itself and one that names it by link, each with its own link", async () => {
+    const named = encodeSchema(rootSchema.document);
+    const store = new Store(new MemoryBackend());
+    await store.write({ roots: [rootSchema.link, named.link], blobs: named.blobs });
+    const schemas = heldBlobs.rowsOf(rootSchema);
+    const held = [rootSchema.link, named.link].sort();
+    expect((await rowsOf(await store.scan(schemas))).map(({ link }) => link).sort()).toEqual(held);
+    const successes = await rowsOf(await store.scan(schemas.results.rowsOf(successSchema)));
+    expect(successes.map(({ data }) => [data.input.link, data.output.link]).sort()).toEqual(
+      held.map((link) => [link, link]),
+    );
+  });
+
+  it("are none of one that names the schema and does not fit it, which is no failure", async () => {
+    const store = await storeHoldingNoted();
+    expect(await namesIn(store, heldBlobs.rowsOf(noted))).not.toContain("misfit");
+    expect(await failuresOf(store, heldBlobs.rowsOf(noted))).toEqual([]);
+  });
+
+  it("have the fields of the schema, and no definition", () => {
+    expectTypeOf(heldBlobs.rowsOf(noted)).toEqualTypeOf<UniformCollection<typeof bare.data>>();
+    expect(heldBlobs.rowsOf(noted)).not.toHaveProperty("definition");
+  });
+
+  it("are selected by what a field holds", async () => {
+    const store = await storeHoldingNoted();
+    expect(await namesIn(store, heldBlobs.rowsOf(noted).rowsWhere("note", "back soon"))).toEqual(["away"]);
+  });
+
+  it("are none of the rows of a collection of another schema", async () => {
+    const store = await storeHoldingNoted();
+    expect(await namesIn(store, shopRows)).toEqual(["open"]);
+    expect(await namesIn(store, shopRows.rowsOf(shop))).toEqual([]);
+    expect(await namesIn(store, shopRows.rowsOf(shopRow))).toEqual(["open"]);
   });
 });

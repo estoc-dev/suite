@@ -1,5 +1,5 @@
 import type { EncodedObject, ValueMap } from "@estoc/object";
-import { derivationOfRows, type FieldNames, type ItemFailure, UniformCollection } from "./collection.ts";
+import { derivationOfRows, type FieldNames, UniformCollection } from "./collection.ts";
 import type { DerivedObjects } from "./derived-objects.ts";
 import { rowsSortedBy } from "./sorted-rows.ts";
 
@@ -23,14 +23,6 @@ export class Rows<F extends ValueMap> extends UniformCollection<F> implements As
 
   async *orderedBy(...by: FieldNames<F>): AsyncIterable<EncodedObject<F>> {
     yield* rowsSortedBy(this.#objects.objects, by, this.#objects.rowSchema);
-  }
-
-  /**
-   * What the collection scanned, and each one it reads, failed on. These rows are short of whatever
-   * those would have given, in any order: what failed gave no row to tell where it belongs.
-   */
-  get failures(): readonly ItemFailure[] {
-    return this.#objects.failures;
   }
 
   /**

@@ -14,11 +14,11 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   anyMemberObject,
   heldBlobs,
-  type Index,
   indexOver,
   MemoryBackend,
   memberObjectOf,
   Store,
+  type UniformCollection,
 } from "../src/index.ts";
 import { indexOverRows } from "./objects.ts";
 
@@ -58,11 +58,11 @@ async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>)
   return listed;
 }
 
-type RowOf<I> = I extends Index<infer F> ? F : never;
+type RowOf<C> = C extends UniformCollection<infer F> ? F : never;
 
 type Stop = { readonly name: string; readonly stop: LinkValue<unknown> };
 
-const stopsIn = async (store: Pick<Store, "scan">, index: Index<Stop>, name: string) =>
+const stopsIn = async (store: Pick<Store, "scan">, index: UniformCollection<Stop>, name: string) =>
   (await rowsOf(await store.scan(index)))
     .filter((row) => row.name === name)
     .map(({ stop }) => stop.link)
@@ -211,9 +211,9 @@ describe("the rows of an index of each link from what a field links to", () => {
     expect(await stopsIn(store, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
   });
 
-  it("are of an index with no definition, where the index read has one", () => {
+  it("have no definition, where the index read has one", () => {
     expect(trips.definition).toBeDefined();
-    expect(stops.definition).toBeUndefined();
+    expectTypeOf(stops).not.toHaveProperty("definition");
   });
 
   it("are refused where the rows have no such field", () => {
@@ -306,8 +306,8 @@ describe("the rows of an index of each blob in the closure of what a field links
     expect(await stopsIn(store, closureStops, "south")).toContain(faro.link);
   });
 
-  it("are of an index with no definition, where the index read has one", () => {
-    expect(closureStops.definition).toBeUndefined();
+  it("have no definition, where the index read has one", () => {
+    expectTypeOf(closureStops).not.toHaveProperty("definition");
   });
 
   it("are refused where the field is not a link", () => {

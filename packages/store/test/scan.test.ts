@@ -25,6 +25,7 @@ import {
   type Rows,
   recordedStatements,
   Store,
+  type UniformCollection,
 } from "../src/index.ts";
 import { indexOverObjects, indexOverRows } from "./objects.ts";
 
@@ -665,10 +666,10 @@ describe("an index over blobs", () => {
       return rows;
     };
 
-    async function rowsOf(index: NameIndex) {
+    async function rowsOf(collection: UniformCollection<Named>) {
       const store = new Store(new MemoryBackend());
       await store.write(batchOf([unreadable, readable], schemas));
-      return store.scan(index);
+      return store.scan(collection);
     }
 
     it("fails on the blob its rows throw on, and still gives the rows of the other blobs", async () => {

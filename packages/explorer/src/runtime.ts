@@ -33,7 +33,7 @@ import {
   sourcesCall,
 } from "./calls.ts";
 import type { Channel } from "./channel.ts";
-import { type List, listOfIndex, pageIn } from "./list.ts";
+import { type List, listOfRows, pageIn } from "./list.ts";
 
 interface LinksRead<T = unknown> {
   readonly links: readonly Link<T>[];
@@ -171,8 +171,8 @@ export class Runtime {
     for (const list of [
       recordsList,
       blobsList,
-      listOfIndex(heldObjects, "Schemas", ["schema", "object"]),
-      listOfIndex(heldLinks, "Links", ["target", "source"]),
+      listOfRows(heldObjects, "Schemas", ["schema", "object"]),
+      listOfRows(heldLinks, "Links", ["target", "source"]),
       ...lists,
     ]) {
       if (listsByName.has(list.name)) throw new Error(`two lists are named ${list.name}`);

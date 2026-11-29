@@ -70,8 +70,8 @@ export class Derivation<F extends ValueMap> {
   }
 }
 
-// The scan of a store reads what an index is made of, which nothing outside this package can.
-export let derivationOf: <F extends ValueMap>(index: Index<F>) => Derivation<F>;
+// The scan of a store reads what a uniform collection is made of, which nothing outside this package can.
+export let derivationOf: <F extends ValueMap>(rows: UniformCollection<F>) => Derivation<F>;
 
 /** It is not among what the package exports, so only a collection made here says how its members are listed. */
 export const listingIn: unique symbol = Symbol("listingIn");
@@ -125,7 +125,7 @@ export abstract class Collection {
         if (await isSelected(blob)) yield { member: new LinkValue(blob.link) };
       },
     };
-    return new Index(new Derivation(memberSchema, [part])).linksAt("member");
+    return new UniformCollection(new Derivation(memberSchema, [part])).linksAt("member");
   }
 }
 
@@ -189,14 +189,14 @@ type WithLinksToAnything<F> = {
 };
 
 function rowsOfEachLinked<N extends string>(
-  index: Index<LinkedRow<N>>,
+  rows: UniformCollection<LinkedRow<N>>,
   field: N,
   linksOf: (linkedBlob: BlobWithClosure) => Iterable<Link<unknown>>,
-): Index<ValueMap> {
-  const { schema } = derivationOf(index);
+): UniformCollection<ValueMap> {
+  const { schema } = derivationOf(rows);
   requireLinkAt(schema, field);
   const part: Part<ValueMap> = {
-    collection: index,
+    collection: rows,
     async *rowsOf(blob) {
       const row = await blob.objectOf(schema);
       if (row === undefined) return;
@@ -205,8 +205,8 @@ function rowsOfEachLinked<N extends string>(
     },
   };
   // A schema says that a field holds a link, and not what the link leads to, so the rows given are
-  // of the schema of the index read.
-  return new Index<ValueMap>(new Derivation(schema, [part]));
+  // of the schema of the rows read.
+  return new UniformCollection<ValueMap>(new Derivation(schema, [part]));
 }
 
 /** `rows` gives rows of `schema`, and each is a row of what is derived, with the link it has there. */
@@ -236,16 +236,32 @@ class BlobsLinkedAt<N extends string> extends Collection {
   }
 }
 
+function derivationOfUnion<F extends ValueMap>(
+  first: UniformCollection<F>,
+  others: readonly UniformCollection<F>[],
+): Derivation<F> {
+  const { schema } = derivationOf(first);
+  // The compiler takes two schemas whose fields fit each other as one, and the rows of every part
+  // are encoded to the schema of the first.
+  if (others.some((other) => derivationOf(other).schema.link !== schema.link))
+    throw new Error("the collections in a union hold rows of one schema, and one of these holds rows of another");
+  return new Derivation(
+    schema,
+    [first, ...others].flatMap((rows) => derivationOf(rows).parts),
+  );
+}
+
 /**
- * An index is the set of rows that what it reads gives, so going through all of it and adding each
- * as it is written come to the same rows, whatever the order and however often one is added.
+ * A collection whose members are objects of one schema, its rows. They are the set that what it
+ * reads gives, so going through all of that and adding each as it is written come to the same rows,
+ * whatever the order and however often one is added.
  */
-export class Index<F extends ValueMap> extends Collection {
+export class UniformCollection<F extends ValueMap> extends Collection {
   readonly #derivation: Derivation<F>;
   readonly #linkedBlobsByField = new Map<string, Collection>();
 
   static {
-    derivationOf = (index) => index.#derivation;
+    derivationOf = (rows) => rows.#derivation;
   }
 
   constructor(derivation: Derivation<F>) {
@@ -262,21 +278,13 @@ export class Index<F extends ValueMap> extends Collection {
   }
 
   /**
-   * It says the paths that give the rows, so an index has one only where paths give the rows of
-   * each of its parts. What the rows of this index are filtered, expanded or joined into has none.
-   */
-  get definition(): IndexDefinition | undefined {
-    return this.#derivation.definition;
-  }
-
-  /**
    * - The blobs that the rows link to under `field`, each once however many rows link to it, and
    *   whatever its bytes are. Only the link is taken from a row: what reads these is given each
    *   blob as `heldBlobs` gives one, and what it fails on is the blob, and not the row.
    * - They are the store's own as far as the rows are: what a row that comes of a stranger's object
    *   links to is whatever the stranger named.
    */
-  linksAt<N extends string>(this: Index<LinkedRow<N>>, field: N): Collection {
+  linksAt<N extends string>(this: UniformCollection<LinkedRow<N>>, field: N): Collection {
     // What reads the same links of the same rows reads one collection, so that in a union each blob is
     // read once for all of them.
     const kept = this.#linkedBlobsByField.get(field);
@@ -289,56 +297,64 @@ export class Index<F extends ValueMap> extends Collection {
   }
 
   /**
-   * The rows of this index that hold `value` under `field`, each with the link it has here. What
-   * this index failed on is among the failures of the one given.
+   * The rows that hold `value` under `field`, each with the link it has here. What these rows
+   * failed on is among the failures of the ones given.
    */
-  rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Index<F> {
+  rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): UniformCollection<F> {
     const { schema } = this.#derivation;
-    return new Index(derivationOfRows(this.membersWhere(memberObjectOf(schema).field(field), value), schema));
+    return new UniformCollection(
+      derivationOfRows(this.membersWhere(memberObjectOf(schema).field(field), value), schema),
+    );
   }
 
   /**
-   * - A row of each link written in the blob that a row of this index links to under `field`: it
-   *   holds that link under `field`, and what the row holds under every other field. So a row that
-   *   links to a blob that is not an object gives none, and rows that hold the same under every
-   *   field are one row.
+   * - A row of each link written in the blob that a row links to under `field`: it holds that link
+   *   under `field`, and what the row holds under every other field. So a row that links to a blob
+   *   that is not an object gives none, and rows that hold the same under every field are one row.
    * - The link of the schema that the object is written to is among them, unless the object is
    *   written to itself.
-   * - What this index failed on is among the failures of the one given.
+   * - What these rows failed on is among the failures of the ones given.
    */
-  rowsOfEachLinkFrom<N extends string>(this: Index<LinkedRow<N>>, field: N): Index<WithLinksToAnything<F>> {
-    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.links) as Index<WithLinksToAnything<F>>;
+  rowsOfEachLinkFrom<N extends string>(
+    this: UniformCollection<LinkedRow<N>>,
+    field: N,
+  ): UniformCollection<WithLinksToAnything<F>> {
+    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.links) as UniformCollection<WithLinksToAnything<F>>;
   }
 
   /**
-   * - A row of each blob in the closure of the blob that a row of this index links to under `field`,
-   *   that blob among them and whatever the bytes of each are: it holds the link of that blob under
-   *   `field`, and what the row holds under every other field.
-   * - What this index failed on is among the failures of the one given.
+   * - A row of each blob in the closure of the blob that a row links to under `field`, that blob
+   *   among them and whatever the bytes of each are: it holds the link of that blob under `field`,
+   *   and what the row holds under every other field.
+   * - What these rows failed on is among the failures of the ones given.
    */
-  rowsOfEachInClosureAt<N extends string>(this: Index<LinkedRow<N>>, field: N): Index<WithLinksToAnything<F>> {
-    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.closure.keys()) as Index<WithLinksToAnything<F>>;
+  rowsOfEachInClosureAt<N extends string>(
+    this: UniformCollection<LinkedRow<N>>,
+    field: N,
+  ): UniformCollection<WithLinksToAnything<F>> {
+    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.closure.keys()) as UniformCollection<
+      WithLinksToAnything<F>
+    >;
   }
 
   /**
-   * - A row of each row that `linked` gives of the blob that a row of this index links to under
-   *   `field`: it holds what both hold. So a row gives none where `linked` gives none of that blob.
+   * - A row of each row that `linked` gives of the blob that a row links to under `field`: it holds
+   *   what both hold. So a row gives none where `linked` gives none of that blob.
    * - Each part of `linked` reads `linkedBlob` itself, which here is that blob. One that reads
-   *   anything else is refused, as `linkedBlob.rowsTaking(...).rowsWhere(...)` is: its part reads
-   *   rows, and not `linkedBlob`.
+   *   anything else is refused.
    * - The rows are of a schema with the fields of both and an empty title. A field that both have
    *   is refused.
-   * - The index given has a part for each part of `linked`, so its rows and failures are those of a
-   *   union of the joins to each.
+   * - There is a part for each part of `linked`, so the rows and failures are those of a union of
+   *   the joins to each.
    * - Where a part of `linked` fails on the blob, or gives a row that does not fit the schema of
-   *   `linked`, the index given fails on that blob, once for each row that links to it. What this
-   *   index failed on is among its failures as well.
+   *   `linked`, the rows given fail on that blob, once for each row that links to it. What these
+   *   rows failed on is among their failures as well.
    */
   rowsJoinedAt<N extends string, G extends ValueMap>(
-    this: Index<LinkedRow<N>>,
+    this: UniformCollection<LinkedRow<N>>,
     field: N,
     linked: Index<G>,
-  ): Index<F & G> {
+  ): UniformCollection<F & G> {
     const derivation = this.#derivation;
     const { document } = derivation.schema;
     requireLinkAt(derivation.schema, field);
@@ -347,9 +363,7 @@ export class Index<F extends ValueMap> extends Collection {
     if (sharedName !== undefined) throw new Error(`the rows joined both have a field ${sharedName}`);
     const linkedParts = linked.#derivation.parts;
     if (linkedParts.some((linkedPart) => linkedPart.collection !== linkedBlob))
-      throw new Error(
-        "the rows of an index are joined to those of one that reads linkedBlob, and this one reads something else",
-      );
+      throw new Error("rows are joined to those of an index that reads linkedBlob, and this one reads something else");
     const linkedSchema = linked.rowSchema;
     const parts = linkedParts.map(
       (linkedPart): Part<ValueMap> => ({
@@ -372,16 +386,29 @@ export class Index<F extends ValueMap> extends Collection {
       }),
     );
     const schema = encodeSchema({ title: "", fields: { ...document.fields, ...linkedFields } });
-    return new Index<ValueMap>(new Derivation(schema, parts)) as Index<F & G>;
+    return new UniformCollection<ValueMap>(new Derivation(schema, parts)) as UniformCollection<F & G>;
   }
 
-  union(...others: readonly Index<F>[]): Index<F> {
-    // The compiler takes two schemas whose fields fit each other as one, and the rows of every part
-    // are encoded to the schema of this index.
-    if (others.some((other) => other.#derivation.schema.link !== this.#derivation.schema.link))
-      throw new Error("the indexes in a union hold rows of one schema, and one of these holds rows of another");
-    const parts = [this, ...others].flatMap((index) => index.#derivation.parts);
-    return new Index(new Derivation(this.#derivation.schema, parts));
+  union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {
+    return new UniformCollection(derivationOfUnion(this, others));
+  }
+}
+
+/** A uniform collection whose rows its parts work out, each of the members of the collection it reads. */
+export class Index<F extends ValueMap> extends UniformCollection<F> {
+  /**
+   * It says the paths that give the rows, so an index has one only where paths give the rows of
+   * each of its parts.
+   */
+  get definition(): IndexDefinition | undefined {
+    return derivationOf(this).definition;
+  }
+
+  override union(...others: readonly Index<F>[]): Index<F>;
+  override union(...others: readonly UniformCollection<F>[]): UniformCollection<F>;
+  override union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {
+    const derivation = derivationOfUnion(this, others);
+    return others.every((other) => other instanceof Index) ? new Index(derivation) : new UniformCollection(derivation);
   }
 }
 

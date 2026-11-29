@@ -25,7 +25,7 @@ import {
 import { describe, expect, it, onTestFinished } from "vitest";
 import { callSchema, replySchema } from "../src/calls.ts";
 import { type Channel, Client } from "../src/index.ts";
-import { listOfIndex } from "../src/list.ts";
+import { listOfRows } from "../src/list.ts";
 import { heldBlobSchema, heldLinkSchema, Runtime, recordedStatementSchema } from "../src/runtime.ts";
 import { channelEnds, clientOf, image, note, noteBlobs, noteSchema, storeOfNote } from "./fixtures.ts";
 
@@ -398,7 +398,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     if (data.text === "unreadable") throw new Error("the index does not read this note");
     return [{ text: data.text, note: new LinkValue(link) }];
   });
-  const notesList = listOfIndex(notedTexts, "Notes by text", ["text"]);
+  const notesList = listOfRows(notedTexts, "Notes by text", ["text"]);
 
   async function storeRecording(...texts: readonly string[]): Promise<Store> {
     const store = new Store(new MemoryBackend());
@@ -475,7 +475,7 @@ describe("a client of a runtime that is given the list of an index", () => {
       return [{ text: data.text, note: new LinkValue(link) }];
     });
     await store.scan(countedTexts);
-    const page = await clientOf(store, [listOfIndex(countedTexts, "Counted texts", ["text"])]).page(
+    const page = await clientOf(store, [listOfRows(countedTexts, "Counted texts", ["text"])]).page(
       "Counted texts",
       0,
       1,
@@ -514,7 +514,7 @@ describe("a runtime", () => {
       text: memberObjectOf(noteSchema).field("text"),
     });
     const store = await storeOfNote();
-    const lists = names.map((name) => listOfIndex(texts, name, ["text"]));
+    const lists = names.map((name) => listOfRows(texts, name, ["text"]));
     expect(() => new Runtime(store, lists, [])).toThrow(`two lists are named ${names[0]}`);
   });
 

@@ -21,6 +21,7 @@ export {
   indexOver,
   linkedBlob,
   recordedStatements,
+  type UniformCollection,
 } from "./collection.ts";
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
 export {

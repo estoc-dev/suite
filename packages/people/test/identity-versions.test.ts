@@ -1,6 +1,6 @@
 import { ed25519, eip191, loadIdentity, type Signer, SoftwareSigner } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
-import { type Index, MemoryBackend, recordedWrittenObjects, Store, writtenObjectsOf } from "@estoc/store";
+import { MemoryBackend, recordedWrittenObjects, Store, type UniformCollection, writtenObjectsOf } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import {
   type IdentityVersionData,
@@ -52,8 +52,8 @@ describe("the identity version of a signed identity", () => {
   });
 });
 
-async function scanOf(store: Store, index: Index<IdentityVersionData>) {
-  const rows = await store.scan(index);
+async function scanOf(store: Store, collection: UniformCollection<IdentityVersionData>) {
+  const rows = await store.scan(collection);
   const data: IdentityVersionData[] = [];
   for await (const row of rows) data.push(row.data);
   return { data, failedItems: rows.failures.map(({ item }) => item) };

@@ -8,17 +8,17 @@ import {
   recordedSignatures,
 } from "@estoc/mailbox-service";
 import { identityVersions } from "@estoc/people";
-import { listOfIndex } from "./list.ts";
+import { listOfRows } from "./list.ts";
 
 export const suiteLists = [
-  listOfIndex(heldKeys, "Held Keys", ["key"]),
-  listOfIndex(identityVersions, "Identity Versions", ["identifier", "at", "signedIdentity"]),
-  listOfIndex(heldMailboxKeys, "Held Mailbox Keys", ["key"]),
-  listOfIndex(mailboxGrants, "Mailbox Grants", ["from", "to", "at", "signature"]),
-  listOfIndex(signedIdentityArrivalsView.index, "Arrivals of Roots and Signed Identities", ["object", "at"]),
-  listOfIndex(locations, "Locations", ["identifier", "at", "service"]),
-  listOfIndex(acknowledgements, "Acknowledgements", ["acceptance", "acknowledgement"]),
-  listOfIndex(openedMailboxes, "Opened Mailboxes", ["transport", "acknowledgement"]),
-  listOfIndex(recordedIdentityVersions, "Recorded Identity Versions", ["identifier", "signedIdentity"]),
-  listOfIndex(recordedSignatures, "Recorded Signatures", ["object", "signature"]),
+  listOfRows(heldKeys, "Held Keys", ["key"]),
+  listOfRows(identityVersions, "Identity Versions", ["identifier", "at", "signedIdentity"]),
+  listOfRows(heldMailboxKeys, "Held Mailbox Keys", ["key"]),
+  listOfRows(mailboxGrants, "Mailbox Grants", ["from", "to", "at", "signature"]),
+  listOfRows(signedIdentityArrivalsView.index, "Arrivals of Roots and Signed Identities", ["object", "at"]),
+  listOfRows(locations, "Locations", ["identifier", "at", "service"]),
+  listOfRows(acknowledgements, "Acknowledgements", ["acceptance", "acknowledgement"]),
+  listOfRows(openedMailboxes, "Opened Mailboxes", ["transport", "acknowledgement"]),
+  listOfRows(recordedIdentityVersions, "Recorded Identity Versions", ["identifier", "signedIdentity"]),
+  listOfRows(recordedSignatures, "Recorded Signatures", ["object", "signature"]),
 ];

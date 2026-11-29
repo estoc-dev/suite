@@ -1,7 +1,14 @@
 import { ed25519, type Signature } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { heldBlobs, type Index, MemoryBackend, recordedWrittenObjects, Store, writtenObjectsOf } from "@estoc/store";
+import {
+  heldBlobs,
+  MemoryBackend,
+  recordedWrittenObjects,
+  Store,
+  type UniformCollection,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "../src/index.ts";
 import { identityVersionInHand, publish, signatures, signer } from "./fixtures.ts";
@@ -38,8 +45,8 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
     signature,
   });
 
-async function scanOf(store: Store, index: Index<VerifiedSignatureData>) {
-  const rows = await store.scan(index);
+async function scanOf(store: Store, collection: UniformCollection<VerifiedSignatureData>) {
+  const rows = await store.scan(collection);
   const data: VerifiedSignatureData[] = [];
   for await (const row of rows) data.push(row.data);
   return { data, failedItems: rows.failures.map(({ item }) => item) };

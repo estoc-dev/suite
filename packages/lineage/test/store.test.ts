@@ -1,6 +1,14 @@
 import { encodeObject, type Implementation, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import { type Index, indexOver, MemoryBackend, recordedWrittenObjects, Store, writtenObjectsOf } from "@estoc/store";
+import {
+  type Index,
+  indexOver,
+  MemoryBackend,
+  recordedWrittenObjects,
+  Store,
+  type UniformCollection,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { type Lineage, type LineageNodeObject, lineageNodeSchema, lineages } from "../src/index.ts";
 
@@ -41,9 +49,13 @@ async function recordHeads(store: Store, ...chains: readonly Lineage[]) {
   await store.record(writtenObjectsOf(heads, Date.now()));
 }
 
-async function readHeads(store: Store, index: HeadIndex, key: Link<unknown>): Promise<Link<LineageNodeObject>[]> {
+async function readHeads(
+  store: Store,
+  rows: UniformCollection<Head>,
+  key: Link<unknown>,
+): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];
-  for await (const { data } of (await store.scan(index.rowsWhere("of", new LinkValue(key)))).orderedBy("head"))
+  for await (const { data } of (await store.scan(rows.rowsWhere("of", new LinkValue(key)))).orderedBy("head"))
     heads.push(data.head.link);
   return heads;
 }

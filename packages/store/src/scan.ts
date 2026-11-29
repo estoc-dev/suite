@@ -62,7 +62,8 @@ function blobWithClosureIn(scannedBlobs: Reader, link: Link<unknown>, listing: L
 /**
  * - The rows of what is read depend on it and its closure alone, and a store only grows, so the
  *   rows of what was read before still hold.
- * - The rows are kept for as long as the index is, so a program makes each index once and keeps it.
+ * - The rows are kept for as long as the uniform collection is, so a program makes each once and
+ *   keeps it.
  * - One reading goes at a time and lists the blobs once, so all that it gives comes of the blobs
  *   held at that listing. What an index reads therefore waits without end if it reads the rows of
  *   the same store.
@@ -101,7 +102,7 @@ export class KeptRows {
       blobs: async () => blobs,
       blobAt: (link, listing) => blobWithClosureIn(listedBlobs, link, listing),
       rowsOf: async <F extends ValueMap>(derivation: Derivation<F>) => {
-        // What is kept under what an index is made of are rows of it.
+        // What is kept under what a uniform collection is made of are rows of it.
         const kept = this.#objectsByDerivation.get(derivation) as DerivedObjects<F> | undefined;
         const objects = await (kept ?? new DerivedObjects(derivation)).adding(blobSet);
         this.#objectsByDerivation.set(derivation, objects);
@@ -135,7 +136,7 @@ export async function blobSetOf(members: readonly Link<unknown>[], reader: Reade
     blobs: async () => blobs,
     blobAt: (link, listing) => blobWithClosureIn(memberClosures, link, listing),
     rowsOf: <F extends ValueMap>(derivation: Derivation<F>) => {
-      // What is worked out under what an index is made of are rows of it.
+      // What is worked out under what a uniform collection is made of are rows of it.
       let objects = objectsByDerivation.get(derivation) as Promise<DerivedObjects<F>> | undefined;
       if (objects === undefined) {
         objects = new DerivedObjects(derivation).adding(blobSet);

@@ -9,7 +9,7 @@ import {
   type RecordBatch,
   recordsOf,
 } from "./batch.ts";
-import { derivationOf, type UniformCollection } from "./collection.ts";
+import { Collection, derivationOf, expressionOf, heldBlobs, type UniformCollection } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
 import { Rows } from "./rows.ts";
 import { blobSetOf, KeptRows, recordedStatementsIn } from "./scan.ts";
@@ -50,6 +50,11 @@ export interface Store extends Scannable {
   recordedStatements(): Promise<RecordedStatements>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
   heldCollection(link: Link<unknown>): Promise<Scannable>;
+  /**
+   * The blobs held now, as a collection to read and to bind others to. What is written afterwards
+   * is no part of it, and another snapshot holds that.
+   */
+  snapshot(): Promise<Collection>;
 }
 
 export interface RecordedStatements {
@@ -94,8 +99,8 @@ export class StoreOf implements Store {
     yield* (await this.recordedStatements()).statements;
   }
 
-  recordedStatements(): Promise<RecordedStatements> {
-    return this.#keptRows.read(async (blobSet) => ({
+  async recordedStatements(): Promise<RecordedStatements> {
+    return (await this.#keptRows.source()).read(async (blobSet) => ({
       statements: await recordedStatementsIn(blobSet),
       blobCount: blobSet.blobCount,
     }));
@@ -114,8 +119,13 @@ export class StoreOf implements Store {
     };
   }
 
-  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>> {
-    return this.#keptRows.read(async (blobSet) => new Rows(await blobSet.rowsOf(derivationOf(collection))));
+  async scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>> {
+    const source = await this.#keptRows.source();
+    return source.read(async (blobSet) => new Rows(await blobSet.rowsOf(derivationOf(collection))));
+  }
+
+  async snapshot(): Promise<Collection> {
+    return new Collection(expressionOf(heldBlobs), await this.#keptRows.source());
   }
 }
 

@@ -10,7 +10,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import type { Batch, RecordBatch } from "./batch.ts";
-import type { UniformCollection } from "./collection.ts";
+import type { Collection, UniformCollection } from "./collection.ts";
 import type { Rows } from "./rows.ts";
 import type { RecordedStatements, Scannable, Store } from "./store.ts";
 
@@ -200,5 +200,9 @@ class NotingStore implements Store {
 
   scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>> {
     return this.#store.scan(collection);
+  }
+
+  snapshot(): Promise<Collection> {
+    return this.#store.snapshot();
   }
 }

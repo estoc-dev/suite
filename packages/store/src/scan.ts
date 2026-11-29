@@ -25,19 +25,18 @@ export interface BlobSet {
   rowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<DerivedObjects<F>>;
 }
 
+/** The blobs a store held at one listing, which stay as they are whatever is written to it afterwards. */
+export interface Source {
+  readonly blobCount: number;
+  read<T>(use: (blobSet: BlobSet) => Promise<T>): Promise<T>;
+}
+
 class ListedLinks extends Listing {
   readonly links: readonly Link<unknown>[];
 
   constructor(links: readonly Link<unknown>[] = []) {
     super();
     this.links = links;
-  }
-
-  /** `links` gives none of these. */
-  async adding(links: AsyncIterable<Link<unknown>>): Promise<ListedLinks> {
-    const addedLinks: Link<unknown>[] = [];
-    for await (const link of links) addedLinks.push(link);
-    return addedLinks.length === 0 ? this : new ListedLinks([...this.links, ...addedLinks]);
   }
 
   bytesOf(): undefined {
@@ -58,20 +57,49 @@ function blobWithClosureIn(scannedBlobs: Reader, link: Link<unknown>, listing: L
   return BlobWithClosure.readFrom(closureReader, link);
 }
 
+interface KeptObjects {
+  get(derivation: object): unknown;
+  set(derivation: object, objects: unknown): unknown;
+}
+
+/**
+ * `keptObjects` holds, under what a uniform collection is made of, the rows it gave of blobs that
+ * `blobs` starts with, and none of any other.
+ */
+function blobSetOver(blobs: ListedLinks, scannedBlobs: Reader, keptObjects: KeptObjects): BlobSet {
+  const blobSet: BlobSet = {
+    blobCount: blobs.links.length,
+    blobs: async () => blobs,
+    blobAt: (link, listing) => blobWithClosureIn(scannedBlobs, link, listing),
+    rowsOf: async <F extends ValueMap>(derivation: Derivation<F>) => {
+      const kept = keptObjects.get(derivation) as DerivedObjects<F> | undefined;
+      const objects = await (kept ?? new DerivedObjects(derivation)).adding(blobSet);
+      keptObjects.set(derivation, objects);
+      return objects;
+    },
+  };
+  return blobSet;
+}
+
 /**
  * - The rows of what is read depend on it and its closure alone, and a store only grows, so the
  *   rows of what was read before still hold.
  * - The rows are kept for as long as the uniform collection is, so a program makes each once and
  *   keeps it.
- * - One reading goes at a time and lists the blobs once, so all that it gives comes of the blobs
- *   held at that listing. What an index reads therefore waits without end if it reads the rows of
- *   the same store.
+ * - The rows kept are of the store as it was at the latest listing read of. A reading of it as it
+ *   was at an earlier one works its rows out anew and keeps none: a row kept does not say which
+ *   blobs it came of, so those of an earlier listing are not picked out of the ones kept.
+ * - One reading goes at a time. What an index reads therefore waits without end if it reads the
+ *   rows of the same store.
  */
 export class KeptRows {
   readonly #reader: Reader;
   readonly #blobsFrom: (start: number) => AsyncIterable<Link<unknown>>;
-  #lastRead: Promise<void> = Promise.resolve();
-  #blobs = new ListedLinks();
+  #lastTurn: Promise<void> = Promise.resolve();
+  /** In the order the store lists them, which is that of each one's first write. */
+  readonly #listedLinks: Link<unknown>[] = [];
+  /** The first of the links listed, as many as the store held at the latest listing read of. */
+  #keptBlobs = new ListedLinks();
   readonly #objectsByDerivation = new WeakMap<object, unknown>();
 
   constructor(reader: Reader, blobsFrom: (start: number) => AsyncIterable<Link<unknown>>) {
@@ -79,36 +107,34 @@ export class KeptRows {
     this.#blobsFrom = blobsFrom;
   }
 
-  read<T>(use: (blobSet: BlobSet) => Promise<T>): Promise<T> {
-    const reading = this.#lastRead.then(async () => {
-      this.#blobs = await this.#blobs.adding(this.#blobsFrom(this.#blobs.links.length));
-      return use(this.#blobSetOf(this.#blobs));
+  /** The store as it is at this listing: what is written to it afterwards is no part of it. */
+  source(): Promise<Source> {
+    return this.#inTurn(async () => {
+      for await (const link of this.#blobsFrom(this.#listedLinks.length)) this.#listedLinks.push(link);
+      const blobCount = this.#listedLinks.length;
+      return { blobCount, read: (use) => this.#inTurn(() => use(this.#blobSetOfFirst(blobCount))) };
     });
-    // Only that the reading is done is kept, so what it gave goes when whoever asked for it lets go.
-    this.#lastRead = reading.then(
+  }
+
+  #inTurn<T>(take: () => Promise<T>): Promise<T> {
+    const turn = this.#lastTurn.then(take);
+    // Only that the turn is done is kept, so what it gave goes when whoever asked for it lets go.
+    this.#lastTurn = turn.then(
       () => {},
       () => {},
     );
-    return reading;
+    return turn;
   }
 
-  #blobSetOf(blobs: ListedLinks): BlobSet {
+  #blobSetOfFirst(blobCount: number): BlobSet {
+    const isBeforeKept = blobCount < this.#keptBlobs.links.length;
+    if (blobCount > this.#keptBlobs.links.length)
+      this.#keptBlobs = new ListedLinks(this.#listedLinks.slice(0, blobCount));
+    const blobs = isBeforeKept ? new ListedLinks(this.#listedLinks.slice(0, blobCount)) : this.#keptBlobs;
     const listedLinks = new Set(blobs.links);
     // A blob written since the listing is held by the store, and is not one that this reading is over.
     const listedBlobs: Reader = { get: async (link) => (listedLinks.has(link) ? this.#reader.get(link) : undefined) };
-    const blobSet: BlobSet = {
-      blobCount: blobs.links.length,
-      blobs: async () => blobs,
-      blobAt: (link, listing) => blobWithClosureIn(listedBlobs, link, listing),
-      rowsOf: async <F extends ValueMap>(derivation: Derivation<F>) => {
-        // What is kept under what a uniform collection is made of are rows of it.
-        const kept = this.#objectsByDerivation.get(derivation) as DerivedObjects<F> | undefined;
-        const objects = await (kept ?? new DerivedObjects(derivation)).adding(blobSet);
-        this.#objectsByDerivation.set(derivation, objects);
-        return objects;
-      },
-    };
-    return blobSet;
+    return blobSetOver(blobs, listedBlobs, isBeforeKept ? new Map() : this.#objectsByDerivation);
   }
 }
 
@@ -126,23 +152,6 @@ async function closuresIn(
  * they alone are the blobs that the set lists.
  */
 export async function blobSetOf(members: readonly Link<unknown>[], reader: Reader): Promise<BlobSet> {
-  const blobs = new ListedLinks(members);
-  const objectsByDerivation = new Map<object, Promise<unknown>>();
   const closures = await closuresIn(reader, members);
-  const memberClosures: Reader = { get: (link) => closures.get(link) };
-  const blobSet: BlobSet = {
-    blobCount: members.length,
-    blobs: async () => blobs,
-    blobAt: (link, listing) => blobWithClosureIn(memberClosures, link, listing),
-    rowsOf: <F extends ValueMap>(derivation: Derivation<F>) => {
-      // What is worked out under what a uniform collection is made of are rows of it.
-      let objects = objectsByDerivation.get(derivation) as Promise<DerivedObjects<F>> | undefined;
-      if (objects === undefined) {
-        objects = new DerivedObjects(derivation).adding(blobSet);
-        objectsByDerivation.set(derivation, objects);
-      }
-      return objects;
-    },
-  };
-  return blobSet;
+  return blobSetOver(new ListedLinks(members), { get: (link) => closures.get(link) }, new Map());
 }

@@ -1,5 +1,5 @@
 import { type EncodedObject, type Link, type LinkValue, linkOf, type Schema, type ValueMap } from "@estoc/object";
-import { type Collection, type Derivation, Listing, listingIn } from "./collection.ts";
+import { type Derivation, type Expression, Listing } from "./collection.ts";
 import { failureOf, failureSchema, type StepResult, successOf, successSchema } from "./result.ts";
 import type { BlobSet } from "./scan.ts";
 
@@ -54,14 +54,14 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
   readonly blobCount: number;
   readonly #derivation: Derivation<F>;
   readonly #objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>>;
-  readonly #listings: ReadonlyMap<Collection, Listing>;
+  readonly #listings: ReadonlyMap<Expression, Listing>;
   readonly #resultsByLink: ReadonlyMap<Link<unknown>, StepResult>;
   readonly #linksByField = new Map<string, Listing>();
 
   constructor(
     derivation: Derivation<F>,
     objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>> = new Map(),
-    listings: ReadonlyMap<Collection, Listing> = new Map(),
+    listings: ReadonlyMap<Expression, Listing> = new Map(),
     resultsByLink: ReadonlyMap<Link<unknown>, StepResult> = new Map(),
     blobCount = 0,
   ) {
@@ -87,8 +87,8 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
    */
   async adding(blobSet: BlobSet): Promise<DerivedObjects<F>> {
     const { partsByCollection } = this.#derivation;
-    const listings = new Map<Collection, Listing>();
-    for (const collection of partsByCollection.keys()) listings.set(collection, await collection[listingIn](blobSet));
+    const listings = new Map<Expression, Listing>();
+    for (const collection of partsByCollection.keys()) listings.set(collection, await collection.listingIn(blobSet));
     const isAsListed = [...listings].every(([collection, listing]) => this.#listings.get(collection) === listing);
     if (isAsListed && blobSet.blobCount === this.blobCount) return this;
     const objectsByLink = new Map(this.#objectsByLink);

@@ -1,0 +1,198 @@
+import { type EncodedObject, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
+import { integer, link, schema, string } from "@estoc/schema";
+import { describe, expect, it } from "vitest";
+import {
+  type Collection,
+  failureSchema,
+  heldBlobs,
+  indexOver,
+  linkedBlob,
+  MemoryBackend,
+  memberObjectOf,
+  Store,
+  successSchema,
+} from "../src/index.ts";
+import { indexOverObjects } from "./objects.ts";
+
+const place = schema("Place", { city: string() });
+const fields = { name: string(), count: integer(), home: link() };
+const shop = schema("Shop", fields);
+const shopRow = schema("Shop Row", fields);
+const cityRow = schema("City Row", { city: string() });
+const schemas = [place, shop].flatMap(({ blobs }) => blobs);
+
+const member = memberObjectOf(shop);
+const shopPaths = { name: member.field("name"), count: member.field("count"), home: member.field("home") };
+const shopRows = heldBlobs.rowsTaking(shopRow, shopPaths);
+const linkedCity = linkedBlob.rowsTaking(cityRow, { city: memberObjectOf(place).field("city") });
+
+const lisbon = encodeObject(place, { city: "Lisbon" });
+const porto = encodeObject(place, { city: "Porto" });
+const shopNamed = (name: string, count: number, home: EncodedObject) =>
+  encodeObject(shop, { name, count, home: new LinkValue(home.link) });
+const [open, shut, late] = [shopNamed("open", 2, lisbon), shopNamed("shut", 3, porto), shopNamed("late", 2, porto)];
+
+const batchOf = (...objects: readonly EncodedObject[]) => ({
+  roots: objects.map(({ link }) => link),
+  blobs: [...objects.map(({ bytes }) => bytes), lisbon.bytes, porto.bytes, ...schemas],
+});
+
+async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
+  const store = new Store(new MemoryBackend());
+  await store.write(batchOf(...objects));
+  return store;
+}
+
+async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>): Promise<EncodedObject<F>[]> {
+  const listed: EncodedObject<F>[] = [];
+  for await (const row of rows) listed.push(row);
+  return listed;
+}
+
+const linksOf = async (rows: AsyncIterable<EncodedObject>) => (await rowsOf(rows)).map(({ link }) => link).sort();
+
+const namesOf = async (rows: AsyncIterable<EncodedObject<{ readonly name: string }>>) =>
+  (await rowsOf(rows)).map(({ data }) => data.name).sort();
+
+const citiesOf = async (rows: AsyncIterable<EncodedObject<{ readonly city: string }>>) =>
+  (await rowsOf(rows)).map(({ data }) => data.city).sort();
+
+async function blobCountOf(store: Store): Promise<number> {
+  let count = 0;
+  for await (const _ of store.blobs()) count++;
+  return count;
+}
+
+describe("a collection bound to a snapshot of a store", () => {
+  it("gives the rows that a scan of the store then gives", async () => {
+    const store = await storeHolding(open, shut);
+    const scanned = await linksOf(await store.scan(shopRows));
+    expect(await linksOf(shopRows.boundTo(await store.snapshot()))).toEqual(scanned);
+    expect(scanned).toHaveLength(2);
+  });
+
+  it("gives no row of what was written since, and gives it once bound to a later snapshot", async () => {
+    const store = await storeHolding(open);
+    const bound = shopRows.boundTo(await store.snapshot());
+    expect(await namesOf(bound)).toEqual(["open"]);
+    await store.write(batchOf(late));
+    expect(await namesOf(bound)).toEqual(["open"]);
+    expect(await namesOf(bound.boundTo(await store.snapshot()))).toEqual(["late", "open"]);
+    expect(await namesOf(bound)).toEqual(["open"]);
+  });
+
+  it("gives the rows of an earlier snapshot after those of a later one were read", async () => {
+    const store = await storeHolding(open);
+    const earlier = await store.snapshot();
+    await store.write(batchOf(shut, late));
+    const later = await store.snapshot();
+    const cities = shopRows.rowsJoinedAt("home", linkedCity);
+    expect(await namesOf(shopRows.boundTo(later))).toEqual(["late", "open", "shut"]);
+    expect(await citiesOf(cities.boundTo(later))).toEqual(["Lisbon", "Porto", "Porto"]);
+    expect(await namesOf(shopRows.boundTo(earlier))).toEqual(["open"]);
+    expect(await citiesOf(cities.boundTo(earlier))).toEqual(["Lisbon"]);
+    expect(await citiesOf(shopRows.linksAt("home").rowsOf(place).boundTo(earlier))).toEqual(["Lisbon"]);
+    expect(await namesOf(shopRows.boundTo(later))).toEqual(["late", "open", "shut"]);
+  });
+
+  it("orders its rows by the fields named", async () => {
+    const store = await storeHolding(open, shut, late);
+    const bound = shopRows.boundTo(await store.snapshot());
+    const names = (await rowsOf(bound.orderedBy("count", "name"))).map(({ data }) => data.name);
+    expect(names).toEqual(["late", "open", "shut"]);
+  });
+
+  it("counts the blobs the store held when the snapshot was taken", async () => {
+    const store = await storeHolding(open);
+    const snapshot = await store.snapshot();
+    const blobCount = await blobCountOf(store);
+    await store.write(batchOf(late));
+    expect(snapshot.blobCount).toBe(blobCount);
+    expect(shopRows.boundTo(snapshot).rowsWhere("count", 2).blobCount).toBe(blobCount);
+    expect((await store.snapshot()).blobCount).toBe(await blobCountOf(store));
+    expect((await store.snapshot()).blobCount).toBeGreaterThan(blobCount);
+  });
+
+  it("is left as it was by binding it to another", async () => {
+    const store = await storeHolding(open);
+    const earlier = shopRows.boundTo(await store.snapshot());
+    await store.write(batchOf(late));
+    const later = earlier.boundTo(await store.snapshot());
+    expect(later.blobCount).toBeGreaterThan(earlier.blobCount);
+    expect(later.definition).toEqual(shopRows.definition);
+    expect(await namesOf(earlier)).toEqual(["open"]);
+  });
+});
+
+describe("what is made of a collection bound to a snapshot", () => {
+  async function snapshotBeforeLate(): Promise<Collection> {
+    const store = await storeHolding(open, shut);
+    const snapshot = await store.snapshot();
+    await store.write(batchOf(late));
+    return snapshot;
+  }
+
+  it("reads the blobs of the snapshot, whether rows are taken, selected or worked out of them", async () => {
+    const snapshot = await snapshotBeforeLate();
+    expect(await namesOf(snapshot.rowsOf(shop))).toEqual(["open", "shut"]);
+    expect(await namesOf(snapshot.rowsTaking(shopRow, shopPaths))).toEqual(["open", "shut"]);
+    expect(await namesOf(snapshot.membersWhere(member.field("count"), 2).rowsOf(shop))).toEqual(["open"]);
+    const upper = indexOverObjects(snapshot, shop, shopRow, ({ data }) => [{ ...data, name: data.name.toUpperCase() }]);
+    expect(await namesOf(upper)).toEqual(["OPEN", "SHUT"]);
+    const whole = indexOver(snapshot, cityRow, () => [{ city: "any" }]);
+    expect(await rowsOf(whole)).toHaveLength(1);
+  });
+
+  it("reads the rows of the snapshot, whether they are selected, followed, joined or put together", async () => {
+    const bound = shopRows.boundTo(await snapshotBeforeLate());
+    expect(await namesOf(bound.rowsWhere("count", 2))).toEqual(["open"]);
+    expect(await citiesOf(bound.linksAt("home").rowsOf(place))).toEqual(["Lisbon", "Porto"]);
+    expect(await namesOf(bound.rowsOfEachLinkFrom("home"))).toEqual(["open", "shut"]);
+    // The closure of a place is it, its schema and the schema of that.
+    expect(await namesOf(bound.rowsOfEachInClosureAt("home"))).toEqual([
+      "open",
+      "open",
+      "open",
+      "shut",
+      "shut",
+      "shut",
+    ]);
+    expect(await citiesOf(bound.rowsJoinedAt("home", linkedCity))).toEqual(["Lisbon", "Porto"]);
+    expect(await namesOf(bound.union(shopRows.rowsWhere("count", 3)))).toEqual(["open", "shut"]);
+    expect(await namesOf(shopRows.rowsWhere("count", 3).union(bound))).toEqual(["open", "shut"]);
+  });
+
+  it("reads the results of the rows in the snapshot", async () => {
+    const snapshot = await snapshotBeforeLate();
+    const named = indexOverObjects(heldBlobs, shop, shopRow, ({ data }) => {
+      if (data.name === "shut") throw new Error("shut is not read");
+      return [data];
+    }).boundTo(snapshot);
+    expect(await namesOf(named)).toEqual(["open"]);
+    expect(await rowsOf(named.results.rowsOf(successSchema))).toHaveLength(1);
+    const failures = await rowsOf(named.results.rowsOf(failureSchema));
+    expect(failures.map(({ data }) => [data.input.link, data.error])).toEqual([[shut.link, "shut is not read"]]);
+  });
+
+  it("is put together with what is bound to the same snapshot, and with nothing bound to another", async () => {
+    const store = await storeHolding(open, shut);
+    const snapshot = await store.snapshot();
+    const [two, three] = [shopRows.rowsWhere("count", 2), shopRows.rowsWhere("count", 3)];
+    expect(await namesOf(two.boundTo(snapshot).union(three.boundTo(snapshot)))).toEqual(["open", "shut"]);
+    const other = await store.snapshot();
+    expect(() => two.boundTo(snapshot).union(three.boundTo(other))).toThrow(/more than one/);
+    expect(() => two.boundTo(snapshot).rowsJoinedAt("home", linkedCity.boundTo(other))).toThrow(/more than one/);
+  });
+});
+
+describe("a collection bound to no source", () => {
+  it("throws when it is read", async () => {
+    const store = await storeHolding(open);
+    await expect(rowsOf(shopRows)).rejects.toThrow(/has none/);
+    await expect(rowsOf(shopRows.orderedBy("name"))).rejects.toThrow(/has none/);
+    expect(() => shopRows.blobCount).toThrow(/has none/);
+    expect(() => heldBlobs.blobCount).toThrow(/has none/);
+    const unbound = shopRows.boundTo(await store.snapshot()).boundTo(heldBlobs);
+    await expect(rowsOf(unbound)).rejects.toThrow(/has none/);
+  });
+});

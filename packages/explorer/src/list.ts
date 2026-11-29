@@ -1,5 +1,5 @@
 import type { Schema, ValueMap } from "@estoc/object";
-import type { FieldNames, Index, Store } from "@estoc/store";
+import type { FieldNames, Store, UniformCollection } from "@estoc/store";
 import type { Page } from "./calls.ts";
 
 /** It is bound to no store: whoever reads a page says which store the page is of. */
@@ -15,13 +15,17 @@ export function pageIn<T>(rows: readonly T[], start: number, limit: number): { s
   return { start: first, rows: rows.slice(first, first + Math.max(limit, 0)) };
 }
 
-export function listOfIndex<F extends ValueMap>(index: Index<F>, name: string, order: FieldNames<F>): List {
+export function listOfRows<F extends ValueMap>(
+  collection: UniformCollection<F>,
+  name: string,
+  order: FieldNames<F>,
+): List {
   return {
     name,
-    rowSchema: index.rowSchema,
+    rowSchema: collection.rowSchema,
     order,
     async page(store, start, limit) {
-      const scannedRows = await store.scan(index);
+      const scannedRows = await store.scan(collection);
       const rows: Uint8Array[] = [];
       for await (const { bytes } of scannedRows.orderedBy(...order)) rows.push(bytes);
       const page = pageIn(rows, start, limit);

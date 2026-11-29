@@ -14,12 +14,12 @@ import {
   anyMemberObject,
   type Collection,
   heldBlobs,
-  type Index,
   indexOver,
   linkedBlob,
   MemoryBackend,
   memberObjectOf,
   Store,
+  type UniformCollection,
 } from "../src/index.ts";
 import { indexOverRows } from "./objects.ts";
 
@@ -62,7 +62,7 @@ async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>)
   return listed;
 }
 
-type RowOf<I> = I extends Index<infer F> ? F : never;
+type RowOf<C> = C extends UniformCollection<infer F> ? F : never;
 
 const endsByName = async (store: Pick<Store, "scan">) =>
   Object.fromEntries(
@@ -177,10 +177,10 @@ describe("the rows of an index joined to those of the blob that a field links to
     expect(Object.keys(await endsByName(store)).sort()).toEqual(["north", "south"]);
   });
 
-  it("are of an index with no definition, where both of those joined have one", () => {
+  it("have no definition, where both of those joined have one", () => {
     expect(trips.definition).toBeDefined();
     expect(routeEnds.definition).toBeDefined();
-    expect(tripEnds.definition).toBeUndefined();
+    expectTypeOf(tripEnds).not.toHaveProperty("definition");
   });
 
   it("are refused where both have a field of one name", () => {
@@ -197,7 +197,9 @@ describe("the rows of an index joined to those of the blob that a field links to
   it("are refused where what they are joined to reads anything but linkedBlob, an index that reads it among them", () => {
     const refusal = "this one reads something else";
     expect(() => trips.rowsJoinedAt("route", heldBlobs.rowsTaking(ends, endPaths))).toThrow(refusal);
-    expect(() => trips.rowsJoinedAt("route", routeEnds.rowsWhere("to", new LinkValue(faro.link)))).toThrow(refusal);
+    const selection = routeEnds.rowsWhere("to", new LinkValue(faro.link));
+    // @ts-expect-error A selection of the rows of an index is not an index.
+    expect(() => trips.rowsJoinedAt("route", selection)).toThrow(refusal);
     expect(() => trips.rowsJoinedAt("route", routeEnds.union(heldBlobs.rowsTaking(ends, endPaths)))).toThrow(refusal);
   });
 
@@ -221,8 +223,8 @@ describe("the rows of an index joined to those of the blob that a field links to
     const astray = tripTo("astray", linkOf(misfit));
     const store = await storeHolding(north);
     await store.write({ roots: [astray.link], blobs: [astray.bytes, misfit] });
-    const scanned = async (index: Index<RowOf<typeof trips> & RowOf<typeof ofRoute>>) => {
-      const rows = await store.scan(index);
+    const scanned = async (joined: UniformCollection<RowOf<typeof trips> & RowOf<typeof ofRoute>>) => {
+      const rows = await store.scan(joined);
       return {
         names: (await rowsOf(rows)).map(({ name }) => name).sort(),
         failedItems: rows.failures.map(({ item }) => item),

@@ -9,7 +9,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   anyMemberObject,
   type Backend,
@@ -21,6 +21,7 @@ import {
   MemoryBackend,
   memberObjectOf,
   Store,
+  type UniformCollection,
 } from "../src/index.ts";
 import { indexOverRows } from "./objects.ts";
 
@@ -62,7 +63,7 @@ async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>)
   return listed;
 }
 
-const namesIn = async (store: Pick<Store, "scan">, index: Index<{ readonly name: string }>) =>
+const namesIn = async (store: Pick<Store, "scan">, index: UniformCollection<{ readonly name: string }>) =>
   (await rowsOf(await store.scan(index))).map(({ data }) => data.name).sort();
 
 describe("the rows of an index where a field holds a value given", () => {
@@ -81,7 +82,7 @@ describe("the rows of an index where a field holds a value given", () => {
   it("are rows of the schema of the index read, each with the link it has there", async () => {
     const index = shopRows.rowsWhere("count", 2);
     const store = await storeHolding([open, shut, late]);
-    const linksOf = async (rows: Index<typeof open.data>) =>
+    const linksOf = async (rows: UniformCollection<typeof open.data>) =>
       (await rowsOf(await store.scan(rows))).map(({ link }) => link);
     const openAndLate = [open, late].map(({ data }) => encodeObject(shopRow, data).link);
     expect((await linksOf(index)).sort()).toEqual(openAndLate.sort());
@@ -128,9 +129,9 @@ describe("the rows of an index where a field holds a value given", () => {
     expect(await namesIn(store, index)).toEqual(["late", "open"]);
   });
 
-  it("are of an index with no definition, where the index read has one", () => {
+  it("have no definition, where the index read has one", () => {
     expect(shopRows.definition).toBeDefined();
-    expect(shopRows.rowsWhere("name", "open").definition).toBeUndefined();
+    expectTypeOf(shopRows.rowsWhere("name", "open")).not.toHaveProperty("definition");
   });
 
   it("are refused where the rows have no such field", () => {

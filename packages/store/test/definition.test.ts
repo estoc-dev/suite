@@ -11,13 +11,12 @@ import {
   type Schema,
 } from "@estoc/object";
 import { array, integer, link, optional, schema, string } from "@estoc/schema";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   anyMemberObject,
   type Backend,
   type Collection,
   heldBlobs,
-  type Index,
   type IndexDefinition,
   linkedBlob,
   MemoryBackend,
@@ -25,6 +24,7 @@ import {
   recordedStatements,
   recordSchema,
   Store,
+  type UniformCollection,
   type ValuePath,
 } from "../src/index.ts";
 import { indexOverObjects } from "./objects.ts";
@@ -62,7 +62,7 @@ async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promi
   return rows;
 }
 
-const titlesIn = async (store: Store, index: Index<{ readonly title: string }>) =>
+const titlesIn = async (store: Store, index: UniformCollection<{ readonly title: string }>) =>
   (await rowDataOf((await store.scan(index)).orderedBy("title"))).map(({ title }) => title);
 
 afterEach(() => {
@@ -283,7 +283,7 @@ describe("an index of rows taken along paths from every object held", () => {
 describe("a union of indexes", () => {
   const aliased = schema("Aliased", { title: string(), alias: optional(string()) });
   const title = memberCard.field("title");
-  const refusal = "the indexes in a union hold rows of one schema, and one of these holds rows of another";
+  const refusal = "the collections in a union hold rows of one schema, and one of these holds rows of another";
 
   it("is refused where they hold rows of two schemas, whichever comes first", () => {
     const [titles, aliases] = [
@@ -378,6 +378,17 @@ describe("the definition of an index", () => {
     const titles = heldBlobs.rowsTaking(titled, { title: memberCard.field("title") });
     expect(titles.union(shouted).definition).toBeUndefined();
     expect(shouted.definition).toBeUndefined();
+  });
+
+  it("is of no union with rows that are not an index, whichever comes first", async () => {
+    const titles = recordedStatements.rowsTaking(titled, { title: memberCard.field("title") });
+    const selection = titles.rowsWhere("title", "a");
+    expectTypeOf(titles.union(selection)).not.toHaveProperty("definition");
+    expectTypeOf(selection.union(titles)).not.toHaveProperty("definition");
+    expect(titles.union(selection)).not.toHaveProperty("definition");
+    const store = await storeRecording(cardOf("a"), cardOf("b"));
+    expect(await titlesIn(store, titles.union(selection))).toEqual(["a", "b"]);
+    expect(await titlesIn(store, selection.union(titles))).toEqual(["a", "b"]);
   });
 });
 

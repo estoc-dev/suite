@@ -8,17 +8,17 @@ import {
   objectFormat,
 } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   collectionOf,
   heldBlobs,
-  type Index,
   indexOver,
   linkedBlob,
   MemoryBackend,
   memberObjectOf,
   type Scannable,
   Store,
+  type UniformCollection,
 } from "../src/index.ts";
 
 const place = schema("Place", { city: string() });
@@ -57,13 +57,13 @@ async function collectionIn(store: Store, members: readonly Link<unknown>[]): Pr
   return store.heldCollection(collection.link);
 }
 
-async function rowLinksIn(scannable: Scannable, index: Index<typeof open.data>): Promise<Link<unknown>[]> {
+async function rowLinksIn(scannable: Scannable, index: UniformCollection<typeof open.data>): Promise<Link<unknown>[]> {
   const links: Link<unknown>[] = [];
   for await (const row of await scannable.scan(index)) links.push(row.link);
   return links.sort();
 }
 
-const namesIn = async (scannable: Scannable, index: Index<{ readonly name: string }>) => {
+const namesIn = async (scannable: Scannable, index: UniformCollection<{ readonly name: string }>) => {
   const names: string[] = [];
   for await (const { data } of await scannable.scan(index)) names.push(data.name);
   return names.sort();
@@ -156,6 +156,7 @@ describe("the rows that a scan gave of an index", () => {
       joined.push({ name: data.name, city: data.city });
     expect(joined).toEqual([{ name: "open", city: "Lisbon" }]);
     const homes = heldBlobs.rowsTaking(schema("Home", { place: link() }), { place: member.field("home") });
+    // @ts-expect-error The rows that a scan gave are not an index.
     expect(() => homes.rowsJoinedAt("place", rows)).toThrow("this one reads something else");
   });
 
@@ -196,6 +197,6 @@ describe("the rows that a scan gave of an index", () => {
   it("have no definition, where the index scanned has one", async () => {
     const store = await storeHolding(open);
     expect(shopRows.definition).toBeDefined();
-    expect((await store.scan(shopRows)).definition).toBeUndefined();
+    expectTypeOf(await store.scan(shopRows)).not.toHaveProperty("definition");
   });
 });

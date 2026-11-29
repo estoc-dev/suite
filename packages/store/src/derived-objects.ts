@@ -36,7 +36,7 @@ class LinkedBlobs<T> extends Listing<T> {
   }
 }
 
-/** The rows that an index gave of the blobs of one scan, which are its members there. */
+/** The rows that a uniform collection gave of the blobs of one scan, which are its members there. */
 export class DerivedObjects<F extends ValueMap> extends Listing {
   /** What comes of adding to these starts with them, in this order. */
   readonly objects: readonly EncodedObject<F>[];
@@ -64,7 +64,7 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
     this.#listings = listings;
     this.#ownFailures = ownFailures;
     this.blobCount = blobCount;
-    // Two of the indexes it reads may read one index, whose failures are then listed once.
+    // Two of the collections it reads may read one, whose failures are then listed once.
     this.failures = [...new Set([...[...listings.values()].flatMap((listing) => listing.failures), ...ownFailures])];
   }
 

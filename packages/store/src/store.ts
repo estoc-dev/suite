@@ -9,14 +9,14 @@ import {
   type RecordBatch,
   recordsOf,
 } from "./batch.ts";
-import { derivationOf, type Index } from "./collection.ts";
+import { derivationOf, type UniformCollection } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
 import { Rows } from "./rows.ts";
 import { blobSetOf, KeptRows, recordedStatementsIn } from "./scan.ts";
 
 export interface Scannable {
   /**
-   * - A blob that a part of the index throws on gives no rows of that part, and is listed in the
+   * - A blob that a part of an index throws on gives no rows of that part, and is listed in the
    *   `failures` of the rows.
    * - A failure does not make the scan throw: anyone can send a blob that an index fails on, and
    *   that would stop the other rows from being read. What needs every row looks at the `failures`.
@@ -26,7 +26,7 @@ export interface Scannable {
    *   or the store throws or gives no blob for it, the scan throws, and that is not listed in the
    *   `failures`.
    */
-  scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>>;
+  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>>;
 }
 
 /**
@@ -74,13 +74,13 @@ export interface Store extends Scannable {
    */
   heldCollection(link: Link<unknown>): Promise<Scannable>;
   /**
-   * - A store keeps the rows of each index it is scanned for, and what the index failed on, so a
-   *   later scan gives the index only the members listed since the last scan for it that gave rows.
+   * - A store keeps the rows of each uniform collection it is scanned for, and what that failed on,
+   *   so a later scan gives it only the members listed since the last scan for it that gave rows.
    *   Each is read with its closure, and any of these can be a blob put before.
    * - A scan is over the blobs that the store held when the scan listed them. One written after
    *   that is not among them, though the store holds it by the time a row that links to it is read.
    */
-  scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>>;
+  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>>;
 }
 
 export interface RecordedStatements {
@@ -143,11 +143,13 @@ export class StoreOf implements Store {
     const members = membersOf(await readObject(this, link, collectionSchema));
     // Each scan reads the closures anew, so one that follows a failure of the store to read is not
     // given that failure.
-    return { scan: async (index) => new Rows(await (await blobSetOf(members, this)).rowsOf(derivationOf(index))) };
+    return {
+      scan: async (collection) => new Rows(await (await blobSetOf(members, this)).rowsOf(derivationOf(collection))),
+    };
   }
 
-  scan<F extends ValueMap>(index: Index<F>): Promise<Rows<F>> {
-    return this.#keptRows.read(async (blobSet) => new Rows(await blobSet.rowsOf(derivationOf(index))));
+  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>> {
+    return this.#keptRows.read(async (blobSet) => new Rows(await blobSet.rowsOf(derivationOf(collection))));
   }
 }
 

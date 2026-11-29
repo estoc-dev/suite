@@ -156,6 +156,8 @@ describe("encoding", () => {
     ["a fraction", 1.5],
     ["NaN", Number.NaN],
     ["2^53", 2 ** 53],
+    ["-(2^53)", -(2 ** 53)],
+    ["1e21", 1e21],
     ["a bigint", 10n],
     ["null", null],
     ["undefined", undefined],

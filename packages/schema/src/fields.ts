@@ -10,7 +10,6 @@ export type OptionalOf<T> = Field & { readonly optional: true } & Read<T>;
 
 export const link = <T = unknown>(): ItemOf<LinkValue<T>> => ({ type: "link" });
 export const bytes = (): ItemOf<Uint8Array> => ({ type: "bytes" });
-/** At most 2^53 - 1 either way, which a number holds whole. */
 export const integer = (): ItemOf<number> => ({ type: "integer" });
 export const string = (): ItemOf<string> => ({ type: "string" });
 export const boolean = (): ItemOf<boolean> => ({ type: "boolean" });

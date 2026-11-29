@@ -125,7 +125,7 @@ export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unkn
 const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
 
 const comparedTypeOf = (value: ComparedValue): string =>
-  value instanceof LinkValue ? "link" : Number.isSafeInteger(value) ? "integer" : typeof value;
+  value instanceof LinkValue ? "link" : Number.isInteger(value) ? "integer" : typeof value;
 
 const isSameValue = (value: Value | undefined, compared: ComparedValue): boolean =>
   value instanceof LinkValue && compared instanceof LinkValue ? value.link === compared.link : value === compared;

@@ -66,6 +66,10 @@ export function memberOf(map: ValueMap, name: string): Value | undefined {
   return Object.hasOwn(map, name) ? map[name] : undefined;
 }
 
+/**
+ * The bound is that of this implementation, and not one the format sets: an integer is held in a
+ * number, which holds every integer whole only up to 2^53 - 1 either way.
+ */
 function integerOf(value: number | bigint): number {
   if (!Number.isSafeInteger(value)) throw new Error("a number is an integer of magnitude up to 2^53 - 1");
   return value as number;

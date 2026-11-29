@@ -24,7 +24,6 @@ function PlaceReadiness(props: { onReady: () => void }): null {
 
 interface Visit {
   readonly fragment: string;
-  /** The id of the entry of the history that the page is at. */
   readonly historyEntry: string;
 }
 

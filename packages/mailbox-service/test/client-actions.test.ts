@@ -31,7 +31,6 @@ const note = encodeObject(noteSchema, { text: "hello, Alice" });
 const laterNote = encodeObject(noteSchema, { text: "hello again, Alice" });
 const clock = () => 9_000;
 
-// Someone whose store records the Secret Key of their root and holds their identity.
 async function person(): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
   const store = memoryStore();
   const keyring = new Keyring(store, secretKeys);
@@ -77,7 +76,6 @@ async function clientWithInbox() {
   return { ...client, mailbox: result.data.mailbox, mailboxKey: result.data.mailboxKey };
 }
 
-/** Sends `sentNote` to `mailbox`, which `store` holds, from a store of the sender's own. */
 async function sendNote(store: Store, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
   const sender = memoryStore();
   await sender.write({

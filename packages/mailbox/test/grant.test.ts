@@ -105,7 +105,6 @@ async function give(from: Person, to: Person, mailboxes: Link<EncodedObject<Mail
   return signature;
 }
 
-// `from` hands what its store holds under `root` to `to` out of band, and `to` keeps it.
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())));
 }
@@ -113,7 +112,6 @@ async function handOver(from: Person, to: Person, root: Link<unknown>) {
 const seeIdentityVersion = (someone: Person, identityVersion: SignedIdentityObject) =>
   someone.intake.receive(decodeBundle(encodeBundle(identityVersion.link, identityVersion.blobs)));
 
-// `from` is handed the mailbox `to` receives at, sends what its store holds under `root` there, and `to` collects it.
 async function send(from: Person, to: Person, root: Link<unknown>) {
   await handOver(to, from, to.inbox.mailbox);
   await (await from.post.outbox(to.inbox.mailbox)).send(root);

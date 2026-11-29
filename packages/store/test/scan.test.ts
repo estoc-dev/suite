@@ -91,7 +91,6 @@ interface KeptObject {
   readonly bytes: Uint8Array;
 }
 
-/** The batch that keeps `objects`, with those of `blobs` in their closures. */
 const batchOf = (objects: readonly KeptObject[], blobs: Iterable<Uint8Array> = []): Batch => ({
   roots: objects.map(({ link }) => link),
   blobs: [...objects.map(({ bytes }) => bytes), ...blobs],
@@ -939,7 +938,6 @@ describe("an index over another index", () => {
   });
 
   describe("scanned again", () => {
-    /** An index over `names` that notes in `readNames` each row it reads. */
     const upperNamesNoting = (readNames: string[], names: NameIndex = noteNames): NameIndex =>
       indexOverRows(names, named, ({ data }) => {
         readNames.push(data.name);

@@ -889,7 +889,6 @@ async function pickupRequest(actor: Actor, mailbox: OpenedMailbox, receipts: rea
 
 type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
-/** What waits at `mailbox` once `receipts` no longer waits, as `actor` picks it up. */
 async function queueAt(
   service: MailboxService,
   mailbox: OpenedMailbox,
@@ -906,7 +905,6 @@ async function queueAt(
   });
 }
 
-/** Fails, once it is interrupted, the next write that holds a Record. */
 class InterruptedBackend extends MemoryBackend {
   isInterrupted = false;
 

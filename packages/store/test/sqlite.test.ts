@@ -25,7 +25,6 @@ function open(path: string): SqliteBackend {
   return backend;
 }
 
-/** Gives the blobs in turn, and throws `failure` in place of ending. */
 function cutShort(
   blobs: ReadonlyMap<Link<unknown>, Uint8Array>,
   failure: Error,

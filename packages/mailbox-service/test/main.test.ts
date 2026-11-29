@@ -41,7 +41,6 @@ async function settingsAtFreePort() {
   };
 }
 
-/** Starts main.ts with `settings`, resolving once it serves, with the line it writes then. */
 async function start(settings: Readonly<Record<string, string>>) {
   const child = spawn(process.execPath, [main], {
     env: { ...process.env, ...settings },

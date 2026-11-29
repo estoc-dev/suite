@@ -4,7 +4,6 @@ import { any, array, bytes, type DataOf, integer, link, optional, schema, string
 /** `id` is one that no call still waiting on the same channel has. */
 export const callSchema = schema("Call", { id: integer(), name: string(), parameters: any() });
 
-/** Holds the result of the call of that `id`, or why it failed. */
 export const replySchema = schema("Reply", { id: integer(), result: optional(any()), error: optional(string()) });
 
 export interface CallKind<P extends ValueMap, R extends ValueMap> {
@@ -13,7 +12,6 @@ export interface CallKind<P extends ValueMap, R extends ValueMap> {
   readonly result: Schema<R>;
 }
 
-/** `bytes` is left out for a link the runtime gives no blob for. */
 export const blobCall = {
   name: "blob",
   parameters: schema("Blob Parameters", { link: link() }),
@@ -67,7 +65,6 @@ const linkPageSchema = schema("Link Page", {
 
 export type LinkPageData = DataOf<typeof linkPageSchema>;
 
-/** The page is of the objects held that are written to `schema`. */
 export const objectsCall = {
   name: "objects",
   parameters: schema("Objects Parameters", { schema: link<Schema>(), start: integer(), limit: integer() }),

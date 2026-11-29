@@ -286,7 +286,6 @@ describe("two people who meet", () => {
   };
   type Correspondent = Awaited<ReturnType<typeof twoPeople>>["grace"];
 
-  // What the store holds under `root`, as a bundle to hand over out of band.
   const bundleIn = async ({ store }: Correspondent, root: Link<unknown>) =>
     decodeBundle(encodeBundle(root, (await store.closure(root)).values()));
 

@@ -62,7 +62,6 @@ export class ActionSession {
     return readResultPage(this.#source, this.form, result);
   }
 
-  /** The first of the objects held that are written to `schema`, with how many there are. */
   readObjectsOf(schema: Link<Schema>): Promise<LinkPage> {
     return this.#source.objectsOf(schema, 0, shownLinkLimit);
   }

@@ -12,9 +12,7 @@ import {
 } from "../src/index.ts";
 import { mailboxBundle } from "./mailbox-bundle.ts";
 
-/** Faults a network puts in the way of every message, as a real channel may. */
 export interface Faults {
-  /** Every ciphertext arrives twice. */
   readonly twice?: boolean;
   /** `take` and a pickup hand out the latest arrival first. */
   readonly reversed?: boolean;
@@ -28,19 +26,13 @@ export interface Faults {
   readonly cut?: (n: number) => boolean;
 }
 
-/** A queue on a memory network, under a name the network made up. */
 export interface Queue {
   readonly name: string;
   readonly transport: EncodedObject;
-  /** A mailbox at this queue whose messages are sealed to `key`, as it is handed out on its own. */
   mailbox(key: Uint8Array): Bundle;
-  /** What waits at this queue, for `mailbox`, until a receiver is done with it. */
   pickup(mailbox: Link<EncodedObject<MailboxData>>): Pickup;
-  /** The ciphertexts that wait, which leave the queue. */
   take(): Uint8Array[];
-  /** The one ciphertext that waits, which leaves the queue; throws unless exactly one does. */
   takeOne(): Uint8Array;
-  /** From then on, a delivery to this queue is turned back as `kind`. */
   turnBack(kind: UndeliveredMessage["kind"]): void;
 }
 

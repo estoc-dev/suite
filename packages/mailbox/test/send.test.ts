@@ -10,7 +10,6 @@ const note = schema("Note", { text: string() });
 const hello = encodeObject(note, { text: "hello, Bob" });
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
-// A store that holds `hello` and the mailbox of a new queue for Bob's key, handed over out of band.
 async function prepareSender() {
   const network = new MemoryNetwork();
   const store = new Store(new MemoryBackend());

@@ -9,7 +9,6 @@ import {
 } from "@estoc/object";
 import { closureIn, linksIn } from "./batch.ts";
 
-/** A blob that an index reads, with the bytes of its closure, which are all that a part is given to read. */
 export class BlobWithClosure {
   readonly link: Link<unknown>;
   readonly bytes: Uint8Array;
@@ -30,17 +29,14 @@ export class BlobWithClosure {
     return new BlobWithClosure(link, bytes, closure);
   }
 
-  /** `link` is of a blob in the closure. */
   blobAt(link: Link<unknown>): Promise<BlobWithClosure> {
     return link === this.link ? Promise.resolve(this) : BlobWithClosure.readFrom(this.reader, link);
   }
 
-  /** None where the blob is not an object. */
   get namedSchema(): Link<Schema> | undefined {
     return namedSchemaAt(this.link, this.bytes);
   }
 
-  /** The links written in the object, and none where the blob is not an object. */
   get links(): Iterable<Link<unknown>> {
     return linksIn(this.link, this.bytes);
   }

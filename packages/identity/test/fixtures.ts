@@ -6,7 +6,6 @@ export const freshKit = () => loadIdentity(schemes);
 export const byLink = (blobs: readonly Uint8Array[]) => new Map(blobs.map((bytes) => [linkOf(bytes), bytes]));
 export const identityVersionInHand = async <T>(inHand: T) => inHand;
 
-/** A link with blobs that hold what it names, as a key or a signature read from an object has. */
 interface LinkWithBlobs {
   readonly link: Link<unknown>;
   readonly blobs: readonly Uint8Array[];
@@ -18,10 +17,8 @@ export function bytesOf({ link, blobs }: LinkWithBlobs): Uint8Array {
   return bytes;
 }
 
-/** The data of the object that `read` is read from, as the object format decodes it. */
 export const dataOf = (read: LinkWithBlobs): ValueMap => objectFormat.decode(bytesOf(read)).data;
 
-/** The link of the schema that the object `read` is read from is written to. */
 export function schemaLinkOf(read: LinkWithBlobs): Link<unknown> {
   const { schema } = objectFormat.decode(bytesOf(read));
   return typeof schema === "string" ? schema : read.link;

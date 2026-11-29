@@ -382,7 +382,6 @@ describe("a client of a runtime", () => {
   });
 });
 
-/** The rows that `rows` gives of each Note among the statements that the store recorded. */
 const indexOverRecordedNotes = <F extends ValueMap>(
   rowSchema: Schema<F>,
   rows: (note: EncodedObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,

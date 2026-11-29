@@ -37,19 +37,15 @@ const signature = await signatures.actor(alice, await publish(alice, { at: 0 }),
 const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
-// A post on `network` at a store, over a new backend unless given. Its clock starts at 1000 and
-// moves on a millisecond each time it is read.
 async function postAt(network: MemoryNetwork, store = new Store(new MemoryBackend())) {
   let now = 1000;
   return { store, post: new Post(store, { transports: [network.transport], clock: () => now++ }) };
 }
 
-// The store keeps a mailbox that was handed over out of band, with a record that it came in.
 async function handOver({ store }: { readonly store: Store }, mailbox: Bundle) {
   await new Intake(store).receive(mailbox);
 }
 
-// A post whose store holds the mailbox of a new queue for Bob's key, handed over.
 async function prepareSender(network: MemoryNetwork, backend = new MemoryBackend()) {
   const at = await postAt(network, new Store(backend));
   const queue = network.queue();
@@ -58,7 +54,7 @@ async function prepareSender(network: MemoryNetwork, backend = new MemoryBackend
   return { ...at, queue, mailbox };
 }
 
-// A post with an inbox at a new queue. The record of its mailbox is at 1000, so the clock reads 1001 next.
+// The record of its mailbox is at 1000, so the clock reads 1001 next.
 async function openReceiver(network: MemoryNetwork, backend = new MemoryBackend()) {
   const at = await postAt(network, new Store(backend));
   const queue = network.queue();

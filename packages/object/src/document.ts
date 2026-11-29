@@ -22,7 +22,6 @@ export const rootDocument: SchemaDocument = {
   fields: { title: { type: "string" }, fields: { type: "any" } },
 };
 
-/** What the root schema says a schema holds. */
 export type RootData = { readonly title: string; readonly fields: Value };
 
 /**

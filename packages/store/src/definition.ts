@@ -64,10 +64,8 @@ export class ValuePath<T> {
   }
 }
 
-/** Each blob that the index reads, where it is an object. */
 export const anyMemberObject: ObjectPath<Record<never, never>> = new ObjectPath();
 
-/** Each blob that the index reads, where it is an object written to `schema`. */
 export function memberObjectOf<F extends ValueMap>(schema: Schema<F>): ObjectPath<F> {
   return new ObjectPath(schema);
 }

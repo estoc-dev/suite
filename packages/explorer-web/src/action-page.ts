@@ -58,14 +58,12 @@ export interface TakingField {
   readonly field: FormField;
 }
 
-/** The fields that take links to objects written to `schema`, in the order of the forms. */
 export function fieldsTaking(forms: readonly ActionForm[], schema: Link<unknown>): TakingField[] {
   return forms.flatMap((form) =>
     form.fields.filter(({ target }) => target?.link === schema).map((field) => ({ form, field })),
   );
 }
 
-/** What a field is filled in with: a line of text, a link, or links with white space between them. */
 export type Entry = "text" | "link" | "links";
 
 export function entryOf(field: Field): Entry | undefined {

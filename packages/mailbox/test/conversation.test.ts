@@ -67,11 +67,8 @@ async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   return values;
 }
 
-// What came in at `mine` and went out to `theirs`, in the order of when. A
-// bundle that came in, or went out, more than once is there once, at the
-// first time: each way gives its rows in the order of when. Both ways are
-// read of one snapshot, so a write between the two leaves no delivery in one
-// that the other was read without.
+// Both ways are read of one snapshot, so a write between the two leaves no
+// delivery in one that the other was read without.
 async function conversation(store: Store, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
   const rows = deliveries.boundTo(await store.snapshot());
   const first = async (direction: Direction, mailbox: Mailbox) => {

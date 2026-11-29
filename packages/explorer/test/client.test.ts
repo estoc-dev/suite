@@ -476,7 +476,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     expect(textsIn(page.rows)).toEqual(["a", "b"]);
   });
 
-  it("reads a page of it from the rows that whatever else reads the index of that store is given", async () => {
+  it("reads a page of it without working out again the rows of the index that were read of the store before", async () => {
     const store = await storeRecording("a");
     let readCount = 0;
     const countedTexts = indexOverRecordedNotes(notedTextSchema, ({ link, data }) => {

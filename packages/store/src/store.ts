@@ -16,17 +16,10 @@ import { blobSetOf, KeptRows, recordedStatementsIn } from "./scan.ts";
 
 export interface Scannable {
   /**
-   * - A blob that a part of the collection throws on gives no rows of that part, and a failure
-   *   among the `results` of the collection.
-   * - A failure does not make the scan throw: anyone can send a blob that a part fails on, and that
-   *   would stop the other rows from being read. What needs every row scans the `results` of the
-   *   collection for failures, and those of each one it reads, where it holds that one: a module
-   *   may keep to itself a collection that the one it gives reads.
-   * - What a part reads, a blob or a row of another collection, is read with its closure before the
-   *   part is given it. A blob of that closure is taken from the collections read, which give their
-   *   rows and the schema of those, or from the blobs that the scan is over. When it is in neither,
-   *   or the store throws or gives no blob for it, the scan throws, and that is no failure among
-   *   the `results`.
+   * A part that throws on a blob does not make the scan throw: anyone can send a blob that a part
+   * fails on, and that would stop the other rows from being read. What needs every row scans the
+   * `results` of the collection for failures, and those of each one it reads, where it holds that
+   * one: a module may keep to itself a collection that the one it gives reads.
    */
   scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>>;
 }
@@ -59,30 +52,7 @@ export interface Store extends Scannable {
   records(): AsyncIterable<Link<EncodedObject>>;
   recordedStatements(): Promise<RecordedStatements>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
-  /**
-   * - Over the collection `heldBlobs` gives the members. So an index made of it alone gives the
-   *   rows and the results that it gives of the members in the store, and none of any other blob
-   *   held. Each member is read with its closure, which the store holds; a blob that is in a closure
-   *   and is not a member is not read for rows of its own.
-   * - The rows that another scan gave have their members written down, so what is made of them gives
-   *   of those rows here as well, whether or not any came of a member.
-   * - The scan is over the members and their closures, and over no other blob that the store
-   *   holds.
-   * - What is recorded in a collection is what the Records among its members link to, which the
-   *   store wrote as it did every Record it holds. A statement that the store recorded gives no row
-   *   of what an index reads from the records unless its Record is a member, whether or not the
-   *   statement is one itself.
-   * - The rows are worked out at each scan, and none is kept for the next.
-   */
   heldCollection(link: Link<unknown>): Promise<Scannable>;
-  /**
-   * - A store keeps the rows of each uniform collection it is scanned for, and its results, so a
-   *   later scan gives it only the members listed since the last scan for it that gave rows.
-   *   Each is read with its closure, and any of these can be a blob put before.
-   * - A scan is over the blobs that the store held when the scan listed them. One written after
-   *   that is not among them, though the store holds it by the time a row that links to it is read.
-   */
-  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>>;
 }
 
 export interface RecordedStatements {

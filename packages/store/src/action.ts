@@ -17,10 +17,8 @@ import type { RecordedStatements, Scannable, Store } from "./store.ts";
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
   /**
-   * The roots written and the statements recorded by the batches that went through.
-   * - The links of a batch are in the order it gave them, and a batch begun after another went
-   *   through comes after it. Batches under way at once come in either order.
-   * - Each says that its batch went through, and not that the store held less before it.
+   * The roots written and the statements recorded by the batches that went through. Each says that
+   * its batch went through, and not that the store held less before it.
    */
   readonly commits: readonly Link<unknown>[];
 }
@@ -77,14 +75,6 @@ export class Action<Q extends ValueMap, R extends ValueMap, E extends object = o
   }
 }
 
-/**
- * - `run` answers with the data of the result and does not say what it committed: that is read off
- *   the store it is given.
- * - A batch `run` leaves under way when it answers is waited for, and does not fail the action when
- *   it is refused: the action fails as `run` throws.
- * - Once `perform` has taken what `run` answered or threw, the store given to `run` refuses `write`
- *   and `record`.
- */
 export function actionOver<Q extends ValueMap, R extends ValueMap, E extends object = object>(
   requestSchema: Schema<Q>,
   resultSchema: Schema<R>,
@@ -93,12 +83,7 @@ export function actionOver<Q extends ValueMap, R extends ValueMap, E extends obj
   return new Action(requestSchema, resultSchema, run);
 }
 
-/**
- * - Neither the request nor the result is written to the store: what stays of an action is what it
- *   committed.
- * - When the action throws, what it committed before stays in the store, and its commits are not
- *   given.
- */
+/** When the action throws, what it committed before stays in the store, and its commits are not given. */
 export function perform<Q extends ValueMap, R extends ValueMap>(
   store: Store,
   action: Action<Q, R>,

@@ -14,11 +14,8 @@ const verifiedSignatureSchema = schema("Verified Signature", {
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
 /**
- * - A row of each Signature among the blobs that `collection` gives, where the identity version it
- *   carries verifies it. One that does not verify fails. A blob that names the schema of a
- *   Signature and does not fit it is not one, and gives no row.
- * - A row says nothing of what is signed but its link, and nothing of whether the signature is
- *   honored: that depends on the identity versions a reader has seen.
+ * A row says nothing of what is signed but its link, and nothing of whether the signature is
+ * honored: that depends on the identity versions a reader has seen.
  */
 export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
   return indexOver(collection, verifiedSignatureSchema, async function* ({ link }, reader) {
@@ -38,10 +35,8 @@ const signedObjectSchema = schema("Signed Object", { signature: link(), object: 
 const namedSchemaSchema = schema("Named Schema", { schema: link<Schema>() });
 
 /**
- * - The verified signatures over the Signatures among the blobs that `collection` gives that sign an
- *   object that names `schema`, whether the object fits it or not.
- * - A Signature that signs anything else is not verified, so the index does not fail on one that
- *   would not verify.
+ * A Signature that signs anything but an object that names `schema` is not verified, so the index
+ * does not fail on one that would not verify.
  */
 export function verifiedSignaturesOf(schema: Schema, collection: Collection): Index<VerifiedSignatureData> {
   return verifiedSignaturesOver(

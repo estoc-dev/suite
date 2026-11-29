@@ -88,11 +88,7 @@ export class ActionSessions {
     return this.#sessions;
   }
 
-  /**
-   * Gives the session of the action of `place`. `historyEntry` tells the entry of the history of the
-   * browser that is at `place` from its other entries: the field that `place` fills in is set the
-   * first time the actions are read for that entry, and not after.
-   */
+  /** `historyEntry` tells the entry of the history of the browser that is at `place` from its other entries. */
   async enter({ action, filledField }: ActionPlace, historyEntry: string): Promise<ActionSession | undefined> {
     const session = (await this.all()).find(({ form }) => form.request.link === action);
     if (filledField !== undefined && !this.#filledHistoryEntries.has(historyEntry)) {

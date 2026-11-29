@@ -49,11 +49,9 @@ export function curveScheme(
   return new CurveScheme(name, curve, message);
 }
 
-// Verification is strict so that one signing act has one valid encoding:
-// signatures are stored and hashed as bytes, and a second encoding of the
-// same signature would give the same act a second hash. Strict Ed25519 also
-// refuses small-order keys, which admit signatures that verify for many
-// messages, so their holder could later deny which one was signed.
+// Verification is strict so that one signing act has one valid encoding. Strict Ed25519 also
+// refuses small-order keys, which admit signatures that verify for many messages, so their holder
+// could later deny which one was signed.
 export const ed25519Curve: Curve = {
   publicKeyLength: 32,
   randomSecretKey: () => ed25519.utils.randomSecretKey(),

@@ -18,8 +18,6 @@ export class Bundle {
   }
 
   get<T>(link: Link<T>): Bytes<T> | undefined;
-  // For links of several kinds at once, as in an array of the links of objects
-  // and signatures: TypeScript infers `T` from one kind and refuses the others.
   get(link: Link<unknown>): Bytes<unknown> | undefined;
   get(link: Link<unknown>): Bytes<unknown> | undefined {
     return this.#blobs.get(link);

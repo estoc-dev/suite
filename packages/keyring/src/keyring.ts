@@ -4,10 +4,8 @@ import type { Store } from "@estoc/store";
 import { heldKeys } from "./held-keys.ts";
 
 /**
- * - It signs with the Secret Keys among the records of the store. Anyone can send a Secret Key and
- *   its Secret in a bundle, and one that only came to the store gives no signer.
- * - What is given the store reads the bytes of every key, so the signers this hands out are a
- *   shape for callers to work with and no boundary.
+ * What is given the store reads the bytes of every key, so the signers this hands out are a shape
+ * for callers to work with and no boundary.
  */
 export class Keyring {
   readonly #store: Store;

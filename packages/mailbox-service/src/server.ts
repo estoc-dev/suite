@@ -51,10 +51,6 @@ const PICKUP_LIMIT = REQUEST_LIMIT + PICKUP.count * 128;
 export interface ServiceOptions {
   /** Set here rather than read from a request, whose host is the requester's to choose. */
   readonly origin: string;
-  /**
-   * The service answers by the acknowledgements among the records of the store, so one that only
-   * came to it opens nothing.
-   */
   readonly store: Store;
   readonly accounts: Accounts;
   readonly mailboxes: Mailboxes;

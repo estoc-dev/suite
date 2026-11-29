@@ -226,12 +226,12 @@ export class Runtime {
         return list.page(store, start, limit);
       }),
       answerTo(objectsCall, async ({ schema, start, limit }) => {
-        const rows = await store.scan(heldObjects.rowsWhere("schema", schema));
+        const rows = heldObjects.rowsWhere("schema", schema).boundTo(await store.snapshot());
         const objects = rows.orderedBy("object");
         return linkPageOf(objects, ({ object }) => object, rows.blobCount, start, limit);
       }),
       answerTo(sourcesCall, async ({ target, start, limit }) => {
-        const rows = await store.scan(heldLinks.rowsWhere("target", target));
+        const rows = heldLinks.rowsWhere("target", target).boundTo(await store.snapshot());
         const sources = rows.orderedBy("source");
         return linkPageOf(sources, ({ source }) => source, rows.blobCount, start, limit);
       }),

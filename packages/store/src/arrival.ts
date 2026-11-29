@@ -52,10 +52,9 @@ export function arrivalsView(schema: Schema): ArrivalsView {
     index: rootArrivals.union(
       arrivalsOfSchema.rowsTaking(arrivalSchema, { object: arrival.field("object"), at: arrival.field("at") }),
     ),
-    read: (rows, reader) => ({
+    read: (rows) => ({
       async atOf(link) {
-        const arrivals = await reader.scan(rows.rowsWhere("object", new LinkValue(link)));
-        for await (const { data } of arrivals.orderedBy("at")) return data.at;
+        for await (const { data } of rows.rowsWhere("object", new LinkValue(link)).orderedBy("at")) return data.at;
         return undefined;
       },
     }),

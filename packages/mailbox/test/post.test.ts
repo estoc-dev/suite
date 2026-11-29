@@ -249,7 +249,9 @@ describe("an inbox", () => {
       key: mailboxKey.link,
     });
     const keys = [];
-    for await (const { data } of await store.scan(keysOfMailboxes.rowsWhere("mailbox", new LinkValue(inbox.mailbox))))
+    for await (const { data } of keysOfMailboxes
+      .rowsWhere("mailbox", new LinkValue(inbox.mailbox))
+      .boundTo(await store.snapshot()))
       keys.push(data.key.link);
     expect(keys).toEqual([inbox.key]);
 

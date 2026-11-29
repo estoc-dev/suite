@@ -41,7 +41,7 @@ export const locationsView: View<DataOf<typeof locations.rowSchema>, Locations> 
   read: (rows, reader) => ({
     async servicesOf(identifier, seenIdentityVersions) {
       const services: Signature[] = [];
-      const locationsOfIdentifier = await reader.scan(rows.rowsWhere("identifier", new LinkValue(identifier)));
+      const locationsOfIdentifier = rows.rowsWhere("identifier", new LinkValue(identifier));
       // The signature comes after `at`, so that of two Services at the same `at`, as services started
       // at once on one store can sign, every store takes the same one for the latest, whatever order
       // it took them in.

@@ -21,14 +21,13 @@ describe("the index of the people of a store", () => {
     const store = new Store(new MemoryBackend());
     await store.write({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
 
-    const rows = await store.scan(identityVersions);
+    const rows = identityVersions.boundTo(await store.snapshot());
     const signedIdentitiesOfRows = [];
     for await (const { data } of rows.orderedBy("identifier", "at", "signedIdentity"))
       signedIdentitiesOfRows.push(data.signedIdentity.link);
     expect(signedIdentitiesOfRows).toEqual([first.link, second.link]);
     const failedInputs = [];
-    for await (const { data } of await store.scan(identityVersions.results.rowsOf(failureSchema)))
-      failedInputs.push(data.input.link);
+    for await (const { data } of rows.results.rowsOf(failureSchema)) failedInputs.push(data.input.link);
     expect(failedInputs).toEqual([forged.link]);
     expect((await (await view(store, peopleView)).current(first)).link).toBe(second.link);
   });

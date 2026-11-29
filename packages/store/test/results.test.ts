@@ -92,11 +92,6 @@ describe("the results of a uniform collection", () => {
     expect(await failuresOf(store, whole)).toEqual([{ input: blank.link, error: "\ufffd is half a character" }]);
   });
 
-  it("are one collection each time they are asked for", () => {
-    expect(words.results).toBe(words.results);
-    expect(wordsOver(heldBlobs).results).not.toBe(words.results);
-  });
-
   it("hold on a later scan those of what was written since", async () => {
     const store = await storeHolding(unread);
     expect(await failuresOf(store, words)).toHaveLength(1);

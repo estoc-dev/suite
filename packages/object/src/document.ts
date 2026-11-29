@@ -37,8 +37,8 @@ export type RootData = { readonly title: string; readonly fields: Value };
 
 /**
  * - What `fields` may hold is more than the root schema can say, so it is checked here.
- * - A field says its type, whether it is optional, and a format where its type has one, and nothing
- *   more: bounds, lengths and fixed values are for the program that reads the object to check.
+ * - A field says no bounds, lengths or fixed values: those are for the program that reads the object
+ *   to check.
  * - No place in a document takes a link, so the closure of a schema is the schema and its root
  *   schema.
  */

@@ -1,6 +1,6 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
 import { decodeObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import { any, array, boolean, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { any, array, boolean, bytes, integer, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -178,6 +178,14 @@ describe("the page", () => {
     const arrivalSchema = schema("Arrival", { name: string(), at: unixMilliseconds() });
     const root = show(sourceOf(listOf("Arrivals", [{ name: "first", at: 1763078400000 }], [], arrivalSchema)));
     await vi.waitFor(() => expect(cellsOf(root)).toEqual([["2025-11-14T00:00:00.000Z", "first"]]));
+  });
+
+  it("shows each item of an array as the instant that the format of the items says it is", async () => {
+    const visitSchema = schema("Visit", { seen: array(unixMilliseconds()), counts: array(integer()) });
+    const root = show(sourceOf(listOf("Visits", [{ seen: [0, 1763078400000], counts: [0, 1] }], [], visitSchema)));
+    await vi.waitFor(() =>
+      expect(textsOf(root, "tbody li")).toEqual(["1970-01-01T00:00:00.000Z", "2025-11-14T00:00:00.000Z", "0", "1"]),
+    );
   });
 
   it("shows the list the fragment names, from the place it names, with links to the pages beside it", async () => {

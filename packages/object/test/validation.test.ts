@@ -13,7 +13,7 @@ const digest = new Uint8Array(32).fill(0x0f);
 const named = (value: Value) => [inspect(value, { breakLength: Number.POSITIVE_INFINITY }), value] as const;
 
 describe.each<[string, Item, readonly Value[], readonly Value[]]>([
-  ["an integer", integer, [0, -1], [1.5, "1", true]],
+  ["an integer", integer, [0, -1, 2 ** 53, -(2 ** 53)], [1.5, "1", true]],
   ["bytes", { type: "bytes" }, [new Uint8Array(), Uint8Array.of(0, 255), digest], ["00ff", 0, [0, 255], blob]],
   ["a link", { type: "link" }, [blob], [blob.link, digest, { link: blob.link }, {}]],
   ["a string", string, ["", "text", "00ff"], [0, true, ["text"], blob, digest]],

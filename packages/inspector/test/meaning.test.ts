@@ -16,7 +16,7 @@ describe("the meaning of a value", () => {
   it.each<[string, Parameters<typeof meaningOf>]>([
     ["an integer of no format", [7, { type: "integer" }]],
     ["a value of no field", [7, undefined]],
-    ["a value that is not an integer, under the format of one", ["now", instant]],
+    ["a string under the format of an integer", ["now", instant]],
     ["a value left out", [undefined, instant]],
     ["an instant beyond what a Date holds", [8.64e15 + 1, instant]],
   ])("is none for %s", (_, [value, type]) => {

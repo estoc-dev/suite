@@ -181,7 +181,20 @@ describe("what is made of a collection bound to a snapshot", () => {
     expect(await namesOf(two.boundTo(snapshot).union(three.boundTo(snapshot)))).toEqual(["open", "shut"]);
     const other = await store.snapshot();
     expect(() => two.boundTo(snapshot).union(three.boundTo(other))).toThrow(/more than one/);
-    expect(() => two.boundTo(snapshot).rowsJoinedAt("home", linkedCity.boundTo(other))).toThrow(/more than one/);
+  });
+
+  it("joined to the rows of an index, is read of its own source whatever that index is bound to", async () => {
+    const store = await storeHolding(open);
+    const earlier = await store.snapshot();
+    await store.write(batchOf(shut));
+    const later = await store.snapshot();
+    const citiesJoinedTo = (linked: typeof linkedCity) => shopRows.boundTo(earlier).rowsJoinedAt("home", linked);
+    expect(await citiesOf(citiesJoinedTo(linkedCity))).toEqual(["Lisbon"]);
+    expect(await citiesOf(citiesJoinedTo(linkedCity.boundTo(earlier)))).toEqual(["Lisbon"]);
+    expect(await citiesOf(citiesJoinedTo(linkedCity.boundTo(later)))).toEqual(["Lisbon"]);
+    const joinedToBound = shopRows.rowsJoinedAt("home", linkedCity.boundTo(earlier));
+    await expect(rowsOf(joinedToBound)).rejects.toThrow(/has none/);
+    expect(await citiesOf(joinedToBound.boundTo(later))).toEqual(["Lisbon", "Porto"]);
   });
 });
 

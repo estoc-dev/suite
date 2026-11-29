@@ -28,8 +28,7 @@ import { type RecordData, recordSchema } from "./record.ts";
 import type { BlobSet, Source } from "./scan.ts";
 import { rowsSortedBy } from "./sorted-rows.ts";
 
-// A field named `10` is a number among the keys of the row's type, and is written "10" here.
-export type FieldNames<F> = readonly `${keyof F & (string | number)}`[];
+export type FieldNames<F> = readonly (keyof F & string)[];
 
 /**
  * What gives the members of a collection among the blobs of whatever source it is read of. A
@@ -37,8 +36,8 @@ export type FieldNames<F> = readonly `${keyof F & (string | number)}`[];
  */
 export abstract class Expression {
   /**
-   * What it gives in a later reading of a store starts with the links it gave in an earlier one, in
-   * that order: an index reads only those after the ones it read before.
+   * Where a reading adds to the rows kept of an earlier one, what it gives starts with the links it
+   * gave then, in that order: an index reads only those after the ones it read before.
    */
   abstract listingIn(blobSet: BlobSet): Promise<Listing>;
 }
@@ -397,8 +396,9 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
         },
       }),
     );
-    const source = sharedSourceOf([this, linked]);
-    return new UniformCollection<ValueMap>(new Derivation(schema, parts), source) as UniformCollection<F & G>;
+    // `linked` reads the blob each row links to and no blob of a source, so a source it is bound to
+    // is none of the join's.
+    return new UniformCollection<ValueMap>(new Derivation(schema, parts), sourceOf(this)) as UniformCollection<F & G>;
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {
@@ -409,7 +409,7 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
    * The order they come in when gone through is no part of what a collection gives, and this is how
    * to ask for one.
    */
-  async *orderedBy(...by: FieldNames<F>): AsyncIterable<EncodedObject<F>> {
+  async *orderedBy<N extends keyof F & string>(...by: readonly N[]): AsyncIterable<EncodedObject<F>> {
     yield* rowsSortedBy((await this.#derivedObjects()).objects, by, this.#derivation.schema);
   }
 

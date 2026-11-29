@@ -1,5 +1,5 @@
 import type { EncodedObject, ValueMap } from "@estoc/object";
-import { derivationOfRows, type FieldNames, UniformCollection } from "./collection.ts";
+import { derivationOfRows, UniformCollection } from "./collection.ts";
 import type { DerivedObjects } from "./derived-objects.ts";
 import { rowsSortedBy } from "./sorted-rows.ts";
 
@@ -7,9 +7,6 @@ import { rowsSortedBy } from "./sorted-rows.ts";
  * The rows that one scan gave of a uniform collection, as one whose members are written down:
  * these are its rows whenever it is scanned, whatever was written since. So a selection of them,
  * as `rowsWhere` makes one, gives of these rows alone.
- *
- * The order they come in when gone through is no part of what a scan gives, and `orderedBy` is how
- * to ask for one.
  */
 export class Rows<F extends ValueMap> extends UniformCollection<F> {
   readonly #objects: DerivedObjects<F>;
@@ -19,7 +16,7 @@ export class Rows<F extends ValueMap> extends UniformCollection<F> {
     this.#objects = objects;
   }
 
-  override async *orderedBy(...by: FieldNames<F>): AsyncIterable<EncodedObject<F>> {
+  override async *orderedBy<N extends keyof F & string>(...by: readonly N[]): AsyncIterable<EncodedObject<F>> {
     yield* rowsSortedBy(this.#objects.objects, by, this.#objects.rowSchema);
   }
 

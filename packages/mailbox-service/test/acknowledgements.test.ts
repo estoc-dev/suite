@@ -43,7 +43,7 @@ async function storeRecording(
   return store;
 }
 
-const acknowledgementsIn = async (store: Store) => dataOf(await store.scan(acknowledgements));
+const acknowledgementsIn = async (store: Store) => dataOf(acknowledgements.boundTo(await store.snapshot()));
 
 describe("the acknowledgements", () => {
   it("hold the acceptance and the Signature of an Acknowledgement that was signed and recorded, and none of a Signature recorded over anything else", async () => {

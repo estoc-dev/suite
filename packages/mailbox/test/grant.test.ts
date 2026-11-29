@@ -128,7 +128,7 @@ const grantFrom = async ({ store }: Person, from: Person, to: Person) =>
 describe("the index of mailbox grants", () => {
   const grantsIn = async (store: Store) => {
     const data = [];
-    for await (const row of await store.scan(mailboxGrants)) data.push(row.data);
+    for await (const row of mailboxGrants.boundTo(await store.snapshot())) data.push(row.data);
     return data;
   };
 

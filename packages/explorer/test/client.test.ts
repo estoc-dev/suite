@@ -476,7 +476,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     expect(textsIn(page.rows)).toEqual(["a", "b"]);
   });
 
-  it("reads a page of it from the rows that whatever else scans the index in that store reads", async () => {
+  it("reads a page of it without working out again the rows of the index that were read of the store before", async () => {
     const store = await storeRecording("a");
     let readCount = 0;
     const countedTexts = indexOverRecordedNotes(notedTextSchema, ({ link, data }) => {
@@ -484,7 +484,7 @@ describe("a client of a runtime that is given the list of an index", () => {
       return [{ text: data.text, note: new LinkValue(link) }];
     });
     const texts: string[] = [];
-    for await (const { data } of await store.scan(countedTexts)) texts.push(data.text);
+    for await (const { data } of countedTexts.boundTo(await store.snapshot())) texts.push(data.text);
     expect(texts).toEqual(["a"]);
     const page = await clientOf(store, [listOfRows(countedTexts, "Counted texts", ["text"])]).page(
       "Counted texts",

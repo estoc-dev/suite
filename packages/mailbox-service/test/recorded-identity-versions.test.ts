@@ -16,7 +16,8 @@ async function storeRecording(
   return store;
 }
 
-const recordedIdentityVersionsIn = async (store: Store) => dataOf(await store.scan(recordedIdentityVersions));
+const recordedIdentityVersionsIn = async (store: Store) =>
+  dataOf(recordedIdentityVersions.boundTo(await store.snapshot()));
 
 describe("the recorded identity versions", () => {
   it("hold the identifier and the link of a Signed Identity that a Written Object among the records links to, and none of one that is held and not recorded", async () => {

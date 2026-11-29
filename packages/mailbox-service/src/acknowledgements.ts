@@ -39,9 +39,9 @@ export interface Acknowledgements {
 
 export const acknowledgementsView: View<DataOf<typeof acknowledgements.rowSchema>, Acknowledgements> = {
   index: acknowledgements,
-  read: (rows, reader) => ({
+  read: (rows) => ({
     async acknowledgementOf(acceptance) {
-      const signed = await reader.scan(rows.rowsWhere("acceptance", new LinkValue(acceptance)));
+      const signed = rows.rowsWhere("acceptance", new LinkValue(acceptance));
       for await (const { data } of signed.orderedBy("acknowledgement")) return data.acknowledgement.link;
       return undefined;
     },
@@ -60,9 +60,9 @@ export interface OpenedMailboxes {
 
 export const openedMailboxesView: View<DataOf<typeof openedMailboxes.rowSchema>, OpenedMailboxes> = {
   index: openedMailboxes,
-  read: (rows, reader) => ({
+  read: (rows) => ({
     async acknowledgementOf(transport) {
-      const opened = await reader.scan(rows.rowsWhere("transport", new LinkValue(transport)));
+      const opened = rows.rowsWhere("transport", new LinkValue(transport));
       for await (const { data } of opened.orderedBy("acknowledgement")) return data.acknowledgement.link;
       return undefined;
     },

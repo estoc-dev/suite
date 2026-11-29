@@ -26,8 +26,7 @@ const latest: View<Tagged, Latest> = {
   read: (rows, reader) => ({
     async noteTagged(tag) {
       let last: Link<unknown> | undefined;
-      for await (const { data } of (await reader.scan(rows.rowsWhere("tag", tag))).orderedBy("at"))
-        last = data.note.link;
+      for await (const { data } of rows.rowsWhere("tag", tag).orderedBy("at")) last = data.note.link;
       return last === undefined ? undefined : (await readObject(reader, last, noteSchema)).data;
     },
   }),

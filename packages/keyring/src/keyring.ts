@@ -23,7 +23,7 @@ export class Keyring {
   }
 
   async signerFor(key: Link<unknown>): Promise<Signer | undefined> {
-    const rows = await this.#store.scan(heldKeys.rowsWhere("key", new LinkValue(key)));
+    const rows = heldKeys.rowsWhere("key", new LinkValue(key)).boundTo(await this.#store.snapshot());
     for await (const { data } of rows.orderedBy())
       return (await this.#secretKeys.read(data.secretKey.link, this.#store)).signer;
     return undefined;

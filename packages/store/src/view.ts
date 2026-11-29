@@ -1,6 +1,6 @@
 import type { Reader, ValueMap } from "@estoc/object";
 import type { Index, UniformCollection } from "./collection.ts";
-import type { Scannable, Store } from "./store.ts";
+import type { Store } from "./store.ts";
 
 export interface View<F extends ValueMap, V> {
   readonly index: Index<F>;
@@ -8,7 +8,7 @@ export interface View<F extends ValueMap, V> {
    * `reader` is what `rows` are read of. A row may link to what it does not hold: a row of
    * another index, which is not written to it, or a blob that is yet to be.
    */
-  read(rows: UniformCollection<F>, reader: Scannable & Reader): V;
+  read(rows: UniformCollection<F>, reader: Reader): V;
 }
 
 /**

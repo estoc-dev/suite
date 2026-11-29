@@ -18,7 +18,7 @@ async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uin
   return store;
 }
 
-const locationsIn = async (store: Store) => dataOf(await store.scan(locations));
+const locationsIn = async (store: Store) => dataOf(locations.boundTo(await store.snapshot()));
 
 describe("the locations", () => {
   it("hold the identifier that signed a Service, its at and the Signature, and none of a Signature over anything else", async () => {

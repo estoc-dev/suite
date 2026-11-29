@@ -841,7 +841,7 @@ describe("the rows of an index bound to a snapshot", () => {
     return count;
   }
 
-  it("say how many blobs the store held when they were read", async () => {
+  it("say how many blobs the store held when the snapshot was taken", async () => {
     const store = newStore();
     await recordIn(store, [first], [firstTag.bytes, ...schemas]);
     const heldCount = await blobCountOf(store);

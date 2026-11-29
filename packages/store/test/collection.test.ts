@@ -203,6 +203,7 @@ describe("an index bound to a collection that a store holds", () => {
     );
     expect(await textsOf(subjects.boundTo(collection))).toEqual(["soup"]);
     expect(await textsOf(texts.boundTo(collection))).toEqual(["a remark"]);
+    expect(await textsOf(collection.rowsTaking(textSchema, textPaths))).toEqual(["a remark"]);
   });
 
   it("reads what a row links to in the closure of a member, and is not filled where a row links to any other blob held", async () => {

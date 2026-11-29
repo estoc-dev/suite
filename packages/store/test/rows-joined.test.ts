@@ -122,11 +122,13 @@ describe("the rows of an index joined to those of the blob that a field links to
     expect(await failuresOf(store, tripEnds)).toEqual([]);
   });
 
-  it("fail the scan where the store does not hold a blob that a row links to", async () => {
+  it("fail to be read where the store does not hold a blob that a row links to", async () => {
     const absent = linkOf(new TextEncoder().encode("held by no store"));
     const astray = indexOverRows(trips, tripRow, ({ data: { name } }) => [{ name, route: new LinkValue(absent) }]);
     const store = await storeHolding(north);
-    await expect(store.scan(astray.rowsJoinedAt("route", routeEnds))).rejects.toThrow(`gives no blob for ${absent}`);
+    await expect(rowsOf(await store.scan(astray.rowsJoinedAt("route", routeEnds)))).rejects.toThrow(
+      `gives no blob for ${absent}`,
+    );
   });
 
   it("are joined again at a field that the join brought", async () => {
@@ -259,8 +261,8 @@ describe("the rows of an index joined to those of the blob that a field links to
     ]);
   });
 
-  it("fail the scan of what they are joined to, which a scan gives no blob", async () => {
+  it("fail the reading of what they are joined to, which a source gives no blob", async () => {
     const store = await storeHolding(north);
-    await expect(store.scan(routeEnds)).rejects.toThrow("a scan gives it no blob");
+    await expect(rowsOf(await store.scan(routeEnds))).rejects.toThrow("a source gives it no blob");
   });
 });

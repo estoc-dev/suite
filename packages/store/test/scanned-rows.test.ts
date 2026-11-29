@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   collectionOf,
   heldBlobs,
@@ -77,11 +77,12 @@ describe("the rows that a scan gave of an index", () => {
     expect(await namesIn(store, rows.rowsWhere("count", 2).rowsWhere("home", home))).toEqual(["late"]);
   });
 
-  it("are all that a scan of them gives", async () => {
+  it("are the rows of the index, and what a scan of them gives back", async () => {
     const store = await storeHolding(open, shut);
     const rows = await store.scan(shopRows);
     expect(await rowLinksIn(store, rows)).toEqual(await rowLinksIn(store, shopRows));
     expect(rows.rowSchema).toBe(shopRows.rowSchema);
+    expect(await store.scan(rows)).toBe(rows);
   });
 
   it("give none of what was written since the scan, which a later scan of the index gives", async () => {
@@ -103,22 +104,13 @@ describe("the rows that a scan gave of an index", () => {
     expect(await namesIn(store, rows.rowsWhere("count", 3))).toEqual(["shut"]);
   });
 
-  it("are given over a collection that the index gives no row of", async () => {
-    const store = await storeHolding(open);
+  it("are read of what they were scanned of, whatever else scans them or what is made of them", async () => {
+    const store = await storeHolding(open, shut);
     const rows = await store.scan(shopRows);
     const collection = await collectionIn(store, [lisbon.link]);
     expect(await namesIn(collection, shopRows)).toEqual([]);
-    expect(await namesIn(collection, rows)).toEqual(["open"]);
-    expect((await collection.scan(rows)).blobCount).toBe(1);
-  });
-
-  it("are refused by a scan over blobs that leave out one a row links to", async () => {
-    const store = await storeHolding(open, shut);
-    const rows = await store.scan(shopRows);
-    const collection = await collectionIn(store, [open.link]);
-    await expect(collection.scan(rows.rowsWhere("name", "open"))).rejects.toThrow(
-      `what it is over gives no blob for ${porto.link} of its closure`,
-    );
+    expect(await collection.scan(rows)).toBe(rows);
+    expect(await namesIn(collection, rows.rowsWhere("count", 3))).toEqual(["shut"]);
   });
 
   it("give the blobs that they link to under a field", async () => {
@@ -132,14 +124,16 @@ describe("the rows that a scan gave of an index", () => {
     expect(listed).toEqual(["Lisbon"]);
   });
 
-  it("are in a union with the rows of an index", async () => {
-    const store = await storeHolding(open);
-    const rows = await store.scan(shopRows);
-    await store.write(batchOf(shut, late));
-    expect(await namesIn(store, rows.union(shopRows.rowsWhere("count", 3)))).toEqual(["open", "shut"]);
+  it("in a union with the rows of an index, give those of both as the store was at the scan", async () => {
+    const store = await storeHolding(open, shut);
+    const rows = await store.scan(shopRows.rowsWhere("name", "open"));
+    await store.write(batchOf(late));
+    const withPorto = shopRows.rowsWhere("home", new LinkValue(porto.link));
+    expect(await namesIn(store, rows.union(withPorto))).toEqual(["open", "shut"]);
+    expect(await namesIn(store, withPorto)).toEqual(["late", "shut"]);
   });
 
-  it("are joined to the rows of an index that reads linkedBlob, and are no such index", async () => {
+  it("are joined to the rows of an index that reads linkedBlob", async () => {
     const cities = schema("City", { city: string() });
     const cityOfLinked = linkedBlob.rowsTaking(cities, { city: memberObjectOf(place).field("city") });
     const store = await storeHolding(open);
@@ -149,37 +143,33 @@ describe("the rows that a scan gave of an index", () => {
     for await (const { data } of await store.scan(rows.rowsJoinedAt("home", cityOfLinked)))
       joined.push({ name: data.name, city: data.city });
     expect(joined).toEqual([{ name: "open", city: "Lisbon" }]);
-    const homes = heldBlobs.rowsTaking(schema("Home", { place: link() }), { place: member.field("home") });
-    // @ts-expect-error The rows that a scan gave are not an index.
-    expect(() => homes.rowsJoinedAt("place", rows)).toThrow("this one reads something else");
   });
 
-  it("count the blobs of the scan that gave them, and a scan of what is made of them those of its own", async () => {
+  it("count the blobs the store held at the scan, as what is made of them does, whatever is written since", async () => {
     const store = await storeHolding(open);
     const rows = await store.scan(shopRows);
     const withTwo = rows.rowsWhere("count", 2);
     const heldCount = rows.blobCount;
-    expect((await store.scan(withTwo)).blobCount).toBe(heldCount);
+    expect(withTwo.blobCount).toBe(heldCount);
     await store.write(batchOf(late));
-    const laterCount = (await store.scan(shopRows)).blobCount;
-    expect(laterCount).toBeGreaterThan(heldCount);
-    expect((await store.scan(withTwo)).blobCount).toBe(laterCount);
-    expect((await store.scan(rows)).blobCount).toBe(laterCount);
+    expect((await store.scan(shopRows)).blobCount).toBeGreaterThan(heldCount);
+    expect((await store.scan(withTwo)).blobCount).toBe(heldCount);
     expect(rows.blobCount).toBe(heldCount);
   });
 
-  it("have a success of each as their results, which holds the row as what was read and what was given, and none of what gave them", async () => {
+  it("have as their results those of the index as the store was at the scan", async () => {
     const openShops = indexOver(heldBlobs, shopRow, ({ link }) => {
       if (link === shut.link) throw new Error("not open");
       return link === open.link ? [open.data] : [];
     });
-    const store = await storeHolding(open, shut);
+    const store = await storeHolding(open);
     const rows = await store.scan(openShops);
+    await store.write(batchOf(shut));
     const [row] = await rowLinksIn(store, rows);
     const successes: (readonly Link<unknown>[])[] = [];
     for await (const { data } of await store.scan(rows.results.rowsOf(successSchema)))
       successes.push([data.input.link, data.output.link]);
-    expect(successes).toEqual([[row, row]]);
+    expect(successes).toEqual([[open.link, row]]);
     expect(await failuresOf(store, rows)).toEqual([]);
     expect(await failuresOf(store, openShops)).toEqual([{ input: shut.link, error: "not open" }]);
   });
@@ -193,11 +183,5 @@ describe("the rows that a scan gave of an index", () => {
       { name: link === encodeObject(shopRow, open.data).link ? "open" : "other" },
     ]);
     expect(await namesIn(store, names)).toEqual(["open", "other"]);
-  });
-
-  it("have no definition, where the index scanned has one", async () => {
-    const store = await storeHolding(open);
-    expect(shopRows.definition).toBeDefined();
-    expectTypeOf(await store.scan(shopRows)).not.toHaveProperty("definition");
   });
 });

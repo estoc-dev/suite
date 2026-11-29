@@ -1,14 +1,13 @@
-import { type EncodedObject, type Link, type LinkValue, linkOf, type Schema, type ValueMap } from "@estoc/object";
-import { type Derivation, type Expression, Listing } from "./collection.ts";
+import { type EncodedObject, type Link, type LinkValue, linkOf, type ValueMap } from "@estoc/object";
+import type { Derivation, Expression, Listing } from "./collection.ts";
 import { failureOf, failureSchema, type StepResult, successOf, successSchema } from "./result.ts";
 import type { BlobSet } from "./scan.ts";
 
-class LinkedBlobs<T> extends Listing<T> {
+class LinkedBlobs<T> implements Listing<T> {
   readonly links: readonly Link<T>[];
   readonly #rows: Listing;
 
   constructor(links: readonly Link<T>[], rows: Listing) {
-    super();
     this.links = links;
     this.#rows = rows;
   }
@@ -20,13 +19,12 @@ class LinkedBlobs<T> extends Listing<T> {
 
 const resultSchemaBlobs = [...successSchema.blobs, ...failureSchema.blobs];
 
-class StepResults extends Listing {
+class StepResults implements Listing {
   readonly links: readonly Link<unknown>[];
   readonly #resultsByLink: ReadonlyMap<Link<unknown>, StepResult>;
   readonly #rows: Listing;
 
   constructor(resultsByLink: ReadonlyMap<Link<unknown>, StepResult>, rows: Listing) {
-    super();
     this.links = [...resultsByLink.keys()];
     this.#resultsByLink = resultsByLink;
     this.#rows = rows;
@@ -41,8 +39,8 @@ class StepResults extends Listing {
   }
 }
 
-/** The rows that a uniform collection gave of the blobs of one scan, which are its members there. */
-export class DerivedObjects<F extends ValueMap> extends Listing {
+/** The rows that a uniform collection gave of the blobs of one source, which are its members there. */
+export class DerivedObjects<F extends ValueMap> implements Listing {
   /** What comes of adding to these starts with them, in this order. */
   readonly objects: readonly EncodedObject<F>[];
   readonly links: readonly Link<unknown>[];
@@ -51,7 +49,6 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
    * lists these first. It is the same listing for these rows each time.
    */
   readonly results: Listing;
-  readonly blobCount: number;
   readonly #derivation: Derivation<F>;
   readonly #objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>>;
   readonly #listings: ReadonlyMap<Expression, Listing>;
@@ -63,9 +60,7 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
     objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>> = new Map(),
     listings: ReadonlyMap<Expression, Listing> = new Map(),
     resultsByLink: ReadonlyMap<Link<unknown>, StepResult> = new Map(),
-    blobCount = 0,
   ) {
-    super();
     this.#derivation = derivation;
     this.objects = [...objectsByLink.values()];
     this.links = [...objectsByLink.keys()];
@@ -73,24 +68,14 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
     this.#listings = listings;
     this.#resultsByLink = resultsByLink;
     this.results = new StepResults(resultsByLink, this);
-    this.blobCount = blobCount;
   }
 
-  get rowSchema(): Schema<F> {
-    return this.#derivation.schema;
-  }
-
-  /**
-   * It gives these where nothing was listed since and `blobSet` counts as many blobs. What reads
-   * written members alone has nothing more listed as a store grows, and its `blobCount` is still
-   * that of the scan it is given in.
-   */
   async adding(blobSet: BlobSet): Promise<DerivedObjects<F>> {
     const { partsByCollection } = this.#derivation;
     const listings = new Map<Expression, Listing>();
     for (const collection of partsByCollection.keys()) listings.set(collection, await collection.listingIn(blobSet));
     const isAsListed = [...listings].every(([collection, listing]) => this.#listings.get(collection) === listing);
-    if (isAsListed && blobSet.blobCount === this.blobCount) return this;
+    if (isAsListed) return this;
     const objectsByLink = new Map(this.#objectsByLink);
     const resultsByLink = new Map(this.#resultsByLink);
     for (const [collection, listing] of listings) {
@@ -115,7 +100,7 @@ export class DerivedObjects<F extends ValueMap> extends Listing {
         }
       }
     }
-    return new DerivedObjects(this.#derivation, objectsByLink, listings, resultsByLink, blobSet.blobCount);
+    return new DerivedObjects(this.#derivation, objectsByLink, listings, resultsByLink);
   }
 
   /**

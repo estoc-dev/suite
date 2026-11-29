@@ -1,7 +1,7 @@
 import type { EncodedObject, Link, Reader, ValueMap } from "@estoc/object";
 import { closureIn } from "./batch.ts";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import { type Derivation, derivationOf, heldRecords, Listing } from "./collection.ts";
+import { type Derivation, derivationOf, heldRecords, type Listing } from "./collection.ts";
 import { DerivedObjects } from "./derived-objects.ts";
 
 /** In the order their Records come among the blobs of `blobSet`. */
@@ -25,17 +25,19 @@ export interface BlobSet {
   rowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<DerivedObjects<F>>;
 }
 
-/** The blobs a store held at one listing, which stay as they are whatever is written to it afterwards. */
+/**
+ * Blobs that stay as they are: those a store held at one listing, whatever is written to it
+ * afterwards, or the members of a collection object with their closures.
+ */
 export interface Source {
   readonly blobCount: number;
   read<T>(use: (blobSet: BlobSet) => Promise<T>): Promise<T>;
 }
 
-class ListedLinks extends Listing {
+class ListedLinks implements Listing {
   readonly links: readonly Link<unknown>[];
 
   constructor(links: readonly Link<unknown>[] = []) {
-    super();
     this.links = links;
   }
 

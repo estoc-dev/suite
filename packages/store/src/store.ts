@@ -9,19 +9,23 @@ import {
   type RecordBatch,
   recordsOf,
 } from "./batch.ts";
-import { Collection, derivationOf, expressionOf, heldBlobs, type UniformCollection } from "./collection.ts";
+import { Collection, expressionOf, heldBlobs, sourceOf, type UniformCollection } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
-import { Rows } from "./rows.ts";
-import { blobSetOf, KeptRows, recordedStatementsIn } from "./scan.ts";
+import { blobSetOf, KeptRows, recordedStatementsIn, type Source } from "./scan.ts";
 
 export interface Scannable {
   /**
-   * A part that throws on a blob does not make the scan throw: anyone can send a blob that a part
-   * fails on, and that would stop the other rows from being read. What needs every row scans the
-   * `results` of the collection for failures, and those of each one it reads, where it holds that
-   * one: a module may keep to itself a collection that the one it gives reads.
+   * - A collection bound to a source is given back as it is. One bound to none is bound to what is
+   *   scanned, as it is now.
+   * - A part that throws on a blob does not make the reading throw: anyone can send a blob that a
+   *   part fails on, and that would stop the other rows from being read. What needs every row reads
+   *   the `results` of the collection for failures, and those of each one it reads, where it holds
+   *   that one: a module may keep to itself a collection that the one it gives reads.
+   * - Rows are worked out when the collection is read, so what the store fails to read of them is
+   *   thrown there. A scan throws only where it binds the collection and the store fails to list
+   *   its blobs.
    */
-  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>>;
+  scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<UniformCollection<F>>;
 }
 
 /**
@@ -60,7 +64,7 @@ export interface Store extends Scannable {
 export interface RecordedStatements {
   /** In the order their Records were first written. */
   readonly statements: readonly Link<EncodedObject>[];
-  /** As the `blobCount` of the rows of a scan: the statements read while the store holds as many are these. */
+  /** As the `blobCount` of a snapshot: the statements read while the store holds as many are these. */
   readonly blobCount: number;
 }
 
@@ -112,21 +116,27 @@ export class StoreOf implements Store {
 
   async heldCollection(link: Link<unknown>): Promise<Scannable> {
     const members = membersOf(await readObject(this, link, collectionSchema));
-    // Each scan reads the closures anew, so one that follows a failure of the store to read is not
-    // given that failure.
-    return {
-      scan: async (collection) => new Rows(await (await blobSetOf(members, this)).rowsOf(derivationOf(collection))),
-    };
+    // Each reading reads the closures anew, so one that follows a failure of the store to read is
+    // not given that failure.
+    const source: Source = { blobCount: members.length, read: async (use) => use(await blobSetOf(members, this)) };
+    const heldMembers = new Collection(expressionOf(heldBlobs), source);
+    return { scan: (collection) => boundWhereUnbound(collection, async () => heldMembers) };
   }
 
-  async scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<Rows<F>> {
-    const source = await this.#keptRows.source();
-    return source.read(async (blobSet) => new Rows(await blobSet.rowsOf(derivationOf(collection))));
+  async scan<F extends ValueMap>(collection: UniformCollection<F>): Promise<UniformCollection<F>> {
+    return boundWhereUnbound(collection, () => this.snapshot());
   }
 
   async snapshot(): Promise<Collection> {
     return new Collection(expressionOf(heldBlobs), await this.#keptRows.source());
   }
+}
+
+async function boundWhereUnbound<F extends ValueMap>(
+  collection: UniformCollection<F>,
+  scanned: () => Promise<Collection>,
+): Promise<UniformCollection<F>> {
+  return sourceOf(collection) === undefined ? collection.boundTo(await scanned()) : collection;
 }
 
 export const Store: new (backend: Backend) => Store = StoreOf;

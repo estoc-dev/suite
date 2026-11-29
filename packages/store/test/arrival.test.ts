@@ -136,6 +136,24 @@ describe("when something came to a user's devices, by the records of a store", (
     expect(await (await arrivals()).atOf(ada.link)).toBeUndefined();
   });
 
+  it("is read of a view while the store fails to list its blobs", async () => {
+    let isListable = true;
+    const backend = new (class extends MemoryBackend {
+      override async *blobs(start?: number) {
+        if (!isListable) throw new Error("the listing is gone");
+        yield* super.blobs(start);
+      }
+    })();
+    const store = new Store(backend);
+    const ada = card("Ada");
+    await store.write({ roots: [ada.link], blobs: blobsWith(ada) });
+    await store.record(writtenObjectsOf([ada.link], 7));
+    const arrivalTimes = await view(store, arrivalsOfCards);
+    isListable = false;
+
+    expect(await arrivalTimes.atOf(ada.link)).toBe(7);
+  });
+
   it("takes in what is recorded after, when viewed again", async () => {
     const { receive, arrivals } = sides();
     const [ada, ben] = [card("Ada"), card("Ben")];

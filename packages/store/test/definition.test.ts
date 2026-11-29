@@ -382,13 +382,16 @@ describe("the definition of an index", () => {
 
   it("is of no union with rows that are not an index, whichever comes first", async () => {
     const titles = recordedStatements.rowsTaking(titled, { title: memberCard.field("title") });
-    const selection = titles.rowsWhere("title", "a");
-    expectTypeOf(titles.union(selection)).not.toHaveProperty("definition");
-    expectTypeOf(selection.union(titles)).not.toHaveProperty("definition");
-    expect(titles.union(selection)).not.toHaveProperty("definition");
-    const store = await storeRecording(cardOf("a"), cardOf("b"));
-    expect(await titlesIn(store, titles.union(selection))).toEqual(["a", "b"]);
-    expect(await titlesIn(store, selection.union(titles))).toEqual(["a", "b"]);
+    const names = recordedStatements.rowsTaking(titled, { title: memberObjectOf(person).field("name") });
+    const selection = names.rowsWhere("title", "Ada");
+    const [titlesFirst, selectionFirst] = [titles.union(selection), selection.union(titles)];
+    expectTypeOf(titlesFirst).not.toHaveProperty("definition");
+    expectTypeOf(selectionFirst).not.toHaveProperty("definition");
+    expect(titlesFirst).not.toHaveProperty("definition");
+    expect(selectionFirst).not.toHaveProperty("definition");
+    const store = await storeRecording(cardOf("a"), ada);
+    expect(await titlesIn(store, titlesFirst)).toEqual(["Ada", "a"]);
+    expect(await titlesIn(store, selectionFirst)).toEqual(["Ada", "a"]);
   });
 });
 

@@ -16,12 +16,12 @@ import { blobSetOf, KeptRows, recordedStatementsIn } from "./scan.ts";
 
 export interface Scannable {
   /**
-   * - A blob that a part of an index throws on gives no rows of that part, and is listed in the
-   *   `failures` of the rows.
-   * - A failure does not make the scan throw: anyone can send a blob that an index fails on, and
-   *   that would stop the other rows from being read. What needs every row looks at the `failures`.
-   * - What an index reads, a blob or a row of another index, is read with its closure before any
-   *   part is given it. A blob of that closure is taken from the indexes read, which give their
+   * - A blob that a part of the collection throws on gives no rows of that part, and is listed in
+   *   the `failures` of the rows.
+   * - A failure does not make the scan throw: anyone can send a blob that a part fails on, and that
+   *   would stop the other rows from being read. What needs every row looks at the `failures`.
+   * - What a part reads, a blob or a row of another collection, is read with its closure before the
+   *   part is given it. A blob of that closure is taken from the collections read, which give their
    *   rows and the schema of those, or from the blobs that the scan is over. When it is in neither,
    *   or the store throws or gives no blob for it, the scan throws, and that is not listed in the
    *   `failures`.

@@ -11,5 +11,6 @@ export {
   optional,
   schema,
   string,
+  unixMilliseconds,
 } from "./fields.ts";
 export { type SecretData, secretSchema } from "./secret.ts";

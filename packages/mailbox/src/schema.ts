@@ -1,5 +1,5 @@
 import type { EncodedObject } from "@estoc/object";
-import { array, bytes, type DataOf, integer, link, schema } from "@estoc/schema";
+import { array, bytes, type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 
 /** `key` is an x25519 public key, 32 bytes. */
 export const mailboxSchema = schema("Mailbox", {
@@ -17,23 +17,23 @@ export const mailboxKeySchema = schema("Mailbox Key", {
 
 export type MailboxKeyData = DataOf<typeof mailboxKeySchema>;
 
-/** `at` is in milliseconds since the Unix epoch, by the clock of the device that recorded it. */
+/** `at` is by the clock of the device that recorded it. */
 export const outboundSchema = schema("Outbound", {
   bundle: link<never>(),
   mailbox: link<EncodedObject<MailboxData>>(),
-  at: integer(),
+  at: unixMilliseconds(),
 });
 
 export type OutboundData = DataOf<typeof outboundSchema>;
 
 /**
  * A grant with no `mailboxes` says the signer no longer takes the messages of whoever it is to.
- * `at` is in milliseconds since the Unix epoch, by the signer's clock.
+ * `at` is by the signer's clock.
  */
 export const mailboxGrantSchema = schema("Mailbox Grant", {
   to: link(),
   mailboxes: array(link<EncodedObject<MailboxData>>()),
-  at: integer(),
+  at: unixMilliseconds(),
 });
 
 export type MailboxGrantData = DataOf<typeof mailboxGrantSchema>;

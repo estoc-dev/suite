@@ -1,14 +1,14 @@
 import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
+import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import type { Store } from "./store.ts";
 
 /**
- * - `at` is in milliseconds since the Unix epoch, by the clock of the device that wrote the object.
+ * - `at` is by the clock of the device that wrote the object.
  * - `via` is left out for what was handed over out of band.
  */
 export const inboundSchema = schema("Inbound", {
   bundle: link<never>(),
-  at: integer(),
+  at: unixMilliseconds(),
   via: optional(link<EncodedObject>()),
 });
 

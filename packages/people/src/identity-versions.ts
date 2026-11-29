@@ -1,6 +1,6 @@
 import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
-import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
+import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { type Arrivals, type Collection, heldBlobs, type Index, indexOver } from "@estoc/store";
 import type { People, Person } from "./person.ts";
 
@@ -12,7 +12,7 @@ const { signedIdentities } = identityKit;
  */
 const identityVersionSchema = schema("Identity Version", {
   identifier: link(),
-  at: integer(),
+  at: unixMilliseconds(),
   signedIdentity: link(),
   lastCrisis: optional(link()),
 });

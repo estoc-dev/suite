@@ -1,7 +1,7 @@
 import { identityKit, type Signature } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import { type SeenIdentityVersions, verifiedSignaturesOf } from "@estoc/people";
-import { type DataOf, integer, link, schema } from "@estoc/schema";
+import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import { heldBlobs, linkedBlob, memberObjectOf, type View } from "@estoc/store";
 import { serviceSchema } from "./schemas.ts";
 
@@ -9,11 +9,11 @@ const { signatures } = identityKit;
 
 const locationSchema = schema("Location", {
   identifier: link(),
-  at: integer(),
+  at: unixMilliseconds(),
   service: link(),
 });
 
-const serviceTimeSchema = schema("Service Time", { at: integer() });
+const serviceTimeSchema = schema("Service Time", { at: unixMilliseconds() });
 
 const signedServices = verifiedSignaturesOf(serviceSchema, heldBlobs).rowsJoinedAt(
   "object",

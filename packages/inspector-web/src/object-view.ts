@@ -24,12 +24,19 @@ function valueView(value: Value, partCount: number): HTMLElement {
 }
 
 // The problems of an array or a map come before what it holds, so that they are not read as those of its last part.
-function slotView({ value, problems, parts }: Slot, key?: string): HTMLElement {
+function slotView({ value, meaning, problems, parts }: Slot, key?: string): HTMLElement {
   const content = value === undefined ? problems.length === 0 && muted("left out") : valueView(value, parts.length);
   return h(
     "div",
     { class: key === undefined ? "slot" : "slot part" },
-    content && h("div", { class: "line" }, key !== undefined && mono(key, "key"), content),
+    content &&
+      h(
+        "div",
+        { class: "line" },
+        key !== undefined && mono(key, "key"),
+        content,
+        meaning !== undefined && muted(` · ${meaning}`),
+      ),
     problems.map((problem) => h("p", { class: "problem" }, problem)),
     parts.map((part) => slotView(part.slot, part.key)),
   );

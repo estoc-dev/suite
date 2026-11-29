@@ -1,16 +1,13 @@
 import { type Link, LinkValue, type Schema } from "@estoc/object";
-import { type DataOf, integer, link, schema } from "@estoc/schema";
+import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import { linkedBlob, recordedStatements } from "./collection.ts";
 import { anyMemberObject, memberObjectOf } from "./definition.ts";
 import { inboundSchema } from "./inbound.ts";
 import type { View } from "./view.ts";
 import { writtenObjectSchema } from "./written-object.ts";
 
-/**
- * `at` is the `at` of the Inbound or Written Object, in milliseconds since the Unix epoch, by the
- * clock of the device that recorded it.
- */
-export const arrivalSchema = schema("Arrival", { object: link(), at: integer() });
+/** `at` is the `at` of the Inbound or Written Object, by the clock of the device that recorded it. */
+export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
 
 export type ArrivalData = DataOf<typeof arrivalSchema>;
 

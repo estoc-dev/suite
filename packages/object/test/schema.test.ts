@@ -100,6 +100,16 @@ describe("decodeSchema", () => {
       /has no items/,
     ],
     [
+      "with a format that its type has not",
+      { title: "Note", fields: { at: { type: "integer", format: "unix-seconds" } } },
+      /the format of the field at is one of unix-milliseconds/,
+    ],
+    [
+      "with a format on a type that has none",
+      { title: "Note", fields: { text: { type: "string", format: "unix-milliseconds" } } },
+      /the field text is of a type with no format/,
+    ],
+    [
       "with a field marked optional with false",
       { title: "Note", fields: { text: { type: "string", optional: false } } },
       /optional with true/,

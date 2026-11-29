@@ -2,8 +2,19 @@ import { isValueMap, LinkValue, memberOf, type Value, type ValueMap } from "./ob
 
 const types = ["array", "link", "bytes", "integer", "string", "boolean", "any"] as const;
 
+/**
+ * A format says what the values of a field mean, and leaves which values fit to the type.
+ * - `unix-milliseconds` is an instant, in milliseconds since the Unix epoch.
+ */
+const formats = { integer: ["unix-milliseconds"] } as const;
+
+type Formats = typeof formats;
+
+const formatsOf: { readonly [type: string]: readonly Value[] | undefined } = formats;
+
 type Type =
-  | { readonly type: Exclude<(typeof types)[number], "array"> }
+  | { readonly type: Exclude<(typeof types)[number], "array" | keyof Formats> }
+  | { readonly [T in keyof Formats]: { readonly type: T; readonly format?: Formats[T][number] } }[keyof Formats]
   | { readonly type: "array"; readonly items: Item };
 
 /** Not optional, since an array has no place left empty. */
@@ -26,8 +37,8 @@ export type RootData = { readonly title: string; readonly fields: Value };
 
 /**
  * - What `fields` may hold is more than the root schema can say, so it is checked here.
- * - A field says its type and whether it is optional, and nothing more: bounds, lengths and fixed
- *   values are for the program that reads the object to check.
+ * - A field says no bounds, lengths or fixed values: those are for the program that reads the object
+ *   to check.
  * - No place in a document takes a link, so the closure of a schema is the schema and its root
  *   schema.
  */
@@ -45,10 +56,17 @@ function validateField(field: Value, place: string): void {
 }
 
 function validateType(value: Value, place: string): void {
-  const { type, items, ...rest } = membersOf(value, place);
-  refuseMembers(rest, `${place} holds a type, and items when it is an array`);
+  const { type, items, format, ...rest } = membersOf(value, place);
+  refuseMembers(rest, `${place} holds a type, items when it is an array, and a format where its type has one`);
   if (!types.includes(type as (typeof types)[number]))
     throw new Error(`the type of ${place} is one of ${types.join(", ")}`);
+  const known = formatsOf[type as string] ?? [];
+  if (format !== undefined && !known.includes(format))
+    throw new Error(
+      known.length > 0
+        ? `the format of ${place} is one of ${known.join(", ")}`
+        : `${place} is of a type with no format`,
+    );
   if (type === "array") {
     if (items === undefined) throw new Error(`${place} is an array, and says what its items are`);
     validateType(items, `the items of ${place}`);
@@ -71,7 +89,7 @@ const fits: { readonly [T in Item["type"]]: (value: Value) => boolean } = {
   array: Array.isArray,
   link: (value) => value instanceof LinkValue,
   bytes: (value) => value instanceof Uint8Array,
-  integer: Number.isSafeInteger,
+  integer: Number.isInteger,
   string: (value) => typeof value === "string",
   boolean: (value) => typeof value === "boolean",
   any: () => true,
@@ -81,7 +99,7 @@ const mismatch: { readonly [T in Item["type"]]: string } = {
   array: "not an array",
   link: "not a link",
   bytes: "not bytes",
-  integer: "not an integer of at most 2^53 - 1 either way",
+  integer: "not an integer",
   string: "not a string",
   boolean: "not a boolean",
   any: "not a value",

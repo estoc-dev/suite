@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
-import { array, boolean, type DataOf, integer, link, optional, schema } from "@estoc/schema";
+import { array, boolean, type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { distinctBlobsOf } from "./blobs.ts";
 import { isSameKey, type Key, type KeyObject, verify } from "./key/interface.ts";
@@ -17,12 +17,12 @@ export const identitySchema = schema("Identity", {
   root: link(),
   agents: array(link()),
   crisis: optional(boolean()),
-  at: integer(),
+  at: unixMilliseconds(),
 });
 
 export type IdentityData = DataOf<typeof identitySchema>;
 
-/** `at` is when the root signs it, in milliseconds since the Unix epoch by the root's clock. */
+/** `at` is when the root signs it, by the root's clock. */
 export interface IdentityObject {
   readonly link: Link<unknown>;
   readonly identifier: Link<unknown>;

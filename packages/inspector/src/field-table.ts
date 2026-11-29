@@ -1,11 +1,17 @@
-import { type Field, isValueMap, type Value } from "@estoc/object";
+import { type Field, type Item, isValueMap, type Value } from "@estoc/object";
 import type { Inspection } from "./inspection.ts";
+import { meaningOf } from "./meaning.ts";
 
 export type InspectedObject = Extract<Inspection, { readonly kind: "object" }>;
 
-/** `value` is none for a field that the data leaves out, and `parts` are the items of an array or the members of a map. */
+/**
+ * - `value` is none for a field that the data leaves out, and `parts` are the items of an array or
+ *   the members of a map.
+ * - `meaning` is what the format of its field, or of the items of its array, says the value is.
+ */
 export interface Slot {
   readonly value: Value | undefined;
+  readonly meaning: string | undefined;
   readonly problems: readonly string[];
   readonly parts: readonly Part[];
 }
@@ -34,22 +40,23 @@ export interface FieldTable {
 export function fieldTableOf({ data, schema }: InspectedObject): FieldTable {
   const fields = schema.kind === "schema" ? schema.document.fields : {};
   const problemsAt = new Map<string, string[][]>();
-  const slotAt = (path: string, value: Value | undefined): Slot => {
+  const slotAt = (path: string, value: Value | undefined, type: Field | Item | undefined): Slot => {
     const problems: string[] = [];
     const problemLists = problemsAt.get(path);
     if (problemLists === undefined) problemsAt.set(path, [problems]);
     else problemLists.push(problems);
+    const itemType = type?.type === "array" && Array.isArray(value) ? type.items : undefined;
     return {
       value,
+      meaning: meaningOf(value, type),
       problems,
-      parts: partsOf(value).map(([key, part]) => ({ key, slot: slotAt(`${path}/${key}`, part) })),
+      parts: partsOf(value).map(([key, part]) => ({ key, slot: slotAt(`${path}/${key}`, part, itemType) })),
     };
   };
-  const rowOf = (name: string, value: Value | undefined): FieldRow => ({
-    name,
-    field: Object.hasOwn(fields, name) ? fields[name] : undefined,
-    slot: slotAt(`#/${name}`, value),
-  });
+  const rowOf = (name: string, value: Value | undefined): FieldRow => {
+    const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+    return { name, field, slot: slotAt(`#/${name}`, value, field) };
+  };
   const rows = [
     ...Object.entries(data).map(([name, value]) => rowOf(name, value)),
     ...Object.keys(fields)

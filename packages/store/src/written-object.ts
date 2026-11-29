@@ -1,14 +1,11 @@
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { type DataOf, integer, link, schema } from "@estoc/schema";
+import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import type { RecordBatch } from "./batch.ts";
 import { type Index, recordedStatements } from "./collection.ts";
 import { memberObjectOf } from "./definition.ts";
 
-/**
- * `at` is when `object` was written, in milliseconds since the Unix epoch, by the clock of the
- * device that wrote it.
- */
-export const writtenObjectSchema = schema("Written Object", { object: link(), at: integer() });
+/** `at` is when `object` was written, by the clock of the device that wrote it. */
+export const writtenObjectSchema = schema("Written Object", { object: link(), at: unixMilliseconds() });
 
 export type WrittenObjectData = DataOf<typeof writtenObjectSchema>;
 

@@ -1,7 +1,7 @@
 import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { identityVersionsOver, type SeenIdentityVersions, verifiedSignaturesOf } from "@estoc/people";
-import { type DataOf, integer, link, schema } from "@estoc/schema";
+import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import { heldBlobs, linkedBlob, memberObjectOf, type View } from "@estoc/store";
 import { type MailboxData, type MailboxGrantData, mailboxGrantSchema } from "./schema.ts";
 
@@ -14,7 +14,7 @@ const { signatures, signedIdentities } = identityKit;
 const mailboxGrantRowSchema = schema("Mailbox Grant Row", {
   from: link(),
   to: link(),
-  at: integer(),
+  at: unixMilliseconds(),
   signature: link(),
 });
 
@@ -23,7 +23,7 @@ const grantSignature = memberObjectOf(grantSignatures.rowSchema);
 const grant = memberObjectOf(mailboxGrantSchema);
 
 const signedGrantSchema = schema("Signed Mailbox Grant", { from: link(), signature: link(), grant: link() });
-const grantRecipientSchema = schema("Mailbox Grant Recipient", { grantedAt: integer(), grantee: link() });
+const grantRecipientSchema = schema("Mailbox Grant Recipient", { grantedAt: unixMilliseconds(), grantee: link() });
 
 // The fields are named apart from those of an identity version, which the rows are joined to.
 const grantsToIdentityVersions = grantSignatures

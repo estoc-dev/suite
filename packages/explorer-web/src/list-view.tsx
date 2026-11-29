@@ -31,7 +31,9 @@ export function ListView(props: { source: Source; list: ListData; from: number |
                 {(row) => (
                   <tr>
                     <For each={page().columns}>
-                      {(column, index) => <td data-type={column.field.type}>{valueView(row[index()])}</td>}
+                      {(column, index) => (
+                        <td data-type={column.field.type}>{valueView(row[index()], column.field)}</td>
+                      )}
                     </For>
                   </tr>
                 )}

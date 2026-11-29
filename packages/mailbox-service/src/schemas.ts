@@ -1,5 +1,5 @@
 import { type EncodedObject, type Link, linkOf, ObjectValue, objectFormat } from "@estoc/object";
-import { array, bytes, type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { array, bytes, type DataOf, integer, link, schema, string, unixMilliseconds } from "@estoc/schema";
 
 /**
  * The id of an offer is the offer's link, so it names that offer for good, wherever and however
@@ -7,10 +7,10 @@ import { array, bytes, type DataOf, integer, link, schema, string } from "@estoc
  */
 export const ID = /^sha256:[0-9a-f]{64}$/;
 
-/** `at` is in milliseconds since the Unix epoch by the service's clock. */
+/** `at` is by the service's clock. */
 export const serviceSchema = schema("Service", {
   origin: string(),
-  at: integer(),
+  at: unixMilliseconds(),
   offers: array(link()),
 });
 
@@ -32,13 +32,10 @@ export const accountOfferSchema = schema("Account offer", { identity: link() });
 
 export type AccountOfferData = DataOf<typeof accountOfferSchema>;
 
-/**
- * `at` is when the service received the acceptance, in milliseconds since the Unix epoch by the
- * service's clock.
- */
+/** `at` is when the service received the acceptance, by the service's clock. */
 export const acknowledgementSchema = schema("Acknowledgement", {
   acceptance: link(),
-  at: integer(),
+  at: unixMilliseconds(),
 });
 
 export type AcknowledgementData = DataOf<typeof acknowledgementSchema>;
@@ -75,13 +72,10 @@ export const mailboxRequestSchema = schema("Mailbox request", {
 
 export type MailboxRequestData = DataOf<typeof mailboxRequestSchema>;
 
-/**
- * `at` is when the service received the request, in milliseconds since the Unix epoch by the
- * service's clock.
- */
+/** `at` is when the service received the request, by the service's clock. */
 export const mailboxAcknowledgementSchema = schema("Mailbox acknowledgement", {
   request: link(),
-  at: integer(),
+  at: unixMilliseconds(),
   sendId: bytes(),
   pickupId: bytes(),
 });

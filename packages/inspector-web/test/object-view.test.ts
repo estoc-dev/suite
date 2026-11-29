@@ -2,7 +2,7 @@
 import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
 import { inspect } from "@estoc/inspector";
 import { AbsentBlob, type Link, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
-import { any, array, schema, string } from "@estoc/schema";
+import { any, array, schema, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { bodyReading } from "../src/body-reading.ts";
@@ -51,6 +51,15 @@ describe("the view of an object", () => {
       "FieldValueType",
       "tags" + "array · 2 items" + '0"a"' + "18not a string" + "array of string",
       "text7not a stringstring",
+    ]);
+  });
+
+  it("shows beside an integer the instant that its format says it is", async () => {
+    const logSchema = schema("Log", { at: unixMilliseconds(), seen: array(unixMilliseconds()) });
+    const view = await viewOf(logSchema, { at: 1763078400000, seen: [0] });
+    expect(textsOf(view, "tbody tr")).toEqual([
+      "at" + "1763078400000 · 2025-11-14T00:00:00.000Z" + "integer",
+      "seen" + "array · 1 item" + "0" + "0 · 1970-01-01T00:00:00.000Z" + "array of integer",
     ]);
   });
 

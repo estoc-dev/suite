@@ -11,7 +11,7 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { any, array, link, optional, schema, string } from "@estoc/schema";
+import { any, array, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -97,6 +97,15 @@ describe("the view of a blob", () => {
       "more" + "map · 1 member" + "at3 bytes 000aff" + "any · optional",
       "tags" + "array · 2 items" + '0"a"' + "18not a string" + "array of string",
       "text7not a stringstring",
+    ]);
+  });
+
+  it("shows beside an integer the instant that its format says it is", async () => {
+    const logSchema = schema("Log", { at: unixMilliseconds(), seen: array(unixMilliseconds()) });
+    const view = await viewOf(logSchema, { at: 1763078400000, seen: [0] });
+    expect(textsOf(view, "tbody tr")).toEqual([
+      "at" + "1763078400000 · 2025-11-14T00:00:00.000Z" + "integer",
+      "seen" + "array · 1 item" + "0" + "0 · 1970-01-01T00:00:00.000Z" + "array of integer",
     ]);
   });
 

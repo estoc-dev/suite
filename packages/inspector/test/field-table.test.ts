@@ -1,5 +1,5 @@
 import { type Link, LinkValue, linkOf, ObjectValue, objectFormat, type Value, type ValueMap } from "@estoc/object";
-import { any, array, integer, link, optional, schema, string } from "@estoc/schema";
+import { any, array, integer, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldTableOf, inspect, type Slot } from "../src/index.ts";
 import { readerOf } from "./fixtures.ts";
@@ -19,11 +19,12 @@ async function tableOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.li
   return { ...fieldTableOf(inspection), schema: inspection.schema };
 }
 
-const slot = (value: Value | undefined, problems: readonly string[] = [], parts: Slot["parts"] = []): Slot => ({
-  value,
-  problems,
-  parts,
-});
+const slot = (
+  value: Value | undefined,
+  problems: readonly string[] = [],
+  parts: Slot["parts"] = [],
+  meaning?: string,
+): Slot => ({ value, meaning, problems, parts });
 
 function* problemsAt({ problems, parts }: Slot): Generator<string> {
   yield* problems;
@@ -83,6 +84,23 @@ describe("the rows of an object", () => {
         key: "files",
         slot: slot([{ photo }], [], [{ key: "0", slot: slot({ photo }, [], [{ key: "photo", slot: slot(photo) }]) }]),
       },
+    ]);
+  });
+
+  it("give the meaning of a value whose field has a format, and of each item of an array whose items have one", async () => {
+    const logSchema = schema("Log", { at: unixMilliseconds(), seen: array(unixMilliseconds()), count: integer() });
+    const { rows } = await tableOf({ at: 1763078400000, seen: [0, 1], count: 2 }, logSchema.link, ...logSchema.blobs);
+    expect(rows.map((row) => row.slot)).toEqual([
+      slot(1763078400000, [], [], "2025-11-14T00:00:00.000Z"),
+      slot(
+        [0, 1],
+        [],
+        [
+          { key: "0", slot: slot(0, [], [], "1970-01-01T00:00:00.000Z") },
+          { key: "1", slot: slot(1, [], [], "1970-01-01T00:00:00.001Z") },
+        ],
+      ),
+      slot(2),
     ]);
   });
 

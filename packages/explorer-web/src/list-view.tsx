@@ -1,4 +1,5 @@
 import type { ListData } from "@estoc/explorer";
+import { meaningOf } from "@estoc/inspector";
 import { createMemo, For, Show } from "solid-js";
 import { isShownLastFirst, readListPage, readRowSchema, type Source } from "./list-page.ts";
 import { fragmentOf, type ListPlace } from "./place.ts";
@@ -31,7 +32,11 @@ export function ListView(props: { source: Source; list: ListData; from: number |
                 {(row) => (
                   <tr>
                     <For each={page().columns}>
-                      {(column, index) => <td data-type={column.field.type}>{valueView(row[index()])}</td>}
+                      {(column, index) => (
+                        <td data-type={column.field.type}>
+                          {meaningOf(row[index()], column.field) ?? valueView(row[index()])}
+                        </td>
+                      )}
                     </For>
                   </tr>
                 )}

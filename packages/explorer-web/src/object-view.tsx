@@ -22,13 +22,14 @@ function heldView(value: Value, partCount: number): JSX.Element {
 }
 
 // The problems of an array or a map come before what it holds, so that they are not read as those of its last part.
-function slotView({ value, problems, parts }: Slot, key?: string): JSX.Element {
+function slotView({ value, meaning, problems, parts }: Slot, key?: string): JSX.Element {
   return (
     <div class={key === undefined ? "slot" : "slot part"}>
       {(value !== undefined || problems.length === 0) && (
         <div class="line">
           {key !== undefined && <span class="mono key">{key}</span>}
           {value === undefined ? <span class="muted">left out</span> : heldView(value, parts.length)}
+          {meaning !== undefined && <span class="muted"> · {meaning}</span>}
         </div>
       )}
       {problems.map((problem) => (

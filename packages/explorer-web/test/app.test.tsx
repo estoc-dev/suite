@@ -1,6 +1,6 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
 import { decodeObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import { any, array, boolean, bytes, link, optional, schema, string } from "@estoc/schema";
+import { any, array, boolean, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -172,6 +172,12 @@ describe("the page", () => {
       ["", "entry 0", "0"],
     ]);
     expect(textsOf(root, ".turns")).toEqual(["Rows 1 to 3 of 3"]);
+  });
+
+  it("shows an integer as the instant that the format of its column says it is", async () => {
+    const arrivalSchema = schema("Arrival", { name: string(), at: unixMilliseconds() });
+    const root = show(sourceOf(listOf("Arrivals", [{ name: "first", at: 1763078400000 }], [], arrivalSchema)));
+    await vi.waitFor(() => expect(cellsOf(root)).toEqual([["2025-11-14T00:00:00.000Z", "first"]]));
   });
 
   it("shows the list the fragment names, from the place it names, with links to the pages beside it", async () => {

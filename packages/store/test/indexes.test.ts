@@ -1154,16 +1154,18 @@ describe("an index over the blobs that the rows of another index link to", () =>
       expect(await rowDataOf(cards.boundTo(await store.snapshot()))).toEqual([]);
       expect(await failuresOf(cards.boundTo(await store.snapshot()))).toEqual([failure]);
     });
-  });
 
-  it("holds a row that links to a blob of the schema of the rows", async () => {
-    const schemaCards = indexOverObjects(recordedStatements, note, cardSchema, () => [
-      { card: new LinkValue(cardSchema.link), by: "" },
-    ]);
-    const store = newStore();
-    await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
-    expect(await sizesIn(store, sizesOver(schemaCards))).toEqual(sizesOf(cardSchema.bytes));
-    expect(await failuresOf(schemaCards.boundTo(await store.snapshot()))).toEqual([]);
+    it("has a failure of what was read where the blob is the schema of the rows", async () => {
+      const schemaCards = indexOverObjects(recordedStatements, note, cardSchema, () => [
+        { card: new LinkValue(cardSchema.link), by: "" },
+      ]);
+      const store = newStore();
+      await recordIn(store, [read], schemas);
+      expect(await rowDataOf(schemaCards.boundTo(await store.snapshot()))).toEqual([]);
+      expect(await failuresOf(schemaCards.boundTo(await store.snapshot()))).toEqual([
+        { input: read.link, error: `a row of ${read.link} links to ${cardSchema.link}, which is not in its closure` },
+      ]);
+    });
   });
 
   it("is refused where a row may hold no link under the field", () => {

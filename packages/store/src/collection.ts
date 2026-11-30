@@ -29,8 +29,6 @@ import {
   mappingOfEachInClosureAt,
   mappingOfEachLinkFrom,
   mappingTaking,
-  mappingWhere,
-  memberSchema,
 } from "./mapping.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import type { Reading, Source } from "./source.ts";
@@ -222,12 +220,6 @@ export class Collection {
   rowsTaking<F extends ValueMap>(schema: Schema<F>, paths: { readonly [N in keyof F]-?: ValuePath<F[N]> }): Index<F> {
     const mapping = mappingTaking(schema, paths);
     return new Index(new Derivation(schema, [{ collection: this.#expression, mapping }]), this.#source);
-  }
-
-  membersWhere<T>(path: ValuePath<T>, value: ValueComparedWith<T>): Collection {
-    const mapping = mappingWhere(path, value);
-    const members = new Derivation(memberSchema, [{ collection: this.#expression, mapping }]);
-    return new UniformCollection(members, this.#source).linksAt("member");
   }
 
   rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {
@@ -544,11 +536,11 @@ const heldObjectsBySchema = new Map<Link<Schema>, Collection>();
  * they came from: anyone can send a bundle with an object of any schema in it.
  */
 export function heldObjectsOf(schema: Schema): Collection {
-  // What reads the objects of one schema reads one collection: in a union each of them is read once, and
-  // which they are is worked out once for all that read them.
+  // What reads the objects of one schema reads one collection, so that in a union each of them is read
+  // once for all of them.
   const kept = heldObjectsBySchema.get(schema.link);
   if (kept !== undefined) return kept;
-  const objects = heldBlobs.membersWhere(anyMemberObject.schema, new LinkValue(schema.link));
+  const objects = heldObjects.rowsWhere("schema", new LinkValue(schema.link)).linksAt("object");
   heldObjectsBySchema.set(schema.link, objects);
   return objects;
 }

@@ -194,7 +194,6 @@ describe("what rows that paths or a schema give took of a blob", () => {
   const rowsMadeAnew = {
     "the objects of a schema": () => heldBlobs.rowsOf(note),
     "rows that paths give": () => heldBlobs.rowsTaking(textSchema, { text }),
-    "the members that a path takes a value of": () => heldBlobs.membersWhere(text, "a").rowsOf(note),
     "the rows that hold a value": () => heldBlobs.rowsOf(note).rowsWhere("text", "a"),
   };
 
@@ -206,16 +205,6 @@ describe("what rows that paths or a schema give took of a blob", () => {
     requestedLinks.length = 0;
     expect(await textsOf(rows().boundTo(await store.snapshot()))).toEqual(texts);
     expect(requestedLinks).toEqual([]);
-  });
-
-  it("is not kept for members that the path takes another value of", async () => {
-    const requestedLinks: Link<unknown>[] = [];
-    const store = await storeCalling((link) => requestedLinks.push(link));
-    const snapshot = await store.snapshot();
-    expect(await textsOf(heldBlobs.membersWhere(text, "a").rowsOf(note).boundTo(snapshot))).toEqual(["a"]);
-    requestedLinks.length = 0;
-    expect(await textsOf(heldBlobs.membersWhere(text, "b c").rowsOf(note).boundTo(snapshot))).toEqual(["b c"]);
-    expect(requestedLinks).toContain(first.link);
   });
 });
 

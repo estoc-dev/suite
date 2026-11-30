@@ -3,8 +3,8 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
   type Index,
   indexOver,
-  MemoryBackend,
   recordedWrittenObjects,
+  SqliteBackend,
   Store,
   type UniformCollection,
   writtenObjectsOf,
@@ -40,7 +40,7 @@ const headsOfItems = headsOfEachWrittenLineage("heads of items", ({ items, head 
   items.map((item) => ({ of: new LinkValue(item), head: new LinkValue(head.link) })),
 );
 
-const newStore = () => new Store(new MemoryBackend());
+const newStore = () => new Store(new SqliteBackend());
 
 async function recordHeads(store: Store, ...chains: readonly Lineage[]) {
   const notes = [first, second, third, other].map(({ bytes }) => bytes);

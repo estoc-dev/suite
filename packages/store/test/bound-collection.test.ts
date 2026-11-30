@@ -7,8 +7,8 @@ import {
   heldBlobs,
   indexOver,
   linkedBlob,
-  MemoryBackend,
   memberObjectOf,
+  SqliteBackend,
   Store,
   successSchema,
 } from "../src/index.ts";
@@ -38,7 +38,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new MemoryBackend());
+  const store = new Store(new SqliteBackend());
   await store.write(batchOf(...objects));
   return store;
 }

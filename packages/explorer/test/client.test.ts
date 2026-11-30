@@ -12,12 +12,11 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
-  type Backend,
   heldObjectSchema,
   indexOver,
-  MemoryBackend,
   memberObjectOf,
   recordedStatements,
+  SqliteBackend,
   Store,
   writtenObjectSchema,
   writtenObjectsOf,
@@ -41,17 +40,13 @@ const objectPairsIn = (rows: readonly Uint8Array[]) =>
 
 const sortedPairs = (pairs: [string, string][]) => [...pairs].sort();
 
-function backendNoting(requestedLinks: Link<unknown>[]): Backend {
-  const backend = new MemoryBackend();
-  return {
-    get(link) {
+function backendNoting(requestedLinks: Link<unknown>[]): SqliteBackend {
+  return new (class extends SqliteBackend {
+    override get(link: Link<unknown>) {
       requestedLinks.push(link);
-      return backend.get(link);
-    },
-    has: (link) => backend.has(link),
-    put: (blobs) => backend.put(blobs),
-    blobs: (start) => backend.blobs(start),
-  };
+      return super.get(link);
+    }
+  })();
 }
 
 function answerEach(far: Channel, resultOf: (name: string) => ValueMap): void {
@@ -147,23 +142,18 @@ describe("a client of a runtime", () => {
   });
 
   it("reads a page of Records as they were at the blobs it counts, though a statement is recorded while it is read", async () => {
-    const backend = new MemoryBackend();
+    let recordAfterListing: (() => Promise<void>) | undefined;
+    const backend = new (class extends SqliteBackend {
+      override async *blobs(start?: number) {
+        yield* super.blobs(start);
+        const record = recordAfterListing;
+        recordAfterListing = undefined;
+        await record?.();
+      }
+    })();
     const writer = await storeOfNote(backend);
     await writer.record(writtenObjectsOf([note.link], 1));
-    let recordAfterListing: (() => Promise<void>) | undefined;
-    const client = clientOf(
-      new Store({
-        get: (link) => backend.get(link),
-        has: (link) => backend.has(link),
-        put: (blobs) => backend.put(blobs),
-        async *blobs(start) {
-          yield* backend.blobs(start);
-          const record = recordAfterListing;
-          recordAfterListing = undefined;
-          await record?.();
-        },
-      }),
-    );
+    const client = clientOf(new Store(backend));
     const earlier = await client.page("Records", -1, 1);
     const later = writtenObjectsOf([linkOf(image)], 2);
     recordAfterListing = () => writer.record(later);
@@ -321,20 +311,16 @@ describe("a client of a runtime", () => {
   });
 
   it("receives a later reply while the first call is still pending", async () => {
-    const backend = new MemoryBackend();
     let giveNote = () => {};
     const noteIsGiven = new Promise<void>((resolve) => {
       giveNote = resolve;
     });
-    const slowBackend: Backend = {
-      async get(link) {
+    const slowBackend = new (class extends SqliteBackend {
+      override async get(link: Link<unknown>) {
         if (link === note.link) await noteIsGiven;
-        return backend.get(link);
-      },
-      has: (link) => backend.has(link),
-      put: (blobs) => backend.put(blobs),
-      blobs: (start) => backend.blobs(start),
-    };
+        return super.get(link);
+      }
+    })();
     const client = clientOf(await storeOfNote(slowBackend));
     const slowRead = client.get(note.link);
     expect(await client.get(linkOf(image))).toEqual(image);
@@ -401,7 +387,7 @@ describe("a client of a runtime that is given the list of an index", () => {
   const notesList = listOfRows(notedTexts, "Notes by text", ["text"]);
 
   async function storeRecording(...texts: readonly string[]): Promise<Store> {
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await recordNotes(store, ...texts);
     return store;
   }

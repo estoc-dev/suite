@@ -5,7 +5,7 @@ import {
   type Collection,
   failureSchema,
   heldBlobs,
-  MemoryBackend,
+  SqliteBackend,
   Store,
   successSchema,
   type UniformCollection,
@@ -29,7 +29,7 @@ const wordOf = (text: string) => encodeObject(word, { word: text });
 const [greeting, blank, unread] = [noteOf("hello world"), noteOf(""), noteOf("almost !unread")];
 
 async function storeHolding(...notes: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new MemoryBackend());
+  const store = new Store(new SqliteBackend());
   await store.write({
     roots: notes.map(({ link }) => link),
     blobs: [...notes.map(({ bytes }) => bytes), ...note.blobs],

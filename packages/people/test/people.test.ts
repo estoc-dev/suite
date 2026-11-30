@@ -1,7 +1,7 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { failureSchema, MemoryBackend, Store, view } from "@estoc/store";
+import { failureSchema, SqliteBackend, Store, view } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { checkHonors, identityVersions, peopleView } from "../src/index.ts";
 import { identityVersionInHand } from "./fixtures.ts";
@@ -18,7 +18,7 @@ describe("the index of the people of a store", () => {
       identity: new LinkValue(second.identity.link),
       signature: new Uint8Array(64),
     });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
 
     const rows = identityVersions.boundTo(await store.snapshot());
@@ -39,7 +39,7 @@ describe("a person of a store, found by their identifier", () => {
   it("has as current the latest identity version the store holds", async () => {
     const published = await publish(root, { at: 1_000 });
     const later = await publish(root, { prior: published, at: 2_000 });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({ roots: [later.link], blobs: [...later.blobs] });
 
     const people = await view(store, peopleView);
@@ -52,7 +52,7 @@ describe("a person of a store, found by their identifier", () => {
   it("has as current the crisis among the identity versions the store holds", async () => {
     const published = await publish(root, { at: 1_000 });
     const crisis = await publish(root, { prior: published, isCrisis: true, at: 2_000 });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({ roots: [crisis.link], blobs: [...crisis.blobs] });
 
     const people = await view(store, peopleView);
@@ -63,7 +63,7 @@ describe("a person of a store, found by their identifier", () => {
     const other = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(9));
     const published = await publish(root, { at: 1_000 });
     const ofOther = await publish(other, { at: 2_000 });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({ roots: [ofOther.link], blobs: [...ofOther.blobs] });
 
     const people = await view(store, peopleView);
@@ -80,7 +80,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const byAgent = await signatures
       .actor(agent, listing, identityVersionInHand)
       .sign(encodeObject(note, { text: "hello" }));
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({ roots: [listing.link], blobs: [...listing.blobs] });
 
     await expect(checkHonors(await view(store, peopleView), byAgent)).resolves.toBeUndefined();
@@ -92,7 +92,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
       .actor(agent, listing, identityVersionInHand)
       .sign(encodeObject(note, { text: "hello" }));
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
 
     await expect(checkHonors(await view(store, peopleView), byAgent)).rejects.toThrow(
@@ -108,7 +108,7 @@ describe("an actor that asks the people of a store", () => {
 
   it("signs by an identity version the store takes in after the actor is made", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     const actor = signatures.actor(agent, listing, async (inHand) => (await view(store, peopleView)).current(inHand));
     expect((await actor.sign(hello)).signedIdentity.link).toBe(listing.link);
 
@@ -121,7 +121,7 @@ describe("an actor that asks the people of a store", () => {
 
   it("signs nothing once the store takes in an identity version that does not list its key", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     const actor = signatures.actor(agent, listing, async (inHand) => (await view(store, peopleView)).current(inHand));
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
     await store.write({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });

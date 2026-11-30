@@ -3,7 +3,7 @@ import { ed25519, identityKit, type SignedIdentityObject, signedIdentitySchema }
 import { Keyring } from "@estoc/keyring";
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { Intake, MemoryBackend, perform, Store, writtenObjectSchema } from "@estoc/store";
+import { Intake, perform, SqliteBackend, Store, writtenObjectSchema } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import {
   grant,
@@ -31,7 +31,7 @@ interface Person {
 }
 
 async function person(): Promise<Person> {
-  const store = new Store(new MemoryBackend());
+  const store = new Store(new SqliteBackend());
   const keyring = new Keyring(store, secretKeys);
   const root = await keyring.signerFor((await keyring.generate(ed25519)).link);
   if (root === undefined) throw new Error("a keyring signs with a key it generated");

@@ -19,7 +19,7 @@ import {
   objectFormat,
 } from "@estoc/object";
 import { peopleView } from "@estoc/people";
-import { Intake, MemoryBackend, Store, view } from "@estoc/store";
+import { Intake, SqliteBackend, Store, view } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";
 import {
   grantSeriesView,
@@ -60,7 +60,7 @@ interface Person {
 
 const signerOf = (fill: number) => SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
 
-async function person(fill: number, backend = new MemoryBackend()): Promise<Person> {
+async function person(fill: number, backend = new SqliteBackend()): Promise<Person> {
   const signer = signerOf(fill);
   const signedIdentity = await publish(signer, { at: 0 });
   const store = new Store(backend);
@@ -458,7 +458,7 @@ describe("a grant by an agent that a later identity version does not list", () =
   });
 
   it("reads alike from a store made again on the same backend", async () => {
-    const backend = new MemoryBackend();
+    const backend = new SqliteBackend();
     const [alice, bob] = await Promise.all([person(1), person(2, backend)]);
     const [former, current] = [
       personSigningAs(alice, formerAgent, listingIdentityVersion),
@@ -479,7 +479,7 @@ describe("a grant by an agent that a later identity version does not list", () =
 test("a view whose store fails to give a grant that came in fails, and a later one reads the grant", async () => {
   let failingLink: Link<unknown> | undefined;
   const diskError = new Error("the disk fails to read");
-  const backend = new (class extends MemoryBackend {
+  const backend = new (class extends SqliteBackend {
     override get(link: Link<unknown>): Promise<Uint8Array | undefined> {
       return link === failingLink ? Promise.reject(diskError) : super.get(link);
     }

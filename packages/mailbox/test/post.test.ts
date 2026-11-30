@@ -5,10 +5,10 @@ import { link, schema, secretSchema, string } from "@estoc/schema";
 import {
   Intake,
   inboundSchema,
-  MemoryBackend,
   memberObjectOf,
   recordedStatements,
   recordSchema,
+  SqliteBackend,
   Store,
 } from "@estoc/store";
 import { describe, expect, it } from "vitest";
@@ -37,7 +37,7 @@ const signature = await signatures.actor(alice, await publish(alice, { at: 0 }),
 const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
-async function postAt(network: MemoryNetwork, store = new Store(new MemoryBackend())) {
+async function postAt(network: MemoryNetwork, store = new Store(new SqliteBackend())) {
   let now = 1000;
   return { store, post: new Post(store, { transports: [network.transport], clock: () => now++ }) };
 }
@@ -46,7 +46,7 @@ async function handOver({ store }: { readonly store: Store }, mailbox: Bundle) {
   await new Intake(store).receive(mailbox);
 }
 
-async function prepareSender(network: MemoryNetwork, backend = new MemoryBackend()) {
+async function prepareSender(network: MemoryNetwork, backend = new SqliteBackend()) {
   const at = await postAt(network, new Store(backend));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
@@ -55,7 +55,7 @@ async function prepareSender(network: MemoryNetwork, backend = new MemoryBackend
 }
 
 // The record of its mailbox is at 1000, so the clock reads 1001 next.
-async function openReceiver(network: MemoryNetwork, backend = new MemoryBackend()) {
+async function openReceiver(network: MemoryNetwork, backend = new SqliteBackend()) {
   const at = await postAt(network, new Store(backend));
   const queue = network.queue();
   const inbox = await at.post.openInbox(() => queue.transport);
@@ -150,7 +150,7 @@ describe("an outbox", () => {
 
   it("refuses a root when the store no longer gives a blob of its closure, and sends and records nothing", async () => {
     let lostLink: Link<unknown> | undefined;
-    const backend = new (class extends MemoryBackend {
+    const backend = new (class extends SqliteBackend {
       override get(link: Link<unknown>): Promise<Uint8Array | undefined> {
         return link === lostLink ? Promise.resolve(undefined) : super.get(link);
       }
@@ -225,7 +225,7 @@ describe("an inbox", () => {
   it("leaves a record of its Mailbox Key and none of its mailbox when the store fails to record the mailbox", async () => {
     const network = new MemoryNetwork();
     let writesLeft = 1;
-    const backend = new (class extends MemoryBackend {
+    const backend = new (class extends SqliteBackend {
       override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
@@ -308,7 +308,7 @@ describe("an inbox", () => {
   it("stops collecting when the store fails to write, and leaves what it was keeping to collect again", async () => {
     const network = new MemoryNetwork();
     let isDiskFull = false;
-    const backend = new (class extends MemoryBackend {
+    const backend = new (class extends SqliteBackend {
       override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
         return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
       }

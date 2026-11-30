@@ -20,8 +20,7 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, collect, fetchService, openInbox, recordedSignatures } from "@estoc/mailbox-service";
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import { Store } from "@estoc/store";
-import { SqliteBackend } from "@estoc/store/sqlite";
+import { SqliteBackend, Store } from "@estoc/store";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { Client, socketChannel } from "../src/index.ts";
@@ -61,7 +60,7 @@ async function start(args: readonly string[]) {
 }
 
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
-  const backend = new SqliteBackend(database);
+  const backend = new SqliteBackend({ blobsFile: { path: database } });
   try {
     const links: Link<unknown>[] = [];
     for await (const link of new Store(backend).blobs()) links.push(link);
@@ -177,7 +176,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { publicKey } = await MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
-    const backend = new SqliteBackend(database);
+    const backend = new SqliteBackend({ blobsFile: { path: database } });
     await new Store(backend).write({
       roots: [mailbox.link, note.link],
       blobs: [...blobsOf(mailbox), ...blobsOf(transport), ...blobsOf(note)],
@@ -202,7 +201,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await exitCode).toBe(0);
     await reply;
 
-    const reopened = new SqliteBackend(database);
+    const reopened = new SqliteBackend({ blobsFile: { path: database } });
     onTestFinished(() => reopened.close());
     const store = new Store(reopened);
     const outbounds: unknown[] = [];

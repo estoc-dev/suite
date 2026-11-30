@@ -1,5 +1,4 @@
-import { type Bytes, type EncodedObject, type Link, readObject } from "@estoc/object";
-import { type Backend, blobIn } from "./backend.ts";
+import { type Bytes, type EncodedObject, type Link, linkOf, readObject } from "@estoc/object";
 import {
   type Batch,
   closureIn,
@@ -11,10 +10,9 @@ import {
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
-import type { KeptOutcomes } from "./kept-outcomes.ts";
 import { KeptSteps } from "./kept-steps.ts";
-import { MemoryKeptOutcomes } from "./memory.ts";
 import { KeptRows, recordedStatementsIn } from "./source.ts";
+import type { SqliteBackend } from "./sqlite-backend.ts";
 
 /**
  * - Holding a blob says that it came in, and not whose it is: what reads the blobs themselves reads
@@ -35,7 +33,6 @@ export interface Store {
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   write(batch: Batch): Promise<void>;
   record(batch: RecordBatch): Promise<void>;
-  /** A write cut short can leave a blob here that no root reaches. */
   blobs(): AsyncIterable<Link<unknown>>;
   /** The statements recorded, in the order their Records were first written. It reads every blob held. */
   records(): AsyncIterable<Link<EncodedObject>>;
@@ -61,18 +58,20 @@ export interface RecordedStatements {
 }
 
 export class StoreOf implements Store {
-  readonly #backend: Backend;
+  readonly #backend: SqliteBackend;
   readonly #keptRows: KeptRows;
 
-  constructor(backend: Backend, keptOutcomes: KeptOutcomes = new MemoryKeptOutcomes()) {
+  constructor(backend: SqliteBackend) {
     this.#backend = backend;
-    this.#keptRows = new KeptRows(this, (start) => backend.blobs(start), new KeptSteps(keptOutcomes));
+    this.#keptRows = new KeptRows(this, (start) => backend.blobs(start), new KeptSteps(backend));
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return blobIn(this.#backend, link);
+  async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
+    const bytes = await this.#backend.get(link);
+    if (bytes !== undefined && linkOf(bytes) !== link) throw new Error(`the backend holds another blob under ${link}`);
+    return bytes;
   }
 
   async write({ roots, blobs }: Batch): Promise<void> {
@@ -82,8 +81,8 @@ export class StoreOf implements Store {
   async record({ statements, blobs }: RecordBatch): Promise<void> {
     const givenBlobs = hashedBlobs(blobs);
     const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
-    // Each Record goes after the closure of its statement, so a write cut short keeps no Record of
-    // a statement the store does not hold whole.
+    // Each Record goes after the closure of its statement, so the blobs listed up to a Record hold
+    // its statement whole.
     await this.#backend.put(await leavesFirst(hashedBatch.records, hashedBatch.blobs, this.#backend));
   }
 
@@ -116,4 +115,4 @@ export class StoreOf implements Store {
   }
 }
 
-export const Store: new (backend: Backend, keptOutcomes?: KeptOutcomes) => Store = StoreOf;
+export const Store: new (backend: SqliteBackend) => Store = StoreOf;

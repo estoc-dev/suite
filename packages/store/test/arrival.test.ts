@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type EncodedObject, encodeObject, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it, test } from "vitest";
-import { arrivalsView, Intake, MemoryBackend, Store, view, writtenObjectsOf } from "../src/index.ts";
+import { arrivalsView, Intake, SqliteBackend, Store, view, writtenObjectsOf } from "../src/index.ts";
 
 // A letter names the card of whoever wrote it and may enclose a note, so the closure of a letter
 // holds an object of the schema the view is made for and one of another.
@@ -29,7 +29,7 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
 const arrivalsOfCards = arrivalsView(cardSchema);
 
 function sides() {
-  const backend = new MemoryBackend();
+  const backend = new SqliteBackend();
   const store = new Store(backend);
   let now = 0;
   const intake = new Intake(store, () => now);
@@ -137,7 +137,7 @@ describe("when something came to a user's devices, by the records of a store", (
 
   it("is read of a view while the store fails to list its blobs", async () => {
     let isListable = true;
-    const backend = new (class extends MemoryBackend {
+    const backend = new (class extends SqliteBackend {
       override async *blobs(start?: number) {
         if (!isListable) throw new Error("the listing is gone");
         yield* super.blobs(start);

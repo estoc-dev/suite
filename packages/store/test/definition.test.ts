@@ -16,17 +16,16 @@ import { array, integer, link, optional, schema, string } from "@estoc/schema";
 import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   anyMemberObject,
-  type Backend,
   type Collection,
   heldBlobs,
   heldObjectSchema,
   heldObjects,
   indexOver,
   linkedBlob,
-  MemoryBackend,
   memberObjectOf,
   recordedStatements,
   recordSchema,
+  SqliteBackend,
   Store,
   type UniformCollection,
   type ValuePath,
@@ -53,7 +52,7 @@ const cardOf = (title: string, owned: Link<unknown> = ada.link) =>
 const closure = [lisbon.bytes, ada.bytes, ...schemas];
 
 async function storeRecording(...statements: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new MemoryBackend());
+  const store = new Store(new SqliteBackend());
   await store.record({
     statements: statements.map(({ link }) => link),
     blobs: [...statements.map(({ bytes }) => bytes), ...closure],
@@ -103,18 +102,15 @@ describe("an index of rows taken along paths, reading the statements recorded", 
   });
 
   it("reads the statements with their closures, and no other blob held", async () => {
-    const backend = new MemoryBackend();
     const requestedLinks: Link<unknown>[] = [];
-    const noting: Backend = {
-      get: (link) => {
-        requestedLinks.push(link);
-        return backend.get(link);
-      },
-      has: (link) => backend.has(link),
-      put: (blobs) => backend.put(blobs),
-      blobs: (start) => backend.blobs(start),
-    };
-    const store = new Store(noting);
+    const store = new Store(
+      new (class extends SqliteBackend {
+        override get(link: Link<unknown>) {
+          requestedLinks.push(link);
+          return super.get(link);
+        }
+      })(),
+    );
     const [statement, other] = [cardOf("a"), encodeObject(place, { city: "Porto" })];
     await store.record({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
     await store.write({ roots: [other.link], blobs: [other.bytes, ...closure] });
@@ -139,7 +135,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     );
     const statements = people.map((bytes) => linkOf(bytes));
     const decode = vi.spyOn(objectFormat, "decode");
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.record({ statements, blobs: [...people, ...closure] });
     expect(await titlesIn(store, titles)).toEqual([]);
     const decodedLinks = decode.mock.calls.map(([bytes]) => linkOf(bytes));
@@ -323,7 +319,7 @@ describe("the definition of an index", () => {
 
   it("is written to a store with those and the schemas, where the paths of a part are read at its link", async () => {
     const { definition, rowSchema } = heldObjects;
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({
       roots: [definition.link],
       blobs: [...[definition, ...definition.parts].flatMap(blobsOf), ...rowSchema.blobs],

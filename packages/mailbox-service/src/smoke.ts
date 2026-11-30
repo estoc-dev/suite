@@ -2,7 +2,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { peopleView } from "@estoc/people";
-import { MemoryBackend, Store, view } from "@estoc/store";
+import { SqliteBackend, Store, view } from "@estoc/store";
 import { loadServices } from "./client.ts";
 
 // Anyone who reads this can sign as the test identity, which is all right
@@ -24,7 +24,7 @@ export interface TestMailbox {
 export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   const { signatures, publish } = identityKit;
   const signer = SoftwareSigner.fromSecretKey(ed25519, IDENTITY_KEY);
-  const store = new Store(new MemoryBackend());
+  const store = new Store(new SqliteBackend());
   const actor = signatures.actor(signer, await publish(signer, { at: 0 }), async (inHand) =>
     (await view(store, peopleView)).current(inHand),
   );

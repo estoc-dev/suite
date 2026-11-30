@@ -1,7 +1,7 @@
 import { ed25519, identityKit, isSameKey, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { MemoryBackend, Store } from "@estoc/store";
+import { SqliteBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { actorFor, Keyring } from "../src/index.ts";
 
@@ -12,7 +12,7 @@ const note = encodeObject(schema("Note", { text: string() }), { text: "hello" })
 const wallet = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key;
 
-const newStore = () => new Store(new MemoryBackend());
+const newStore = () => new Store(new SqliteBackend());
 
 const hold = (store: Store, { link, blobs }: SignedIdentityObject) => store.write({ roots: [link], blobs });
 

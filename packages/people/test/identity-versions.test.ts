@@ -2,8 +2,8 @@ import { ed25519, eip191, loadIdentity, type Signer, SoftwareSigner } from "@est
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
 import {
   failureSchema,
-  MemoryBackend,
   recordedWrittenObjects,
+  SqliteBackend,
   Store,
   type UniformCollection,
   writtenObjectsOf,
@@ -69,7 +69,7 @@ async function readingOf(store: Store, collection: UniformCollection<IdentityVer
 }
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
-  const store = new Store(new MemoryBackend());
+  const store = new Store(new SqliteBackend());
   await store.write({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   return store;
 }

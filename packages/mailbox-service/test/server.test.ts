@@ -21,8 +21,7 @@ import {
 } from "@estoc/object";
 import { peopleView } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import { MemoryBackend, recordSchema, Store, view } from "@estoc/store";
-import { SqliteBackend } from "@estoc/store/sqlite";
+import { recordSchema, SqliteBackend, Store, view } from "@estoc/store";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryAccounts } from "../src/accounts.ts";
@@ -671,7 +670,7 @@ describe("a mailbox service started again", () => {
       release = resolve;
     });
     let heldListings: number | undefined;
-    class HeldBackend extends MemoryBackend {
+    class HeldBackend extends SqliteBackend {
       override async *blobs(start?: number) {
         if (heldListings !== undefined && ++heldListings === 2) await released;
         yield* super.blobs(start);
@@ -816,7 +815,7 @@ describe("a mailbox service started again", () => {
 });
 
 function sqliteParts(path: string) {
-  const backend = new SqliteBackend(path);
+  const backend = new SqliteBackend({ blobsFile: { path } });
   const accounts = new SqliteAccounts(path);
   const mailboxes = new SqliteMailboxes(path);
   const close = () => {
@@ -905,7 +904,7 @@ async function queueAt(
   });
 }
 
-class InterruptedBackend extends MemoryBackend {
+class InterruptedBackend extends SqliteBackend {
   isInterrupted = false;
 
   override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
@@ -952,7 +951,7 @@ describe("a mailbox service that failed to record an acknowledgement signed agai
   });
 });
 
-class WatchedBackend extends MemoryBackend {
+class WatchedBackend extends SqliteBackend {
   onGet: ((link: Link<unknown>) => void) | undefined;
 
   override async get(link: Link<unknown>): Promise<Uint8Array | undefined> {

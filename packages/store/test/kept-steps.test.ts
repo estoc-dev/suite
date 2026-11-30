@@ -1,16 +1,16 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { blobsOf, type EncodedObject, encodeObject, type Link, readObjectFitting } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
-  type Backend,
   collectionOf,
   heldBlobs,
   type Index,
   indexOver,
-  type KeptOutcomes,
-  MemoryBackend,
-  MemoryKeptOutcomes,
   memberObjectOf,
+  SqliteBackend,
   Store,
   type UniformCollection,
 } from "../src/index.ts";
@@ -46,7 +46,7 @@ async function keepIn(store: Store, ...objects: readonly EncodedObject[]): Promi
   });
 }
 
-const newStore = (backend: Backend = new MemoryBackend()) => new Store(backend);
+const newStore = (backend = new SqliteBackend()) => new Store(backend);
 
 describe("what an index gave of a blob", () => {
   it("is kept for a snapshot taken before the one it was read of, where it gave no row as where it gave some", async () => {
@@ -142,15 +142,15 @@ describe("what an index gave of a blob", () => {
   });
 
   it("is kept of a reading in which the store then fails to give another blob", async () => {
-    const backend = new MemoryBackend();
     const diskError = new Error("the disk is gone");
     let isGone = false;
-    const store = newStore({
-      get: (link) => (isGone && link === second.link ? Promise.reject(diskError) : backend.get(link)),
-      has: (link) => backend.has(link),
-      put: (blobs) => backend.put(blobs),
-      blobs: (start) => backend.blobs(start),
-    });
+    const store = newStore(
+      new (class extends SqliteBackend {
+        override get(link: Link<unknown>) {
+          return isGone && link === second.link ? Promise.reject(diskError) : super.get(link);
+        }
+      })(),
+    );
     await keepIn(store, first);
     await keepIn(store, second);
     const givenLinks: Link<unknown>[] = [];
@@ -170,16 +170,14 @@ describe("what rows that paths or a schema give took of a blob", () => {
   const textSchema = schema("Text", { text: string() });
 
   async function storeCalling(onRequest: (link: Link<unknown>) => void): Promise<Store> {
-    const backend = new MemoryBackend();
-    const store = newStore({
-      get: (link) => {
-        onRequest(link);
-        return backend.get(link);
-      },
-      has: (link) => backend.has(link),
-      put: (blobs) => backend.put(blobs),
-      blobs: (start) => backend.blobs(start),
-    });
+    const store = newStore(
+      new (class extends SqliteBackend {
+        override get(link: Link<unknown>) {
+          onRequest(link);
+          return super.get(link);
+        }
+      })(),
+    );
     await keepIn(store, first, second);
     return store;
   }
@@ -221,15 +219,21 @@ describe("what rows that paths or a schema give took of a blob", () => {
 describe("what a store kept of a blob", () => {
   const rowOf = (word: string) => encodeObject(wordSchema, { word });
 
-  async function storeKeepingTo(keptOutcomes: KeptOutcomes): Promise<Store> {
-    const store = new Store(new MemoryBackend(), keptOutcomes);
+  async function storeIn(backend: SqliteBackend): Promise<Store> {
+    const store = new Store(backend);
     await keepIn(store, first, second, wordless);
     return store;
   }
 
-  it("is given to another store that keeps to the same outcomes, where the index gave rows, gave none, or failed", async () => {
-    const keptOutcomes = new MemoryKeptOutcomes();
-    const [store, laterStore] = [await storeKeepingTo(keptOutcomes), await storeKeepingTo(keptOutcomes)];
+  it("is given to another store that keeps to the same file, where the index gave rows, gave none, or failed", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "kept-steps-"));
+    const keptOutcomesFile = { path: join(folder, "outcomes.db") };
+    const backends = [new SqliteBackend({ keptOutcomesFile }), new SqliteBackend({ keptOutcomesFile })] as const;
+    onTestFinished(async () => {
+      for (const backend of backends) backend.close();
+      await rm(folder, { recursive: true });
+    });
+    const [store, laterStore] = [await storeIn(backends[0]), await storeIn(backends[1])];
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
     await wordsOf(words.boundTo(await store.snapshot()));
@@ -242,16 +246,24 @@ describe("what a store kept of a blob", () => {
   });
 
   it("is read again where a row of it is lost, and is kept anew", async () => {
-    const keptOutcomes = new MemoryKeptOutcomes();
     const lostLinks = new Set<Link<unknown>>();
-    const store = await storeKeepingTo({
-      outcomeOf: (mapping, input) => keptOutcomes.outcomeOf(mapping, input),
-      rowAt: async (link) => (lostLinks.has(link) ? undefined : keptOutcomes.rowAt(link)),
-      keep: async (mapping, input, outcome, rows) => {
-        await keptOutcomes.keep(mapping, input, outcome, rows);
-        for (const link of rows.keys()) lostLinks.delete(link);
-      },
-    });
+    const store = await storeIn(
+      new (class extends SqliteBackend {
+        override async rowAt(link: Link<unknown>) {
+          return lostLinks.has(link) ? undefined : super.rowAt(link);
+        }
+
+        override async keep(
+          mapping: Link<unknown>,
+          input: Link<unknown>,
+          outcome: Uint8Array,
+          rows: ReadonlyMap<Link<unknown>, Uint8Array>,
+        ) {
+          await super.keep(mapping, input, outcome, rows);
+          for (const link of rows.keys()) lostLinks.delete(link);
+        }
+      })(),
+    );
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
     await wordsOf(words.boundTo(await store.snapshot()));
@@ -265,12 +277,13 @@ describe("what a store kept of a blob", () => {
   });
 
   it("is refused where the bytes kept for a row of it are those of another row", async () => {
-    const keptOutcomes = new MemoryKeptOutcomes();
-    const store = await storeKeepingTo({
-      outcomeOf: (mapping, input) => keptOutcomes.outcomeOf(mapping, input),
-      rowAt: async (link) => (link === rowOf("c").link ? rowOf("d").bytes : keptOutcomes.rowAt(link)),
-      keep: (mapping, input, outcome, rows) => keptOutcomes.keep(mapping, input, outcome, rows),
-    });
+    const store = await storeIn(
+      new (class extends SqliteBackend {
+        override async rowAt(link: Link<unknown>) {
+          return link === rowOf("c").link ? rowOf("d").bytes : super.rowAt(link);
+        }
+      })(),
+    );
     const words = wordsCalling(() => {});
     await wordsOf(words.boundTo(await store.snapshot()));
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(

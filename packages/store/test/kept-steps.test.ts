@@ -7,7 +7,9 @@ import {
   heldBlobs,
   type Index,
   indexOver,
+  type KeptOutcomes,
   MemoryBackend,
+  MemoryKeptOutcomes,
   memberObjectOf,
   Store,
   type UniformCollection,
@@ -213,5 +215,66 @@ describe("what rows that paths or a schema give took of a blob", () => {
     requestedLinks.length = 0;
     expect(await textsOf(heldBlobs.membersWhere(text, "b c").rowsOf(note).boundTo(snapshot))).toEqual(["b c"]);
     expect(requestedLinks).toContain(first.link);
+  });
+});
+
+describe("what a store kept of a blob", () => {
+  const rowOf = (word: string) => encodeObject(wordSchema, { word });
+
+  async function storeKeepingTo(keptOutcomes: KeptOutcomes): Promise<Store> {
+    const store = new Store(new MemoryBackend(), keptOutcomes);
+    await keepIn(store, first, second, wordless);
+    return store;
+  }
+
+  it("is given to another store that keeps to the same outcomes, where the index gave rows, gave none, or failed", async () => {
+    const keptOutcomes = new MemoryKeptOutcomes();
+    const [store, laterStore] = [await storeKeepingTo(keptOutcomes), await storeKeepingTo(keptOutcomes)];
+    const givenLinks: Link<unknown>[] = [];
+    const words = wordsCalling((link) => givenLinks.push(link));
+    await wordsOf(words.boundTo(await store.snapshot()));
+    expect(givenLinks).toContain(note.link);
+    givenLinks.length = 0;
+    const laterWords = words.boundTo(await laterStore.snapshot());
+    expect(await wordsOf(laterWords)).toEqual(["a", "b", "c"]);
+    expect(await failuresOf(laterWords)).toEqual([{ input: wordless.link, error: "no words" }]);
+    expect(givenLinks).toEqual([]);
+  });
+
+  it("is read again where a row of it is lost, and is kept anew", async () => {
+    const keptOutcomes = new MemoryKeptOutcomes();
+    const lostLinks = new Set<Link<unknown>>();
+    const store = await storeKeepingTo({
+      outcomeOf: (mapping, input) => keptOutcomes.outcomeOf(mapping, input),
+      rowAt: async (link) => (lostLinks.has(link) ? undefined : keptOutcomes.rowAt(link)),
+      keep: async (mapping, input, outcome, rows) => {
+        await keptOutcomes.keep(mapping, input, outcome, rows);
+        for (const link of rows.keys()) lostLinks.delete(link);
+      },
+    });
+    const givenLinks: Link<unknown>[] = [];
+    const words = wordsCalling((link) => givenLinks.push(link));
+    await wordsOf(words.boundTo(await store.snapshot()));
+    lostLinks.add(rowOf("c").link);
+    givenLinks.length = 0;
+    expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
+    expect(givenLinks).toEqual([second.link]);
+    givenLinks.length = 0;
+    expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
+    expect(givenLinks).toEqual([]);
+  });
+
+  it("is refused where the bytes kept for a row of it are those of another row", async () => {
+    const keptOutcomes = new MemoryKeptOutcomes();
+    const store = await storeKeepingTo({
+      outcomeOf: (mapping, input) => keptOutcomes.outcomeOf(mapping, input),
+      rowAt: async (link) => (link === rowOf("c").link ? rowOf("d").bytes : keptOutcomes.rowAt(link)),
+      keep: (mapping, input, outcome, rows) => keptOutcomes.keep(mapping, input, outcome, rows),
+    });
+    const words = wordsCalling(() => {});
+    await wordsOf(words.boundTo(await store.snapshot()));
+    await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
+      `the blob given for ${rowOf("c").link} is another blob`,
+    );
   });
 });

@@ -3,7 +3,7 @@ import { closureIn } from "./batch.ts";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import { type Derivation, derivationOf, heldRecords, type Listing } from "./collection.ts";
 import { DerivedObjects } from "./derived-objects.ts";
-import { KeptSteps } from "./kept-steps.ts";
+import type { KeptSteps } from "./kept-steps.ts";
 
 /** In the order their Records come among the blobs of `blobSet`. */
 export async function recordedStatementsIn(blobSet: BlobSet): Promise<readonly Link<EncodedObject>[]> {
@@ -76,11 +76,12 @@ export class KeptRows {
   #lastTurn: Promise<void> = Promise.resolve();
   /** In the order the store lists them, which is that of each one's first write. */
   readonly #listedLinks: Link<unknown>[] = [];
-  readonly #keptSteps = new KeptSteps();
+  readonly #keptSteps: KeptSteps;
 
-  constructor(reader: Reader, blobsFrom: (start: number) => AsyncIterable<Link<unknown>>) {
+  constructor(reader: Reader, blobsFrom: (start: number) => AsyncIterable<Link<unknown>>, keptSteps: KeptSteps) {
     this.#reader = reader;
     this.#blobsFrom = blobsFrom;
+    this.#keptSteps = keptSteps;
   }
 
   /**

@@ -36,8 +36,9 @@ export {
   inboundSchema,
   type ReceivedBundle,
 } from "./inbound.ts";
+export type { KeptOutcomes } from "./kept-outcomes.ts";
 export type { HeldBlob } from "./mapping.ts";
-export { MemoryBackend } from "./memory.ts";
+export { MemoryBackend, MemoryKeptOutcomes } from "./memory.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";

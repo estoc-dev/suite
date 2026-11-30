@@ -11,6 +11,9 @@ import {
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
+import type { KeptOutcomes } from "./kept-outcomes.ts";
+import { KeptSteps } from "./kept-steps.ts";
+import { MemoryKeptOutcomes } from "./memory.ts";
 import { KeptRows, recordedStatementsIn } from "./source.ts";
 
 /**
@@ -61,9 +64,9 @@ export class StoreOf implements Store {
   readonly #backend: Backend;
   readonly #keptRows: KeptRows;
 
-  constructor(backend: Backend) {
+  constructor(backend: Backend, keptOutcomes: KeptOutcomes = new MemoryKeptOutcomes()) {
     this.#backend = backend;
-    this.#keptRows = new KeptRows(this, (start) => backend.blobs(start));
+    this.#keptRows = new KeptRows(this, (start) => backend.blobs(start), new KeptSteps(keptOutcomes));
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -113,4 +116,4 @@ export class StoreOf implements Store {
   }
 }
 
-export const Store: new (backend: Backend) => Store = StoreOf;
+export const Store: new (backend: Backend, keptOutcomes?: KeptOutcomes) => Store = StoreOf;

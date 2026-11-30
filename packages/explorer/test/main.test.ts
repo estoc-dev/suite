@@ -76,7 +76,7 @@ async function makePaths() {
   const pages = join(folder, "pages");
   await mkdir(pages);
   await writeFile(join(pages, "index.html"), "<!doctype html>");
-  return { database: join(folder, "store.db"), keptOutcomes: join(folder, "kept.db"), pages };
+  return { database: join(folder, "store.db"), pages };
 }
 
 async function writeSignedNote(database: string) {
@@ -101,10 +101,10 @@ async function writeSignedNote(database: string) {
 
 describe("main.ts", { timeout: 20_000 }, () => {
   it("shows the store at its database to a page of the origin it writes, with the pages of its folder", async () => {
-    const { database, keptOutcomes, pages } = await makePaths();
-    expect(await run(sample, [database])).toEqual({ code: 0, stderr: "" });
+    const { database, pages } = await makePaths();
+    await writeSignedNote(database);
     const blobs = await blobsIn(database);
-    const runtime = await start([database, keptOutcomes, pages]);
+    const runtime = await start([database, pages]);
     expect(await (await fetch(runtime.origin)).text()).toBe("<!doctype html>");
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
@@ -116,9 +116,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
   });
 
   it("shows the indexes of the suite, each under its name and in its order, with the rows of what the store holds", async () => {
-    const { database, keptOutcomes, pages } = await makePaths();
+    const { database, pages } = await makePaths();
     const { agentKey, signedIdentity, signature } = await writeSignedNote(database);
-    const runtime = await start([database, keptOutcomes, pages]);
+    const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     onTestFinished(() => socket.terminate());
     await once(socket, "open");
@@ -162,8 +162,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
   });
 
   it("makes a store at a database path that has none, and performs the actions of the suite on it", async () => {
-    const { database, keptOutcomes, pages } = await makePaths();
-    const runtime = await start([database, keptOutcomes, pages]);
+    const { database, pages } = await makePaths();
+    const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     onTestFinished(() => socket.terminate());
     await once(socket, "open");
@@ -186,7 +186,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
   });
 
   it("records the Outbound of a bundle that a mailbox answers for after it is told to stop", async () => {
-    const { database, keptOutcomes, pages } = await makePaths();
+    const { database, pages } = await makePaths();
     const mailboxServer = createServer((incoming) => void incoming.resume());
     onTestFinished(() => void mailboxServer.close());
     await once(mailboxServer.listen(0, "127.0.0.1"), "listening");
@@ -202,7 +202,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     });
     backend.close();
 
-    const runtime = await start([database, keptOutcomes, pages]);
+    const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
     const request = encodeObject(send.requestSchema, {
@@ -232,11 +232,11 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(outbounds).toMatchObject([{ bundle: { link: note.link } }]);
   });
 
-  it("keeps what its lists read of the store in the file it is given, and shows the same from it when run again", async () => {
-    const { database, keptOutcomes, pages } = await makePaths();
+  it("keeps what its lists read of the store in a file beside the database, and shows the same from it when run again", async () => {
+    const { database, pages } = await makePaths();
     await writeSignedNote(database);
     async function arrivalsShown() {
-      const runtime = await start([database, keptOutcomes, pages]);
+      const runtime = await start([database, pages]);
       const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
       await once(socket, "open");
       const page = await new Client(socketChannel(socket)).page("Arrivals of Roots and Signed Identities", 0, 10);
@@ -245,7 +245,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       return page;
     }
     const keptOutcomeCount = () => {
-      const kept = new DatabaseSync(keptOutcomes, { readOnly: true });
+      const kept = new DatabaseSync(`${database}-outcomes`, { readOnly: true });
       try {
         return kept.prepare("SELECT count(*) AS outcomeCount FROM outcomes").get()?.outcomeCount;
       } finally {
@@ -260,15 +260,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(keptOutcomeCount()).toBe(outcomeCount);
   });
 
-  it.each([
-    ["no file of kept outcomes and no folder of pages", 1],
-    ["no folder of pages", 2],
-  ])("says how it is run when it is given %s", async (_, givenCount) => {
-    const { database, keptOutcomes } = await makePaths();
-    expect(await run(main, [database, keptOutcomes].slice(0, givenCount))).toEqual({
-      code: 1,
-      stderr: expect.stringContaining("Usage: main.ts"),
-    });
+  it("says how it is run when it is given no folder of pages", async () => {
+    const { database } = await makePaths();
+    expect(await run(main, [database])).toEqual({ code: 1, stderr: expect.stringContaining("Usage: main.ts") });
   });
 });
 

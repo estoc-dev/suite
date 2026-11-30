@@ -4,7 +4,6 @@ import {
   encodeObject,
   type Link,
   LinkValue,
-  type Schema,
   schemaOf,
   type ValueMap,
 } from "@estoc/object";
@@ -45,7 +44,7 @@ const stepFailedSchema = schema("Step Failed", { error: string() });
  * - An outcome with no rows is kept as any other: a blob with no outcome is one the mapping has not
  *   read.
  * - A row is kept as its bytes alone. What it links to is in the closure of the blob it was given
- *   of, and its schema is the one that whoever reads it gives.
+ *   of, and its schema is that of the mapping it is read for.
  */
 export class KeptSteps {
   readonly #outcomes: KeptOutcomes;
@@ -54,11 +53,9 @@ export class KeptSteps {
     this.#outcomes = outcomes;
   }
 
-  /** `rowSchema` is that of the rows that `mapping` gives. */
   async outcomeOf<F extends ValueMap>(
-    { definition }: Mapping<F>,
+    { definition, rowSchema }: Mapping<F>,
     input: Link<unknown>,
-    rowSchema: Schema<F>,
   ): Promise<StepOutcome<F> | undefined> {
     const bytes = await this.#outcomes.outcomeOf(definition.link, input);
     if (bytes === undefined) return undefined;

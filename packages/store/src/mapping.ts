@@ -28,6 +28,7 @@ import {
  */
 export interface Mapping<F extends ValueMap> {
   readonly definition: EncodedObject;
+  readonly rowSchema: Schema<F>;
   rowsOf(blob: BlobWithClosure): AsyncIterable<EncodedObject<F>>;
 }
 
@@ -45,6 +46,7 @@ export function mappingTaking<F extends ValueMap>(rows: Schema<F>, paths: RowPat
   const pathValues = Object.entries(paths).map(([rowField, path]) => [rowField, pathValueOf(path)]);
   return {
     definition: encodeObject(rowsTakenSchema, { rows: linkTo(rows), paths: Object.fromEntries(pathValues) }),
+    rowSchema: rows,
     async *rowsOf(blob) {
       const row = await rowOf(blob);
       if (row !== undefined) yield encodeObject(rows, row as F);
@@ -60,6 +62,7 @@ export function mappingWhere<T>(path: ValuePath<T>, value: ValueComparedWith<T>)
   const isSelected = comparisonAlong(path, value);
   return {
     definition: encodeObject(membersSelectedSchema, { path: pathValueOf(path), value }),
+    rowSchema: memberSchema,
     async *rowsOf(blob) {
       if (await isSelected(blob)) yield encodeObject(memberSchema, { member: linkTo(blob) });
     },
@@ -71,6 +74,7 @@ const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<Schema>() });
 export function mappingOf<F extends ValueMap>(rows: Schema<F>): Mapping<F> {
   return {
     definition: encodeObject(rowsOfSchemaSchema, { rows: linkTo(rows) }),
+    rowSchema: rows,
     async *rowsOf(blob) {
       const row = await blob.objectOf(rows);
       if (row !== undefined) yield row;
@@ -92,6 +96,7 @@ function mappingOfEachLinked<N extends string>(
 ): Mapping<ValueMap> {
   return {
     definition: encodeObject(definitionSchema, { rows: linkTo(rows), field }),
+    rowSchema: rows,
     async *rowsOf(blob) {
       const row = await blob.objectOf(rows);
       if (row === undefined) return;
@@ -120,6 +125,7 @@ export function mappingJoinedAt<N extends string>(
 ): Mapping<ValueMap> {
   return {
     definition: encodeObject(rowsJoinedSchema, { rows: linkTo(rows), field, linked: linkTo(linked.definition) }),
+    rowSchema: joinedRows,
     async *rowsOf(blob) {
       const row = await blob.objectOf(rows);
       if (row === undefined) return;
@@ -139,6 +145,7 @@ export function mappingNamed<F extends ValueMap>(
 ): Mapping<F> {
   return {
     definition: encodeObject(rowsNamedSchema, { name, rows: linkTo(rows) }),
+    rowSchema: rows,
     async *rowsOf({ link, bytes, reader, closure }) {
       for await (const row of rowsOf({ link, bytes }, reader)) {
         const object = encodeObject(rows, row);

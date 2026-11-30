@@ -80,7 +80,7 @@ export class DerivedObjects<F extends ValueMap> implements Listing {
       for (const link of listing.links) {
         let blob: BlobWithClosure | undefined;
         for (const { mapping } of parts) {
-          let outcome = await keptSteps.outcomeOf(mapping, link, derivation.schema);
+          let outcome = await keptSteps.outcomeOf(mapping, link);
           if (outcome === undefined) {
             // What the source fails to give is thrown here and is the outcome of no step.
             blob ??= await blobSet.blobAt(link, listing);

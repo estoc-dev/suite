@@ -274,7 +274,7 @@ describe("what a store kept of a blob", () => {
     const words = wordsCalling(() => {});
     await wordsOf(words.boundTo(await store.snapshot()));
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
-      `the row kept under ${rowOf("c").link} is another blob`,
+      `the blob given for ${rowOf("c").link} is another blob`,
     );
   });
 });

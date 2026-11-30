@@ -5,6 +5,7 @@ export {
   AbsentBlob,
   blobsOf,
   decodeObject,
+  decodeObjectAt,
   type EncodedObject,
   encodeObject,
   namedSchemaAt,

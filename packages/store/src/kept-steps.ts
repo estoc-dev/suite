@@ -1,5 +1,6 @@
 import {
   decodeObject,
+  decodeObjectAt,
   type EncodedObject,
   encodeObject,
   type Link,
@@ -41,8 +42,8 @@ const stepFailedSchema = schema("Step Failed", { error: string() });
  *   collection object.
  * - An outcome is kept under the link of the definition of the mapping, so it is that of every
  *   mapping of that definition, however many were made.
- * - An outcome with no rows is kept as any other: a blob with no outcome is one the mapping has not
- *   read.
+ * - An outcome with no rows is kept as any other: a blob with no outcome is taken as one the
+ *   mapping has not read.
  * - A row is kept as its bytes alone. What it links to is in the closure of the blob it was given
  *   of, and its schema is that of the mapping it is read for.
  */
@@ -64,9 +65,7 @@ export class KeptSteps {
     for (const { link } of decodeObject(bytes, rowsGivenSchema).data.rows) {
       const rowBytes = await this.#outcomes.rowAt(link);
       if (rowBytes === undefined) return undefined;
-      const row = decodeObject(rowBytes, rowSchema);
-      if (row.link !== link) throw new Error(`the row kept under ${link} is another blob`);
-      rows.push(row);
+      rows.push(decodeObjectAt(link, rowBytes, rowSchema));
     }
     return { rows };
   }

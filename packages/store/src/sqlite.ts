@@ -68,7 +68,9 @@ export class SqliteBackend implements Backend {
  * - What is kept stays from one run of the program to the next, and nothing in the file says which
  *   code gave it. Where a mapping comes to give something else under the same definition, as after
  *   a change to what the package does with a blob or to a function given under a name, the file is
- *   deleted.
+ *   deleted while nothing has it open.
+ * - No call waits for a lock on the file, so one made while another connection reads or writes it
+ *   can fail with SQLite's `database is locked`.
  */
 export class SqliteKeptOutcomes implements KeptOutcomes {
   readonly #database: DatabaseSync;

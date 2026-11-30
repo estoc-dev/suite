@@ -1,40 +1,43 @@
-import {
-  decodeObject,
-  decodeObjectAt,
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  schemaOf,
-  type ValueMap,
-} from "@estoc/object";
-import { array, link, schema, string } from "@estoc/schema";
+import { decodeObjectAt, type EncodedObject, type Link, type Value, type ValueMap } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
+import { fieldValueOf } from "./field-value.ts";
 import type { Mapping } from "./mapping.ts";
-import { errorOf } from "./result.ts";
-import type { SqliteBackend } from "./sqlite-backend.ts";
+import {
+  errorOf,
+  type FailureData,
+  failureOf,
+  failureSchema,
+  type SuccessData,
+  successOf,
+  successSchema,
+} from "./result.ts";
+import type { FieldValue, SqliteBackend } from "./sqlite-backend.ts";
+
+interface GivenRow<F extends ValueMap> {
+  readonly row: EncodedObject<F>;
+  readonly success: EncodedObject<SuccessData>;
+}
 
 /** What a mapping gave of one blob. Where it threw, none of the rows it gave before are held. */
 export type StepOutcome<F extends ValueMap> =
-  | { readonly rows: readonly EncodedObject<F>[] }
-  | { readonly error: string };
+  | { readonly rows: readonly GivenRow<F>[] }
+  | { readonly failure: EncodedObject<FailureData> };
 
 export async function stepOutcomeOf<F extends ValueMap>(
   mapping: Mapping<F>,
   blob: BlobWithClosure,
 ): Promise<StepOutcome<F>> {
-  const rows: EncodedObject<F>[] = [];
+  const rows: GivenRow<F>[] = [];
   try {
-    for await (const row of mapping.rowsOf(blob)) rows.push(row);
+    for await (const row of mapping.rowsOf(blob)) rows.push({ row, success: successOf(blob.link, row.link) });
   } catch (thrown) {
-    return { error: errorOf(thrown) };
+    return { failure: failureOf(blob.link, errorOf(thrown)) };
   }
   return { rows };
 }
 
-/** In the order the mapping gave them. */
-const rowsGivenSchema = schema("Rows Given", { rows: array(link()) });
-const stepFailedSchema = schema("Step Failed", { error: string() });
+const valuesByFieldOf = ({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> =>
+  new Map(Object.entries<Value>(data).map(([field, value]) => [field, fieldValueOf(schema, field, value)]));
 
 /**
  * - What a mapping gives of a blob depends on the blob and its closure alone, so an outcome kept
@@ -44,8 +47,8 @@ const stepFailedSchema = schema("Step Failed", { error: string() });
  *   mapping of that definition, however many were made.
  * - An outcome with no rows is kept as any other: a blob with no outcome is taken as one the
  *   mapping has not read.
- * - A row is kept as its bytes alone. What it links to is in the closure of the blob it was given
- *   of, and its schema is that of the mapping it is read for.
+ * - What a row kept links to is in the closure of the blob it was given of, and its schema is that
+ *   of the mapping it is read for.
  */
 export class KeptSteps {
   readonly #backend: SqliteBackend;
@@ -58,16 +61,15 @@ export class KeptSteps {
     { definition, rowSchema }: Mapping<F>,
     input: Link<unknown>,
   ): Promise<StepOutcome<F> | undefined> {
-    const bytes = await this.#backend.outcomeOf(definition.link, input);
-    if (bytes === undefined) return undefined;
-    if (schemaOf(bytes) === stepFailedSchema.link) return { error: decodeObject(bytes, stepFailedSchema).data.error };
-    const rows: EncodedObject<F>[] = [];
-    for (const { link } of decodeObject(bytes, rowsGivenSchema).data.rows) {
-      const rowBytes = await this.#backend.rowAt(link);
-      if (rowBytes === undefined) return undefined;
-      rows.push(decodeObjectAt(link, rowBytes, rowSchema));
-    }
-    return { rows };
+    const kept = await this.#backend.outcomeOf(definition.link, input);
+    if (kept === undefined) return undefined;
+    if ("failure" in kept) return { failure: decodeObjectAt(kept.failure.link, kept.failure.bytes, failureSchema) };
+    return {
+      rows: kept.rows.map(({ row, success }) => ({
+        row: decodeObjectAt(row.link, row.bytes, rowSchema),
+        success: decodeObjectAt(success.link, success.bytes, successSchema),
+      })),
+    };
   }
 
   async keep<F extends ValueMap>(
@@ -75,12 +77,8 @@ export class KeptSteps {
     input: Link<unknown>,
     outcome: StepOutcome<F>,
   ): Promise<void> {
-    if ("error" in outcome) {
-      const { bytes } = encodeObject(stepFailedSchema, { error: outcome.error });
-      return this.#backend.keep(definition.link, input, bytes, new Map());
-    }
-    const { bytes } = encodeObject(rowsGivenSchema, { rows: outcome.rows.map(({ link }) => new LinkValue(link)) });
-    const rows = new Map(outcome.rows.map((row): [Link<unknown>, Uint8Array] => [row.link, row.bytes]));
-    return this.#backend.keep(definition.link, input, bytes, rows);
+    if ("failure" in outcome) return this.#backend.keep(definition.link, input, outcome);
+    const rows = outcome.rows.map(({ row, success }) => ({ row, success, valuesByField: valuesByFieldOf(row) }));
+    return this.#backend.keep(definition.link, input, { rows });
   }
 }

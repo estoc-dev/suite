@@ -1,4 +1,4 @@
-import { DatabaseSync, type SQLTagStore } from "node:sqlite";
+import { DatabaseSync, type SQLOutputValue, type SQLTagStore } from "node:sqlite";
 import type { Link } from "@estoc/object";
 
 /**
@@ -12,12 +12,41 @@ const sqliteNameOf = (path: string, mode: "ro" | "rwc"): string => {
   return `file:${path.startsWith("/") ? "//" : "./"}${escapedPath}?mode=${mode}`;
 };
 
+const keptObjectOf = (link: SQLOutputValue | undefined, bytes: SQLOutputValue | undefined): KeptObject => ({
+  link: link as Link<unknown>,
+  bytes: bytes as Uint8Array,
+});
+
 export interface SqliteFiles {
   /** Where it is left out the blobs are in memory, and go when the backend is closed. */
   readonly blobsFile?: { readonly path: string; readonly isReadOnly?: boolean };
   /** A file of its own, apart from that of any blobs. Where it is left out the outcomes are kept in memory. */
   readonly keptOutcomesFile?: { readonly path: string };
 }
+
+export interface KeptObject {
+  readonly link: Link<unknown>;
+  readonly bytes: Uint8Array;
+}
+
+export interface KeptRow {
+  readonly row: KeptObject;
+  /** The result that says the mapping gave `row` of the input. */
+  readonly success: KeptObject;
+}
+
+/** What SQLite compares and orders by. */
+export type FieldValue = number | string | Uint8Array;
+
+export interface RowWithValues extends KeptRow {
+  /** That of each field at the top of the row. */
+  readonly valuesByField: ReadonlyMap<string, FieldValue>;
+}
+
+/** The rows in the order the mapping gave them, or the result that says it threw. */
+export type KeptOutcome<R extends KeptRow = KeptRow> =
+  | { readonly rows: readonly R[] }
+  | { readonly failure: KeptObject };
 
 /**
  * Two SQLite databases on one connection: the blobs of a store, and what its mappings gave of them.
@@ -33,18 +62,20 @@ export interface SqliteFiles {
  *
  * What is kept:
  *
- * - An outcome is what a mapping gave of an input, in bytes that the store wrote and reads: `mapping`
- *   is the link of the definition of the mapping, and `input` that of the blob it read.
+ * - An outcome is what a mapping gave of an input: `mapping` is the link of the definition of the
+ *   mapping, and `input` that of the blob it read. The rows and the results are objects that the
+ *   store wrote and reads, and the values of the fields of each row are kept beside them for SQL to
+ *   compare.
  * - What a mapping gives of a blob depends on the blob and its closure alone, so what is kept holds
  *   with any blobs, and several backends may keep to the same file.
- * - Any of what is kept may be lost, and deleting the file drops all of it. A store reads again
- *   what it finds no outcome for, and takes an outcome as not kept where a row of it is not.
+ * - Deleting the file drops all that is kept, and a store reads again what it finds no outcome for.
+ *   An outcome is kept in one write with all that it gave, so a store takes one it finds as whole.
  * - A store takes an outcome given here as what the mapping gave, with nothing to check it against,
  *   so the file is trusted as that of the blobs is.
  * - What is kept stays from one run of the program to the next, and nothing in the file says which
  *   code gave it. Where a mapping comes to give something else under the same definition, as after
- *   a change to what the package does with a blob or to a function given under a name, the file is
- *   deleted while nothing has it open.
+ *   a change to what the package does with a blob or to a function given under a name, or where the
+ *   package comes to keep outcomes in other tables, the file is deleted while nothing has it open.
  *
  * Both:
  *
@@ -68,10 +99,24 @@ export class SqliteBackend {
         CREATE TABLE IF NOT EXISTS outcomes (
           mapping TEXT NOT NULL,
           input TEXT NOT NULL,
-          outcome BLOB NOT NULL,
+          failure TEXT,
           PRIMARY KEY (mapping, input)
         ) WITHOUT ROWID;
-        CREATE TABLE IF NOT EXISTS rows (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS outcome_rows (
+          mapping TEXT NOT NULL,
+          input TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          row TEXT NOT NULL,
+          success TEXT NOT NULL,
+          PRIMARY KEY (mapping, input, position)
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS objects (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS row_values (
+          row TEXT NOT NULL,
+          field TEXT NOT NULL,
+          value NOT NULL,
+          PRIMARY KEY (row, field)
+        ) WITHOUT ROWID;
       `);
       const isReadOnly = blobsFile?.isReadOnly ?? false;
       const blobsName = blobsFile === undefined ? ":memory:" : sqliteNameOf(blobsFile.path, isReadOnly ? "ro" : "rwc");
@@ -122,31 +167,58 @@ export class SqliteBackend {
     for (const { link } of rows) yield link as Link<unknown>;
   }
 
-  async outcomeOf(mapping: Link<unknown>, input: Link<unknown>): Promise<Uint8Array | undefined> {
-    return this.#sql.get`SELECT outcome FROM outcomes WHERE mapping = ${mapping} AND input = ${input}`?.outcome as
-      | Uint8Array
-      | undefined;
+  async outcomeOf(mapping: Link<unknown>, input: Link<unknown>): Promise<KeptOutcome | undefined> {
+    // One statement, so that what it gives is of one write, whatever another connection keeps meanwhile.
+    const [first, ...others] = this.#sql.all`
+      SELECT
+        outcome.failure, failure.bytes AS failureBytes,
+        given.row, row.bytes AS rowBytes,
+        given.success, success.bytes AS successBytes
+      FROM outcomes outcome
+      LEFT JOIN objects failure ON failure.link = outcome.failure
+      LEFT JOIN outcome_rows given ON given.mapping = outcome.mapping AND given.input = outcome.input
+      LEFT JOIN objects row ON row.link = given.row
+      LEFT JOIN objects success ON success.link = given.success
+      WHERE outcome.mapping = ${mapping} AND outcome.input = ${input}
+      ORDER BY given.position
+    `;
+    if (first === undefined) return undefined;
+    if (first.failure !== null) return { failure: keptObjectOf(first.failure, first.failureBytes) };
+    // An outcome with no rows comes as one line with no row in it.
+    if (first.row === null) return { rows: [] };
+    return {
+      rows: [first, ...others].map((given) => ({
+        row: keptObjectOf(given.row, given.rowBytes),
+        success: keptObjectOf(given.success, given.successBytes),
+      })),
+    };
   }
 
-  async rowAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
-    return this.#sql.get`SELECT bytes FROM rows WHERE link = ${link}`?.bytes as Uint8Array | undefined;
-  }
-
-  /** `rows` are the rows that `outcome` links to. It takes the place of what was kept for `mapping` and `input`. */
-  async keep(
-    mapping: Link<unknown>,
-    input: Link<unknown>,
-    outcome: Uint8Array,
-    rows: ReadonlyMap<Link<unknown>, Uint8Array>,
-  ): Promise<void> {
+  /** It takes the place of what was kept for `mapping` and `input`. */
+  async keep(mapping: Link<unknown>, input: Link<unknown>, outcome: KeptOutcome<RowWithValues>): Promise<void> {
+    const failure = "failure" in outcome ? outcome.failure : undefined;
+    const rows = "rows" in outcome ? outcome.rows : [];
     this.#inTransaction(() => {
-      for (const [link, bytes] of rows) this.#sql.run`INSERT OR REPLACE INTO rows VALUES (${link}, ${bytes})`;
-      this.#sql.run`INSERT OR REPLACE INTO outcomes VALUES (${mapping}, ${input}, ${outcome})`;
+      this.#sql.run`DELETE FROM outcome_rows WHERE mapping = ${mapping} AND input = ${input}`;
+      if (failure !== undefined) this.#keepObject(failure);
+      this.#sql.run`INSERT OR REPLACE INTO outcomes VALUES (${mapping}, ${input}, ${failure?.link ?? null})`;
+      for (const [position, { row, success, valuesByField }] of rows.entries()) {
+        this.#keepObject(row);
+        this.#keepObject(success);
+        this.#sql
+          .run`INSERT INTO outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row.link}, ${success.link})`;
+        for (const [field, value] of valuesByField)
+          this.#sql.run`INSERT OR REPLACE INTO row_values VALUES (${row.link}, ${field}, ${value})`;
+      }
     });
   }
 
   close(): void {
     this.#database.close();
+  }
+
+  #keepObject({ link, bytes }: KeptObject): void {
+    this.#sql.run`INSERT OR REPLACE INTO objects VALUES (${link}, ${bytes})`;
   }
 
   #inTransaction(write: () => void): void {

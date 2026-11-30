@@ -1,15 +1,9 @@
-import {
-  type EncodedObject,
-  memberOf,
-  ObjectValue,
-  objectFormat,
-  type Schema,
-  type Value,
-  type ValueMap,
-} from "@estoc/object";
+import { type EncodedObject, memberOf, type Schema, type Value, type ValueMap } from "@estoc/object";
 import type { FieldNames } from "./collection.ts";
+import { fieldValueOf } from "./field-value.ts";
+import type { FieldValue } from "./sqlite-backend.ts";
 
-type KeyPart = number | string | Uint8Array | undefined;
+type KeyPart = FieldValue | undefined;
 
 export function rowsSortedBy<F extends ValueMap>(
   rows: readonly EncodedObject<F>[],
@@ -17,18 +11,13 @@ export function rowsSortedBy<F extends ValueMap>(
   schema: Schema<F>,
 ): EncodedObject<F>[] {
   return rows
-    .map((row) => ({ key: by.map((name) => keyPartOf(name, memberOf(row.data, name), schema)), row }))
+    .map((row) => ({ key: by.map((name) => keyPartOf(schema, name, memberOf(row.data, name))), row }))
     .sort((a, b) => compareKeys(a.key, b.key) || compareParts(a.row.link, b.row.link))
     .map(({ row }) => row);
 }
 
-function keyPartOf(name: string, value: Value | undefined, { link }: Schema): KeyPart {
-  if (value === undefined) return undefined;
-  if (typeof value === "number" || typeof value === "string") return value;
-  // The object format writes objects, not a value on its own, so the bytes are those of the row
-  // that would hold the value in that field alone.
-  return objectFormat.encode(new ObjectValue(link, { [name]: value }));
-}
+const keyPartOf = (schema: Schema, name: string, value: Value | undefined): KeyPart =>
+  value === undefined ? undefined : fieldValueOf(schema, name, value);
 
 function compareKeys(a: readonly KeyPart[], b: readonly KeyPart[]): number {
   for (let i = 0; i < a.length && i < b.length; i++) {

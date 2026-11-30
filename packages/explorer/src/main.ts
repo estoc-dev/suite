@@ -1,5 +1,6 @@
 import { httpTransport } from "@estoc/mailbox/http";
 import { SqliteBackend, Store } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { serve } from "./node.ts";
 import { Runtime } from "./runtime.ts";
 import { suiteActions } from "./suite-actions.ts";
@@ -14,7 +15,9 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   // file of the kept outcomes, while nothing has it open, when the packages come to give other rows
   // of the same blobs.
   const store = new Store(
-    new SqliteBackend({ blobsFile: { path: database }, keptOutcomesFile: { path: `${database}-outcomes` } }),
+    new SqliteBackend(
+      nodeDatabases({ blobsFile: { path: database }, keptOutcomesFile: { path: `${database}-outcomes` } }),
+    ),
   );
   const runtime = new Runtime(store, suiteLists, suiteActions({ transports: [httpTransport] }));
   const server = await serve(runtime, pages, Number(port));

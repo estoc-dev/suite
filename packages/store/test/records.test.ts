@@ -23,6 +23,7 @@ import {
   writtenObjectSchema,
   writtenObjectsOf,
 } from "../src/index.ts";
+import { nodeDatabases } from "../src/node.ts";
 import { failuresOf, heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -40,7 +41,7 @@ const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Arra
 });
 
 function sides() {
-  const backend = new SqliteBackend();
+  const backend = new SqliteBackend(nodeDatabases());
   return { backend, store: new Store(backend) };
 }
 
@@ -101,7 +102,7 @@ describe("records", () => {
           requestedLinks.push(link);
           return super.get(link);
         }
-      })(),
+      })(nodeDatabases()),
     );
     const alice = card("Alice");
     const first = taken(alice, 1);
@@ -128,7 +129,7 @@ describe("records", () => {
         await record?.();
         return blobCount;
       }
-    })();
+    })(nodeDatabases());
     const [writer, store] = [new Store(backend), new Store(backend)];
     const [first, second] = [card("Alice"), card("Bob")];
     await writer.record(batchOf([first], [...cardSchema.blobs]));

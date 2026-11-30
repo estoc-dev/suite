@@ -21,6 +21,7 @@ import {
   writtenObjectSchema,
   writtenObjectsOf,
 } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { callSchema, replySchema } from "../src/calls.ts";
 import { type Channel, Client } from "../src/index.ts";
@@ -46,7 +47,7 @@ function backendNoting(requestedLinks: Link<unknown>[]): SqliteBackend {
       requestedLinks.push(link);
       return super.get(link);
     }
-  })();
+  })(nodeDatabases());
 }
 
 function answerEach(far: Channel, resultOf: (name: string) => ValueMap): void {
@@ -188,7 +189,7 @@ describe("a client of a runtime", () => {
         await record?.();
         return blobCount;
       }
-    })();
+    })(nodeDatabases());
     const writer = await storeOfNote(backend);
     await writer.record(writtenObjectsOf([note.link], 1));
     const client = clientOf(new Store(backend));
@@ -371,7 +372,7 @@ describe("a client of a runtime", () => {
         if (link === note.link) await noteIsGiven;
         return super.get(link);
       }
-    })();
+    })(nodeDatabases());
     const client = clientOf(await storeOfNote(slowBackend));
     const slowRead = client.get(note.link);
     expect(await client.get(linkOf(image))).toEqual(image);
@@ -438,7 +439,7 @@ describe("a client of a runtime that is given the list of an index", () => {
   const notesList = listOfRows(notedTexts, "Notes by text", ["text"]);
 
   async function storeRecording(...texts: readonly string[]): Promise<Store> {
-    const store = new Store(new SqliteBackend());
+    const store = new Store(new SqliteBackend(nodeDatabases()));
     await recordNotes(store, ...texts);
     return store;
   }

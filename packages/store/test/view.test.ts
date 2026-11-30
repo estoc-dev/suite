@@ -2,6 +2,7 @@ import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { recordedWrittenObjects, SqliteBackend, Store, type View, view, writtenObjectsOf } from "../src/index.ts";
+import { nodeDatabases } from "../src/node.ts";
 import { indexOverObjects } from "./objects.ts";
 
 const noteSchema = schema("Note", { text: string(), tags: array(string()), at: integer() });
@@ -32,7 +33,7 @@ const latest: View<Tagged, Latest> = {
   }),
 };
 
-const newStore = () => new Store(new SqliteBackend());
+const newStore = () => new Store(new SqliteBackend(nodeDatabases()));
 
 async function record(store: Store, ...notes: Note[]): Promise<void> {
   const objects = notes.map((note) => encodeObject(noteSchema, note));

@@ -22,6 +22,7 @@ import { acceptAccountOffer, collect, fetchService, openInbox, recordedSignature
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import { recordedStatements, SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { Client, socketChannel } from "../src/index.ts";
@@ -61,7 +62,7 @@ async function start(args: readonly string[]) {
 }
 
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
-  const backend = new SqliteBackend({ blobsFile: { path: database } });
+  const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
     return await (await new Store(backend).snapshot()).members();
   } finally {
@@ -83,7 +84,7 @@ async function writeSignedNote(database: string) {
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
   const signedIdentity = await publish(root, { agents: [agentKey.signer.key], at: 1 });
   const signature = await signatures.actor(agentKey.signer, signedIdentity, async (inHand) => inHand).sign(note);
-  const backend = new SqliteBackend({ blobsFile: { path: database } });
+  const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
     const store = new Store(backend);
     await store.record({ statements: [agentKey.link], blobs: agentKey.blobs });
@@ -193,7 +194,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { publicKey } = await MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
-    const backend = new SqliteBackend({ blobsFile: { path: database } });
+    const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
     await new Store(backend).write({
       roots: [mailbox.link, note.link],
       blobs: [...blobsOf(mailbox), ...blobsOf(transport), ...blobsOf(note)],
@@ -218,7 +219,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await exitCode).toBe(0);
     await reply;
 
-    const reopened = new SqliteBackend({ blobsFile: { path: database } });
+    const reopened = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
     onTestFinished(() => reopened.close());
     const store = new Store(reopened);
     const outbounds: unknown[] = [];

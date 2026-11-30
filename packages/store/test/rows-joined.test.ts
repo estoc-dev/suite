@@ -21,6 +21,7 @@ import {
   Store,
   type UniformCollection,
 } from "../src/index.ts";
+import { nodeDatabases } from "../src/node.ts";
 import { failuresOf } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -51,7 +52,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend());
+  const store = new Store(new SqliteBackend(nodeDatabases()));
   await store.write(batchOf(...objects));
   return store;
 }

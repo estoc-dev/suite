@@ -3,6 +3,7 @@ import { encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/o
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Intake, recordedStatements, SqliteBackend, Store, sendableBlobs } from "../src/index.ts";
+import { nodeDatabases } from "../src/node.ts";
 import { heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 // What names a Secret without being one, as a key that links to its secret bytes.
@@ -20,7 +21,7 @@ async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
 
 describe("a store", () => {
   it("keeps a Secret as any blob: reads it, lists it among its blobs, and gives it in a closure", async () => {
-    const store = new Store(new SqliteBackend());
+    const store = new Store(new SqliteBackend(nodeDatabases()));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await store.write({
@@ -33,7 +34,7 @@ describe("a store", () => {
   });
 
   it("records a statement with the Secret it links to, and gives an index over records the link of the Secret", async () => {
-    const store = new Store(new SqliteBackend());
+    const store = new Store(new SqliteBackend(nodeDatabases()));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await store.record({
@@ -52,7 +53,7 @@ describe("a store", () => {
 
 describe("an intake", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
-    const store = new Store(new SqliteBackend());
+    const store = new Store(new SqliteBackend(nodeDatabases()));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(

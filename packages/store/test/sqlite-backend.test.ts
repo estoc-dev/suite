@@ -23,12 +23,12 @@ import {
   type KeptRow,
   type RowsQuery,
   SqliteBackend,
-  type SqliteFiles,
   type Steps,
   Store,
   type Stretch,
   successSchema,
 } from "../src/index.ts";
+import { nodeDatabases, type SqliteFiles } from "../src/node.ts";
 import { heldLinksIn } from "./objects.ts";
 
 const anything = schema("Anything", { text: string(), to: optional(link()) });
@@ -103,7 +103,7 @@ async function makeTemporaryPath(): Promise<string> {
 }
 
 function open(files?: SqliteFiles): SqliteBackend {
-  const backend = new SqliteBackend(files);
+  const backend = new SqliteBackend(nodeDatabases(files));
   onTestFinished(() => backend.close());
   return backend;
 }
@@ -412,7 +412,7 @@ describe.each([
 
 describe("a SqliteBackend that is closed", () => {
   it("rejects every call", async () => {
-    const backend = new SqliteBackend();
+    const backend = new SqliteBackend(nodeDatabases());
     backend.close();
     await expect(backend.get(input)).rejects.toThrow();
     await expect(backend.has(input)).rejects.toThrow();
@@ -430,7 +430,7 @@ describe("a SqliteBackend with its blobs in a file", () => {
   it("reads what was put before, when the file is opened again", async () => {
     const path = await makeTemporaryPath();
     const blobs = blobsOf("one", "two");
-    const writer = new SqliteBackend({ blobsFile: { path } });
+    const writer = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
     await writer.put(blobs);
     writer.close();
     const reader = openBlobsAt(path);
@@ -449,7 +449,7 @@ describe("a SqliteBackend with its blobs in a file", () => {
 
   it("keeps none of its outcomes in the file", async () => {
     const path = await makeTemporaryPath();
-    const writer = new SqliteBackend({ blobsFile: { path } });
+    const writer = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
     await keep(writer, mapping, input, rowsGiven("one"));
     writer.close();
     expect(await keptIn(openBlobsAt(path), mapping, input)).toBeUndefined();
@@ -472,7 +472,7 @@ describe("a SqliteBackend given the paths of its files", () => {
 
   async function expectFilesHoldingWhatIsPut(files: Required<SqliteFiles>): Promise<void> {
     const blobs = blobsOf("one");
-    const writer = new SqliteBackend(files);
+    const writer = new SqliteBackend(nodeDatabases(files));
     await writer.put(blobs);
     await keep(writer, mapping, input, rowsGiven());
     writer.close();
@@ -502,6 +502,21 @@ describe("a SqliteBackend given the paths of its files", () => {
     });
   });
 
+  it("opens both files in the working directory it is made in, where its databases were named in another", async () => {
+    const folder = await makeTemporaryFolders();
+    const workingDirectory = process.cwd();
+    onTestFinished(() => process.chdir(workingDirectory));
+    process.chdir(join(folder, "blobs"));
+    const databases = nodeDatabases({ blobsFile: { path: "blobs.db" }, keptOutcomesFile: { path: "kept.db" } });
+    process.chdir(join(folder, "kept"));
+    const backend = new SqliteBackend(databases);
+    onTestFinished(() => backend.close());
+    await backend.put(blobsOf("one"));
+    await keep(backend, mapping, input, rowsGiven());
+    expect(await readdir(join(folder, "blobs"))).toEqual([]);
+    expect((await readdir(join(folder, "kept"))).sort()).toEqual(["blobs.db", "kept.db"]);
+  });
+
   it("opens the files SQLite opens at the same paths, where `..` comes after a symbolic link", async () => {
     const folder = await makeTemporaryFolders();
     await mkdir(join(folder, "releases", "current"), { recursive: true });
@@ -511,7 +526,7 @@ describe("a SqliteBackend given the paths of its files", () => {
       blobsFile: { path: `${folder}/active/../blobs.db` },
       keptOutcomesFile: { path: `${folder}/active/../kept.db` },
     };
-    const writer = new SqliteBackend(files);
+    const writer = new SqliteBackend(nodeDatabases(files));
     await writer.put(blobsOf("one"));
     await keep(writer, mapping, input, rowsGiven());
     writer.close();
@@ -527,7 +542,7 @@ describe("a SqliteBackend given the paths of its files", () => {
 describe("a SqliteBackend whose blobs are read only", () => {
   async function pathOfBlobs(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<string> {
     const path = await makeTemporaryPath();
-    const writer = new SqliteBackend({ blobsFile: { path } });
+    const writer = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
     await writer.put(blobs);
     writer.close();
     return path;
@@ -570,7 +585,9 @@ describe("a SqliteBackend whose blobs are read only", () => {
 
   it("refuses a file that is missing, and does not make it", async () => {
     const path = await makeTemporaryPath();
-    expect(() => new SqliteBackend({ blobsFile: { path, isReadOnly: true } })).toThrow("unable to open database");
+    expect(() => new SqliteBackend(nodeDatabases({ blobsFile: { path, isReadOnly: true } }))).toThrow(
+      "unable to open database",
+    );
     await expect(access(path)).rejects.toThrow(/ENOENT/);
   });
 
@@ -579,7 +596,9 @@ describe("a SqliteBackend whose blobs are read only", () => {
     const database = new DatabaseSync(path);
     onTestFinished(() => database.close());
     database.exec("CREATE TABLE notes (text TEXT)");
-    expect(() => new SqliteBackend({ blobsFile: { path, isReadOnly: true } })).toThrow("no such table: store.blobs");
+    expect(() => new SqliteBackend(nodeDatabases({ blobsFile: { path, isReadOnly: true } }))).toThrow(
+      "no such table: store.blobs",
+    );
     expect(database.prepare("SELECT name FROM sqlite_schema").all()).toEqual([{ name: "notes" }]);
   });
 });
@@ -587,7 +606,7 @@ describe("a SqliteBackend whose blobs are read only", () => {
 describe("a SqliteBackend with its outcomes in a file", () => {
   it("gives what was kept before, when the file is opened again", async () => {
     const path = await makeTemporaryPath();
-    const writer = new SqliteBackend({ keptOutcomesFile: { path } });
+    const writer = new SqliteBackend(nodeDatabases({ keptOutcomesFile: { path } }));
     await keep(writer, mapping, input, rowsGiven("one", "two"));
     await keep(writer, mapping, otherInput, thrown);
     writer.close();
@@ -607,7 +626,7 @@ describe("a SqliteBackend with its outcomes in a file", () => {
 
   it("keeps the values of the rows where a statement selects the rows of a mapping and orders them", async () => {
     const path = await makeTemporaryPath();
-    const writer = new SqliteBackend({ keptOutcomesFile: { path } });
+    const writer = new SqliteBackend(nodeDatabases({ keptOutcomesFile: { path } }));
     const letters = rowsWithValues({
       "of bytes": { kind: "letter", rank: utf8("last") },
       "of a string": { kind: "letter", rank: "second" },
@@ -637,7 +656,7 @@ describe("a SqliteBackend with its outcomes in a file", () => {
 
   it("keeps the results where a statement selects those of a mapping", async () => {
     const path = await makeTemporaryPath();
-    const writer = new SqliteBackend({ keptOutcomesFile: { path } });
+    const writer = new SqliteBackend(nodeDatabases({ keptOutcomesFile: { path } }));
     await keep(writer, mapping, input, rowsGiven("one", "two"));
     await keep(writer, mapping, otherInput, thrown);
     await keep(writer, otherMapping, input, rowsGiven("three"));
@@ -656,7 +675,7 @@ describe("a SqliteBackend with its outcomes in a file", () => {
 
   it("keeps none of its blobs in the file", async () => {
     const path = await makeTemporaryPath();
-    const writer = new SqliteBackend({ keptOutcomesFile: { path } });
+    const writer = new SqliteBackend(nodeDatabases({ keptOutcomesFile: { path } }));
     await writer.put(blobsOf("one"));
     writer.close();
     expect(await heldLinksOf(openKeptOutcomesAt(path))).toEqual([]);
@@ -700,7 +719,7 @@ describe("a store whose backend has its outcomes in a file", () => {
   }
 
   async function writeNotes(path: string): Promise<void> {
-    const backend = new SqliteBackend({ blobsFile: { path } });
+    const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
     await new Store(backend).write({
       roots: [note.link, reply.link, textless.link],
       blobs: [note.bytes, reply.bytes, textless.bytes, ...anything.blobs],
@@ -726,7 +745,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       keptOutcomesFile: { path: await makeTemporaryPath() },
     };
     await writeNotes(files.blobsFile.path);
-    const backend = new SqliteBackend(files);
+    const backend = new SqliteBackend(nodeDatabases(files));
     const read = await readOf(new Store(backend), () => {});
     backend.close();
     const textOf = (text: string) => encodeObject(textSchema, { text }).link;
@@ -749,7 +768,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       keptOutcomesFile: { path: await makeTemporaryPath() },
     };
     await writeNotes(files.blobsFile.path);
-    const backend = new SqliteBackend(files);
+    const backend = new SqliteBackend(nodeDatabases(files));
     const read = await readOf(new Store(backend), () => {});
     backend.close();
     await rm(files.keptOutcomesFile.path);
@@ -776,7 +795,7 @@ describe("a store whose backend has its outcomes in a file", () => {
         ? [{ length: 5, text: "hello", note: new LinkValue(link), isLong: false, words: ["hello"] }]
         : [],
     );
-    const backend = new SqliteBackend(files);
+    const backend = new SqliteBackend(nodeDatabases(files));
     const rows = await listOf(summaries.boundTo(await new Store(backend).snapshot()));
     backend.close();
     const database = openDatabaseAt(files.keptOutcomesFile.path);
@@ -813,7 +832,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     const rankSchema = schema("Rank", { rank: any() });
     const rowOf = (rank: LinkValue<unknown> | string) => encodeObject(rankSchema, { rank });
     const [ofLink, ofItsText, ofOtherText] = [rowOf(new LinkValue(note.link)), rowOf(note.link), rowOf("zzz")];
-    const backend = new SqliteBackend(files);
+    const backend = new SqliteBackend(nodeDatabases(files));
     const store = new Store(backend);
     await store.write({
       roots: [ofLink.link, ofItsText.link, ofOtherText.link],

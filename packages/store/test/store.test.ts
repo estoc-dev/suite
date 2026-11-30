@@ -2,6 +2,7 @@ import { digestOf, encodeObject, type Link, LinkValue, linkOf, rootSchema } from
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type Batch, RefusedBatch, SqliteBackend, Store } from "../src/index.ts";
+import { nodeDatabases } from "../src/node.ts";
 import { heldLinksIn } from "./objects.ts";
 
 // Every field these tests write, each optional, so that one schema takes all their objects.
@@ -24,14 +25,14 @@ const batchOf = (
   blobs: Iterable<Uint8Array> = [],
 ): Batch => ({ roots: objects.map(({ link }) => link), blobs: [...objects.map(({ bytes }) => bytes), ...blobs] });
 
-const newStore = (backend = new SqliteBackend()) => new Store(backend);
+const newStore = (backend = new SqliteBackend(nodeDatabases())) => new Store(backend);
 
 const backendGiving = (under: Link<unknown>, other: Link<unknown>): SqliteBackend =>
   new (class extends SqliteBackend {
     override get(link: Link<unknown>) {
       return super.get(link === under ? other : link);
     }
-  })();
+  })(nodeDatabases());
 
 describe("a store", () => {
   it("gives a blob back by its link, and nothing for a link it does not hold", async () => {
@@ -119,7 +120,7 @@ describe("a store", () => {
         override get = () => Promise.reject(diskError);
         override has = () => Promise.reject(diskError);
         override put = () => Promise.reject(diskError);
-      })(),
+      })(nodeDatabases()),
     );
     await expect(failingStore.write(batchOf([note], anything.blobs))).rejects.toBe(diskError);
     await expect(failingStore.write(batchOf([note], [image, ...anything.blobs]))).rejects.toBe(diskError);
@@ -152,7 +153,7 @@ describe("a store", () => {
           order = [...blobs.keys()];
           await super.put(blobs);
         }
-      })(),
+      })(nodeDatabases()),
     );
     const image = utf8("an image");
     const inner = object({ image: new LinkValue(linkOf(image)) });

@@ -8,6 +8,7 @@ import {
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import {
   type IdentityVersionData,
@@ -69,7 +70,7 @@ async function readingOf(store: Store, collection: UniformCollection<IdentityVer
 }
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
-  const store = new Store(new SqliteBackend());
+  const store = new Store(new SqliteBackend(nodeDatabases()));
   await store.write({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   return store;
 }

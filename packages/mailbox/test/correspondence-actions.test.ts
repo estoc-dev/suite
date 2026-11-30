@@ -4,6 +4,7 @@ import { Keyring } from "@estoc/keyring";
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { Intake, perform, SqliteBackend, Store, writtenObjectSchema } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import {
   grant,
@@ -31,7 +32,7 @@ interface Person {
 }
 
 async function person(): Promise<Person> {
-  const store = new Store(new SqliteBackend());
+  const store = new Store(new SqliteBackend(nodeDatabases()));
   const keyring = new Keyring(store, secretKeys);
   const root = await keyring.signerFor((await keyring.generate(ed25519)).link);
   if (root === undefined) throw new Error("a keyring signs with a key it generated");

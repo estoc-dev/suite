@@ -9,6 +9,7 @@ import {
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { type Lineage, type LineageNodeObject, lineageNodeSchema, lineages } from "../src/index.ts";
 
@@ -40,7 +41,7 @@ const headsOfItems = headsOfEachWrittenLineage("heads of items", ({ items, head 
   items.map((item) => ({ of: new LinkValue(item), head: new LinkValue(head.link) })),
 );
 
-const newStore = () => new Store(new SqliteBackend());
+const newStore = () => new Store(new SqliteBackend(nodeDatabases()));
 
 async function recordHeads(store: Store, ...chains: readonly Lineage[]) {
   const notes = [first, second, third, other].map(({ bytes }) => bytes);

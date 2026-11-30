@@ -467,6 +467,24 @@ describe("a SqliteBackend whose blobs are read only", () => {
     expect(await keptIn(backend, mapping, input)).toEqual(rowsKept("a row"));
   });
 
+  it("takes the first so many of its blobs by their order, where their rowids skip some", async () => {
+    const [a, b, c] = [linkOf(utf8("one")), linkOf(utf8("two")), linkOf(utf8("three"))];
+    const path = await makeTemporaryPath();
+    const database = new DatabaseSync(path);
+    database.exec("CREATE TABLE blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)");
+    const insert = database.prepare("INSERT INTO blobs (rowid, link, bytes) VALUES (?, ?, ?)");
+    insert.run(1, a, utf8("one"));
+    insert.run(2, b, utf8("two"));
+    insert.run(7, c, utf8("three"));
+    database.close();
+    const reader = open({ blobsFile: { path, isReadOnly: true } });
+    expect(await reader.blobCount()).toBe(3);
+    expect(await reader.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
+    expect(await reader.hasAmongFirst(3, c)).toBe(true);
+    expect(await reader.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
+    expect(await reader.hasAmongFirst(2, c)).toBe(false);
+  });
+
   it("refuses a file that is missing, and does not make it", async () => {
     const path = await makeTemporaryPath();
     expect(() => new SqliteBackend({ blobsFile: { path, isReadOnly: true } })).toThrow("unable to open database");

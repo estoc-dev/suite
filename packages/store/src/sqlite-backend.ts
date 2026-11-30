@@ -77,6 +77,10 @@ export type MemberQuery =
   | { readonly of: "results"; readonly steps: readonly Steps[] }
   | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
 
+// No blob is deleted, so the first so many are the same whatever is put after them.
+const firstBlobs = (blobCount: number): Sql =>
+  sql`SELECT link, rowid AS place FROM store.blobs ORDER BY rowid LIMIT ${blobCount}`;
+
 /** Each line is one thing given: by which of the steps, of which input, by which mapping, and where among what it gave. */
 const givenBy = ({ inputs, mappings }: Steps, at: number, given: Sql): Sql => sql`
   SELECT ${given}, ${at} AS steps, input.place AS inputPlace, mapping.key AS part
@@ -104,8 +108,7 @@ const firstGivenAmong = (given: readonly Sql[]): Sql => sql`
 function membersOf(query: MemberQuery): Sql {
   switch (query.of) {
     case "blobs":
-      // No blob is deleted, so the rowids are the places the blobs were put at.
-      return sql`SELECT link, rowid AS place FROM store.blobs WHERE rowid <= ${query.blobCount}`;
+      return firstBlobs(query.blobCount);
     case "listed":
       return sql`SELECT value AS link, key AS place FROM json_each(${JSON.stringify(query.links)})`;
     case "rows":
@@ -270,7 +273,7 @@ export class SqliteBackend {
 
   /** Whether the blob at `link` is one of the first `blobCount` put. */
   async hasAmongFirst(blobCount: number, link: Link<unknown>): Promise<boolean> {
-    return this.#sql.get`SELECT 1 FROM store.blobs WHERE link = ${link} AND rowid <= ${blobCount}` !== undefined;
+    return this.#all(sql`SELECT 1 FROM (${firstBlobs(blobCount)}) WHERE link = ${link}`).length > 0;
   }
 
   /** The bytes kept under `link`: those of a row, of a result, or of a blob of the schema of one. */

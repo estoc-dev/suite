@@ -11,7 +11,7 @@ import {
   verify,
 } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { SqliteBackend, Store } from "@estoc/store";
+import { recordedStatements, SqliteBackend, Store } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { Keyring } from "../src/index.ts";
 
@@ -61,9 +61,7 @@ describe("a keyring", () => {
     const keyring = keyringOver(backend, loadIdentity([handwrittenScheme]).secretKeys);
     // @ts-expect-error: refused at compile time too
     await expect(keyring.generate(handwrittenScheme)).rejects.toThrow(/not one a curve signs in/);
-    const statements = [];
-    for await (const statement of new Store(backend).records()) statements.push(statement);
-    expect(statements).toEqual([]);
+    expect(await recordedStatements.boundTo(await new Store(backend).snapshot()).members()).toEqual([]);
   });
 
   it("gives no signer for a key it does not hold", async () => {
@@ -89,8 +87,7 @@ describe("a keyring", () => {
     const backend = new SqliteBackend();
     const store = new Store(backend);
     const key = await keyringOver(backend).generate(ed25519);
-    const statements = [];
-    for await (const statement of store.records()) statements.push(statement);
+    const statements = await recordedStatements.boundTo(await store.snapshot()).members();
     expect(statements).toHaveLength(1);
     const { data } = await readObject(store, statements[0] as Link<unknown>, secretKeys.schema);
     expect(data.key.link).toBe(key.link);

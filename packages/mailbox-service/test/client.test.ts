@@ -4,7 +4,7 @@ import { mailboxAt, mailboxSchema, type Pickup, Post } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { Intake, inboundSchema, type Store } from "@estoc/store";
+import { Intake, inboundSchema, recordedStatements, type Store } from "@estoc/store";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it } from "vitest";
 import {
@@ -56,7 +56,7 @@ const agentOf = async (agent: Signer, root: Signer) =>
 
 async function inboundRowsOf(store: Store) {
   const rows: (readonly [Link<never>, string])[] = [];
-  for await (const statement of store.records()) {
+  for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
     const inbound = await readObjectNaming(store, statement, inboundSchema);
     if (inbound === undefined) continue;
     const { bundle, via } = inbound.data;
@@ -554,7 +554,7 @@ describe("a service's offer of mailboxes", () => {
     const transport = await offer.open(actor, keyOf(7));
     expect(await store.get(transport.link)).toEqual(transport.bytes);
     const openedMailboxes = [];
-    for await (const statement of store.records()) {
+    for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
       const openedMailbox = await readObjectNaming(store, statement, openedMailboxSchema);
       if (openedMailbox !== undefined) openedMailboxes.push(openedMailbox);
     }

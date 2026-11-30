@@ -4,7 +4,7 @@ import { type MailboxData, mailboxKeySchema, mailboxSchema, Post } from "@estoc/
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { inboundSchema, perform, type Store, writtenObjectSchema } from "@estoc/store";
+import { inboundSchema, perform, recordedStatements, type Store, writtenObjectSchema } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import {
   acceptAccountOffer,
@@ -85,11 +85,7 @@ async function sendNote(store: Store, mailbox: Link<EncodedObject<MailboxData>>,
   await (await new Post(sender, { transports: [httpTransport] }).outbox(mailbox)).send(sentNote.link);
 }
 
-async function statementsIn(store: Store) {
-  const statements: Link<unknown>[] = [];
-  for await (const statement of store.records()) statements.push(statement);
-  return statements;
-}
+const statementsIn = async (store: Store) => recordedStatements.boundTo(await store.snapshot()).members();
 
 function schemasAt(store: Store, links: readonly Link<unknown>[]) {
   return Promise.all(

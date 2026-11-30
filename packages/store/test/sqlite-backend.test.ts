@@ -29,6 +29,7 @@ import {
   type Stretch,
   successSchema,
 } from "../src/index.ts";
+import { heldLinksIn } from "./objects.ts";
 
 const anything = schema("Anything", { text: string(), to: optional(link()) });
 const utf8 = (text: string) => new TextEncoder().encode(text);
@@ -128,6 +129,9 @@ async function listOf<T>(items: AsyncIterable<T>): Promise<T[]> {
   return list;
 }
 
+const heldLinksOf = async (backend: SqliteBackend): Promise<Link<unknown>[]> =>
+  backend.linksOf({ of: "blobs", blobCount: await backend.blobCount() });
+
 describe.each([
   { name: "a SqliteBackend in memory", openNew: async () => open() },
   {
@@ -149,15 +153,7 @@ describe.each([
     expect(await backend.has(missingLink)).toBe(false);
   });
 
-  it("lists blobs in the order they were first put, each once", async () => {
-    const backend = await openNew();
-    const [a, b, c] = [linkOf(utf8("a")), linkOf(utf8("b")), linkOf(utf8("c"))];
-    await backend.put(blobsOf("a", "b"));
-    await backend.put(blobsOf("c", "a"));
-    expect(await listOf(backend.blobs())).toEqual([a, b, c]);
-  });
-
-  it("gives the first so many blobs put, in the order they were first put", async () => {
+  it("gives the first so many blobs put, each once and in the order they were first put", async () => {
     const backend = await openNew();
     const [a, b, c] = [linkOf(utf8("a")), linkOf(utf8("b")), linkOf(utf8("c"))];
     await backend.put(blobsOf("a", "b"));
@@ -173,7 +169,7 @@ describe.each([
     const failure = new Error("cut short");
     await expect(backend.put(cutShort(blobs, failure))).rejects.toBe(failure);
     for (const link of blobs.keys()) expect(await backend.has(link)).toBe(false);
-    expect(await listOf(backend.blobs())).toEqual([]);
+    expect(await heldLinksOf(backend)).toEqual([]);
   });
 
   it("counts a blob put after a put that fails partway right after those put before", async () => {
@@ -251,7 +247,7 @@ describe.each([
     await backend.put(blobs);
     await keep(backend, mapping, input, rowsGiven("a row"));
     expect(await backend.get(keptObjectOf("a row").link)).toBeUndefined();
-    expect(await listOf(backend.blobs())).toEqual([...blobs.keys()]);
+    expect(await heldLinksOf(backend)).toEqual([...blobs.keys()]);
     expect(await backend.keptObjectAt(keptObjectOf("a row").link)).toEqual(utf8("a row"));
     expect(await backend.keptObjectAt(keptObjectOf("a blob").link)).toBeUndefined();
   });
@@ -421,7 +417,6 @@ describe("a SqliteBackend that is closed", () => {
     await expect(backend.get(input)).rejects.toThrow();
     await expect(backend.has(input)).rejects.toThrow();
     await expect(backend.put(blobsOf("one"))).rejects.toThrow();
-    await expect(listOf(backend.blobs())).rejects.toThrow();
     await expect(backend.blobCount()).rejects.toThrow();
     await expect(backend.keptObjectAt(input)).rejects.toThrow();
     await expect(backend.inputsLackingOutcome(stepsOf(mapping, input))).rejects.toThrow();
@@ -440,7 +435,7 @@ describe("a SqliteBackend with its blobs in a file", () => {
     writer.close();
     const reader = openBlobsAt(path);
     for (const [link, bytes] of blobs) expect(await reader.get(link)).toEqual(bytes);
-    expect(await listOf(reader.blobs())).toEqual([...blobs.keys()]);
+    expect(await heldLinksOf(reader)).toEqual([...blobs.keys()]);
   });
 
   it("reads what another backend open on the same file puts", async () => {
@@ -449,7 +444,7 @@ describe("a SqliteBackend with its blobs in a file", () => {
     const one = utf8("one");
     await writer.put(new Map([[linkOf(one), one]]));
     expect(await reader.get(linkOf(one))).toEqual(one);
-    expect(await listOf(reader.blobs())).toEqual([linkOf(one)]);
+    expect(await heldLinksOf(reader)).toEqual([linkOf(one)]);
   });
 
   it("keeps none of its outcomes in the file", async () => {
@@ -483,7 +478,7 @@ describe("a SqliteBackend given the paths of its files", () => {
     writer.close();
     await Promise.all([access(files.blobsFile.path), access(files.keptOutcomesFile.path)]);
     const reader = open(files);
-    expect(await listOf(reader.blobs())).toEqual([...blobs.keys()]);
+    expect(await heldLinksOf(reader)).toEqual([...blobs.keys()]);
     expect(await keptIn(reader, mapping, input)).toEqual(rowsKept());
   }
 
@@ -542,7 +537,7 @@ describe("a SqliteBackend whose blobs are read only", () => {
     const blobs = blobsOf("one", "two");
     const reader = open({ blobsFile: { path: await pathOfBlobs(blobs), isReadOnly: true } });
     for (const [link, bytes] of blobs) expect(await reader.get(link)).toEqual(bytes);
-    expect(await listOf(reader.blobs())).toEqual([...blobs.keys()]);
+    expect(await heldLinksOf(reader)).toEqual([...blobs.keys()]);
     await expect(reader.put(blobsOf("three"))).rejects.toThrow("readonly database");
   });
 
@@ -607,7 +602,7 @@ describe("a SqliteBackend with its outcomes in a file", () => {
     await writer.put(blobsOf("one"));
     await keep(writer, mapping, input, rowsGiven("a row"));
     expect(await keptIn(reader, mapping, input)).toEqual(rowsKept("a row"));
-    expect(await listOf(reader.blobs())).toEqual([]);
+    expect(await heldLinksOf(reader)).toEqual([]);
   });
 
   it("keeps the values of the rows where a statement selects the rows of a mapping and orders them", async () => {
@@ -664,7 +659,7 @@ describe("a SqliteBackend with its outcomes in a file", () => {
     const writer = new SqliteBackend({ keptOutcomesFile: { path } });
     await writer.put(blobsOf("one"));
     writer.close();
-    expect(await listOf(openKeptOutcomesAt(path).blobs())).toEqual([]);
+    expect(await heldLinksOf(openKeptOutcomesAt(path))).toEqual([]);
   });
 });
 
@@ -676,7 +671,7 @@ describe("a store whose backend has its blobs in a file", () => {
     const writer = new Store(openBlobsAt(path));
     await writer.write({ roots: [reply.link], blobs: [note.bytes, reply.bytes, ...anything.blobs] });
     const reader = new Store(openBlobsAt(path));
-    expect(await listOf(reader.blobs())).toEqual(await listOf(writer.blobs()));
+    expect(await heldLinksIn(reader)).toEqual(await heldLinksIn(writer));
     expect(await reader.closure(reply.link)).toEqual(await writer.closure(reply.link));
   });
 

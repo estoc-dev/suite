@@ -1,4 +1,4 @@
-import { type Bytes, type EncodedObject, type Link, linkOf, readObject } from "@estoc/object";
+import { type Bytes, type Link, linkOf, readObject } from "@estoc/object";
 import {
   type Batch,
   closureIn,
@@ -10,7 +10,7 @@ import {
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
-import { KeptRows, recordedStatementsIn } from "./source.ts";
+import { KeptRows } from "./source.ts";
 import type { SqliteBackend } from "./sqlite-backend.ts";
 
 /**
@@ -32,10 +32,6 @@ export interface Store {
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   write(batch: Batch): Promise<void>;
   record(batch: RecordBatch): Promise<void>;
-  blobs(): AsyncIterable<Link<unknown>>;
-  /** The statements recorded, in the order their Records were first written. It reads every blob held. */
-  records(): AsyncIterable<Link<EncodedObject>>;
-  recordedStatements(): Promise<RecordedStatements>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
   /**
    * The blobs that the collection object at `link` lists, as a collection to read and to bind
@@ -52,13 +48,6 @@ export interface Store {
    * holds fewer.
    */
   snapshotAt(blobCount: number): Promise<Collection>;
-}
-
-export interface RecordedStatements {
-  /** In the order their Records were first written. */
-  readonly statements: readonly Link<EncodedObject>[];
-  /** As the `blobCount` of a snapshot: the statements read while the store holds as many are these. */
-  readonly blobCount: number;
 }
 
 export class StoreOf implements Store {
@@ -88,19 +77,6 @@ export class StoreOf implements Store {
     // Each Record goes after the closure of its statement, so the blobs listed up to a Record hold
     // its statement whole.
     await this.#backend.put(await leavesFirst(hashedBatch.records, hashedBatch.blobs, this.#backend));
-  }
-
-  blobs(): AsyncIterable<Link<unknown>> {
-    return this.#backend.blobs();
-  }
-
-  async *records(): AsyncIterable<Link<EncodedObject>> {
-    yield* (await this.recordedStatements()).statements;
-  }
-
-  async recordedStatements(): Promise<RecordedStatements> {
-    const source = await this.#keptRows.source();
-    return { statements: await recordedStatementsIn(source), blobCount: source.blobCount };
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {

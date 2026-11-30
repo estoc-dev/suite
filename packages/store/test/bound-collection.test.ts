@@ -12,7 +12,7 @@ import {
   Store,
   successSchema,
 } from "../src/index.ts";
-import { indexOverObjects } from "./objects.ts";
+import { heldLinksIn, indexOverObjects } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const fields = { name: string(), count: integer(), home: link() };
@@ -57,12 +57,6 @@ const namesOf = async (rows: AsyncIterable<EncodedObject<{ readonly name: string
 const citiesOf = async (rows: AsyncIterable<EncodedObject<{ readonly city: string }>>) =>
   (await rowsOf(rows)).map(({ data }) => data.city).sort();
 
-async function blobCountOf(store: Store): Promise<number> {
-  let count = 0;
-  for await (const _ of store.blobs()) count++;
-  return count;
-}
-
 describe("a collection bound to a snapshot of a store", () => {
   it("gives no row of what was written since, and gives it once bound to a later snapshot", async () => {
     const store = await storeHolding(open);
@@ -98,11 +92,11 @@ describe("a collection bound to a snapshot of a store", () => {
   it("counts the blobs the store held when the snapshot was taken", async () => {
     const store = await storeHolding(open);
     const snapshot = await store.snapshot();
-    const blobCount = await blobCountOf(store);
+    const blobCount = (await heldLinksIn(store)).length;
     await store.write(batchOf(late));
     expect(snapshot.blobCount).toBe(blobCount);
     expect(shopRows.boundTo(snapshot).rowsWhere("count", 2).blobCount).toBe(blobCount);
-    expect((await store.snapshot()).blobCount).toBe(await blobCountOf(store));
+    expect((await store.snapshot()).blobCount).toBe((await heldLinksIn(store)).length);
     expect((await store.snapshot()).blobCount).toBeGreaterThan(blobCount);
   });
 
@@ -150,17 +144,15 @@ describe("a collection bound to a snapshot of a store", () => {
 });
 
 describe("the members of a collection bound to a snapshot of a store", () => {
-  async function blobsOf(store: Store): Promise<unknown[]> {
-    const links: unknown[] = [];
-    for await (const link of store.blobs()) links.push(link);
-    return links;
-  }
-
   it("are, of the snapshot, the blobs held when it was taken, in the order they were written", async () => {
     const store = await storeHolding(open);
+    const heldFirst = await heldLinksIn(store);
+    await store.write(batchOf(shut));
     const snapshot = await store.snapshot();
-    const blobs = await blobsOf(store);
-    await store.write(batchOf(shut, late));
+    await store.write(batchOf(late));
+    const blobs = [...heldFirst, porto.link, shut.link];
+    expect(heldFirst).toContain(open.link);
+    expect(await snapshot.members()).toEqual(blobs);
     expect(await snapshot.memberCount()).toBe(blobs.length);
     expect(await snapshot.membersFrom(0, blobs.length + 1)).toEqual(blobs);
     expect(await snapshot.membersFrom(1, 2)).toEqual(blobs.slice(1, 3));
@@ -172,7 +164,7 @@ describe("the members of a collection bound to a snapshot of a store", () => {
   it("are, of what rows link to, each blob once, where a row first links to it going through the blobs", async () => {
     const store = await storeHolding(open, shut, late);
     const homes = shopRows.linksAt("home").boundTo(await store.snapshot());
-    const blobs = await blobsOf(store);
+    const blobs = await heldLinksIn(store);
     const inOrderWritten = [open, shut, late].sort((a, b) => blobs.indexOf(a.link) - blobs.indexOf(b.link));
     const linked = [...new Set(inOrderWritten.map(({ data }) => data.home.link))];
     expect(await homes.memberCount()).toBe(2);

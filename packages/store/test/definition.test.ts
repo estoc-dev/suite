@@ -30,7 +30,7 @@ import {
   type ValuePath,
 } from "../src/index.ts";
 import { mappingNamed, mappingTaking } from "../src/mapping.ts";
-import { failuresOf, indexOverObjects } from "./objects.ts";
+import { failuresOf, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const person = schema("Person", { name: string(), home: link(), nickname: optional(string()) });
@@ -113,7 +113,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     const [statement, other] = [cardOf("a"), encodeObject(place, { city: "Porto" })];
     await store.record({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
     await store.write({ roots: [other.link], blobs: [other.bytes, ...closure] });
-    for await (const _ of store.records());
+    await recordedStatementsIn(store);
     requestedLinks.length = 0;
     expect(await titlesIn(store, cardRows)).toEqual(["a"]);
     const requestedBlobs = [...requestedLinks];

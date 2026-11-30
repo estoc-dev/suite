@@ -12,7 +12,7 @@ import {
   writtenObjectSchema,
   writtenObjectsOf,
 } from "../src/index.ts";
-import { indexOverObjects } from "./objects.ts";
+import { heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const card = (name: string) => encodeObject(cardSchema, { name });
@@ -25,12 +25,6 @@ async function cardNamesIn(store: Store): Promise<string[]> {
   const names: string[] = [];
   for await (const { data } of heldCards.boundTo(await store.snapshot()).orderedBy("name")) names.push(data.name);
   return names;
-}
-
-async function blobsOf(store: Store): Promise<Link<unknown>[]> {
-  const links: Link<unknown>[] = [];
-  for await (const link of store.blobs()) links.push(link);
-  return links;
 }
 
 const newStore = () => new Store(new SqliteBackend());
@@ -73,27 +67,27 @@ describe("an action performed on a store", () => {
     const { commits } = await perform(store, addCard, { name: "ace" });
     expect(commits).toEqual([card("ace").link, writtenAt(card("ace"), 0).link]);
     expect(await store.get(card("ace").link)).toEqual(card("ace").bytes);
-    expect((await store.recordedStatements()).statements).toEqual([writtenAt(card("ace"), 0).link]);
+    expect(await recordedStatementsIn(store)).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
   it("gives no commits when it only reads, and reads a snapshot of the store that it is performed on", async () => {
     const store = newStore();
     await perform(store, addCard, { name: "king" });
     await perform(store, addCard, { name: "ace" });
-    const blobs = await blobsOf(store);
+    const blobs = await heldLinksIn(store);
     const { result, commits } = await perform(store, listCards, {});
     expect(result.data.names).toEqual(["ace", "king"]);
     expect(commits).toEqual([]);
-    expect(await blobsOf(store)).toEqual(blobs);
+    expect(await heldLinksIn(store)).toEqual(blobs);
   });
 
   it("gives the commits of a batch that adds nothing to what the store holds", async () => {
     const store = newStore();
     const first = await perform(store, addCard, { name: "ace" });
-    const blobs = await blobsOf(store);
+    const blobs = await heldLinksIn(store);
     const second = await perform(store, addCard, { name: "ace" });
     expect(second.commits).toEqual(first.commits);
-    expect(await blobsOf(store)).toEqual(blobs);
+    expect(await heldLinksIn(store)).toEqual(blobs);
   });
 
   it("gives no commit of a batch the store refused", async () => {
@@ -183,7 +177,7 @@ describe("an action performed on a store", () => {
     expect(commits).toEqual([card("ace").link]);
     expect(await Promise.all(followUps)).toEqual([new Error(noBatchAfterAnswer)]);
     expect(await cardNamesIn(store)).toEqual(["ace"]);
-    expect((await store.recordedStatements()).statements).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
   });
 
   it("gives the commits of a batch begun on its store before `perform` took its answer, and refuses one begun after", async () => {
@@ -243,14 +237,14 @@ describe("an action performed on a store", () => {
     ).rejects.toThrow(noBatchAfterAnswer);
     expect(await cardNamesIn(storeGiven)).toEqual([]);
     expect(commits).toEqual([]);
-    expect(await blobsOf(store)).toEqual([]);
+    expect(await heldLinksIn(store)).toEqual([]);
   });
 
   it("is not run with a request its request schema refuses", async () => {
     const store = newStore();
     const request = { name: "ace", suit: "spades" };
     await expect(perform(store, addCard, request)).rejects.toThrow("does not fit its schema");
-    expect(await blobsOf(store)).toEqual([]);
+    expect(await heldLinksIn(store)).toEqual([]);
   });
 
   it("gives the commits of the actions it performs itself, among its own", async () => {
@@ -318,7 +312,7 @@ describe("an action performed on a store", () => {
     await expect(
       storeGiven.write({ roots: [card("ace").link], blobs: [card("ace").bytes, ...cardSchema.blobs] }),
     ).rejects.toThrow(noBatchAfterAnswer);
-    expect(await blobsOf(store)).toEqual([]);
+    expect(await heldLinksIn(store)).toEqual([]);
   });
 });
 
@@ -381,7 +375,7 @@ describe("an action taking objects of one schema in a field of its request", () 
     await expect(perform(store, deal, request)).rejects.toThrow(
       `the object is written to ${jokerSchema.link}, not to ${cardSchema.link}`,
     );
-    expect((await store.recordedStatements()).statements).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
   });
 
   it("is not run with a request one of whose links in such a field is to an object of another schema", async () => {
@@ -394,14 +388,14 @@ describe("an action taking objects of one schema in a field of its request", () 
     await expect(perform(store, deal, request)).rejects.toThrow(
       `the object is written to ${jokerSchema.link}, not to ${cardSchema.link}`,
     );
-    expect((await store.recordedStatements()).statements).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
   });
 
   it("is not run with a request that links in such a field to what the store does not hold", async () => {
     const store = await storeOfCards();
     const request = deal.requestSchema.validate({ top: new LinkValue(unheldLink), rest: [], to: linkTo(joker) });
     await expect(perform(store, deal, request)).rejects.toThrow(`no blob is given for ${unheldLink}`);
-    expect((await store.recordedStatements()).statements).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
   });
 
   test("`taking` is given, for a field, no other schema than the one its links are typed to", () => {

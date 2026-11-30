@@ -3,7 +3,7 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type Va
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Intake, inboundSchema, RefusedBatch, recordedStatements, SqliteBackend, Store } from "../src/index.ts";
-import { indexOverObjects } from "./objects.ts";
+import { indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 // Every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
@@ -65,7 +65,7 @@ describe("an intake", () => {
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 1000 });
     expect(await store.get(note.link)).toEqual(note.bytes);
     expect(await store.get(linkOf(image))).toEqual(image);
-    expect(await listOf(store.records())).toEqual([inbound.link]);
+    expect(await recordedStatementsIn(store)).toEqual([inbound.link]);
     expect(await store.get(inbound.link)).toEqual(inbound.bytes);
   });
 
@@ -85,7 +85,7 @@ describe("an intake", () => {
     const note = object({ text: "hello" });
     const inbound = await intake.receive(bundleOf(note), mailbox);
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 1000, via: new LinkValue(mailbox.link) });
-    expect(await listOf(store.records())).toEqual([inbound.link]);
+    expect(await recordedStatementsIn(store)).toEqual([inbound.link]);
     expect(await store.get(mailbox.link)).toEqual(mailbox.bytes);
     expect(await store.get(channel.link)).toEqual(channel.bytes);
   });
@@ -104,7 +104,7 @@ describe("an intake", () => {
     const first = await intake.receive(bundle);
     const second = await intake.receive(bundle);
     expect(second.data.at).toBeGreaterThan(first.data.at);
-    expect(await listOf(store.records())).toEqual([first.link, second.link]);
+    expect(await recordedStatementsIn(store)).toEqual([first.link, second.link]);
   });
 
   it("records a bundle once when it comes in twice at the same time by its clock", async () => {
@@ -113,7 +113,7 @@ describe("an intake", () => {
     const first = await intake.receive(bundle);
     const second = await intake.receive(bundle);
     expect(second.link).toBe(first.link);
-    expect(await listOf(store.records())).toEqual([first.link]);
+    expect(await recordedStatementsIn(store)).toEqual([first.link]);
   });
 
   it("takes a bundle that leaves out blobs the store holds", async () => {
@@ -130,7 +130,7 @@ describe("an intake", () => {
     const missing = utf8("not in the bundle");
     const note = object({ image: new LinkValue(linkOf(missing)) });
     await expect(intake.receive(bundleOf(note))).rejects.toThrow(RefusedBatch);
-    expect(await listOf(store.records())).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
     expect(await store.get(note.link)).toBeUndefined();
   });
 
@@ -140,7 +140,7 @@ describe("an intake", () => {
     const note = object({ text: "hello" });
     await expect(intake.receive(bundleOf(note), mailbox)).rejects.toThrow(RefusedBatch);
     expect(await store.get(note.link)).toEqual(note.bytes);
-    expect(await listOf(store.records())).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
   });
 });
 

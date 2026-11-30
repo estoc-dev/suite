@@ -23,7 +23,7 @@ import {
   writtenObjectSchema,
   writtenObjectsOf,
 } from "../src/index.ts";
-import { failuresOf, indexOverObjects } from "./objects.ts";
+import { failuresOf, heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
@@ -71,8 +71,8 @@ describe("records", () => {
     await store.record(batchOf([first], [...takenSchema.blobs]));
     await store.record(batchOf([second]));
     expect(await store.get(first.link)).toEqual(first.bytes);
-    expect(await listOf(store.records())).toEqual([first.link, second.link]);
-    expect(await listOf(store.blobs())).toContain(first.link);
+    expect(await recordedStatementsIn(store)).toEqual([first.link, second.link]);
+    expect(await heldLinksIn(store)).toContain(first.link);
   });
 
   it("are listed once each, however often a statement is recorded", async () => {
@@ -82,7 +82,7 @@ describe("records", () => {
     const statement = taken(alice, 1);
     await store.record(batchOf([statement, statement], [...takenSchema.blobs]));
     await store.record(batchOf([statement]));
-    expect(await listOf(store.records())).toEqual([statement.link]);
+    expect(await recordedStatementsIn(store)).toEqual([statement.link]);
   });
 
   it("are listed by another store on the same backend", async () => {
@@ -90,7 +90,7 @@ describe("records", () => {
     const alice = card("Alice");
     const statement = taken(alice, 1);
     await store.record(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
-    expect(await listOf(new Store(backend).records())).toEqual([statement.link]);
+    expect(await recordedStatementsIn(new Store(backend))).toEqual([statement.link]);
   });
 
   it("are read once: listing them again asks the store for nothing, and one recorded later is read without those before it that are not in its closure", async () => {
@@ -106,19 +106,19 @@ describe("records", () => {
     const alice = card("Alice");
     const first = taken(alice, 1);
     await store.record(batchOf([first], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
-    await listOf(store.records());
+    await recordedStatementsIn(store);
     requestedLinks.length = 0;
-    await listOf(store.records());
+    await recordedStatementsIn(store);
     expect(requestedLinks).toEqual([]);
     const second = taken(alice, 2);
     await store.record(batchOf([second]));
-    await listOf(store.records());
+    await recordedStatementsIn(store);
     expect(requestedLinks).toContain(second.link);
     expect(requestedLinks).not.toContain(first.link);
     expect(requestedLinks).not.toContain(recordOf(first).link);
   });
 
-  it("are listed with how many blobs the store held, as they were then though more are recorded meanwhile", async () => {
+  it("are, of a snapshot, those recorded when it was taken, though more are recorded meanwhile", async () => {
     let recordAfterCounting: (() => Promise<void>) | undefined;
     const backend = new (class extends SqliteBackend {
       override async blobCount() {
@@ -132,13 +132,12 @@ describe("records", () => {
     const [writer, store] = [new Store(backend), new Store(backend)];
     const [first, second] = [card("Alice"), card("Bob")];
     await writer.record(batchOf([first], [...cardSchema.blobs]));
-    const heldCount = (await listOf(writer.blobs())).length;
+    const heldCount = (await heldLinksIn(writer)).length;
     recordAfterCounting = () => writer.record(batchOf([second]));
-    expect(await store.recordedStatements()).toEqual({ statements: [first.link], blobCount: heldCount });
-    expect(await store.recordedStatements()).toEqual({
-      statements: [first.link, second.link],
-      blobCount: (await listOf(writer.blobs())).length,
-    });
+    const snapshot = await store.snapshot();
+    expect(snapshot.blobCount).toBe(heldCount);
+    expect(await recordedStatements.boundTo(snapshot).members()).toEqual([first.link]);
+    expect(await recordedStatementsIn(store)).toEqual([first.link, second.link]);
   });
 
   it("list a statement that came to the store before it was recorded", async () => {
@@ -149,9 +148,21 @@ describe("records", () => {
       roots: [alice.link, statement.link],
       blobs: [alice.bytes, statement.bytes, ...cardSchema.blobs, ...takenSchema.blobs],
     });
-    expect(await listOf(store.records())).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
     await store.record(batchOf([statement]));
-    expect(await listOf(store.records())).toEqual([statement.link]);
+    expect(await recordedStatementsIn(store)).toEqual([statement.link]);
+  });
+
+  it("are listed in the order of their Records, whichever of the statements the store held first", async () => {
+    const { store } = sides();
+    const [alice, bob] = [card("Alice"), card("Bob")];
+    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
+    const cards = (await heldLinksIn(store)).filter((link) => link === alice.link || link === bob.link);
+    expect(cards).toEqual([alice.link, bob.link]);
+    await store.record(batchOf([bob]));
+    await store.record(batchOf([alice]));
+    await store.record(batchOf([bob]));
+    expect(await recordedStatementsIn(store)).toEqual([bob.link, alice.link]);
   });
 
   it("are each a Record that the store writes after the closure of its statement", async () => {
@@ -161,9 +172,10 @@ describe("records", () => {
     await store.record(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
     const record = recordOf(statement);
     expect(await store.get(record.link)).toEqual(record.bytes);
-    const blobs = await listOf(store.blobs());
+    const blobs = await heldLinksIn(store);
     const closure = [...(await store.closure(statement.link)).keys()];
-    expect(closure.map((link) => blobs.indexOf(link)).every((at) => at < blobs.indexOf(record.link))).toBe(true);
+    expect(blobs).toContain(record.link);
+    expect(blobs.slice(0, blobs.indexOf(record.link))).toEqual(expect.arrayContaining(closure));
   });
 
   it("keep what the batch gives of a statement's closure, and drop the rest", async () => {
@@ -183,13 +195,13 @@ describe("records", () => {
     await expect(store.record(batchOf([statement], [...takenSchema.blobs]))).rejects.toThrow(
       `${statement.link} links to ${absent.link}, which neither the batch nor the store holds`,
     );
-    expect(await listOf(store.records())).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
   });
 
   it("list the Record schema as any statement, when the batch gives its blob", async () => {
     const { store } = sides();
     await store.record({ statements: [recordSchema.link], blobs: recordSchema.blobs });
-    expect(await listOf(store.records())).toEqual([recordSchema.link]);
+    expect(await recordedStatementsIn(store)).toEqual([recordSchema.link]);
   });
 
   it("refuse a batch that gives another statement and not the blob of the Record schema it records", async () => {
@@ -201,7 +213,7 @@ describe("records", () => {
     });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(`${recordSchema.link} is recorded but is not among the blobs of the batch`);
-    expect(await listOf(store.blobs())).toEqual([]);
+    expect(await heldLinksIn(store)).toEqual([]);
   });
 
   it("refuse a statement that is not an object", async () => {
@@ -223,7 +235,7 @@ describe("records", () => {
     const refusal = store.record({ statements: [statement.link], blobs: [] });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(`${statement.link} is recorded but is not among the blobs of the batch`);
-    expect(await listOf(store.records())).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
   });
 });
 
@@ -240,7 +252,7 @@ describe("a store given a batch with a Record among its blobs", () => {
     const written = store.write({ roots: [record.link], blobs });
     await expect(written).rejects.toThrow(RefusedBatch);
     await expect(written).rejects.toThrow(refusal);
-    expect(await listOf(store.blobs())).toEqual([]);
+    expect(await heldLinksIn(store)).toEqual([]);
   });
 
   it("refuses to write it though no root reaches the Record", async () => {
@@ -251,7 +263,7 @@ describe("a store given a batch with a Record among its blobs", () => {
   it("refuses to record it, though it would write the same Record", async () => {
     const { store } = sides();
     await expect(store.record({ statements: [statement.link], blobs })).rejects.toThrow(refusal);
-    expect(await listOf(store.records())).toEqual([]);
+    expect(await recordedStatementsIn(store)).toEqual([]);
   });
 });
 
@@ -267,7 +279,7 @@ describe("a store given a batch that links to a Record", () => {
     await store.record(batchOf([statement], statementBlobs));
     await store.write({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] });
     expect(await store.get(shown.link)).toEqual(shown.bytes);
-    expect(await listOf(store.records())).toEqual([statement.link]);
+    expect(await recordedStatementsIn(store)).toEqual([statement.link]);
   });
 
   it("refuses to write it before it holds the Record, for a blob it does not hold", async () => {
@@ -280,16 +292,17 @@ describe("a store given a batch that links to a Record", () => {
   it("records the statement together with one that links to its Record, which it writes first", async () => {
     const { store } = sides();
     await store.record(batchOf([statement, shown], [...statementBlobs, ...shownSchema.blobs]));
-    expect(await listOf(store.records())).toEqual([statement.link, shown.link]);
-    const blobs = await listOf(store.blobs());
-    expect(blobs.indexOf(record.link)).toBeLessThan(blobs.indexOf(shown.link));
+    expect(await recordedStatementsIn(store)).toEqual([statement.link, shown.link]);
+    const blobs = await heldLinksIn(store);
+    expect(blobs).toContain(shown.link);
+    expect(blobs.slice(0, blobs.indexOf(shown.link))).toContain(record.link);
   });
 
   it("records a statement that links to a Record it holds", async () => {
     const { store } = sides();
     await store.record(batchOf([statement], statementBlobs));
     await store.record(batchOf([shown], [...shownSchema.blobs]));
-    expect(await listOf(store.records())).toEqual([statement.link, shown.link]);
+    expect(await recordedStatementsIn(store)).toEqual([statement.link, shown.link]);
   });
 });
 
@@ -459,7 +472,7 @@ describe("an index over written objects", () => {
     await store.record(writtenObjectsOf([alice.link], 2));
     expect(await namesByName(store, index)).toEqual(["Alice"]);
     const times: number[] = [];
-    for await (const statement of store.records())
+    for (const statement of await recordedStatementsIn(store))
       times.push((await readObjectNaming(store, statement, writtenObjectSchema))?.data.at ?? -1);
     expect(times).toEqual([1, 2]);
   });

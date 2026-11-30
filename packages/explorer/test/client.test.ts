@@ -451,11 +451,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     });
   }
 
-  async function blobCountOf(store: Store): Promise<number> {
-    let count = 0;
-    for await (const _ of store.blobs()) count += 1;
-    return count;
-  }
+  const blobCountOf = async (store: Store): Promise<number> => (await (await store.snapshot()).members()).length;
 
   const textsIn = (rows: readonly Uint8Array[]) => rows.map((bytes) => decodeObject(bytes, notedTextSchema).data.text);
 

@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import type { Batch, RecordBatch } from "./batch.ts";
 import type { Collection } from "./collection.ts";
-import type { RecordedStatements, Store } from "./store.ts";
+import type { Store } from "./store.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
@@ -175,18 +175,6 @@ class NotingStore implements Store {
   async record({ statements, blobs }: RecordBatch): Promise<void> {
     const statementLinks = [...statements];
     await this.#commitNotes.note(statementLinks, () => this.#store.record({ statements: statementLinks, blobs }));
-  }
-
-  blobs(): AsyncIterable<Link<unknown>> {
-    return this.#store.blobs();
-  }
-
-  records(): AsyncIterable<Link<EncodedObject>> {
-    return this.#store.records();
-  }
-
-  recordedStatements(): Promise<RecordedStatements> {
-    return this.#store.recordedStatements();
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {

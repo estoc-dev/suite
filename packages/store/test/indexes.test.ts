@@ -24,7 +24,7 @@ import {
   Store,
   type UniformCollection,
 } from "../src/index.ts";
-import { failuresOf, indexOverObjects, indexOverRows } from "./objects.ts";
+import { failuresOf, heldLinksIn, indexOverObjects, indexOverRows, recordedStatementsIn } from "./objects.ts";
 
 // Every field these tests write, each optional, so that a note or a tag holds any of them.
 const fields = {
@@ -84,11 +84,6 @@ const batchOf = (objects: readonly KeptObject[], blobs: Iterable<Uint8Array> = [
   roots: objects.map(({ link }) => link),
   blobs: [...objects.map(({ bytes }) => bytes), ...blobs],
 });
-
-/** Lists the records first, so that a count taken after it is of what an index reads. */
-async function listRecordsOf(store: Store): Promise<void> {
-  for await (const _ of store.records());
-}
 
 async function recordIn(store: Store, objects: readonly KeptObject[], blobs?: Iterable<Uint8Array>): Promise<void> {
   await store.record({ statements: objects.map(({ link }) => link), blobs: batchOf(objects, blobs).blobs });
@@ -292,7 +287,7 @@ describe("an index whose rows read a blob of a recorded object's closure", () =>
     })();
     const store = newStore(backend);
     await recordIn(store, [record], [about.bytes, ...schemas]);
-    await store.recordedStatements();
+    await recordedStatementsIn(store);
     readOverride.get = readAbout;
     return { store, readOverride };
   }
@@ -843,16 +838,10 @@ describe("the rows of an index bound to a snapshot", () => {
     encodeObject(note, { names: ["b"], of: new LinkValue(secondTag.link) }),
   ];
 
-  async function blobCountOf(store: Store): Promise<number> {
-    let count = 0;
-    for await (const _ of store.blobs()) count++;
-    return count;
-  }
-
   it("say how many blobs the store held when the snapshot was taken", async () => {
     const store = newStore();
     await recordIn(store, [first], [firstTag.bytes, ...schemas]);
-    const heldCount = await blobCountOf(store);
+    const heldCount = (await heldLinksIn(store)).length;
     expect(noteNames.boundTo(await store.snapshot()).blobCount).toBe(heldCount);
     const attachment = new TextEncoder().encode("an attachment");
     await store.write({ roots: [linkOf(attachment)], blobs: [attachment] });
@@ -876,14 +865,14 @@ describe("the rows of an index bound to a snapshot", () => {
     const [writer, store] = [newStore(backend), newStore(backend)];
     const union = noteNames.union(tagNames);
     await recordIn(writer, [first], [firstTag.bytes, ...schemas]);
-    const heldCount = await blobCountOf(writer);
+    const heldCount = (await heldLinksIn(writer)).length;
     writeAfterCounting = () => recordIn(writer, [second], [secondTag.bytes]);
     const rows = union.boundTo(await store.snapshot());
     expect(await namesOf(rows)).toEqual(["a", "x"]);
     expect(rows.blobCount).toBe(heldCount);
     const laterRows = union.boundTo(await store.snapshot());
     expect(await namesOf(laterRows)).toEqual(["a", "b", "x", "y"]);
-    expect(laterRows.blobCount).toBe(await blobCountOf(writer));
+    expect(laterRows.blobCount).toBe((await heldLinksIn(writer)).length);
   });
 });
 
@@ -996,7 +985,7 @@ describe("an index over another index", () => {
       const requestedLinks: Link<unknown>[] = [];
       const store = newStore(backendNoting(requestedLinks));
       await recordIn(store, [first], schemas);
-      await listRecordsOf(store);
+      await recordedStatementsIn(store);
       requestedLinks.length = 0;
       await rowDataOf(upperNames.boundTo(await store.snapshot()));
       await rowDataOf(noteNames.boundTo(await store.snapshot()));

@@ -6,7 +6,20 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { type Collection, failureSchema, type Index, indexOver, type UniformCollection } from "../src/index.ts";
+import {
+  type Collection,
+  failureSchema,
+  type Index,
+  indexOver,
+  recordedStatements,
+  type Store,
+  type UniformCollection,
+} from "../src/index.ts";
+
+export const heldLinksIn = async (store: Store): Promise<Link<unknown>[]> => (await store.snapshot()).members();
+
+export const recordedStatementsIn = async (store: Store): Promise<Link<unknown>[]> =>
+  recordedStatements.boundTo(await store.snapshot()).members();
 
 export interface Failure {
   readonly input: Link<unknown>;

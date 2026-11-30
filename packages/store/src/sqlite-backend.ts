@@ -345,11 +345,6 @@ export class SqliteBackend {
     });
   }
 
-  /** The links of the blobs put, each once and in the order they were first put. */
-  async *blobs(): AsyncIterable<Link<unknown>> {
-    for (const { link } of this.#sql.all`SELECT link FROM store.blobs ORDER BY rowid`) yield link as Link<unknown>;
-  }
-
   async blobCount(): Promise<number> {
     return this.#sql.get`SELECT count(*) AS blobCount FROM store.blobs`?.blobCount as number;
   }

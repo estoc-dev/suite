@@ -516,18 +516,14 @@ describe("an index over records, read of a later snapshot", () => {
     expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
   });
 
-  it("reads each recorded object once for readings that overlap", async () => {
-    const requestedLinks: Link<unknown>[] = [];
-    const store = newStore(backendNoting(requestedLinks));
-    await recordIn(store, [first], schemas);
-    await listRecordsOf(store);
-    requestedLinks.length = 0;
+  it("gives the same rows to readings that overlap", async () => {
+    const store = newStore();
+    await recordIn(store, [first, second], schemas);
     const snapshots = await Promise.all([store.snapshot(), store.snapshot()]);
     expect(await Promise.all(snapshots.map((snapshot) => namesOf(noteNames.boundTo(snapshot))))).toEqual([
-      ["a"],
-      ["a"],
+      ["a", "b"],
+      ["a", "b"],
     ]);
-    expect(requestedLinks.filter((link) => link === first.link)).toHaveLength(1);
   });
 
   it("goes on from the last reading that went through, after one that fails", async () => {

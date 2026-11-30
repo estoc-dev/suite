@@ -1,6 +1,16 @@
 import { DatabaseSync, type SQLTagStore } from "node:sqlite";
-import { pathToFileURL } from "node:url";
 import type { Link } from "@estoc/object";
+
+/**
+ * The name under which SQLite opens the file at a path, as the system resolves the path. A URL made
+ * of the path would have its `..` taken out before any symbolic link is followed, and so could name
+ * another file than the path does to whatever else opens it.
+ */
+const sqliteNameOf = (path: string, mode: "ro" | "rwc"): string => {
+  const escapedPath = path.replace(/[%?#]/g, (character) => `%${character.charCodeAt(0).toString(16)}`);
+  // Without what goes before the path, SQLite reads `:memory:` as no file and a path that starts with `//` as naming a host.
+  return `file:${path.startsWith("/") ? "//" : "./"}${escapedPath}?mode=${mode}`;
+};
 
 export interface SqliteFiles {
   /** Where it is left out the blobs are in memory, and go when the backend is closed. */
@@ -50,7 +60,9 @@ export class SqliteBackend {
   constructor({ blobsFile, keptOutcomesFile }: SqliteFiles = {}) {
     // A connection that is read only attaches nothing it can write, so the one it opens is that of
     // what is kept, and the blobs are attached to it.
-    this.#database = new DatabaseSync(keptOutcomesFile?.path ?? ":memory:");
+    this.#database = new DatabaseSync(
+      keptOutcomesFile === undefined ? ":memory:" : sqliteNameOf(keptOutcomesFile.path, "rwc"),
+    );
     try {
       this.#database.exec(`
         CREATE TABLE IF NOT EXISTS outcomes (
@@ -62,10 +74,7 @@ export class SqliteBackend {
         CREATE TABLE IF NOT EXISTS rows (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID;
       `);
       const isReadOnly = blobsFile?.isReadOnly ?? false;
-      const blobsName =
-        blobsFile === undefined
-          ? ":memory:"
-          : `${pathToFileURL(blobsFile.path).href}?mode=${isReadOnly ? "ro" : "rwc"}`;
+      const blobsName = blobsFile === undefined ? ":memory:" : sqliteNameOf(blobsFile.path, isReadOnly ? "ro" : "rwc");
       this.#database.prepare("ATTACH DATABASE ? AS store").run(blobsName);
       if (isReadOnly) {
         // SQLite reads a file at the first statement, so one without the blobs table is refused here and not at the first read.
@@ -95,7 +104,7 @@ export class SqliteBackend {
 
   /**
    * Puts the blobs one after another in the order given, or none of them. The store gives each
-   * after the blobs it links to, so the closure of a blob comes before it among those listed.
+   * after the blobs it links to, so those listed up to a blob hold its closure.
    */
   async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
     this.#inTransaction(() => {

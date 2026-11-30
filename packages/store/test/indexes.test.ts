@@ -59,10 +59,9 @@ async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promi
 const namesOf = async (rows: UniformCollection<Named>) =>
   (await rowDataOf(rows.orderedBy("name"))).map(({ name }) => name);
 
-type Held = () => Promise<Uint8Array | undefined>;
-
-/** `held` gives what the backend holds under the link. */
-const backendGetting = (get: (link: Link<unknown>, held: Held) => Promise<Uint8Array | undefined>): SqliteBackend =>
+const backendGetting = (
+  get: (link: Link<unknown>, readStoredBytes: () => Promise<Uint8Array | undefined>) => Promise<Uint8Array | undefined>,
+): SqliteBackend =>
   new (class extends SqliteBackend {
     override get(link: Link<unknown>) {
       return get(link, () => super.get(link));
@@ -70,9 +69,9 @@ const backendGetting = (get: (link: Link<unknown>, held: Held) => Promise<Uint8A
   })();
 
 const backendNoting = (requestedLinks: Link<unknown>[]): SqliteBackend =>
-  backendGetting((link, held) => {
+  backendGetting((link, readStoredBytes) => {
     requestedLinks.push(link);
-    return held();
+    return readStoredBytes();
   });
 
 const newStore = (backend = new SqliteBackend()) => new Store(backend);
@@ -398,7 +397,9 @@ describe("an index that fails on something it reads", () => {
     const diskError = new Error("the disk is gone");
     let isGone = false;
     const store = newStore(
-      backendGetting((link, held) => (isGone && link === about.link ? Promise.reject(diskError) : held())),
+      backendGetting((link, readStoredBytes) =>
+        isGone && link === about.link ? Promise.reject(diskError) : readStoredBytes(),
+      ),
     );
     await recordIn(store, [record], [about.bytes, ...schemas]);
     isGone = true;
@@ -486,10 +487,10 @@ describe("an index over records, read of a later snapshot", () => {
     const diskError = new Error("the disk is gone");
     let isGone = false;
     const store = newStore(
-      backendGetting((link, held) => {
+      backendGetting((link, readStoredBytes) => {
         if (isGone) return Promise.reject(diskError);
         requestedLinks.push(link);
-        return held();
+        return readStoredBytes();
       }),
     );
     await recordIn(store, [first], schemas);
@@ -678,7 +679,9 @@ describe("an index over blobs", () => {
 
     async function storeGiving(failingLink: Link<unknown>, give: () => Promise<Uint8Array | undefined>) {
       const failing = { isOn: true };
-      const store = new Store(backendGetting((link, held) => (failing.isOn && link === failingLink ? give() : held())));
+      const store = new Store(
+        backendGetting((link, readStoredBytes) => (failing.isOn && link === failingLink ? give() : readStoredBytes())),
+      );
       await store.write(batchOf([carrier], [attachment, other.bytes, nested.bytes, reaching.bytes, ...schemas]));
       return { store, failing };
     }
@@ -736,10 +739,10 @@ describe("an index over blobs", () => {
       const diskError = new Error("the disk is gone");
       let isGone = false;
       const store = new Store(
-        backendGetting((link, held) => {
+        backendGetting((link, readStoredBytes) => {
           if (isGone) return Promise.reject(diskError);
           requestedLinks.push(link);
-          return held();
+          return readStoredBytes();
         }),
       );
       await store.write(batchOf([first], [firstTag.bytes, ...schemas]));

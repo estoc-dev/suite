@@ -1,6 +1,6 @@
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectFitting } from "@estoc/object";
 import { type DataOf, link, optional, schema, string } from "@estoc/schema";
@@ -198,15 +198,74 @@ describe("a SqliteBackend with its blobs in a file", () => {
     onTestFinished(() => database.close());
     expect(database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all()).toEqual([{ name: "blobs" }]);
   });
+});
 
-  it("opens a file whose path has characters that a URL sets apart", async () => {
-    const path = join(await makeTemporaryPath(), "..", "a store?mode=memory#100%.db");
+describe("a SqliteBackend given the paths of its files", () => {
+  const filesIn = (folder: string, name: string): Required<SqliteFiles> => ({
+    blobsFile: { path: join(folder, "blobs", name) },
+    keptOutcomesFile: { path: join(folder, "kept", name) },
+  });
+
+  async function makeTemporaryFolders(): Promise<string> {
+    const folder = dirname(await makeTemporaryPath());
+    await Promise.all([mkdir(join(folder, "blobs")), mkdir(join(folder, "kept"))]);
+    return folder;
+  }
+
+  async function expectFilesHoldingWhatIsPut(files: Required<SqliteFiles>): Promise<void> {
     const blobs = blobsOf("one");
-    const writer = new SqliteBackend({ blobsFile: { path } });
+    const writer = new SqliteBackend(files);
     await writer.put(blobs);
+    await writer.keep(mapping, input, utf8("outcome"), new Map());
     writer.close();
-    await access(path);
-    expect(await listOf(openBlobsAt(path).blobs())).toEqual([...blobs.keys()]);
+    await Promise.all([access(files.blobsFile.path), access(files.keptOutcomesFile.path)]);
+    const reader = open(files);
+    expect(await listOf(reader.blobs())).toEqual([...blobs.keys()]);
+    expect(await reader.outcomeOf(mapping, input)).toEqual(utf8("outcome"));
+  }
+
+  it("opens files whose paths have characters that a URL sets apart", async () => {
+    await expectFilesHoldingWhatIsPut(filesIn(await makeTemporaryFolders(), "a store?mode=memory#100%.db"));
+  });
+
+  it.each([":memory:", "file:store.db?mode=memory"])("opens files named %s in the working directory", async (name) => {
+    const folder = await makeTemporaryFolders();
+    const workingDirectory = process.cwd();
+    onTestFinished(() => process.chdir(workingDirectory));
+    process.chdir(join(folder, "blobs"));
+    await expectFilesHoldingWhatIsPut({
+      blobsFile: { path: name },
+      keptOutcomesFile: { path: join("..", "kept", "other.db") },
+    });
+    process.chdir(join(folder, "kept"));
+    await expectFilesHoldingWhatIsPut({
+      blobsFile: { path: join("..", "blobs", "other.db") },
+      keptOutcomesFile: { path: name },
+    });
+  });
+
+  it("opens the files SQLite opens at the same paths, where `..` comes after a symbolic link", async () => {
+    const folder = await makeTemporaryFolders();
+    await mkdir(join(folder, "releases", "current"), { recursive: true });
+    await symlink(join("releases", "current"), join(folder, "active"));
+    // Joined by hand: `join` takes `..` out as a URL does.
+    const files = {
+      blobsFile: { path: `${folder}/active/../blobs.db` },
+      keptOutcomesFile: { path: `${folder}/active/../kept.db` },
+    };
+    const writer = new SqliteBackend(files);
+    await writer.put(blobsOf("one"));
+    await writer.keep(mapping, input, utf8("outcome"), new Map());
+    writer.close();
+    const countIn = (path: string, table: string) => {
+      const database = new DatabaseSync(path);
+      onTestFinished(() => database.close());
+      return database.prepare(`SELECT count(*) AS count FROM ${table}`).get()?.count;
+    };
+    expect(countIn(files.blobsFile.path, "blobs")).toBe(1);
+    expect(countIn(files.keptOutcomesFile.path, "outcomes")).toBe(1);
+    expect((await readdir(join(folder, "releases"))).sort()).toEqual(["blobs.db", "current", "kept.db"]);
+    expect((await readdir(folder)).sort()).toEqual(["active", "blobs", "kept", "releases"]);
   });
 });
 

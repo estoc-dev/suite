@@ -149,7 +149,7 @@ describe("a store", () => {
     );
   });
 
-  it("puts each blob in after the blobs it links to, so that a write cut short leaves none without its closure", async () => {
+  it("puts each blob in after the blobs it links to", async () => {
     let order: Link<unknown>[] = [];
     const store = newStore(
       new (class extends SqliteBackend {

@@ -384,16 +384,17 @@ describe("a client of a runtime", () => {
 
 const indexOverRecordedNotes = <F extends ValueMap>(
   rowSchema: Schema<F>,
+  name: string,
   rows: (note: EncodedObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,
 ) =>
-  indexOver(recordedStatements, rowSchema, async function* ({ link }, reader) {
+  indexOver(recordedStatements, rowSchema, name, async function* ({ link }, reader) {
     const note = await readObjectNaming(reader, link, noteSchema);
     if (note !== undefined) yield* rows(note);
   });
 
 describe("a client of a runtime that is given the list of an index", () => {
   const notedTextSchema = schema("Noted Text", { text: string(), note: link() });
-  const notedTexts = indexOverRecordedNotes(notedTextSchema, ({ link, data }) => {
+  const notedTexts = indexOverRecordedNotes(notedTextSchema, "noted texts", ({ link, data }) => {
     if (data.text === "unreadable") throw new Error("the index does not read this note");
     return [{ text: data.text, note: new LinkValue(link) }];
   });
@@ -479,7 +480,7 @@ describe("a client of a runtime that is given the list of an index", () => {
   it("reads a page of it without working out again the rows of the index that were read of the store before", async () => {
     const store = await storeRecording("a");
     let readCount = 0;
-    const countedTexts = indexOverRecordedNotes(notedTextSchema, ({ link, data }) => {
+    const countedTexts = indexOverRecordedNotes(notedTextSchema, "counted texts", ({ link, data }) => {
       readCount += 1;
       return [{ text: data.text, note: new LinkValue(link) }];
     });

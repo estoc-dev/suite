@@ -247,7 +247,7 @@ describe("an index bound to a collection that a store holds", () => {
     await keepIn(store, [album], [image]);
     const collection = await collectionIn(store, [linkOf(image)]);
 
-    const sizes = indexOver(heldBlobs, textSchema, ({ link, bytes }) => [
+    const sizes = indexOver(heldBlobs, textSchema, "sizes with the blob as note", ({ link, bytes }) => [
       { text: String(bytes.length), note: new LinkValue(link) },
     ]);
     expect(await rowDataOf(sizes.boundTo(collection))).toEqual([

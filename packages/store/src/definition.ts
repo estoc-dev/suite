@@ -11,18 +11,13 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import { any, array, type DataOf, link, schema } from "@estoc/schema";
+import { array, type DataOf, link, schema } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 
 /** Where there is a `memberSchema`, the path takes a value of an object written to it, and of no other. */
 type Path =
   | { readonly take: "field"; readonly name: string; readonly memberSchema: Schema }
   | { readonly take: "link" | "schema"; readonly memberSchema: Schema | undefined };
-
-/** Each path takes a value of a blob that the index the part is in reads, where the blob is an object. */
-export interface PartDefinition {
-  readonly paths: { readonly [rowField: string]: Path };
-}
 
 declare const end: unique symbol;
 
@@ -70,10 +65,12 @@ export function memberObjectOf<F extends ValueMap>(schema: Schema<F>): ObjectPat
   return new ObjectPath(schema);
 }
 
-export function partAlong(paths: { readonly [rowField: string]: ValuePath<unknown> }): PartDefinition {
-  const taken = Object.entries(paths).map(([rowField, path]) => [rowField, pathOf(path)] as const);
-  if (taken.length === 0) throw new Error("a part with no path reads nothing");
-  return { paths: Object.fromEntries(taken) };
+/** Each path takes a value of a blob that is read, where the blob is an object. */
+export type RowPaths = { readonly [rowField: string]: ValuePath<unknown> };
+
+export function pathValueOf(valuePath: ValuePath<unknown>): ValueMap {
+  const { memberSchema, ...taken } = pathOf(valuePath);
+  return memberSchema === undefined ? taken : { ...taken, memberSchema: new LinkValue(memberSchema.link) };
 }
 
 const nameOf = (type: Item): string => (type.type === "array" ? `array of ${nameOf(type.items)}` : type.type);
@@ -91,11 +88,13 @@ function fieldTakenBy(path: Path, refuse: (reason: string) => never): Field {
   return field;
 }
 
-function requirePathsToFit(rows: Schema, { paths }: PartDefinition): void {
+function requirePathsToFit(rows: Schema, paths: readonly (readonly [rowField: string, path: Path])[]): void {
   const rowDocument = rows.document;
+  if (paths.length === 0) throw new Error("rows taken along no path read nothing");
+  const rowFields = new Set(paths.map(([rowField]) => rowField));
   for (const name of Object.keys(rowDocument.fields))
-    if (!Object.hasOwn(paths, name)) throw new Error(`no path is given for the field ${name} of ${rowDocument.title}`);
-  for (const [name, path] of Object.entries(paths)) {
+    if (!rowFields.has(name)) throw new Error(`no path is given for the field ${name} of ${rowDocument.title}`);
+  for (const [name, path] of paths) {
     const rowField = fieldOf(rowDocument, name);
     if (rowField === undefined) throw new Error(`a path is given for ${name}, which ${rowDocument.title} has not`);
     const refuse = (reason: string): never => {
@@ -154,10 +153,10 @@ const hasValue = (entry: RowEntry): entry is readonly [string, Value] => entry[1
 
 export function rowReaderOf(
   rows: Schema,
-  definition: PartDefinition,
+  rowPaths: RowPaths,
 ): (blob: BlobWithClosure) => Promise<ValueMap | undefined> {
-  requirePathsToFit(rows, definition);
-  const paths = Object.entries(definition.paths);
+  const paths = Object.entries(rowPaths).map(([rowField, path]) => [rowField, pathOf(path)] as const);
+  requirePathsToFit(rows, paths);
   return async (blob) => {
     const { namedSchema } = blob;
     if (namedSchema === undefined) return undefined;
@@ -169,22 +168,21 @@ export function rowReaderOf(
 }
 
 /**
- * It says how rows come of the blobs that an index reads. Which blobs those are, what the rows are
- * called and what they are ordered by are no part of it, so none of them changes its link.
+ * It says how rows come of the blobs that an index reads: each part is the definition of a mapping.
+ * Which blobs those are, what the rows are called and what they are ordered by are no part of it, so
+ * none of them changes its link.
  */
-const indexDefinitionSchema = schema("Index Definition", { rows: link<Schema>(), parts: array(any()) });
+const indexDefinitionSchema = schema("Index Definition", { rows: link<Schema>(), parts: array(link()) });
 
-export type IndexDefinition = EncodedObject<DataOf<typeof indexDefinitionSchema>>;
+export type IndexDefinition = EncodedObject<DataOf<typeof indexDefinitionSchema>> & {
+  /** What the links of `data.parts` are to, in their order. */
+  readonly parts: readonly EncodedObject[];
+};
 
-function pathValueOf({ memberSchema, ...taken }: Path): ValueMap {
-  return memberSchema === undefined ? taken : { ...taken, memberSchema: new LinkValue(memberSchema.link) };
-}
-
-export function indexDefinitionOf(rows: Schema, parts: readonly PartDefinition[]): IndexDefinition {
-  return encodeObject(indexDefinitionSchema, {
+export function indexDefinitionOf(rows: Schema, parts: readonly EncodedObject[]): IndexDefinition {
+  const definition = encodeObject(indexDefinitionSchema, {
     rows: new LinkValue(rows.link),
-    parts: parts.map(({ paths }) => ({
-      paths: Object.fromEntries(Object.entries(paths).map(([rowField, path]) => [rowField, pathValueOf(path)])),
-    })),
+    parts: parts.map(({ link }) => new LinkValue(link)),
   });
+  return { ...definition, parts };
 }

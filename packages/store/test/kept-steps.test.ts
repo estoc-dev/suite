@@ -8,6 +8,7 @@ import {
   type Index,
   indexOver,
   MemoryBackend,
+  memberObjectOf,
   Store,
   type UniformCollection,
 } from "../src/index.ts";
@@ -21,7 +22,7 @@ const noteOf = (text: string) => encodeObject(note, { text });
 const [first, second, wordless] = [noteOf("a"), noteOf("b c"), noteOf("")];
 
 function wordsCalling(onRead: (link: Link<unknown>) => void): Index<WordRow> {
-  return indexOver(heldBlobs, wordSchema, async function* ({ link }, reader) {
+  return indexOver(heldBlobs, wordSchema, "words", async function* ({ link }, reader) {
     onRead(link);
     const object = await readObjectFitting(reader, link, note);
     if (object === undefined) return;
@@ -99,12 +100,43 @@ describe("what an index gave of a blob", () => {
     const snapshot = await store.snapshot();
     await wordsOf(words.boundTo(snapshot));
     givenLinks.length = 0;
-    const uppercaseWords = indexOver(heldBlobs, wordSchema, async function* ({ link }, reader) {
+    const uppercaseWords = indexOver(heldBlobs, wordSchema, "uppercase words", async function* ({ link }, reader) {
       const object = await readObjectFitting(reader, link, note);
       if (object !== undefined) yield { word: object.data.text.toUpperCase() };
     });
     expect(await wordsOf(words.union(uppercaseWords).boundTo(snapshot))).toEqual(["A", "a"]);
     expect(givenLinks).toEqual([]);
+  });
+
+  it("is kept for an index made apart under the same name, with rows of the same schema", async () => {
+    const store = newStore();
+    await keepIn(store, first, wordless);
+    await wordsOf(wordsCalling(() => {}).boundTo(await store.snapshot()));
+    const givenLinks: Link<unknown>[] = [];
+    const wordsAgain = wordsCalling((link) => givenLinks.push(link)).boundTo(await store.snapshot());
+    expect(await wordsOf(wordsAgain)).toEqual(["a"]);
+    expect(await failuresOf(wordsAgain)).toEqual([{ input: wordless.link, error: "no words" }]);
+    expect(givenLinks).toEqual([]);
+  });
+
+  it("is not kept for an index under another name, or with rows of another schema", async () => {
+    const store = newStore();
+    await keepIn(store, first);
+    const snapshot = await store.snapshot();
+    await wordsOf(wordsCalling(() => {}).boundTo(snapshot));
+    const termSchema = schema("Term", { word: string() });
+    for (const [rowSchema, name] of [
+      [wordSchema, "terms"],
+      [termSchema, "words"],
+    ] as const) {
+      const givenLinks: Link<unknown>[] = [];
+      const terms = indexOver(heldBlobs, rowSchema, name, ({ link }) => {
+        givenLinks.push(link);
+        return [{ word: "term" }];
+      });
+      expect(await wordsOf(terms.boundTo(snapshot))).toEqual(["term"]);
+      expect(givenLinks).toContain(first.link);
+    }
   });
 
   it("is kept of a reading in which the store then fails to give another blob", async () => {
@@ -128,5 +160,58 @@ describe("what an index gave of a blob", () => {
     givenLinks.length = 0;
     expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
     expect(givenLinks).toEqual([second.link]);
+  });
+});
+
+describe("what rows that paths or a schema give took of a blob", () => {
+  const text = memberObjectOf(note).field("text");
+  const textSchema = schema("Text", { text: string() });
+
+  async function storeCalling(onRequest: (link: Link<unknown>) => void): Promise<Store> {
+    const backend = new MemoryBackend();
+    const store = newStore({
+      get: (link) => {
+        onRequest(link);
+        return backend.get(link);
+      },
+      has: (link) => backend.has(link),
+      put: (blobs) => backend.put(blobs),
+      blobs: (start) => backend.blobs(start),
+    });
+    await keepIn(store, first, second);
+    return store;
+  }
+
+  async function textsOf(rows: UniformCollection<{ readonly text: string }>): Promise<string[]> {
+    const texts: string[] = [];
+    for await (const { data } of rows.orderedBy("text")) texts.push(data.text);
+    return texts;
+  }
+
+  const rowsMadeAnew = {
+    "the objects of a schema": () => heldBlobs.rowsOf(note),
+    "rows that paths give": () => heldBlobs.rowsTaking(textSchema, { text }),
+    "the members that a path takes a value of": () => heldBlobs.membersWhere(text, "a").rowsOf(note),
+    "the rows that hold a value": () => heldBlobs.rowsOf(note).rowsWhere("text", "a"),
+  };
+
+  it.each(Object.entries(rowsMadeAnew))("is kept for %s that are made apart", async (_, rows) => {
+    const requestedLinks: Link<unknown>[] = [];
+    const store = await storeCalling((link) => requestedLinks.push(link));
+    const texts = await textsOf(rows().boundTo(await store.snapshot()));
+    expect(requestedLinks).toContain(first.link);
+    requestedLinks.length = 0;
+    expect(await textsOf(rows().boundTo(await store.snapshot()))).toEqual(texts);
+    expect(requestedLinks).toEqual([]);
+  });
+
+  it("is not kept for members that the path takes another value of", async () => {
+    const requestedLinks: Link<unknown>[] = [];
+    const store = await storeCalling((link) => requestedLinks.push(link));
+    const snapshot = await store.snapshot();
+    expect(await textsOf(heldBlobs.membersWhere(text, "a").rowsOf(note).boundTo(snapshot))).toEqual(["a"]);
+    requestedLinks.length = 0;
+    expect(await textsOf(heldBlobs.membersWhere(text, "b c").rowsOf(note).boundTo(snapshot))).toEqual(["b c"]);
+    expect(requestedLinks).toContain(first.link);
   });
 });

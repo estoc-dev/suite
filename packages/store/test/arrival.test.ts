@@ -26,7 +26,6 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
   ...letterSchema.blobs,
 ];
 
-// Made once, as a program keeps a view, so that a store keeps its rows between readings.
 const arrivalsOfCards = arrivalsView(cardSchema);
 
 function sides() {
@@ -167,5 +166,5 @@ describe("when something came to a user's devices, by the records of a store", (
 });
 
 test("the index of an arrivals view has a definition, of the part for roots and those for what they bring", () => {
-  expect(arrivalsOfCards.index.definition?.data.parts).toHaveLength(3);
+  expect(arrivalsOfCards.index.definition.data.parts).toHaveLength(3);
 });

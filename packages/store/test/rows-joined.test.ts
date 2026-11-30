@@ -197,7 +197,7 @@ describe("the rows of an index joined to those of the blob that a field links to
   it("hold, where one part of the union throws on the blob linked to, the rows and failures of a union of the joins to each part", async () => {
     const reference = schema("Reference", { reference: link() });
     const ofAnyObject = linkedBlob.rowsTaking(reference, { reference: anyMemberObject.link });
-    const ofNorthward: typeof ofAnyObject = indexOver(linkedBlob, reference, ({ link }) => {
+    const ofNorthward: typeof ofAnyObject = indexOver(linkedBlob, reference, "northward alone", ({ link }) => {
       if (link !== northward.link) throw new Error("not northward");
       return [{ reference: new LinkValue(link) }];
     });
@@ -218,7 +218,7 @@ describe("the rows of an index joined to those of the blob that a field links to
 
   it("hold what a function gives of the blob linked to", async () => {
     const sized = schema("Sized", { size: integer() });
-    const sizes = indexOver(linkedBlob, sized, ({ bytes }) => [{ size: bytes.length }]);
+    const sizes = indexOver(linkedBlob, sized, "sizes", ({ bytes }) => [{ size: bytes.length }]);
     const store = await storeHolding(north);
     expect(await rowsOf(trips.rowsJoinedAt("route", sizes).boundTo(await store.snapshot()))).toEqual([
       { name: "north", route: new LinkValue(northward.link), size: northward.bytes.length },
@@ -228,7 +228,7 @@ describe("the rows of an index joined to those of the blob that a field links to
   it("fail on the row that links to a blob where a function gives a row of the blob that does not fit, with the error the function fails with over the blobs held", async () => {
     const counted = schema("Counted", { count: integer() });
     const countsOver = (collection: Collection) =>
-      indexOver(collection, counted, ({ bytes }) => {
+      indexOver(collection, counted, "counts", ({ bytes }) => {
         const count = Number(new TextDecoder().decode(bytes));
         return Number.isFinite(count) ? [{ count }] : [];
       });

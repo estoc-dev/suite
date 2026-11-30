@@ -29,7 +29,7 @@ export interface IdentityVersionRows {
  * Signed Identity and does not fit it is not one, and gives no row.
  */
 export function identityVersionsOver(collection: Collection): Index<IdentityVersionData> {
-  return indexOver(collection, identityVersionSchema, async function* ({ link }, reader) {
+  return indexOver(collection, identityVersionSchema, "identity versions", async function* ({ link }, reader) {
     const object = await readObjectFitting(reader, link, signedIdentities.schema);
     if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object, reader));
   });

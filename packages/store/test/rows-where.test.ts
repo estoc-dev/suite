@@ -128,7 +128,12 @@ describe("the rows of an index where a field holds a value given", () => {
 
   it("are refused where the rows have no such field", () => {
     // The compiler takes a name typed as a string where the fields of the rows are not said.
-    const rowsOfAny: Index<Record<string, string>> = indexOver(shopRows, schema("Named", { name: string() }), () => []);
+    const rowsOfAny: Index<Record<string, string>> = indexOver(
+      shopRows,
+      schema("Named", { name: string() }),
+      "no names",
+      () => [],
+    );
     expect(() => rowsOfAny.rowsWhere("nmae", "open")).toThrow(
       "the path compared takes the field nmae, which Named has not",
     );
@@ -155,7 +160,7 @@ describe("the rows of an index where a field holds a value given", () => {
 describe("the blobs of a collection that a path takes a value given of", () => {
   const held = schema("Held", { blob: link() });
   const linksIn = async (store: Store, collection: Collection) => {
-    const rows = indexOver(collection, held, ({ link }) => [{ blob: new LinkValue(link) }]).boundTo(
+    const rows = indexOver(collection, held, "held blobs", ({ link }) => [{ blob: new LinkValue(link) }]).boundTo(
       await store.snapshot(),
     );
     return (await rowsOf(rows)).map(({ data }) => data.blob.link).sort();
@@ -238,7 +243,7 @@ describe("the objects of a schema among the blobs held", () => {
   const named = schema("Named", { name: string() });
   const shopNames = heldObjectsOf(shop).rowsTaking(named, { name: member.field("name") });
   const held = schema("Held", { object: link() });
-  const heldShops = indexOver(heldObjectsOf(shop), held, ({ link }) => [{ object: new LinkValue(link) }]);
+  const heldShops = indexOver(heldObjectsOf(shop), held, "held shops", ({ link }) => [{ object: new LinkValue(link) }]);
   const heldShopLinksIn = async (store: Store) =>
     (await rowsOf(heldShops.boundTo(await store.snapshot()))).map(({ data }) => data.object.link);
   const image = new TextEncoder().encode("an image");

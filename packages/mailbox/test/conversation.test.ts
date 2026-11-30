@@ -48,7 +48,7 @@ type Delivery = DataOf<typeof delivery>;
 // The application's index of the deliveries its user's store records: a
 // row for each, by which way it went, the mailbox, when, and the bundle. What
 // was handed over out of band came in at no mailbox, and gives no row.
-const deliveries = indexOver(recordedStatements, delivery, async function* ({ link }, reader) {
+const deliveries = indexOver(recordedStatements, delivery, "deliveries", async function* ({ link }, reader) {
   const inbound = await readObjectNaming(reader, link, inboundSchema);
   if (inbound?.data.via !== undefined) {
     const { via, at, bundle } = inbound.data;

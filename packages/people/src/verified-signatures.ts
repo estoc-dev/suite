@@ -18,7 +18,7 @@ export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
  * honored: that depends on the identity versions a reader has seen.
  */
 export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
-  return indexOver(collection, verifiedSignatureSchema, async function* ({ link }, reader) {
+  return indexOver(collection, verifiedSignatureSchema, "verified signatures", async function* ({ link }, reader) {
     const object = await readObjectFitting(reader, link, signatures.schema);
     if (object === undefined) return;
     const signature = await signatures.verify(object, reader);

@@ -797,7 +797,7 @@ describe("an index over blobs", () => {
 
 describe("an index over every blob held", () => {
   const blobSizeSchema = schema("Sized", { blob: link(), size: integer() });
-  const blobSizes = indexOver(heldBlobs, blobSizeSchema, ({ link, bytes }) => [
+  const blobSizes = indexOver(heldBlobs, blobSizeSchema, "blob sizes", ({ link, bytes }) => [
     { blob: new LinkValue(link), size: bytes.length },
   ]);
   const sizesIn = async (store: Pick<Store, "snapshot">) =>
@@ -998,7 +998,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
   );
   const blobSizeSchema = schema("Sized", { blob: link(), size: integer() });
   const sizesOver = (index: typeof noteCards) =>
-    indexOver(index.linksAt("card"), blobSizeSchema, ({ link, bytes }) => [
+    indexOver(index.linksAt("card"), blobSizeSchema, "blob sizes", ({ link, bytes }) => [
       { blob: new LinkValue(link), size: bytes.length },
     ]);
   const cardSizes = sizesOver(noteCards);
@@ -1027,10 +1027,15 @@ describe("an index over the blobs that the rows of another index link to", () =>
 
   it("reads a blob once, however many rows link to it", async () => {
     const readLinks: Link<unknown>[] = [];
-    const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
-      readLinks.push(link);
-      return [{ blob: new LinkValue(link), size: bytes.length }];
-    });
+    const index = indexOver(
+      noteCards.linksAt("card"),
+      blobSizeSchema,
+      "blob sizes, noting each read",
+      ({ link, bytes }) => {
+        readLinks.push(link);
+        return [{ blob: new LinkValue(link), size: bytes.length }];
+      },
+    );
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a"), noteOf(card.link, "b")], [card.bytes, ...schemas]);
     expect(await sizesIn(store, index)).toEqual(sizesOf(card.bytes));
@@ -1043,7 +1048,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     await recordIn(store, [noteOf(card.link, "a")], [card.bytes, ...schemas]);
     await rowDataOf(noteCards.boundTo(await store.snapshot()));
     requestedLinks.length = 0;
-    const lengths = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link }) => [
+    const lengths = indexOver(noteCards.linksAt("card"), blobSizeSchema, "link lengths", ({ link }) => [
       { blob: new LinkValue(link), size: link.length },
     ]);
     expect(await sizesIn(store, cardSizes.union(lengths))).toHaveLength(2);
@@ -1052,10 +1057,15 @@ describe("an index over the blobs that the rows of another index link to", () =>
 
   it("reads of a later snapshot only the blobs that rows have linked to since", async () => {
     const readLinks: Link<unknown>[] = [];
-    const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
-      readLinks.push(link);
-      return [{ blob: new LinkValue(link), size: bytes.length }];
-    });
+    const index = indexOver(
+      noteCards.linksAt("card"),
+      blobSizeSchema,
+      "blob sizes, noting each read",
+      ({ link, bytes }) => {
+        readLinks.push(link);
+        return [{ blob: new LinkValue(link), size: bytes.length }];
+      },
+    );
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a")], [card.bytes, ...schemas]);
     expect(await sizesIn(store, index)).toEqual(sizesOf(card.bytes));
@@ -1067,10 +1077,15 @@ describe("an index over the blobs that the rows of another index link to", () =>
 
   it("is given no blob of a later snapshot where nothing was put since", async () => {
     const readLinks: Link<unknown>[] = [];
-    const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
-      readLinks.push(link);
-      return [{ blob: new LinkValue(link), size: bytes.length }];
-    });
+    const index = indexOver(
+      noteCards.linksAt("card"),
+      blobSizeSchema,
+      "blob sizes, noting each read",
+      ({ link, bytes }) => {
+        readLinks.push(link);
+        return [{ blob: new LinkValue(link), size: bytes.length }];
+      },
+    );
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a")], [card.bytes, ...schemas]);
     expect(await sizesIn(store, index)).toEqual(sizesOf(card.bytes));
@@ -1080,10 +1095,15 @@ describe("an index over the blobs that the rows of another index link to", () =>
   });
 
   it("has as the input of a failure the blob that its rows throw on, and not the row that links to it", async () => {
-    const index = indexOver(noteCards.linksAt("card"), blobSizeSchema, ({ link, bytes }) => {
-      if (link === card.link) throw new Error("does not read");
-      return [{ blob: new LinkValue(link), size: bytes.length }];
-    });
+    const index = indexOver(
+      noteCards.linksAt("card"),
+      blobSizeSchema,
+      "blob sizes, of all but the card",
+      ({ link, bytes }) => {
+        if (link === card.link) throw new Error("does not read");
+        return [{ blob: new LinkValue(link), size: bytes.length }];
+      },
+    );
     const store = newStore();
     await recordIn(store, [noteOf(card.link, "a"), noteOf(linkOf(image), "b")], [card.bytes, image, ...schemas]);
     expect(await sizesIn(store, index)).toEqual(sizesOf(image));
@@ -1111,7 +1131,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const tracedNames = indexOverRows(noteNames, tracedSchema, ({ link, data }) => [
       { name: data.name, row: new LinkValue(link) },
     ]);
-    const index = indexOver(tracedNames.linksAt("row"), blobSizeSchema, ({ link, bytes }) => [
+    const index = indexOver(tracedNames.linksAt("row"), blobSizeSchema, "blob sizes", ({ link, bytes }) => [
       { blob: new LinkValue(link), size: bytes.length },
     ]);
     const store = newStore();

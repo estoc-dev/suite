@@ -1,30 +1,36 @@
 import {
   type EncodedObject,
-  encodeObject,
   encodeSchema,
   type Link,
   LinkValue,
-  linksIn,
   type Reader,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { type DataOf, link, schema } from "@estoc/schema";
-import type { BlobWithClosure } from "./blob-with-closure.ts";
+import { link, schema } from "@estoc/schema";
 import {
   anyMemberObject,
-  comparisonAlong,
   fieldOf,
   type IndexDefinition,
   indexDefinitionOf,
   memberObjectOf,
-  type PartDefinition,
-  partAlong,
-  rowReaderOf,
   type ValueComparedWith,
   type ValuePath,
 } from "./definition.ts";
 import type { DerivedObjects } from "./derived-objects.ts";
+import {
+  type HeldBlob,
+  type LinkedRow,
+  type Mapping,
+  mappingJoinedAt,
+  mappingNamed,
+  mappingOf,
+  mappingOfEachInClosureAt,
+  mappingOfEachLinkFrom,
+  mappingTaking,
+  mappingWhere,
+  memberSchema,
+} from "./mapping.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import { rowsSortedBy } from "./sorted-rows.ts";
 import type { BlobSet, Source } from "./source.ts";
@@ -39,16 +45,6 @@ export abstract class Expression {
   abstract listingIn(blobSet: BlobSet): Promise<Listing>;
 }
 
-/**
- * What gives the rows of one blob, whichever collection the blob is a member of. What it gives of a
- * blob is kept under the mapping itself, so two that give the same are each kept apart.
- */
-export interface Mapping<F extends ValueMap> {
-  /** Left out where a function gives the rows. */
-  readonly definition?: PartDefinition;
-  rowsOf(blob: BlobWithClosure): AsyncIterable<EncodedObject<F>>;
-}
-
 interface Part<F extends ValueMap> {
   /** What gives the members that `mapping` reads. */
   readonly collection: Expression;
@@ -60,7 +56,7 @@ export class Derivation<F extends ValueMap> extends Expression {
   /** In the order they were given in, which the definition keeps whatever each of them reads. */
   readonly parts: readonly Part<F>[];
   readonly partsByCollection: ReadonlyMap<Expression, readonly Part<F>[]>;
-  readonly definition: IndexDefinition | undefined;
+  readonly definition: IndexDefinition;
   readonly #linkedBlobsByField = new Map<string, Expression>();
   #results: Expression | undefined;
 
@@ -72,10 +68,10 @@ export class Derivation<F extends ValueMap> extends Expression {
     for (const part of parts)
       partsByCollection.set(part.collection, [...(partsByCollection.get(part.collection) ?? []), part]);
     this.partsByCollection = partsByCollection;
-    const definitions = parts.map(({ mapping }) => mapping.definition);
-    this.definition = definitions.every((definition) => definition !== undefined)
-      ? indexDefinitionOf(schema, definitions)
-      : undefined;
+    this.definition = indexDefinitionOf(
+      schema,
+      parts.map(({ mapping }) => mapping.definition),
+    );
   }
 
   listingIn(blobSet: BlobSet): Promise<Listing> {
@@ -151,46 +147,27 @@ export class Collection {
   }
 
   rowsTaking<F extends ValueMap>(schema: Schema<F>, paths: { readonly [N in keyof F]-?: ValuePath<F[N]> }): Index<F> {
-    const definition = partAlong(paths);
-    const rowOf = rowReaderOf(schema, definition);
-    const mapping: Mapping<F> = {
-      definition,
-      async *rowsOf(blob) {
-        const row = await rowOf(blob);
-        if (row !== undefined) yield encodeObject(schema, row as F);
-      },
-    };
+    const mapping = mappingTaking(schema, paths);
     return new Index(new Derivation(schema, [{ collection: this.#expression, mapping }]), this.#source);
   }
 
   membersWhere<T>(path: ValuePath<T>, value: ValueComparedWith<T>): Collection {
-    const isSelected = comparisonAlong(path, value);
-    const mapping: Mapping<DataOf<typeof memberSchema>> = {
-      async *rowsOf(blob) {
-        if (await isSelected(blob)) yield encodeObject(memberSchema, { member: new LinkValue(blob.link) });
-      },
-    };
+    const mapping = mappingWhere(path, value);
     const members = new Derivation(memberSchema, [{ collection: this.#expression, mapping }]);
     return new UniformCollection(members, this.#source).linksAt("member");
   }
 
   rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {
-    return new UniformCollection(derivationOfRows(this.#expression, schema), this.#source);
+    const derivation = new Derivation(schema, [{ collection: this.#expression, mapping: mappingOf(schema) }]);
+    return new UniformCollection(derivation, this.#source);
   }
 }
-
-const memberSchema = schema("Member", { member: link() });
 
 /** The members that an expression gives among the blobs of one source. */
 export interface Listing<T = unknown> {
   readonly links: readonly Link<T>[];
   /** Of a member or a blob in the closure of one. A row is not written to a store, so its bytes come of here. */
   bytesOf(link: Link<unknown>): Uint8Array | undefined;
-}
-
-export interface HeldBlob {
-  readonly link: Link<unknown>;
-  readonly bytes: Uint8Array;
 }
 
 /**
@@ -225,8 +202,6 @@ function requireLinkAt({ document }: Schema, field: string): void {
     throw new Error(`a row of ${document.title} may hold no link under ${field}`);
 }
 
-type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
-
 // The field that the links are put under is told by its name, and a name is not always one key to the
 // compiler: a field named `10`, or one of a schema made with names that are worked out. So the type
 // says of no link in the rows what it leads to.
@@ -234,35 +209,15 @@ type WithLinksToAnything<F> = {
   readonly [K in keyof F]: F[K] extends LinkValue<unknown> ? LinkValue<unknown> : F[K];
 };
 
-function rowsOfEachLinked<N extends string>(
+function rowsMappedAt<N extends string>(
   rows: UniformCollection<LinkedRow<N>>,
   field: N,
-  linksOf: (linkedBlob: BlobWithClosure) => Iterable<Link<unknown>>,
+  mappingAt: (schema: Schema<LinkedRow<N>>, field: N) => Mapping<ValueMap>,
 ): UniformCollection<ValueMap> {
   const { schema } = derivationOf(rows);
   requireLinkAt(schema, field);
-  const mapping: Mapping<ValueMap> = {
-    async *rowsOf(blob) {
-      const row = await blob.objectOf(schema);
-      if (row === undefined) return;
-      for (const link of linksOf(await blob.blobAt(row.data[field].link)))
-        yield encodeObject(schema, { ...row.data, [field]: new LinkValue(link) });
-    },
-  };
-  // A schema says that a field holds a link, and not what the link leads to, so the rows given are
-  // of the schema of the rows read.
-  const derivation = new Derivation(schema, [{ collection: derivationOf(rows), mapping }]);
+  const derivation = new Derivation(schema, [{ collection: derivationOf(rows), mapping: mappingAt(schema, field) }]);
   return new UniformCollection<ValueMap>(derivation, sourceOf(rows));
-}
-
-function derivationOfRows<F extends ValueMap>(rows: Expression, schema: Schema<F>): Derivation<F> {
-  const mapping: Mapping<F> = {
-    async *rowsOf(blob) {
-      const row = await blob.objectOf(schema);
-      if (row !== undefined) yield row;
-    },
-  };
-  return new Derivation(schema, [{ collection: rows, mapping }]);
 }
 
 class DerivationResults<F extends ValueMap> extends Expression {
@@ -359,16 +314,14 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     this: UniformCollection<LinkedRow<N>>,
     field: N,
   ): UniformCollection<WithLinksToAnything<F>> {
-    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.links) as UniformCollection<WithLinksToAnything<F>>;
+    return rowsMappedAt(this, field, mappingOfEachLinkFrom) as UniformCollection<WithLinksToAnything<F>>;
   }
 
   rowsOfEachInClosureAt<N extends string>(
     this: UniformCollection<LinkedRow<N>>,
     field: N,
   ): UniformCollection<WithLinksToAnything<F>> {
-    return rowsOfEachLinked(this, field, (linkedBlob) => linkedBlob.closure.keys()) as UniformCollection<
-      WithLinksToAnything<F>
-    >;
+    return rowsMappedAt(this, field, mappingOfEachInClosureAt) as UniformCollection<WithLinksToAnything<F>>;
   }
 
   rowsJoinedAt<N extends string, G extends ValueMap>(
@@ -387,17 +340,9 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
       throw new Error("rows are joined to those of an index that reads linkedBlob, and this one reads something else");
     const schema = encodeSchema({ title: "", fields: { ...document.fields, ...linkedFields } });
     const parts = linkedParts.map(
-      ({ mapping: linkedMapping }): Part<ValueMap> => ({
+      ({ mapping }): Part<ValueMap> => ({
         collection: derivation,
-        mapping: {
-          async *rowsOf(blob) {
-            const row = await blob.objectOf(derivation.schema);
-            if (row === undefined) return;
-            const linkedBlob = await blob.blobAt(row.data[field].link);
-            for await (const linkedRow of linkedMapping.rowsOf(linkedBlob))
-              yield encodeObject(schema, { ...row.data, ...linkedRow.data });
-          },
-        },
+        mapping: mappingJoinedAt(derivation.schema, field, mapping, schema),
       }),
     );
     // `linked` reads the blob each row links to and no blob of a source, so a source it is bound to
@@ -428,11 +373,7 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
 
 /** A uniform collection whose rows its parts work out, each of the members of the collection it reads. */
 export class Index<F extends ValueMap> extends UniformCollection<F> {
-  /**
-   * It says the paths that give the rows, so an index has one only where paths give the rows of
-   * each of its parts.
-   */
-  get definition(): IndexDefinition | undefined {
+  get definition(): IndexDefinition {
     return derivationOf(this).definition;
   }
 
@@ -455,6 +396,11 @@ export class Index<F extends ValueMap> extends UniformCollection<F> {
  * - The rows are to depend on the closure of what is read alone, which is all that `reader` gives,
  *   as the rows of a blob are kept for wherever it is read. What depends on what else is written,
  *   such as whether something replaced an object, is worked out from the rows when they are read.
+ * - What `rows` did with a blob is kept under `name` and `schema`: the rows it gave, or that it
+ *   threw and the message of what it threw. Any function given with the same two is taken to do
+ *   the same with that blob. Nothing checks that it does, so a function that would give other rows
+ *   of some blob, throw where the other gave rows, or throw with another message, as after a change
+ *   to what it calls, is given under another name.
  * - What the fields of a row link to is in that closure. Reading a blob fails, as where `rows`
  *   throws, when a row of it links to any other blob, so what the fields of a row link to is read
  *   wherever the blob it is of is.
@@ -462,18 +408,10 @@ export class Index<F extends ValueMap> extends UniformCollection<F> {
 export function indexOver<F extends ValueMap>(
   collection: Collection,
   schema: Schema<F>,
+  name: string,
   rows: (blob: HeldBlob, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Index<F> {
-  const mapping: Mapping<F> = {
-    async *rowsOf({ link, bytes, reader, closure }) {
-      for await (const row of rows({ link, bytes }, reader)) {
-        const object = encodeObject(schema, row);
-        for (const linked of linksIn(object.data))
-          if (!closure.has(linked)) throw new Error(`a row of ${link} links to ${linked}, which is not in its closure`);
-        yield object;
-      }
-    },
-  };
+  const mapping = mappingNamed(name, schema, rows);
   return new Index(new Derivation(schema, [{ collection: expressionOf(collection), mapping }]), sourceOf(collection));
 }
 

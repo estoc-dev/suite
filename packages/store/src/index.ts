@@ -45,6 +45,7 @@ export {
   type KeptOutcome,
   type KeptRow,
   type MemberQuery,
+  type ResultsQuery,
   type RowsQuery,
   SqliteBackend,
   type SqliteFiles,

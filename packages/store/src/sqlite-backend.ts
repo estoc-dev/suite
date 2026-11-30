@@ -62,11 +62,16 @@ export interface RowsQuery {
   readonly steps: readonly Steps[];
 }
 
+/** The results kept of the steps, in the order that the rows of the same steps go through them. */
+export interface ResultsQuery {
+  readonly of: "results";
+  readonly steps: readonly Steps[];
+}
+
 /**
  * What gives links, each once and in an order, among what the two files hold when it is asked.
  * - `blobs`: the first `blobCount` blobs put, in the order they were put.
  * - `listed`: `links`, which holds each once, as they are given.
- * - `results`: the results kept of the steps, in the order that `rows` goes through them.
  * - `linksAt`: what the rows hold under `field`, which their schema says is a link, in the order
  *   the rows first link to them.
  */
@@ -74,7 +79,7 @@ export type MemberQuery =
   | { readonly of: "blobs"; readonly blobCount: number }
   | { readonly of: "listed"; readonly links: readonly Link<unknown>[] }
   | RowsQuery
-  | { readonly of: "results"; readonly steps: readonly Steps[] }
+  | ResultsQuery
   | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
 
 // No blob is deleted, so the first so many are the same whatever is put after them.
@@ -286,8 +291,8 @@ export class SqliteBackend {
     return members.map(({ link }) => link as Link<unknown>);
   }
 
-  /** The rows or the results that `query` gives, each with its bytes. */
-  async objectsOf(query: MemberQuery): Promise<KeptObject[]> {
+  /** What `query` gives, each with the bytes kept for it. */
+  async objectsOf(query: RowsQuery | ResultsQuery): Promise<KeptObject[]> {
     const members = this.#all(sql`
       SELECT member.link, object.bytes
       FROM (${membersOf(query)}) member

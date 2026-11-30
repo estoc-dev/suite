@@ -273,6 +273,15 @@ describe.each([
     expect(await backend.linksOf({ of: "rows", steps })).toEqual(["b", "a", "d", "c"].map((row) => linkOf(utf8(row))));
   });
 
+  it("gives the links of its blobs, and is not asked for their bytes as for those of what an outcome gave", async () => {
+    const backend = await openNew();
+    const blobs = blobsOf("one");
+    await backend.put(blobs);
+    expect(await backend.linksOf({ of: "blobs", blobCount: 1 })).toEqual([...blobs.keys()]);
+    // @ts-expect-error The blobs of the store are kept apart from what the outcomes gave.
+    await expect(backend.objectsOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();
+  });
+
   it("gives what the rows hold under a field, in the order the rows first hold them", async () => {
     const backend = await openNew();
     await keep(

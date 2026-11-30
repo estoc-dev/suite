@@ -165,9 +165,6 @@ describe.each([
     expect(await backend.blobCount()).toBe(3);
     expect(await backend.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
     expect(await backend.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
-    expect(await backend.hasAmongFirst(2, b)).toBe(true);
-    expect(await backend.hasAmongFirst(2, c)).toBe(false);
-    expect(await backend.hasAmongFirst(3, linkOf(utf8("d")))).toBe(false);
   });
 
   it("leaves nothing of a put that fails partway", async () => {
@@ -435,7 +432,6 @@ describe("a SqliteBackend that is closed", () => {
     await expect(backend.put(blobsOf("one"))).rejects.toThrow();
     await expect(listOf(backend.blobs())).rejects.toThrow();
     await expect(backend.blobCount()).rejects.toThrow();
-    await expect(backend.hasAmongFirst(1, input)).rejects.toThrow();
     await expect(backend.keptObjectAt(input)).rejects.toThrow();
     await expect(backend.hasOutcome(mapping, input)).rejects.toThrow();
     await expect(backend.inputsLackingOutcome(stepsOf(mapping, input))).rejects.toThrow();
@@ -584,9 +580,7 @@ describe("a SqliteBackend whose blobs are read only", () => {
     const reader = open({ blobsFile: { path, isReadOnly: true } });
     expect(await reader.blobCount()).toBe(3);
     expect(await reader.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
-    expect(await reader.hasAmongFirst(3, c)).toBe(true);
     expect(await reader.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
-    expect(await reader.hasAmongFirst(2, c)).toBe(false);
   });
 
   it("refuses a file that is missing, and does not make it", async () => {

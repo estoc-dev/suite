@@ -336,8 +336,10 @@ export class SqliteBackend {
   }
 
   /**
-   * Puts the blobs one after another in the order given, or none of them. The store gives each
-   * after the blobs it links to, so those listed up to a blob hold its closure.
+   * Puts the blobs one after another in the order given, or none of them. What calls this gives
+   * each after the blobs it links to, but for those the file holds already, as the store does. A
+   * snapshot takes the blobs listed up to a blob to hold its closure, and nothing here checks that
+   * they do.
    */
   async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
     this.#inTransaction(() => {
@@ -352,11 +354,6 @@ export class SqliteBackend {
 
   async blobCount(): Promise<number> {
     return this.#sql.get`SELECT count(*) AS blobCount FROM store.blobs`?.blobCount as number;
-  }
-
-  /** Whether the blob at `link` is one of the first `blobCount` put. */
-  async hasAmongFirst(blobCount: number, link: Link<unknown>): Promise<boolean> {
-    return this.#all(sql`SELECT 1 FROM (${firstBlobs(blobCount)}) WHERE link = ${link}`).length > 0;
   }
 
   /** The bytes kept under `link`: those of a row, of a result, or of a blob of the schema of one. */

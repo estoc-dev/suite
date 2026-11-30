@@ -17,6 +17,7 @@ export {
   type Index,
   indexOver,
   linkedBlob,
+  type OrderedRows,
   recordedStatements,
   type UniformCollection,
 } from "./collection.ts";
@@ -45,11 +46,16 @@ export {
   type KeptOutcome,
   type KeptRow,
   type MemberQuery,
+  type OutcomeRowsQuery,
   type ResultsQuery,
+  type RowOrder,
   type RowsQuery,
+  type RowsUnionQuery,
+  type RowsWhereQuery,
   SqliteBackend,
   type SqliteFiles,
   type Steps,
+  type Stretch,
 } from "./sqlite-backend.ts";
 export { type RecordedStatements, Store } from "./store.ts";
 export { type View, view } from "./view.ts";

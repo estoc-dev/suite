@@ -3,6 +3,7 @@ import {
   type EncodedObject,
   encodeObject,
   encodeSchema,
+  type Link,
   LinkValue,
   linkOf,
   ObjectValue,
@@ -96,6 +97,50 @@ describe("the rows of an index where a field holds a value given", () => {
     expect(await namesIn(store, shopRows.rowsWhere("count", 2).rowsWhere("isOpen", false))).toEqual(["late"]);
   });
 
+  it("are found among the rows kept, with no step taken for a value asked", async () => {
+    const inputsOfStepsKept: Link<unknown>[] = [];
+    const backend = new (class extends SqliteBackend {
+      override keep(...kept: Parameters<SqliteBackend["keep"]>) {
+        inputsOfStepsKept.push(kept[1]);
+        return super.keep(...kept);
+      }
+    })();
+    const store = await storeHolding([open, shut, late], backend);
+    await rowsOf(shopRows.boundTo(await store.snapshot()));
+    const stepCount = inputsOfStepsKept.length;
+    expect(await namesIn(store, shopRows.rowsWhere("count", 2))).toEqual(["late", "open"]);
+    expect(await namesIn(store, shopRows.rowsWhere("count", 3).rowsWhere("isOpen", false))).toEqual(["shut"]);
+    expect(inputsOfStepsKept).toHaveLength(stepCount);
+  });
+
+  it("are read by an index over them, which is given those rows and no other", async () => {
+    const named = schema("Named", { name: string() });
+    const namesOfTwo = indexOverRows(shopRows.rowsWhere("count", 2), named, ({ data: { name } }) => [{ name }]);
+    const store = await storeHolding([open, shut, late]);
+    expect(await namesIn(store, namesOfTwo)).toEqual(["late", "open"]);
+  });
+
+  it("are put together with other rows of the index, each row once, as a collection that has no definition", async () => {
+    const store = await storeHolding([open, shut, late]);
+    const union = shopRows.rowsWhere("count", 2).union(shopRows.rowsWhere("isOpen", false));
+    expect(await namesIn(store, union)).toEqual(["late", "open", "shut"]);
+    expect(await union.boundTo(await store.snapshot()).rowCount()).toBe(3);
+    expect(await namesIn(store, shopRows.union(shopRows.rowsWhere("count", 2)))).toEqual(["late", "open", "shut"]);
+    expectTypeOf(shopRows.union(shopRows.rowsWhere("count", 2))).not.toHaveProperty("definition");
+  });
+
+  it("have the results of the rows they are selected among, a failure that gave no row among them", async () => {
+    const named = schema("Named", { name: string() });
+    const namesButShut = indexOverRows(shopRows, named, ({ data: { name } }) => {
+      if (name === "shut") throw new Error("shut");
+      return [{ name }];
+    });
+    const store = await storeHolding([open, shut]);
+    const failures = await failuresOf(namesButShut.rowsWhere("name", "open").boundTo(await store.snapshot()));
+    expect(failures.map(({ error }) => error)).toEqual(["shut"]);
+    expect(failures).toEqual(await failuresOf(namesButShut.boundTo(await store.snapshot())));
+  });
+
   it("are none where two values are asked of one field, and that is no failure", async () => {
     const store = await storeHolding([open, shut]);
     const neither = shopRows.rowsWhere("name", "open").rowsWhere("name", "shut");
@@ -153,6 +198,31 @@ describe("the rows of an index where a field holds a value given", () => {
     expect(() => shopRows.rowsWhere("count", 1.5)).toThrow(
       "the path compared gives integer, and the value given is not one",
     );
+  });
+
+  it("are refused where the string given holds a lone surrogate, and are not those that hold U+FFFD", async () => {
+    const [whole, replaced] = ["\u{1F600}", "\uFFFD"];
+    const store = await storeHolding([whole, replaced].map((name) => encodeObject(shop, { ...open.data, name })));
+    expect(() => shopRows.rowsWhere("name", whole.slice(0, 1))).toThrow(
+      "the path compared gives string, and the value given holds a lone surrogate, which no string of an object does",
+    );
+    expect(await namesIn(store, shopRows.rowsWhere("name", replaced))).toEqual([replaced]);
+    expect(await namesIn(store, shopRows.rowsWhere("name", whole))).toEqual([whole]);
+  });
+
+  it("are those that hold each of the values, where sixty-four are asked one after another", async () => {
+    const names = Array.from({ length: 64 }, (_, at) => `field${at}`);
+    const wide = schema("Wide", Object.fromEntries(names.map((name) => [name, integer()])));
+    const holding = (last: number) =>
+      encodeObject(wide, Object.fromEntries(names.map((name, at) => [name, at === 63 ? last : 0])));
+    const [selected, other] = [holding(1), holding(2)];
+    const store = new Store(new SqliteBackend());
+    await store.write({ roots: [selected.link, other.link], blobs: [selected.bytes, other.bytes, ...wide.blobs] });
+    const rows = names.reduce(
+      (among, name, at) => among.rowsWhere(name, at === 63 ? 1 : 0),
+      heldBlobs.rowsOf(wide) as UniformCollection<Record<string, number>>,
+    );
+    expect((await rowsOf(rows.boundTo(await store.snapshot()))).map(({ link }) => link)).toEqual([selected.link]);
   });
 });
 
@@ -228,6 +298,12 @@ describe("the blobs of a collection that a path takes a value given of", () => {
     const store = await storeHolding([open]);
     const shopSchema = heldBlobs.membersWhere(anyMemberObject.link, new LinkValue(shop.link));
     expect(await linksIn(store, shopSchema)).toEqual([shop.link]);
+  });
+
+  it("are refused where the string given holds a lone surrogate", () => {
+    expect(() => heldBlobs.membersWhere(member.field("name"), "\ud83d")).toThrow(
+      "the path compared gives string, and the value given holds a lone surrogate, which no string of an object does",
+    );
   });
 
   it("are refused where the value is of another type than the path takes", () => {

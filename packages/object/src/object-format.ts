@@ -77,8 +77,12 @@ function integerOf(value: number | bigint): number {
 
 const loneSurrogate = /\p{Surrogate}/u;
 
+export function hasLoneSurrogate(text: string): boolean {
+  return loneSurrogate.test(text);
+}
+
 function stringOf(value: string): string {
-  if (loneSurrogate.test(value)) throw new Error("a string holds no lone surrogate");
+  if (hasLoneSurrogate(value)) throw new Error("a string holds no lone surrogate");
   return value;
 }
 

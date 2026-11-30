@@ -251,6 +251,8 @@ describe("a collection bound to no source", () => {
     const store = await storeHolding(open);
     await expect(rowsOf(shopRows)).rejects.toThrow(/has none/);
     await expect(rowsOf(shopRows.orderedBy("name"))).rejects.toThrow(/has none/);
+    await expect(shopRows.orderedBy("name").rowsFrom(0, 1)).rejects.toThrow(/has none/);
+    await expect(shopRows.rowCount()).rejects.toThrow(/has none/);
     expect(() => shopRows.blobCount).toThrow(/has none/);
     expect(() => heldBlobs.blobCount).toThrow(/has none/);
     const unbound = shopRows.boundTo(await store.snapshot()).boundTo(heldBlobs);

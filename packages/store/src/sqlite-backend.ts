@@ -49,22 +49,21 @@ const joined = (pieces: readonly Sql[], separator: string): Sql =>
 export type FieldValue = number | string | Uint8Array;
 
 /**
- * A mapping reading one input is a step. These are each of `mappings`, by the link of its
- * definition, reading each of `inputs`.
+ * A mapping reading one input is a step. These are `mapping`, by the link of its definition,
+ * reading each of `inputs`.
  */
 export interface Steps {
   readonly inputs: MemberQuery;
-  readonly mappings: readonly Link<unknown>[];
+  readonly mapping: Link<unknown>;
 }
 
 /**
- * The rows that the steps gave, each where it was first given: going through `steps` in their
- * order, the inputs of each in theirs, its mappings in theirs, and the rows of an outcome as the
- * mapping gave them.
+ * The rows that the steps gave, each where it was first given: going through the inputs in their
+ * order, and the rows of an outcome as the mapping gave them.
  */
 export interface OutcomeRowsQuery {
   readonly of: "outcomeRows";
-  readonly steps: readonly Steps[];
+  readonly steps: Steps;
 }
 
 /** Those of `rows` that hold `value` under `field`, in the order they have there. */
@@ -126,19 +125,18 @@ export interface Stretch {
 const firstBlobs = (blobCount: number): Sql =>
   sql`SELECT link, rowid AS place FROM store.blobs ORDER BY rowid LIMIT ${blobCount}`;
 
-/** Each line is one thing given: by which of the steps, of which input, by which mapping, and where among what it gave. */
-const givenBy = ({ inputs, mappings }: Steps, at: number, given: Sql): Sql => sql`
-  SELECT ${given}, ${at} AS steps, input.place AS inputPlace, mapping.key AS part
-  FROM (${membersOf(inputs)}) input
-  JOIN json_each(${JSON.stringify(mappings)}) mapping`;
+/** Each line is one thing given: by which of the steps, of which input, and where among what the mapping gave of it. */
+const givenBy = ({ inputs }: Steps, at: number, given: Sql): Sql => sql`
+  SELECT ${given}, ${at} AS steps, input.place AS inputPlace
+  FROM (${membersOf(inputs)}) input`;
 
 const rowsGivenBy = (steps: Steps, at: number, column: "row" | "success"): Sql => sql`
   ${givenBy(steps, at, verbatim(`given.${column} AS link, given.position AS position`))}
-  JOIN outcome_rows given ON given.mapping = mapping.value AND given.input = input.link`;
+  JOIN outcome_rows given ON given.mapping = ${steps.mapping} AND given.input = input.link`;
 
 const failuresGivenBy = (steps: Steps, at: number): Sql => sql`
   ${givenBy(steps, at, verbatim("outcome.failure AS link, 0 AS position"))}
-  JOIN outcomes outcome ON outcome.mapping = mapping.value AND outcome.input = input.link
+  JOIN outcomes outcome ON outcome.mapping = ${steps.mapping} AND outcome.input = input.link
   WHERE outcome.failure IS NOT NULL`;
 
 /** Each link of `given` once, at the place of the first line that holds it going by `order`. */
@@ -150,12 +148,12 @@ const firstAmong = (given: readonly Sql[], order: string): Sql => sql`
   )
   GROUP BY link`;
 
-const firstGivenAmong = (given: readonly Sql[]): Sql => firstAmong(given, "steps, inputPlace, part, position");
+const firstGivenAmong = (given: readonly Sql[]): Sql => firstAmong(given, "steps, inputPlace, position");
 
 function stepsOf(query: RowsQuery): readonly Steps[] {
   switch (query.of) {
     case "outcomeRows":
-      return query.steps;
+      return [query.steps];
     case "rowsWhere":
       return stepsOf(query.rows);
     case "rowsUnion":
@@ -178,7 +176,7 @@ function membersOf(query: MemberQuery): Sql {
     case "listed":
       return sql`SELECT value AS link, key AS place FROM json_each(${JSON.stringify(query.links)})`;
     case "outcomeRows":
-      return firstGivenAmong(query.steps.map((steps, at) => rowsGivenBy(steps, at, "row")));
+      return firstGivenAmong([rowsGivenBy(query.steps, 0, "row")]);
     case "rowsWhere":
       return sql`
         SELECT row.link AS link, row.place AS place
@@ -381,24 +379,16 @@ export class SqliteBackend {
     return this.#objectsAmong(membersInOrder(order), stretch);
   }
 
-  /** The inputs that one of the mappings has no outcome kept of, in their order. */
-  async inputsLackingOutcome({ inputs, mappings }: Steps): Promise<Link<unknown>[]> {
+  /** The inputs that the mapping has no outcome kept of, in their order. */
+  async inputsLackingOutcome({ inputs, mapping }: Steps): Promise<Link<unknown>[]> {
     const lacking = this.#all(sql`
       SELECT input.link
       FROM (${membersOf(inputs)}) input
-      WHERE EXISTS (
-        SELECT 1
-        FROM json_each(${JSON.stringify(mappings)}) mapping
-        WHERE NOT EXISTS (
-          SELECT 1 FROM outcomes outcome WHERE outcome.mapping = mapping.value AND outcome.input = input.link
-        )
+      WHERE NOT EXISTS (
+        SELECT 1 FROM outcomes outcome WHERE outcome.mapping = ${mapping} AND outcome.input = input.link
       )
       ORDER BY input.place`);
     return lacking.map(({ link }) => link as Link<unknown>);
-  }
-
-  async hasOutcome(mapping: Link<unknown>, input: Link<unknown>): Promise<boolean> {
-    return this.#sql.get`SELECT 1 FROM outcomes WHERE mapping = ${mapping} AND input = ${input}` !== undefined;
   }
 
   /**

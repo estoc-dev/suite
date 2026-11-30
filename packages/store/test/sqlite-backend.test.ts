@@ -69,13 +69,13 @@ const keep = (backend: SqliteBackend, ofMapping: Link<unknown>, ofInput: Link<un
 
 const stepsOf = (ofMapping: Link<unknown>, ...inputs: Link<unknown>[]): Steps => ({
   inputs: { of: "listed", links: inputs },
-  mappings: [ofMapping],
+  mapping: ofMapping,
 });
 
 /** The rows and the results that a backend gives of one mapping and one input, where it keeps an outcome of the two. */
 async function keptIn(backend: SqliteBackend, ofMapping: Link<unknown>, ofInput: Link<unknown>) {
-  if (!(await backend.hasOutcome(ofMapping, ofInput))) return undefined;
-  const steps = [stepsOf(ofMapping, ofInput)];
+  const steps = stepsOf(ofMapping, ofInput);
+  if ((await backend.inputsLackingOutcome(steps)).length > 0) return undefined;
   return {
     rows: await backend.objectsOf({ of: "outcomeRows", steps }),
     results: await backend.objectsOf({ of: "results", rows: { of: "outcomeRows", steps } }),
@@ -256,23 +256,18 @@ describe.each([
     expect(await backend.keptObjectAt(keptObjectOf("a blob").link)).toBeUndefined();
   });
 
-  it("gives what several steps gave in the order of the steps, their inputs, their mappings and what each gave", async () => {
+  it("gives what steps gave in the order of their inputs and of what the mapping gave of each", async () => {
     const backend = await openNew();
     await keep(backend, mapping, input, rowsGiven("b", "a"));
     await keep(backend, otherMapping, input, rowsGiven("c", "a"));
     await keep(backend, mapping, otherInput, rowsGiven("d", "b"));
     await keep(backend, otherMapping, otherInput, thrown);
-    const both: Steps = { inputs: { of: "listed", links: [otherInput, input] }, mappings: [otherMapping, mapping] };
-    expect(await backend.objectsOf({ of: "outcomeRows", steps: [both] })).toEqual(
-      ["d", "b", "c", "a"].map(keptObjectOf),
-    );
-    expect(await backend.objectsOf({ of: "results", rows: { of: "outcomeRows", steps: [both] } })).toEqual(
-      ["it threw", ...["d", "b", "c", "a"].map(successOf)].map(keptObjectOf),
-    );
-    const steps = [stepsOf(mapping, input), both];
-    expect(await backend.objectsOf({ of: "outcomeRows", steps })).toEqual(["b", "a", "d", "c"].map(keptObjectOf));
-    expect(await backend.linksOf({ of: "outcomeRows", steps })).toEqual(
-      ["b", "a", "d", "c"].map((row) => linkOf(utf8(row))),
+    const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, otherInput, input) };
+    const others: RowsQuery = { of: "outcomeRows", steps: stepsOf(otherMapping, otherInput, input) };
+    expect(await backend.objectsOf(rows)).toEqual(["d", "b", "a"].map(keptObjectOf));
+    expect(await backend.linksOf(rows)).toEqual(["d", "b", "a"].map((row) => linkOf(utf8(row))));
+    expect(await backend.objectsOf({ of: "results", rows: { of: "rowsUnion", rows: [others, rows] } })).toEqual(
+      ["it threw", ...["c", "a", "d", "b"].map(successOf)].map(keptObjectOf),
     );
   });
 
@@ -293,7 +288,7 @@ describe.each([
       input,
       rowsWithValues({ one: { to: "x", from: "y" }, two: { to: "z" }, three: { to: "x" }, four: {} }),
     );
-    const rows: RowsQuery = { of: "outcomeRows", steps: [stepsOf(mapping, input)] };
+    const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
     expect(await backend.linksOf({ of: "linksAt", rows, field: "to" })).toEqual(["x", "z"]);
     expect(await backend.linksOf({ of: "linksAt", rows, field: "from" })).toEqual(["y"]);
     expect(await backend.linksOf({ of: "linksAt", rows, field: "other" })).toEqual([]);
@@ -313,7 +308,7 @@ describe.each([
         five: {},
       }),
     );
-    const rows: RowsQuery = { of: "outcomeRows", steps: [stepsOf(mapping, input)] };
+    const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
     const where = (field: string, value: FieldValue, among: RowsQuery = rows): RowsQuery => ({
       of: "rowsWhere",
       rows: among,
@@ -335,8 +330,8 @@ describe.each([
     const backend = await openNew();
     await keep(backend, mapping, input, rowsWithValues({ one: { size: 1 }, two: { size: 2 }, three: { size: 1 } }));
     await keep(backend, otherMapping, input, rowsGiven("four", "two"));
-    const rows: RowsQuery = { of: "outcomeRows", steps: [stepsOf(mapping, input)] };
-    const others: RowsQuery = { of: "outcomeRows", steps: [stepsOf(otherMapping, input)] };
+    const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
+    const others: RowsQuery = { of: "outcomeRows", steps: stepsOf(otherMapping, input) };
     const ofSizeOne: RowsQuery = { of: "rowsWhere", rows, field: "size", value: 1 };
     const union: RowsQuery = { of: "rowsUnion", rows: [others, ofSizeOne, rows] };
     expect((await backend.objectsOf(union)).map(({ bytes }) => textOf(bytes))).toEqual(["four", "two", "one", "three"]);
@@ -350,7 +345,7 @@ describe.each([
     const backend = await openNew();
     await keep(backend, mapping, input, rowsWithValues({ one: { size: 1 }, two: { size: 2 } }));
     await keep(backend, mapping, otherInput, thrown);
-    const rows: RowsQuery = { of: "outcomeRows", steps: [stepsOf(mapping, input, otherInput)] };
+    const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input, otherInput) };
     expect(
       await backend.objectsOf({ of: "results", rows: { of: "rowsWhere", rows, field: "size", value: 1 } }),
     ).toEqual([successOf("one"), successOf("two"), "it threw"].map(keptObjectOf));
@@ -369,7 +364,7 @@ describe.each([
       text: { rank: "10" },
     };
     await keep(backend, mapping, input, rowsWithValues(valuesByRow));
-    const rows: RowsQuery = { of: "outcomeRows", steps: [stepsOf(mapping, input)] };
+    const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
     const namesIn = async (by: readonly string[], stretch?: Stretch) =>
       (await backend.rowsInOrder({ rows, by }, stretch)).map(({ bytes }) => textOf(bytes));
     const byRank = ["none", "alsoNine", "nine", "ten", "text", "highInPlane", "astral", "bytes"];
@@ -398,28 +393,24 @@ describe.each([
     await keep(backend, otherMapping, linkOf(utf8("one")), rowsGiven("of a row"));
     await keep(backend, otherMapping, linkOf(utf8("it threw")), rowsGiven("of a result"));
     await keep(backend, otherMapping, c, rowsGiven("of a linked blob"));
-    const steps = [{ inputs: { of: "blobs", blobCount: 2 }, mappings: [mapping] }] as const;
-    const rows: RowsQuery = { of: "outcomeRows", steps };
+    const rows: RowsQuery = { of: "outcomeRows", steps: { inputs: { of: "blobs", blobCount: 2 }, mapping } };
     const rowsOf = (inputs: Steps["inputs"]) =>
-      backend.objectsOf({ of: "outcomeRows", steps: [{ inputs, mappings: [otherMapping] }] });
+      backend.objectsOf({ of: "outcomeRows", steps: { inputs, mapping: otherMapping } });
     expect(await backend.objectsOf(rows)).toEqual([keptObjectOf("one")]);
     expect(await rowsOf(rows)).toEqual([keptObjectOf("of a row")]);
-    expect(await rowsOf({ of: "results", rows: { of: "outcomeRows", steps } })).toEqual([keptObjectOf("of a result")]);
+    expect(await rowsOf({ of: "results", rows })).toEqual([keptObjectOf("of a result")]);
     expect(await rowsOf({ of: "linksAt", rows, field: "to" })).toEqual([keptObjectOf("of a linked blob")]);
   });
 
-  it("gives the inputs that one of the mappings has no outcome of, in their order", async () => {
+  it("gives the inputs that the mapping has no outcome of, in their order", async () => {
     const backend = await openNew();
     await keep(backend, mapping, input, rowsGiven());
     await keep(backend, otherMapping, input, thrown);
     await keep(backend, mapping, otherInput, rowsGiven("one"));
     const neitherInput = linkOf(utf8("neither input"));
     const inputs = { of: "listed", links: [neitherInput, input, otherInput] } as const;
-    expect(await backend.inputsLackingOutcome({ inputs, mappings: [mapping, otherMapping] })).toEqual([
-      neitherInput,
-      otherInput,
-    ]);
-    expect(await backend.inputsLackingOutcome({ inputs, mappings: [mapping] })).toEqual([neitherInput]);
+    expect(await backend.inputsLackingOutcome({ inputs, mapping })).toEqual([neitherInput]);
+    expect(await backend.inputsLackingOutcome({ inputs, mapping: otherMapping })).toEqual([neitherInput, otherInput]);
   });
 });
 
@@ -433,10 +424,9 @@ describe("a SqliteBackend that is closed", () => {
     await expect(listOf(backend.blobs())).rejects.toThrow();
     await expect(backend.blobCount()).rejects.toThrow();
     await expect(backend.keptObjectAt(input)).rejects.toThrow();
-    await expect(backend.hasOutcome(mapping, input)).rejects.toThrow();
     await expect(backend.inputsLackingOutcome(stepsOf(mapping, input))).rejects.toThrow();
     await expect(backend.linksOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();
-    await expect(backend.objectsOf({ of: "outcomeRows", steps: [stepsOf(mapping, input)] })).rejects.toThrow();
+    await expect(backend.objectsOf({ of: "outcomeRows", steps: stepsOf(mapping, input) })).rejects.toThrow();
     await expect(keep(backend, mapping, input, rowsGiven())).rejects.toThrow();
   });
 });

@@ -50,7 +50,7 @@ async function successesOf<F extends ValueMap>(rows: UniformCollection<F>) {
 }
 
 describe("the results of a uniform collection", () => {
-  it("are a success of each row that a part gave of a member, which holds the member and the row", async () => {
+  it("are a success of each row that a mapping gave of a member, which holds the member and the row", async () => {
     const store = await storeHolding(greeting);
     expect(await successesOf(words.boundTo(await store.snapshot()))).toEqual(
       [
@@ -67,13 +67,13 @@ describe("the results of a uniform collection", () => {
     expect(outputs.sort()).toEqual(await linksOf(words.boundTo(await store.snapshot())));
   });
 
-  it("are none of a member that a part gave no row of", async () => {
+  it("are none of a member that a mapping gave no row of", async () => {
     const store = await storeHolding(blank);
     expect(await linksOf(words.results.rowsOf(successSchema).boundTo(await store.snapshot()))).toEqual([]);
     expect(await linksOf(words.results.rowsOf(failureSchema).boundTo(await store.snapshot()))).toEqual([]);
   });
 
-  it("are one failure, and no success, of a member that a part threw on after it gave rows", async () => {
+  it("are one failure, and no success, of a member that a mapping threw on after it gave rows", async () => {
     const store = await storeHolding(unread);
     expect(await successesOf(words.boundTo(await store.snapshot()))).toEqual([]);
     expect(await failuresOf(words.boundTo(await store.snapshot()))).toEqual([
@@ -81,7 +81,7 @@ describe("the results of a uniform collection", () => {
     ]);
   });
 
-  it("hold, of a part that threw a message with a lone surrogate in it, a failure with U+FFFD in its place, and the other rows are given", async () => {
+  it("hold, of a mapping that threw a message with a lone surrogate in it, a failure with U+FFFD in its place, and the other rows are given", async () => {
     const whole = indexOverObjects(heldBlobs, note, word, ({ data: { text } }) => {
       if (text === "") throw new Error("\ud83c is half a character");
       return [{ word: text }];

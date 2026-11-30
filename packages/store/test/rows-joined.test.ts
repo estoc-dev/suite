@@ -173,28 +173,22 @@ describe("the rows of an index joined to those of the blob that a field links to
     expect(() => trips.rowsJoinedAt("name", routeEnds)).toThrow("a row of Trip Row may hold no link under name");
   });
 
-  it("are refused where what they are joined to reads anything but linkedBlob, an index that reads it among them", () => {
-    const refusal = "this one reads something else";
-    expect(() => trips.rowsJoinedAt("route", heldBlobs.rowsTaking(ends, endPaths))).toThrow(refusal);
-    const selection = routeEnds.rowsWhere("to", new LinkValue(faro.link));
-    // @ts-expect-error A selection of the rows of an index is not an index.
-    expect(() => trips.rowsJoinedAt("route", selection)).toThrow();
-    expect(() => trips.rowsJoinedAt("route", routeEnds.union(heldBlobs.rowsTaking(ends, endPaths)))).toThrow(refusal);
-  });
-
-  it("hold the rows of every part where what they are joined to is a union", async () => {
-    const turned = linkedBlob.rowsTaking(ends, { from: memberRoute.field("to"), to: memberRoute.field("from") });
-    const store = await storeHolding(north);
-    const rows = await rowsOf(trips.rowsJoinedAt("route", routeEnds.union(turned)).boundTo(await store.snapshot()));
-    expect(rows.map(({ from, to }) => [from.link, to.link]).sort()).toEqual(
-      [
-        [lisbon.link, porto.link],
-        [porto.link, lisbon.link],
-      ].sort(),
+  it("are refused where what they are joined to reads anything but linkedBlob", () => {
+    expect(() => trips.rowsJoinedAt("route", heldBlobs.rowsTaking(ends, endPaths))).toThrow(
+      "this one reads something else",
     );
   });
 
-  it("hold, where one part of the union throws on the blob linked to, the rows and failures of a union of the joins to each part", async () => {
+  it("are refused where what they are joined to is no index", () => {
+    const selection = routeEnds.rowsWhere("to", new LinkValue(faro.link));
+    // @ts-expect-error A selection of the rows of an index is not an index.
+    expect(() => trips.rowsJoinedAt("route", selection)).toThrow();
+    const turned = linkedBlob.rowsTaking(ends, { from: memberRoute.field("to"), to: memberRoute.field("from") });
+    // @ts-expect-error A union of indexes is not an index.
+    expect(() => trips.rowsJoinedAt("route", routeEnds.union(turned))).toThrow();
+  });
+
+  it("hold, in a union of joins where what one is joined to throws on the blob linked to, the rows of the others and that failure", async () => {
     const reference = schema("Reference", { reference: link() });
     const ofAnyObject = linkedBlob.rowsTaking(reference, { reference: anyMemberObject.link });
     const ofNorthward: typeof ofAnyObject = indexOver(linkedBlob, reference, "northward alone", ({ link }) => {
@@ -207,13 +201,10 @@ describe("the rows of an index joined to those of the blob that a field links to
       failures: await failuresOf(joined.boundTo(await store.snapshot())),
     });
     const joinTo = (linked: typeof ofAnyObject) => trips.rowsJoinedAt("route", linked);
-    const ofEachJoin = await readingOf(joinTo(ofAnyObject).union(joinTo(ofNorthward)));
-    expect(ofEachJoin).toEqual({
+    expect(await readingOf(joinTo(ofAnyObject).union(joinTo(ofNorthward)))).toEqual({
       names: ["north", "south"],
       failures: [{ input: encodeObject(tripRow, south.data).link, error: "not northward" }],
     });
-    expect(await readingOf(joinTo(ofAnyObject.union(ofNorthward)))).toEqual(ofEachJoin);
-    expect(await readingOf(joinTo(ofNorthward.union(ofAnyObject)))).toEqual(ofEachJoin);
   });
 
   it("hold what a function gives of the blob linked to", async () => {

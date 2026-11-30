@@ -30,22 +30,13 @@ export class Source {
   }
 
   /**
-   * Each step that no outcome is kept of is taken first, those of what `derivation` reads before
+   * Each step that no outcome is kept of is taken first, those of what the derivation reads before
    * its own, so that what this gives finds the rows kept.
    */
-  async outcomeRowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<OutcomeRowsQuery> {
-    const steps: Steps[] = [];
-    for (const [collection, parts] of derivation.partsByCollection) {
-      const inputs = await collection.membersIn(this);
-      const stepsOfParts = { inputs, mappings: parts.map(({ mapping }) => mapping.definition.link) };
-      for (const input of await this.#backend.inputsLackingOutcome(stepsOfParts)) {
-        const blob = await this.#blobAt(input);
-        for (const { mapping } of parts)
-          if (!(await this.#backend.hasOutcome(mapping.definition.link, input)))
-            await takeStep(this.#backend, mapping, blob);
-      }
-      steps.push(stepsOfParts);
-    }
+  async outcomeRowsOf<F extends ValueMap>({ collection, mapping }: Derivation<F>): Promise<OutcomeRowsQuery> {
+    const steps: Steps = { inputs: await collection.membersIn(this), mapping: mapping.definition.link };
+    for (const input of await this.#backend.inputsLackingOutcome(steps))
+      await takeStep(this.#backend, mapping, await this.#blobAt(input));
     return { of: "outcomeRows", steps };
   }
 

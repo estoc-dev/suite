@@ -134,7 +134,14 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
               </Match>
               <Match when={linksPlace()}>{(place) => <LinksView source={props.source} place={place()} />}</Match>
               <Match when={shownList()}>
-                {(list) => <ListView source={props.source} list={list()} from={listPlace()?.from} />}
+                {(list) => (
+                  <ListView
+                    source={props.source}
+                    list={list()}
+                    from={listPlace()?.from}
+                    blobCount={listPlace()?.blobCount}
+                  />
+                )}
               </Match>
             </Switch>
           </Errored>

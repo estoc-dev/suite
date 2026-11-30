@@ -46,7 +46,8 @@ function pageIn<T>(items: readonly T[], start: number, limit: number): { start: 
 
 /**
  * Gives the pages of `lists` by the rule of a runtime, reading the rows as they are when it is
- * asked. It lists no action, and holds no object written to a schema and nothing that links to a blob.
+ * asked. Each row stands for a blob: a page at a count of blobs is of the first so many rows. It
+ * lists no action, and holds no object written to a schema and nothing that links to a blob.
  */
 export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource & LinkSource {
   const blobs = readerOf(...lists.flatMap(({ rowSchema }) => rowSchema.blobs));
@@ -54,14 +55,15 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
   return {
     get: async (link) => blobs.get(link),
     lists: async () => lists.map(({ description }) => encodeObject(listSchema, description)),
-    async page(name, start, limit) {
+    async page(name, start, limit, blobCount) {
       const list = lists.find(({ description }) => description.name === name);
       if (list === undefined) throw new Error(`there is no list named ${name}`);
-      const page = pageIn(list.rows, start, limit);
+      const rows = list.rows.slice(0, blobCount);
+      const page = pageIn(rows, start, limit);
       return {
         start: page.start,
-        rowCount: list.rows.length,
-        blobCount: list.rows.length,
+        rowCount: rows.length,
+        blobCount: rows.length,
         rows: page.items.map((row) => encodeObject(list.rowSchema, row).bytes),
       };
     },
@@ -79,21 +81,29 @@ export type LinkPair = readonly [Link<unknown>, Link<unknown>];
 /**
  * - Each of `objects` is a schema and an object written to it, and each of `links` a blob and what
  *   links to it.
- * - Gives the pages of them by the rule of a runtime, in the order given.
+ * - Gives the pages of them by the rule of a runtime, in the order given. Each pair stands for a
+ *   blob: a page at a count of blobs is of the first so many pairs.
  */
 export function sourceWithLinks<S extends object>(
   source: S,
   { objects = [], links = [] }: { readonly objects?: readonly LinkPair[]; readonly links?: readonly LinkPair[] },
 ): S & LinkSource {
-  const pageUnder = (pairs: readonly LinkPair[], first: Link<unknown>, start: number, limit: number): LinkPage => {
-    const held = pairs.flatMap(([link, second]) => (link === first ? [second] : []));
+  const pageUnder = (
+    pairs: readonly LinkPair[],
+    first: Link<unknown>,
+    start: number,
+    limit: number,
+    blobCount: number | undefined,
+  ): LinkPage => {
+    const counted = pairs.slice(0, blobCount);
+    const held = counted.flatMap(([link, second]) => (link === first ? [second] : []));
     const page = pageIn(held, start, limit);
-    return { start: page.start, linkCount: held.length, blobCount: pairs.length, links: page.items };
+    return { start: page.start, linkCount: held.length, blobCount: counted.length, links: page.items };
   };
   return {
     ...source,
-    objectsOf: async (schema, start, limit) => pageUnder(objects, schema, start, limit),
-    sourcesOf: async (target, start, limit) => pageUnder(links, target, start, limit),
+    objectsOf: async (schema, start, limit, blobCount) => pageUnder(objects, schema, start, limit, blobCount),
+    sourcesOf: async (target, start, limit, blobCount) => pageUnder(links, target, start, limit, blobCount),
   };
 }
 

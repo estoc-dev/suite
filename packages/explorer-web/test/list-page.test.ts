@@ -3,13 +3,14 @@ import { describe, expect, it } from "vitest";
 import { readListPage, readRowSchema } from "../src/list-page.ts";
 import { entriesOf, entrySchema, type GivenList, listOf, sourceOf } from "./fixtures.ts";
 
-async function pageOf(list: GivenList, from?: number) {
+async function pageOf(list: GivenList, from?: number, blobCount?: number) {
   const source = sourceOf(list);
   const { columns, rows, ...rest } = await readListPage(
     source,
     list.description,
     await readRowSchema(source, list.rowSchema.link),
     from,
+    blobCount,
   );
   return { counts: rows.map((row) => row[columns.findIndex(({ name }) => name === "count")]), ...rest };
 }
@@ -56,6 +57,7 @@ describe("a page of a list sorted by no field", () => {
       counts: countsFrom(119, 70),
       start: 70,
       rowCount: 120,
+      blobCount: 120,
       next: 70,
     });
   });
@@ -65,6 +67,7 @@ describe("a page of a list sorted by no field", () => {
       counts: countsFrom(119, 70),
       start: 70,
       rowCount: 200,
+      blobCount: 200,
       previous: 170,
       next: 70,
     });
@@ -89,6 +92,7 @@ describe("a page of a list sorted by no field", () => {
       counts: countsFrom(19, 0),
       start: 0,
       rowCount: 120,
+      blobCount: 120,
       previous: 70,
     });
   });
@@ -101,8 +105,21 @@ describe("a page of a list sorted by no field", () => {
     expect((await pageOf(list)).counts).toEqual(countsFrom(120, 71));
   });
 
+  it("holds, read at the count of blobs of an earlier page, the rows from the end as it was then", async () => {
+    const list = listOf("Entries", entriesOf(120));
+    const first = await pageOf(list);
+    list.rows.push(...entriesOf(180).slice(120));
+    expect(await pageOf(list, undefined, first.blobCount)).toEqual(first);
+    expect(await pageOf(list, first.next, first.blobCount)).toMatchObject({
+      counts: countsFrom(69, 20),
+      rowCount: 120,
+      blobCount: 120,
+      previous: 120,
+    });
+  });
+
   it("holds no rows and stands beside no page where the list has none", async () => {
-    expect(await pageOf(listOf("Entries", []))).toEqual({ counts: [], start: 0, rowCount: 0 });
+    expect(await pageOf(listOf("Entries", []))).toEqual({ counts: [], start: 0, rowCount: 0, blobCount: 0 });
   });
 
   it("holds no rows where it reads from the front of the list, and comes after the page that holds the first", async () => {
@@ -110,6 +127,7 @@ describe("a page of a list sorted by no field", () => {
       counts: [],
       start: 0,
       rowCount: 120,
+      blobCount: 120,
       previous: 50,
     });
   });
@@ -123,6 +141,7 @@ describe("a page of a list sorted by its fields", () => {
       counts: countsFrom(0, 49),
       start: 0,
       rowCount: 120,
+      blobCount: 120,
       next: 50,
     });
   });
@@ -141,6 +160,7 @@ describe("a page of a list sorted by its fields", () => {
       counts: countsFrom(100, 149),
       start: 100,
       rowCount: 200,
+      blobCount: 200,
       previous: 50,
       next: 150,
     });
@@ -150,11 +170,21 @@ describe("a page of a list sorted by its fields", () => {
     expect(await pageOf(sortedList(120), 30)).toMatchObject({ counts: countsFrom(30, 79), previous: 0 });
   });
 
+  it("holds, read at the count of blobs of an earlier page, the rows as they were then", async () => {
+    const list = sortedList(120);
+    const second = await pageOf(list, 50);
+    list.rows.push(...entriesOf(180).slice(120));
+    expect(await pageOf(list, 50, second.blobCount)).toEqual(second);
+    expect(await pageOf(list, 100, second.blobCount)).toMatchObject({ counts: countsFrom(100, 119), rowCount: 120 });
+    expect(await pageOf(list, 100)).toMatchObject({ counts: countsFrom(100, 149), rowCount: 180, blobCount: 180 });
+  });
+
   it("holds the rows left at the end of the list, with no page after it", async () => {
     expect(await pageOf(sortedList(120), 100)).toEqual({
       counts: countsFrom(100, 119),
       start: 100,
       rowCount: 120,
+      blobCount: 120,
       previous: 50,
     });
   });

@@ -202,6 +202,9 @@ function membersOf(query: MemberQuery): Sql {
   }
 }
 
+const stretchOf = (stretch: Stretch | undefined): Sql =>
+  stretch === undefined ? verbatim("") : sql`LIMIT ${stretch.count} OFFSET ${stretch.start}`;
+
 function membersInOrder({ rows, by }: RowOrder): Sql {
   const order = joined([...by.map(valueHeldUnder), verbatim("row.link")], ", ");
   return sql`
@@ -361,8 +364,9 @@ export class SqliteBackend {
     return this.#sql.get`SELECT bytes FROM objects WHERE link = ${link}`?.bytes as Uint8Array | undefined;
   }
 
-  async linksOf(query: MemberQuery): Promise<Link<unknown>[]> {
-    const members = this.#all(sql`SELECT link FROM (${membersOf(query)}) ORDER BY place`);
+  /** What `query` gives in its order: all of it, or what `stretch` is of. */
+  async linksOf(query: MemberQuery, stretch?: Stretch): Promise<Link<unknown>[]> {
+    const members = this.#all(sql`SELECT link FROM (${membersOf(query)}) ORDER BY place ${stretchOf(stretch)}`);
     return members.map(({ link }) => link as Link<unknown>);
   }
 
@@ -435,7 +439,7 @@ export class SqliteBackend {
       FROM (${members}) member
       LEFT JOIN objects object ON object.link = member.link
       ORDER BY member.place
-      ${stretch === undefined ? verbatim("") : sql`LIMIT ${stretch.count} OFFSET ${stretch.start}`}`);
+      ${stretchOf(stretch)}`);
     return objects.map(({ link, bytes }) => {
       if (bytes === null) throw new Error(`an outcome kept gives ${link}, and no bytes are kept for it`);
       return { link: link as Link<unknown>, bytes: bytes as Uint8Array };

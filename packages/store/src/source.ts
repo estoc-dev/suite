@@ -70,12 +70,12 @@ export class Reading {
     return decodedRows(rows, await this.#backend.rowsInOrder({ rows: await rows.rowsIn(this), by }, stretch));
   }
 
-  async rowCountOf(rows: RowsExpression<ValueMap>): Promise<number> {
-    return this.#backend.countOf(await rows.rowsIn(this));
+  async memberCountOf(expression: Expression): Promise<number> {
+    return this.#backend.countOf(await expression.membersIn(this));
   }
 
-  async membersOf(expression: Expression): Promise<Link<unknown>[]> {
-    return this.#backend.linksOf(await expression.membersIn(this));
+  async membersOf(expression: Expression, stretch?: Stretch): Promise<Link<unknown>[]> {
+    return this.#backend.linksOf(await expression.membersIn(this), stretch);
   }
 
   /**

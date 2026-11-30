@@ -35,7 +35,7 @@ type Reply = DataOf<typeof replySchema>;
 
 /**
  * `start` is how many of the links come before `links`, `linkCount` how many there are, and
- * `blobCount` how many blobs the store held when the page was read.
+ * `blobCount` how many blobs the page is of.
  */
 export interface LinkPage {
   readonly start: number;
@@ -47,6 +47,12 @@ export interface LinkPage {
 const linkPageOf = ({ links, ...counts }: LinkPageData): LinkPage => ({
   ...counts,
   links: links.map(({ link }) => link),
+});
+
+const spanOf = (start: number, limit: number, blobCount: number | undefined) => ({
+  start,
+  limit,
+  ...(blobCount !== undefined && { blobCount }),
 });
 
 export class Client implements Reader {
@@ -82,16 +88,22 @@ export class Client implements Reader {
     return lists.map((bytes) => decodeObject(bytes, listSchema));
   }
 
-  page(list: string, start: number, limit: number): Promise<Page> {
-    return this.#call(pageCall, { list, start, limit });
+  /**
+   * The page is of the first `blobCount` blobs of the store, as one read while it held that many
+   * was, or of all it holds where no count is given. So is a page of links.
+   */
+  page(list: string, start: number, limit: number, blobCount?: number): Promise<Page> {
+    return this.#call(pageCall, { list, ...spanOf(start, limit, blobCount) });
   }
 
-  async objectsOf(schema: Link<Schema>, start: number, limit: number): Promise<LinkPage> {
-    return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), start, limit }));
+  async objectsOf(schema: Link<Schema>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
+    const span = spanOf(start, limit, blobCount);
+    return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), ...span }));
   }
 
-  async sourcesOf(target: Link<unknown>, start: number, limit: number): Promise<LinkPage> {
-    return linkPageOf(await this.#call(sourcesCall, { target: new LinkValue(target), start, limit }));
+  async sourcesOf(target: Link<unknown>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
+    const span = spanOf(start, limit, blobCount);
+    return linkPageOf(await this.#call(sourcesCall, { target: new LinkValue(target), ...span }));
   }
 
   async actions(): Promise<EncodedObject<ActionData>[]> {

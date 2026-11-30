@@ -578,9 +578,9 @@ describe("the rows of an index", () => {
     const store = newStore();
     await recordIn(store, [first, second, third], schemas);
     const rows = countedNotes.boundTo(await store.snapshot());
-    expect(await rows.rowCount()).toBe(3);
-    expect(await rows.rowsWhere("n", 2).rowCount()).toBe(1);
-    expect(await rows.rowsWhere("n", 4).rowCount()).toBe(0);
+    expect(await rows.memberCount()).toBe(3);
+    expect(await rows.rowsWhere("n", 2).memberCount()).toBe(1);
+    expect(await rows.rowsWhere("n", 4).memberCount()).toBe(0);
   });
 
   it("are the same in each order", async () => {

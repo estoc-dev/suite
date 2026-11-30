@@ -10,6 +10,7 @@ export const shownLinkLimit = 10;
 
 /**
  * - `linkCount` is how many links the set has, and `start` how many of them come before `links`.
+ * - `blobCount` is how many blobs of the store the page is of.
  * - `previous` and `next` are where the pages before and after this one begin, each left out where
  *   the set ends.
  */
@@ -17,6 +18,7 @@ export interface LinkSetPage {
   readonly links: readonly Link<unknown>[];
   readonly start: number;
   readonly linkCount: number;
+  readonly blobCount: number;
   readonly previous?: number;
   readonly next?: number;
 }
@@ -25,15 +27,18 @@ export async function readLinkSetPage(
   source: LinkSource,
   set: LinkSet,
   from: number | undefined,
+  blobCount?: number,
 ): Promise<LinkSetPage> {
-  const { links, start, linkCount } = await ("objectsOf" in set
-    ? source.objectsOf(set.objectsOf, from ?? 0, pageSize)
-    : source.sourcesOf(set.sourcesOf, from ?? 0, pageSize));
+  const page = await ("objectsOf" in set
+    ? source.objectsOf(set.objectsOf, from ?? 0, pageSize, blobCount)
+    : source.sourcesOf(set.sourcesOf, from ?? 0, pageSize, blobCount));
+  const { links, start, linkCount } = page;
   const end = start + links.length;
   return {
     links,
     start,
     linkCount,
+    blobCount: page.blobCount,
     ...(start > 0 && { previous: Math.max(start - pageSize, 0) }),
     ...(end < linkCount && { next: end }),
   };

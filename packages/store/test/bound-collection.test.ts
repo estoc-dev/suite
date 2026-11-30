@@ -149,6 +149,59 @@ describe("a collection bound to a snapshot of a store", () => {
   });
 });
 
+describe("the members of a collection bound to a snapshot of a store", () => {
+  async function blobsOf(store: Store): Promise<unknown[]> {
+    const links: unknown[] = [];
+    for await (const link of store.blobs()) links.push(link);
+    return links;
+  }
+
+  it("are, of the snapshot, the blobs held when it was taken, in the order they were written", async () => {
+    const store = await storeHolding(open);
+    const snapshot = await store.snapshot();
+    const blobs = await blobsOf(store);
+    await store.write(batchOf(shut, late));
+    expect(await snapshot.memberCount()).toBe(blobs.length);
+    expect(await snapshot.membersFrom(0, blobs.length + 1)).toEqual(blobs);
+    expect(await snapshot.membersFrom(1, 2)).toEqual(blobs.slice(1, 3));
+    expect(await snapshot.membersFrom(blobs.length - 1, 5)).toEqual(blobs.slice(-1));
+    expect(await snapshot.membersFrom(blobs.length, 5)).toEqual([]);
+    expect(await snapshot.membersFrom(0, 0)).toEqual([]);
+  });
+
+  it("are, of what rows link to, each blob once, where a row first links to it going through the blobs", async () => {
+    const store = await storeHolding(open, shut, late);
+    const homes = shopRows.linksAt("home").boundTo(await store.snapshot());
+    const blobs = await blobsOf(store);
+    const inOrderWritten = [open, shut, late].sort((a, b) => blobs.indexOf(a.link) - blobs.indexOf(b.link));
+    const linked = [...new Set(inOrderWritten.map(({ data }) => data.home.link))];
+    expect(await homes.memberCount()).toBe(2);
+    expect(await homes.membersFrom(0, 2)).toEqual(linked);
+    expect(await homes.membersFrom(1, 5)).toEqual(linked.slice(1));
+  });
+
+  it("are, of rows, the rows as they come when gone through", async () => {
+    const store = await storeHolding(open, shut, late);
+    const bound = shopRows.boundTo(await store.snapshot());
+    const links = (await rowsOf(bound)).map(({ link }) => link);
+    expect(await bound.membersFrom(0, 3)).toEqual(links);
+    expect(await bound.membersFrom(2, 3)).toEqual(links.slice(2));
+    expect(await bound.rowsWhere("count", 2).membersFrom(1, 1)).toEqual(
+      (await rowsOf(bound.rowsWhere("count", 2))).map(({ link }) => link).slice(1),
+    );
+  });
+
+  it.each([
+    [-1, 1],
+    [0, -1],
+    [0.5, 1],
+    [0, 2 ** 53],
+  ])("are not read from %s for %s, which are not both counts of members", async (start, count) => {
+    const store = await storeHolding(open);
+    await expect((await store.snapshot()).membersFrom(start, count)).rejects.toThrow("is no count of members");
+  });
+});
+
 describe("what is made of a collection bound to a snapshot", () => {
   async function snapshotBeforeLate(): Promise<Collection> {
     const store = await storeHolding(open, shut);
@@ -252,7 +305,8 @@ describe("a collection bound to no source", () => {
     await expect(rowsOf(shopRows)).rejects.toThrow(/has none/);
     await expect(rowsOf(shopRows.orderedBy("name"))).rejects.toThrow(/has none/);
     await expect(shopRows.orderedBy("name").rowsFrom(0, 1)).rejects.toThrow(/has none/);
-    await expect(shopRows.rowCount()).rejects.toThrow(/has none/);
+    await expect(shopRows.memberCount()).rejects.toThrow(/has none/);
+    await expect(heldBlobs.membersFrom(0, 1)).rejects.toThrow(/has none/);
     expect(() => shopRows.blobCount).toThrow(/has none/);
     expect(() => heldBlobs.blobCount).toThrow(/has none/);
     const unbound = shopRows.boundTo(await store.snapshot()).boundTo(heldBlobs);

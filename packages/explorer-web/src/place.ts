@@ -1,11 +1,21 @@
 import { isLink, type Link, type Schema } from "@estoc/object";
 
 /**
+ * How many blobs of the store a page is of: the first so many, in the order they were written. A
+ * link from one page to another of the same list carries the count of the page it is on, so the
+ * two are pages of one list, whatever is written between reading them. Left out, the page is of
+ * all that the store holds when it is read.
+ */
+interface PageOfSnapshot {
+  readonly blobCount?: number;
+}
+
+/**
  * `from` counts the rows of the list before where the page begins. The page goes on from there in
  * the order the list is shown: towards the end of a list shown in its own order, and towards the
  * front of one shown last row first. Left out, the page begins where the list as shown begins.
  */
-export interface ListPlace {
+export interface ListPlace extends PageOfSnapshot {
   readonly list: string;
   readonly from?: number;
 }
@@ -14,7 +24,7 @@ export interface ListPlace {
 export type LinkSet = { readonly objectsOf: Link<Schema> } | { readonly sourcesOf: Link<unknown> };
 
 /** `from` counts the links of the set before where the page begins, and left out it is none. */
-export type LinksPlace = LinkSet & { readonly from?: number };
+export type LinksPlace = LinkSet & PageOfSnapshot & { readonly from?: number };
 
 export interface BlobPlace {
   readonly blob: Link<unknown>;
@@ -54,7 +64,14 @@ export function fragmentOf(place: Place): string {
       : "objectsOf" in place
         ? ["objects", place.objectsOf]
         : ["sources", place.sourcesOf];
-  return `#${new URLSearchParams([[name, value], ...(place.from === undefined ? [] : [["from", String(place.from)]])])}`;
+  const counts = [
+    ["from", place.from],
+    ["blobCount", place.blobCount],
+  ] as const;
+  return `#${new URLSearchParams([
+    [name, value],
+    ...counts.flatMap(([counted, count]) => (count === undefined ? [] : [[counted, String(count)]])),
+  ])}`;
 }
 
 function countIn(text: string | null): number | undefined {
@@ -75,7 +92,8 @@ export function placeIn(fragment: string): Place | undefined {
     return name !== null && link !== null && isLink(link) ? { action, filledField: { name, link } } : { action };
   }
   const from = countIn(parameters.get("from"));
-  const start = from === undefined ? {} : { from };
+  const blobCount = countIn(parameters.get("blobCount"));
+  const start = { ...(from !== undefined && { from }), ...(blobCount !== undefined && { blobCount }) };
   const list = parameters.get("list");
   if (list !== null) return { list, ...start };
   const schema = parameters.get("objects");

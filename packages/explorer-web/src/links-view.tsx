@@ -23,9 +23,9 @@ export function remainingLinksView(
 }
 
 export function LinksView(props: { source: LinkSource; place: LinksPlace }) {
-  const page = createMemo(() => readLinkSetPage(props.source, props.place, props.place.from));
+  const page = createMemo(() => readLinkSetPage(props.source, props.place, props.place.from, props.place.blobCount));
   const placeAt = (from: number | undefined): LinksPlace | undefined =>
-    from === undefined ? undefined : { ...props.place, from };
+    from === undefined ? undefined : { ...props.place, from, blobCount: page().blobCount };
   return (
     <>
       <h1>{"objectsOf" in props.place ? "Objects" : "Linked from"}</h1>

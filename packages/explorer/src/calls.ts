@@ -34,12 +34,21 @@ export const listSchema = schema("List", {
 export type ListData = DataOf<typeof listSchema>;
 
 /**
- * `blobCount` is how many blobs the store held when the page was read, and every list is as it was
- * while that count is.
+ * - `blobCount` of the result is how many blobs the page is of: the first so many that the store
+ *   holds, in the order they were written.
+ * - The page is of the first `blobCount` blobs where the parameters give a count, so it is the page
+ *   that was read while the store held that many, whatever was written since. Where they give none
+ *   it is of all the blobs the store holds when the call is answered.
+ * - A `start` below zero counts from the end of the list.
  */
 export const pageCall = {
   name: "page",
-  parameters: schema("Page Parameters", { list: string(), start: integer(), limit: integer() }),
+  parameters: schema("Page Parameters", {
+    list: string(),
+    start: integer(),
+    limit: integer(),
+    blobCount: optional(integer()),
+  }),
   result: schema("Page Result", { start: integer(), rowCount: integer(), blobCount: integer(), rows: array(bytes()) }),
 };
 
@@ -47,7 +56,7 @@ export type Page = DataOf<typeof pageCall.result>;
 
 /**
  * A page of links, sorted as links are. `start` and `blobCount` are as those of a page of a list,
- * and `linkCount` is how many links the page is of.
+ * in the parameters and in the result, and `linkCount` is how many links the page is of.
  */
 const linkPageSchema = schema("Link Page", {
   start: integer(),
@@ -60,14 +69,24 @@ export type LinkPageData = DataOf<typeof linkPageSchema>;
 
 export const objectsCall = {
   name: "objects",
-  parameters: schema("Objects Parameters", { schema: link<Schema>(), start: integer(), limit: integer() }),
+  parameters: schema("Objects Parameters", {
+    schema: link<Schema>(),
+    start: integer(),
+    limit: integer(),
+    blobCount: optional(integer()),
+  }),
   result: linkPageSchema,
 };
 
 /** The page is of what the store holds that links to `target`. */
 export const sourcesCall = {
   name: "sources",
-  parameters: schema("Sources Parameters", { target: link(), start: integer(), limit: integer() }),
+  parameters: schema("Sources Parameters", {
+    target: link(),
+    start: integer(),
+    limit: integer(),
+    blobCount: optional(integer()),
+  }),
   result: linkPageSchema,
 };
 

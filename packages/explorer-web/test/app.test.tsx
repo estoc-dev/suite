@@ -195,8 +195,8 @@ describe("the page", () => {
     expect(textsOf(root, "h1")).toEqual(["Others"]);
     expect(cellsOf(root)[0]).toEqual(["", "entry 119", "119"]);
     expect(hrefsOf(root, ".turns a")).toEqual([
-      ["Previous", "#list=Others&from=170"],
-      ["Next", "#list=Others&from=70"],
+      ["Previous", "#list=Others&from=170&blobCount=200"],
+      ["Next", "#list=Others&from=70&blobCount=200"],
     ]);
     expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 200"]);
   });
@@ -386,15 +386,20 @@ describe("the page", () => {
     );
   });
 
-  it("shows the page a link beside a page led to once more rows are written", async () => {
+  it("shows the page a link beside a page led to as the list was on that page, once more rows are written", async () => {
     const list = listOf("Entries", entriesOf(120));
     location.hash = "#list=Entries&from=70";
     const root = show(sourceOf(list));
-    await vi.waitFor(() => expect(hrefsOf(root, ".turns a")[0]).toEqual(["Previous", "#list=Entries&from=120"]));
+    const previous = "#list=Entries&from=120&blobCount=120";
+    await vi.waitFor(() => expect(hrefsOf(root, ".turns a")[0]).toEqual(["Previous", previous]));
     list.rows.push(...entriesOf(180).slice(120));
-    await open("#list=Entries&from=120");
-    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 180"]);
+    await open(previous);
+    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 120"]);
     expect(cellsOf(root)[0]).toEqual(["", "entry 119", "119"]);
+    expect(hrefsOf(root, ".turns a")).toEqual([["Next", "#list=Entries&from=70&blobCount=120"]]);
+    await open("#list=Entries");
+    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 131 to 180 of 180"]);
+    expect(cellsOf(root)[0]).toEqual(["", "entry 179", "179"]);
   });
 
   it("says that the runtime gives no list of the name the fragment holds", async () => {
@@ -1017,10 +1022,10 @@ describe("the page of a set of links", () => {
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toHaveLength(50));
     expect(hrefsOf(root, ".turns a")).toEqual([
-      ["Previous", `${sourcesPlace}&from=0`],
-      ["Next", `${sourcesPlace}&from=100`],
+      ["Previous", `${sourcesPlace}&from=0&blobCount=121`],
+      ["Next", `${sourcesPlace}&from=100&blobCount=121`],
     ]);
-    await open(`${sourcesPlace}&from=100`);
+    await open(`${sourcesPlace}&from=100&blobCount=121`);
     expect(textsOf(root, ".sources a")).toEqual(held.slice(100));
     expect(textsOf(root, ".turns")).toEqual(["PreviousObjects 101 to 120 of 120"]);
   });

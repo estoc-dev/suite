@@ -500,7 +500,7 @@ describe("the Written Objects among the records", () => {
     await store.write({ roots: [alice.link, linkOf(image)], blobs: [alice.bytes, ...cardSchema.blobs, image] });
     await store.record(writtenObjectsOf([alice.link, linkOf(image)], 1));
     await store.record(writtenObjectsOf([alice.link], 2));
-    const readLinks = indexOver(recordedWrittenObjects.linksAt("object"), shownSchema, ({ link }) => [
+    const readLinks = indexOver(recordedWrittenObjects.linksAt("object"), shownSchema, "links read", ({ link }) => [
       { card: new LinkValue(link) },
     ]);
     const links = (await listOf(readLinks.boundTo(await store.snapshot()))).map(({ data }) => data.card.link);

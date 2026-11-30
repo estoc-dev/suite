@@ -20,13 +20,17 @@ export async function failuresOf<F extends ValueMap>(rows: UniformCollection<F>)
   return failures;
 }
 
+let indexCount = 0;
+
+/** Each index is given under a name of its own, so that none is taken to give what another gave. */
 export function indexOverObjects<S extends ValueMap, F extends ValueMap>(
   collection: Collection,
   objectSchema: Schema<S>,
   rowSchema: Schema<F>,
   rows: (object: EncodedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Index<F> {
-  return indexOver(collection, rowSchema, async function* ({ link }, reader) {
+  indexCount += 1;
+  return indexOver(collection, rowSchema, `index ${indexCount}`, async function* ({ link }, reader) {
     const object = await readObjectFitting(reader, link, objectSchema);
     if (object !== undefined) yield* rows(object, reader);
   });

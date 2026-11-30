@@ -17,7 +17,7 @@ import {
   type Backend,
   type Collection,
   heldBlobs,
-  type IndexDefinition,
+  indexOver,
   linkedBlob,
   MemoryBackend,
   memberObjectOf,
@@ -27,6 +27,7 @@ import {
   type UniformCollection,
   type ValuePath,
 } from "../src/index.ts";
+import { mappingNamed, mappingTaking } from "../src/mapping.ts";
 import { failuresOf, indexOverObjects } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -302,29 +303,11 @@ describe("a union of indexes", () => {
 });
 
 describe("the definition of an index", () => {
-  const linkTo = ({ link }: Schema) => new LinkValue(link);
+  const linkTo = ({ link }: { readonly link: Link<unknown> }) => new LinkValue(link);
 
-  it("holds the schema of the rows and the paths of each part", () => {
-    const titles = heldBlobs.rowsTaking(titled, { title: memberCard.field("title") });
-    const { definition } = cardRows.union(cardRows);
-    const memberSchema = linkTo(card);
-    const title = { take: "field", name: "title", memberSchema };
-    const part = {
-      paths: { card: { take: "link", memberSchema }, title, owner: { take: "field", name: "owner", memberSchema } },
-    };
-    expect(definition?.data).toEqual({ rows: linkTo(cardRow), parts: [part, part] });
-    expect(titles.definition?.data.parts).toEqual([{ paths: { title } }]);
-  });
-
-  it("holds no schema in a path that says none of the object read", () => {
-    const written = schema("Written", { object: link(), schema: link<Schema>() });
-    const schemasOfObjects = heldBlobs.rowsTaking(written, {
-      object: anyMemberObject.link,
-      schema: anyMemberObject.schema,
-    });
-    expect(schemasOfObjects.definition?.data.parts).toEqual([
-      { paths: { object: { take: "link" }, schema: { take: "schema" } } },
-    ]);
+  it("holds the schema of the rows and a link to the definition of the mapping of each part", () => {
+    const part = linkTo(mappingTaking(cardRow, cardPaths).definition);
+    expect(cardRows.union(cardRows).definition.data).toEqual({ rows: linkTo(cardRow), parts: [part, part] });
   });
 
   it("has the same link for the same rows and parts, and another for other parts or rows of another schema", () => {
@@ -333,25 +316,18 @@ describe("the definition of an index", () => {
       title: memberObjectOf(card).field("title"),
       card: memberObjectOf(card).link,
     });
-    const definitionLinkOf = ({ definition }: { readonly definition: IndexDefinition | undefined }) => {
-      assert.exists(definition);
-      return definition.link;
-    };
-    expect(definitionLinkOf(again)).toBe(definitionLinkOf(cardRows));
-    expect(definitionLinkOf(cardRows.union(cardRows))).not.toBe(definitionLinkOf(cardRows));
+    expect(again.definition.link).toBe(cardRows.definition.link);
+    expect(cardRows.union(cardRows).definition.link).not.toBe(cardRows.definition.link);
     const title = memberCard.field("title");
     const retitled = schema("Retitled", { title: string() });
-    expect(definitionLinkOf(heldBlobs.rowsTaking(retitled, { title }))).not.toBe(
-      definitionLinkOf(heldBlobs.rowsTaking(titled, { title })),
+    expect(heldBlobs.rowsTaking(retitled, { title }).definition.link).not.toBe(
+      heldBlobs.rowsTaking(titled, { title }).definition.link,
     );
   });
 
   it("has the same link whatever the index reads", () => {
-    const definitionLinkReading = (collection: Collection) =>
-      collection.rowsTaking(cardRow, cardPaths).definition?.link;
-    expect(cardRows.definition).toBeDefined();
     for (const collection of [heldBlobs, linkedBlob, cardRows])
-      expect(definitionLinkReading(collection)).toBe(cardRows.definition?.link);
+      expect(collection.rowsTaking(cardRow, cardPaths).definition.link).toBe(cardRows.definition.link);
   });
 
   it("holds the parts of a union in the order they were given in, whatever each of them reads", () => {
@@ -368,17 +344,19 @@ describe("the definition of an index", () => {
         .rowsTaking(titled, { title })
         .union(collection.rowsTaking(titled, { title: name }), recordedStatements.rowsTaking(titled, { title: city }));
     const { definition } = namesReading(statementsAgain);
-    expect(definition?.data.parts).toEqual(
-      [title, name, city].flatMap((path) => heldBlobs.rowsTaking(titled, { title: path }).definition?.data.parts),
+    expect(definition.data.parts).toEqual(
+      [title, name, city].flatMap((path) => heldBlobs.rowsTaking(titled, { title: path }).definition.data.parts),
     );
-    expect(definition?.link).toBe(namesReading(recordedStatements).definition?.link);
+    expect(definition.link).toBe(namesReading(recordedStatements).definition.link);
   });
 
-  it("is absent where a function gives the rows of a part", () => {
-    const shouted = indexOverObjects(recordedStatements, card, titled, ({ data }) => [{ title: data.title }]);
-    const titles = heldBlobs.rowsTaking(titled, { title: memberCard.field("title") });
-    expect(titles.union(shouted).definition).toBeUndefined();
-    expect(shouted.definition).toBeUndefined();
+  it("holds, for a part whose rows a function gives, a link to what says its name and the schema of the rows", () => {
+    const untitled = indexOver(recordedStatements, titled, "untitled", () => []);
+    const title = memberCard.field("title");
+    expect(heldBlobs.rowsTaking(titled, { title }).union(untitled).definition.data.parts).toEqual([
+      linkTo(mappingTaking(titled, { title }).definition),
+      linkTo(mappingNamed("untitled", titled, () => []).definition),
+    ]);
   });
 
   it("is of no union with rows that are not an index, whichever comes first", async () => {

@@ -204,7 +204,7 @@ describe("the rows of an index of each link from what a field links to", () => {
   });
 
   it("are refused where the rows have no such field", () => {
-    const stopped = indexOver(trips, schema("Stopped", { stop: link() }), () => []);
+    const stopped = indexOver(trips, schema("Stopped", { stop: link() }), "no stops", () => []);
     // The compiler takes a name typed as a string where every field of the rows is a link.
     const misspelled: string = "stpo";
     expect(() => stopped.rowsOfEachLinkFrom(misspelled)).toThrow("a row of Stopped may hold no link under stpo");

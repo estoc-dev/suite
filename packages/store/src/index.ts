@@ -11,7 +11,6 @@ export { type Batch, type RecordBatch, RefusedBatch } from "./batch.ts";
 export {
   type Collection,
   type FieldNames,
-  type HeldBlob,
   heldBlobs,
   heldObjectSchema,
   heldObjects,
@@ -37,6 +36,7 @@ export {
   inboundSchema,
   type ReceivedBundle,
 } from "./inbound.ts";
+export type { HeldBlob } from "./mapping.ts";
 export { MemoryBackend } from "./memory.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";

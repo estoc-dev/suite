@@ -2,8 +2,16 @@ import { access, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { encodeObject, type Link, LinkValue, linkOf, readObjectFitting } from "@estoc/object";
-import { array, boolean, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import {
+  encodeObject,
+  type Link,
+  LinkValue,
+  linkOf,
+  ObjectValue,
+  objectFormat,
+  readObjectFitting,
+} from "@estoc/object";
+import { any, array, boolean, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
   type FieldValue,
@@ -539,7 +547,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     expect(givenLinks).toContain(note.link);
   });
 
-  it("keeps a number and a string of a row as they are, a link as its string, and any other value as bytes", async () => {
+  it("keeps a number and a string of a row as they are, a link of a field of links as its string, and any other value as bytes", async () => {
     const files = {
       blobsFile: { path: await makeTemporaryPath() },
       keptOutcomesFile: { path: await makeTemporaryPath() },
@@ -560,16 +568,63 @@ describe("a store whose backend has its outcomes in a file", () => {
     const backend = new SqliteBackend(files);
     const rows = await listOf(summaries.boundTo(await new Store(backend).snapshot()));
     backend.close();
-    const values = openDatabaseAt(files.keptOutcomesFile.path)
+    const database = openDatabaseAt(files.keptOutcomesFile.path);
+    const values = database
       .prepare("SELECT field, value FROM row_values WHERE row = ? ORDER BY field")
       .all(...rows.map(({ link }) => link));
-    expect(values).toEqual([
-      { field: "isLong", value: expect.any(Uint8Array) },
+    expect(
+      values.map(({ field, value }) => ({
+        field,
+        value: value instanceof Uint8Array ? objectFormat.decode(value) : value,
+      })),
+    ).toEqual([
+      { field: "isLong", value: new ObjectValue(summarySchema.link, { isLong: false }) },
       { field: "length", value: 5 },
       { field: "note", value: note.link },
       { field: "text", value: "hello" },
-      { field: "words", value: expect.any(Uint8Array) },
+      { field: "words", value: new ObjectValue(summarySchema.link, { words: ["hello"] }) },
     ]);
+    const rowsOfTheirInput = database
+      .prepare(`
+        SELECT given.row
+        FROM outcome_rows given
+        JOIN row_values note ON note.row = given.row AND note.field = 'note' AND note.value = given.input
+      `)
+      .all();
+    expect(rowsOfTheirInput).toEqual(rows.map(({ link }) => ({ row: link })));
+  });
+
+  it("keeps a link of a field of any value apart from a string of its text, and a statement orders the two as orderedBy does", async () => {
+    const files = {
+      blobsFile: { path: await makeTemporaryPath() },
+      keptOutcomesFile: { path: await makeTemporaryPath() },
+    };
+    const rankSchema = schema("Rank", { rank: any() });
+    const rowOf = (rank: LinkValue<unknown> | string) => encodeObject(rankSchema, { rank });
+    const [ofLink, ofItsText, ofOtherText] = [rowOf(new LinkValue(note.link)), rowOf(note.link), rowOf("zzz")];
+    const backend = new SqliteBackend(files);
+    const store = new Store(backend);
+    await store.write({
+      roots: [ofLink.link, ofItsText.link, ofOtherText.link],
+      blobs: [note.bytes, ...anything.blobs, ofLink.bytes, ofItsText.bytes, ofOtherText.bytes, ...rankSchema.blobs],
+    });
+    const rows = await listOf(
+      heldBlobs
+        .rowsOf(rankSchema)
+        .boundTo(await store.snapshot())
+        .orderedBy("rank"),
+    );
+    backend.close();
+    expect(rows.map(({ link }) => link)).toEqual([ofItsText.link, ofOtherText.link, ofLink.link]);
+    const rowsBySql = openDatabaseAt(files.keptOutcomesFile.path)
+      .prepare(`
+        SELECT given.row
+        FROM outcome_rows given
+        JOIN row_values rank ON rank.row = given.row AND rank.field = 'rank'
+        ORDER BY rank.value, given.row
+      `)
+      .all();
+    expect(rowsBySql).toEqual(rows.map(({ link }) => ({ row: link })));
   });
 
   it("keeps what it reads of blobs that are read only", async () => {

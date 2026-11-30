@@ -1,14 +1,6 @@
-import {
-  decodeObjectAt,
-  type EncodedObject,
-  type Link,
-  LinkValue,
-  ObjectValue,
-  objectFormat,
-  type Value,
-  type ValueMap,
-} from "@estoc/object";
+import { decodeObjectAt, type EncodedObject, type Link, type Value, type ValueMap } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
+import { fieldValueOf } from "./field-value.ts";
 import type { Mapping } from "./mapping.ts";
 import {
   errorOf,
@@ -44,17 +36,8 @@ export async function stepOutcomeOf<F extends ValueMap>(
   return { rows };
 }
 
-function valuesByFieldOf({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> {
-  const fieldValueOf = (field: string, value: Value): FieldValue => {
-    if (typeof value === "number" || typeof value === "string") return value;
-    // The string that a blob is kept under, for a statement to join the two.
-    if (value instanceof LinkValue) return value.link;
-    // The object format writes objects, not a value on its own, so the bytes are those of the row
-    // that would hold the value in that field alone.
-    return objectFormat.encode(new ObjectValue(schema.link, { [field]: value }));
-  };
-  return new Map(Object.entries<Value>(data).map(([field, value]) => [field, fieldValueOf(field, value)]));
-}
+const valuesByFieldOf = ({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> =>
+  new Map(Object.entries<Value>(data).map(([field, value]) => [field, fieldValueOf(schema, field, value)]));
 
 /**
  * - What a mapping gives of a blob depends on the blob and its closure alone, so an outcome kept
@@ -64,10 +47,8 @@ function valuesByFieldOf({ schema, data }: EncodedObject): ReadonlyMap<string, F
  *   mapping of that definition, however many were made.
  * - An outcome with no rows is kept as any other: a blob with no outcome is taken as one the
  *   mapping has not read.
- * - A row is kept as its bytes, with the value of each field at its top: a number or a string as
- *   it is, a link as its string, and any other as bytes. What it links to is in the closure of the
- *   blob it was given of, and its schema is that of the mapping it is read for.
- * - The results are kept with the outcome they tell of.
+ * - What a row kept links to is in the closure of the blob it was given of, and its schema is that
+ *   of the mapping it is read for.
  */
 export class KeptSteps {
   readonly #backend: SqliteBackend;

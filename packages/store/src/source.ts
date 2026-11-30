@@ -11,27 +11,20 @@ import { takeStep } from "./kept-steps.ts";
 import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, Stretch } from "./sqlite-backend.ts";
 
 /**
- * Blobs that stay as they are: the first so many of a store in the order they were written,
- * whatever is written to it afterwards, or the members of a collection object.
+ * Blobs that stay as they are, for what is made of them to be read: the first so many of a store in
+ * the order they were written, whatever is written to it afterwards, or the members of a collection
+ * object.
  */
-export interface Source {
-  readonly blobCount: number;
-  read<T>(use: (reading: Reading) => Promise<T>): Promise<T>;
-}
-
-/**
- * The blobs of one source, for what is made of them to be read. Which blobs and rows something
- * gives is asked of the backend, so none of them are listed here.
- */
-export class Reading {
-  /** What gives the blobs of the source. */
+export class Source {
   readonly blobs: MemberQuery;
+  readonly blobCount: number;
   readonly #heldBlobs: Reader;
   readonly #backend: SqliteBackend;
 
-  /** `heldBlobs` gives the blobs that `backend` holds. */
-  constructor(blobs: MemberQuery, heldBlobs: Reader, backend: SqliteBackend) {
+  /** `blobs` gives `blobCount` links, and `heldBlobs` gives the blobs that `backend` holds. */
+  constructor(blobs: MemberQuery, blobCount: number, heldBlobs: Reader, backend: SqliteBackend) {
     this.blobs = blobs;
+    this.blobCount = blobCount;
     this.#heldBlobs = heldBlobs;
     this.#backend = backend;
   }
@@ -106,18 +99,17 @@ const decodedRows = <F extends ValueMap>(
 ): EncodedObject<F>[] => rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, schema));
 
 /** In the order their Records come among the blobs of the source. */
-export async function recordedStatementsIn(reading: Reading): Promise<readonly Link<EncodedObject>[]> {
-  return (await reading.membersOf(expressionOf(recordedStatements))) as Link<EncodedObject>[];
+export async function recordedStatementsIn(source: Source): Promise<readonly Link<EncodedObject>[]> {
+  return (await source.membersOf(expressionOf(recordedStatements))) as Link<EncodedObject>[];
 }
 
 /**
- * The sources that the rows of one store are read of. What a mapping gave of a blob in a reading of
- * one is kept for the readings of them all.
+ * The sources that the rows of one store are read of. What a mapping gave of a blob read of one is
+ * kept for them all.
  */
 export class KeptRows {
   readonly #backend: SqliteBackend;
   readonly #heldBlobs: Reader;
-  #lastTurn: Promise<void> = Promise.resolve();
 
   /** `heldBlobs` gives the blobs that `backend` holds. */
   constructor(backend: SqliteBackend, heldBlobs: Reader) {
@@ -144,30 +136,15 @@ export class KeptRows {
 
   /** `members` lists each of them once, and the store holds their closures. */
   sourceOfMembers(members: readonly Link<unknown>[]): Source {
-    const reading = new Reading({ of: "listed", links: members }, this.#heldBlobs, this.#backend);
-    return { blobCount: members.length, read: (use) => use(reading) };
+    return new Source({ of: "listed", links: members }, members.length, this.#heldBlobs, this.#backend);
   }
 
   /**
-   * - A blob is put after the blobs it links to, so the first so many hold the closure of each of
-   *   them: reading one of them reads no blob written since, and a step whose outcome is kept reads
-   *   no blob to check it.
-   * - The readings of the snapshots of one `Store` go one at a time, so of those that overlap one
-   *   takes each step and the others find its outcome kept. What an index reads therefore waits
-   *   without end if it reads the rows of a snapshot of that `Store`.
+   * A blob is put after the blobs it links to, so the first so many hold the closure of each of
+   * them: reading one of them reads no blob written since, and a step whose outcome is kept reads no
+   * blob to check it.
    */
   #sourceOfFirst(blobCount: number): Source {
-    const reading = new Reading({ of: "blobs", blobCount }, this.#heldBlobs, this.#backend);
-    return { blobCount, read: (use) => this.#inTurn(() => use(reading)) };
-  }
-
-  #inTurn<T>(take: () => Promise<T>): Promise<T> {
-    const turn = this.#lastTurn.then(take);
-    // Only that the turn is done is kept, so what it gave goes when whoever asked for it lets go.
-    this.#lastTurn = turn.then(
-      () => {},
-      () => {},
-    );
-    return turn;
+    return new Source({ of: "blobs", blobCount }, blobCount, this.#heldBlobs, this.#backend);
   }
 }

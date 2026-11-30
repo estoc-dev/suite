@@ -100,10 +100,7 @@ export class StoreOf implements Store {
 
   async recordedStatements(): Promise<RecordedStatements> {
     const source = await this.#keptRows.source();
-    return source.read(async (reading) => ({
-      statements: await recordedStatementsIn(reading),
-      blobCount: source.blobCount,
-    }));
+    return { statements: await recordedStatementsIn(source), blobCount: source.blobCount };
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {

@@ -1,5 +1,4 @@
-import { type Bytes, type EncodedObject, type Link, readObject } from "@estoc/object";
-import { type Backend, blobIn } from "./backend.ts";
+import { type Bytes, type EncodedObject, type Link, linkOf, readObject } from "@estoc/object";
 import {
   type Batch,
   closureIn,
@@ -11,10 +10,9 @@ import {
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
-import type { KeptOutcomes } from "./kept-outcomes.ts";
 import { KeptSteps } from "./kept-steps.ts";
-import { MemoryKeptOutcomes } from "./memory.ts";
 import { KeptRows, recordedStatementsIn } from "./source.ts";
+import type { SqliteBackend } from "./sqlite-backend.ts";
 
 /**
  * - Holding a blob says that it came in, and not whose it is: what reads the blobs themselves reads
@@ -61,18 +59,20 @@ export interface RecordedStatements {
 }
 
 export class StoreOf implements Store {
-  readonly #backend: Backend;
+  readonly #backend: SqliteBackend;
   readonly #keptRows: KeptRows;
 
-  constructor(backend: Backend, keptOutcomes: KeptOutcomes = new MemoryKeptOutcomes()) {
+  constructor(backend: SqliteBackend) {
     this.#backend = backend;
-    this.#keptRows = new KeptRows(this, (start) => backend.blobs(start), new KeptSteps(keptOutcomes));
+    this.#keptRows = new KeptRows(this, (start) => backend.blobs(start), new KeptSteps(backend));
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return blobIn(this.#backend, link);
+  async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
+    const bytes = await this.#backend.get(link);
+    if (bytes !== undefined && linkOf(bytes) !== link) throw new Error(`the backend holds another blob under ${link}`);
+    return bytes;
   }
 
   async write({ roots, blobs }: Batch): Promise<void> {
@@ -116,4 +116,4 @@ export class StoreOf implements Store {
   }
 }
 
-export const Store: new (backend: Backend, keptOutcomes?: KeptOutcomes) => Store = StoreOf;
+export const Store: new (backend: SqliteBackend) => Store = StoreOf;

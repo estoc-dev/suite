@@ -11,7 +11,7 @@ import {
   verify,
 } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { MemoryBackend, Store } from "@estoc/store";
+import { SqliteBackend, Store } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { Keyring } from "../src/index.ts";
 
@@ -19,7 +19,7 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-function keyringOver(backend = new MemoryBackend(), kit = secretKeys): Keyring {
+function keyringOver(backend = new SqliteBackend(), kit = secretKeys): Keyring {
   return new Keyring(new Store(backend), kit);
 }
 
@@ -41,7 +41,7 @@ describe("a keyring", () => {
       ed25519.message,
     );
     const { secretKeys: drawingSecretKeys } = loadIdentity([drawing]);
-    const backend = new MemoryBackend();
+    const backend = new SqliteBackend();
     const key = await keyringOver(backend, drawingSecretKeys).generate(drawing);
     expect(isSameKey(key, SoftwareSigner.fromSecretKey(drawing, secret).key)).toBe(true);
     const signer = await keyringOver(backend, drawingSecretKeys).signerFor(key.link);
@@ -57,7 +57,7 @@ describe("a keyring", () => {
       message: ed25519.message,
       verify: ed25519.verify,
     };
-    const backend = new MemoryBackend();
+    const backend = new SqliteBackend();
     const keyring = keyringOver(backend, loadIdentity([handwrittenScheme]).secretKeys);
     // @ts-expect-error: refused at compile time too
     await expect(keyring.generate(handwrittenScheme)).rejects.toThrow(/not one a curve signs in/);
@@ -74,7 +74,7 @@ describe("a keyring", () => {
   });
 
   it("holds its keys in the backend it is given, so a keyring made again over it signs with each", async () => {
-    const backend = new MemoryBackend();
+    const backend = new SqliteBackend();
     const keyring = keyringOver(backend);
     const held = [await keyring.generate(ed25519), await keyring.generate(ed25519)];
     const again = keyringOver(backend);
@@ -86,7 +86,7 @@ describe("a keyring", () => {
   });
 
   it("records the Secret Key of each key it generates, and writes the Secret with it", async () => {
-    const backend = new MemoryBackend();
+    const backend = new SqliteBackend();
     const store = new Store(backend);
     const key = await keyringOver(backend).generate(ed25519);
     const statements = [];
@@ -98,7 +98,7 @@ describe("a keyring", () => {
   });
 
   it("gives no signer for a Secret Key that only came to the store, with its Secret", async () => {
-    const backend = new MemoryBackend();
+    const backend = new SqliteBackend();
     const { link, key, blobs } = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
     await new Store(backend).write({ roots: [link], blobs });
     expect(await keyringOver(backend).signerFor(key.link)).toBeUndefined();

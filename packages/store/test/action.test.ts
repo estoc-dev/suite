@@ -5,9 +5,9 @@ import { assert, describe, expect, it, test } from "vitest";
 import {
   actionOver,
   heldObjectsOf,
-  MemoryBackend,
   perform,
   RefusedBatch,
+  SqliteBackend,
   Store,
   writtenObjectSchema,
   writtenObjectsOf,
@@ -33,7 +33,7 @@ async function blobsOf(store: Store): Promise<Link<unknown>[]> {
   return links;
 }
 
-const newStore = () => new Store(new MemoryBackend());
+const newStore = () => new Store(new SqliteBackend());
 
 const OtherRealmPromise = runInNewContext("Promise") as PromiseConstructor;
 

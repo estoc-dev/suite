@@ -1,6 +1,5 @@
 import { httpTransport } from "@estoc/mailbox/http";
-import { Store } from "@estoc/store";
-import { SqliteBackend } from "@estoc/store/sqlite";
+import { SqliteBackend, Store } from "@estoc/store";
 import { serve } from "./node.ts";
 import { Runtime } from "./runtime.ts";
 import { suiteActions } from "./suite-actions.ts";
@@ -11,7 +10,7 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   console.error("Usage: main.ts <database> <folder of the pages> [port]");
   process.exitCode = 1;
 } else {
-  const store = new Store(new SqliteBackend(database));
+  const store = new Store(new SqliteBackend({ blobsFile: { path: database } }));
   const runtime = new Runtime(store, suiteLists, suiteActions({ transports: [httpTransport] }));
   const server = await serve(runtime, pages, Number(port));
   // The database is left open: an action that is still being performed writes to it after the

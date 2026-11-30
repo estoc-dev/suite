@@ -4,8 +4,8 @@ import { schema, string } from "@estoc/schema";
 import {
   failureSchema,
   heldBlobs,
-  MemoryBackend,
   recordedWrittenObjects,
+  SqliteBackend,
   Store,
   type UniformCollection,
   writtenObjectsOf,
@@ -33,7 +33,7 @@ const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureDa
 });
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
-  const store = new Store(new MemoryBackend());
+  const store = new Store(new SqliteBackend());
   await store.write({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return store;
 }

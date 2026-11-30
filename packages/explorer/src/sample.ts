@@ -2,8 +2,7 @@ import { markdownBodyOf, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { blobsOf, encodeObject, LinkValue, linkOf } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { Store, writtenObjectsOf } from "@estoc/store";
-import { SqliteBackend } from "@estoc/store/sqlite";
+import { SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
 
 const photoSchema = schema("Photo", { caption: string(), image: link() });
 
@@ -15,7 +14,7 @@ if (database === undefined || rest.length > 0) {
   console.error("Usage: sample.ts <database>");
   process.exitCode = 1;
 } else {
-  const backend = new SqliteBackend(database);
+  const backend = new SqliteBackend({ blobsFile: { path: database } });
   try {
     await writeSample(new Store(backend));
   } finally {

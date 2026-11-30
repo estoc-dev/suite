@@ -14,9 +14,9 @@ import {
   Intake,
   inboundSchema,
   indexOver,
-  MemoryBackend,
   recordedStatements,
   recordSchema,
+  SqliteBackend,
   Store,
   view,
 } from "@estoc/store";
@@ -109,7 +109,7 @@ async function chat(faults: Faults = {}) {
   const person = async (name: string, fill: number): Promise<Person> => {
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
     const signedIdentity = await publish(signer, { at: 0 });
-    const backend = new MemoryBackend();
+    const backend = new SqliteBackend();
     const store = new Store(backend);
     const actor = signatures.actor(signer, signedIdentity, async (inHand) =>
       (await view(store, peopleView)).current(inHand),
@@ -291,7 +291,7 @@ describe("a conversation", () => {
 
     // What Alice's store records, recorded again over a copy of what else it holds, last first
     // and twice. The copy writes its own Records, so those of Alice's store are left out.
-    const copy = new Store(new MemoryBackend());
+    const copy = new Store(new SqliteBackend());
     const statements = await all(alice.store.records());
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [

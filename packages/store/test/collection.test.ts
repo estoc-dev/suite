@@ -7,9 +7,9 @@ import {
   heldBlobs,
   heldObjectsOf,
   indexOver,
-  MemoryBackend,
   memberObjectOf,
   recordedStatements,
+  SqliteBackend,
   Store,
   sendableBlobs,
   type UniformCollection,
@@ -38,7 +38,7 @@ const recordedTextIndexes = () => [
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const newStore = () => new Store(new MemoryBackend());
+const newStore = () => new Store(new SqliteBackend());
 
 async function keepIn(store: Store, objects: readonly EncodedObject[], blobs: Iterable<Uint8Array> = []) {
   await store.write({

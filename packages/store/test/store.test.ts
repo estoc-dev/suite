@@ -1,7 +1,7 @@
 import { digestOf, encodeObject, type Link, LinkValue, linkOf, rootSchema } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { type Backend, type Batch, MemoryBackend, RefusedBatch, Store } from "../src/index.ts";
+import { type Batch, RefusedBatch, SqliteBackend, Store } from "../src/index.ts";
 
 // Every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
@@ -23,14 +23,14 @@ const batchOf = (
   blobs: Iterable<Uint8Array> = [],
 ): Batch => ({ roots: objects.map(({ link }) => link), blobs: [...objects.map(({ bytes }) => bytes), ...blobs] });
 
-const newStore = (backend: Backend = new MemoryBackend()) => new Store(backend);
+const newStore = (backend = new SqliteBackend()) => new Store(backend);
 
-const backendGiving = (backend: Backend, under: Link<unknown>, other: Link<unknown>): Backend => ({
-  get: (link) => backend.get(link === under ? other : link),
-  has: (link) => backend.has(link),
-  put: (blobs) => backend.put(blobs),
-  blobs: (start) => backend.blobs(start),
-});
+const backendGiving = (under: Link<unknown>, other: Link<unknown>): SqliteBackend =>
+  new (class extends SqliteBackend {
+    override get(link: Link<unknown>) {
+      return super.get(link === under ? other : link);
+    }
+  })();
 
 async function blobsOf(store: Store): Promise<Link<unknown>[]> {
   const links: Link<unknown>[] = [];
@@ -48,10 +48,9 @@ describe("a store", () => {
   });
 
   it("refuses to give a blob when its backend gives other bytes under the link", async () => {
-    const backend = new MemoryBackend();
     const [keptObject, other] = [object({ text: "kept" }), object({ text: "other" })];
-    await newStore(backend).write(batchOf([keptObject, other], anything.blobs));
-    const store = newStore(backendGiving(backend, keptObject.link, other.link));
+    const store = newStore(backendGiving(keptObject.link, other.link));
+    await store.write(batchOf([keptObject, other], anything.blobs));
     await expect(store.get(keptObject.link)).rejects.toThrow(`another blob under ${keptObject.link}`);
   });
 
@@ -120,13 +119,13 @@ describe("a store", () => {
     await expect(store.write({ roots: [note.link], blobs: [] })).rejects.toThrow(RefusedBatch);
 
     const diskError = new Error("the disk is gone");
-    const backend = new MemoryBackend();
-    const failingStore = newStore({
-      get: () => Promise.reject(diskError),
-      has: () => Promise.reject(diskError),
-      put: () => Promise.reject(diskError),
-      blobs: (start) => backend.blobs(start),
-    });
+    const failingStore = newStore(
+      new (class extends SqliteBackend {
+        override get = () => Promise.reject(diskError);
+        override has = () => Promise.reject(diskError);
+        override put = () => Promise.reject(diskError);
+      })(),
+    );
     await expect(failingStore.write(batchOf([note], anything.blobs))).rejects.toBe(diskError);
     await expect(failingStore.write(batchOf([note], [image, ...anything.blobs]))).rejects.toBe(diskError);
   });
@@ -153,7 +152,7 @@ describe("a store", () => {
   it("puts each blob in after the blobs it links to, so that a write cut short leaves none without its closure", async () => {
     let order: Link<unknown>[] = [];
     const store = newStore(
-      new (class extends MemoryBackend {
+      new (class extends SqliteBackend {
         override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
           order = [...blobs.keys()];
           await super.put(blobs);
@@ -233,20 +232,18 @@ describe("the closure of a blob", () => {
   });
 
   it("is refused when the backend gives other bytes under a link in it", async () => {
-    const backend = new MemoryBackend();
     const [inner, other] = [object({ text: "inner" }), object({ text: "other" })];
     const outer = object({ inner: new LinkValue(inner.link) });
-    await newStore(backend).write(batchOf([outer, other], [inner.bytes, ...anything.blobs]));
-    const store = newStore(backendGiving(backend, inner.link, other.link));
+    const store = newStore(backendGiving(inner.link, other.link));
+    await store.write(batchOf([outer, other], [inner.bytes, ...anything.blobs]));
     await expect(store.closure(outer.link)).rejects.toThrow(`another blob under ${inner.link}`);
   });
 
   it("is refused when the backend no longer gives a blob in it", async () => {
-    const backend = new MemoryBackend();
     const [inner, absent] = [object({ text: "inner" }), object({ text: "absent" })];
     const outer = object({ inner: new LinkValue(inner.link) });
-    await newStore(backend).write(batchOf([outer], [inner.bytes, ...anything.blobs]));
-    const store = newStore(backendGiving(backend, inner.link, absent.link));
+    const store = newStore(backendGiving(inner.link, absent.link));
+    await store.write(batchOf([outer], [inner.bytes, ...anything.blobs]));
     await expect(store.closure(outer.link)).rejects.toThrow(`the store does not hold ${inner.link}`);
   });
 

@@ -12,11 +12,11 @@ import { describe, expect, it } from "vitest";
 import {
   heldObjectsOf,
   indexOver,
-  MemoryBackend,
   RefusedBatch,
   recordedStatements,
   recordedWrittenObjects,
   recordSchema,
+  SqliteBackend,
   Store,
   sendableBlobs,
   view,
@@ -40,7 +40,7 @@ const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Arra
 });
 
 function sides() {
-  const backend = new MemoryBackend();
+  const backend = new SqliteBackend();
   return { backend, store: new Store(backend) };
 }
 
@@ -94,17 +94,15 @@ describe("records", () => {
   });
 
   it("are read once: listing them again asks the store for nothing, and one recorded later is read without those before it that are not in its closure", async () => {
-    const backend = new MemoryBackend();
     const requestedLinks: Link<unknown>[] = [];
-    const store = new Store({
-      get: (link) => {
-        requestedLinks.push(link);
-        return backend.get(link);
-      },
-      has: (link) => backend.has(link),
-      put: (blobs) => backend.put(blobs),
-      blobs: (start) => backend.blobs(start),
-    });
+    const store = new Store(
+      new (class extends SqliteBackend {
+        override get(link: Link<unknown>) {
+          requestedLinks.push(link);
+          return super.get(link);
+        }
+      })(),
+    );
     const alice = card("Alice");
     const first = taken(alice, 1);
     await store.record(batchOf([first], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
@@ -121,19 +119,16 @@ describe("records", () => {
   });
 
   it("are listed with how many blobs the store held, as they were then though more are recorded meanwhile", async () => {
-    const { backend, store: writer } = sides();
     let recordAfterListing: (() => Promise<void>) | undefined;
-    const store = new Store({
-      get: (link) => backend.get(link),
-      has: (link) => backend.has(link),
-      put: (blobs) => backend.put(blobs),
-      async *blobs(start) {
-        yield* backend.blobs(start);
+    const backend = new (class extends SqliteBackend {
+      override async *blobs(start?: number) {
+        yield* super.blobs(start);
         const record = recordAfterListing;
         recordAfterListing = undefined;
         await record?.();
-      },
-    });
+      }
+    })();
+    const [writer, store] = [new Store(backend), new Store(backend)];
     const [first, second] = [card("Alice"), card("Bob")];
     await writer.record(batchOf([first], [...cardSchema.blobs]));
     const heldCount = (await listOf(writer.blobs())).length;

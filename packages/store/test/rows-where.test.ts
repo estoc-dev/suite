@@ -14,14 +14,13 @@ import { array, boolean, integer, link, optional, schema, string } from "@estoc/
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   anyMemberObject,
-  type Backend,
   type Collection,
   heldBlobs,
   heldObjectsOf,
   type Index,
   indexOver,
-  MemoryBackend,
   memberObjectOf,
+  SqliteBackend,
   Store,
   successSchema,
   type UniformCollection,
@@ -54,7 +53,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
   blobs: [...objects.map(({ bytes }) => bytes), lisbon.bytes, porto.bytes, ...schemas],
 });
 
-async function storeHolding(objects: readonly EncodedObject[], backend: Backend = new MemoryBackend()): Promise<Store> {
+async function storeHolding(objects: readonly EncodedObject[], backend = new SqliteBackend()): Promise<Store> {
   const store = new Store(backend);
   await store.write(batchOf(...objects));
   return store;
@@ -187,7 +186,7 @@ describe("the blobs of a collection that a path takes a value given of", () => {
       encodeObject(noted, { name: "bare" }),
       encodeObject(noted, { name: "away", note: "back soon" }),
     ];
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({ roots: [bare.link, away.link], blobs: [bare.bytes, away.bytes, ...noted.blobs] });
     const backSoon = heldBlobs.membersWhere(memberObjectOf(noted).field("note"), "back soon");
     expect(await linksIn(store, backSoon)).toEqual([away.link]);
@@ -249,7 +248,7 @@ describe("the objects of a schema among the blobs held", () => {
   const image = new TextEncoder().encode("an image");
 
   it("are those that name the schema, recorded or not, and no other blob", async () => {
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.record({ statements: [open.link], blobs: batchOf(open).blobs });
     await store.write({ roots: [shut.link, linkOf(image)], blobs: [...batchOf(shut).blobs, image] });
     expect((await heldShopLinksIn(store)).sort()).toEqual([open.link, shut.link].sort());
@@ -297,7 +296,7 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
 
   it("are, of the schema that schemas are written to, the one written to itself and one that names it by link, each with its own link", async () => {
     const named = encodeSchema(rootSchema.document);
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write({ roots: [rootSchema.link, named.link], blobs: named.blobs });
     const schemas = heldBlobs.rowsOf(rootSchema);
     const held = [rootSchema.link, named.link].sort();

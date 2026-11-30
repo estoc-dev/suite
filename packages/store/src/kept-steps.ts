@@ -10,9 +10,9 @@ import {
 } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import type { KeptOutcomes } from "./kept-outcomes.ts";
 import type { Mapping } from "./mapping.ts";
 import { errorOf } from "./result.ts";
+import type { SqliteBackend } from "./sqlite-backend.ts";
 
 /** What a mapping gave of one blob. Where it threw, none of the rows it gave before are held. */
 export type StepOutcome<F extends ValueMap> =
@@ -48,22 +48,22 @@ const stepFailedSchema = schema("Step Failed", { error: string() });
  *   of, and its schema is that of the mapping it is read for.
  */
 export class KeptSteps {
-  readonly #outcomes: KeptOutcomes;
+  readonly #backend: SqliteBackend;
 
-  constructor(outcomes: KeptOutcomes) {
-    this.#outcomes = outcomes;
+  constructor(backend: SqliteBackend) {
+    this.#backend = backend;
   }
 
   async outcomeOf<F extends ValueMap>(
     { definition, rowSchema }: Mapping<F>,
     input: Link<unknown>,
   ): Promise<StepOutcome<F> | undefined> {
-    const bytes = await this.#outcomes.outcomeOf(definition.link, input);
+    const bytes = await this.#backend.outcomeOf(definition.link, input);
     if (bytes === undefined) return undefined;
     if (schemaOf(bytes) === stepFailedSchema.link) return { error: decodeObject(bytes, stepFailedSchema).data.error };
     const rows: EncodedObject<F>[] = [];
     for (const { link } of decodeObject(bytes, rowsGivenSchema).data.rows) {
-      const rowBytes = await this.#outcomes.rowAt(link);
+      const rowBytes = await this.#backend.rowAt(link);
       if (rowBytes === undefined) return undefined;
       rows.push(decodeObjectAt(link, rowBytes, rowSchema));
     }
@@ -77,10 +77,10 @@ export class KeptSteps {
   ): Promise<void> {
     if ("error" in outcome) {
       const { bytes } = encodeObject(stepFailedSchema, { error: outcome.error });
-      return this.#outcomes.keep(definition.link, input, bytes, new Map());
+      return this.#backend.keep(definition.link, input, bytes, new Map());
     }
     const { bytes } = encodeObject(rowsGivenSchema, { rows: outcome.rows.map(({ link }) => new LinkValue(link)) });
     const rows = new Map(outcome.rows.map((row): [Link<unknown>, Uint8Array] => [row.link, row.bytes]));
-    return this.#outcomes.keep(definition.link, input, bytes, rows);
+    return this.#backend.keep(definition.link, input, bytes, rows);
   }
 }

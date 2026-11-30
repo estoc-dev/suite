@@ -13,14 +13,13 @@ import {
 import { array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
-  type Backend,
   type Batch,
   heldBlobs,
   heldObjectsOf,
   type Index,
   indexOver,
-  MemoryBackend,
   recordedStatements,
+  SqliteBackend,
   Store,
   type UniformCollection,
 } from "../src/index.ts";
@@ -60,32 +59,23 @@ async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promi
 const namesOf = async (rows: UniformCollection<Named>) =>
   (await rowDataOf(rows.orderedBy("name"))).map(({ name }) => name);
 
-const backendNoting = (requestedLinks: Link<unknown>[], backend: Backend): Backend => ({
-  get: (link) => {
+type Held = () => Promise<Uint8Array | undefined>;
+
+/** `held` gives what the backend holds under the link. */
+const backendGetting = (get: (link: Link<unknown>, held: Held) => Promise<Uint8Array | undefined>): SqliteBackend =>
+  new (class extends SqliteBackend {
+    override get(link: Link<unknown>) {
+      return get(link, () => super.get(link));
+    }
+  })();
+
+const backendNoting = (requestedLinks: Link<unknown>[]): SqliteBackend =>
+  backendGetting((link, held) => {
     requestedLinks.push(link);
-    return backend.get(link);
-  },
-  has: (link) => backend.has(link),
-  put: (blobs) => backend.put(blobs),
-  blobs: (start) => backend.blobs(start),
-});
-
-const newStore = (backend: Backend = new MemoryBackend()) => new Store(backend);
-
-function storeWritingAfterFirstListing(backend: Backend, write: () => Promise<void>): Store {
-  let pendingWrite: (() => Promise<void>) | undefined = write;
-  return newStore({
-    get: (link) => backend.get(link),
-    has: (link) => backend.has(link),
-    put: (blobs) => backend.put(blobs),
-    async *blobs(start) {
-      yield* backend.blobs(start);
-      const writeNow = pendingWrite;
-      pendingWrite = undefined;
-      await writeNow?.();
-    },
+    return held();
   });
-}
+
+const newStore = (backend = new SqliteBackend()) => new Store(backend);
 
 interface KeptObject {
   readonly link: Link<EncodedObject>;
@@ -239,7 +229,7 @@ describe("an index over records", () => {
 
   it("reads a blob from the store once for a recorded object, the object among them, however many indexes read it", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
+    const store = newStore(backendNoting(requestedLinks));
     const card = encodeObject(tag, { name: "Alice" });
     const record = encodeObject(note, { card: new LinkValue(card.link) });
     await recordIn(store, [record], [card.bytes, ...schemas]);
@@ -268,15 +258,13 @@ describe("an index over records", () => {
   ])(
     "is not filled when the backend holds another blob under the link of a recorded object, of %s",
     async (_, schema) => {
-      const backend = new MemoryBackend();
       const [listedObject, other] = [encodeObject(note, { names: ["a"] }), encodeObject(schema, { names: ["b"] })];
-      await recordIn(newStore(backend), [listedObject, other], schemas);
-      const swappedBackend: Backend = {
-        get: (link) => backend.get(link === listedObject.link ? other.link : link),
-        has: (link) => backend.has(link),
-        put: (blobs) => backend.put(blobs),
-        blobs: (start) => backend.blobs(start),
-      };
+      const swappedBackend = new (class extends SqliteBackend {
+        override get(link: Link<unknown>) {
+          return super.get(link === listedObject.link ? other.link : link);
+        }
+      })();
+      await recordIn(newStore(swappedBackend), [listedObject, other], schemas);
       await expect(rowDataOf(noteNames.boundTo(await newStore(swappedBackend).snapshot()))).rejects.toThrow(
         `another blob under ${listedObject.link}`,
       );
@@ -296,7 +284,7 @@ describe("an index whose rows read a blob of a recorded object's closure", () =>
   /** The Records are read before `about` fails, so the failure comes where the closure of `record` is read. */
   async function storeFailingToRead(readAbout: () => Promise<Uint8Array | undefined>) {
     const readOverride: { get?: () => Promise<Uint8Array | undefined> } = {};
-    const backend = new (class extends MemoryBackend {
+    const backend = new (class extends SqliteBackend {
       override get(link: Link<unknown>): Promise<Uint8Array | undefined> {
         return link === about.link && readOverride.get !== undefined ? readOverride.get() : super.get(link);
       }
@@ -389,7 +377,7 @@ describe("an index that fails on something it reads", () => {
 
   it("does not read again what it failed on, and reads what is listed after it", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
+    const store = newStore(backendNoting(requestedLinks));
     await recordIn(store, [readable], schemas);
     expect(await failuresOf(readableNames.boundTo(await store.snapshot()))).toEqual([]);
     await recordIn(store, [unreadable]);
@@ -407,13 +395,11 @@ describe("an index that fails on something it reads", () => {
     const aboutNames = indexOverObjects(recordedStatements, note, named, async function* ({ data }, reader) {
       if (data.about !== undefined) yield* namedOf(await readObject(reader, data.about.link, note));
     });
-    const backend = new MemoryBackend();
     const diskError = new Error("the disk is gone");
     let isGone = false;
-    const store = newStore({
-      ...backendNoting([], backend),
-      get: (link) => (isGone && link === about.link ? Promise.reject(diskError) : backend.get(link)),
-    });
+    const store = newStore(
+      backendGetting((link, held) => (isGone && link === about.link ? Promise.reject(diskError) : held())),
+    );
     await recordIn(store, [record], [about.bytes, ...schemas]);
     isGone = true;
     await expect(rowDataOf(aboutNames.boundTo(await store.snapshot()))).rejects.toBe(diskError);
@@ -453,7 +439,7 @@ describe("an index over records, read of a later snapshot", () => {
 
   it("reads only the objects recorded since the last reading", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
+    const store = newStore(backendNoting(requestedLinks));
     await recordIn(store, [first], schemas);
     expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
     await recordIn(store, [second]);
@@ -473,7 +459,7 @@ describe("an index over records, read of a later snapshot", () => {
   });
 
   it("takes in the objects that are recorded through another store on the same backend", async () => {
-    const backend = new MemoryBackend();
+    const backend = new SqliteBackend();
     const [store, others] = [newStore(backend), newStore(backend)];
     await recordIn(store, [first], schemas);
     expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
@@ -483,7 +469,7 @@ describe("an index over records, read of a later snapshot", () => {
 
   it("reads each recorded object once for readings that overlap", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
+    const store = newStore(backendNoting(requestedLinks));
     await recordIn(store, [first], schemas);
     await listRecordsOf(store);
     requestedLinks.length = 0;
@@ -497,13 +483,15 @@ describe("an index over records, read of a later snapshot", () => {
 
   it("goes on from the last reading that went through, after one that fails", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const backend = backendNoting(requestedLinks, new MemoryBackend());
     const diskError = new Error("the disk is gone");
     let isGone = false;
-    const store = newStore({
-      ...backend,
-      get: (link) => (isGone ? Promise.reject(diskError) : backend.get(link)),
-    });
+    const store = newStore(
+      backendGetting((link, held) => {
+        if (isGone) return Promise.reject(diskError);
+        requestedLinks.push(link);
+        return held();
+      }),
+    );
     await recordIn(store, [first], schemas);
     await rowDataOf(noteNames.boundTo(await store.snapshot()));
     await recordIn(store, [second]);
@@ -598,7 +586,7 @@ describe("an index over blobs", () => {
   });
 
   it("holds the rows of a root of its schema, and of no blob of another schema", async () => {
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write(
       batchOf([encodeObject(tag, { names: ["tag"] }), encodeObject(note, { names: ["note"] })], schemas),
     );
@@ -606,7 +594,7 @@ describe("an index over blobs", () => {
   });
 
   it("holds no rows of a blob of the batch that the write did not keep", async () => {
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write(
       batchOf([encodeObject(note, {})], [encodeObject(tag, { names: ["outside the closure"] }).bytes, ...schemas]),
     );
@@ -620,7 +608,7 @@ describe("an index over blobs", () => {
     ["a map under no tag of an object", Uint8Array.of(0xa1, 0x61, 0x61, 1)],
   ])("holds no rows of %s, which it does not fail on", async (_, blob) => {
     const other = encodeObject(tag, { names: ["other"] });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write(batchOf([carrying(blob, other.bytes)], [blob, other.bytes, ...schemas]));
     expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["other"]);
     expect(await failuresOf(tagNames.boundTo(await store.snapshot()))).toEqual([]);
@@ -630,7 +618,7 @@ describe("an index over blobs", () => {
     const strict = encodeSchema<Entry>({ title: "Named", fields: { name: string(), names: array(string()) } });
     const misfit = objectFormat.encode(new ObjectValue(strict.link, { names: ["misfit"] }));
     const fitting = encodeObject(strict, { name: "a", names: ["fitting"] });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write(batchOf([carrying(misfit, fitting.bytes)], [misfit, fitting.bytes, strict.bytes, ...schemas]));
     const index = indexOverObjects(heldObjectsOf(strict), strict, named, namedOf);
     expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["fitting"]);
@@ -646,7 +634,7 @@ describe("an index over blobs", () => {
     };
 
     async function storeHoldingBoth() {
-      const store = new Store(new MemoryBackend());
+      const store = new Store(new SqliteBackend());
       await store.write(batchOf([unreadable, readable], schemas));
       return store;
     }
@@ -671,7 +659,7 @@ describe("an index over blobs", () => {
 
   it("fails on a blob when the data of a row of it does not fit the schema of the index", async () => {
     const misfit = encodeObject(tag, { n: 1 });
-    const store = new Store(new MemoryBackend());
+    const store = new Store(new SqliteBackend());
     await store.write(batchOf([encodeObject(tag, { names: ["a"] }), misfit], schemas));
     const index = indexOverObjects(heldObjectsOf(tag), tag, named, (object) => [
       ...namedOf(object),
@@ -690,13 +678,7 @@ describe("an index over blobs", () => {
 
     async function storeGiving(failingLink: Link<unknown>, give: () => Promise<Uint8Array | undefined>) {
       const failing = { isOn: true };
-      const backend = new MemoryBackend();
-      const store = new Store({
-        get: (link) => (failing.isOn && link === failingLink ? give() : backend.get(link)),
-        has: (link) => backend.has(link),
-        put: (blobs) => backend.put(blobs),
-        blobs: (start) => backend.blobs(start),
-      });
+      const store = new Store(backendGetting((link, held) => (failing.isOn && link === failingLink ? give() : held())));
       await store.write(batchOf([carrier], [attachment, other.bytes, nested.bytes, reaching.bytes, ...schemas]));
       return { store, failing };
     }
@@ -737,7 +719,7 @@ describe("an index over blobs", () => {
 
     it("reads the blobs put since the last reading with their closures, and no other blob", async () => {
       const requestedLinks: Link<unknown>[] = [];
-      const store = new Store(backendNoting(requestedLinks, new MemoryBackend()));
+      const store = new Store(backendNoting(requestedLinks));
       await store.write(batchOf([first], [firstTag.bytes, ...schemas]));
       expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["x"]);
       await store.write(batchOf([second], [secondTag.bytes]));
@@ -751,13 +733,15 @@ describe("an index over blobs", () => {
 
     it("goes on from the last reading that went through, after one that fails", async () => {
       const requestedLinks: Link<unknown>[] = [];
-      const backend = backendNoting(requestedLinks, new MemoryBackend());
       const diskError = new Error("the disk is gone");
       let isGone = false;
-      const store = new Store({
-        ...backend,
-        get: (link) => (isGone ? Promise.reject(diskError) : backend.get(link)),
-      });
+      const store = new Store(
+        backendGetting((link, held) => {
+          if (isGone) return Promise.reject(diskError);
+          requestedLinks.push(link);
+          return held();
+        }),
+      );
       await store.write(batchOf([first], [firstTag.bytes, ...schemas]));
       await rowDataOf(tagNames.boundTo(await store.snapshot()));
       await store.write(batchOf([second], [secondTag.bytes]));
@@ -770,7 +754,7 @@ describe("an index over blobs", () => {
     });
 
     it("takes in the blobs that another store on the same backend writes", async () => {
-      const backend = new MemoryBackend();
+      const backend = new SqliteBackend();
       const [store, other] = [new Store(backend), new Store(backend)];
       await store.write(batchOf([first], [firstTag.bytes, ...schemas]));
       expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["x"]);
@@ -780,7 +764,7 @@ describe("an index over blobs", () => {
 
     it("goes on with records and with blobs each from where it left off, in a union with an index of records", async () => {
       const requestedLinks: Link<unknown>[] = [];
-      const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
+      const store = newStore(backendNoting(requestedLinks));
       const union = noteNames.union(tagNames);
       await recordIn(store, [first], [firstTag.bytes, ...schemas]);
       expect(await namesOf(union.boundTo(await store.snapshot()))).toEqual(["a", "x"]);
@@ -818,7 +802,7 @@ describe("an index over every blob held", () => {
 
   it("reads only the blobs put since the last reading", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = new Store(backendNoting(requestedLinks, new MemoryBackend()));
+    const store = new Store(backendNoting(requestedLinks));
     await store.write(batchOf([first], tag.blobs));
     expect(await sizesIn(store)).toEqual(sizesOf(first.bytes, ...tag.blobs));
     await store.write(batchOf([second], [text, ...note.blobs]));
@@ -857,12 +841,20 @@ describe("the rows of an index bound to a snapshot", () => {
   });
 
   it("are those of the blobs they count, though more are written while an index of records and of blobs is read", async () => {
-    const backend = new MemoryBackend();
-    const writer = newStore(backend);
+    let writeAfterListing: (() => Promise<void>) | undefined;
+    const backend = new (class extends SqliteBackend {
+      override async *blobs(start?: number) {
+        yield* super.blobs(start);
+        const write = writeAfterListing;
+        writeAfterListing = undefined;
+        await write?.();
+      }
+    })();
+    const [writer, store] = [newStore(backend), newStore(backend)];
     const union = noteNames.union(tagNames);
     await recordIn(writer, [first], [firstTag.bytes, ...schemas]);
     const heldCount = await blobCountOf(writer);
-    const store = storeWritingAfterFirstListing(backend, () => recordIn(writer, [second], [secondTag.bytes]));
+    writeAfterListing = () => recordIn(writer, [second], [secondTag.bytes]);
     const rows = union.boundTo(await store.snapshot());
     expect(await namesOf(rows)).toEqual(["a", "x"]);
     expect(rows.blobCount).toBe(heldCount);
@@ -979,7 +971,7 @@ describe("an index over another index", () => {
 
     it("reads each recorded object once for the other index and each index over it", async () => {
       const requestedLinks: Link<unknown>[] = [];
-      const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
+      const store = newStore(backendNoting(requestedLinks));
       await recordIn(store, [first], schemas);
       await listRecordsOf(store);
       requestedLinks.length = 0;
@@ -1044,7 +1036,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
 
   it("reads each blob once for the indexes of a union that read the same links of the same index", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = newStore(backendNoting(requestedLinks, new MemoryBackend()));
+    const store = newStore(backendNoting(requestedLinks));
     await recordIn(store, [noteOf(card.link, "a")], [card.bytes, ...schemas]);
     await rowDataOf(noteCards.boundTo(await store.snapshot()));
     requestedLinks.length = 0;

@@ -22,7 +22,7 @@ import {
 } from "@estoc/object";
 import { peopleView } from "@estoc/people";
 import { link, optional, schema, string } from "@estoc/schema";
-import { Intake, MemoryBackend, Store, view } from "@estoc/store";
+import { Intake, SqliteBackend, Store, view } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { type Delivery, type Mailbox, type MailboxData, MailboxKey, mailboxAt, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
@@ -244,7 +244,7 @@ describe("two people who meet", () => {
     const person = async (fill: number) => {
       const by = signer(ed25519, fill);
       const signedIdentity = await publish(by, { at: 0 });
-      const backend = new MemoryBackend();
+      const backend = new SqliteBackend();
       const store = new Store(backend);
       const actor = signatures.actor(by, signedIdentity, async (inHand) =>
         (await view(store, peopleView)).current(inHand),

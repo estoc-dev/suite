@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./sqlite": "./src/sqlite.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsc",

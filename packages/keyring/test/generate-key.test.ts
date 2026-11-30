@@ -1,6 +1,6 @@
 import { ed25519, eip191, identityKit, solanaOffchain, verify } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { MemoryBackend, perform, Store } from "@estoc/store";
+import { perform, SqliteBackend, Store } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { generateKey, Keyring } from "../src/index.ts";
 
@@ -8,7 +8,7 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-const newStore = () => new Store(new MemoryBackend());
+const newStore = () => new Store(new SqliteBackend());
 
 async function recordsOf(store: Store): Promise<Link<unknown>[]> {
   const statements: Link<unknown>[] = [];

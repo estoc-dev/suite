@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
-import { MemoryBackend, recordedWrittenObjects, Store, writtenObjectsOf } from "../src/index.ts";
+import { recordedWrittenObjects, SqliteBackend, Store, writtenObjectsOf } from "../src/index.ts";
 import { indexOverObjects } from "./objects.ts";
 
 // Two people, each with a store, handing each other bundles. What one writes is in their store,
@@ -26,7 +26,7 @@ const contactSchema = schema("Contact", { name: string() });
 // Both people run one application, which gives its schemas with each write;
 // the store keeps those that what is written names.
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
-const newStore = () => new Store(new MemoryBackend());
+const newStore = () => new Store(new SqliteBackend());
 
 async function recordsOf<F extends ValueMap>(store: Store, schema: Schema<F>): Promise<EncodedObject<F>[]> {
   const statements: EncodedObject<F>[] = [];

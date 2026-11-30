@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { Intake, inboundSchema, MemoryBackend, RefusedBatch, recordedStatements, Store } from "../src/index.ts";
+import { Intake, inboundSchema, RefusedBatch, recordedStatements, SqliteBackend, Store } from "../src/index.ts";
 import { indexOverObjects } from "./objects.ts";
 
 // Every field these tests write, each optional, so that one schema takes all their objects.
@@ -24,7 +24,7 @@ const ticking = (start = 1000) => {
 };
 
 function sides(clock = ticking()) {
-  const store = new Store(new MemoryBackend());
+  const store = new Store(new SqliteBackend());
   return { store, intake: new Intake(store, clock) };
 }
 
@@ -92,7 +92,7 @@ describe("an intake", () => {
 
   it("takes the time from Date.now unless given a clock", async () => {
     const before = Date.now();
-    const intake = new Intake(new Store(new MemoryBackend()));
+    const intake = new Intake(new Store(new SqliteBackend()));
     const { data } = await intake.receive(bundleOf(object({ text: "hello" })));
     expect(data.at).toBeGreaterThanOrEqual(before);
     expect(data.at).toBeLessThanOrEqual(Date.now());

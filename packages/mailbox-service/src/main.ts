@@ -1,8 +1,7 @@
 import { access, open } from "node:fs/promises";
 import { ed25519, identityKit } from "@estoc/identity";
 import { Keyring } from "@estoc/keyring";
-import { Store } from "@estoc/store";
-import { SqliteBackend } from "@estoc/store/sqlite";
+import { SqliteBackend, Store } from "@estoc/store";
 import { serve } from "./node.ts";
 import { setUpNotary } from "./notary.ts";
 import { loadMailboxService } from "./server.ts";
@@ -30,7 +29,7 @@ async function start(): Promise<void> {
   };
   // SQLite makes a file that is missing, which would be a service that is not set up.
   await access(database);
-  const backend = new SqliteBackend(database);
+  const backend = new SqliteBackend({ blobsFile: { path: database } });
   const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
   const store = new Store(backend);
@@ -71,7 +70,7 @@ async function setUp(): Promise<void> {
   // The database holds the key of the service. SQLite gives the files it makes beside a database
   // the database's mode.
   await (await open(database, "wx", 0o600)).close();
-  const backend = new SqliteBackend(database);
+  const backend = new SqliteBackend({ blobsFile: { path: database } });
   try {
     const store = new Store(backend);
     const keyring = new Keyring(store, identityKit.secretKeys);

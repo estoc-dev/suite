@@ -12,7 +12,7 @@ import {
   rootSchema,
   type Schema,
 } from "@estoc/object";
-import { array, link, optional, schema, string } from "@estoc/schema";
+import { array, integer, link, optional, schema, string } from "@estoc/schema";
 import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   anyMemberObject,
@@ -356,5 +356,57 @@ describe("the definition of an index", () => {
     const store = await storeRecording(cardOf("a"), ada);
     expect(await titlesIn(store, ofIndexes)).toEqual(["Ada", "a"]);
     expect(await titlesIn(store, withSelection)).toEqual(["Ada", "a"]);
+  });
+});
+
+describe("an index of rows taken along paths", () => {
+  const untyped: Schema = titled;
+  const title = memberCard.field("title");
+
+  it("is refused where a field of the rows has no path, or a path is for no field of the rows", () => {
+    expect(() => heldBlobs.rowsTaking(untyped, { name: title })).toThrow(
+      "no path is given for the field title of Titled",
+    );
+    expect(() => heldBlobs.rowsTaking(untyped, { title, name: title })).toThrow(
+      "a path is given for name, which Titled has not",
+    );
+  });
+
+  it("is refused where a path takes a field that the schema has not, or that an object may leave out", () => {
+    const untypedPerson: Schema = person;
+    expect(() => heldBlobs.rowsTaking(untyped, { title: memberObjectOf(untypedPerson).field("title") })).toThrow(
+      "the path of title in Titled takes the field title, which Person has not",
+    );
+    expect(() => heldBlobs.rowsTaking(untyped, { title: memberObjectOf(untypedPerson).field("nickname") })).toThrow(
+      "the path of title in Titled takes the field nickname, which an object of Person may leave out",
+    );
+  });
+
+  it("is refused where a path gives another type than the field of the rows takes", () => {
+    expect(() => heldBlobs.rowsTaking(untyped, { title: memberCard.field("tags") })).toThrow(
+      "the path of title in Titled gives array of string, and the row takes string",
+    );
+    expect(() => heldBlobs.rowsTaking(untyped, { title: memberCard.link })).toThrow(
+      "the path of title in Titled gives link, and the row takes string",
+    );
+  });
+
+  it("takes the paths that the compiler finds to fit the rows and the schema they take the object as", () => {
+    const counted = schema("Counted", { count: integer() });
+    // @ts-expect-error A string is not the integer that the field of the rows takes.
+    const count: ValuePath<number> = title;
+    expect(() => heldBlobs.rowsTaking(counted, { count })).toThrow("gives string, and the row takes integer");
+    // @ts-expect-error A field that an object may leave out is not what a field that every row holds takes.
+    const nickname: ValuePath<string> = memberObjectOf(person).field("nickname");
+    expect(() => heldBlobs.rowsTaking(titled, { title: nickname })).toThrow("may leave out");
+    // The compiler takes it for a field that a row may leave out.
+    const nicknamed = schema("Nicknamed", { nickname: optional(string()) });
+    expect(() => heldBlobs.rowsTaking(nicknamed, { nickname: memberObjectOf(person).field("nickname") })).toThrow(
+      "the path of nickname in Nicknamed takes the field nickname, which an object of Person may leave out",
+    );
+    // @ts-expect-error A path that does not say the schema of an object takes no field of it.
+    expect(() => anyMemberObject.field("title")).toThrow(
+      "a path takes the field title of an object whose schema it does not say",
+    );
   });
 });

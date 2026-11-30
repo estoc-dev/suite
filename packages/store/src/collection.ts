@@ -56,7 +56,6 @@ export abstract class RowsExpression<F extends ValueMap> extends Expression {
 /** Rows that a mapping gives of the members it reads, and that are kept as the outcomes of those steps. */
 export class Derivation<F extends ValueMap> extends RowsExpression<F> {
   readonly schema: Schema<F>;
-  /** What gives the members that `mapping` reads. */
   readonly collection: Expression;
   readonly mapping: Mapping<F>;
 
@@ -414,7 +413,6 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     return new OrderedRows(this, by);
   }
 
-  /** In the order of the members that gave them. */
   async *[Symbol.asyncIterator](): AsyncIterator<EncodedObject<F>> {
     yield* await boundSourceOf(this).objectsOf(this.#rows);
   }

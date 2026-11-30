@@ -24,7 +24,6 @@ export {
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
 export {
   anyMemberObject,
-  type IndexDefinition,
   memberObjectOf,
   type ObjectPath,
   type ValuePath,

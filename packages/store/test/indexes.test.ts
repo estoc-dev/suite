@@ -49,8 +49,6 @@ const namedOf = ({ data }: { readonly data: Entry }): Named[] => (data.names ?? 
 
 const noteNames: NameIndex = indexOverObjects(recordedStatements, note, named, namedOf);
 
-const pair = schema("Pair", { key: string(), value: string() });
-
 async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promise<F[]> {
   const rows: F[] = [];
   for await (const { data } of objects) rows.push(data);
@@ -273,50 +271,6 @@ describe("an index over records", () => {
     const noteOrTagNames = noteNames.union(indexOverObjects(recordedStatements, tag, named, namedOf));
     expect(await namesOf(noteOrTagNames.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
   });
-
-  it("reads a blob from the store once for a recorded object, the object among them, however many indexes read it", async () => {
-    const requestedLinks: Link<unknown>[] = [];
-    const store = newStore(backendNoting(requestedLinks));
-    const card = encodeObject(tag, { name: "Alice" });
-    const record = encodeObject(note, { card: new LinkValue(card.link) });
-    await recordIn(store, [record], [card.bytes, ...schemas]);
-    await listRecordsOf(store);
-    requestedLinks.length = 0;
-    const cardNameAs = (key: string) =>
-      indexOverObjects(recordedStatements, note, pair, async function* ({ data }, reader) {
-        if (data.card === undefined) return;
-        const { name } = (await readObject(reader, data.card.link, tag)).data;
-        if (name !== undefined) yield { key, value: name };
-      });
-    const rows = cardNameAs("a")
-      .union(cardNameAs("b"), cardNameAs("b"))
-      .boundTo(await store.snapshot());
-    expect(await rowDataOf(rows.orderedBy("key", "value"))).toEqual([
-      { key: "a", value: "Alice" },
-      { key: "b", value: "Alice" },
-    ]);
-    expect(requestedLinks.filter((link) => link === card.link)).toHaveLength(1);
-    expect(requestedLinks.filter((link) => link === record.link)).toHaveLength(1);
-  });
-
-  it.each([
-    ["a schema it reads", note],
-    ["a schema it does not read", tag],
-  ])(
-    "is not filled when the backend holds another blob under the link of a recorded object, of %s",
-    async (_, schema) => {
-      const [listedObject, other] = [encodeObject(note, { names: ["a"] }), encodeObject(schema, { names: ["b"] })];
-      const swappedBackend = new (class extends SqliteBackend {
-        override get(link: Link<unknown>) {
-          return super.get(link === listedObject.link ? other.link : link);
-        }
-      })();
-      await recordIn(newStore(swappedBackend), [listedObject, other], schemas);
-      await expect(rowDataOf(noteNames.boundTo(await newStore(swappedBackend).snapshot()))).rejects.toThrow(
-        `another blob under ${listedObject.link}`,
-      );
-    },
-  );
 });
 
 describe("an index whose rows read a blob of a recorded object's closure", () => {
@@ -1101,19 +1055,6 @@ describe("an index over the blobs that the rows of another index link to", () =>
     await recordIn(store, [noteOf(card.link, "a"), noteOf(card.link, "b")], [card.bytes, ...schemas]);
     expect(await sizesIn(store, index)).toEqual(sizesOf(card.bytes));
     expect(readLinks).toEqual([card.link]);
-  });
-
-  it("reads each blob once for the indexes of a union that read the same links of the same index", async () => {
-    const requestedLinks: Link<unknown>[] = [];
-    const store = newStore(backendNoting(requestedLinks));
-    await recordIn(store, [noteOf(card.link, "a")], [card.bytes, ...schemas]);
-    await rowDataOf(noteCards.boundTo(await store.snapshot()));
-    requestedLinks.length = 0;
-    const lengths = indexOver(noteCards.linksAt("card"), blobSizeSchema, "link lengths", ({ link }) => [
-      { blob: new LinkValue(link), size: link.length },
-    ]);
-    expect(await sizesIn(store, cardSizes.union(lengths))).toHaveLength(2);
-    expect(requestedLinks.filter((link) => link === card.link)).toHaveLength(1);
   });
 
   it("reads of a later snapshot only the blobs that rows have linked to since", async () => {

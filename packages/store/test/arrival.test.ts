@@ -1,7 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type EncodedObject, encodeObject, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
-import { describe, expect, it, test } from "vitest";
+import { describe, expect, it } from "vitest";
 import { arrivalsView, Intake, SqliteBackend, Store, view, writtenObjectsOf } from "../src/index.ts";
 
 // A letter names the card of whoever wrote it and may enclose a note, so the closure of a letter
@@ -163,8 +163,4 @@ describe("when something came to a user's devices, by the records of a store", (
     expect(await before.atOf(ben.link)).toBeUndefined();
     expect(await (await arrivals()).atOf(ben.link)).toBe(8);
   });
-});
-
-test("the index of an arrivals view has a definition, of the part for roots and those for what they bring", () => {
-  expect(arrivalsOfCards.index.definition.data.parts).toHaveLength(3);
 });

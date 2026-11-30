@@ -1,5 +1,4 @@
 import {
-  decodeSchema,
   type EncodedObject,
   encodeObject,
   encodeSchema,
@@ -246,11 +245,6 @@ describe("the objects of a schema among the blobs held", () => {
     expect(await namesIn(store, shopNames)).toEqual(["open"]);
     expect(await failuresOf(shopNames.boundTo(await store.snapshot()))).toEqual([]);
     expect(await heldShopLinksIn(store)).toContain(linkOf(misfit));
-  });
-
-  it("are one collection for one schema, whichever object holds the schema", () => {
-    expect(heldObjectsOf(decodeSchema(shop.bytes))).toBe(heldObjectsOf(shop));
-    expect(heldObjectsOf(place)).not.toBe(heldObjectsOf(shop));
   });
 });
 

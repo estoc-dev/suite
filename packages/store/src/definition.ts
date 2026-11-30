@@ -1,6 +1,5 @@
 import {
   type EncodedObject,
-  encodeObject,
   type Field,
   hasLoneSurrogate,
   type Item,
@@ -12,7 +11,6 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import { array, type DataOf, link, schema } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 
 /** Where there is a `memberSchema`, the path takes a value of an object written to it, and of no other. */
@@ -158,24 +156,4 @@ export function rowReaderOf(
     // A row may hold a field named `__proto__`, which assigning to an object would leave out.
     return entries.every(hasValue) ? Object.fromEntries(entries) : undefined;
   };
-}
-
-/**
- * It says how rows come of the blobs that an index reads: each part is the definition of a mapping.
- * Which blobs those are, what the rows are called and what they are ordered by are no part of it, so
- * none of them changes its link.
- */
-const indexDefinitionSchema = schema("Index Definition", { rows: link<Schema>(), parts: array(link()) });
-
-export type IndexDefinition = EncodedObject<DataOf<typeof indexDefinitionSchema>> & {
-  /** What the links of `data.parts` are to, in their order. */
-  readonly parts: readonly EncodedObject[];
-};
-
-export function indexDefinitionOf(rows: Schema, parts: readonly EncodedObject[]): IndexDefinition {
-  const definition = encodeObject(indexDefinitionSchema, {
-    rows: new LinkValue(rows.link),
-    parts: parts.map(({ link }) => new LinkValue(link)),
-  });
-  return { ...definition, parts };
 }

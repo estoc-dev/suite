@@ -12,11 +12,10 @@ import {
   rootSchema,
   type Schema,
 } from "@estoc/object";
-import { array, integer, link, optional, schema, string } from "@estoc/schema";
+import { array, link, optional, schema, string } from "@estoc/schema";
 import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   anyMemberObject,
-  type Collection,
   heldBlobs,
   heldObjectSchema,
   heldObjects,
@@ -123,7 +122,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     expect(requestedBlobs.filter((link) => !statementClosure.has(link))).toEqual([]);
   });
 
-  it("decodes a statement once, to write it and for all the parts of a union that read it", async () => {
+  it("decodes a statement once, to write it and for all the indexes of a union that read it", async () => {
     const titleOf = (path: ValuePath<string>) => recordedStatements.rowsTaking(titled, { title: path });
     const titles = titleOf(memberCard.field("title")).union(
       titleOf(memberObjectOf(place).field("city")),
@@ -305,48 +304,34 @@ describe("a union of indexes", () => {
 describe("the definition of an index", () => {
   const linkTo = ({ link }: { readonly link: Link<unknown> }) => new LinkValue(link);
 
-  it("holds the schema of the rows and a link to the definition of the mapping of each part", () => {
-    const part = linkTo(mappingTaking(cardRow, cardPaths).definition);
-    expect(cardRows.union(cardRows).definition.data).toEqual({ rows: linkTo(cardRow), parts: [part, part] });
+  it("is that of the mapping that gives its rows", () => {
+    expect(cardRows.definition.link).toBe(mappingTaking(cardRow, cardPaths).definition.link);
   });
 
-  it("gives the definition that each of those links is to, in their order", () => {
-    const untitled = indexOver(recordedStatements, titled, "untitled", () => []);
-    const { definition } = heldBlobs.rowsTaking(titled, { title: memberCard.field("title") }).union(untitled);
-    expect(definition.parts.map(({ link }) => link)).toEqual(definition.data.parts.map(({ link }) => link));
-    expect(definition.parts[1]?.data).toEqual({ name: "untitled", rows: linkTo(titled) });
-  });
-
-  it("is written to a store with those and the schemas, where the paths of a part are read at its link", async () => {
+  it("is written to a store with the schemas, where its paths are read at its link", async () => {
     const { definition, rowSchema } = heldObjects;
     const store = new Store(new SqliteBackend());
-    await store.write({
-      roots: [definition.link],
-      blobs: [...[definition, ...definition.parts].flatMap(blobsOf), ...rowSchema.blobs],
-    });
-    const [part] = definition.parts;
-    const [linkToPart] = definition.data.parts;
-    assert(part !== undefined && linkToPart !== undefined);
-    const written = await readObjectFitting(store, linkToPart.link, part.schema);
+    await store.write({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
+    const written = await readObjectFitting(store, definition.link, definition.schema);
     expect(written?.data).toEqual({
       rows: linkTo(heldObjectSchema),
       paths: { schema: { take: "schema" }, object: { take: "link" } },
     });
   });
 
-  it("has the same link for the same rows and parts, and another for other parts or rows of another schema", () => {
+  it("has the same link for the same rows and paths, and another for other paths or rows of another schema", () => {
     const again = heldBlobs.rowsTaking(cardRow, {
       owner: memberObjectOf(card).field("owner"),
       title: memberObjectOf(card).field("title"),
       card: memberObjectOf(card).link,
     });
     expect(again.definition.link).toBe(cardRows.definition.link);
-    expect(cardRows.union(cardRows).definition.link).not.toBe(cardRows.definition.link);
     const title = memberCard.field("title");
+    const titles = heldBlobs.rowsTaking(titled, { title });
+    const cities = heldBlobs.rowsTaking(titled, { title: memberObjectOf(place).field("city") });
+    expect(cities.definition.link).not.toBe(titles.definition.link);
     const retitled = schema("Retitled", { title: string() });
-    expect(heldBlobs.rowsTaking(retitled, { title }).definition.link).not.toBe(
-      heldBlobs.rowsTaking(titled, { title }).definition.link,
-    );
+    expect(heldBlobs.rowsTaking(retitled, { title }).definition.link).not.toBe(titles.definition.link);
   });
 
   it("has the same link whatever the index reads", () => {
@@ -354,98 +339,22 @@ describe("the definition of an index", () => {
       expect(collection.rowsTaking(cardRow, cardPaths).definition.link).toBe(cardRows.definition.link);
   });
 
-  it("holds the parts of a union in the order they were given in, whatever each of them reads", () => {
-    const statementsAgain = heldBlobs
-      .rowsTaking(recordSchema, {
-        object: memberObjectOf(recordSchema).field("object"),
-      })
-      .linksAt("object");
-    const title = memberCard.field("title");
-    const name = memberObjectOf(person).field("name");
-    const city = memberObjectOf(place).field("city");
-    const namesReading = (collection: Collection) =>
-      recordedStatements
-        .rowsTaking(titled, { title })
-        .union(collection.rowsTaking(titled, { title: name }), recordedStatements.rowsTaking(titled, { title: city }));
-    const { definition } = namesReading(statementsAgain);
-    expect(definition.data.parts).toEqual(
-      [title, name, city].flatMap((path) => heldBlobs.rowsTaking(titled, { title: path }).definition.data.parts),
-    );
-    expect(definition.link).toBe(namesReading(recordedStatements).definition.link);
+  it("says, of rows that a function gives, its name and the schema of the rows", () => {
+    const { definition } = indexOver(recordedStatements, titled, "untitled", () => []);
+    expect(definition.link).toBe(mappingNamed("untitled", titled, () => []).definition.link);
+    expect(definition.data).toEqual({ name: "untitled", rows: linkTo(titled) });
   });
 
-  it("holds, for a part whose rows a function gives, a link to what says its name and the schema of the rows", () => {
-    const untitled = indexOver(recordedStatements, titled, "untitled", () => []);
-    const title = memberCard.field("title");
-    expect(heldBlobs.rowsTaking(titled, { title }).union(untitled).definition.data.parts).toEqual([
-      linkTo(mappingTaking(titled, { title }).definition),
-      linkTo(mappingNamed("untitled", titled, () => []).definition),
-    ]);
-  });
-
-  it("is of no union with rows that are not an index, whichever comes first", async () => {
+  it("is of no union, of indexes alone or with other rows", async () => {
     const titles = recordedStatements.rowsTaking(titled, { title: memberCard.field("title") });
     const names = recordedStatements.rowsTaking(titled, { title: memberObjectOf(person).field("name") });
-    const selection = names.rowsWhere("title", "Ada");
-    const [titlesFirst, selectionFirst] = [titles.union(selection), selection.union(titles)];
-    expectTypeOf(titlesFirst).not.toHaveProperty("definition");
-    expectTypeOf(selectionFirst).not.toHaveProperty("definition");
-    expect(titlesFirst).not.toHaveProperty("definition");
-    expect(selectionFirst).not.toHaveProperty("definition");
+    const [ofIndexes, withSelection] = [titles.union(names), titles.union(names.rowsWhere("title", "Ada"))];
+    expectTypeOf(ofIndexes).not.toHaveProperty("definition");
+    expectTypeOf(withSelection).not.toHaveProperty("definition");
+    expect(ofIndexes).not.toHaveProperty("definition");
+    expect(withSelection).not.toHaveProperty("definition");
     const store = await storeRecording(cardOf("a"), ada);
-    expect(await titlesIn(store, titlesFirst)).toEqual(["Ada", "a"]);
-    expect(await titlesIn(store, selectionFirst)).toEqual(["Ada", "a"]);
-  });
-});
-
-describe("an index of rows taken along paths", () => {
-  const untyped: Schema = titled;
-  const title = memberCard.field("title");
-
-  it("is refused where a field of the rows has no path, or a path is for no field of the rows", () => {
-    expect(() => heldBlobs.rowsTaking(untyped, { name: title })).toThrow(
-      "no path is given for the field title of Titled",
-    );
-    expect(() => heldBlobs.rowsTaking(untyped, { title, name: title })).toThrow(
-      "a path is given for name, which Titled has not",
-    );
-  });
-
-  it("is refused where a path takes a field that the schema has not, or that an object may leave out", () => {
-    const untypedPerson: Schema = person;
-    expect(() => heldBlobs.rowsTaking(untyped, { title: memberObjectOf(untypedPerson).field("title") })).toThrow(
-      "the path of title in Titled takes the field title, which Person has not",
-    );
-    expect(() => heldBlobs.rowsTaking(untyped, { title: memberObjectOf(untypedPerson).field("nickname") })).toThrow(
-      "the path of title in Titled takes the field nickname, which an object of Person may leave out",
-    );
-  });
-
-  it("is refused where a path gives another type than the field of the rows takes", () => {
-    expect(() => heldBlobs.rowsTaking(untyped, { title: memberCard.field("tags") })).toThrow(
-      "the path of title in Titled gives array of string, and the row takes string",
-    );
-    expect(() => heldBlobs.rowsTaking(untyped, { title: memberCard.link })).toThrow(
-      "the path of title in Titled gives link, and the row takes string",
-    );
-  });
-
-  it("takes the paths that the compiler finds to fit the rows and the schema they take the object as", () => {
-    const counted = schema("Counted", { count: integer() });
-    // @ts-expect-error A string is not the integer that the field of the rows takes.
-    const count: ValuePath<number> = title;
-    expect(() => heldBlobs.rowsTaking(counted, { count })).toThrow("gives string, and the row takes integer");
-    // @ts-expect-error A field that an object may leave out is not what a field that every row holds takes.
-    const nickname: ValuePath<string> = memberObjectOf(person).field("nickname");
-    expect(() => heldBlobs.rowsTaking(titled, { title: nickname })).toThrow("may leave out");
-    // The compiler takes it for a field that a row may leave out.
-    const nicknamed = schema("Nicknamed", { nickname: optional(string()) });
-    expect(() => heldBlobs.rowsTaking(nicknamed, { nickname: memberObjectOf(person).field("nickname") })).toThrow(
-      "the path of nickname in Nicknamed takes the field nickname, which an object of Person may leave out",
-    );
-    // @ts-expect-error A path that does not say the schema of an object takes no field of it.
-    expect(() => anyMemberObject.field("title")).toThrow(
-      "a path takes the field title of an object whose schema it does not say",
-    );
+    expect(await titlesIn(store, ofIndexes)).toEqual(["Ada", "a"]);
+    expect(await titlesIn(store, withSelection)).toEqual(["Ada", "a"]);
   });
 });

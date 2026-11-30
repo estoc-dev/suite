@@ -16,6 +16,7 @@ import {
   Store,
   type UniformCollection,
 } from "../src/index.ts";
+import { nodeDatabases } from "../src/node.ts";
 import { failuresOf } from "./objects.ts";
 
 const note = schema("Note", { text: string() });
@@ -49,7 +50,7 @@ async function keepIn(store: Store, ...objects: readonly EncodedObject[]): Promi
   });
 }
 
-const newStore = (backend = new SqliteBackend()) => new Store(backend);
+const newStore = (backend = new SqliteBackend(nodeDatabases())) => new Store(backend);
 
 describe("what an index gave of a blob", () => {
   it("is kept for a snapshot taken before the one it was read of, where it gave no row as where it gave some", async () => {
@@ -152,7 +153,7 @@ describe("what an index gave of a blob", () => {
         override get(link: Link<unknown>) {
           return isGone && link === second.link ? Promise.reject(diskError) : super.get(link);
         }
-      })(),
+      })(nodeDatabases()),
     );
     await keepIn(store, first);
     await keepIn(store, second);
@@ -179,7 +180,7 @@ describe("what rows that paths or a schema give took of a blob", () => {
           onRequest(link);
           return super.get(link);
         }
-      })(),
+      })(nodeDatabases()),
     );
     await keepIn(store, first, second);
     return store;
@@ -220,7 +221,10 @@ describe("what a store kept of a blob", () => {
   it("is given to another store that keeps to the same file, where the index gave rows, gave none, or failed", async () => {
     const folder = await mkdtemp(join(tmpdir(), "kept-steps-"));
     const keptOutcomesFile = { path: join(folder, "outcomes.db") };
-    const backends = [new SqliteBackend({ keptOutcomesFile }), new SqliteBackend({ keptOutcomesFile })] as const;
+    const backends = [
+      new SqliteBackend(nodeDatabases({ keptOutcomesFile })),
+      new SqliteBackend(nodeDatabases({ keptOutcomesFile })),
+    ] as const;
     onTestFinished(async () => {
       for (const backend of backends) backend.close();
       await rm(folder, { recursive: true });
@@ -240,7 +244,10 @@ describe("what a store kept of a blob", () => {
   it("is read by an index over its rows of another store that keeps to the same file, with the schema of the rows", async () => {
     const folder = await mkdtemp(join(tmpdir(), "kept-steps-"));
     const keptOutcomesFile = { path: join(folder, "outcomes.db") };
-    const backends = [new SqliteBackend({ keptOutcomesFile }), new SqliteBackend({ keptOutcomesFile })] as const;
+    const backends = [
+      new SqliteBackend(nodeDatabases({ keptOutcomesFile })),
+      new SqliteBackend(nodeDatabases({ keptOutcomesFile })),
+    ] as const;
     onTestFinished(async () => {
       for (const backend of backends) backend.close();
       await rm(folder, { recursive: true });
@@ -265,7 +272,7 @@ describe("what a store kept of a blob", () => {
         override async keptObjectAt(link: Link<unknown>) {
           return isDamaged && link === rowOf("c").link ? rowOf("d").bytes : super.keptObjectAt(link);
         }
-      })(),
+      })(nodeDatabases()),
     );
     const lengths = indexOver(
       wordsCalling(() => {}),
@@ -296,7 +303,7 @@ describe("what a store kept of a blob", () => {
           const objectsKept = new Map([...objects].filter(([link]) => link !== rowOf("c").link));
           return super.keep(mapping, input, outcome, objectsKept);
         }
-      })(),
+      })(nodeDatabases()),
     );
     const words = wordsCalling(() => {});
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
@@ -311,7 +318,7 @@ describe("what a store kept of a blob", () => {
           const objects = await super.rowsInOrder(order);
           return objects.map((kept) => (kept.link === rowOf("c").link ? { ...kept, bytes: rowOf("d").bytes } : kept));
         }
-      })(),
+      })(nodeDatabases()),
     );
     const words = wordsCalling(() => {});
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(

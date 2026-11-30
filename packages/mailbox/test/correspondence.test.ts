@@ -11,6 +11,7 @@ import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { peopleView } from "@estoc/people";
 import { link, schema, string } from "@estoc/schema";
 import { Intake, RefusedBatch, SqliteBackend, Store, view, writtenObjectSchema, writtenObjectsOf } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import {
   type Correspondence,
@@ -52,7 +53,7 @@ async function personActingAs(
   signer: Signer,
   signedIdentity: SignedIdentityObject,
   // Those given the same backend are one person's devices as one: they share the blobs and the records.
-  backend = new SqliteBackend(),
+  backend = new SqliteBackend(nodeDatabases()),
   actorOver = (store: Store) =>
     signatures.actor(signer, signedIdentity, async (inHand) => (await view(store, peopleView)).current(inHand)),
 ): Promise<Person> {
@@ -441,7 +442,7 @@ describe("what came in at a mailbox", () => {
   });
 
   it("is still a message once the receiver's root has removed the key that signed its grant, as the grant was recorded before the removal was", async () => {
-    const backend = new SqliteBackend();
+    const backend = new SqliteBackend(nodeDatabases());
     const [formerBob, currentBob, alice] = await Promise.all([
       personActingAs(formerAgent, listingIdentityVersion, backend),
       personActingAs(currentAgent, removalIdentityVersion, backend),
@@ -460,7 +461,7 @@ describe("what came in at a mailbox", () => {
   });
 
   it("is no message by a grant recorded after the removal of the key that signed it was, until a listed key signs one", async () => {
-    const backend = new SqliteBackend();
+    const backend = new SqliteBackend(nodeDatabases());
     const [formerBob, currentBob, alice] = await Promise.all([
       // A device that takes in no identity version signs by the one it has, whatever the store it shares holds.
       personActingAs(formerAgent, listingIdentityVersion, backend, () =>
@@ -495,7 +496,7 @@ describe("what came in at a mailbox", () => {
         if (link === lostLink) return Promise.resolve(undefined);
         return link === failingLink ? Promise.reject(diskError) : super.get(link);
       }
-    })();
+    })(nodeDatabases());
     const signer = signerOf(2);
     const [alice, bob] = await Promise.all([
       person(1),

@@ -20,6 +20,7 @@ import {
 } from "@estoc/object";
 import { peopleView } from "@estoc/people";
 import { Intake, SqliteBackend, Store, view } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, test } from "vitest";
 import {
   grantSeriesView,
@@ -60,7 +61,7 @@ interface Person {
 
 const signerOf = (fill: number) => SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
 
-async function person(fill: number, backend = new SqliteBackend()): Promise<Person> {
+async function person(fill: number, backend = new SqliteBackend(nodeDatabases())): Promise<Person> {
   const signer = signerOf(fill);
   const signedIdentity = await publish(signer, { at: 0 });
   const store = new Store(backend);
@@ -458,7 +459,7 @@ describe("a grant by an agent that a later identity version does not list", () =
   });
 
   it("reads alike from a store made again on the same backend", async () => {
-    const backend = new SqliteBackend();
+    const backend = new SqliteBackend(nodeDatabases());
     const [alice, bob] = await Promise.all([person(1), person(2, backend)]);
     const [former, current] = [
       personSigningAs(alice, formerAgent, listingIdentityVersion),
@@ -483,7 +484,7 @@ test("a view whose store fails to give a grant that came in fails, and a later o
     override get(link: Link<unknown>): Promise<Uint8Array | undefined> {
       return link === failingLink ? Promise.reject(diskError) : super.get(link);
     }
-  })();
+  })(nodeDatabases());
   const [alice, bob] = await Promise.all([person(1), person(2, backend)]);
   const first = await give(alice, bob, [alice.inbox.mailbox], 1_000);
   await send(alice, bob, first.link);

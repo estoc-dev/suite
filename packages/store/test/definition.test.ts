@@ -30,6 +30,7 @@ import {
   type ValuePath,
 } from "../src/index.ts";
 import { mappingNamed, mappingTaking } from "../src/mapping.ts";
+import { nodeDatabases } from "../src/node.ts";
 import { failuresOf, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -51,7 +52,7 @@ const cardOf = (title: string, owned: Link<unknown> = ada.link) =>
 const closure = [lisbon.bytes, ada.bytes, ...schemas];
 
 async function storeRecording(...statements: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend());
+  const store = new Store(new SqliteBackend(nodeDatabases()));
   await store.record({
     statements: statements.map(({ link }) => link),
     blobs: [...statements.map(({ bytes }) => bytes), ...closure],
@@ -108,7 +109,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
           requestedLinks.push(link);
           return super.get(link);
         }
-      })(),
+      })(nodeDatabases()),
     );
     const [statement, other] = [cardOf("a"), encodeObject(place, { city: "Porto" })];
     await store.record({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
@@ -134,7 +135,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     );
     const statements = people.map((bytes) => linkOf(bytes));
     const decode = vi.spyOn(objectFormat, "decode");
-    const store = new Store(new SqliteBackend());
+    const store = new Store(new SqliteBackend(nodeDatabases()));
     await store.record({ statements, blobs: [...people, ...closure] });
     expect(await titlesIn(store, titles)).toEqual([]);
     const decodedLinks = decode.mock.calls.map(([bytes]) => linkOf(bytes));
@@ -310,7 +311,7 @@ describe("the definition of an index", () => {
 
   it("is written to a store with the schemas, where its paths are read at its link", async () => {
     const { definition, rowSchema } = heldObjects;
-    const store = new Store(new SqliteBackend());
+    const store = new Store(new SqliteBackend(nodeDatabases()));
     await store.write({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
     const written = await readObjectFitting(store, definition.link, definition.schema);
     expect(written?.data).toEqual({

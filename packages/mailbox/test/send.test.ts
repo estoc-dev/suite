@@ -1,6 +1,7 @@
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { Intake, perform, SqliteBackend, Store } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxSchema, outboundSchema, send, UndeliveredMessage } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
@@ -12,7 +13,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function prepareSender() {
   const network = new MemoryNetwork();
-  const store = new Store(new SqliteBackend());
+  const store = new Store(new SqliteBackend(nodeDatabases()));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await new Intake(store).receive(mailbox);

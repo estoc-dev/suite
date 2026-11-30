@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { identityKit, isSameKey } from "@estoc/identity";
 import { Keyring } from "@estoc/keyring";
 import { SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { openTestMailbox } from "../src/smoke.ts";
 import { makeTemporaryPath, signedIdentities, writtenObjectsIn } from "./fixtures.ts";
@@ -73,7 +74,7 @@ async function start(settings: Readonly<Record<string, string>>, workingDirector
 }
 
 function openStores(path: string) {
-  const backend = new SqliteBackend({ blobsFile: { path } });
+  const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
   onTestFinished(() => backend.close());
   const store = new Store(backend);
   return { store, keyring: new Keyring(store, identityKit.secretKeys) };
@@ -137,7 +138,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("refuses to start with a database that records no identity version", async () => {
     const settings = await settingsAtFreePort();
-    new SqliteBackend({ blobsFile: { path: settings.MAILBOX_DATABASE } }).close();
+    new SqliteBackend(nodeDatabases({ blobsFile: { path: settings.MAILBOX_DATABASE } })).close();
     const { code, stderr } = await run(main, [], settings);
     expect(code).toBe(1);
     expect(stderr).toContain("the store records identity versions of 0 identities");

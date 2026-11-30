@@ -10,6 +10,7 @@ import {
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "../src/index.ts";
 import { identityVersionInHand, publish, signatures, signer } from "./fixtures.ts";
@@ -33,7 +34,7 @@ const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureDa
 });
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
-  const store = new Store(new SqliteBackend());
+  const store = new Store(new SqliteBackend(nodeDatabases()));
   await store.write({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return store;
 }

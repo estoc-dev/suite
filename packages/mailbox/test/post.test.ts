@@ -11,6 +11,7 @@ import {
   SqliteBackend,
   Store,
 } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import {
   type MailboxData,
@@ -37,7 +38,7 @@ const signature = await signatures.actor(alice, await publish(alice, { at: 0 }),
 const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
-async function postAt(network: MemoryNetwork, store = new Store(new SqliteBackend())) {
+async function postAt(network: MemoryNetwork, store = new Store(new SqliteBackend(nodeDatabases()))) {
   let now = 1000;
   return { store, post: new Post(store, { transports: [network.transport], clock: () => now++ }) };
 }
@@ -46,7 +47,7 @@ async function handOver({ store }: { readonly store: Store }, mailbox: Bundle) {
   await new Intake(store).receive(mailbox);
 }
 
-async function prepareSender(network: MemoryNetwork, backend = new SqliteBackend()) {
+async function prepareSender(network: MemoryNetwork, backend = new SqliteBackend(nodeDatabases())) {
   const at = await postAt(network, new Store(backend));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
@@ -55,7 +56,7 @@ async function prepareSender(network: MemoryNetwork, backend = new SqliteBackend
 }
 
 // The record of its mailbox is at 1000, so the clock reads 1001 next.
-async function openReceiver(network: MemoryNetwork, backend = new SqliteBackend()) {
+async function openReceiver(network: MemoryNetwork, backend = new SqliteBackend(nodeDatabases())) {
   const at = await postAt(network, new Store(backend));
   const queue = network.queue();
   const inbox = await at.post.openInbox(() => queue.transport);
@@ -154,7 +155,7 @@ describe("an outbox", () => {
       override get(link: Link<unknown>): Promise<Uint8Array | undefined> {
         return link === lostLink ? Promise.resolve(undefined) : super.get(link);
       }
-    })();
+    })(nodeDatabases());
     const network = new MemoryNetwork();
     const { store, post, queue, mailbox } = await prepareSender(network, backend);
     await store.write({ roots: [signature.link], blobs: signatureBlobs });
@@ -229,7 +230,7 @@ describe("an inbox", () => {
       override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
-    })();
+    })(nodeDatabases());
     const { store, post } = await postAt(network, new Store(backend));
 
     await expect(post.openInbox(() => network.queue().transport)).rejects.toThrow("the disk is full");
@@ -312,7 +313,7 @@ describe("an inbox", () => {
       override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
         return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
       }
-    })();
+    })(nodeDatabases());
     const { store, inbox, pickup } = await openReceiver(network, backend);
     await sendTo(network, store, inbox.mailbox, signatureBlobs);
     await sendTo(network, store, inbox.mailbox, signatureBlobs);

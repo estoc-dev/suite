@@ -13,6 +13,7 @@ import {
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { actionOver, SqliteBackend, Store } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { listedAction } from "../src/action.ts";
 import { Runtime, recordedStatementSchema } from "../src/runtime.ts";
@@ -45,7 +46,7 @@ const tellTime = actionOver(
   (_, __, { clock }: { readonly clock: () => number }) => ({ at: clock() }),
 );
 
-const emptyStore = () => new Store(new SqliteBackend());
+const emptyStore = () => new Store(new SqliteBackend(nodeDatabases()));
 
 describe("a client of a runtime that is given actions", () => {
   it("lists them in the order given, each by the schemas of its request and its result and of what its fields take", async () => {

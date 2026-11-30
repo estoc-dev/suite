@@ -22,6 +22,7 @@ import {
 import { peopleView } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
 import { recordSchema, SqliteBackend, Store, view } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryAccounts } from "../src/accounts.ts";
@@ -676,7 +677,7 @@ describe("a mailbox service started again", () => {
         return super.blobCount();
       }
     }
-    const store = memoryStore(new HeldBackend());
+    const store = memoryStore(new HeldBackend(nodeDatabases()));
     await store.write({ roots: [first.link], blobs: first.blobs });
     await memoryService({ store, start: 1_000 });
     heldCounts = 0;
@@ -815,7 +816,7 @@ describe("a mailbox service started again", () => {
 });
 
 function sqliteParts(path: string) {
-  const backend = new SqliteBackend({ blobsFile: { path } });
+  const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
   const accounts = new SqliteAccounts(path);
   const mailboxes = new SqliteMailboxes(path);
   const close = () => {
@@ -926,7 +927,7 @@ function isRecord(bytes: Uint8Array): boolean {
 
 describe("a mailbox service that failed to record an acknowledgement signed again", () => {
   it("records it when the request is posted again, and once however often it is posted after", async () => {
-    const backend = new InterruptedBackend();
+    const backend = new InterruptedBackend(nodeDatabases());
     const store = memoryStore(backend);
     const { service, accounts, mailboxes } = await memoryService({ store });
     const actor = await actorOf(alice);
@@ -965,7 +966,7 @@ describe("a mailbox service whose store holds a later identity version than a re
   // keeps one it has read. So the store takes a later version while the body comes in, for the
   // service to read after it, and `onRead` runs at the first read of that version.
   async function serviceHoldingLaterVersion(options: Parameters<typeof memoryService>[0] = {}) {
-    const backend = new WatchedBackend();
+    const backend = new WatchedBackend(nodeDatabases());
     const store = memoryStore(backend);
     const actor = await actorOf(alice);
     const { service } = await memoryService({ ...options, store });

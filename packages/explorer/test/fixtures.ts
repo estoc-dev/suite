@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { encodeObject, LinkValue, linkOf, rootSchema } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { SqliteBackend, Store } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { onTestFinished } from "vitest";
 import type { ListedAction } from "../src/action.ts";
 import { type Channel, Client, portChannel } from "../src/index.ts";
@@ -17,7 +18,7 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 /** What a store holds once `note` is written to it, in the order a store writes them. */
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export async function storeOfNote(backend = new SqliteBackend()): Promise<Store> {
+export async function storeOfNote(backend = new SqliteBackend(nodeDatabases())): Promise<Store> {
   const store = new Store(backend);
   await store.write({ roots: [note.link], blobs: noteBlobs });
   return store;

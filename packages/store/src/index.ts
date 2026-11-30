@@ -52,7 +52,6 @@ export {
   type RowsUnionQuery,
   type RowsWhereQuery,
   SqliteBackend,
-  type SqliteFiles,
   type Steps,
   type Stretch,
 } from "./sqlite-backend.ts";

@@ -14,16 +14,15 @@ import {
 import { failuresOf } from "./objects.ts";
 
 const note = schema("Note", { text: string() });
-const worded = schema("Worded", { word: string() });
-type Worded = { readonly word: string };
+const wordSchema = schema("Word", { word: string() });
+type WordRow = { readonly word: string };
 
 const noteOf = (text: string) => encodeObject(note, { text });
 const [first, second, wordless] = [noteOf("a"), noteOf("b c"), noteOf("")];
 
-/** The words of each note, by a function that fails on a note with none and lists in `givenLinks` what it is given. */
-function wordsNoting(givenLinks: Link<unknown>[]): Index<Worded> {
-  return indexOver(heldBlobs, worded, async function* ({ link }, reader) {
-    givenLinks.push(link);
+function wordsCalling(onRead: (link: Link<unknown>) => void): Index<WordRow> {
+  return indexOver(heldBlobs, wordSchema, async function* ({ link }, reader) {
+    onRead(link);
     const object = await readObjectFitting(reader, link, note);
     if (object === undefined) return;
     if (object.data.text === "") throw new Error("no words");
@@ -31,7 +30,7 @@ function wordsNoting(givenLinks: Link<unknown>[]): Index<Worded> {
   });
 }
 
-async function wordsOf(rows: UniformCollection<Worded>): Promise<string[]> {
+async function wordsOf(rows: UniformCollection<WordRow>): Promise<string[]> {
   const words: string[] = [];
   for await (const { data } of rows.orderedBy("word")) words.push(data.word);
   return words;
@@ -53,7 +52,7 @@ describe("what an index gave of a blob", () => {
     const earlier = await store.snapshot();
     await keepIn(store, second);
     const givenLinks: Link<unknown>[] = [];
-    const words = wordsNoting(givenLinks);
+    const words = wordsCalling((link) => givenLinks.push(link));
     expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
     expect(givenLinks).toContain(note.link);
     givenLinks.length = 0;
@@ -67,7 +66,7 @@ describe("what an index gave of a blob", () => {
     const earlier = await store.snapshot();
     await keepIn(store, first);
     const givenLinks: Link<unknown>[] = [];
-    const words = wordsNoting(givenLinks);
+    const words = wordsCalling((link) => givenLinks.push(link));
     await wordsOf(words.boundTo(await store.snapshot()));
     givenLinks.length = 0;
     expect(await failuresOf(words.boundTo(earlier))).toEqual([{ input: wordless.link, error: "no words" }]);
@@ -80,7 +79,7 @@ describe("what an index gave of a blob", () => {
     const collection = collectionOf([first.link]);
     await store.write({ roots: [collection.link], blobs: blobsOf(collection) });
     const givenLinks: Link<unknown>[] = [];
-    const words = wordsNoting(givenLinks);
+    const words = wordsCalling((link) => givenLinks.push(link));
     expect(await wordsOf(words.boundTo(await store.heldCollection(collection.link)))).toEqual(["a"]);
     expect(givenLinks).toEqual([first.link]);
     expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
@@ -96,15 +95,15 @@ describe("what an index gave of a blob", () => {
     const store = newStore();
     await keepIn(store, first);
     const givenLinks: Link<unknown>[] = [];
-    const words = wordsNoting(givenLinks);
+    const words = wordsCalling((link) => givenLinks.push(link));
     const snapshot = await store.snapshot();
     await wordsOf(words.boundTo(snapshot));
     givenLinks.length = 0;
-    const shouted = indexOver(heldBlobs, worded, async function* ({ link }, reader) {
+    const uppercaseWords = indexOver(heldBlobs, wordSchema, async function* ({ link }, reader) {
       const object = await readObjectFitting(reader, link, note);
       if (object !== undefined) yield { word: object.data.text.toUpperCase() };
     });
-    expect(await wordsOf(words.union(shouted).boundTo(snapshot))).toEqual(["A", "a"]);
+    expect(await wordsOf(words.union(uppercaseWords).boundTo(snapshot))).toEqual(["A", "a"]);
     expect(givenLinks).toEqual([]);
   });
 
@@ -121,7 +120,7 @@ describe("what an index gave of a blob", () => {
     await keepIn(store, first);
     await keepIn(store, second);
     const givenLinks: Link<unknown>[] = [];
-    const words = wordsNoting(givenLinks);
+    const words = wordsCalling((link) => givenLinks.push(link));
     isGone = true;
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toBe(diskError);
     expect(givenLinks).toContain(first.link);

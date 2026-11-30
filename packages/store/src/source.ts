@@ -84,10 +84,12 @@ export class KeptRows {
   }
 
   /**
-   * The store as it is at this listing: what is written to it afterwards is no part of it. One
-   * reading of it goes at a time, so of those that overlap one takes each step and the others find
-   * its outcome kept. What an index reads therefore waits without end if it reads the rows of the
-   * same store.
+   * - The store as it is at this listing: what is written to it afterwards is no part of it. A step
+   *   whose outcome is kept reads no blob, so no reading checks that the closure of each blob listed
+   *   is listed before it: the store keeps that by writing a closure before the blob it is of.
+   * - One reading of it goes at a time, so of those that overlap one takes each step and the others
+   *   find its outcome kept. What an index reads therefore waits without end if it reads the rows of
+   *   the same store.
    */
   source(): Promise<Source> {
     return this.#inTurn(async () => {

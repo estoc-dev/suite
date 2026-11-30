@@ -1,5 +1,7 @@
 import { type EncodedObject, type Link, type LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import type { Derivation, Expression, Listing } from "./collection.ts";
+import type { BlobWithClosure } from "./blob-with-closure.ts";
+import type { Derivation, Listing } from "./collection.ts";
+import { type KeptSteps, stepOutcomeOf } from "./kept-steps.ts";
 import { failureOf, failureSchema, type StepResult, successOf, successSchema } from "./result.ts";
 import type { BlobSet } from "./source.ts";
 
@@ -41,58 +43,56 @@ class StepResults implements Listing {
 
 /** The rows that a uniform collection gave of the blobs of one source, which are its members there. */
 export class DerivedObjects<F extends ValueMap> implements Listing {
-  /** What comes of adding to these starts with them, in this order. */
+  /** In the order of the members that gave them. */
   readonly objects: readonly EncodedObject<F>[];
   readonly links: readonly Link<unknown>[];
-  /**
-   * What each step gave, in the order the steps were taken, so what comes of adding to these rows
-   * lists these first. It is the same listing for these rows each time.
-   */
+  /** What each step gave, in the order of the members read. */
   readonly results: Listing;
   readonly #derivation: Derivation<F>;
   readonly #objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>>;
-  readonly #listings: ReadonlyMap<Expression, Listing>;
-  readonly #resultsByLink: ReadonlyMap<Link<unknown>, StepResult>;
-  readonly #linksByField = new Map<string, Listing>();
+  readonly #listings: readonly Listing[];
 
-  constructor(
+  private constructor(
     derivation: Derivation<F>,
-    objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>> = new Map(),
-    listings: ReadonlyMap<Expression, Listing> = new Map(),
-    resultsByLink: ReadonlyMap<Link<unknown>, StepResult> = new Map(),
+    objectsByLink: ReadonlyMap<Link<unknown>, EncodedObject<F>>,
+    listings: readonly Listing[],
+    resultsByLink: ReadonlyMap<Link<unknown>, StepResult>,
   ) {
     this.#derivation = derivation;
     this.objects = [...objectsByLink.values()];
     this.links = [...objectsByLink.keys()];
     this.#objectsByLink = objectsByLink;
     this.#listings = listings;
-    this.#resultsByLink = resultsByLink;
     this.results = new StepResults(resultsByLink, this);
   }
 
-  async adding(blobSet: BlobSet): Promise<DerivedObjects<F>> {
-    const { partsByCollection } = this.#derivation;
-    const listings = new Map<Expression, Listing>();
-    for (const collection of partsByCollection.keys()) listings.set(collection, await collection.listingIn(blobSet));
-    const isAsListed = [...listings].every(([collection, listing]) => this.#listings.get(collection) === listing);
-    if (isAsListed) return this;
-    const objectsByLink = new Map(this.#objectsByLink);
-    const resultsByLink = new Map(this.#resultsByLink);
-    for (const [collection, listing] of listings) {
-      const collectionParts = partsByCollection.get(collection) ?? [];
-      const readCount = this.#listings.get(collection)?.links.length ?? 0;
-      for (const link of listing.links.slice(readCount)) {
-        const blob = await blobSet.blobAt(link, listing);
-        for (const part of collectionParts) {
-          const partObjects: EncodedObject<F>[] = [];
-          try {
-            for await (const object of part.rowsOf(blob)) partObjects.push(object);
-          } catch (thrown) {
-            const failure = failureOf(link, thrown);
+  static async readFrom<F extends ValueMap>(
+    blobSet: BlobSet,
+    derivation: Derivation<F>,
+    keptSteps: KeptSteps,
+  ): Promise<DerivedObjects<F>> {
+    const objectsByLink = new Map<Link<unknown>, EncodedObject<F>>();
+    const resultsByLink = new Map<Link<unknown>, StepResult>();
+    const listings: Listing[] = [];
+    for (const [collection, parts] of derivation.partsByCollection) {
+      const listing = await collection.listingIn(blobSet);
+      listings.push(listing);
+      for (const link of listing.links) {
+        let blob: BlobWithClosure | undefined;
+        for (const { mapping } of parts) {
+          let outcome = keptSteps.outcomeOf(mapping, link);
+          if (outcome === undefined) {
+            // What the source fails to give is thrown here and is the outcome of no step.
+            blob ??= await blobSet.blobAt(link, listing);
+            outcome = await stepOutcomeOf(mapping, blob);
+            keptSteps.keep(mapping, link, outcome);
+          }
+          if ("error" in outcome) {
+            const failure = failureOf(link, outcome.error);
             resultsByLink.set(failure.link, failure);
             continue;
           }
-          for (const object of partObjects) {
+          for (const object of outcome.rows) {
             if (!objectsByLink.has(object.link)) objectsByLink.set(object.link, object);
             const success = successOf(link, object.link);
             resultsByLink.set(success.link, success);
@@ -100,22 +100,13 @@ export class DerivedObjects<F extends ValueMap> implements Listing {
         }
       }
     }
-    return new DerivedObjects(this.#derivation, objectsByLink, listings, resultsByLink);
+    return new DerivedObjects(derivation, objectsByLink, listings, resultsByLink);
   }
 
-  /**
-   * In the order the rows first link to them, so what comes of adding to these rows lists these
-   * links first. The same listing is given for these rows each time, by which what reads it sees
-   * that nothing was added.
-   */
+  /** In the order the rows first link to them. */
   linksAt<N extends string, T>(this: DerivedObjects<Readonly<Record<N, LinkValue<T>>>>, field: N): Listing<T> {
-    // The listings kept are of these rows, each under the field its links are at.
-    const kept = this.#linksByField.get(field) as Listing<T> | undefined;
-    if (kept !== undefined) return kept;
     const links = new Set(this.objects.map(({ data }) => data[field].link));
-    const listing = new LinkedBlobs([...links], this);
-    this.#linksByField.set(field, listing);
-    return listing;
+    return new LinkedBlobs([...links], this);
   }
 
   bytesOf(link: Link<unknown>): Uint8Array | undefined {
@@ -123,7 +114,7 @@ export class DerivedObjects<F extends ValueMap> implements Listing {
     if (object !== undefined) return object.bytes;
     const schemaBlob = this.#derivation.schema.blobs.find((bytes) => linkOf(bytes) === link);
     if (schemaBlob !== undefined) return schemaBlob;
-    for (const listing of this.#listings.values()) {
+    for (const listing of this.#listings) {
       const bytes = listing.bytesOf(link);
       if (bytes !== undefined) return bytes;
     }

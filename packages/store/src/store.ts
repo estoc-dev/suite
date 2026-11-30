@@ -11,7 +11,7 @@ import {
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
-import { blobSetOf, KeptRows, recordedStatementsIn, type Source } from "./source.ts";
+import { KeptRows, recordedStatementsIn } from "./source.ts";
 
 /**
  * - Holding a blob says that it came in, and not whose it is: what reads the blobs themselves reads
@@ -105,10 +105,7 @@ export class StoreOf implements Store {
 
   async heldCollection(link: Link<unknown>): Promise<Collection> {
     const members = membersOf(await readObject(this, link, collectionSchema));
-    // Each reading reads the closures anew, so one that follows a failure of the store to read is
-    // not given that failure.
-    const source: Source = { blobCount: members.length, read: async (use) => use(await blobSetOf(members, this)) };
-    return new Collection(expressionOf(heldBlobs), source);
+    return new Collection(expressionOf(heldBlobs), this.#keptRows.sourceOfMembers(members));
   }
 
   async snapshot(): Promise<Collection> {

@@ -13,7 +13,7 @@ export type SuccessData = DataOf<typeof successSchema>;
 
 export type FailureData = DataOf<typeof failureSchema>;
 
-/** A part reading one member of the collection it reads is a step. */
+/** A mapping reading one member of the collection that its part reads is a step. */
 export type StepResult = EncodedObject<SuccessData> | EncodedObject<FailureData>;
 
 export function successOf(input: Link<unknown>, output: Link<unknown>): EncodedObject<SuccessData> {
@@ -23,10 +23,11 @@ export function successOf(input: Link<unknown>, output: Link<unknown>): EncodedO
 // A string of an object holds no lone surrogate, and a message may.
 const loneSurrogates = /\p{Surrogate}/gu;
 
-export function failureOf(input: Link<unknown>, thrown: unknown): EncodedObject<FailureData> {
+export function errorOf(thrown: unknown): string {
   const message = thrown instanceof Error ? thrown.message : String(thrown);
-  return encodeObject(failureSchema, {
-    input: new LinkValue(input),
-    error: message.replace(loneSurrogates, "\uFFFD"),
-  });
+  return message.replace(loneSurrogates, "\uFFFD");
+}
+
+export function failureOf(input: Link<unknown>, error: string): EncodedObject<FailureData> {
+  return encodeObject(failureSchema, { input: new LinkValue(input), error });
 }

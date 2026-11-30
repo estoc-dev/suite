@@ -186,6 +186,25 @@ describe("an index over records", () => {
       expect(await namesFrom(3, 5)).toEqual(["d", "e"]);
       expect(await namesFrom(5, 1)).toEqual([]);
       expect(await namesFrom(0, 0)).toEqual([]);
+      expect(await namesFrom(2, Number.MAX_SAFE_INTEGER)).toEqual(["c", "d", "e"]);
+      expect(await namesFrom(Number.MAX_SAFE_INTEGER, 1)).toEqual([]);
+    });
+
+    it("is by sixty-four fields, the last of which alone tells its rows apart", async () => {
+      const names = Array.from({ length: 64 }, (_, at) => `field${at}`);
+      const wide = schema("Wide", Object.fromEntries(names.map((name) => [name, integer()])));
+      const entries = [3, 1, 4, 2].map((last) =>
+        Object.fromEntries(names.map((name, at) => [name, at === 63 ? last : 0])),
+      );
+      const store = newStore();
+      await recordIn(store, [encodeObject(note, {})], schemas);
+      const rows = indexOverObjects(recordedStatements, note, wide, () => entries)
+        .boundTo(await store.snapshot())
+        .orderedBy(...names);
+      const byLink = entries.map((each) => encodeObject(wide, each)).sort((a, b) => (a.link < b.link ? -1 : 1));
+      expect(byLink.map(({ data }) => data.field63)).not.toEqual([1, 2, 3, 4]);
+      expect((await rowDataOf(rows)).map(({ field63 }) => field63)).toEqual([1, 2, 3, 4]);
+      expect((await rows.rowsFrom(0, 1)).map(({ data }) => data.field63)).toEqual([1]);
     });
 
     it.each([
@@ -193,6 +212,8 @@ describe("an index over records", () => {
       [0, -1],
       [0.5, 1],
       [0, Number.NaN],
+      [0, 2 ** 53],
+      [2 ** 53, 1],
     ])("is refused from %s for %s, which are not both counts of rows", async (start, count) => {
       const rows = (await rowsOf([{ name: "a" }])).orderedBy("name");
       await expect(rows.rowsFrom(start, count)).rejects.toThrow("is no count of rows");
@@ -553,7 +574,7 @@ describe("the rows of an index", () => {
     expect(names.sort()).toEqual(["a", "b", "c"]);
   });
 
-  it("are counted without being gone through, those that hold a value as well", async () => {
+  it("are counted, all of them and those of them that hold a value", async () => {
     const store = newStore();
     await recordIn(store, [first, second, third], schemas);
     const rows = countedNotes.boundTo(await store.snapshot());

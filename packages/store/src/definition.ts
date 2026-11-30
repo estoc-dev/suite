@@ -2,6 +2,7 @@ import {
   type EncodedObject,
   encodeObject,
   type Field,
+  hasLoneSurrogate,
   type Item,
   type Link,
   LinkValue,
@@ -137,6 +138,8 @@ function requireComparison(path: Path, value: ComparedValue): void {
   if (!comparedTypes.includes(type))
     refuse(`gives ${type}, and what is compared is a link, a string, an integer or a boolean`);
   if (comparedTypeOf(value) !== type) refuse(`gives ${type}, and the value given is not one`);
+  if (typeof value === "string" && hasLoneSurrogate(value))
+    refuse("gives string, and the value given holds a lone surrogate, which no string of an object does");
 }
 
 export function comparisonAlong(

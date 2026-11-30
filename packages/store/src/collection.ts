@@ -59,7 +59,6 @@ export abstract class RowsExpression<F extends ValueMap> extends Expression {
   }
 
   get results(): Expression {
-    // What reads the results of the same rows reads one expression.
     this.#results ??= new ResultsBehind(this);
     return this.#results;
   }
@@ -152,7 +151,7 @@ class RowsUnion<F extends ValueMap> extends RowsExpression<F> {
 
 // A store reads what a collection is made of, which nothing outside this package can.
 export let expressionOf: (collection: Collection) => Expression;
-export let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
+let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
 let derivationOf: <F extends ValueMap>(index: Index<F>) => Derivation<F>;
 let sourceOf: (collection: Collection) => Source | undefined;
 
@@ -309,7 +308,7 @@ function sharedSchemaOf<F extends ValueMap>(
 }
 
 function requireCountOfRows(value: number): void {
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${value} is no count of rows`);
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count of rows`);
 }
 
 /**
@@ -393,8 +392,8 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   }
 
   /**
-   * No row is worked out for the value: those that hold it are found among the rows kept when they
-   * are read, so asking for another value reads no blob again.
+   * The value is no part of a mapping: the rows that hold it are found among those kept when they
+   * are read, so asking for another value takes no step.
    */
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): UniformCollection<F> {
     return new UniformCollection(new RowsWhere(this.#rows, field, value), sourceOf(this));

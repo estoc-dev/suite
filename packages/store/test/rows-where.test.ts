@@ -199,6 +199,31 @@ describe("the rows of an index where a field holds a value given", () => {
       "the path compared gives integer, and the value given is not one",
     );
   });
+
+  it("are refused where the string given holds a lone surrogate, and are not those that hold U+FFFD", async () => {
+    const [whole, replaced] = ["\u{1F600}", "\uFFFD"];
+    const store = await storeHolding([whole, replaced].map((name) => encodeObject(shop, { ...open.data, name })));
+    expect(() => shopRows.rowsWhere("name", whole.slice(0, 1))).toThrow(
+      "the path compared gives string, and the value given holds a lone surrogate, which no string of an object does",
+    );
+    expect(await namesIn(store, shopRows.rowsWhere("name", replaced))).toEqual([replaced]);
+    expect(await namesIn(store, shopRows.rowsWhere("name", whole))).toEqual([whole]);
+  });
+
+  it("are those that hold each of the values, where sixty-four are asked one after another", async () => {
+    const names = Array.from({ length: 64 }, (_, at) => `field${at}`);
+    const wide = schema("Wide", Object.fromEntries(names.map((name) => [name, integer()])));
+    const holding = (last: number) =>
+      encodeObject(wide, Object.fromEntries(names.map((name, at) => [name, at === 63 ? last : 0])));
+    const [selected, other] = [holding(1), holding(2)];
+    const store = new Store(new SqliteBackend());
+    await store.write({ roots: [selected.link, other.link], blobs: [selected.bytes, other.bytes, ...wide.blobs] });
+    const rows = names.reduce(
+      (among, name, at) => among.rowsWhere(name, at === 63 ? 1 : 0),
+      heldBlobs.rowsOf(wide) as UniformCollection<Record<string, number>>,
+    );
+    expect((await rowsOf(rows.boundTo(await store.snapshot()))).map(({ link }) => link)).toEqual([selected.link]);
+  });
 });
 
 describe("the blobs of a collection that a path takes a value given of", () => {
@@ -273,6 +298,12 @@ describe("the blobs of a collection that a path takes a value given of", () => {
     const store = await storeHolding([open]);
     const shopSchema = heldBlobs.membersWhere(anyMemberObject.link, new LinkValue(shop.link));
     expect(await linksIn(store, shopSchema)).toEqual([shop.link]);
+  });
+
+  it("are refused where the string given holds a lone surrogate", () => {
+    expect(() => heldBlobs.membersWhere(member.field("name"), "\ud83d")).toThrow(
+      "the path compared gives string, and the value given holds a lone surrogate, which no string of an object does",
+    );
   });
 
   it("are refused where the value is of another type than the path takes", () => {

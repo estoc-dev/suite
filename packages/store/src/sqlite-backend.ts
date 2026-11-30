@@ -163,6 +163,13 @@ function stepsOf(query: RowsQuery): readonly Steps[] {
   }
 }
 
+/**
+ * What a row holds under `field`, NULL where it holds nothing there. The select it is written in
+ * names the row `row`.
+ */
+const valueHeldUnder = (field: string): Sql =>
+  sql`(SELECT held.value FROM row_values held WHERE held.row = row.link AND held.field = ${field})`;
+
 /** A select of `link` and `place`: each link once, and no two at one place. */
 function membersOf(query: MemberQuery): Sql {
   switch (query.of) {
@@ -176,7 +183,7 @@ function membersOf(query: MemberQuery): Sql {
       return sql`
         SELECT row.link AS link, row.place AS place
         FROM (${membersOf(query.rows)}) row
-        JOIN row_values held ON held.row = row.link AND held.field = ${query.field} AND held.value = ${query.value}`;
+        WHERE ${valueHeldUnder(query.field)} = ${query.value}`;
     case "rowsUnion":
       return firstAmong(
         query.rows.map((rows, at) => sql`SELECT link, ${at} AS branch, place AS branchPlace FROM (${membersOf(rows)})`),
@@ -196,15 +203,10 @@ function membersOf(query: MemberQuery): Sql {
 }
 
 function membersInOrder({ rows, by }: RowOrder): Sql {
-  const keys = by.map((field, at) => ({ field, name: verbatim(`key${at}`) }));
-  const order = joined([...keys.map(({ name }) => sql`${name}.value`), verbatim("row.link")], ", ");
-  const keyJoins = keys.map(
-    ({ field, name }) => sql`LEFT JOIN row_values ${name} ON ${name}.row = row.link AND ${name}.field = ${field}`,
-  );
+  const order = joined([...by.map(valueHeldUnder), verbatim("row.link")], ", ");
   return sql`
     SELECT row.link AS link, row_number() OVER (ORDER BY ${order}) AS place
-    FROM (${membersOf(rows)}) row
-    ${joined(keyJoins, " ")}`;
+    FROM (${membersOf(rows)}) row`;
 }
 
 export interface SqliteFiles {

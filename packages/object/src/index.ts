@@ -18,6 +18,7 @@ export {
   schemaOf,
 } from "./object.ts";
 export {
+  hasLoneSurrogate,
   type Itself,
   isValueMap,
   itself,

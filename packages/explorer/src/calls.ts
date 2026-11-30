@@ -36,9 +36,9 @@ export type ListData = DataOf<typeof listSchema>;
 /**
  * - `blobCount` of the result is how many blobs the page is of: the first so many that the store
  *   holds, in the order they were written.
- * - The page is of the first `blobCount` blobs where the parameters give a count, so it is the page
- *   that was read while the store held that many, whatever was written since. Where they give none
- *   it is of all the blobs the store holds when the call is answered.
+ * - Where the parameters give a count the page is of the first so many blobs, whatever was written
+ *   since, so a page asked again at the `blobCount` of its result is the same page. Where they give
+ *   none it is of the snapshot that the call takes of the store.
  * - A `start` below zero counts from the end of the list.
  */
 export const pageCall = {

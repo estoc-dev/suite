@@ -209,10 +209,10 @@ export class Collection {
   }
 
   /**
-   * `count` of its members at the most, after the first `start`. They go in one order for a
-   * collection and a source, so going from one stretch to the next gives each member once. The
-   * blobs of a store go in the order they were written, and what is made of them where each first
-   * comes going through those.
+   * `count` of its members at the most, after the first `start`. A collection bound to a source
+   * gives its members in the same order each time, so going from one stretch to the next gives each
+   * member once. That of the blobs of a store is the order they were written, and that of a union
+   * is one of its parts after another.
    */
   async membersFrom(start: number, count: number): Promise<Link<unknown>[]> {
     requireCountOf("members", start);

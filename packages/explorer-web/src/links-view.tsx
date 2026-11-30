@@ -1,19 +1,19 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
-import { type LinkSource, readLinkSetPage } from "./link-page.ts";
+import { type LinkSetPage, type LinkSource, readLinkSetPage } from "./link-page.ts";
 import { fragmentOf, type LinkSet, type LinksPlace } from "./place.ts";
 import { quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
 export function remainingLinksView(
-  { links, linkCount }: { readonly links: readonly unknown[]; readonly linkCount: number },
+  { links, linkCount, blobCount }: Pick<LinkSetPage, "links" | "linkCount" | "blobCount">,
   set: LinkSet,
 ): JSX.Element {
   return (
     linkCount > links.length && (
       <p class="note remaining">
         The first {links.length} of{" "}
-        <a class="link" href={fragmentOf(set)}>
+        <a class="link" href={fragmentOf({ ...set, blobCount })}>
           {quantityOf(linkCount, "object", "objects")}
         </a>
         .

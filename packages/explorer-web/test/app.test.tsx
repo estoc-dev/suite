@@ -11,6 +11,7 @@ import {
   entriesOf,
   entrySchema,
   type GivenAction,
+  type LinkPair,
   listOf,
   sourceHolding,
   sourceOf,
@@ -767,19 +768,16 @@ describe("the page of an action", () => {
     await vi.waitFor(() => expect(typedIn(root)).toContainEqual(["others", `${entry.link}\n${other}`]));
   });
 
-  it("leads to the page of the objects written to the schema where more are held than it lists", async () => {
+  it("leads to the page of the objects it counted where more are held than it lists, whatever was written since", async () => {
     location.hash = placeOf(greet);
     const objects = Array.from({ length: 12 }, (_, at) => linkOf(Uint8Array.of(at)));
-    const root = show(
-      sourceWithActions(
-        sourceWithLinks(sourceOf(), { objects: objects.map((object) => [entrySchema.link, object] as const) }),
-        greet,
-      ),
-    );
+    const held = objects.map((object): LinkPair => [entrySchema.link, object]);
+    const root = show(sourceWithActions(sourceWithLinks(sourceOf(), { objects: held }), greet));
     await vi.waitFor(() => expect(textsOf(root, ".remaining")).toEqual(["The first 10 of 12 objects."]));
     expect(textsOf(root, ".candidates a")).toEqual(objects.slice(0, 10));
-    const place = `#objects=${encodeURIComponent(entrySchema.link)}`;
+    const place = `#objects=${encodeURIComponent(entrySchema.link)}&blobCount=12`;
     expect(hrefsOf(root, ".remaining a")).toEqual([["12 objects", place]]);
+    held.push([entrySchema.link, linkOf(Uint8Array.of(12))]);
     await open(place);
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, ".sources a")).toEqual(objects);

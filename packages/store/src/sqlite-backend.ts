@@ -364,7 +364,6 @@ export class SqliteBackend {
     return this.#sql.get`SELECT bytes FROM objects WHERE link = ${link}`?.bytes as Uint8Array | undefined;
   }
 
-  /** What `query` gives in its order: all of it, or what `stretch` is of. */
   async linksOf(query: MemberQuery, stretch?: Stretch): Promise<Link<unknown>[]> {
     const members = this.#all(sql`SELECT link FROM (${membersOf(query)}) ORDER BY place ${stretchOf(stretch)}`);
     return members.map(({ link }) => link as Link<unknown>);

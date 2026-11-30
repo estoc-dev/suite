@@ -205,13 +205,13 @@ describe("what links to a blob, under its view", () => {
     await vi.waitFor(() => expect(textsOf(sectionOf(view), ".note")).toEqual(["Nothing the store holds links to it."]));
   });
 
-  it("is the first of them where there are more, with a link to the page of all of them", async () => {
+  it("is the first of them where there are more, with a link to the page of them among the blobs it was read of", async () => {
     const sources = sourcesOf(12);
     const view = await viewOver(linkedFrom(...sources), target);
     await vi.waitFor(() => expect(textsOf(sectionOf(view), ".note")).toEqual(["The first 10 of 12 objects."]));
     expect(hrefsOf(sectionOf(view), "a")).toEqual([
       ...sources.slice(0, 10).map((link) => `#${link}`),
-      `#sources=${encodeURIComponent(target)}`,
+      `#sources=${encodeURIComponent(target)}&blobCount=13`,
     ]);
   });
 

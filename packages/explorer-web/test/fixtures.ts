@@ -46,8 +46,8 @@ function pageIn<T>(items: readonly T[], start: number, limit: number): { start: 
 
 /**
  * Gives the pages of `lists` by the rule of a runtime, reading the rows as they are when it is
- * asked. Each row stands for a blob: a page at a count of blobs is of the first so many rows. It
- * lists no action, and holds no object written to a schema and nothing that links to a blob.
+ * asked. Each row stands for a blob: a page at a count of no more blobs than there are rows is of
+ * the first so many rows. It lists no action, and holds no object written to a schema and nothing that links to a blob.
  */
 export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource & LinkSource {
   const blobs = readerOf(...lists.flatMap(({ rowSchema }) => rowSchema.blobs));
@@ -82,7 +82,7 @@ export type LinkPair = readonly [Link<unknown>, Link<unknown>];
  * - Each of `objects` is a schema and an object written to it, and each of `links` a blob and what
  *   links to it.
  * - Gives the pages of them by the rule of a runtime, in the order given. Each pair stands for a
- *   blob: a page at a count of blobs is of the first so many pairs.
+ *   blob: a page at a count of no more blobs than there are pairs is of the first so many pairs.
  */
 export function sourceWithLinks<S extends object>(
   source: S,

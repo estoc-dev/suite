@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { ed25519, identityKit, signatureSchema } from "@estoc/identity";
+import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { generateKey, heldKeys } from "@estoc/keyring";
 import {
   grant,
@@ -19,14 +19,14 @@ import {
 } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, collect, fetchService, openInbox, recordedSignatures } from "@estoc/mailbox-service";
-import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
+import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, schemaOf } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import { SqliteBackend, Store } from "@estoc/store";
+import { SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { Client, socketChannel } from "../src/index.ts";
 import { heldBlobSchema } from "../src/runtime.ts";
-import { makeTemporaryFolder, noteSchema } from "./fixtures.ts";
+import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const sample = fileURLToPath(new URL("../src/sample.ts", import.meta.url));
@@ -79,6 +79,27 @@ async function makePaths() {
   return { database: join(folder, "store.db"), keptOutcomes: join(folder, "kept.db"), pages };
 }
 
+/** Writes `note` and a signature over it by the agent of an identity, and records the key of that agent and when each was written. */
+async function writeSignedNote(database: string) {
+  const { publish, secretKeys, signatures } = identityKit;
+  const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+  const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
+  const signedIdentity = await publish(root, { agents: [agentKey.signer.key], at: 1 });
+  const signature = await signatures.actor(agentKey.signer, signedIdentity, async (inHand) => inHand).sign(note);
+  const backend = new SqliteBackend({ blobsFile: { path: database } });
+  try {
+    const store = new Store(backend);
+    await store.record({ statements: [agentKey.link], blobs: agentKey.blobs });
+    await store.write({ roots: [note.link], blobs: noteBlobs });
+    await store.record(writtenObjectsOf([note.link], 2));
+    await store.write({ roots: [signature.link], blobs: signature.blobs });
+    await store.record(writtenObjectsOf([signature.link], 3));
+  } finally {
+    backend.close();
+  }
+  return { agentKey, signedIdentity, signature };
+}
+
 describe("main.ts", { timeout: 20_000 }, () => {
   it("shows the store at its database to a page of the origin it writes, with the pages of its folder", async () => {
     const { database, keptOutcomes, pages } = await makePaths();
@@ -95,9 +116,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await runtime.stop()).toBe(0);
   });
 
-  it("shows the indexes of the suite, each under its name and in its order, with the rows of what the sample recorded", async () => {
+  it("shows the indexes of the suite, each under its name and in its order, with the rows of what the store holds", async () => {
     const { database, keptOutcomes, pages } = await makePaths();
-    expect(await run(sample, [database])).toEqual({ code: 0, stderr: "" });
+    const { agentKey, signedIdentity, signature } = await writeSignedNote(database);
     const runtime = await start([database, keptOutcomes, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     onTestFinished(() => socket.terminate());
@@ -115,10 +136,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Recorded Identity Versions", ["identifier", "signedIdentity"]],
       ["Recorded Signatures", ["object", "signature"]],
     ]);
-    const sampleKey = identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
     const { rows } = await client.page("Held Keys", 0, 10);
     expect(rows.map((bytes) => decodeObject(bytes, heldKeys.rowSchema).data)).toEqual([
-      { key: new LinkValue(sampleKey.key.link), secretKey: new LinkValue(sampleKey.link) },
+      { key: new LinkValue(agentKey.key.link), secretKey: new LinkValue(agentKey.link) },
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Mailbox Grants", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
@@ -127,20 +147,19 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await client.page("Opened Mailboxes", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     const recorded = await client.page("Recorded Signatures", 0, 10);
-    expect(recorded.rowCount).toBe(1);
-    const [recordedSignature] = recorded.rows.map((bytes) => decodeObject(bytes, recordedSignatures.rowSchema).data);
-    assert.exists(recordedSignature);
-    const signature = await readObject(client, recordedSignature.signature.link, signatureSchema);
-    // A post each day, the photo, the signature over it and the signed identity of that signature.
-    const arrivals = await client.page("Arrivals of Roots and Signed Identities", 0, 200);
-    expect(arrivals.rowCount).toBe(123);
+    expect(recorded.rows.map((bytes) => decodeObject(bytes, recordedSignatures.rowSchema).data.signature.link)).toEqual(
+      [signature.link],
+    );
+    const arrivals = await client.page("Arrivals of Roots and Signed Identities", 0, 10);
     expect(
-      arrivals.rows.map((bytes) => decodeObject(bytes, signedIdentityArrivalsView.index.rowSchema).data.object.link),
-    ).toContain(signature.data.signedIdentity.link);
+      arrivals.rows
+        .map((bytes) => decodeObject(bytes, signedIdentityArrivalsView.index.rowSchema).data.object.link)
+        .sort(),
+    ).toEqual([note.link, signature.link, signedIdentity.link].sort());
     const versions = await client.page("Identity Versions", 0, 10);
     expect(
       versions.rows.map((bytes) => decodeObject(bytes, identityVersions.rowSchema).data.signedIdentity.link),
-    ).toEqual([signature.data.signedIdentity.link]);
+    ).toEqual([signedIdentity.link]);
   });
 
   it("makes a store at a database path that has none, and performs the actions of the suite on it", async () => {
@@ -216,12 +235,12 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("keeps what its lists read of the store in the file it is given, and shows the same from it when run again", async () => {
     const { database, keptOutcomes, pages } = await makePaths();
-    expect(await run(sample, [database])).toEqual({ code: 0, stderr: "" });
+    await writeSignedNote(database);
     async function arrivalsShown() {
       const runtime = await start([database, keptOutcomes, pages]);
       const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
       await once(socket, "open");
-      const page = await new Client(socketChannel(socket)).page("Arrivals of Roots and Signed Identities", 0, 200);
+      const page = await new Client(socketChannel(socket)).page("Arrivals of Roots and Signed Identities", 0, 10);
       socket.terminate();
       expect(await runtime.stop()).toBe(0);
       return page;
@@ -235,7 +254,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       }
     };
     const first = await arrivalsShown();
-    expect(first.rowCount).toBe(123);
+    expect(first.rowCount).toBe(3);
     const outcomeCount = keptOutcomeCount();
     expect(outcomeCount).toBeGreaterThan(0);
     expect(await arrivalsShown()).toEqual(first);

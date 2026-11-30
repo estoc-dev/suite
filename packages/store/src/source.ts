@@ -1,5 +1,4 @@
 import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
-import { closureIn } from "./batch.ts";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import {
   type Derivation,
@@ -13,7 +12,7 @@ import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, S
 
 /**
  * Blobs that stay as they are: the first so many of a store in the order they were written,
- * whatever is written to it afterwards, or the members of a collection object with their closures.
+ * whatever is written to it afterwards, or the members of a collection object.
  */
 export interface Source {
   readonly blobCount: number;
@@ -27,13 +26,13 @@ export interface Source {
 export class Reading {
   /** What gives the blobs of the source. */
   readonly blobs: MemberQuery;
-  readonly #sourceBlobs: Reader;
+  readonly #heldBlobs: Reader;
   readonly #backend: SqliteBackend;
 
-  /** `sourceBlobs` gives the blobs of the source, and none for any other link. */
-  constructor(blobs: MemberQuery, sourceBlobs: Reader, backend: SqliteBackend) {
+  /** `heldBlobs` gives the blobs that `backend` holds. */
+  constructor(blobs: MemberQuery, heldBlobs: Reader, backend: SqliteBackend) {
     this.blobs = blobs;
-    this.#sourceBlobs = sourceBlobs;
+    this.#heldBlobs = heldBlobs;
     this.#backend = backend;
   }
 
@@ -47,7 +46,7 @@ export class Reading {
       const inputs = await collection.membersIn(this);
       const stepsOfParts = { inputs, mappings: parts.map(({ mapping }) => mapping.definition.link) };
       for (const input of await this.#backend.inputsLackingOutcome(stepsOfParts)) {
-        // What the source fails to give is thrown here and is the outcome of no step.
+        // What the store fails to give is thrown here and is the outcome of no step.
         const blob = await this.#blobAt(input);
         for (const { mapping } of parts)
           if (!(await this.#backend.hasOutcome(mapping.definition.link, input)))
@@ -79,16 +78,17 @@ export class Reading {
   }
 
   /**
-   * The closure is read before any mapping is given the blob: of the blobs of the source, and of
-   * what is kept for a row, which is written to no store. It throws where neither gives a blob of
-   * the closure.
+   * The closure is read before any mapping is given the blob: of what is kept for a row, which is
+   * written to no store, and of the blobs that the store holds. What is kept is asked first, so the
+   * store is asked for what a row links to and not for the row. It throws where neither gives a
+   * blob of the closure.
    */
   #blobAt(link: Link<unknown>): Promise<BlobWithClosure> {
     const closureBlobs: Reader = {
       get: async (blobLink) => {
-        const bytes = (await this.#sourceBlobs.get(blobLink)) ?? (await this.#keptObjectAt(blobLink));
+        const bytes = (await this.#keptObjectAt(blobLink)) ?? (await this.#heldBlobs.get(blobLink));
         if (bytes === undefined)
-          throw new Error(`${link} is read of a source that gives no blob for ${blobLink} of its closure`);
+          throw new Error(`${link} is read of a store that gives no blob for ${blobLink} of its closure`);
         return bytes;
       },
     };
@@ -144,35 +144,22 @@ export class KeptRows {
     return this.#sourceOfFirst(blobCount);
   }
 
-  /**
-   * `members` lists each of them once, and the store holds their closures. Each reading reads the
-   * closures anew, so one that follows a failure of the store to read is not given that failure.
-   */
+  /** `members` lists each of them once, and the store holds their closures. */
   sourceOfMembers(members: readonly Link<unknown>[]): Source {
-    return {
-      blobCount: members.length,
-      read: async (use) => {
-        const closures = await closuresIn(this.#heldBlobs, members);
-        const closureBlobs: Reader = { get: (link) => closures.get(link) };
-        return use(new Reading({ of: "listed", links: members }, closureBlobs, this.#backend));
-      },
-    };
+    const reading = new Reading({ of: "listed", links: members }, this.#heldBlobs, this.#backend);
+    return { blobCount: members.length, read: (use) => use(reading) };
   }
 
   /**
-   * - A blob is put after its closure, so the first so many hold the closure of each of them, and
-   *   a step whose outcome is kept reads no blob to check it.
+   * - A blob is put after its closure, so the first so many hold the closure of each of them:
+   *   reading one of them reads no blob written since, and a step whose outcome is kept reads no
+   *   blob to check it.
    * - One reading of it goes at a time, so of those that overlap one takes each step and the others
    *   find its outcome kept. What an index reads therefore waits without end if it reads the rows of
    *   the same store.
    */
   #sourceOfFirst(blobCount: number): Source {
-    // A blob written since is held by the store, and is not one that a reading is over.
-    const sourceBlobs: Reader = {
-      get: async (link) =>
-        (await this.#backend.hasAmongFirst(blobCount, link)) ? this.#heldBlobs.get(link) : undefined,
-    };
-    const reading = new Reading({ of: "blobs", blobCount }, sourceBlobs, this.#backend);
+    const reading = new Reading({ of: "blobs", blobCount }, this.#heldBlobs, this.#backend);
     return { blobCount, read: (use) => this.#inTurn(() => use(reading)) };
   }
 
@@ -185,13 +172,4 @@ export class KeptRows {
     );
     return turn;
   }
-}
-
-async function closuresIn(
-  reader: Reader,
-  links: readonly Link<unknown>[],
-): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
-  const blobs = new Map<Link<unknown>, Uint8Array>();
-  for (const link of links) for (const [blobLink, bytes] of await closureIn(reader, link)) blobs.set(blobLink, bytes);
-  return blobs;
 }

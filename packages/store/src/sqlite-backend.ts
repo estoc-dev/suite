@@ -354,11 +354,6 @@ export class SqliteBackend {
     return this.#sql.get`SELECT count(*) AS blobCount FROM store.blobs`?.blobCount as number;
   }
 
-  /** Whether the blob at `link` is one of the first `blobCount` put. */
-  async hasAmongFirst(blobCount: number, link: Link<unknown>): Promise<boolean> {
-    return this.#all(sql`SELECT 1 FROM (${firstBlobs(blobCount)}) WHERE link = ${link}`).length > 0;
-  }
-
   /** The bytes kept under `link`: those of a row, of a result, or of a blob of the schema of one. */
   async keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
     return this.#sql.get`SELECT bytes FROM objects WHERE link = ${link}`?.bytes as Uint8Array | undefined;

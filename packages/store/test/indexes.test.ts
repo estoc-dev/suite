@@ -1,4 +1,5 @@
 import {
+  blobsOf,
   type EncodedObject,
   encodeObject,
   encodeSchema,
@@ -14,6 +15,7 @@ import { array, type DataOf, integer, link, optional, schema, string } from "@es
 import { describe, expect, it } from "vitest";
 import {
   type Batch,
+  collectionOf,
   heldBlobs,
   heldObjectsOf,
   type Index,
@@ -358,7 +360,7 @@ describe("an index whose rows read a blob of a recorded object's closure", () =>
     const { store } = await storeFailingToRead(async () => undefined);
     const givenObjects: Link<unknown>[] = [];
     await expect(rowDataOf(aboutNamesNoting(givenObjects).boundTo(await store.snapshot()))).rejects.toThrow(
-      `${record.link} is read of a source that gives no blob for ${about.link} of its closure`,
+      `${record.link} is read of a store that gives no blob for ${about.link} of its closure`,
     );
     expect(givenObjects).toEqual([]);
   });
@@ -754,10 +756,22 @@ describe("an index over blobs", () => {
       expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["nested", "other", "reaching"]);
     });
 
+    it("is not filled over a collection object when the store throws for a member, and the members are still counted", async () => {
+      const diskError = new Error("the disk is gone");
+      const { store, failing } = await storeGiving(other.link, () => Promise.reject(diskError));
+      const collection = collectionOf([other.link, reaching.link].sort());
+      await store.write(batchOf([collection], blobsOf(collection)));
+      const members = await store.heldCollection(collection.link);
+      expect(await members.memberCount()).toBe(2);
+      await expect(rowDataOf(tagNames.boundTo(members))).rejects.toBe(diskError);
+      failing.isOn = false;
+      expect(await namesOf(tagNames.boundTo(members))).toEqual(["other", "reaching"]);
+    });
+
     it("is not filled when the store does not hold a blob that it lists", async () => {
       const { store } = await storeGiving(other.link, async () => undefined);
       await expect(rowDataOf(tagNames.boundTo(await store.snapshot()))).rejects.toThrow(
-        `${other.link} is read of a source that gives no blob for ${other.link} of its closure`,
+        `${other.link} is read of a store that gives no blob for ${other.link} of its closure`,
       );
     });
 

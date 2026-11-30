@@ -164,7 +164,8 @@ const mailboxOf = ({
 });
 
 function openDatabase(path: string, schema: string): DatabaseSync {
-  const database = new DatabaseSync(path);
+  // Given a bare name SQLite reads one that starts with `file:` as a URI, and `:memory:` as no file.
+  const database = new DatabaseSync(path.startsWith("/") ? path : `./${path}`);
   // FULL, the default, leaves the journal's removal unsynced, so a write
   // followed closely by a power loss can be rolled back.
   database.exec(`PRAGMA synchronous = EXTRA; ${schema}`);

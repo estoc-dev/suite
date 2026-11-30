@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { access, readFile, stat, writeFile } from "node:fs/promises";
+import { access, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { type AddressInfo, createServer } from "node:net";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { identityKit, isSameKey } from "@estoc/identity";
 import { Keyring } from "@estoc/keyring";
@@ -13,8 +15,16 @@ import { makeTemporaryPath, signedIdentities, writtenObjectsIn } from "./fixture
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const smoke = fileURLToPath(new URL("../src/smoke.ts", import.meta.url));
 
-async function run(script: string, args: readonly string[], settings: Readonly<Record<string, string>> = {}) {
-  const child = spawn(process.execPath, [script, ...args], { env: { ...process.env, ...settings } });
+async function run(
+  script: string,
+  args: readonly string[],
+  settings: Readonly<Record<string, string>> = {},
+  workingDirectory?: string,
+) {
+  const child = spawn(process.execPath, [script, ...args], {
+    env: { ...process.env, ...settings },
+    cwd: workingDirectory,
+  });
   let stdout = "";
   let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (chunk) => {
@@ -40,9 +50,10 @@ async function settingsAtFreePort() {
   };
 }
 
-async function start(settings: Readonly<Record<string, string>>) {
+async function start(settings: Readonly<Record<string, string>>, workingDirectory?: string) {
   const child = spawn(process.execPath, [main], {
     env: { ...process.env, ...settings },
+    cwd: workingDirectory,
     stdio: ["ignore", "pipe", "inherit"],
   });
   onTestFinished(() => void child.kill());
@@ -90,6 +101,22 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(second.line).toContain(`as ${root}`);
     expect(await mailbox.pickUp()).toEqual([new Uint8Array([1])]);
     expect(await second.stop()).toBe(0);
+  });
+
+  it("keeps the store, the accounts and the mailboxes in the one file that MAILBOX_DATABASE names, where the name starts with `file:`", async () => {
+    const settings = { ...(await settingsAtFreePort()), MAILBOX_DATABASE: "file:service.db" };
+    const folder = dirname(await makeTemporaryPath());
+    expect((await run(main, ["setup"], settings, folder)).code).toBe(0);
+    const service = await start(settings, folder);
+    const mailbox = await openTestMailbox(settings.MAILBOX_ORIGIN);
+    expect((await fetch(mailbox.url, { method: "POST", body: new Uint8Array([1]) })).status).toBe(204);
+    expect(await service.stop()).toBe(0);
+    expect(await readdir(folder)).toEqual([settings.MAILBOX_DATABASE]);
+    const database = new DatabaseSync(join(folder, settings.MAILBOX_DATABASE), { readOnly: true });
+    onTestFinished(() => database.close());
+    const tables = database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
+    expect(tables.map(({ name }) => name)).toEqual(["accounts", "blobs", "mailboxes", "messages"]);
+    expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 1 });
   });
 
   it("listens at the address that MAILBOX_HOST names", async () => {

@@ -3,7 +3,7 @@ import { type EncodedObject, encodeObject, LinkValue, linkOf, ObjectValue, objec
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { arrivalsView, Intake, SqliteBackend, Store, view, writtenObjectsOf } from "../src/index.ts";
-import { nodeDatabases } from "../src/node.ts";
+import { memoryDatabases } from "./databases.ts";
 
 // A letter names the card of whoever wrote it and may enclose a note, so the closure of a letter
 // holds an object of the schema the view is made for and one of another.
@@ -30,7 +30,7 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
 const arrivalsOfCards = arrivalsView(cardSchema);
 
 function sides() {
-  const backend = new SqliteBackend(nodeDatabases());
+  const backend = new SqliteBackend(memoryDatabases());
   const store = new Store(backend);
   let now = 0;
   const intake = new Intake(store, () => now);
@@ -143,7 +143,7 @@ describe("when something came to a user's devices, by the records of a store", (
         if (!isCountable) throw new Error("the count is gone");
         return super.blobCount();
       }
-    })(nodeDatabases());
+    })(memoryDatabases());
     const store = new Store(backend);
     const ada = card("Ada");
     await store.write({ roots: [ada.link], blobs: blobsWith(ada) });

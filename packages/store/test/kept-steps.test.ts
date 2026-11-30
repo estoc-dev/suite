@@ -1,13 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { blobsOf, type EncodedObject, encodeObject, type Link, readObjectFitting } from "@estoc/object";
-import { integer, schema, string } from "@estoc/schema";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { blobsOf, encodeObject, type Link, readObjectFitting } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
+import { describe, expect, it } from "vitest";
 import {
   collectionOf,
   heldBlobs,
-  type Index,
   indexOver,
   type KeptOutcome,
   memberObjectOf,
@@ -16,41 +12,22 @@ import {
   Store,
   type UniformCollection,
 } from "../src/index.ts";
-import { nodeDatabases } from "../src/node.ts";
+import { memoryDatabases } from "./databases.ts";
 import { failuresOf } from "./objects.ts";
+import {
+  first,
+  keepIn,
+  lengthSchema,
+  note,
+  second,
+  storeIn,
+  wordless,
+  wordSchema,
+  wordsCalling,
+  wordsOf,
+} from "./words.ts";
 
-const note = schema("Note", { text: string() });
-const wordSchema = schema("Word", { word: string() });
-const lengthSchema = schema("Length", { length: integer() });
-type WordRow = { readonly word: string };
-
-const noteOf = (text: string) => encodeObject(note, { text });
-const [first, second, wordless] = [noteOf("a"), noteOf("b c"), noteOf("")];
-
-function wordsCalling(onRead: (link: Link<unknown>) => void): Index<WordRow> {
-  return indexOver(heldBlobs, wordSchema, "words", async function* ({ link }, reader) {
-    onRead(link);
-    const object = await readObjectFitting(reader, link, note);
-    if (object === undefined) return;
-    if (object.data.text === "") throw new Error("no words");
-    for (const word of object.data.text.split(" ")) yield { word };
-  });
-}
-
-async function wordsOf(rows: UniformCollection<WordRow>): Promise<string[]> {
-  const words: string[] = [];
-  for await (const { data } of rows.orderedBy("word")) words.push(data.word);
-  return words;
-}
-
-async function keepIn(store: Store, ...objects: readonly EncodedObject[]): Promise<void> {
-  await store.write({
-    roots: objects.map(({ link }) => link),
-    blobs: [...objects.map(({ bytes }) => bytes), ...note.blobs],
-  });
-}
-
-const newStore = (backend = new SqliteBackend(nodeDatabases())) => new Store(backend);
+const newStore = (backend = new SqliteBackend(memoryDatabases())) => new Store(backend);
 
 describe("what an index gave of a blob", () => {
   it("is kept for a snapshot taken before the one it was read of, where it gave no row as where it gave some", async () => {
@@ -153,7 +130,7 @@ describe("what an index gave of a blob", () => {
         override get(link: Link<unknown>) {
           return isGone && link === second.link ? Promise.reject(diskError) : super.get(link);
         }
-      })(nodeDatabases()),
+      })(memoryDatabases()),
     );
     await keepIn(store, first);
     await keepIn(store, second);
@@ -180,7 +157,7 @@ describe("what rows that paths or a schema give took of a blob", () => {
           onRequest(link);
           return super.get(link);
         }
-      })(nodeDatabases()),
+      })(memoryDatabases()),
     );
     await keepIn(store, first, second);
     return store;
@@ -212,59 +189,6 @@ describe("what rows that paths or a schema give took of a blob", () => {
 describe("what a store kept of a blob", () => {
   const rowOf = (word: string) => encodeObject(wordSchema, { word });
 
-  async function storeIn(backend: SqliteBackend): Promise<Store> {
-    const store = new Store(backend);
-    await keepIn(store, first, second, wordless);
-    return store;
-  }
-
-  it("is given to another store that keeps to the same file, where the index gave rows, gave none, or failed", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "kept-steps-"));
-    const keptOutcomesFile = { path: join(folder, "outcomes.db") };
-    const backends = [
-      new SqliteBackend(nodeDatabases({ keptOutcomesFile })),
-      new SqliteBackend(nodeDatabases({ keptOutcomesFile })),
-    ] as const;
-    onTestFinished(async () => {
-      for (const backend of backends) backend.close();
-      await rm(folder, { recursive: true });
-    });
-    const [store, laterStore] = [await storeIn(backends[0]), await storeIn(backends[1])];
-    const givenLinks: Link<unknown>[] = [];
-    const words = wordsCalling((link) => givenLinks.push(link));
-    await wordsOf(words.boundTo(await store.snapshot()));
-    expect(givenLinks).toContain(note.link);
-    givenLinks.length = 0;
-    const laterWords = words.boundTo(await laterStore.snapshot());
-    expect(await wordsOf(laterWords)).toEqual(["a", "b", "c"]);
-    expect(await failuresOf(laterWords)).toEqual([{ input: wordless.link, error: "no words" }]);
-    expect(givenLinks).toEqual([]);
-  });
-
-  it("is read by an index over its rows of another store that keeps to the same file, with the schema of the rows", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "kept-steps-"));
-    const keptOutcomesFile = { path: join(folder, "outcomes.db") };
-    const backends = [
-      new SqliteBackend(nodeDatabases({ keptOutcomesFile })),
-      new SqliteBackend(nodeDatabases({ keptOutcomesFile })),
-    ] as const;
-    onTestFinished(async () => {
-      for (const backend of backends) backend.close();
-      await rm(folder, { recursive: true });
-    });
-    const [store, laterStore] = [await storeIn(backends[0]), await storeIn(backends[1])];
-    const words = wordsCalling(() => {});
-    await wordsOf(words.boundTo(await store.snapshot()));
-    const lengths = indexOver(words, lengthSchema, "lengths", async function* ({ link }, reader) {
-      const row = await readObjectFitting(reader, link, wordSchema);
-      if (row !== undefined) yield { length: row.data.word.length };
-    });
-    const read: number[] = [];
-    for await (const { data } of lengths.boundTo(await laterStore.snapshot())) read.push(data.length);
-    expect(read).toEqual([1]);
-    expect(await failuresOf(lengths.boundTo(await laterStore.snapshot()))).toEqual([]);
-  });
-
   it("is not read by an index over its rows where the bytes kept for a row are those of another", async () => {
     let isDamaged = true;
     const store = await storeIn(
@@ -272,7 +196,7 @@ describe("what a store kept of a blob", () => {
         override async keptObjectAt(link: Link<unknown>) {
           return isDamaged && link === rowOf("c").link ? rowOf("d").bytes : super.keptObjectAt(link);
         }
-      })(nodeDatabases()),
+      })(memoryDatabases()),
     );
     const lengths = indexOver(
       wordsCalling(() => {}),
@@ -303,7 +227,7 @@ describe("what a store kept of a blob", () => {
           const objectsKept = new Map([...objects].filter(([link]) => link !== rowOf("c").link));
           return super.keep(mapping, input, outcome, objectsKept);
         }
-      })(nodeDatabases()),
+      })(memoryDatabases()),
     );
     const words = wordsCalling(() => {});
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
@@ -318,7 +242,7 @@ describe("what a store kept of a blob", () => {
           const objects = await super.rowsInOrder(order);
           return objects.map((kept) => (kept.link === rowOf("c").link ? { ...kept, bytes: rowOf("d").bytes } : kept));
         }
-      })(nodeDatabases()),
+      })(memoryDatabases()),
     );
     const words = wordsCalling(() => {});
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(

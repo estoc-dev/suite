@@ -142,13 +142,14 @@ describe("a client of a runtime", () => {
   });
 
   it("reads a page of Records as they were at the blobs it counts, though a statement is recorded while it is read", async () => {
-    let recordAfterListing: (() => Promise<void>) | undefined;
+    let recordAfterCounting: (() => Promise<void>) | undefined;
     const backend = new (class extends SqliteBackend {
-      override async *blobs(start?: number) {
-        yield* super.blobs(start);
-        const record = recordAfterListing;
-        recordAfterListing = undefined;
+      override async blobCount() {
+        const blobCount = await super.blobCount();
+        const record = recordAfterCounting;
+        recordAfterCounting = undefined;
         await record?.();
+        return blobCount;
       }
     })();
     const writer = await storeOfNote(backend);
@@ -156,7 +157,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(new Store(backend));
     const earlier = await client.page("Records", -1, 1);
     const later = writtenObjectsOf([linkOf(image)], 2);
-    recordAfterListing = () => writer.record(later);
+    recordAfterCounting = () => writer.record(later);
     expect(await client.page("Records", -1, 1)).toEqual(earlier);
     const page = await client.page("Records", -1, 1);
     // The later statement and its Record.

@@ -844,20 +844,21 @@ describe("the rows of an index bound to a snapshot", () => {
   });
 
   it("are those of the blobs they count, though more are written while an index of records and of blobs is read", async () => {
-    let writeAfterListing: (() => Promise<void>) | undefined;
+    let writeAfterCounting: (() => Promise<void>) | undefined;
     const backend = new (class extends SqliteBackend {
-      override async *blobs(start?: number) {
-        yield* super.blobs(start);
-        const write = writeAfterListing;
-        writeAfterListing = undefined;
+      override async blobCount() {
+        const blobCount = await super.blobCount();
+        const write = writeAfterCounting;
+        writeAfterCounting = undefined;
         await write?.();
+        return blobCount;
       }
     })();
     const [writer, store] = [newStore(backend), newStore(backend)];
     const union = noteNames.union(tagNames);
     await recordIn(writer, [first], [firstTag.bytes, ...schemas]);
     const heldCount = await blobCountOf(writer);
-    writeAfterListing = () => recordIn(writer, [second], [secondTag.bytes]);
+    writeAfterCounting = () => recordIn(writer, [second], [secondTag.bytes]);
     const rows = union.boundTo(await store.snapshot());
     expect(await namesOf(rows)).toEqual(["a", "x"]);
     expect(rows.blobCount).toBe(heldCount);

@@ -20,9 +20,11 @@ import {
   indexOver,
   type KeptObject,
   type KeptOutcome,
-  type RowWithValues,
+  type KeptRow,
+  type RowsQuery,
   SqliteBackend,
   type SqliteFiles,
+  type Steps,
   Store,
   successSchema,
 } from "../src/index.ts";
@@ -35,20 +37,55 @@ const [mapping, otherMapping] = [linkOf(utf8("mapping")), linkOf(utf8("other map
 const [input, otherInput] = [linkOf(utf8("input")), linkOf(utf8("other input"))];
 
 const keptObjectOf = (text: string): KeptObject => ({ link: linkOf(utf8(text)), bytes: utf8(text) });
+const successOf = (row: string) => `${row} was given`;
 
-const givenRow = (text: string, values: Readonly<Record<string, FieldValue>> = {}): RowWithValues => ({
-  row: keptObjectOf(text),
-  success: keptObjectOf(`${text} was given`),
+const keptRow = (row: string, values: Readonly<Record<string, FieldValue>> = {}): KeptRow => ({
+  row: linkOf(utf8(row)),
+  success: linkOf(utf8(successOf(row))),
   valuesByField: new Map(Object.entries(values)),
 });
 
-const rowsGiven = (...texts: string[]) => ({ rows: texts.map((text) => givenRow(text)) });
-const thrown = { failure: keptObjectOf("it threw") };
+interface Given {
+  readonly outcome: KeptOutcome;
+  readonly objects: ReadonlyMap<Link<unknown>, Uint8Array>;
+}
 
-/** The values are kept for SQL, and a backend gives none of them back. */
-const keptOf = ({ rows }: { readonly rows: readonly RowWithValues[] }): KeptOutcome => ({
-  rows: rows.map(({ row, success }) => ({ row, success })),
+const rowsGiven = (...rows: string[]): Given => ({
+  outcome: { rows: rows.map((row) => keptRow(row)) },
+  objects: blobsOf(...rows.flatMap((row) => [row, successOf(row)])),
 });
+
+const rowsWithValues = (valuesByRow: Readonly<Record<string, Readonly<Record<string, FieldValue>>>>): Given => ({
+  outcome: { rows: Object.entries(valuesByRow).map(([row, values]) => keptRow(row, values)) },
+  objects: rowsGiven(...Object.keys(valuesByRow)).objects,
+});
+
+const thrown: Given = { outcome: { failure: linkOf(utf8("it threw")) }, objects: blobsOf("it threw") };
+
+const keep = (backend: SqliteBackend, ofMapping: Link<unknown>, ofInput: Link<unknown>, { outcome, objects }: Given) =>
+  backend.keep(ofMapping, ofInput, outcome, objects);
+
+const stepsOf = (ofMapping: Link<unknown>, ...inputs: Link<unknown>[]): Steps => ({
+  inputs: { of: "listed", links: inputs },
+  mappings: [ofMapping],
+});
+
+/** The rows and the results that a backend gives of one mapping and one input, where it keeps an outcome of the two. */
+async function keptIn(backend: SqliteBackend, ofMapping: Link<unknown>, ofInput: Link<unknown>) {
+  if (!(await backend.hasOutcome(ofMapping, ofInput))) return undefined;
+  const steps = [stepsOf(ofMapping, ofInput)];
+  return {
+    rows: await backend.objectsOf({ of: "rows", steps }),
+    results: await backend.objectsOf({ of: "results", steps }),
+  };
+}
+
+const rowsKept = (...rows: string[]) => ({
+  rows: rows.map(keptObjectOf),
+  results: rows.map((row) => keptObjectOf(successOf(row))),
+});
+
+const failureKept = { rows: [], results: [keptObjectOf("it threw")] };
 
 function openDatabaseAt(path: string): DatabaseSync {
   const database = new DatabaseSync(path);
@@ -118,13 +155,17 @@ describe.each([
     expect(await listOf(backend.blobs())).toEqual([a, b, c]);
   });
 
-  it("lists the blobs after the first `start`, in the order they were first put", async () => {
+  it("gives the first so many blobs put, in the order they were first put", async () => {
     const backend = await openNew();
-    const [b, c] = [linkOf(utf8("b")), linkOf(utf8("c"))];
+    const [a, b, c] = [linkOf(utf8("a")), linkOf(utf8("b")), linkOf(utf8("c"))];
     await backend.put(blobsOf("a", "b"));
     await backend.put(blobsOf("c", "a"));
-    expect(await listOf(backend.blobs(1))).toEqual([b, c]);
-    expect(await listOf(backend.blobs(3))).toEqual([]);
+    expect(await backend.blobCount()).toBe(3);
+    expect(await backend.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
+    expect(await backend.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
+    expect(await backend.hasAmongFirst(2, b)).toBe(true);
+    expect(await backend.hasAmongFirst(2, c)).toBe(false);
+    expect(await backend.hasAmongFirst(3, linkOf(utf8("d")))).toBe(false);
   });
 
   it("leaves nothing of a put that fails partway", async () => {
@@ -136,82 +177,157 @@ describe.each([
     expect(await listOf(backend.blobs())).toEqual([]);
   });
 
-  it("lists a blob put after a put that fails partway right after those put before", async () => {
+  it("counts a blob put after a put that fails partway right after those put before", async () => {
     const backend = await openNew();
     await backend.put(blobsOf("zero"));
     const failure = new Error("cut short");
     await expect(backend.put(cutShort(blobsOf("one", "two"), failure))).rejects.toBe(failure);
     await backend.put(blobsOf("three"));
-    expect(await listOf(backend.blobs(1))).toEqual([linkOf(utf8("three"))]);
+    expect(await backend.linksOf({ of: "blobs", blobCount: 2 })).toEqual([linkOf(utf8("zero")), linkOf(utf8("three"))]);
   });
 
-  it("gives back the rows kept for a mapping and an input, and nothing for another of either", async () => {
+  it("gives back the rows and the results kept for a mapping and an input, and nothing for another of either", async () => {
     const backend = await openNew();
-    const outcome = rowsGiven("one", "two");
-    await backend.keep(mapping, input, outcome);
-    expect(await backend.outcomeOf(mapping, input)).toEqual(keptOf(outcome));
-    expect(await backend.outcomeOf(otherMapping, input)).toBeUndefined();
-    expect(await backend.outcomeOf(mapping, otherInput)).toBeUndefined();
-    expect(await backend.outcomeOf(input, mapping)).toBeUndefined();
+    await keep(backend, mapping, input, rowsGiven("one", "two"));
+    expect(await keptIn(backend, mapping, input)).toEqual(rowsKept("one", "two"));
+    expect(await keptIn(backend, otherMapping, input)).toBeUndefined();
+    expect(await keptIn(backend, mapping, otherInput)).toBeUndefined();
+    expect(await keptIn(backend, input, mapping)).toBeUndefined();
   });
 
-  it("gives back the rows in the order they were given, with a row given twice in both places", async () => {
+  it("gives a row that was given twice once, where it was first given", async () => {
     const backend = await openNew();
-    const outcome = rowsGiven("two", "one", "two");
-    await backend.keep(mapping, input, outcome);
-    expect(await backend.outcomeOf(mapping, input)).toEqual(keptOf(outcome));
+    await keep(backend, mapping, input, rowsGiven("two", "one", "two"));
+    expect(await keptIn(backend, mapping, input)).toEqual(rowsKept("two", "one"));
   });
 
   it("gives back an outcome with no rows, and one that is a failure", async () => {
     const backend = await openNew();
-    await backend.keep(mapping, input, rowsGiven());
-    await backend.keep(mapping, otherInput, thrown);
-    expect(await backend.outcomeOf(mapping, input)).toEqual({ rows: [] });
-    expect(await backend.outcomeOf(mapping, otherInput)).toEqual(thrown);
+    await keep(backend, mapping, input, rowsGiven());
+    await keep(backend, mapping, otherInput, thrown);
+    expect(await keptIn(backend, mapping, input)).toEqual(rowsKept());
+    expect(await keptIn(backend, mapping, otherInput)).toEqual(failureKept);
   });
 
   it("gives each outcome its own rows, where another has the same mapping or the same input", async () => {
     const backend = await openNew();
     const outcomes = [
-      [mapping, input, rowsGiven("one", "two")],
-      [otherMapping, input, rowsGiven("three")],
-      [mapping, otherInput, rowsGiven("two")],
+      [mapping, input, ["one", "two"]],
+      [otherMapping, input, ["three"]],
+      [mapping, otherInput, ["two"]],
     ] as const;
-    for (const [ofMapping, ofInput, outcome] of outcomes) await backend.keep(ofMapping, ofInput, outcome);
-    for (const [ofMapping, ofInput, outcome] of outcomes)
-      expect(await backend.outcomeOf(ofMapping, ofInput)).toEqual(keptOf(outcome));
+    for (const [ofMapping, ofInput, rows] of outcomes) await keep(backend, ofMapping, ofInput, rowsGiven(...rows));
+    for (const [ofMapping, ofInput, rows] of outcomes)
+      expect(await keptIn(backend, ofMapping, ofInput)).toEqual(rowsKept(...rows));
   });
 
   it("gives the outcome last kept for a mapping and an input", async () => {
     const backend = await openNew();
-    await backend.keep(mapping, input, rowsGiven("one", "two"));
-    await backend.keep(mapping, input, thrown);
-    expect(await backend.outcomeOf(mapping, input)).toEqual(thrown);
-    const later = rowsGiven("three");
-    await backend.keep(mapping, input, later);
-    expect(await backend.outcomeOf(mapping, input)).toEqual(keptOf(later));
+    await keep(backend, mapping, input, rowsGiven("one", "two"));
+    await keep(backend, mapping, input, thrown);
+    expect(await keptIn(backend, mapping, input)).toEqual(failureKept);
+    await keep(backend, mapping, input, rowsGiven("three"));
+    expect(await keptIn(backend, mapping, input)).toEqual(rowsKept("three"));
   });
 
   it("leaves what was kept before where a keep fails partway", async () => {
     const backend = await openNew();
-    const earlier = rowsGiven("one");
-    await backend.keep(mapping, input, earlier);
+    await keep(backend, mapping, input, rowsGiven("one"));
     const failure = new Error("cut short");
     const valuesCutShort = cutShort(new Map<string, FieldValue>([["length", 5]]), failure);
-    const outcome = { rows: [givenRow("two", { length: 3 }), { ...givenRow("three"), valuesByField: valuesCutShort }] };
-    await expect(backend.keep(mapping, input, outcome)).rejects.toBe(failure);
-    expect(await backend.outcomeOf(mapping, input)).toEqual(keptOf(earlier));
-    await expect(backend.keep(mapping, otherInput, outcome)).rejects.toBe(failure);
-    expect(await backend.outcomeOf(mapping, otherInput)).toBeUndefined();
+    const cutOutcome = {
+      outcome: { rows: [keptRow("two", { length: 3 }), { ...keptRow("three"), valuesByField: valuesCutShort }] },
+      objects: rowsGiven("two", "three").objects,
+    };
+    await expect(keep(backend, mapping, input, cutOutcome)).rejects.toBe(failure);
+    expect(await keptIn(backend, mapping, input)).toEqual(rowsKept("one"));
+    await expect(keep(backend, mapping, otherInput, cutOutcome)).rejects.toBe(failure);
+    expect(await keptIn(backend, mapping, otherInput)).toBeUndefined();
+    expect(await backend.keptObjectAt(linkOf(utf8("two")))).toBeUndefined();
   });
 
-  it("keeps the blobs and the rows apart, so that no row is given as a blob", async () => {
+  it("keeps the blobs and the rows apart, so that neither is given as the other", async () => {
     const backend = await openNew();
     const blobs = blobsOf("a blob");
     await backend.put(blobs);
-    await backend.keep(mapping, input, rowsGiven("a row"));
+    await keep(backend, mapping, input, rowsGiven("a row"));
     expect(await backend.get(keptObjectOf("a row").link)).toBeUndefined();
     expect(await listOf(backend.blobs())).toEqual([...blobs.keys()]);
+    expect(await backend.keptObjectAt(keptObjectOf("a row").link)).toEqual(utf8("a row"));
+    expect(await backend.keptObjectAt(keptObjectOf("a blob").link)).toBeUndefined();
+  });
+
+  it("gives what several steps gave in the order of the steps, their inputs, their mappings and what each gave", async () => {
+    const backend = await openNew();
+    await keep(backend, mapping, input, rowsGiven("b", "a"));
+    await keep(backend, otherMapping, input, rowsGiven("c", "a"));
+    await keep(backend, mapping, otherInput, rowsGiven("d", "b"));
+    await keep(backend, otherMapping, otherInput, thrown);
+    const both: Steps = { inputs: { of: "listed", links: [otherInput, input] }, mappings: [otherMapping, mapping] };
+    expect(await backend.objectsOf({ of: "rows", steps: [both] })).toEqual(["d", "b", "c", "a"].map(keptObjectOf));
+    expect(await backend.objectsOf({ of: "results", steps: [both] })).toEqual(
+      ["it threw", ...["d", "b", "c", "a"].map(successOf)].map(keptObjectOf),
+    );
+    const steps = [stepsOf(mapping, input), both];
+    expect(await backend.objectsOf({ of: "rows", steps })).toEqual(["b", "a", "d", "c"].map(keptObjectOf));
+    expect(await backend.linksOf({ of: "rows", steps })).toEqual(["b", "a", "d", "c"].map((row) => linkOf(utf8(row))));
+  });
+
+  it("gives the links of its blobs, and is not asked for their bytes as for those of what an outcome gave", async () => {
+    const backend = await openNew();
+    const blobs = blobsOf("one");
+    await backend.put(blobs);
+    expect(await backend.linksOf({ of: "blobs", blobCount: 1 })).toEqual([...blobs.keys()]);
+    // @ts-expect-error The blobs of the store are kept apart from what the outcomes gave.
+    await expect(backend.objectsOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();
+  });
+
+  it("gives what the rows hold under a field, in the order the rows first hold them", async () => {
+    const backend = await openNew();
+    await keep(
+      backend,
+      mapping,
+      input,
+      rowsWithValues({ one: { to: "x", from: "y" }, two: { to: "z" }, three: { to: "x" }, four: {} }),
+    );
+    const rows: RowsQuery = { of: "rows", steps: [stepsOf(mapping, input)] };
+    expect(await backend.linksOf({ of: "linksAt", rows, field: "to" })).toEqual(["x", "z"]);
+    expect(await backend.linksOf({ of: "linksAt", rows, field: "from" })).toEqual(["y"]);
+    expect(await backend.linksOf({ of: "linksAt", rows, field: "other" })).toEqual([]);
+  });
+
+  it("gives what mappings gave of the blobs put, of the rows of another, of its results, and of what its rows link to", async () => {
+    const backend = await openNew();
+    await backend.put(blobsOf("a", "b", "c"));
+    const [a, b, c] = [linkOf(utf8("a")), linkOf(utf8("b")), linkOf(utf8("c"))];
+    await keep(backend, mapping, a, rowsWithValues({ one: { to: c } }));
+    await keep(backend, mapping, b, thrown);
+    await keep(backend, mapping, c, rowsGiven("unread"));
+    await keep(backend, otherMapping, linkOf(utf8("one")), rowsGiven("of a row"));
+    await keep(backend, otherMapping, linkOf(utf8("it threw")), rowsGiven("of a result"));
+    await keep(backend, otherMapping, c, rowsGiven("of a linked blob"));
+    const steps = [{ inputs: { of: "blobs", blobCount: 2 }, mappings: [mapping] }] as const;
+    const rows: RowsQuery = { of: "rows", steps };
+    const rowsOf = (inputs: Steps["inputs"]) =>
+      backend.objectsOf({ of: "rows", steps: [{ inputs, mappings: [otherMapping] }] });
+    expect(await backend.objectsOf(rows)).toEqual([keptObjectOf("one")]);
+    expect(await rowsOf(rows)).toEqual([keptObjectOf("of a row")]);
+    expect(await rowsOf({ of: "results", steps })).toEqual([keptObjectOf("of a result")]);
+    expect(await rowsOf({ of: "linksAt", rows, field: "to" })).toEqual([keptObjectOf("of a linked blob")]);
+  });
+
+  it("gives the inputs that one of the mappings has no outcome of, in their order", async () => {
+    const backend = await openNew();
+    await keep(backend, mapping, input, rowsGiven());
+    await keep(backend, otherMapping, input, thrown);
+    await keep(backend, mapping, otherInput, rowsGiven("one"));
+    const neitherInput = linkOf(utf8("neither input"));
+    const inputs = { of: "listed", links: [neitherInput, input, otherInput] } as const;
+    expect(await backend.inputsLackingOutcome({ inputs, mappings: [mapping, otherMapping] })).toEqual([
+      neitherInput,
+      otherInput,
+    ]);
+    expect(await backend.inputsLackingOutcome({ inputs, mappings: [mapping] })).toEqual([neitherInput]);
   });
 });
 
@@ -223,8 +339,14 @@ describe("a SqliteBackend that is closed", () => {
     await expect(backend.has(input)).rejects.toThrow();
     await expect(backend.put(blobsOf("one"))).rejects.toThrow();
     await expect(listOf(backend.blobs())).rejects.toThrow();
-    await expect(backend.outcomeOf(mapping, input)).rejects.toThrow();
-    await expect(backend.keep(mapping, input, rowsGiven())).rejects.toThrow();
+    await expect(backend.blobCount()).rejects.toThrow();
+    await expect(backend.hasAmongFirst(1, input)).rejects.toThrow();
+    await expect(backend.keptObjectAt(input)).rejects.toThrow();
+    await expect(backend.hasOutcome(mapping, input)).rejects.toThrow();
+    await expect(backend.inputsLackingOutcome(stepsOf(mapping, input))).rejects.toThrow();
+    await expect(backend.linksOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();
+    await expect(backend.objectsOf({ of: "rows", steps: [stepsOf(mapping, input)] })).rejects.toThrow();
+    await expect(keep(backend, mapping, input, rowsGiven())).rejects.toThrow();
   });
 });
 
@@ -252,9 +374,9 @@ describe("a SqliteBackend with its blobs in a file", () => {
   it("keeps none of its outcomes in the file", async () => {
     const path = await makeTemporaryPath();
     const writer = new SqliteBackend({ blobsFile: { path } });
-    await writer.keep(mapping, input, rowsGiven("one"));
+    await keep(writer, mapping, input, rowsGiven("one"));
     writer.close();
-    expect(await openBlobsAt(path).outcomeOf(mapping, input)).toBeUndefined();
+    expect(await keptIn(openBlobsAt(path), mapping, input)).toBeUndefined();
     const tables = openDatabaseAt(path).prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all();
     expect(tables).toEqual([{ name: "blobs" }]);
   });
@@ -276,12 +398,12 @@ describe("a SqliteBackend given the paths of its files", () => {
     const blobs = blobsOf("one");
     const writer = new SqliteBackend(files);
     await writer.put(blobs);
-    await writer.keep(mapping, input, rowsGiven());
+    await keep(writer, mapping, input, rowsGiven());
     writer.close();
     await Promise.all([access(files.blobsFile.path), access(files.keptOutcomesFile.path)]);
     const reader = open(files);
     expect(await listOf(reader.blobs())).toEqual([...blobs.keys()]);
-    expect(await reader.outcomeOf(mapping, input)).toEqual({ rows: [] });
+    expect(await keptIn(reader, mapping, input)).toEqual(rowsKept());
   }
 
   it("opens files whose paths have characters that a URL sets apart", async () => {
@@ -315,7 +437,7 @@ describe("a SqliteBackend given the paths of its files", () => {
     };
     const writer = new SqliteBackend(files);
     await writer.put(blobsOf("one"));
-    await writer.keep(mapping, input, rowsGiven());
+    await keep(writer, mapping, input, rowsGiven());
     writer.close();
     const countIn = (path: string, table: string) =>
       openDatabaseAt(path).prepare(`SELECT count(*) AS count FROM ${table}`).get()?.count;
@@ -350,9 +472,26 @@ describe("a SqliteBackend whose blobs are read only", () => {
     const keptOutcomesFile = keptOutcomesFileAt(await makeTemporaryPath());
     const blobsFile = { path: await pathOfBlobs(blobsOf("one")), isReadOnly: true };
     const backend = open(keptOutcomesFile === undefined ? { blobsFile } : { blobsFile, keptOutcomesFile });
-    const outcome = rowsGiven("a row");
-    await backend.keep(mapping, input, outcome);
-    expect(await backend.outcomeOf(mapping, input)).toEqual(keptOf(outcome));
+    await keep(backend, mapping, input, rowsGiven("a row"));
+    expect(await keptIn(backend, mapping, input)).toEqual(rowsKept("a row"));
+  });
+
+  it("takes the first so many of its blobs by their order, where their rowids skip some", async () => {
+    const [a, b, c] = [linkOf(utf8("one")), linkOf(utf8("two")), linkOf(utf8("three"))];
+    const path = await makeTemporaryPath();
+    const database = new DatabaseSync(path);
+    database.exec("CREATE TABLE blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)");
+    const insert = database.prepare("INSERT INTO blobs (rowid, link, bytes) VALUES (?, ?, ?)");
+    insert.run(1, a, utf8("one"));
+    insert.run(2, b, utf8("two"));
+    insert.run(7, c, utf8("three"));
+    database.close();
+    const reader = open({ blobsFile: { path, isReadOnly: true } });
+    expect(await reader.blobCount()).toBe(3);
+    expect(await reader.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
+    expect(await reader.hasAmongFirst(3, c)).toBe(true);
+    expect(await reader.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
+    expect(await reader.hasAmongFirst(2, c)).toBe(false);
   });
 
   it("refuses a file that is missing, and does not make it", async () => {
@@ -374,40 +513,38 @@ describe("a SqliteBackend whose blobs are read only", () => {
 describe("a SqliteBackend with its outcomes in a file", () => {
   it("gives what was kept before, when the file is opened again", async () => {
     const path = await makeTemporaryPath();
-    const outcome = rowsGiven("one", "two");
     const writer = new SqliteBackend({ keptOutcomesFile: { path } });
-    await writer.keep(mapping, input, outcome);
-    await writer.keep(mapping, otherInput, thrown);
+    await keep(writer, mapping, input, rowsGiven("one", "two"));
+    await keep(writer, mapping, otherInput, thrown);
     writer.close();
     const reader = openKeptOutcomesAt(path);
-    expect(await reader.outcomeOf(mapping, input)).toEqual(keptOf(outcome));
-    expect(await reader.outcomeOf(mapping, otherInput)).toEqual(thrown);
+    expect(await keptIn(reader, mapping, input)).toEqual(rowsKept("one", "two"));
+    expect(await keptIn(reader, mapping, otherInput)).toEqual(failureKept);
   });
 
   it("gives what another backend open on the same file keeps, whatever blobs each holds", async () => {
     const path = await makeTemporaryPath();
     const [writer, reader] = [openKeptOutcomesAt(path), openKeptOutcomesAt(path)];
     await writer.put(blobsOf("one"));
-    await writer.keep(mapping, input, rowsGiven("a row"));
-    expect(await reader.outcomeOf(mapping, input)).toEqual(keptOf(rowsGiven("a row")));
+    await keep(writer, mapping, input, rowsGiven("a row"));
+    expect(await keptIn(reader, mapping, input)).toEqual(rowsKept("a row"));
     expect(await listOf(reader.blobs())).toEqual([]);
   });
 
   it("keeps the values of the rows where a statement selects the rows of a mapping and orders them", async () => {
     const path = await makeTemporaryPath();
     const writer = new SqliteBackend({ keptOutcomesFile: { path } });
-    await writer.keep(mapping, input, {
-      rows: [
-        givenRow("of bytes", { kind: "letter", rank: utf8("last") }),
-        givenRow("of a string", { kind: "letter", rank: "second" }),
-        givenRow("of a number", { kind: "letter", rank: 2 }),
-        givenRow("of another kind", { kind: "digit", rank: 1 }),
-        givenRow("of no rank", { kind: "letter" }),
-      ],
+    const letters = rowsWithValues({
+      "of bytes": { kind: "letter", rank: utf8("last") },
+      "of a string": { kind: "letter", rank: "second" },
+      "of a number": { kind: "letter", rank: 2 },
+      "of another kind": { kind: "digit", rank: 1 },
+      "of no rank": { kind: "letter" },
     });
-    await writer.keep(mapping, otherInput, { rows: [givenRow("of a number", { kind: "letter", rank: 2 })] });
-    await writer.keep(mapping, mapping, { rows: [givenRow("of a lower number", { kind: "letter", rank: -1 })] });
-    await writer.keep(otherMapping, input, { rows: [givenRow("of another mapping", { kind: "letter", rank: 0 })] });
+    await keep(writer, mapping, input, letters);
+    await keep(writer, mapping, otherInput, rowsWithValues({ "of a number": { kind: "letter", rank: 2 } }));
+    await keep(writer, mapping, mapping, rowsWithValues({ "of a lower number": { kind: "letter", rank: -1 } }));
+    await keep(writer, otherMapping, input, rowsWithValues({ "of another mapping": { kind: "letter", rank: 0 } }));
     writer.close();
     const rows = openDatabaseAt(path)
       .prepare(`
@@ -427,9 +564,9 @@ describe("a SqliteBackend with its outcomes in a file", () => {
   it("keeps the results where a statement selects those of a mapping", async () => {
     const path = await makeTemporaryPath();
     const writer = new SqliteBackend({ keptOutcomesFile: { path } });
-    await writer.keep(mapping, input, rowsGiven("one", "two"));
-    await writer.keep(mapping, otherInput, thrown);
-    await writer.keep(otherMapping, input, rowsGiven("three"));
+    await keep(writer, mapping, input, rowsGiven("one", "two"));
+    await keep(writer, mapping, otherInput, thrown);
+    await keep(writer, otherMapping, input, rowsGiven("three"));
     writer.close();
     const results = openDatabaseAt(path)
       .prepare(`
@@ -439,7 +576,7 @@ describe("a SqliteBackend with its outcomes in a file", () => {
         ORDER BY link
       `)
       .all({ mapping });
-    const kept = [givenRow("one").success, givenRow("two").success, thrown.failure];
+    const kept = [successOf("one"), successOf("two"), "it threw"].map(keptObjectOf);
     expect(results).toEqual(kept.sort((a, b) => (a.link < b.link ? -1 : 1)));
   });
 

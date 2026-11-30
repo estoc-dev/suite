@@ -10,7 +10,6 @@ import {
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
-import { KeptSteps } from "./kept-steps.ts";
 import { KeptRows, recordedStatementsIn } from "./source.ts";
 import type { SqliteBackend } from "./sqlite-backend.ts";
 
@@ -48,6 +47,11 @@ export interface Store {
    * is no part of it, and another snapshot holds that.
    */
   snapshot(): Promise<Collection>;
+  /**
+   * The first `blobCount` blobs held, which are what a snapshot gave when the store held as many.
+   * It throws where the store holds fewer.
+   */
+  snapshotAt(blobCount: number): Promise<Collection>;
 }
 
 export interface RecordedStatements {
@@ -63,7 +67,7 @@ export class StoreOf implements Store {
 
   constructor(backend: SqliteBackend) {
     this.#backend = backend;
-    this.#keptRows = new KeptRows(this, (start) => backend.blobs(start), new KeptSteps(backend));
+    this.#keptRows = new KeptRows(backend, this);
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -95,9 +99,10 @@ export class StoreOf implements Store {
   }
 
   async recordedStatements(): Promise<RecordedStatements> {
-    return (await this.#keptRows.source()).read(async (blobSet) => ({
-      statements: await recordedStatementsIn(blobSet),
-      blobCount: blobSet.blobCount,
+    const source = await this.#keptRows.source();
+    return source.read(async (reading) => ({
+      statements: await recordedStatementsIn(reading),
+      blobCount: source.blobCount,
     }));
   }
 
@@ -112,6 +117,10 @@ export class StoreOf implements Store {
 
   async snapshot(): Promise<Collection> {
     return new Collection(expressionOf(heldBlobs), await this.#keptRows.source());
+  }
+
+  async snapshotAt(blobCount: number): Promise<Collection> {
+    return new Collection(expressionOf(heldBlobs), await this.#keptRows.sourceAt(blobCount));
   }
 }
 

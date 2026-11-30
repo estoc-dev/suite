@@ -13,9 +13,6 @@ export type SuccessData = DataOf<typeof successSchema>;
 
 export type FailureData = DataOf<typeof failureSchema>;
 
-/** A mapping reading one member of the collection that its part reads is a step. */
-export type StepResult = EncodedObject<SuccessData> | EncodedObject<FailureData>;
-
 export function successOf(input: Link<unknown>, output: Link<unknown>): EncodedObject<SuccessData> {
   return encodeObject(successSchema, { input: new LinkValue(input), output: new LinkValue(output) });
 }

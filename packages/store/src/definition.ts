@@ -116,7 +116,7 @@ async function valueTakenBy(path: Path, blob: BlobWithClosure, namedSchema: Link
   return new LinkValue(path.take === "link" ? blob.link : namedSchema);
 }
 
-type ComparedValue = LinkValue<unknown> | string | number | boolean;
+export type ComparedValue = LinkValue<unknown> | string | number | boolean;
 
 /** Links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
@@ -129,11 +129,7 @@ const comparedTypeOf = (value: ComparedValue): string =>
 const isSameValue = (value: Value | undefined, compared: ComparedValue): boolean =>
   value instanceof LinkValue && compared instanceof LinkValue ? value.link === compared.link : value === compared;
 
-export function comparisonAlong(
-  valuePath: ValuePath<unknown>,
-  value: ComparedValue,
-): (blob: BlobWithClosure) => Promise<boolean> {
-  const path = pathOf(valuePath);
+function requireComparison(path: Path, value: ComparedValue): void {
   const refuse = (reason: string): never => {
     throw new Error(`the path compared ${reason}`);
   };
@@ -141,10 +137,22 @@ export function comparisonAlong(
   if (!comparedTypes.includes(type))
     refuse(`gives ${type}, and what is compared is a link, a string, an integer or a boolean`);
   if (comparedTypeOf(value) !== type) refuse(`gives ${type}, and the value given is not one`);
+}
+
+export function comparisonAlong(
+  valuePath: ValuePath<unknown>,
+  value: ComparedValue,
+): (blob: BlobWithClosure) => Promise<boolean> {
+  const path = pathOf(valuePath);
+  requireComparison(path, value);
   return async (blob) => {
     const { namedSchema } = blob;
     return namedSchema !== undefined && isSameValue(await valueTakenBy(path, blob, namedSchema), value);
   };
+}
+
+export function requireFieldComparedWith(rows: Schema, field: string, value: ComparedValue): void {
+  requireComparison({ take: "field", name: field, memberSchema: rows }, value);
 }
 
 type RowEntry = readonly [rowField: string, value: Value | undefined];

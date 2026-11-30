@@ -37,11 +37,16 @@ function sql(texts: TemplateStringsArray, ...parts: readonly (Sql | SQLInputValu
   return new Sql(text, values);
 }
 
-const unionOf = (selects: readonly Sql[]): Sql =>
+const verbatim = (text: string): Sql => new Sql(text, []);
+
+const joined = (pieces: readonly Sql[], separator: string): Sql =>
   new Sql(
-    selects.map(({ text }) => text).join(" UNION ALL "),
-    selects.flatMap(({ values }) => values),
+    pieces.map(({ text }) => text).join(separator),
+    pieces.flatMap(({ values }) => values),
   );
+
+/** What SQLite compares and orders by. */
+export type FieldValue = number | string | Uint8Array;
 
 /**
  * A mapping reading one input is a step. These are each of `mappings`, by the link of its
@@ -57,15 +62,34 @@ export interface Steps {
  * order, the inputs of each in theirs, its mappings in theirs, and the rows of an outcome as the
  * mapping gave them.
  */
-export interface RowsQuery {
-  readonly of: "rows";
+export interface OutcomeRowsQuery {
+  readonly of: "outcomeRows";
   readonly steps: readonly Steps[];
 }
 
-/** The results kept of the steps, in the order that the rows of the same steps go through them. */
+/** Those of `rows` that hold `value` under `field`, in the order they have there. */
+export interface RowsWhereQuery {
+  readonly of: "rowsWhere";
+  readonly rows: RowsQuery;
+  readonly field: string;
+  readonly value: FieldValue;
+}
+
+/** The rows of each of `rows`, each where it first comes going through them in their order. */
+export interface RowsUnionQuery {
+  readonly of: "rowsUnion";
+  readonly rows: readonly RowsQuery[];
+}
+
+export type RowsQuery = OutcomeRowsQuery | RowsWhereQuery | RowsUnionQuery;
+
+/**
+ * The results kept of every step that `rows` is read of, in the order that the rows of the same
+ * steps go through them. A value asked of the rows leaves out no result.
+ */
 export interface ResultsQuery {
   readonly of: "results";
-  readonly steps: readonly Steps[];
+  readonly rows: RowsQuery;
 }
 
 /**
@@ -82,6 +106,22 @@ export type MemberQuery =
   | ResultsQuery
   | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
 
+/**
+ * `rows` by what each holds under the fields of `by`, one after another, as SQLite orders values:
+ * a row that holds nothing under a field first, then numbers, then strings by their code points,
+ * then bytes. Rows that hold the same under them all go by their links, so no two are at one place.
+ */
+export interface RowOrder {
+  readonly rows: RowsQuery;
+  readonly by: readonly string[];
+}
+
+/** `count` of what is read at the most, after the first `start` of them. */
+export interface Stretch {
+  readonly start: number;
+  readonly count: number;
+}
+
 // No blob is deleted, so the first so many are the same whatever is put after them.
 const firstBlobs = (blobCount: number): Sql =>
   sql`SELECT link, rowid AS place FROM store.blobs ORDER BY rowid LIMIT ${blobCount}`;
@@ -93,21 +133,35 @@ const givenBy = ({ inputs, mappings }: Steps, at: number, given: Sql): Sql => sq
   JOIN json_each(${JSON.stringify(mappings)}) mapping`;
 
 const rowsGivenBy = (steps: Steps, at: number, column: "row" | "success"): Sql => sql`
-  ${givenBy(steps, at, new Sql(`given.${column} AS link, given.position AS position`, []))}
+  ${givenBy(steps, at, verbatim(`given.${column} AS link, given.position AS position`))}
   JOIN outcome_rows given ON given.mapping = mapping.value AND given.input = input.link`;
 
 const failuresGivenBy = (steps: Steps, at: number): Sql => sql`
-  ${givenBy(steps, at, new Sql("outcome.failure AS link, 0 AS position", []))}
+  ${givenBy(steps, at, verbatim("outcome.failure AS link, 0 AS position"))}
   JOIN outcomes outcome ON outcome.mapping = mapping.value AND outcome.input = input.link
   WHERE outcome.failure IS NOT NULL`;
 
-const firstGivenAmong = (given: readonly Sql[]): Sql => sql`
+/** Each link of `given` once, at the place of the first line that holds it going by `order`. */
+const firstAmong = (given: readonly Sql[], order: string): Sql => sql`
   SELECT link, min(givenPlace) AS place
   FROM (
-    SELECT link, row_number() OVER (ORDER BY steps, inputPlace, part, position) AS givenPlace
-    FROM (${unionOf(given)})
+    SELECT link, row_number() OVER (ORDER BY ${verbatim(order)}) AS givenPlace
+    FROM (${joined(given, " UNION ALL ")})
   )
   GROUP BY link`;
+
+const firstGivenAmong = (given: readonly Sql[]): Sql => firstAmong(given, "steps, inputPlace, part, position");
+
+function stepsOf(query: RowsQuery): readonly Steps[] {
+  switch (query.of) {
+    case "outcomeRows":
+      return query.steps;
+    case "rowsWhere":
+      return stepsOf(query.rows);
+    case "rowsUnion":
+      return query.rows.flatMap(stepsOf);
+  }
+}
 
 /** A select of `link` and `place`: each link once, and no two at one place. */
 function membersOf(query: MemberQuery): Sql {
@@ -116,11 +170,21 @@ function membersOf(query: MemberQuery): Sql {
       return firstBlobs(query.blobCount);
     case "listed":
       return sql`SELECT value AS link, key AS place FROM json_each(${JSON.stringify(query.links)})`;
-    case "rows":
+    case "outcomeRows":
       return firstGivenAmong(query.steps.map((steps, at) => rowsGivenBy(steps, at, "row")));
+    case "rowsWhere":
+      return sql`
+        SELECT row.link AS link, row.place AS place
+        FROM (${membersOf(query.rows)}) row
+        JOIN row_values held ON held.row = row.link AND held.field = ${query.field} AND held.value = ${query.value}`;
+    case "rowsUnion":
+      return firstAmong(
+        query.rows.map((rows, at) => sql`SELECT link, ${at} AS branch, place AS branchPlace FROM (${membersOf(rows)})`),
+        "branch, branchPlace",
+      );
     case "results":
       return firstGivenAmong(
-        query.steps.flatMap((steps, at) => [rowsGivenBy(steps, at, "success"), failuresGivenBy(steps, at)]),
+        stepsOf(query.rows).flatMap((steps, at) => [rowsGivenBy(steps, at, "success"), failuresGivenBy(steps, at)]),
       );
     case "linksAt":
       return sql`
@@ -129,6 +193,18 @@ function membersOf(query: MemberQuery): Sql {
         JOIN row_values held ON held.row = row.link AND held.field = ${query.field}
         GROUP BY held.value`;
   }
+}
+
+function membersInOrder({ rows, by }: RowOrder): Sql {
+  const keys = by.map((field, at) => ({ field, name: verbatim(`key${at}`) }));
+  const order = joined([...keys.map(({ name }) => sql`${name}.value`), verbatim("row.link")], ", ");
+  const keyJoins = keys.map(
+    ({ field, name }) => sql`LEFT JOIN row_values ${name} ON ${name}.row = row.link AND ${name}.field = ${field}`,
+  );
+  return sql`
+    SELECT row.link AS link, row_number() OVER (ORDER BY ${order}) AS place
+    FROM (${membersOf(rows)}) row
+    ${joined(keyJoins, " ")}`;
 }
 
 export interface SqliteFiles {
@@ -142,9 +218,6 @@ export interface KeptObject {
   readonly link: Link<unknown>;
   readonly bytes: Uint8Array;
 }
-
-/** What SQLite compares and orders by. */
-export type FieldValue = number | string | Uint8Array;
 
 export interface KeptRow {
   readonly row: Link<unknown>;
@@ -291,17 +364,19 @@ export class SqliteBackend {
     return members.map(({ link }) => link as Link<unknown>);
   }
 
+  async countOf(query: MemberQuery): Promise<number> {
+    const [counted] = this.#all(sql`SELECT count(*) AS memberCount FROM (${membersOf(query)})`);
+    return counted?.memberCount as number;
+  }
+
   /** What `query` gives, each with the bytes kept for it. */
   async objectsOf(query: RowsQuery | ResultsQuery): Promise<KeptObject[]> {
-    const members = this.#all(sql`
-      SELECT member.link, object.bytes
-      FROM (${membersOf(query)}) member
-      LEFT JOIN objects object ON object.link = member.link
-      ORDER BY member.place`);
-    return members.map(({ link, bytes }) => {
-      if (bytes === null) throw new Error(`an outcome kept gives ${link}, and no bytes are kept for it`);
-      return { link: link as Link<unknown>, bytes: bytes as Uint8Array };
-    });
+    return this.#objectsAmong(membersOf(query));
+  }
+
+  /** The rows in `order`, each with the bytes kept for it: all of them, or those of `stretch`. */
+  async rowsInOrder(order: RowOrder, stretch?: Stretch): Promise<KeptObject[]> {
+    return this.#objectsAmong(membersInOrder(order), stretch);
   }
 
   /** The inputs that one of the mappings has no outcome kept of, in their order. */
@@ -350,6 +425,19 @@ export class SqliteBackend {
 
   close(): void {
     this.#database.close();
+  }
+
+  #objectsAmong(members: Sql, stretch?: Stretch): KeptObject[] {
+    const objects = this.#all(sql`
+      SELECT member.link, object.bytes
+      FROM (${members}) member
+      LEFT JOIN objects object ON object.link = member.link
+      ORDER BY member.place
+      ${stretch === undefined ? verbatim("") : sql`LIMIT ${stretch.count} OFFSET ${stretch.start}`}`);
+    return objects.map(({ link, bytes }) => {
+      if (bytes === null) throw new Error(`an outcome kept gives ${link}, and no bytes are kept for it`);
+      return { link: link as Link<unknown>, bytes: bytes as Uint8Array };
+    });
   }
 
   /** Read whole, so that no statement holds a read lock on a file while the caller goes through what it gave. */

@@ -172,6 +172,32 @@ describe("an index over records", () => {
       },
     );
 
+    it("orders strings by their code points", async () => {
+      const entries = [{ name: "\u{1F600}" }, { name: "\uFF5E" }, { name: "a" }];
+      const rows = (await rowsOf(entries)).orderedBy("name");
+      expect((await rowDataOf(rows)).map(({ name }) => name)).toEqual(["a", "\uFF5E", "\u{1F600}"]);
+    });
+
+    it("gives so many of its rows after the first so many, and fewer where it holds no more", async () => {
+      const rows = (await rowsOf(["c", "a", "e", "b", "d"].map((name) => ({ name })))).orderedBy("name");
+      const namesFrom = async (start: number, count: number) =>
+        (await rows.rowsFrom(start, count)).map(({ data }) => data.name);
+      expect(await namesFrom(1, 2)).toEqual(["b", "c"]);
+      expect(await namesFrom(3, 5)).toEqual(["d", "e"]);
+      expect(await namesFrom(5, 1)).toEqual([]);
+      expect(await namesFrom(0, 0)).toEqual([]);
+    });
+
+    it.each([
+      [-1, 1],
+      [0, -1],
+      [0.5, 1],
+      [0, Number.NaN],
+    ])("is refused from %s for %s, which are not both counts of rows", async (start, count) => {
+      const rows = (await rowsOf([{ name: "a" }])).orderedBy("name");
+      await expect(rows.rowsFrom(start, count)).rejects.toThrow("is no count of rows");
+    });
+
     it("is by fields of its rows, and by none where the order is that of their links", async () => {
       const entries = [{ name: "b" }, { name: "a" }];
       const links = entries.map((each) => encodeObject(entry, each).link).sort();
@@ -525,6 +551,15 @@ describe("the rows of an index", () => {
     await recordIn(store, [first, second, third], schemas);
     const names = (await rowDataOf(countedNotes.boundTo(await store.snapshot()))).map(({ name }) => name);
     expect(names.sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("are counted without being gone through, those that hold a value as well", async () => {
+    const store = newStore();
+    await recordIn(store, [first, second, third], schemas);
+    const rows = countedNotes.boundTo(await store.snapshot());
+    expect(await rows.rowCount()).toBe(3);
+    expect(await rows.rowsWhere("n", 2).rowCount()).toBe(1);
+    expect(await rows.rowsWhere("n", 4).rowCount()).toBe(0);
   });
 
   it("are the same in each order", async () => {

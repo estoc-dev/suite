@@ -3,6 +3,7 @@ import {
   type EncodedObject,
   encodeObject,
   encodeSchema,
+  type Link,
   LinkValue,
   linkOf,
   ObjectValue,
@@ -94,6 +95,50 @@ describe("the rows of an index where a field holds a value given", () => {
   it("are those that hold each value where one is asked of the rows where another is held", async () => {
     const store = await storeHolding([open, shut, late]);
     expect(await namesIn(store, shopRows.rowsWhere("count", 2).rowsWhere("isOpen", false))).toEqual(["late"]);
+  });
+
+  it("are found among the rows kept, with no step taken for a value asked", async () => {
+    const inputsOfStepsKept: Link<unknown>[] = [];
+    const backend = new (class extends SqliteBackend {
+      override keep(...kept: Parameters<SqliteBackend["keep"]>) {
+        inputsOfStepsKept.push(kept[1]);
+        return super.keep(...kept);
+      }
+    })();
+    const store = await storeHolding([open, shut, late], backend);
+    await rowsOf(shopRows.boundTo(await store.snapshot()));
+    const stepCount = inputsOfStepsKept.length;
+    expect(await namesIn(store, shopRows.rowsWhere("count", 2))).toEqual(["late", "open"]);
+    expect(await namesIn(store, shopRows.rowsWhere("count", 3).rowsWhere("isOpen", false))).toEqual(["shut"]);
+    expect(inputsOfStepsKept).toHaveLength(stepCount);
+  });
+
+  it("are read by an index over them, which is given those rows and no other", async () => {
+    const named = schema("Named", { name: string() });
+    const namesOfTwo = indexOverRows(shopRows.rowsWhere("count", 2), named, ({ data: { name } }) => [{ name }]);
+    const store = await storeHolding([open, shut, late]);
+    expect(await namesIn(store, namesOfTwo)).toEqual(["late", "open"]);
+  });
+
+  it("are put together with other rows of the index, each row once, as a collection that has no definition", async () => {
+    const store = await storeHolding([open, shut, late]);
+    const union = shopRows.rowsWhere("count", 2).union(shopRows.rowsWhere("isOpen", false));
+    expect(await namesIn(store, union)).toEqual(["late", "open", "shut"]);
+    expect(await union.boundTo(await store.snapshot()).rowCount()).toBe(3);
+    expect(await namesIn(store, shopRows.union(shopRows.rowsWhere("count", 2)))).toEqual(["late", "open", "shut"]);
+    expectTypeOf(shopRows.union(shopRows.rowsWhere("count", 2))).not.toHaveProperty("definition");
+  });
+
+  it("have the results of the rows they are selected among, a failure that gave no row among them", async () => {
+    const named = schema("Named", { name: string() });
+    const namesButShut = indexOverRows(shopRows, named, ({ data: { name } }) => {
+      if (name === "shut") throw new Error("shut");
+      return [{ name }];
+    });
+    const store = await storeHolding([open, shut]);
+    const failures = await failuresOf(namesButShut.rowsWhere("name", "open").boundTo(await store.snapshot()));
+    expect(failures.map(({ error }) => error)).toEqual(["shut"]);
+    expect(failures).toEqual(await failuresOf(namesButShut.boundTo(await store.snapshot())));
   });
 
   it("are none where two values are asked of one field, and that is no failure", async () => {

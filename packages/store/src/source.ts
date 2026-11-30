@@ -1,9 +1,15 @@
 import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
 import { closureIn } from "./batch.ts";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import { type Derivation, type Expression, expressionOf, recordedStatements } from "./collection.ts";
+import {
+  type Derivation,
+  type Expression,
+  expressionOf,
+  type RowsExpression,
+  recordedStatements,
+} from "./collection.ts";
 import { takeStep } from "./kept-steps.ts";
-import type { MemberQuery, RowsQuery, SqliteBackend, Steps } from "./sqlite-backend.ts";
+import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, Stretch } from "./sqlite-backend.ts";
 
 /**
  * Blobs that stay as they are: those a store held when it held so many, whatever is written to it
@@ -35,7 +41,7 @@ export class Reading {
    * Each step that no outcome is kept of is taken first, those of what `derivation` reads before
    * its own, so that what this gives finds the rows kept.
    */
-  async rowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<RowsQuery> {
+  async outcomeRowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<OutcomeRowsQuery> {
     const steps: Steps[] = [];
     for (const [collection, parts] of derivation.partsByCollection) {
       const inputs = await collection.membersIn(this);
@@ -49,12 +55,23 @@ export class Reading {
       }
       steps.push(stepsOfParts);
     }
-    return { of: "rows", steps };
+    return { of: "outcomeRows", steps };
   }
 
-  async objectsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<EncodedObject<F>[]> {
-    const rows = await this.#backend.objectsOf(await this.rowsOf(derivation));
-    return rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, derivation.schema));
+  async objectsOf<F extends ValueMap>(rows: RowsExpression<F>): Promise<EncodedObject<F>[]> {
+    return decodedRows(rows, await this.#backend.objectsOf(await rows.rowsIn(this)));
+  }
+
+  async objectsInOrder<F extends ValueMap>(
+    rows: RowsExpression<F>,
+    by: readonly string[],
+    stretch?: Stretch,
+  ): Promise<EncodedObject<F>[]> {
+    return decodedRows(rows, await this.#backend.rowsInOrder({ rows: await rows.rowsIn(this), by }, stretch));
+  }
+
+  async rowCountOf(rows: RowsExpression<ValueMap>): Promise<number> {
+    return this.#backend.countOf(await rows.rowsIn(this));
   }
 
   async membersOf(expression: Expression): Promise<Link<unknown>[]> {
@@ -84,6 +101,11 @@ export class Reading {
     return bytes;
   }
 }
+
+const decodedRows = <F extends ValueMap>(
+  { schema }: RowsExpression<F>,
+  rows: readonly KeptObject[],
+): EncodedObject<F>[] => rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, schema));
 
 /** In the order their Records come among the blobs of the source. */
 export async function recordedStatementsIn(reading: Reading): Promise<readonly Link<EncodedObject>[]> {

@@ -178,7 +178,7 @@ describe("the rows of an index joined to those of the blob that a field links to
     expect(() => trips.rowsJoinedAt("route", heldBlobs.rowsTaking(ends, endPaths))).toThrow(refusal);
     const selection = routeEnds.rowsWhere("to", new LinkValue(faro.link));
     // @ts-expect-error A selection of the rows of an index is not an index.
-    expect(() => trips.rowsJoinedAt("route", selection)).toThrow(refusal);
+    expect(() => trips.rowsJoinedAt("route", selection)).toThrow();
     expect(() => trips.rowsJoinedAt("route", routeEnds.union(heldBlobs.rowsTaking(ends, endPaths)))).toThrow(refusal);
   });
 

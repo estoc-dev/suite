@@ -11,7 +11,7 @@ import {
   indexOver,
   type KeptOutcome,
   memberObjectOf,
-  type RowsQuery,
+  type RowOrder,
   SqliteBackend,
   Store,
   type UniformCollection,
@@ -318,8 +318,8 @@ describe("what a store kept of a blob", () => {
   it("is refused where the bytes kept for a row of it are those of another row", async () => {
     const store = await storeIn(
       new (class extends SqliteBackend {
-        override async objectsOf(query: RowsQuery) {
-          const objects = await super.objectsOf(query);
+        override async rowsInOrder(order: RowOrder) {
+          const objects = await super.rowsInOrder(order);
           return objects.map((kept) => (kept.link === rowOf("c").link ? { ...kept, bytes: rowOf("d").bytes } : kept));
         }
       })(),

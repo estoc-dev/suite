@@ -79,7 +79,6 @@ async function makePaths() {
   return { database: join(folder, "store.db"), keptOutcomes: join(folder, "kept.db"), pages };
 }
 
-/** Writes `note` and a signature over it by the agent of an identity, and records the key of that agent and when each was written. */
 async function writeSignedNote(database: string) {
   const { publish, secretKeys, signatures } = identityKit;
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));

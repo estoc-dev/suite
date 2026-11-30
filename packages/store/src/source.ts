@@ -12,8 +12,8 @@ import { takeStep } from "./kept-steps.ts";
 import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, Stretch } from "./sqlite-backend.ts";
 
 /**
- * Blobs that stay as they are: those a store held when it held so many, whatever is written to it
- * afterwards, or the members of a collection object with their closures.
+ * Blobs that stay as they are: the first so many of a store in the order they were written,
+ * whatever is written to it afterwards, or the members of a collection object with their closures.
  */
 export interface Source {
   readonly blobCount: number;
@@ -132,7 +132,7 @@ export class KeptRows {
     return this.#sourceOfFirst(await this.#backend.blobCount());
   }
 
-  /** The store as it was when it held `blobCount` blobs. */
+  /** The first `blobCount` blobs of the store, in the order they were written. */
   async sourceAt(blobCount: number): Promise<Source> {
     if (!Number.isInteger(blobCount) || blobCount < 0)
       throw new Error(`a snapshot is of a count of blobs, which ${blobCount} is not`);

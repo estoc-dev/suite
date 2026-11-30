@@ -89,8 +89,8 @@ export class Client implements Reader {
   }
 
   /**
-   * The page is of the first `blobCount` blobs of the store, as one read while it held that many
-   * was, or of all it holds where no count is given. So is a page of links.
+   * The page is of the first `blobCount` blobs of the store in the order they were written, or of
+   * all it holds where no count is given. So is a page of links.
    */
   page(list: string, start: number, limit: number, blobCount?: number): Promise<Page> {
     return this.#call(pageCall, { list, ...spanOf(start, limit, blobCount) });

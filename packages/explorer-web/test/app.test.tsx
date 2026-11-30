@@ -1,5 +1,5 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { decodeObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
+import { decodeObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import { any, array, boolean, bytes, integer, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -771,13 +771,15 @@ describe("the page of an action", () => {
   it("leads to the page of the objects it counted where more are held than it lists, whatever was written since", async () => {
     location.hash = placeOf(greet);
     const objects = Array.from({ length: 12 }, (_, at) => linkOf(Uint8Array.of(at)));
-    const held = objects.map((object): LinkPair => [entrySchema.link, object]);
-    const root = show(sourceWithActions(sourceWithLinks(sourceOf(), { objects: held }), greet));
+    const holding = (...held: readonly Link<unknown>[]) =>
+      sourceWithLinks(sourceOf(), { objects: held.map((object): LinkPair => [entrySchema.link, object]) });
+    let source = holding(...objects);
+    const root = show(sourceWithActions({ ...source, objectsOf: (...asked) => source.objectsOf(...asked) }, greet));
     await vi.waitFor(() => expect(textsOf(root, ".remaining")).toEqual(["The first 10 of 12 objects."]));
     expect(textsOf(root, ".candidates a")).toEqual(objects.slice(0, 10));
     const place = `#objects=${encodeURIComponent(entrySchema.link)}&blobCount=12`;
     expect(hrefsOf(root, ".remaining a")).toEqual([["12 objects", place]]);
-    held.push([entrySchema.link, linkOf(Uint8Array.of(12))]);
+    source = holding(...objects, linkOf(Uint8Array.of(12)));
     await open(place);
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, ".sources a")).toEqual(objects);

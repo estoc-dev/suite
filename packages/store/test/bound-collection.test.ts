@@ -214,7 +214,7 @@ describe("what is made of a collection bound to a snapshot", () => {
     const snapshot = await snapshotBeforeLate();
     expect(await namesOf(snapshot.rowsOf(shop))).toEqual(["open", "shut"]);
     expect(await namesOf(snapshot.rowsTaking(shopRow, shopPaths))).toEqual(["open", "shut"]);
-    expect(await namesOf(snapshot.membersWhere(member.field("count"), 2).rowsOf(shop))).toEqual(["open"]);
+    expect(await namesOf(snapshot.rowsOf(shop).rowsWhere("count", 2))).toEqual(["open"]);
     const upper = indexOverObjects(snapshot, shop, shopRow, ({ data }) => [{ ...data, name: data.name.toUpperCase() }]);
     expect(await namesOf(upper)).toEqual(["OPEN", "SHUT"]);
     const whole = indexOver(snapshot, cityRow, "one city of any blob", () => [{ city: "any" }]);

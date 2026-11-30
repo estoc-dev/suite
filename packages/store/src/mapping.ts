@@ -10,14 +10,7 @@ import {
 } from "@estoc/object";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import {
-  comparisonAlong,
-  pathValueOf,
-  type RowPaths,
-  rowReaderOf,
-  type ValueComparedWith,
-  type ValuePath,
-} from "./definition.ts";
+import { pathValueOf, type RowPaths, rowReaderOf } from "./definition.ts";
 
 /**
  * What gives the rows of one blob, whichever collection the blob is a member of. What it did with a
@@ -48,20 +41,6 @@ export function mappingTaking<F extends ValueMap>(rows: Schema<F>, paths: RowPat
     async *rowsOf(blob) {
       const row = await rowOf(blob);
       if (row !== undefined) yield encodeObject(rows, row as F);
-    },
-  };
-}
-
-export const memberSchema = schema("Member", { member: link() });
-
-const membersSelectedSchema = schema("Members Selected", { path: any(), value: any() });
-
-export function mappingWhere<T>(path: ValuePath<T>, value: ValueComparedWith<T>): Mapping<DataOf<typeof memberSchema>> {
-  const isSelected = comparisonAlong(path, value);
-  return {
-    definition: encodeObject(membersSelectedSchema, { path: pathValueOf(path), value }),
-    async *rowsOf(blob) {
-      if (await isSelected(blob)) yield encodeObject(memberSchema, { member: linkTo(blob) });
     },
   };
 }

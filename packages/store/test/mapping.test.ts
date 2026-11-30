@@ -10,7 +10,6 @@ import {
   mappingOfEachInClosureAt,
   mappingOfEachLinkFrom,
   mappingTaking,
-  mappingWhere,
 } from "../src/mapping.ts";
 
 const card = schema("Card", { title: string(), owner: link(), count: integer() });
@@ -39,18 +38,6 @@ describe("the definition of a mapping", () => {
     expect(schemasOfObjects.definition.data).toEqual({
       rows: linkTo(written),
       paths: { object: { take: "link" }, schema: { take: "schema" } },
-    });
-  });
-
-  it("holds, where members are compared, the path and the value it is compared with", () => {
-    const memberSchema = linkTo(card);
-    expect(mappingWhere(memberCard.field("count"), 2).definition.data).toEqual({
-      path: { take: "field", name: "count", memberSchema },
-      value: 2,
-    });
-    expect(mappingWhere(anyMemberObject.schema, linkTo(card)).definition.data).toEqual({
-      path: { take: "schema" },
-      value: memberSchema,
     });
   });
 
@@ -88,7 +75,6 @@ describe("the definition of a mapping", () => {
       return [
         titles,
         mappingTaking(cardRow, { title: memberObjectOf(card).field("title"), card: memberObjectOf(card).link }),
-        mappingWhere(memberObjectOf(card).field("count"), 2),
         mappingOf(titled),
         mappingOfEachLinkFrom(owned, "owner"),
         mappingOfEachInClosureAt(owned, "owner"),
@@ -101,16 +87,13 @@ describe("the definition of a mapping", () => {
     expect(new Set(links).size).toBe(links.length);
   });
 
-  it("has another link for other rows, another path, another value, another field or another name", () => {
+  it("has another link for other rows, another path, another field or another name", () => {
     const retitled = schema("Retitled", { title: string() });
     const reowned = schema("Reowned", { owner: link(), keeper: link() });
     const title = memberCard.field("title");
-    const count = memberCard.field("count");
     const differing: readonly (readonly [Mapping<ValueMap>, Mapping<ValueMap>])[] = [
       [mappingTaking(titled, { title }), mappingTaking(retitled, { title })],
       [mappingTaking(titled, { title }), mappingTaking(titled, { title: memberObjectOf(titled).field("title") })],
-      [mappingWhere(count, 2), mappingWhere(count, 3)],
-      [mappingWhere(title, "2"), mappingWhere(count, 2)],
       [mappingOf(titled), mappingOf(retitled)],
       [mappingOfEachLinkFrom(reowned, "owner"), mappingOfEachLinkFrom(reowned, "keeper")],
       [mappingOfEachLinkFrom(owned, "owner"), mappingOfEachLinkFrom(reowned, "owner")],

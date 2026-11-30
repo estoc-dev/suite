@@ -127,35 +127,17 @@ const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"
 const comparedTypeOf = (value: ComparedValue): string =>
   value instanceof LinkValue ? "link" : Number.isInteger(value) ? "integer" : typeof value;
 
-const isSameValue = (value: Value | undefined, compared: ComparedValue): boolean =>
-  value instanceof LinkValue && compared instanceof LinkValue ? value.link === compared.link : value === compared;
-
-function requireComparison(path: Path, value: ComparedValue): void {
+export function requireFieldComparedWith({ document }: Schema, name: string, value: ComparedValue): void {
+  const field = fieldOf(document, name);
+  if (field === undefined) throw new Error(`a row of ${document.title} has no field ${name}`);
+  const type = nameOf(typeOf(field));
   const refuse = (reason: string): never => {
-    throw new Error(`the path compared ${reason}`);
+    throw new Error(`a row of ${document.title} holds ${type} under ${name}, and ${reason}`);
   };
-  const type = nameOf(typeOf(fieldTakenBy(path, refuse)));
-  if (!comparedTypes.includes(type))
-    refuse(`gives ${type}, and what is compared is a link, a string, an integer or a boolean`);
-  if (comparedTypeOf(value) !== type) refuse(`gives ${type}, and the value given is not one`);
+  if (!comparedTypes.includes(type)) refuse("what is compared is a link, a string, an integer or a boolean");
+  if (comparedTypeOf(value) !== type) refuse("the value given is not one");
   if (typeof value === "string" && hasLoneSurrogate(value))
-    refuse("gives string, and the value given holds a lone surrogate, which no string of an object does");
-}
-
-export function comparisonAlong(
-  valuePath: ValuePath<unknown>,
-  value: ComparedValue,
-): (blob: BlobWithClosure) => Promise<boolean> {
-  const path = pathOf(valuePath);
-  requireComparison(path, value);
-  return async (blob) => {
-    const { namedSchema } = blob;
-    return namedSchema !== undefined && isSameValue(await valueTakenBy(path, blob, namedSchema), value);
-  };
-}
-
-export function requireFieldComparedWith(rows: Schema, field: string, value: ComparedValue): void {
-  requireComparison({ take: "field", name: field, memberSchema: rows }, value);
+    refuse("the value given holds a lone surrogate, which no string of an object does");
 }
 
 type RowEntry = readonly [rowField: string, value: Value | undefined];

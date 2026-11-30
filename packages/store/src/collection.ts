@@ -29,8 +29,6 @@ import {
   mappingOfEachInClosureAt,
   mappingOfEachLinkFrom,
   mappingTaking,
-  mappingWhere,
-  memberSchema,
 } from "./mapping.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import type { Reading, Source } from "./source.ts";
@@ -64,8 +62,8 @@ export abstract class RowsExpression<F extends ValueMap> extends Expression {
   }
 
   linksAt<N extends string>(this: RowsExpression<LinkedRow<N>>, field: N): Expression {
-    // What reads the same links of the same rows reads one expression, so that in a union each blob is
-    // read once for all of them.
+    // A union of indexes alone reads each blob once for those of them that read one expression, and it
+    // is by the expression itself that it tells which do. So the links of one field are one expression.
     const kept = this.#linkedBlobsByField.get(field);
     if (kept !== undefined) return kept;
     requireLinkAt(this.schema, field);
@@ -108,10 +106,6 @@ export class Derivation<F extends ValueMap> extends RowsExpression<F> {
   }
 }
 
-/**
- * Those of the rows of `rows` that hold a value under a field. No step is taken for them and none
- * kept: which they are is asked of what is kept for `rows` when they are read.
- */
 class RowsWhere<F extends ValueMap> extends RowsExpression<F> {
   readonly schema: Schema<F>;
   readonly #rows: RowsExpression<F>;
@@ -222,12 +216,6 @@ export class Collection {
   rowsTaking<F extends ValueMap>(schema: Schema<F>, paths: { readonly [N in keyof F]-?: ValuePath<F[N]> }): Index<F> {
     const mapping = mappingTaking(schema, paths);
     return new Index(new Derivation(schema, [{ collection: this.#expression, mapping }]), this.#source);
-  }
-
-  membersWhere<T>(path: ValuePath<T>, value: ValueComparedWith<T>): Collection {
-    const mapping = mappingWhere(path, value);
-    const members = new Derivation(memberSchema, [{ collection: this.#expression, mapping }]);
-    return new UniformCollection(members, this.#source).linksAt("member");
   }
 
   rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {
@@ -544,11 +532,11 @@ const heldObjectsBySchema = new Map<Link<Schema>, Collection>();
  * they came from: anyone can send a bundle with an object of any schema in it.
  */
 export function heldObjectsOf(schema: Schema): Collection {
-  // What reads the objects of one schema reads one collection: in a union each of them is read once, and
-  // which they are is worked out once for all that read them.
+  // A union of indexes alone reads each member once for those of them that read one collection, and it
+  // is by the collection itself that it tells which do. So a schema has one, whichever object holds it.
   const kept = heldObjectsBySchema.get(schema.link);
   if (kept !== undefined) return kept;
-  const objects = heldBlobs.membersWhere(anyMemberObject.schema, new LinkValue(schema.link));
+  const objects = heldObjects.rowsWhere("schema", new LinkValue(schema.link)).linksAt("object");
   heldObjectsBySchema.set(schema.link, objects);
   return objects;
 }

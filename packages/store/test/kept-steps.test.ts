@@ -2,13 +2,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobsOf, type EncodedObject, encodeObject, type Link, readObjectFitting } from "@estoc/object";
-import { schema, string } from "@estoc/schema";
+import { integer, schema, string } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
   collectionOf,
   heldBlobs,
   type Index,
   indexOver,
+  type MemberQuery,
   memberObjectOf,
   SqliteBackend,
   Store,
@@ -18,6 +19,7 @@ import { failuresOf } from "./objects.ts";
 
 const note = schema("Note", { text: string() });
 const wordSchema = schema("Word", { word: string() });
+const lengthSchema = schema("Length", { length: integer() });
 type WordRow = { readonly word: string };
 
 const noteOf = (text: string) => encodeObject(note, { text });
@@ -245,21 +247,59 @@ describe("what a store kept of a blob", () => {
     expect(givenLinks).toEqual([]);
   });
 
+  it("is read by an index over its rows of another store that keeps to the same file, with the schema of the rows", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "kept-steps-"));
+    const keptOutcomesFile = { path: join(folder, "outcomes.db") };
+    const backends = [new SqliteBackend({ keptOutcomesFile }), new SqliteBackend({ keptOutcomesFile })] as const;
+    onTestFinished(async () => {
+      for (const backend of backends) backend.close();
+      await rm(folder, { recursive: true });
+    });
+    const [store, laterStore] = [await storeIn(backends[0]), await storeIn(backends[1])];
+    const words = wordsCalling(() => {});
+    await wordsOf(words.boundTo(await store.snapshot()));
+    const lengths = indexOver(words, lengthSchema, "lengths", async function* ({ link }, reader) {
+      const row = await readObjectFitting(reader, link, wordSchema);
+      if (row !== undefined) yield { length: row.data.word.length };
+    });
+    const read: number[] = [];
+    for await (const { data } of lengths.boundTo(await laterStore.snapshot())) read.push(data.length);
+    expect(read).toEqual([1]);
+    expect(await failuresOf(lengths.boundTo(await laterStore.snapshot()))).toEqual([]);
+  });
+
+  it("is not read by an index over its rows where the bytes kept for a row are those of another", async () => {
+    let isDamaged = true;
+    const store = await storeIn(
+      new (class extends SqliteBackend {
+        override async keptObjectAt(link: Link<unknown>) {
+          return isDamaged && link === rowOf("c").link ? rowOf("d").bytes : super.keptObjectAt(link);
+        }
+      })(),
+    );
+    const lengths = indexOver(
+      wordsCalling(() => {}),
+      lengthSchema,
+      "lengths of words",
+      () => [{ length: 1 }],
+    );
+    await expect(wordsOf(lengths.rowsOf(wordSchema).boundTo(await store.snapshot()))).rejects.toThrow(
+      `the backend keeps another blob under ${rowOf("c").link}`,
+    );
+    isDamaged = false;
+    expect(await failuresOf(lengths.boundTo(await store.snapshot()))).toEqual([]);
+  });
+
   it("is refused where the bytes kept for a row of it are those of another row", async () => {
     const store = await storeIn(
       new (class extends SqliteBackend {
-        override async outcomeOf(mapping: Link<unknown>, input: Link<unknown>) {
-          const outcome = await super.outcomeOf(mapping, input);
-          if (outcome === undefined || "failure" in outcome) return outcome;
-          const rows = outcome.rows.map((given) =>
-            given.row.link === rowOf("c").link ? { ...given, row: { ...given.row, bytes: rowOf("d").bytes } } : given,
-          );
-          return { rows };
+        override async objectsOf(query: MemberQuery) {
+          const objects = await super.objectsOf(query);
+          return objects.map((kept) => (kept.link === rowOf("c").link ? { ...kept, bytes: rowOf("d").bytes } : kept));
         }
       })(),
     );
     const words = wordsCalling(() => {});
-    await wordsOf(words.boundTo(await store.snapshot()));
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
       `the blob given for ${rowOf("c").link} is another blob`,
     );

@@ -135,12 +135,12 @@ describe("when something came to a user's devices, by the records of a store", (
     expect(await (await arrivals()).atOf(ada.link)).toBeUndefined();
   });
 
-  it("is read of a view while the store fails to list its blobs", async () => {
-    let isListable = true;
+  it("is read of a view while the store fails to count its blobs", async () => {
+    let isCountable = true;
     const backend = new (class extends SqliteBackend {
-      override async *blobs(start?: number) {
-        if (!isListable) throw new Error("the listing is gone");
-        yield* super.blobs(start);
+      override async blobCount() {
+        if (!isCountable) throw new Error("the count is gone");
+        return super.blobCount();
       }
     })();
     const store = new Store(backend);
@@ -148,7 +148,7 @@ describe("when something came to a user's devices, by the records of a store", (
     await store.write({ roots: [ada.link], blobs: blobsWith(ada) });
     await store.record(writtenObjectsOf([ada.link], 7));
     const arrivalTimes = await view(store, arrivalsOfCards);
-    isListable = false;
+    isCountable = false;
 
     expect(await arrivalTimes.atOf(ada.link)).toBe(7);
   });

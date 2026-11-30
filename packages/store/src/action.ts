@@ -200,4 +200,8 @@ class NotingStore implements Store {
   snapshot(): Promise<Collection> {
     return this.#store.snapshot();
   }
+
+  snapshotAt(blobCount: number): Promise<Collection> {
+    return this.#store.snapshotAt(blobCount);
+  }
 }

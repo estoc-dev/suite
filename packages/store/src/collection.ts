@@ -17,7 +17,6 @@ import {
   type ValueComparedWith,
   type ValuePath,
 } from "./definition.ts";
-import type { DerivedObjects } from "./derived-objects.ts";
 import {
   type HeldBlob,
   type LinkedRow,
@@ -33,7 +32,8 @@ import {
 } from "./mapping.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import { rowsSortedBy } from "./sorted-rows.ts";
-import type { BlobSet, Source } from "./source.ts";
+import type { Reading, Source } from "./source.ts";
+import type { MemberQuery } from "./sqlite-backend.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
@@ -42,7 +42,7 @@ export type FieldNames<F> = readonly (keyof F & string)[];
  * collection is one of these with the source it is bound to, where it has one.
  */
 export abstract class Expression {
-  abstract listingIn(blobSet: BlobSet): Promise<Listing>;
+  abstract membersIn(reading: Reading): Promise<MemberQuery>;
 }
 
 interface Part<F extends ValueMap> {
@@ -74,8 +74,8 @@ export class Derivation<F extends ValueMap> extends Expression {
     );
   }
 
-  listingIn(blobSet: BlobSet): Promise<Listing> {
-    return blobSet.rowsOf(this);
+  membersIn(reading: Reading): Promise<MemberQuery> {
+    return reading.rowsOf(this);
   }
 
   get results(): Expression {
@@ -163,21 +163,14 @@ export class Collection {
   }
 }
 
-/** The members that an expression gives among the blobs of one source. */
-export interface Listing<T = unknown> {
-  readonly links: readonly Link<T>[];
-  /** Of a member or a blob in the closure of one. A row is not written to a store, so its bytes come of here. */
-  bytesOf(link: Link<unknown>): Uint8Array | undefined;
-}
-
 /**
  * Every blob of a source, whatever its bytes are: an attachment and what a stranger sent as well as
  * an object of the store's own.
  */
 export const heldBlobs: Collection = new Collection(
   new (class extends Expression {
-    listingIn(blobSet: BlobSet): Promise<Listing> {
-      return blobSet.blobs();
+    async membersIn(reading: Reading): Promise<MemberQuery> {
+      return reading.blobs;
     }
   })(),
 );
@@ -188,7 +181,7 @@ export const heldBlobs: Collection = new Collection(
  */
 export const linkedBlob: Collection = new Collection(
   new (class extends Expression {
-    listingIn(): Promise<Listing> {
+    membersIn(): Promise<MemberQuery> {
       return Promise.reject(
         new Error("an index that reads linkedBlob is what rows are joined to, and a source gives it no blob"),
       );
@@ -228,8 +221,8 @@ class DerivationResults<F extends ValueMap> extends Expression {
     this.#derivation = derivation;
   }
 
-  async listingIn(blobSet: BlobSet): Promise<Listing> {
-    return (await blobSet.rowsOf(this.#derivation)).results;
+  async membersIn(reading: Reading): Promise<MemberQuery> {
+    return { of: "results", steps: (await reading.rowsOf(this.#derivation)).steps };
   }
 }
 
@@ -243,8 +236,8 @@ class BlobsLinkedAt<N extends string> extends Expression {
     this.#field = field;
   }
 
-  async listingIn(blobSet: BlobSet): Promise<Listing> {
-    return (await blobSet.rowsOf(this.#derivation)).linksAt(this.#field);
+  async membersIn(reading: Reading): Promise<MemberQuery> {
+    return { of: "linksAt", rows: await reading.rowsOf(this.#derivation), field: this.#field };
   }
 }
 
@@ -359,15 +352,16 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
    * to ask for one.
    */
   async *orderedBy<N extends keyof F & string>(...by: readonly N[]): AsyncIterable<EncodedObject<F>> {
-    yield* rowsSortedBy((await this.#derivedObjects()).objects, by, this.#derivation.schema);
+    yield* rowsSortedBy(await this.#rows(), by, this.#derivation.schema);
   }
 
+  /** In the order of the members that gave them. */
   async *[Symbol.asyncIterator](): AsyncIterator<EncodedObject<F>> {
-    yield* (await this.#derivedObjects()).objects;
+    yield* await this.#rows();
   }
 
-  #derivedObjects(): Promise<DerivedObjects<F>> {
-    return boundSourceOf(this).read((blobSet) => blobSet.rowsOf(this.#derivation));
+  #rows(): Promise<EncodedObject<F>[]> {
+    return boundSourceOf(this).read((reading) => reading.objectsOf(this.#derivation));
   }
 }
 

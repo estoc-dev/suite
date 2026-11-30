@@ -1,69 +1,93 @@
-import type { EncodedObject, Link, Reader, ValueMap } from "@estoc/object";
+import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
 import { closureIn } from "./batch.ts";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import { type Derivation, derivationOf, heldRecords, type Listing } from "./collection.ts";
-import { DerivedObjects } from "./derived-objects.ts";
-import type { KeptSteps } from "./kept-steps.ts";
-
-/** In the order their Records come among the blobs of `blobSet`. */
-export async function recordedStatementsIn(blobSet: BlobSet): Promise<readonly Link<EncodedObject>[]> {
-  return (await blobSet.rowsOf(derivationOf(heldRecords))).linksAt("object").links;
-}
-
-export interface BlobSet {
-  readonly blobCount: number;
-  blobs(): Promise<Listing>;
-  /**
-   * `link` is one that `listing` gives. The closure is read before any mapping is given the blob:
-   * the bytes that `listing` holds are taken from it, and the others from the blobs of the set,
-   * whatever else the store holds. It throws where neither gives a blob of the closure.
-   */
-  blobAt(link: Link<unknown>, listing: Listing): Promise<BlobWithClosure>;
-  rowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<DerivedObjects<F>>;
-}
+import { type Derivation, type Expression, expressionOf, recordedStatements } from "./collection.ts";
+import { takeStep } from "./kept-steps.ts";
+import type { MemberQuery, RowsQuery, SqliteBackend, Steps } from "./sqlite-backend.ts";
 
 /**
- * Blobs that stay as they are: those a store held at one listing, whatever is written to it
+ * Blobs that stay as they are: those a store held when it held so many, whatever is written to it
  * afterwards, or the members of a collection object with their closures.
  */
 export interface Source {
   readonly blobCount: number;
-  read<T>(use: (blobSet: BlobSet) => Promise<T>): Promise<T>;
+  read<T>(use: (reading: Reading) => Promise<T>): Promise<T>;
 }
 
-class ListedLinks implements Listing {
-  readonly links: readonly Link<unknown>[];
+/**
+ * The blobs of one source, for what is made of them to be read. Which blobs and rows something
+ * gives is asked of the backend, so none of them are listed here.
+ */
+export class Reading {
+  /** What gives the blobs of the source. */
+  readonly blobs: MemberQuery;
+  readonly #sourceBlobs: Reader;
+  readonly #backend: SqliteBackend;
 
-  constructor(links: readonly Link<unknown>[] = []) {
-    this.links = links;
+  /** `sourceBlobs` gives the blobs of the source, and none for any other link. */
+  constructor(blobs: MemberQuery, sourceBlobs: Reader, backend: SqliteBackend) {
+    this.blobs = blobs;
+    this.#sourceBlobs = sourceBlobs;
+    this.#backend = backend;
   }
 
-  bytesOf(): undefined {
-    return undefined;
+  /**
+   * Each step that no outcome is kept of is taken first, those of what `derivation` reads before
+   * its own, so that what this gives finds the rows kept.
+   */
+  async rowsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<RowsQuery> {
+    const steps: Steps[] = [];
+    for (const [collection, parts] of derivation.partsByCollection) {
+      const inputs = await collection.membersIn(this);
+      const stepsOfParts = { inputs, mappings: parts.map(({ mapping }) => mapping.definition.link) };
+      for (const input of await this.#backend.inputsLackingOutcome(stepsOfParts)) {
+        // What the source fails to give is thrown here and is the outcome of no step.
+        const blob = await this.#blobAt(input);
+        for (const { mapping } of parts)
+          if (!(await this.#backend.hasOutcome(mapping.definition.link, input)))
+            await takeStep(this.#backend, mapping, blob);
+      }
+      steps.push(stepsOfParts);
+    }
+    return { of: "rows", steps };
+  }
+
+  async objectsOf<F extends ValueMap>(derivation: Derivation<F>): Promise<EncodedObject<F>[]> {
+    const rows = await this.#backend.objectsOf(await this.rowsOf(derivation));
+    return rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, derivation.schema));
+  }
+
+  async membersOf(expression: Expression): Promise<Link<unknown>[]> {
+    return this.#backend.linksOf(await expression.membersIn(this));
+  }
+
+  /**
+   * The closure is read before any mapping is given the blob: of the blobs of the source, and of
+   * what is kept for a row, which is written to no store. It throws where neither gives a blob of
+   * the closure.
+   */
+  #blobAt(link: Link<unknown>): Promise<BlobWithClosure> {
+    const closureBlobs: Reader = {
+      get: async (blobLink) => {
+        const bytes = (await this.#sourceBlobs.get(blobLink)) ?? (await this.#keptObjectAt(blobLink));
+        if (bytes === undefined)
+          throw new Error(`${link} is read of a source that gives no blob for ${blobLink} of its closure`);
+        return bytes;
+      },
+    };
+    return BlobWithClosure.readFrom(closureBlobs, link);
+  }
+
+  async #keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
+    const bytes = await this.#backend.keptObjectAt(link);
+    if (bytes !== undefined && linkOf(bytes) !== link) throw new Error(`the backend keeps another blob under ${link}`);
+    return bytes;
   }
 }
 
-/** `sourceBlobs` gives the blobs of the source, and none for any other link. */
-function blobWithClosureIn(sourceBlobs: Reader, link: Link<unknown>, listing: Listing): Promise<BlobWithClosure> {
-  const closureReader: Reader = {
-    get: async (blobLink) => {
-      const bytes = listing.bytesOf(blobLink) ?? (await sourceBlobs.get(blobLink));
-      if (bytes === undefined)
-        throw new Error(`${link} is read of a source that gives no blob for ${blobLink} of its closure`);
-      return bytes;
-    },
-  };
-  return BlobWithClosure.readFrom(closureReader, link);
-}
-
-function blobSetOver(blobs: ListedLinks, sourceBlobs: Reader, keptSteps: KeptSteps): BlobSet {
-  const blobSet: BlobSet = {
-    blobCount: blobs.links.length,
-    blobs: async () => blobs,
-    blobAt: (link, listing) => blobWithClosureIn(sourceBlobs, link, listing),
-    rowsOf: (derivation) => DerivedObjects.readFrom(blobSet, derivation, keptSteps),
-  };
-  return blobSet;
+/** In the order their Records come among the blobs of the source. */
+export async function recordedStatementsIn(reading: Reading): Promise<readonly Link<EncodedObject>[]> {
+  return (await reading.membersOf(expressionOf(recordedStatements))) as Link<EncodedObject>[];
 }
 
 /**
@@ -71,33 +95,29 @@ function blobSetOver(blobs: ListedLinks, sourceBlobs: Reader, keptSteps: KeptSte
  * one is kept for the readings of them all.
  */
 export class KeptRows {
-  readonly #reader: Reader;
-  readonly #blobsFrom: (start: number) => AsyncIterable<Link<unknown>>;
+  readonly #backend: SqliteBackend;
+  readonly #heldBlobs: Reader;
   #lastTurn: Promise<void> = Promise.resolve();
-  /** In the order the store lists them, which is that of each one's first write. */
-  readonly #listedLinks: Link<unknown>[] = [];
-  readonly #keptSteps: KeptSteps;
 
-  constructor(reader: Reader, blobsFrom: (start: number) => AsyncIterable<Link<unknown>>, keptSteps: KeptSteps) {
-    this.#reader = reader;
-    this.#blobsFrom = blobsFrom;
-    this.#keptSteps = keptSteps;
+  /** `heldBlobs` gives the blobs that `backend` holds. */
+  constructor(backend: SqliteBackend, heldBlobs: Reader) {
+    this.#backend = backend;
+    this.#heldBlobs = heldBlobs;
   }
 
-  /**
-   * - The store as it is at this listing: what is written to it afterwards is no part of it. A step
-   *   whose outcome is kept reads no blob, so no reading checks that the closure of each blob listed
-   *   is listed before it: the store keeps that by writing a closure before the blob it is of.
-   * - One reading of it goes at a time, so of those that overlap one takes each step and the others
-   *   find its outcome kept. What an index reads therefore waits without end if it reads the rows of
-   *   the same store.
-   */
-  source(): Promise<Source> {
-    return this.#inTurn(async () => {
-      for await (const link of this.#blobsFrom(this.#listedLinks.length)) this.#listedLinks.push(link);
-      const blobCount = this.#listedLinks.length;
-      return { blobCount, read: (use) => this.#inTurn(() => use(this.#blobSetOfFirst(blobCount))) };
-    });
+  /** The store as it is now: what is written to it afterwards is no part of it. */
+  async source(): Promise<Source> {
+    return this.#sourceOfFirst(await this.#backend.blobCount());
+  }
+
+  /** The store as it was when it held `blobCount` blobs. */
+  async sourceAt(blobCount: number): Promise<Source> {
+    const heldCount = await this.#backend.blobCount();
+    if (blobCount > heldCount)
+      throw new Error(
+        `a snapshot is of blobs that the store holds, and it holds ${heldCount}, fewer than ${blobCount}`,
+      );
+    return this.#sourceOfFirst(blobCount);
   }
 
   /**
@@ -108,10 +128,28 @@ export class KeptRows {
     return {
       blobCount: members.length,
       read: async (use) => {
-        const closures = await closuresIn(this.#reader, members);
-        return use(blobSetOver(new ListedLinks(members), { get: (link) => closures.get(link) }, this.#keptSteps));
+        const closures = await closuresIn(this.#heldBlobs, members);
+        const closureBlobs: Reader = { get: (link) => closures.get(link) };
+        return use(new Reading({ of: "listed", links: members }, closureBlobs, this.#backend));
       },
     };
+  }
+
+  /**
+   * - A blob is put after its closure, so the first so many hold the closure of each of them, and
+   *   a step whose outcome is kept reads no blob to check it.
+   * - One reading of it goes at a time, so of those that overlap one takes each step and the others
+   *   find its outcome kept. What an index reads therefore waits without end if it reads the rows of
+   *   the same store.
+   */
+  #sourceOfFirst(blobCount: number): Source {
+    // A blob written since is held by the store, and is not one that a reading is over.
+    const sourceBlobs: Reader = {
+      get: async (link) =>
+        (await this.#backend.hasAmongFirst(blobCount, link)) ? this.#heldBlobs.get(link) : undefined,
+    };
+    const reading = new Reading({ of: "blobs", blobCount }, sourceBlobs, this.#backend);
+    return { blobCount, read: (use) => this.#inTurn(() => use(reading)) };
   }
 
   #inTurn<T>(take: () => Promise<T>): Promise<T> {
@@ -122,14 +160,6 @@ export class KeptRows {
       () => {},
     );
     return turn;
-  }
-
-  #blobSetOfFirst(blobCount: number): BlobSet {
-    const blobs = new ListedLinks(this.#listedLinks.slice(0, blobCount));
-    const listedLinks = new Set(blobs.links);
-    // A blob written since the listing is held by the store, and is not one that this reading is over.
-    const listedBlobs: Reader = { get: async (link) => (listedLinks.has(link) ? this.#reader.get(link) : undefined) };
-    return blobSetOver(blobs, listedBlobs, this.#keptSteps);
   }
 }
 

@@ -44,9 +44,11 @@ export {
   type KeptObject,
   type KeptOutcome,
   type KeptRow,
-  type RowWithValues,
+  type MemberQuery,
+  type RowsQuery,
   SqliteBackend,
   type SqliteFiles,
+  type Steps,
 } from "./sqlite-backend.ts";
 export { type RecordedStatements, Store } from "./store.ts";
 export { type View, view } from "./view.ts";

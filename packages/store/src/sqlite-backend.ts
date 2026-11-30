@@ -1,4 +1,4 @@
-import { DatabaseSync, type SQLOutputValue, type SQLTagStore } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type SQLTagStore } from "node:sqlite";
 import type { Link } from "@estoc/object";
 
 /**
@@ -12,10 +12,116 @@ const sqliteNameOf = (path: string, mode: "ro" | "rwc"): string => {
   return `file:${path.startsWith("/") ? "//" : "./"}${escapedPath}?mode=${mode}`;
 };
 
-const keptObjectOf = (link: SQLOutputValue | undefined, bytes: SQLOutputValue | undefined): KeptObject => ({
-  link: link as Link<unknown>,
-  bytes: bytes as Uint8Array,
-});
+class Sql {
+  readonly text: string;
+  readonly values: readonly SQLInputValue[];
+
+  constructor(text: string, values: readonly SQLInputValue[]) {
+    this.text = text;
+    this.values = values;
+  }
+}
+
+/** A statement, or a piece of one, in which each value given stands as a parameter and each piece as its text. */
+function sql(texts: TemplateStringsArray, ...parts: readonly (Sql | SQLInputValue)[]): Sql {
+  const values: SQLInputValue[] = [];
+  const text = texts.reduce((before, after, at) => {
+    const part = parts[at - 1] as Sql | SQLInputValue;
+    if (part instanceof Sql) {
+      values.push(...part.values);
+      return `${before}${part.text}${after}`;
+    }
+    values.push(part);
+    return `${before}?${after}`;
+  });
+  return new Sql(text, values);
+}
+
+const unionOf = (selects: readonly Sql[]): Sql =>
+  new Sql(
+    selects.map(({ text }) => text).join(" UNION ALL "),
+    selects.flatMap(({ values }) => values),
+  );
+
+/**
+ * A mapping reading one input is a step. These are each of `mappings`, by the link of its
+ * definition, reading each of `inputs`.
+ */
+export interface Steps {
+  readonly inputs: MemberQuery;
+  readonly mappings: readonly Link<unknown>[];
+}
+
+/**
+ * The rows that the steps gave, each where it was first given: going through `steps` in their
+ * order, the inputs of each in theirs, its mappings in theirs, and the rows of an outcome as the
+ * mapping gave them.
+ */
+export interface RowsQuery {
+  readonly of: "rows";
+  readonly steps: readonly Steps[];
+}
+
+/**
+ * What gives links, each once and in an order, among what the two files hold when it is asked.
+ * - `blobs`: the first `blobCount` blobs put, in the order they were put.
+ * - `listed`: `links`, which holds each once, as they are given.
+ * - `results`: the results kept of the steps, in the order that `rows` goes through them.
+ * - `linksAt`: what the rows hold under `field`, which their schema says is a link, in the order
+ *   the rows first link to them.
+ */
+export type MemberQuery =
+  | { readonly of: "blobs"; readonly blobCount: number }
+  | { readonly of: "listed"; readonly links: readonly Link<unknown>[] }
+  | RowsQuery
+  | { readonly of: "results"; readonly steps: readonly Steps[] }
+  | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
+
+/** Each line is one thing given: by which of the steps, of which input, by which mapping, and where among what it gave. */
+const givenBy = ({ inputs, mappings }: Steps, at: number, given: Sql): Sql => sql`
+  SELECT ${given}, ${at} AS steps, input.place AS inputPlace, mapping.key AS part
+  FROM (${membersOf(inputs)}) input
+  JOIN json_each(${JSON.stringify(mappings)}) mapping`;
+
+const rowsGivenBy = (steps: Steps, at: number, column: "row" | "success"): Sql => sql`
+  ${givenBy(steps, at, new Sql(`given.${column} AS link, given.position AS position`, []))}
+  JOIN outcome_rows given ON given.mapping = mapping.value AND given.input = input.link`;
+
+const failuresGivenBy = (steps: Steps, at: number): Sql => sql`
+  ${givenBy(steps, at, new Sql("outcome.failure AS link, 0 AS position", []))}
+  JOIN outcomes outcome ON outcome.mapping = mapping.value AND outcome.input = input.link
+  WHERE outcome.failure IS NOT NULL`;
+
+const firstGivenAmong = (given: readonly Sql[]): Sql => sql`
+  SELECT link, min(givenPlace) AS place
+  FROM (
+    SELECT link, row_number() OVER (ORDER BY steps, inputPlace, part, position) AS givenPlace
+    FROM (${unionOf(given)})
+  )
+  GROUP BY link`;
+
+/** A select of `link` and `place`: each link once, and no two at one place. */
+function membersOf(query: MemberQuery): Sql {
+  switch (query.of) {
+    case "blobs":
+      // No blob is deleted, so the rowids are the places the blobs were put at.
+      return sql`SELECT link, rowid AS place FROM store.blobs WHERE rowid <= ${query.blobCount}`;
+    case "listed":
+      return sql`SELECT value AS link, key AS place FROM json_each(${JSON.stringify(query.links)})`;
+    case "rows":
+      return firstGivenAmong(query.steps.map((steps, at) => rowsGivenBy(steps, at, "row")));
+    case "results":
+      return firstGivenAmong(
+        query.steps.flatMap((steps, at) => [rowsGivenBy(steps, at, "success"), failuresGivenBy(steps, at)]),
+      );
+    case "linksAt":
+      return sql`
+        SELECT held.value AS link, min(row.place) AS place
+        FROM (${membersOf(query.rows)}) row
+        JOIN row_values held ON held.row = row.link AND held.field = ${query.field}
+        GROUP BY held.value`;
+  }
+}
 
 export interface SqliteFiles {
   /** Where it is left out the blobs are in memory, and go when the backend is closed. */
@@ -29,24 +135,19 @@ export interface KeptObject {
   readonly bytes: Uint8Array;
 }
 
-export interface KeptRow {
-  readonly row: KeptObject;
-  /** The result that says the mapping gave `row` of the input. */
-  readonly success: KeptObject;
-}
-
 /** What SQLite compares and orders by. */
 export type FieldValue = number | string | Uint8Array;
 
-export interface RowWithValues extends KeptRow {
+export interface KeptRow {
+  readonly row: Link<unknown>;
+  /** The result that says the mapping gave `row` of the input. */
+  readonly success: Link<unknown>;
   /** That of each field at the top of the row. */
   readonly valuesByField: ReadonlyMap<string, FieldValue>;
 }
 
 /** The rows in the order the mapping gave them, or the result that says it threw. */
-export type KeptOutcome<R extends KeptRow = KeptRow> =
-  | { readonly rows: readonly R[] }
-  | { readonly failure: KeptObject };
+export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly failure: Link<unknown> };
 
 /**
  * Two SQLite databases on one connection: the blobs of a store, and what its mappings gave of them.
@@ -64,8 +165,9 @@ export type KeptOutcome<R extends KeptRow = KeptRow> =
  *
  * - An outcome is what a mapping gave of an input: `mapping` is the link of the definition of the
  *   mapping, and `input` that of the blob it read. The rows and the results are objects that the
- *   store wrote and reads, and the values of the fields of each row are kept beside them for SQL to
- *   compare.
+ *   store wrote and reads, kept with the blobs of their schemas, so that the closure of each is
+ *   whole between the two files. The values of the fields of each row are kept beside them for SQL
+ *   to compare.
  * - What a mapping gives of a blob depends on the blob and its closure alone, so what is kept holds
  *   with any blobs, and several backends may keep to the same file.
  * - Deleting the file drops all that is kept, and a store reads again what it finds no outcome for.
@@ -75,7 +177,7 @@ export type KeptOutcome<R extends KeptRow = KeptRow> =
  * - What is kept stays from one run of the program to the next, and nothing in the file says which
  *   code gave it. Where a mapping comes to give something else under the same definition, as after
  *   a change to what the package does with a blob or to a function given under a name, or where the
- *   package comes to keep outcomes in other tables, the file is deleted while nothing has it open.
+ *   package comes to keep an outcome otherwise, the file is deleted while nothing has it open.
  *
  * Both:
  *
@@ -157,58 +259,80 @@ export class SqliteBackend {
     });
   }
 
+  /** The links of the blobs put, each once and in the order they were first put. */
+  async *blobs(): AsyncIterable<Link<unknown>> {
+    for (const { link } of this.#sql.all`SELECT link FROM store.blobs ORDER BY rowid`) yield link as Link<unknown>;
+  }
+
+  async blobCount(): Promise<number> {
+    return this.#sql.get`SELECT count(*) AS blobCount FROM store.blobs`?.blobCount as number;
+  }
+
+  /** Whether the blob at `link` is one of the first `blobCount` put. */
+  async hasAmongFirst(blobCount: number, link: Link<unknown>): Promise<boolean> {
+    return this.#sql.get`SELECT 1 FROM store.blobs WHERE link = ${link} AND rowid <= ${blobCount}` !== undefined;
+  }
+
+  /** The bytes kept under `link`: those of a row, of a result, or of a blob of the schema of one. */
+  async keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
+    return this.#sql.get`SELECT bytes FROM objects WHERE link = ${link}`?.bytes as Uint8Array | undefined;
+  }
+
+  async linksOf(query: MemberQuery): Promise<Link<unknown>[]> {
+    const members = this.#all(sql`SELECT link FROM (${membersOf(query)}) ORDER BY place`);
+    return members.map(({ link }) => link as Link<unknown>);
+  }
+
+  /** The rows or the results that `query` gives, each with its bytes. */
+  async objectsOf(query: MemberQuery): Promise<KeptObject[]> {
+    const members = this.#all(sql`
+      SELECT member.link, object.bytes
+      FROM (${membersOf(query)}) member
+      JOIN objects object ON object.link = member.link
+      ORDER BY member.place`);
+    return members.map(({ link, bytes }) => ({ link: link as Link<unknown>, bytes: bytes as Uint8Array }));
+  }
+
+  /** The inputs that one of the mappings has no outcome kept of, in their order. */
+  async inputsLackingOutcome({ inputs, mappings }: Steps): Promise<Link<unknown>[]> {
+    const lacking = this.#all(sql`
+      SELECT input.link
+      FROM (${membersOf(inputs)}) input
+      WHERE EXISTS (
+        SELECT 1
+        FROM json_each(${JSON.stringify(mappings)}) mapping
+        WHERE NOT EXISTS (
+          SELECT 1 FROM outcomes outcome WHERE outcome.mapping = mapping.value AND outcome.input = input.link
+        )
+      )
+      ORDER BY input.place`);
+    return lacking.map(({ link }) => link as Link<unknown>);
+  }
+
+  async hasOutcome(mapping: Link<unknown>, input: Link<unknown>): Promise<boolean> {
+    return this.#sql.get`SELECT 1 FROM outcomes WHERE mapping = ${mapping} AND input = ${input}` !== undefined;
+  }
+
   /**
-   * The links of the blobs put, each once and in the order they were first put, leaving out the
-   * first `start`. No blob is deleted, so the rowids go up in that order.
+   * It takes the place of what was kept for `mapping` and `input`. `objects` holds each row and
+   * result of `outcome` with the blobs of its schema.
    */
-  async *blobs(start = 0): AsyncIterable<Link<unknown>> {
-    // Read whole, so that no statement holds a read lock on the file while the caller goes through the links.
-    const rows = this.#sql.all`SELECT link FROM store.blobs ORDER BY rowid LIMIT -1 OFFSET ${start}`;
-    for (const { link } of rows) yield link as Link<unknown>;
-  }
-
-  async outcomeOf(mapping: Link<unknown>, input: Link<unknown>): Promise<KeptOutcome | undefined> {
-    // One statement, so that what it gives is of one write, whatever another connection keeps meanwhile.
-    const [first, ...others] = this.#sql.all`
-      SELECT
-        outcome.failure, failure.bytes AS failureBytes,
-        given.row, row.bytes AS rowBytes,
-        given.success, success.bytes AS successBytes
-      FROM outcomes outcome
-      LEFT JOIN objects failure ON failure.link = outcome.failure
-      LEFT JOIN outcome_rows given ON given.mapping = outcome.mapping AND given.input = outcome.input
-      LEFT JOIN objects row ON row.link = given.row
-      LEFT JOIN objects success ON success.link = given.success
-      WHERE outcome.mapping = ${mapping} AND outcome.input = ${input}
-      ORDER BY given.position
-    `;
-    if (first === undefined) return undefined;
-    if (first.failure !== null) return { failure: keptObjectOf(first.failure, first.failureBytes) };
-    // An outcome with no rows comes as one line with no row in it.
-    if (first.row === null) return { rows: [] };
-    return {
-      rows: [first, ...others].map((given) => ({
-        row: keptObjectOf(given.row, given.rowBytes),
-        success: keptObjectOf(given.success, given.successBytes),
-      })),
-    };
-  }
-
-  /** It takes the place of what was kept for `mapping` and `input`. */
-  async keep(mapping: Link<unknown>, input: Link<unknown>, outcome: KeptOutcome<RowWithValues>): Promise<void> {
-    const failure = "failure" in outcome ? outcome.failure : undefined;
+  async keep(
+    mapping: Link<unknown>,
+    input: Link<unknown>,
+    outcome: KeptOutcome,
+    objects: ReadonlyMap<Link<unknown>, Uint8Array>,
+  ): Promise<void> {
+    const failure = "failure" in outcome ? outcome.failure : null;
     const rows = "rows" in outcome ? outcome.rows : [];
     this.#inTransaction(() => {
       this.#sql.run`DELETE FROM outcome_rows WHERE mapping = ${mapping} AND input = ${input}`;
-      if (failure !== undefined) this.#keepObject(failure);
-      this.#sql.run`INSERT OR REPLACE INTO outcomes VALUES (${mapping}, ${input}, ${failure?.link ?? null})`;
+      for (const [link, bytes] of objects) this.#sql.run`INSERT OR REPLACE INTO objects VALUES (${link}, ${bytes})`;
+      this.#sql.run`INSERT OR REPLACE INTO outcomes VALUES (${mapping}, ${input}, ${failure})`;
       for (const [position, { row, success, valuesByField }] of rows.entries()) {
-        this.#keepObject(row);
-        this.#keepObject(success);
-        this.#sql
-          .run`INSERT INTO outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row.link}, ${success.link})`;
+        this.#sql.run`INSERT INTO outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`;
         for (const [field, value] of valuesByField)
-          this.#sql.run`INSERT OR REPLACE INTO row_values VALUES (${row.link}, ${field}, ${value})`;
+          this.#sql.run`INSERT OR REPLACE INTO row_values VALUES (${row}, ${field}, ${value})`;
       }
     });
   }
@@ -217,8 +341,9 @@ export class SqliteBackend {
     this.#database.close();
   }
 
-  #keepObject({ link, bytes }: KeptObject): void {
-    this.#sql.run`INSERT OR REPLACE INTO objects VALUES (${link}, ${bytes})`;
+  /** Read whole, so that no statement holds a read lock on a file while the caller goes through what it gave. */
+  #all({ text, values }: Sql): Record<string, SQLOutputValue>[] {
+    return this.#database.prepare(text).all(...values);
   }
 
   #inTransaction(write: () => void): void {

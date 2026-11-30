@@ -106,6 +106,24 @@ describe("a collection bound to a snapshot of a store", () => {
     expect((await store.snapshot()).blobCount).toBeGreaterThan(blobCount);
   });
 
+  it("taken at the count of an earlier one, gives what that one gave", async () => {
+    const store = await storeHolding(open);
+    const { blobCount } = await store.snapshot();
+    await store.write(batchOf(shut, late));
+    const earlier = await store.snapshotAt(blobCount);
+    expect(earlier.blobCount).toBe(blobCount);
+    expect(await namesOf(shopRows.boundTo(earlier))).toEqual(["open"]);
+    expect(await citiesOf(shopRows.linksAt("home").rowsOf(place).boundTo(earlier))).toEqual(["Lisbon"]);
+    const { blobCount: heldCount } = await store.snapshot();
+    expect(await namesOf(shopRows.boundTo(await store.snapshotAt(heldCount)))).toEqual(["late", "open", "shut"]);
+  });
+
+  it("is refused at a count of more blobs than the store holds", async () => {
+    const store = await storeHolding(open);
+    const { blobCount } = await store.snapshot();
+    await expect(store.snapshotAt(blobCount + 1)).rejects.toThrow(`it holds ${blobCount}, fewer than ${blobCount + 1}`);
+  });
+
   it("is left as it was by binding it to another", async () => {
     const store = await storeHolding(open);
     const earlier = shopRows.boundTo(await store.snapshot());

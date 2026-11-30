@@ -119,20 +119,21 @@ describe("records", () => {
   });
 
   it("are listed with how many blobs the store held, as they were then though more are recorded meanwhile", async () => {
-    let recordAfterListing: (() => Promise<void>) | undefined;
+    let recordAfterCounting: (() => Promise<void>) | undefined;
     const backend = new (class extends SqliteBackend {
-      override async *blobs(start?: number) {
-        yield* super.blobs(start);
-        const record = recordAfterListing;
-        recordAfterListing = undefined;
+      override async blobCount() {
+        const blobCount = await super.blobCount();
+        const record = recordAfterCounting;
+        recordAfterCounting = undefined;
         await record?.();
+        return blobCount;
       }
     })();
     const [writer, store] = [new Store(backend), new Store(backend)];
     const [first, second] = [card("Alice"), card("Bob")];
     await writer.record(batchOf([first], [...cardSchema.blobs]));
     const heldCount = (await listOf(writer.blobs())).length;
-    recordAfterListing = () => writer.record(batchOf([second]));
+    recordAfterCounting = () => writer.record(batchOf([second]));
     expect(await store.recordedStatements()).toEqual({ statements: [first.link], blobCount: heldCount });
     expect(await store.recordedStatements()).toEqual({
       statements: [first.link, second.link],

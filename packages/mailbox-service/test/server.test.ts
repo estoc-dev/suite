@@ -669,19 +669,19 @@ describe("a mailbox service started again", () => {
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    let heldListings: number | undefined;
+    let heldCounts: number | undefined;
     class HeldBackend extends SqliteBackend {
-      override async *blobs(start?: number) {
-        if (heldListings !== undefined && ++heldListings === 2) await released;
-        yield* super.blobs(start);
+      override async blobCount() {
+        if (heldCounts !== undefined && ++heldCounts === 2) await released;
+        return super.blobCount();
       }
     }
     const store = memoryStore(new HeldBackend());
     await store.write({ roots: [first.link], blobs: first.blobs });
     await memoryService({ store, start: 1_000 });
-    heldListings = 0;
+    heldCounts = 0;
     const starting = memoryService({ store, start: 2_000 });
-    await vi.waitFor(() => expect(heldListings).toBe(2));
+    await vi.waitFor(() => expect(heldCounts).toBe(2));
     await store.write({ roots: [signedElsewhere.link], blobs: [...signedElsewhere.blobs()] });
     release();
     const { service } = await starting;

@@ -495,7 +495,7 @@ export function heldObjectsOf(schema: Schema): Collection {
 export const heldRecords: UniformCollection<RecordData> = heldObjectsOf(recordSchema).rowsOf(recordSchema);
 
 /**
- * The statements the store recorded. One of the same schema that only came to the store, as in a
- * bundle, is not one of these.
+ * The statements the store recorded, in the order their Records come among the blobs of the
+ * source. One of the same schema that only came to the store, as in a bundle, is not one of these.
  */
 export const recordedStatements: Collection = heldRecords.linksAt("object");

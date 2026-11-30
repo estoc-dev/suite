@@ -85,11 +85,6 @@ const batchOf = (objects: readonly KeptObject[], blobs: Iterable<Uint8Array> = [
   blobs: [...objects.map(({ bytes }) => bytes), ...blobs],
 });
 
-/** Lists the records first, so that a count taken after it is of what an index reads. */
-async function listRecordsOf(store: Store): Promise<void> {
-  await recordedStatementsIn(store);
-}
-
 async function recordIn(store: Store, objects: readonly KeptObject[], blobs?: Iterable<Uint8Array>): Promise<void> {
   await store.record({ statements: objects.map(({ link }) => link), blobs: batchOf(objects, blobs).blobs });
 }
@@ -990,7 +985,7 @@ describe("an index over another index", () => {
       const requestedLinks: Link<unknown>[] = [];
       const store = newStore(backendNoting(requestedLinks));
       await recordIn(store, [first], schemas);
-      await listRecordsOf(store);
+      await recordedStatementsIn(store);
       requestedLinks.length = 0;
       await rowDataOf(upperNames.boundTo(await store.snapshot()));
       await rowDataOf(noteNames.boundTo(await store.snapshot()));

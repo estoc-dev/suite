@@ -153,6 +153,18 @@ describe("records", () => {
     expect(await recordedStatementsIn(store)).toEqual([statement.link]);
   });
 
+  it("are listed in the order of their Records, whichever of the statements the store held first", async () => {
+    const { store } = sides();
+    const [alice, bob] = [card("Alice"), card("Bob")];
+    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
+    const cards = (await heldLinksIn(store)).filter((link) => link === alice.link || link === bob.link);
+    expect(cards).toEqual([alice.link, bob.link]);
+    await store.record(batchOf([bob]));
+    await store.record(batchOf([alice]));
+    await store.record(batchOf([bob]));
+    expect(await recordedStatementsIn(store)).toEqual([bob.link, alice.link]);
+  });
+
   it("are each a Record that the store writes after the closure of its statement", async () => {
     const { store } = sides();
     const alice = card("Alice");
@@ -162,7 +174,8 @@ describe("records", () => {
     expect(await store.get(record.link)).toEqual(record.bytes);
     const blobs = await heldLinksIn(store);
     const closure = [...(await store.closure(statement.link)).keys()];
-    expect(closure.map((link) => blobs.indexOf(link)).every((at) => at < blobs.indexOf(record.link))).toBe(true);
+    expect(blobs).toContain(record.link);
+    expect(blobs.slice(0, blobs.indexOf(record.link))).toEqual(expect.arrayContaining(closure));
   });
 
   it("keep what the batch gives of a statement's closure, and drop the rest", async () => {
@@ -281,7 +294,8 @@ describe("a store given a batch that links to a Record", () => {
     await store.record(batchOf([statement, shown], [...statementBlobs, ...shownSchema.blobs]));
     expect(await recordedStatementsIn(store)).toEqual([statement.link, shown.link]);
     const blobs = await heldLinksIn(store);
-    expect(blobs.indexOf(record.link)).toBeLessThan(blobs.indexOf(shown.link));
+    expect(blobs).toContain(shown.link);
+    expect(blobs.slice(0, blobs.indexOf(shown.link))).toContain(record.link);
   });
 
   it("records a statement that links to a Record it holds", async () => {

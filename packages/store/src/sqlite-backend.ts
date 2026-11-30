@@ -288,9 +288,12 @@ export class SqliteBackend {
     const members = this.#all(sql`
       SELECT member.link, object.bytes
       FROM (${membersOf(query)}) member
-      JOIN objects object ON object.link = member.link
+      LEFT JOIN objects object ON object.link = member.link
       ORDER BY member.place`);
-    return members.map(({ link, bytes }) => ({ link: link as Link<unknown>, bytes: bytes as Uint8Array }));
+    return members.map(({ link, bytes }) => {
+      if (bytes === null) throw new Error(`an outcome kept gives ${link}, and no bytes are kept for it`);
+      return { link: link as Link<unknown>, bytes: bytes as Uint8Array };
+    });
   }
 
   /** The inputs that one of the mappings has no outcome kept of, in their order. */

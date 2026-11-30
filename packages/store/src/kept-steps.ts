@@ -12,12 +12,10 @@ const blobsByLinkOf = (objects: readonly EncodedObject[]): ReadonlyMap<Link<unkn
   new Map(objects.flatMap(blobsOf).map((bytes) => [linkOf(bytes), bytes]));
 
 /**
- * Has `mapping` read `blob`, and keeps what it gave.
- * - Where it throws, none of the rows it gave before are kept.
  * - An outcome with no rows is kept as any other: a blob with no outcome is taken as one the
  *   mapping has not read.
- * - What a row links to is in the closure of `blob`, so with the blobs of its schema kept beside
- *   it, its closure is read wherever that of `blob` is.
+ * - What the fields of a row link to is in the closure of `blob`, and the blobs of its schema are
+ *   kept beside it, so its closure is read wherever that of `blob` is.
  */
 export async function takeStep<F extends ValueMap>(
   backend: SqliteBackend,

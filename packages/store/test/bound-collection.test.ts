@@ -124,6 +124,20 @@ describe("a collection bound to a snapshot of a store", () => {
     await expect(store.snapshotAt(blobCount + 1)).rejects.toThrow(`it holds ${blobCount}, fewer than ${blobCount + 1}`);
   });
 
+  it.each([-1, 1.5, Number.NaN])("is refused at %s, which is no count of blobs", async (blobCount) => {
+    const store = await storeHolding(open);
+    await expect(store.snapshotAt(blobCount)).rejects.toThrow(
+      `a snapshot is of a count of blobs, which ${blobCount} is not`,
+    );
+  });
+
+  it("taken at a count of none, holds no blob", async () => {
+    const store = await storeHolding(open);
+    const empty = await store.snapshotAt(0);
+    expect(empty.blobCount).toBe(0);
+    expect(await namesOf(shopRows.boundTo(empty))).toEqual([]);
+  });
+
   it("is left as it was by binding it to another", async () => {
     const store = await storeHolding(open);
     const earlier = shopRows.boundTo(await store.snapshot());

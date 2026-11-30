@@ -112,6 +112,8 @@ export class KeptRows {
 
   /** The store as it was when it held `blobCount` blobs. */
   async sourceAt(blobCount: number): Promise<Source> {
+    if (!Number.isInteger(blobCount) || blobCount < 0)
+      throw new Error(`a snapshot is of a count of blobs, which ${blobCount} is not`);
     const heldCount = await this.#backend.blobCount();
     if (blobCount > heldCount)
       throw new Error(

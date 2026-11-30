@@ -9,6 +9,7 @@ import {
   heldBlobs,
   type Index,
   indexOver,
+  type KeptOutcome,
   type MemberQuery,
   memberObjectOf,
   SqliteBackend,
@@ -283,11 +284,35 @@ describe("what a store kept of a blob", () => {
       "lengths of words",
       () => [{ length: 1 }],
     );
-    await expect(wordsOf(lengths.rowsOf(wordSchema).boundTo(await store.snapshot()))).rejects.toThrow(
-      `the backend keeps another blob under ${rowOf("c").link}`,
-    );
+    const lengthsRead = async () => {
+      const read: number[] = [];
+      for await (const { data } of lengths.boundTo(await store.snapshot())) read.push(data.length);
+      return read;
+    };
+    await expect(lengthsRead()).rejects.toThrow(`the backend keeps another blob under ${rowOf("c").link}`);
     isDamaged = false;
+    expect(await lengthsRead()).toEqual([1]);
     expect(await failuresOf(lengths.boundTo(await store.snapshot()))).toEqual([]);
+  });
+
+  it("is refused where no bytes are kept for a row of it", async () => {
+    const store = await storeIn(
+      new (class extends SqliteBackend {
+        override async keep(
+          mapping: Link<unknown>,
+          input: Link<unknown>,
+          outcome: KeptOutcome,
+          objects: ReadonlyMap<Link<unknown>, Uint8Array>,
+        ) {
+          const objectsKept = new Map([...objects].filter(([link]) => link !== rowOf("c").link));
+          return super.keep(mapping, input, outcome, objectsKept);
+        }
+      })(),
+    );
+    const words = wordsCalling(() => {});
+    await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
+      `an outcome kept gives ${rowOf("c").link}, and no bytes are kept for it`,
+    );
   });
 
   it("is refused where the bytes kept for a row of it are those of another row", async () => {

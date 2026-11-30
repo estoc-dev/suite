@@ -15,7 +15,15 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
-import { anyMemberObject, heldBlobs, heldObjects, type Store } from "@estoc/store";
+import {
+  anyMemberObject,
+  type Collection,
+  heldBlobs,
+  heldObjects,
+  recordedStatements,
+  type Store,
+  type UniformCollection,
+} from "@estoc/store";
 import type { ListedAction } from "./action.ts";
 import {
   actionSchema,
@@ -33,32 +41,7 @@ import {
   sourcesCall,
 } from "./calls.ts";
 import type { Channel } from "./channel.ts";
-import { type List, listOfRows, pageIn } from "./list.ts";
-
-interface LinksRead<T = unknown> {
-  readonly links: readonly Link<T>[];
-  readonly blobCount: number;
-}
-
-interface Origin<T = unknown> {
-  /** The order of the links only grows at the end. */
-  read(store: Store): Promise<LinksRead<T>>;
-}
-
-const recordedStatements: Origin<EncodedObject> = {
-  async read(store) {
-    const { statements, blobCount } = await store.recordedStatements();
-    return { links: statements, blobCount };
-  },
-};
-
-const blobLinks: Origin = {
-  async read(store) {
-    const links: Link<unknown>[] = [];
-    for await (const blob of store.blobs()) links.push(blob);
-    return { links, blobCount: links.length };
-  },
-};
+import { type List, listOfRows, stretchIn } from "./list.ts";
 
 async function heldBytesOf(store: Store, blob: Link<unknown>): Promise<Uint8Array> {
   const bytes = await store.get(blob);
@@ -67,28 +50,31 @@ async function heldBytesOf(store: Store, blob: Link<unknown>): Promise<Uint8Arra
 }
 
 /**
- * - The rows are in the order of the links of `origin`, so a row keeps its place.
+ * - A row for each member of `members`, in the order a store gives them. That is the order they
+ *   were written in for the blobs a store holds and for the statements it recorded, so a row of
+ *   those keeps its place.
  * - `rowOf` says what the blob of its link alone tells, so the rows of a page are made from the
  *   blobs of that page and no others.
  */
-function listInWrittenOrder<F extends ValueMap, T>(
+function listInWrittenOrder<F extends ValueMap>(
   name: string,
   rowSchema: Schema<F>,
-  origin: Origin<T>,
-  rowOf: (link: Link<T>, bytes: Uint8Array) => F,
+  members: Collection,
+  rowOf: (link: Link<unknown>, bytes: Uint8Array) => F,
 ): List {
   return {
     name,
     rowSchema,
     order: [],
-    async page(store, start, limit) {
-      const { links, blobCount } = await origin.read(store);
-      const page = pageIn(links, start, limit);
+    async page(store, snapshot, start, limit) {
+      const shownMembers = members.boundTo(snapshot);
+      const rowCount = await shownMembers.memberCount();
+      const stretch = stretchIn(rowCount, start, limit);
       const rows: Uint8Array[] = [];
-      for (const link of page.rows) {
+      for (const link of await shownMembers.membersFrom(stretch.start, stretch.count)) {
         rows.push(encodeObject(rowSchema, rowOf(link, await heldBytesOf(store, link))).bytes);
       }
-      return { start: page.start, rowCount: links.length, blobCount, rows };
+      return { start: stretch.start, rowCount, blobCount: snapshot.blobCount, rows };
     },
   };
 }
@@ -106,7 +92,7 @@ const recordsList = listInWrittenOrder("Records", recordedStatementSchema, recor
 /** `size` is in bytes, and `schema` is left out for a blob that is not an object. */
 export const heldBlobSchema = schema("Held Blob", { blob: link(), size: integer(), schema: optional(link<Schema>()) });
 
-const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, blobLinks, (blob, bytes) => {
+const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, heldBlobs, (blob, bytes) => {
   const schema = namedSchemaOf(bytes);
   return {
     blob: new LinkValue(blob),
@@ -122,17 +108,25 @@ const heldLinks = heldBlobs
   .rowsTaking(heldLinkSchema, { target: anyMemberObject.link, source: anyMemberObject.link })
   .rowsOfEachLinkFrom("target");
 
-async function linkPageOf<F extends ValueMap>(
-  rows: AsyncIterable<EncodedObject<F>>,
-  linkIn: (row: F) => LinkValue<unknown>,
-  blobCount: number,
+/**
+ * A page of the links that `rows` hold under `field`. Each row holds another link there, so there
+ * are as many links as rows.
+ */
+async function linkPageOf<N extends string>(
+  rows: UniformCollection<{ readonly [K in N]: LinkValue<unknown> }>,
+  field: N,
   start: number,
   limit: number,
 ): Promise<LinkPageData> {
-  const links: LinkValue<unknown>[] = [];
-  for await (const { data } of rows) links.push(linkIn(data));
-  const page = pageIn(links, start, limit);
-  return { start: page.start, linkCount: links.length, blobCount, links: page.rows };
+  const linkCount = await rows.memberCount();
+  const stretch = stretchIn(linkCount, start, limit);
+  const shown = await rows.orderedBy(field).rowsFrom(stretch.start, stretch.count);
+  return {
+    start: stretch.start,
+    linkCount,
+    blobCount: rows.blobCount,
+    links: shown.map(({ data }) => data[field]),
+  };
 }
 
 type Answer = (parameters: Value) => Promise<ValueMap>;
@@ -214,26 +208,26 @@ export class Runtime {
     const schemaBlobs = new Map<Link<unknown>, Uint8Array>(
       shownSchemas.flatMap(({ blobs }) => blobs.map((bytes) => [linkOf(bytes), bytes])),
     );
+    const snapshotOf = (blobCount: number | undefined) =>
+      blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount);
     this.#answers = new Map([
       answerTo(blobCall, async ({ link: { link } }) => {
         const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
         return bytes === undefined ? {} : { bytes };
       }),
       answerTo(listsCall, async () => ({ lists: listDescriptions })),
-      answerTo(pageCall, async ({ list: name, start, limit }) => {
+      answerTo(pageCall, async ({ list: name, start, limit, blobCount }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
-        return list.page(store, start, limit);
+        return list.page(store, await snapshotOf(blobCount), start, limit);
       }),
-      answerTo(objectsCall, async ({ schema, start, limit }) => {
-        const rows = heldObjects.rowsWhere("schema", schema).boundTo(await store.snapshot());
-        const objects = rows.orderedBy("object");
-        return linkPageOf(objects, ({ object }) => object, rows.blobCount, start, limit);
+      answerTo(objectsCall, async ({ schema, start, limit, blobCount }) => {
+        const rows = heldObjects.rowsWhere("schema", schema).boundTo(await snapshotOf(blobCount));
+        return linkPageOf(rows, "object", start, limit);
       }),
-      answerTo(sourcesCall, async ({ target, start, limit }) => {
-        const rows = heldLinks.rowsWhere("target", target).boundTo(await store.snapshot());
-        const sources = rows.orderedBy("source");
-        return linkPageOf(sources, ({ source }) => source, rows.blobCount, start, limit);
+      answerTo(sourcesCall, async ({ target, start, limit, blobCount }) => {
+        const rows = heldLinks.rowsWhere("target", target).boundTo(await snapshotOf(blobCount));
+        return linkPageOf(rows, "source", start, limit);
       }),
       answerTo(actionsCall, async () => ({ actions: actionDescriptions })),
       answerTo(performCall, async ({ request }) => {

@@ -149,6 +149,10 @@ class RowsUnion<F extends ValueMap> extends RowsExpression<F> {
   }
 }
 
+function requireCountOf(counted: "members" | "rows", value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count of ${counted}`);
+}
+
 // A store reads what a collection is made of, which nothing outside this package can.
 export let expressionOf: (collection: Collection) => Expression;
 let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
@@ -198,6 +202,21 @@ export class Collection {
    */
   get blobCount(): number {
     return boundSourceOf(this).blobCount;
+  }
+
+  async memberCount(): Promise<number> {
+    return boundSourceOf(this).read((reading) => reading.memberCountOf(this.#expression));
+  }
+
+  /**
+   * `count` of its members at the most, after the first `start`. A collection bound to a source
+   * gives its members in the same order each time, so going from one stretch to the next gives each
+   * member once. That of the blobs of a store is the order they were written.
+   */
+  async membersFrom(start: number, count: number): Promise<Link<unknown>[]> {
+    requireCountOf("members", start);
+    requireCountOf("members", count);
+    return boundSourceOf(this).read((reading) => reading.membersOf(this.#expression, { start, count }));
   }
 
   rowsTaking<F extends ValueMap>(schema: Schema<F>, paths: { readonly [N in keyof F]-?: ValuePath<F[N]> }): Index<F> {
@@ -307,10 +326,6 @@ function sharedSchemaOf<F extends ValueMap>(
   return schema;
 }
 
-function requireCountOfRows(value: number): void {
-  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count of rows`);
-}
-
 /**
  * The rows of a collection in one order, so that each has a place among them.
  * - They go by what each holds under the fields given, one field after another: a row that leaves
@@ -333,8 +348,8 @@ export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObj
 
   /** `count` of them at the most, after the first `start`. */
   async rowsFrom(start: number, count: number): Promise<EncodedObject<F>[]> {
-    requireCountOfRows(start);
-    requireCountOfRows(count);
+    requireCountOf("rows", start);
+    requireCountOf("rows", count);
     return this.#read({ start, count });
   }
 
@@ -450,10 +465,6 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
    */
   orderedBy<N extends keyof F & string>(...by: readonly N[]): OrderedRows<F> {
     return new OrderedRows(this, by);
-  }
-
-  async rowCount(): Promise<number> {
-    return boundSourceOf(this).read((reading) => reading.rowCountOf(this.#rows));
   }
 
   /** In the order of the members that gave them. */

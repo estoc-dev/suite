@@ -10,10 +10,14 @@ describe("the fragment of a place", () => {
     [{ list: "Blobs" }, "#list=Blobs"],
     [{ list: "Blobs", from: 350 }, "#list=Blobs&from=350"],
     [{ list: "Held Keys & more", from: 0 }, "#list=Held+Keys+%26+more&from=0"],
+    [{ list: "Blobs", from: 350, blobCount: 400 }, "#list=Blobs&from=350&blobCount=400"],
+    [{ list: "Blobs", blobCount: 0 }, "#list=Blobs&blobCount=0"],
     [{ objectsOf: blob }, `#objects=${encodeURIComponent(blob)}`],
     [{ objectsOf: blob, from: 50 }, `#objects=${encodeURIComponent(blob)}&from=50`],
     [{ sourcesOf: blob }, `#sources=${encodeURIComponent(blob)}`],
     [{ sourcesOf: blob, from: 0 }, `#sources=${encodeURIComponent(blob)}&from=0`],
+    [{ objectsOf: blob, blobCount: 7 }, `#objects=${encodeURIComponent(blob)}&blobCount=7`],
+    [{ sourcesOf: blob, from: 50, blobCount: 7 }, `#sources=${encodeURIComponent(blob)}&from=50&blobCount=7`],
     [{ blob }, `#${blob}`],
     [{ actions: "all" } as const, "#actions"],
     [{ action: blob }, `#action=${encodeURIComponent(blob)}`],
@@ -62,4 +66,11 @@ describe("the place in a fragment", () => {
   ])("is where the list as shown begins where %j does not count rows", (fragment) => {
     expect(placeIn(fragment)).toEqual({ list: "Blobs" });
   });
+
+  it.each(["#list=Blobs&from=3&blobCount=", "#list=Blobs&from=3&blobCount=-1", "#list=Blobs&from=3&blobCount=many"])(
+    "is of all the store holds where %j does not count blobs",
+    (fragment) => {
+      expect(placeIn(fragment)).toEqual({ list: "Blobs", from: 3 });
+    },
+  );
 });

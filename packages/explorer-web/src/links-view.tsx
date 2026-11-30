@@ -1,19 +1,19 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
-import { type LinkSource, readLinkSetPage } from "./link-page.ts";
+import { type LinkSetPage, type LinkSource, readLinkSetPage } from "./link-page.ts";
 import { fragmentOf, type LinkSet, type LinksPlace } from "./place.ts";
 import { quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
 export function remainingLinksView(
-  { links, linkCount }: { readonly links: readonly unknown[]; readonly linkCount: number },
+  { links, linkCount, blobCount }: Pick<LinkSetPage, "links" | "linkCount" | "blobCount">,
   set: LinkSet,
 ): JSX.Element {
   return (
     linkCount > links.length && (
       <p class="note remaining">
         The first {links.length} of{" "}
-        <a class="link" href={fragmentOf(set)}>
+        <a class="link" href={fragmentOf({ ...set, blobCount })}>
           {quantityOf(linkCount, "object", "objects")}
         </a>
         .
@@ -23,9 +23,9 @@ export function remainingLinksView(
 }
 
 export function LinksView(props: { source: LinkSource; place: LinksPlace }) {
-  const page = createMemo(() => readLinkSetPage(props.source, props.place, props.place.from));
+  const page = createMemo(() => readLinkSetPage(props.source, props.place, props.place.from, props.place.blobCount));
   const placeAt = (from: number | undefined): LinksPlace | undefined =>
-    from === undefined ? undefined : { ...props.place, from };
+    from === undefined ? undefined : { ...props.place, from, blobCount: page().blobCount };
   return (
     <>
       <h1>{"objectsOf" in props.place ? "Objects" : "Linked from"}</h1>

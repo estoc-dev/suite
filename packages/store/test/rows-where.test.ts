@@ -124,7 +124,7 @@ describe("the rows of an index where a field holds a value given", () => {
     const store = await storeHolding([open, shut, late]);
     const union = shopRows.rowsWhere("count", 2).union(shopRows.rowsWhere("isOpen", false));
     expect(await namesIn(store, union)).toEqual(["late", "open", "shut"]);
-    expect(await union.boundTo(await store.snapshot()).rowCount()).toBe(3);
+    expect(await union.boundTo(await store.snapshot()).memberCount()).toBe(3);
     expect(await namesIn(store, shopRows.union(shopRows.rowsWhere("count", 2)))).toEqual(["late", "open", "shut"]);
     expectTypeOf(shopRows.union(shopRows.rowsWhere("count", 2))).not.toHaveProperty("definition");
   });

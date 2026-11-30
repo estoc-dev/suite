@@ -124,6 +124,43 @@ describe("a client of a runtime", () => {
     expect(heldBlobsIn(page.rows)).toMatchObject([{ blob: new LinkValue(later.link) }]);
   });
 
+  it("reads a page at the count of blobs of an earlier one as that page, whatever was written since", async () => {
+    const store = await storeOfNote();
+    await store.record(writtenObjectsOf([note.link], 1));
+    const client = clientOf(store);
+    const earlier = {
+      blobs: await client.page("Blobs", -2, 2),
+      records: await client.page("Records", -1, 1),
+      links: await client.page("Links", 0, 10),
+    };
+    const { blobCount } = earlier.blobs;
+    const later = encodeObject(noteSchema, { text: "written later", image: new LinkValue(note.link) });
+    await store.record({ statements: [later.link], blobs: [later.bytes] });
+    expect(await client.page("Blobs", -2, 2, blobCount)).toEqual(earlier.blobs);
+    expect(await client.page("Records", -1, 1, blobCount)).toEqual(earlier.records);
+    expect(await client.page("Links", 0, 10, blobCount)).toEqual(earlier.links);
+    expect(await client.page("Blobs", -2, 2)).not.toEqual(earlier.blobs);
+    expect((await client.page("Records", -1, 1)).rowCount).toBe(earlier.records.rowCount + 1);
+    expect((await client.page("Links", 0, 10)).rowCount).toBeGreaterThan(earlier.links.rowCount);
+  });
+
+  it("reads a page at a count of blobs from where it starts, as it reads one of all the store holds", async () => {
+    const client = clientOf(await storeOfNote());
+    const links = noteBlobs.map((bytes) => linkOf(bytes));
+    const page = await client.page("Blobs", -2, 1, 3);
+    expect(page).toMatchObject({ start: 1, rowCount: 3, blobCount: 3 });
+    expect(heldBlobsIn(page.rows).map(({ blob }) => blob.link)).toEqual([links[1]]);
+    // The note, the fourth blob, is the one object written to its schema.
+    expect(await client.page("Schemas", 0, 10, 3)).toMatchObject({ rowCount: 2, blobCount: 3 });
+  });
+
+  it("fails a page at a count of more blobs than the store holds", async () => {
+    const client = clientOf(await storeOfNote());
+    await expect(client.page("Blobs", 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
+    await expect(client.objectsOf(rootSchema.link, 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
+    await expect(client.sourcesOf(linkOf(image), 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
+  });
+
   it("reads a page of Records as a row for each statement recorded, in the order recorded, with its schema", async () => {
     const store = await storeOfNote();
     const first = writtenObjectsOf([note.link], 1);
@@ -280,6 +317,19 @@ describe("a client of a runtime", () => {
       blobCount: 5,
       links: sources.slice(1),
     });
+  });
+
+  it("reads the objects of a schema, and what links to a blob, at the count of blobs of an earlier page as that page", async () => {
+    const store = await storeOfNote();
+    const client = clientOf(store);
+    const objects = await client.objectsOf(noteSchema.link, 0, 10);
+    const sources = await client.sourcesOf(linkOf(image), 0, 10);
+    const later = encodeObject(noteSchema, { text: "written later", image: new LinkValue(linkOf(image)) });
+    await store.write({ roots: [later.link], blobs: [later.bytes] });
+    expect(await client.objectsOf(noteSchema.link, 0, 10, objects.blobCount)).toEqual(objects);
+    expect(await client.sourcesOf(linkOf(image), 0, 10, sources.blobCount)).toEqual(sources);
+    expect(await client.objectsOf(noteSchema.link, 0, 10)).toMatchObject({ linkCount: 2, blobCount: 5 });
+    expect(await client.sourcesOf(linkOf(image), 0, 10)).toMatchObject({ linkCount: 2, blobCount: 5 });
   });
 
   it.each<[string, (client: Client) => Promise<unknown>]>([
@@ -455,6 +505,16 @@ describe("a client of a runtime that is given the list of an index", () => {
     const page = await client.page("Notes by text", 0, 10);
     expect(page).toMatchObject({ rowCount: 2, blobCount: await blobCountOf(store) });
     expect(textsIn(page.rows)).toEqual(["a", "b"]);
+  });
+
+  it("reads a page of it at the count of blobs of an earlier one as that page, though a row was recorded before its rows since", async () => {
+    const store = await storeRecording("b", "c");
+    const client = clientOf(store, [notesList]);
+    const earlier = await client.page("Notes by text", 1, 1);
+    expect(textsIn(earlier.rows)).toEqual(["c"]);
+    await recordNotes(store, "a");
+    expect(textsIn((await client.page("Notes by text", 1, 1)).rows)).toEqual(["b"]);
+    expect(await client.page("Notes by text", 1, 1, earlier.blobCount)).toEqual(earlier);
   });
 
   it("reads a page of it without the rows of what the index fails on", async () => {

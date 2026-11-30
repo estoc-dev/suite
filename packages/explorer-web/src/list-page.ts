@@ -24,6 +24,7 @@ export async function readRowSchema(source: Source, link: Link<Schema>): Promise
 /**
  * - `rows` are in the order shown, each with a value for each of `columns` in their order, and none
  *   where the row leaves the field out. `start` is how many rows the list has before them.
+ * - `blobCount` is how many blobs of the store the page is of.
  * - `previous` and `next` are where the pages shown before and after this one read from, each left
  *   out where the list as shown ends.
  */
@@ -32,15 +33,15 @@ export interface ListPage {
   readonly rows: readonly (readonly (Value | undefined)[])[];
   readonly start: number;
   readonly rowCount: number;
+  readonly blobCount: number;
   readonly previous?: number;
   readonly next?: number;
 }
 
 /**
  * A list sorted by no field is shown last row first, so it is read from its end. Where such a list
- * adds rows at its end, as one of what a store records does, the newest come first and a row keeps
- * its place, so the page that reads from a place stays the same page while rows are written. Any
- * other list is shown in its own order.
+ * adds rows at its end, as one of what a store records does, the newest come first. Any other list
+ * is shown in its own order.
  */
 export const isShownLastFirst = ({ order }: ListData) => order.length === 0;
 
@@ -54,6 +55,7 @@ export async function readListPage(
   list: ListData,
   { schema, columns }: RowSchema,
   from: number | undefined,
+  blobCount?: number,
 ): Promise<ListPage> {
   // By how much the count of the rows before a row changes from a row shown to the one shown after it.
   const step = isShownLastFirst(list) ? -1 : 1;
@@ -61,8 +63,8 @@ export async function readListPage(
   // Where a list shown last row first begins is not known before it is read, and the runtime counts a
   // negative start from the end of the list.
   const page = await (from === undefined && step < 0
-    ? source.page(list.name, -pageSize, pageSize)
-    : source.page(list.name, ...spanFrom(from ?? 0, step)));
+    ? source.page(list.name, -pageSize, pageSize, blobCount)
+    : source.page(list.name, ...spanFrom(from ?? 0, step), blobCount));
   const [near, far] = inOrderShown(page.start, page.start + page.rows.length);
   const [first, last] = inOrderShown(0, page.rowCount);
   // The fields a list is sorted by come first, so the order of its rows is read off the first columns.
@@ -79,6 +81,7 @@ export async function readListPage(
     rows: step > 0 ? rows : rows.reverse(),
     start: page.start,
     rowCount: page.rowCount,
+    blobCount: page.blobCount,
     ...(near !== first && { previous: Math.min(Math.max(near - step * pageSize, 0), page.rowCount) }),
     ...(far !== last && { next: far }),
   };

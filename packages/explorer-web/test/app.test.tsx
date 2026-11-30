@@ -1,5 +1,5 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { decodeObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
+import { decodeObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import { any, array, boolean, bytes, integer, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -11,6 +11,7 @@ import {
   entriesOf,
   entrySchema,
   type GivenAction,
+  type LinkPair,
   listOf,
   sourceHolding,
   sourceOf,
@@ -195,8 +196,8 @@ describe("the page", () => {
     expect(textsOf(root, "h1")).toEqual(["Others"]);
     expect(cellsOf(root)[0]).toEqual(["", "entry 119", "119"]);
     expect(hrefsOf(root, ".turns a")).toEqual([
-      ["Previous", "#list=Others&from=170"],
-      ["Next", "#list=Others&from=70"],
+      ["Previous", "#list=Others&from=170&blobCount=200"],
+      ["Next", "#list=Others&from=70&blobCount=200"],
     ]);
     expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 200"]);
   });
@@ -386,15 +387,20 @@ describe("the page", () => {
     );
   });
 
-  it("shows the page a link beside a page led to once more rows are written", async () => {
+  it("shows the page a link beside a page led to as the list was on that page, once more rows are written", async () => {
     const list = listOf("Entries", entriesOf(120));
     location.hash = "#list=Entries&from=70";
     const root = show(sourceOf(list));
-    await vi.waitFor(() => expect(hrefsOf(root, ".turns a")[0]).toEqual(["Previous", "#list=Entries&from=120"]));
+    const previous = "#list=Entries&from=120&blobCount=120";
+    await vi.waitFor(() => expect(hrefsOf(root, ".turns a")[0]).toEqual(["Previous", previous]));
     list.rows.push(...entriesOf(180).slice(120));
-    await open("#list=Entries&from=120");
-    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 180"]);
+    await open(previous);
+    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 120"]);
     expect(cellsOf(root)[0]).toEqual(["", "entry 119", "119"]);
+    expect(hrefsOf(root, ".turns a")).toEqual([["Next", "#list=Entries&from=70&blobCount=120"]]);
+    await open("#list=Entries");
+    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 131 to 180 of 180"]);
+    expect(cellsOf(root)[0]).toEqual(["", "entry 179", "179"]);
   });
 
   it("says that the runtime gives no list of the name the fragment holds", async () => {
@@ -762,19 +768,18 @@ describe("the page of an action", () => {
     await vi.waitFor(() => expect(typedIn(root)).toContainEqual(["others", `${entry.link}\n${other}`]));
   });
 
-  it("leads to the page of the objects written to the schema where more are held than it lists", async () => {
+  it("leads to the page of the objects it counted where more are held than it lists, whatever was written since", async () => {
     location.hash = placeOf(greet);
     const objects = Array.from({ length: 12 }, (_, at) => linkOf(Uint8Array.of(at)));
-    const root = show(
-      sourceWithActions(
-        sourceWithLinks(sourceOf(), { objects: objects.map((object) => [entrySchema.link, object] as const) }),
-        greet,
-      ),
-    );
+    const holding = (...held: readonly Link<unknown>[]) =>
+      sourceWithLinks(sourceOf(), { objects: held.map((object): LinkPair => [entrySchema.link, object]) });
+    let source = holding(...objects);
+    const root = show(sourceWithActions({ ...source, objectsOf: (...asked) => source.objectsOf(...asked) }, greet));
     await vi.waitFor(() => expect(textsOf(root, ".remaining")).toEqual(["The first 10 of 12 objects."]));
     expect(textsOf(root, ".candidates a")).toEqual(objects.slice(0, 10));
-    const place = `#objects=${encodeURIComponent(entrySchema.link)}`;
+    const place = `#objects=${encodeURIComponent(entrySchema.link)}&blobCount=12`;
     expect(hrefsOf(root, ".remaining a")).toEqual([["12 objects", place]]);
+    source = holding(...objects, linkOf(Uint8Array.of(12)));
     await open(place);
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, ".sources a")).toEqual(objects);
@@ -1017,10 +1022,10 @@ describe("the page of a set of links", () => {
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toHaveLength(50));
     expect(hrefsOf(root, ".turns a")).toEqual([
-      ["Previous", `${sourcesPlace}&from=0`],
-      ["Next", `${sourcesPlace}&from=100`],
+      ["Previous", `${sourcesPlace}&from=0&blobCount=121`],
+      ["Next", `${sourcesPlace}&from=100&blobCount=121`],
     ]);
-    await open(`${sourcesPlace}&from=100`);
+    await open(`${sourcesPlace}&from=100&blobCount=121`);
     expect(textsOf(root, ".sources a")).toEqual(held.slice(100));
     expect(textsOf(root, ".turns")).toEqual(["PreviousObjects 101 to 120 of 120"]);
   });

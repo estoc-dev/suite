@@ -48,8 +48,8 @@ export interface Store {
    */
   snapshot(): Promise<Collection>;
   /**
-   * The first `blobCount` blobs held, which are what a snapshot gave when the store held as many.
-   * It throws where the store holds fewer.
+   * The first `blobCount` blobs held, in the order they were written. It throws where the store
+   * holds fewer.
    */
   snapshotAt(blobCount: number): Promise<Collection>;
 }

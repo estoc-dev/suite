@@ -502,6 +502,21 @@ describe("a SqliteBackend given the paths of its files", () => {
     });
   });
 
+  it("opens both files in the working directory it is made in, where its databases were named in another", async () => {
+    const folder = await makeTemporaryFolders();
+    const workingDirectory = process.cwd();
+    onTestFinished(() => process.chdir(workingDirectory));
+    process.chdir(join(folder, "blobs"));
+    const databases = nodeDatabases({ blobsFile: { path: "blobs.db" }, keptOutcomesFile: { path: "kept.db" } });
+    process.chdir(join(folder, "kept"));
+    const backend = new SqliteBackend(databases);
+    onTestFinished(() => backend.close());
+    await backend.put(blobsOf("one"));
+    await keep(backend, mapping, input, rowsGiven());
+    expect(await readdir(join(folder, "blobs"))).toEqual([]);
+    expect((await readdir(join(folder, "kept"))).sort()).toEqual(["blobs.db", "kept.db"]);
+  });
+
   it("opens the files SQLite opens at the same paths, where `..` comes after a symbolic link", async () => {
     const folder = await makeTemporaryFolders();
     await mkdir(join(folder, "releases", "current"), { recursive: true });

@@ -40,13 +40,15 @@ class NodeConnection implements SqliteConnection {
   }
 }
 
-/** The databases of a backend in the files given, opened by the SQLite that Node carries. */
+/**
+ * A connection it opens sets no busy timeout, so a call made while another connection holds a lock
+ * on a file fails at once.
+ */
 export function nodeDatabases({ blobsFile, keptOutcomesFile }: SqliteFiles = {}): SqliteDatabases {
   const isBlobsReadOnly = blobsFile?.isReadOnly ?? false;
   return {
-    connection: new NodeConnection(
-      keptOutcomesFile === undefined ? ":memory:" : sqliteNameOf(keptOutcomesFile.path, "rwc"),
-    ),
+    open: () =>
+      new NodeConnection(keptOutcomesFile === undefined ? ":memory:" : sqliteNameOf(keptOutcomesFile.path, "rwc")),
     blobsName: blobsFile === undefined ? ":memory:" : sqliteNameOf(blobsFile.path, isBlobsReadOnly ? "ro" : "rwc"),
     isBlobsReadOnly,
   };

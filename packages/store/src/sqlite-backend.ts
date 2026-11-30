@@ -5,10 +5,6 @@ export type FieldValue = number | string | Uint8Array;
 
 export type SqliteValue = FieldValue | null;
 
-/**
- * One connection to SQLite. What gives it to a backend runs nothing else on it: the backend takes
- * the statements of a transaction to run with none between them.
- */
 export interface SqliteConnection {
   /**
    * Runs one statement with `values` as its parameters, and gives every row of it. No statement
@@ -20,13 +16,13 @@ export interface SqliteConnection {
   close(): void;
 }
 
-/** What a backend is made over. The backend closes the connection. */
 export interface SqliteDatabases {
   /**
-   * Its main database is that of what is kept: a connection opened on blobs that are read only
-   * would attach nothing it can write.
+   * Opens a connection that nothing else runs a statement on: the backend takes the statements of a
+   * transaction to run with none between them. Its main database is that of what is kept: a
+   * connection opened on blobs that are read only would attach nothing it can write.
    */
-  readonly connection: SqliteConnection;
+  open(): SqliteConnection;
   /** The name by which the connection attaches the database of the blobs. */
   readonly blobsName: string;
   /** Whether `blobsName` opens the blobs for reading alone. */
@@ -278,14 +274,14 @@ export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly fai
  *
  * - Neither file is encrypted. The blobs hold Secrets, and the rows kept may hold what was taken out
  *   of them, so both go where only their user can read them.
- * - No call waits for a lock on a file, so one made while another connection reads or writes it can
- *   fail with SQLite's `database is locked`.
+ * - A call made while another connection reads or writes a file can fail with SQLite's `database is
+ *   locked`. How long it waits for the lock before that is the connection's to set.
  */
 export class SqliteBackend {
   readonly #connection: SqliteConnection;
 
-  constructor({ connection, blobsName, isBlobsReadOnly }: SqliteDatabases) {
-    this.#connection = connection;
+  constructor(databases: SqliteDatabases) {
+    this.#connection = databases.open();
     try {
       this.#run(sql`
         CREATE TABLE IF NOT EXISTS outcomes (
@@ -311,8 +307,8 @@ export class SqliteBackend {
           value NOT NULL,
           PRIMARY KEY (row, field)
         ) WITHOUT ROWID`);
-      this.#run(sql`ATTACH DATABASE ${blobsName} AS store`);
-      if (isBlobsReadOnly) {
+      this.#run(sql`ATTACH DATABASE ${databases.blobsName} AS store`);
+      if (databases.isBlobsReadOnly) {
         // SQLite reads a file at the first statement, so one without the blobs table is refused here and not at the first read.
         this.#run(sql`SELECT link, bytes FROM store.blobs LIMIT 0`);
       } else {
@@ -322,7 +318,7 @@ export class SqliteBackend {
         this.#run(sql`CREATE TABLE IF NOT EXISTS store.blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)`);
       }
     } catch (error) {
-      connection.close();
+      this.#connection.close();
       throw error;
     }
   }

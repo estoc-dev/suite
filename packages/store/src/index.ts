@@ -39,7 +39,15 @@ export type { HeldBlob } from "./mapping.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";
-export { SqliteBackend, type SqliteFiles } from "./sqlite-backend.ts";
+export {
+  type FieldValue,
+  type KeptObject,
+  type KeptOutcome,
+  type KeptRow,
+  type RowWithValues,
+  SqliteBackend,
+  type SqliteFiles,
+} from "./sqlite-backend.ts";
 export { type RecordedStatements, Store } from "./store.ts";
 export { type View, view } from "./view.ts";
 export {

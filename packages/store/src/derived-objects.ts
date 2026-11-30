@@ -2,7 +2,7 @@ import { type EncodedObject, type Link, type LinkValue, linkOf, type ValueMap } 
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 import type { Derivation, Listing } from "./collection.ts";
 import { type KeptSteps, stepOutcomeOf } from "./kept-steps.ts";
-import { failureOf, failureSchema, type StepResult, successOf, successSchema } from "./result.ts";
+import { failureSchema, type StepResult, successSchema } from "./result.ts";
 import type { BlobSet } from "./source.ts";
 
 class LinkedBlobs<T> implements Listing<T> {
@@ -87,14 +87,12 @@ export class DerivedObjects<F extends ValueMap> implements Listing {
             outcome = await stepOutcomeOf(mapping, blob);
             await keptSteps.keep(mapping, link, outcome);
           }
-          if ("error" in outcome) {
-            const failure = failureOf(link, outcome.error);
-            resultsByLink.set(failure.link, failure);
+          if ("failure" in outcome) {
+            resultsByLink.set(outcome.failure.link, outcome.failure);
             continue;
           }
-          for (const object of outcome.rows) {
-            if (!objectsByLink.has(object.link)) objectsByLink.set(object.link, object);
-            const success = successOf(link, object.link);
+          for (const { row, success } of outcome.rows) {
+            if (!objectsByLink.has(row.link)) objectsByLink.set(row.link, row);
             resultsByLink.set(success.link, success);
           }
         }

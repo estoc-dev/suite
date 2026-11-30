@@ -245,42 +245,16 @@ describe("what a store kept of a blob", () => {
     expect(givenLinks).toEqual([]);
   });
 
-  it("is read again where a row of it is lost, and is kept anew", async () => {
-    const lostLinks = new Set<Link<unknown>>();
-    const store = await storeIn(
-      new (class extends SqliteBackend {
-        override async rowAt(link: Link<unknown>) {
-          return lostLinks.has(link) ? undefined : super.rowAt(link);
-        }
-
-        override async keep(
-          mapping: Link<unknown>,
-          input: Link<unknown>,
-          outcome: Uint8Array,
-          rows: ReadonlyMap<Link<unknown>, Uint8Array>,
-        ) {
-          await super.keep(mapping, input, outcome, rows);
-          for (const link of rows.keys()) lostLinks.delete(link);
-        }
-      })(),
-    );
-    const givenLinks: Link<unknown>[] = [];
-    const words = wordsCalling((link) => givenLinks.push(link));
-    await wordsOf(words.boundTo(await store.snapshot()));
-    lostLinks.add(rowOf("c").link);
-    givenLinks.length = 0;
-    expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
-    expect(givenLinks).toEqual([second.link]);
-    givenLinks.length = 0;
-    expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
-    expect(givenLinks).toEqual([]);
-  });
-
   it("is refused where the bytes kept for a row of it are those of another row", async () => {
     const store = await storeIn(
       new (class extends SqliteBackend {
-        override async rowAt(link: Link<unknown>) {
-          return link === rowOf("c").link ? rowOf("d").bytes : super.rowAt(link);
+        override async outcomeOf(mapping: Link<unknown>, input: Link<unknown>) {
+          const outcome = await super.outcomeOf(mapping, input);
+          if (outcome === undefined || "failure" in outcome) return outcome;
+          const rows = outcome.rows.map((given) =>
+            given.row.link === rowOf("c").link ? { ...given, row: { ...given.row, bytes: rowOf("d").bytes } } : given,
+          );
+          return { rows };
         }
       })(),
     );

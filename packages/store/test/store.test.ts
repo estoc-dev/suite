@@ -2,6 +2,7 @@ import { digestOf, encodeObject, type Link, LinkValue, linkOf, rootSchema } from
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type Batch, RefusedBatch, SqliteBackend, Store } from "../src/index.ts";
+import { heldLinksIn } from "./objects.ts";
 
 // Every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
@@ -31,12 +32,6 @@ const backendGiving = (under: Link<unknown>, other: Link<unknown>): SqliteBacken
       return super.get(link === under ? other : link);
     }
   })();
-
-async function blobsOf(store: Store): Promise<Link<unknown>[]> {
-  const links: Link<unknown>[] = [];
-  for await (const link of store.blobs()) links.push(link);
-  return links;
-}
 
 describe("a store", () => {
   it("gives a blob back by its link, and nothing for a link it does not hold", async () => {
@@ -92,7 +87,7 @@ describe("a store", () => {
     await expect(store.write(batch)).rejects.toThrow(
       `neither the batch nor the store holds ${other.link}, which the batch is to keep`,
     );
-    expect(await blobsOf(store)).toEqual([]);
+    expect(await heldLinksIn(store)).toEqual([]);
   });
 
   it("refuses a batch in which a blob links to one that neither the batch nor the store holds, and keeps none of it", async () => {
@@ -108,7 +103,7 @@ describe("a store", () => {
     await expect(store.write(batchOf([writtenObject]))).rejects.toThrow(
       `${writtenObject.link} links to ${unheldSchema.link}`,
     );
-    expect(await blobsOf(store)).toEqual([]);
+    expect(await heldLinksIn(store)).toEqual([]);
   });
 
   it("refuses a batch for what it is with a RefusedBatch, and passes on a backend's own failure as it is", async () => {
@@ -173,18 +168,18 @@ describe("a store", () => {
     const outer = object({ inner: new LinkValue(inner.link) });
     await store.write(batchOf([inner], [image, ...anything.blobs]));
     await store.write(batchOf([outer, inner], [image]));
-    expect(await blobsOf(store)).toEqual([rootSchema.link, anything.link, linkOf(image), inner.link, outer.link]);
+    expect(await heldLinksIn(store)).toEqual([rootSchema.link, anything.link, linkOf(image), inner.link, outer.link]);
   });
 
   it("lists the blobs it holds, each once", async () => {
     const store = newStore();
-    expect(await blobsOf(store)).toEqual([]);
+    expect(await heldLinksIn(store)).toEqual([]);
     const image = utf8("an image");
     const inner = object({ image: new LinkValue(linkOf(image)) });
     const outer = object({ inner: new LinkValue(inner.link) });
     await store.write(batchOf([outer], [inner.bytes, image, ...anything.blobs]));
     await store.write(batchOf([outer], [inner.bytes, image]));
-    expect(await blobsOf(store)).toEqual([rootSchema.link, anything.link, linkOf(image), inner.link, outer.link]);
+    expect(await heldLinksIn(store)).toEqual([rootSchema.link, anything.link, linkOf(image), inner.link, outer.link]);
   });
 
   it("lists among its blobs none that a write dropped or refused", async () => {
@@ -194,7 +189,7 @@ describe("a store", () => {
     await store.write(batchOf([note], [stray, ...anything.blobs]));
     const incomplete = object({ image: new LinkValue(linkOf(utf8("held nowhere"))) });
     await expect(store.write(batchOf([incomplete], [stray]))).rejects.toThrow(RefusedBatch);
-    expect(await blobsOf(store)).toEqual([rootSchema.link, anything.link, note.link]);
+    expect(await heldLinksIn(store)).toEqual([rootSchema.link, anything.link, note.link]);
   });
 });
 

@@ -13,7 +13,7 @@ import {
 } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
-import { SqliteBackend, Store, writtenObjectSchema } from "@estoc/store";
+import { recordedStatements, SqliteBackend, Store, writtenObjectSchema } from "@estoc/store";
 import { assert, onTestFinished } from "vitest";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { type MailboxTerms, type ServiceData, serviceSchema } from "../src/index.ts";
@@ -36,7 +36,7 @@ export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonl
 
 export async function writtenObjectsIn(store: Store): Promise<Link<never>[]> {
   const links: Link<never>[] = [];
-  for await (const statement of store.records()) {
+  for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
     const writtenObject = await readObjectNaming(store, statement, writtenObjectSchema);
     if (writtenObject !== undefined) links.push(writtenObject.data.object.link as Link<never>);
   }

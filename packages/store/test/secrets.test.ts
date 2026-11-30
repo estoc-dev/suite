@@ -3,7 +3,7 @@ import { encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/o
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Intake, recordedStatements, SqliteBackend, Store, sendableBlobs } from "../src/index.ts";
-import { indexOverObjects } from "./objects.ts";
+import { heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 // What names a Secret without being one, as a key that links to its secret bytes.
 const keySchema = schema("Key", { name: string(), secret: link() });
@@ -28,7 +28,7 @@ describe("a store", () => {
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
     expect((await readObject(store, secret.link, secretSchema)).data.bytes).toEqual(Uint8Array.of(7));
-    expect(await listOf(store.blobs())).toContain(secret.link);
+    expect(await heldLinksIn(store)).toContain(secret.link);
     expect([...(await store.closure(key.link)).keys()]).toContain(secret.link);
   });
 
@@ -46,7 +46,7 @@ describe("a store", () => {
         .boundTo(await store.snapshot()),
     );
     expect(row?.data.secret.link).toBe(secret.link);
-    expect(await listOf(store.records())).toEqual([key.link]);
+    expect(await recordedStatementsIn(store)).toEqual([key.link]);
   });
 });
 

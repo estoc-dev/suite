@@ -19,9 +19,9 @@ import {
 } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, collect, fetchService, openInbox, recordedSignatures } from "@estoc/mailbox-service";
-import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, schemaOf } from "@estoc/object";
+import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import { SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
+import { recordedStatements, SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { Client, socketChannel } from "../src/index.ts";
@@ -63,9 +63,7 @@ async function start(args: readonly string[]) {
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new SqliteBackend({ blobsFile: { path: database } });
   try {
-    const links: Link<unknown>[] = [];
-    for await (const link of new Store(backend).blobs()) links.push(link);
-    return links;
+    return await (await new Store(backend).snapshot()).members();
   } finally {
     backend.close();
   }
@@ -224,10 +222,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => reopened.close());
     const store = new Store(reopened);
     const outbounds: unknown[] = [];
-    for await (const statement of store.records()) {
-      const bytes = await store.get(statement);
-      assert.exists(bytes);
-      if (schemaOf(bytes) === outboundSchema.link) outbounds.push(decodeObject(bytes, outboundSchema).data);
+    for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
+      const outbound = await readObjectNaming(store, statement, outboundSchema);
+      if (outbound !== undefined) outbounds.push(outbound.data);
     }
     expect(outbounds).toMatchObject([{ bundle: { link: note.link } }]);
   });

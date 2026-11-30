@@ -15,7 +15,7 @@ import {
   type UniformCollection,
 } from "../src/index.ts";
 import { recordOf } from "../src/record.ts";
-import { failuresOf, indexOverObjects, indexOverRows } from "./objects.ts";
+import { failuresOf, heldLinksIn, indexOverObjects, indexOverRows } from "./objects.ts";
 
 const noteSchema = schema("Note", { text: string(), about: optional(link()) });
 const note = (text: string, about?: Link<unknown>) =>
@@ -163,9 +163,7 @@ describe("an index bound to a collection that a store holds", () => {
       ["soup", "stew"],
     ]);
 
-    const heldLinks: Link<unknown>[] = [];
-    for await (const blob of store.blobs()) heldLinks.push(blob);
-    const collection = await collectionIn(store, heldLinks);
+    const collection = await collectionIn(store, await heldLinksIn(store));
     const rowsInCollection: Text[][] = [];
     for (const index of indexes) rowsInCollection.push(await rowDataOf(index.boundTo(collection)));
     expect(rowsInCollection).toEqual(rowsInStore);

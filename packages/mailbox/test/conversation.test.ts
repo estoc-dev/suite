@@ -292,14 +292,14 @@ describe("a conversation", () => {
     // What Alice's store records, recorded again over a copy of what else it holds, last first
     // and twice. The copy writes its own Records, so those of Alice's store are left out.
     const copy = new Store(new SqliteBackend());
-    const statements = await all(alice.store.records());
+    const statements = await recordedStatements.boundTo(await alice.store.snapshot()).members();
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [
         statement,
         encodeObject(recordSchema, { object: new LinkValue(statement) }).link,
       ]),
     );
-    const heldLinks = (await all(alice.store.blobs())).filter((link) => !written.has(link));
+    const heldLinks = (await (await alice.store.snapshot()).members()).filter((link) => !written.has(link));
     const heldBlobs = await Promise.all(heldLinks.map((link) => alice.store.get(link)));
     await copy.write({ roots: heldLinks, blobs: heldBlobs.filter((bytes) => bytes !== undefined) });
     for (const statement of [...statements, ...statements].reverse()) {

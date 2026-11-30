@@ -168,9 +168,16 @@ export class Collection {
   }
 
   /**
-   * `count` of its members at the most, after the first `start`. A collection bound to a source
-   * gives its members in the same order each time, so going from one stretch to the next gives each
-   * member once. That of the blobs of a store is the order they were written.
+   * A collection bound to a source gives its members in the same order each time. That of the blobs
+   * of a store is the order they were written.
+   */
+  async members(): Promise<Link<unknown>[]> {
+    return boundSourceOf(this).membersOf(this.#expression);
+  }
+
+  /**
+   * `count` of its members at the most, after the first `start` of `members`: going from one stretch
+   * to the next gives each member once.
    */
   async membersFrom(start: number, count: number): Promise<Link<unknown>[]> {
     requireCountOf("members", start);

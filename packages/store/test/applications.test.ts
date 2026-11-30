@@ -12,7 +12,7 @@ import {
 import { link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { recordedWrittenObjects, SqliteBackend, Store, writtenObjectsOf } from "../src/index.ts";
-import { indexOverObjects } from "./objects.ts";
+import { indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 // Two people, each with a store, handing each other bundles. What one writes is in their store,
 // with a record that it was written; what comes from the other is kept in the store, with a record
@@ -30,7 +30,7 @@ const newStore = () => new Store(new SqliteBackend());
 
 async function recordsOf<F extends ValueMap>(store: Store, schema: Schema<F>): Promise<EncodedObject<F>[]> {
   const statements: EncodedObject<F>[] = [];
-  for await (const link of store.records()) {
+  for (const link of await recordedStatementsIn(store)) {
     const statement = await readObjectNaming(store, link, schema);
     if (statement !== undefined) statements.push(statement);
   }

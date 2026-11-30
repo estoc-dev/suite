@@ -1,12 +1,6 @@
 import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import {
-  type Derivation,
-  type Expression,
-  expressionOf,
-  type RowsExpression,
-  recordedStatements,
-} from "./collection.ts";
+import type { Derivation, Expression, RowsExpression } from "./collection.ts";
 import { takeStep } from "./kept-steps.ts";
 import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, Stretch } from "./sqlite-backend.ts";
 
@@ -88,11 +82,6 @@ const decodedRows = <F extends ValueMap>(
   { schema }: RowsExpression<F>,
   rows: readonly KeptObject[],
 ): EncodedObject<F>[] => rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, schema));
-
-/** In the order their Records come among the blobs of the source. */
-export async function recordedStatementsIn(source: Source): Promise<readonly Link<EncodedObject>[]> {
-  return (await source.membersOf(expressionOf(recordedStatements))) as Link<EncodedObject>[];
-}
 
 /**
  * The sources that the rows of one store are read of. What a mapping gave of a blob read of one is

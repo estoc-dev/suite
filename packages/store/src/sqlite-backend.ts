@@ -336,8 +336,10 @@ export class SqliteBackend {
   }
 
   /**
-   * Puts the blobs one after another in the order given, or none of them. The store gives each
-   * after the blobs it links to, so those listed up to a blob hold its closure.
+   * Puts the blobs one after another in the order given, or none of them. What calls this gives
+   * each after the blobs it links to, but for those the file holds already, as the store does. A
+   * snapshot takes the blobs listed up to a blob to hold its closure, and nothing here checks that
+   * they do.
    */
   async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
     this.#inTransaction(() => {

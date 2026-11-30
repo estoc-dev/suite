@@ -1,5 +1,4 @@
 import {
-  blobsOf,
   type EncodedObject,
   encodeObject,
   encodeSchema,
@@ -759,8 +758,8 @@ describe("an index over blobs", () => {
     it("is not filled over a collection object when the store throws for a member, and the members are still counted", async () => {
       const diskError = new Error("the disk is gone");
       const { store, failing } = await storeGiving(other.link, () => Promise.reject(diskError));
-      const collection = collectionOf([other.link, reaching.link].sort());
-      await store.write(batchOf([collection], blobsOf(collection)));
+      const collection = collectionOf([other.link, reaching.link]);
+      await store.write(batchOf([collection], collection.schema.blobs));
       const members = await store.heldCollection(collection.link);
       expect(await members.memberCount()).toBe(2);
       await expect(rowDataOf(tagNames.boundTo(members))).rejects.toBe(diskError);

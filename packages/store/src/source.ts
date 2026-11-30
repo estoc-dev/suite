@@ -46,7 +46,6 @@ export class Reading {
       const inputs = await collection.membersIn(this);
       const stepsOfParts = { inputs, mappings: parts.map(({ mapping }) => mapping.definition.link) };
       for (const input of await this.#backend.inputsLackingOutcome(stepsOfParts)) {
-        // What the store fails to give is thrown here and is the outcome of no step.
         const blob = await this.#blobAt(input);
         for (const { mapping } of parts)
           if (!(await this.#backend.hasOutcome(mapping.definition.link, input)))
@@ -78,10 +77,9 @@ export class Reading {
   }
 
   /**
-   * The closure is read before any mapping is given the blob: of what is kept for a row, which is
-   * written to no store, and of the blobs that the store holds. What is kept is asked first, so the
-   * store is asked for what a row links to and not for the row. It throws where neither gives a
-   * blob of the closure.
+   * The whole closure is read before any mapping is given the blob, so what the store fails to
+   * give is thrown to whoever reads, and is not kept as what a mapping gave of the blob. A row is
+   * read of what is kept for it: the store holds one only where it is an object written there.
    */
   #blobAt(link: Link<unknown>): Promise<BlobWithClosure> {
     const closureBlobs: Reader = {
@@ -151,12 +149,12 @@ export class KeptRows {
   }
 
   /**
-   * - A blob is put after its closure, so the first so many hold the closure of each of them:
-   *   reading one of them reads no blob written since, and a step whose outcome is kept reads no
-   *   blob to check it.
-   * - One reading of it goes at a time, so of those that overlap one takes each step and the others
-   *   find its outcome kept. What an index reads therefore waits without end if it reads the rows of
-   *   the same store.
+   * - A blob is put after the blobs it links to, so the first so many hold the closure of each of
+   *   them: reading one of them reads no blob written since, and a step whose outcome is kept reads
+   *   no blob to check it.
+   * - The readings of the snapshots of one `Store` go one at a time, so of those that overlap one
+   *   takes each step and the others find its outcome kept. What an index reads therefore waits
+   *   without end if it reads the rows of a snapshot of that `Store`.
    */
   #sourceOfFirst(blobCount: number): Source {
     const reading = new Reading({ of: "blobs", blobCount }, this.#heldBlobs, this.#backend);

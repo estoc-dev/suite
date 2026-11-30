@@ -10,9 +10,9 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   console.error("Usage: main.ts <database> <folder of the pages> [port]");
   process.exitCode = 1;
 } else {
-  // What the lists read of the store is kept from one run to the next in a file beside the database,
-  // named after it. It is deleted, while nothing has it open, when the packages come to give other
-  // rows of the same blobs.
+  // What the lists read of the store is kept from one run to the next. Whoever runs this deletes the
+  // file of the kept outcomes, while nothing has it open, when the packages come to give other rows
+  // of the same blobs.
   const store = new Store(
     new SqliteBackend({ blobsFile: { path: database }, keptOutcomesFile: { path: `${database}-outcomes` } }),
   );

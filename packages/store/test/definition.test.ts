@@ -1,4 +1,5 @@
 import {
+  blobsOf,
   decodeObject,
   type EncodedObject,
   encodeObject,
@@ -7,6 +8,7 @@ import {
   linkOf,
   ObjectValue,
   objectFormat,
+  readObjectFitting,
   rootSchema,
   type Schema,
 } from "@estoc/object";
@@ -17,6 +19,8 @@ import {
   type Backend,
   type Collection,
   heldBlobs,
+  heldObjectSchema,
+  heldObjects,
   indexOver,
   linkedBlob,
   MemoryBackend,
@@ -308,6 +312,30 @@ describe("the definition of an index", () => {
   it("holds the schema of the rows and a link to the definition of the mapping of each part", () => {
     const part = linkTo(mappingTaking(cardRow, cardPaths).definition);
     expect(cardRows.union(cardRows).definition.data).toEqual({ rows: linkTo(cardRow), parts: [part, part] });
+  });
+
+  it("gives the definition that each of those links is to, in their order", () => {
+    const untitled = indexOver(recordedStatements, titled, "untitled", () => []);
+    const { definition } = heldBlobs.rowsTaking(titled, { title: memberCard.field("title") }).union(untitled);
+    expect(definition.parts.map(({ link }) => link)).toEqual(definition.data.parts.map(({ link }) => link));
+    expect(definition.parts[1]?.data).toEqual({ name: "untitled", rows: linkTo(titled) });
+  });
+
+  it("is written to a store with those and the schemas, where the paths of a part are read at its link", async () => {
+    const { definition, rowSchema } = heldObjects;
+    const store = new Store(new MemoryBackend());
+    await store.write({
+      roots: [definition.link],
+      blobs: [...[definition, ...definition.parts].flatMap(blobsOf), ...rowSchema.blobs],
+    });
+    const [part] = definition.parts;
+    const [linkToPart] = definition.data.parts;
+    assert(part !== undefined && linkToPart !== undefined);
+    const written = await readObjectFitting(store, linkToPart.link, part.schema);
+    expect(written?.data).toEqual({
+      rows: linkTo(heldObjectSchema),
+      paths: { schema: { take: "schema" }, object: { take: "link" } },
+    });
   });
 
   it("has the same link for the same rows and parts, and another for other parts or rows of another schema", () => {

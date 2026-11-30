@@ -174,11 +174,15 @@ export function rowReaderOf(
  */
 const indexDefinitionSchema = schema("Index Definition", { rows: link<Schema>(), parts: array(link()) });
 
-export type IndexDefinition = EncodedObject<DataOf<typeof indexDefinitionSchema>>;
+export type IndexDefinition = EncodedObject<DataOf<typeof indexDefinitionSchema>> & {
+  /** What the links of `data.parts` are to, in their order. */
+  readonly parts: readonly EncodedObject[];
+};
 
 export function indexDefinitionOf(rows: Schema, parts: readonly EncodedObject[]): IndexDefinition {
-  return encodeObject(indexDefinitionSchema, {
+  const definition = encodeObject(indexDefinitionSchema, {
     rows: new LinkValue(rows.link),
     parts: parts.map(({ link }) => new LinkValue(link)),
   });
+  return { ...definition, parts };
 }

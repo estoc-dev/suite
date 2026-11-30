@@ -26,7 +26,6 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
   ...letterSchema.blobs,
 ];
 
-// Made once, as a program keeps a view, so that a store keeps its rows between readings.
 const arrivalsOfCards = arrivalsView(cardSchema);
 
 function sides() {

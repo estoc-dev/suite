@@ -20,10 +20,11 @@ import {
 } from "./definition.ts";
 
 /**
- * What gives the rows of one blob, whichever collection the blob is a member of. What it gives of a
- * blob is kept under the link of its definition, so two mappings of one definition are taken to give
- * the same rows of a blob. The definition of each mapping made here says all that its rows depend on
- * besides the blob and its closure, but for a function given under a name, which the name stands for.
+ * What gives the rows of one blob, whichever collection the blob is a member of. What it did with a
+ * blob, the rows it gave or that it threw and with what message, is kept under the link of its
+ * definition, so any mapping of that definition is taken to do the same with that blob. The
+ * definition of each mapping made here says all that this depends on besides the blob and its
+ * closure, but for a function given under a name, which the name stands for.
  */
 export interface Mapping<F extends ValueMap> {
   readonly definition: EncodedObject;

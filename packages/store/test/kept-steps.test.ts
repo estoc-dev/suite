@@ -167,11 +167,11 @@ describe("what rows that paths or a schema give took of a blob", () => {
   const text = memberObjectOf(note).field("text");
   const textSchema = schema("Text", { text: string() });
 
-  async function storeNoting(requestedLinks: Link<unknown>[]): Promise<Store> {
+  async function storeCalling(onRequest: (link: Link<unknown>) => void): Promise<Store> {
     const backend = new MemoryBackend();
     const store = newStore({
       get: (link) => {
-        requestedLinks.push(link);
+        onRequest(link);
         return backend.get(link);
       },
       has: (link) => backend.has(link),
@@ -197,7 +197,7 @@ describe("what rows that paths or a schema give took of a blob", () => {
 
   it.each(Object.entries(rowsMadeAnew))("is kept for %s that are made apart", async (_, rows) => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = await storeNoting(requestedLinks);
+    const store = await storeCalling((link) => requestedLinks.push(link));
     const texts = await textsOf(rows().boundTo(await store.snapshot()));
     expect(requestedLinks).toContain(first.link);
     requestedLinks.length = 0;
@@ -207,7 +207,7 @@ describe("what rows that paths or a schema give took of a blob", () => {
 
   it("is not kept for members that the path takes another value of", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = await storeNoting(requestedLinks);
+    const store = await storeCalling((link) => requestedLinks.push(link));
     const snapshot = await store.snapshot();
     expect(await textsOf(heldBlobs.membersWhere(text, "a").rowsOf(note).boundTo(snapshot))).toEqual(["a"]);
     requestedLinks.length = 0;

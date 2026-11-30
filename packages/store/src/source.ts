@@ -13,11 +13,9 @@ import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, S
 /**
  * Blobs that stay as they are, for what is made of them to be read: the first so many of a store in
  * the order they were written, whatever is written to it afterwards, or the members of a collection
- * object. Which blobs and rows something gives is asked of the backend, so none of them are listed
- * here.
+ * object.
  */
 export class Source {
-  /** What gives the blobs of the source. */
   readonly blobs: MemberQuery;
   readonly blobCount: number;
   readonly #heldBlobs: Reader;

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
@@ -49,23 +49,65 @@ async function servePages(headers: Readonly<Record<string, string>> = {}): Promi
 const alertsOf = (page: Page) => page.getByRole("alert").allTextContents();
 const storeIsClosed = "The channel to the store that this browser keeps for this site is closed";
 
+async function generateKey(page: Page): Promise<void> {
+  await page.getByRole("link", { name: "Actions" }).click();
+  await page.getByRole("link", { name: "Generate Key" }).click();
+  await page.getByRole("textbox", { name: "scheme" }).fill("ed25519");
+  await page.getByRole("button", { name: "Perform" }).click();
+  await expect.poll(() => page.getByRole("heading", { name: "Commits" }).count()).toBe(1);
+}
+
+async function showHeldKeys(page: Page): Promise<Locator> {
+  await page.getByRole("link", { name: "Held Keys", exact: true }).click();
+  return page.locator("main tbody tr");
+}
+
 describe("the page of the store that a browser keeps", () => {
   it("shows the key it had generated once it is loaded again", async () => {
     const page = await openPage(await servePages());
-    await page.getByRole("link", { name: "Actions" }).click();
-    await page.getByRole("link", { name: "Generate Key" }).click();
-    await page.getByRole("textbox", { name: "scheme" }).fill("ed25519");
-    await page.getByRole("button", { name: "Perform" }).click();
-    await expect.poll(() => page.getByRole("heading", { name: "Commits" }).count()).toBe(1);
-    const heldKeys = page.getByRole("link", { name: "Held Keys", exact: true });
-    const rows = page.locator("main tbody tr");
-    await heldKeys.click();
+    await generateKey(page);
+    const rows = await showHeldKeys(page);
     await expect.poll(() => rows.count()).toBe(1);
     const keys = await rows.allTextContents();
 
     await page.reload();
-    await heldKeys.click();
+    await showHeldKeys(page);
     await expect.poll(() => rows.allTextContents()).toEqual(keys);
+  });
+
+  it("shows the keys that it and another page generated at the same time", async () => {
+    const origin = await servePages();
+    const context = await browser.newContext();
+    onTestFinished(() => context.close());
+    const pages = await Promise.all(
+      [0, 1].map(async () => {
+        const page = await context.newPage();
+        await page.goto(origin);
+        return page;
+      }),
+    );
+    const keyCountOfEach = 12;
+    await Promise.all(
+      pages.map(async (page) => {
+        for (let generated = 0; generated < keyCountOfEach; generated++) {
+          await generateKey(page);
+          // Reading the list between two keys has both pages keep what the list is made of at once.
+          const rows = await showHeldKeys(page);
+          await expect.poll(() => rows.count()).toBeGreaterThan(generated);
+        }
+      }),
+    );
+
+    const [first, second] = await Promise.all(
+      pages.map(async (page) => {
+        // A page reads a list again when it is loaded, and not when another page writes.
+        await page.reload();
+        const rows = await showHeldKeys(page);
+        await expect.poll(() => rows.count()).toBe(2 * keyCountOfEach);
+        return rows.allTextContents();
+      }),
+    );
+    expect(second).toEqual(first);
   });
 
   it("says that the channel to the store is closed where the server leaves the page with no memory to share", async () => {

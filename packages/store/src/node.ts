@@ -40,7 +40,6 @@ class NodeConnection implements SqliteConnection {
   }
 }
 
-/** A connection it opens sets no busy timeout: a call that would wait for a lock on a file fails at once. */
 export function nodeDatabases({ blobsFile, keptOutcomesFile }: SqliteFiles = {}): SqliteDatabases {
   const isBlobsReadOnly = blobsFile?.isReadOnly ?? false;
   return {

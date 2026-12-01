@@ -9,5 +9,4 @@ declare module "vitest" {
   }
 }
 
-/** Both in memory, on the connection of the project the test runs in. */
 export const memoryDatabases: () => SqliteDatabases = { node: nodeDatabases, wasm: wasmDatabases }[inject("sqlite")];

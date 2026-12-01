@@ -14,7 +14,7 @@ import type {
 
 export const anything = schema("Anything", { text: string(), to: optional(link()) });
 export const utf8 = (text: string) => new TextEncoder().encode(text);
-export const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 export const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
 export const blobsOf = (...texts: string[]) => new Map(texts.map((text) => [linkOf(utf8(text)), utf8(text)]));
 export const [mapping, otherMapping] = [linkOf(utf8("mapping")), linkOf(utf8("other mapping"))];
@@ -23,34 +23,39 @@ export const [input, otherInput] = [linkOf(utf8("input")), linkOf(utf8("other in
 export const keptObjectOf = (text: string): KeptObject => ({ link: linkOf(utf8(text)), bytes: utf8(text) });
 export const successOf = (row: string) => `${row} was given`;
 
-export const keptRow = (row: string, values: Readonly<Record<string, FieldValue>> = {}): KeptRow => ({
+const keptRow = (row: string, values: Readonly<Record<string, FieldValue>> = {}): KeptRow => ({
   row: linkOf(utf8(row)),
   success: linkOf(utf8(successOf(row))),
   valuesByField: new Map(Object.entries(values)),
 });
 
-export interface Given {
+interface OutcomeWithObjects {
   readonly outcome: KeptOutcome;
   readonly objects: ReadonlyMap<Link<unknown>, Uint8Array>;
 }
 
-export const rowsGiven = (...rows: string[]): Given => ({
+export const rowsGiven = (...rows: string[]): OutcomeWithObjects => ({
   outcome: { rows: rows.map((row) => keptRow(row)) },
   objects: blobsOf(...rows.flatMap((row) => [row, successOf(row)])),
 });
 
-export const rowsWithValues = (valuesByRow: Readonly<Record<string, Readonly<Record<string, FieldValue>>>>): Given => ({
+export const rowsWithValues = (
+  valuesByRow: Readonly<Record<string, Readonly<Record<string, FieldValue>>>>,
+): OutcomeWithObjects => ({
   outcome: { rows: Object.entries(valuesByRow).map(([row, values]) => keptRow(row, values)) },
   objects: rowsGiven(...Object.keys(valuesByRow)).objects,
 });
 
-export const thrown: Given = { outcome: { failure: linkOf(utf8("it threw")) }, objects: blobsOf("it threw") };
+export const thrown: OutcomeWithObjects = {
+  outcome: { failure: linkOf(utf8("it threw")) },
+  objects: blobsOf("it threw"),
+};
 
 export const keep = (
   backend: SqliteBackend,
   ofMapping: Link<unknown>,
   ofInput: Link<unknown>,
-  { outcome, objects }: Given,
+  { outcome, objects }: OutcomeWithObjects,
 ) => backend.keep(ofMapping, ofInput, outcome, objects);
 
 export const stepsOf = (ofMapping: Link<unknown>, ...inputs: Link<unknown>[]): Steps => ({
@@ -75,7 +80,7 @@ export const rowsKept = (...rows: string[]) => ({
 
 export const failureKept = { rows: [], results: [keptObjectOf("it threw")] };
 
-export function cutShort<K, V>(entries: ReadonlyMap<K, V>, failure: Error): ReadonlyMap<K, V> {
+function cutShort<K, V>(entries: ReadonlyMap<K, V>, failure: Error): ReadonlyMap<K, V> {
   return new Proxy(entries, {
     get: (target, property) =>
       property === Symbol.iterator
@@ -96,7 +101,6 @@ export async function listOf<T>(items: AsyncIterable<T>): Promise<T[]> {
 export const heldLinksOf = async (backend: SqliteBackend): Promise<Link<unknown>[]> =>
   backend.linksOf({ of: "blobs", blobCount: await backend.blobCount() });
 
-/** What holds of a backend wherever its databases are. */
 export function describeBackend(name: string, openNew: () => Promise<SqliteBackend>): void {
   describe(name, () => {
     it("gives back the bytes put under a link, and nothing for a link it was not given", async () => {

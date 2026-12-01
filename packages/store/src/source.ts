@@ -1,7 +1,8 @@
 import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { Derivation, Expression, RowsExpression } from "./collection.ts";
-import { takeStep } from "./kept-steps.ts";
+import { groupsOfRows } from "./group.ts";
+import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
 import type { FunctionTable } from "./mapping.ts";
 import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, Stretch } from "./sqlite-backend.ts";
 
@@ -43,6 +44,17 @@ export class Source {
     for (const input of await this.#backend.inputsLackingOutcome(steps))
       await takeStep(this.#backend, steps.mapping, boundMapping, await this.#blobAt(input));
     return { of: "outcomeRows", steps };
+  }
+
+  /**
+   * The groups are kept, with the collection object of each, beside the rows they hold: what reads
+   * a group reads its closure of what is kept and of the blobs. They are worked out of the rows each
+   * time, and those kept before stay, whichever source they were of.
+   */
+  async groupsOf<F extends ValueMap>(rows: RowsExpression<F>, field: string): Promise<MemberQuery> {
+    const groups = groupsOfRows(await this.objectsInOrder(rows, [field]), field);
+    await this.#backend.keepObjects(blobsByLinkOf(groups.flatMap(({ group, members }) => [group, members])));
+    return { of: "listed", links: groups.map(({ group }) => group.link) };
   }
 
   async objectsOf<F extends ValueMap>(rows: RowsExpression<F>): Promise<EncodedObject<F>[]> {

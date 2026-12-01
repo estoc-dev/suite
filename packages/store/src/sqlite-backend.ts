@@ -259,6 +259,8 @@ export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly fai
  *   store wrote and reads, kept with the blobs of their schemas, so that the closure of each is
  *   whole between the two files. The values of the fields of each row are kept beside them for SQL
  *   to compare.
+ * - A group of rows, and the collection object that lists them, are kept the same way with no
+ *   outcome of their own: a mapping reads a group as its input, and the outcome is of that step.
  * - What a mapping gives of a blob depends on the blob and its closure alone, so what is kept holds
  *   with any blobs, and several backends may keep to the same file.
  * - Deleting the file drops all that is kept, and a store reads again what it finds no outcome for.
@@ -352,7 +354,10 @@ export class SqliteBackend {
     return counted?.blobCount as number;
   }
 
-  /** The bytes kept under `link`: those of a row, of a result, or of a blob of the schema of one. */
+  /**
+   * The bytes kept under `link`: those of a row, of a result, of a group or its collection object,
+   * or of a blob of the schema of one.
+   */
   async keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
     const [object] = this.#run(sql`SELECT bytes FROM objects WHERE link = ${link}`);
     return object?.bytes as Uint8Array | undefined;
@@ -411,6 +416,16 @@ export class SqliteBackend {
         for (const [field, value] of valuesByField)
           this.#run(sql`INSERT OR REPLACE INTO row_values VALUES (${row}, ${field}, ${value})`);
       }
+    });
+  }
+
+  /**
+   * All of `objects` or none. Each is kept under its link, with the blobs of its schema among them,
+   * and what it links to besides is kept already or is a blob of the store.
+   */
+  async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
+    this.#inTransaction(() => {
+      for (const [link, bytes] of objects) this.#run(sql`INSERT OR REPLACE INTO objects VALUES (${link}, ${bytes})`);
     });
   }
 

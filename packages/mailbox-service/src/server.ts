@@ -18,7 +18,7 @@ import { type People, peopleView } from "@estoc/people";
 import { type Store, sendableBlobs, view } from "@estoc/store";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
-import { acknowledgementsView } from "./acknowledgements.ts";
+import { acknowledgementOfAcceptance } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
 import { locationsView } from "./locations.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
@@ -177,8 +177,7 @@ class MailboxService {
     if (acceptance.object !== offer) return answer(400, `the acceptance signs ${acceptance.object}, not the offer`);
     if (acceptance.signedIdentity.identity.identifier === this.#notary.identifier)
       return answer(400, "a service opens no account for itself");
-    const acknowledgements = await view(this.#store, acknowledgementsView);
-    const heldAcknowledgement = await acknowledgements.acknowledgementOf(acceptance.link);
+    const heldAcknowledgement = await acknowledgementOfAcceptance(this.#store, acceptance.link);
     const acknowledgement =
       heldAcknowledgement === undefined
         ? (

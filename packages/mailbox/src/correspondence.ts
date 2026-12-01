@@ -1,12 +1,12 @@
 import { type Actor, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, type EncodedObject, type Link } from "@estoc/object";
 import { peopleView, type SeenIdentityVersions } from "@estoc/people";
-import { type Store, view, writtenObjectsOf } from "@estoc/store";
+import { arrivalsIn, type Store, view, writtenObjectsOf } from "@estoc/store";
 import { grantSeriesView, mailboxGrantTo } from "./grant.ts";
 import { UndeliveredMessage } from "./mailbox.ts";
 import type { Delivery, Post } from "./post.ts";
 import type { MailboxData } from "./schema.ts";
-import { signedIdentityArrivalsView } from "./signed-identity-arrivals.ts";
+import { signedIdentityArrivals } from "./signed-identity-arrivals.ts";
 
 export class Correspondence {
   readonly #store: Store;
@@ -74,7 +74,7 @@ export class Correspondence {
 
   async #peopleAsOfArrival(): Promise<SeenIdentityVersions> {
     const people = await view(this.#store, peopleView);
-    return people.asOfArrival(await view(this.#store, signedIdentityArrivalsView));
+    return people.asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(await this.#store.snapshot())));
   }
 
   // The closure is read first, so that a store that fails is told apart from a bundle that does not read.

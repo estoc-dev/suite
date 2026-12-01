@@ -14,11 +14,18 @@ import {
 import type { Keyring } from "@estoc/keyring";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { FunctionTable, recordedStatements, SqliteBackend, Store, writtenObjectSchema } from "@estoc/store";
+import {
+  arrivalFunctions,
+  FunctionTable,
+  recordedStatements,
+  SqliteBackend,
+  Store,
+  writtenObjectSchema,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, onTestFinished } from "vitest";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
-import { type MailboxTerms, type ServiceData, serviceSchema } from "../src/index.ts";
+import { type MailboxTerms, mailboxServiceFunctions, type ServiceData, serviceSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
 import { serve } from "../src/node.ts";
 import { setUpNotary } from "../src/notary.ts";
@@ -29,7 +36,7 @@ export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
 export const memoryStore = (backend = new SqliteBackend(nodeDatabases())): Store =>
-  new Store(backend, new FunctionTable(peopleFunctions));
+  new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]));
 
 export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Uint8Array[] }) {
   const bytes = blobs.find((each) => linkOf(each) === link);

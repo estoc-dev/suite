@@ -2,9 +2,10 @@ export { type Action, type ActionOutcome, actionOver, perform } from "./action.t
 export {
   type ArrivalData,
   type Arrivals,
-  type ArrivalsView,
+  arrivalFunctions,
   arrivalSchema,
-  arrivalsView,
+  arrivalsIn,
+  earliestArrivalsOf,
 } from "./arrival.ts";
 export { type Batch, type RecordBatch, RefusedBatch } from "./batch.ts";
 export {
@@ -28,6 +29,7 @@ export {
   type ObjectPath,
   type ValuePath,
 } from "./definition.ts";
+export { type GroupData, type GroupObject, type GroupOfRows, groupSchema, readGroupOfRows } from "./group.ts";
 export {
   type InboundData,
   type InboundObject,

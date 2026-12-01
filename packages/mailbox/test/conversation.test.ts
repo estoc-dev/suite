@@ -11,6 +11,7 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, rea
 import { peopleFunctions, peopleView } from "@estoc/people";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
+  arrivalFunctions,
   FunctionTable,
   Intake,
   inboundSchema,
@@ -71,7 +72,10 @@ const deliveriesOfStatement = new NamedFunction(
 const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
 
 const newStore = () =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...peopleFunctions, deliveriesOfStatement]));
+  new Store(
+    new SqliteBackend(nodeDatabases()),
+    new FunctionTable([...arrivalFunctions, ...peopleFunctions, deliveriesOfStatement]),
+  );
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];

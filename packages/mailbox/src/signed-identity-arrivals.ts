@@ -1,4 +1,4 @@
 import { signedIdentitySchema } from "@estoc/identity";
-import { arrivalsView } from "@estoc/store";
+import { earliestArrivalsOf } from "@estoc/store";
 
-export const signedIdentityArrivalsView = arrivalsView(signedIdentitySchema);
+export const signedIdentityArrivals = earliestArrivalsOf(signedIdentitySchema);

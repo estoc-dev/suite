@@ -8,15 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { generateKey, heldKeys } from "@estoc/keyring";
-import {
-  grant,
-  MailboxKey,
-  mailboxSchema,
-  outboundSchema,
-  send,
-  sendTo,
-  signedIdentityArrivalsView,
-} from "@estoc/mailbox";
+import { grant, MailboxKey, mailboxSchema, outboundSchema, send, sendTo, signedIdentityArrivals } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, collect, fetchService, openInbox, recordedSignatures } from "@estoc/mailbox-service";
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
@@ -127,7 +119,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
       ["Mailbox Grants", ["from", "to", "at", "signature"]],
-      ["Arrivals of Roots and Signed Identities", ["object", "at"]],
+      ["Earliest Arrivals of Roots and Signed Identities", ["object"]],
       ["Locations", ["identifier", "at", "service"]],
       ["Acknowledgements", ["acceptance", "acknowledgement"]],
       ["Opened Mailboxes", ["transport", "acknowledgement"]],
@@ -148,11 +140,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(recorded.rows.map((bytes) => decodeObject(bytes, recordedSignatures.rowSchema).data.signature.link)).toEqual(
       [signature.link],
     );
-    const arrivals = await client.page("Arrivals of Roots and Signed Identities", 0, 10);
+    const arrivals = await client.page("Earliest Arrivals of Roots and Signed Identities", 0, 10);
     expect(
-      arrivals.rows
-        .map((bytes) => decodeObject(bytes, signedIdentityArrivalsView.index.rowSchema).data.object.link)
-        .sort(),
+      arrivals.rows.map((bytes) => decodeObject(bytes, signedIdentityArrivals.rowSchema).data.object.link).sort(),
     ).toEqual([note.link, signature.link, signedIdentity.link].sort());
     const versions = await client.page("Identity Versions", 0, 10);
     expect(
@@ -237,7 +227,11 @@ describe("main.ts", { timeout: 20_000 }, () => {
       const runtime = await start([database, pages]);
       const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
       await once(socket, "open");
-      const page = await new Client(socketChannel(socket)).page("Arrivals of Roots and Signed Identities", 0, 10);
+      const page = await new Client(socketChannel(socket)).page(
+        "Earliest Arrivals of Roots and Signed Identities",
+        0,
+        10,
+      );
       socket.terminate();
       expect(await runtime.stop()).toBe(0);
       return page;

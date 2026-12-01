@@ -218,6 +218,17 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
       expect(await backend.keptObjectAt(keptObjectOf("a blob").link)).toBeUndefined();
     });
 
+    it("keeps objects given with no outcome, apart from the blobs and as the outcome of no step", async () => {
+      const backend = await openNew();
+      const objects = blobsOf("a group", "its members");
+      await backend.keepObjects(objects);
+      for (const [link, bytes] of objects) {
+        expect(await backend.keptObjectAt(link)).toEqual(bytes);
+        expect(await backend.get(link)).toBeUndefined();
+      }
+      expect(await backend.inputsLackingOutcome(stepsOf(mapping, ...objects.keys()))).toEqual([...objects.keys()]);
+    });
+
     it("gives what steps gave in the order of their inputs and of what the mapping gave of each", async () => {
       const backend = await openNew();
       await keep(backend, mapping, input, rowsGiven("b", "a"));

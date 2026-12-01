@@ -2,11 +2,20 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type EncodedObject, encodeObject, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { arrivalsView, Intake, SqliteBackend, Store, view, writtenObjectsOf } from "../src/index.ts";
+import {
+  arrivalFunctions,
+  arrivalsIn,
+  earliestArrivalsOf,
+  FunctionTable,
+  Intake,
+  SqliteBackend,
+  Store,
+  writtenObjectsOf,
+} from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
 
 // A letter names the card of whoever wrote it and may enclose a note, so the closure of a letter
-// holds an object of the schema the view is made for and one of another.
+// holds an object of the schema whose arrivals are asked for and one of another.
 const cardSchema = schema("Card", { name: string() });
 const noteSchema = schema("Note", { text: string() });
 const letterSchema = schema("Letter", { text: string(), from: link(), enclosedNote: optional(link()) });
@@ -27,16 +36,18 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
   ...letterSchema.blobs,
 ];
 
-const arrivalsOfCards = arrivalsView(cardSchema);
+const arrivalsOfCards = earliestArrivalsOf(cardSchema);
+const functions = new FunctionTable(arrivalFunctions);
+const arrivalsOf = async (store: Store) => arrivalsIn(arrivalsOfCards.boundTo(await store.snapshot()));
 
 function sides() {
   const backend = new SqliteBackend(memoryDatabases());
-  const store = new Store(backend);
+  const store = new Store(backend, functions);
   let now = 0;
   const intake = new Intake(store, () => now);
   return {
     store,
-    arrivals: () => view(store, arrivalsOfCards),
+    arrivals: () => arrivalsOf(store),
     async receive(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
       now = at;
       await intake.receive(decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)])));
@@ -136,7 +147,7 @@ describe("when something came to a user's devices, by the records of a store", (
     expect(await (await arrivals()).atOf(ada.link)).toBeUndefined();
   });
 
-  it("is read of a view while the store fails to count its blobs", async () => {
+  it("is read of a snapshot while the store fails to count its blobs", async () => {
     let isCountable = true;
     const backend = new (class extends SqliteBackend {
       override async blobCount() {
@@ -144,17 +155,17 @@ describe("when something came to a user's devices, by the records of a store", (
         return super.blobCount();
       }
     })(memoryDatabases());
-    const store = new Store(backend);
+    const store = new Store(backend, functions);
     const ada = card("Ada");
     await store.write({ roots: [ada.link], blobs: blobsWith(ada) });
     await store.record(writtenObjectsOf([ada.link], 7));
-    const arrivalTimes = await view(store, arrivalsOfCards);
+    const arrivalTimes = await arrivalsOf(store);
     isCountable = false;
 
     expect(await arrivalTimes.atOf(ada.link)).toBe(7);
   });
 
-  it("takes in what is recorded after, when viewed again", async () => {
+  it("takes in what is recorded after, when read of a later snapshot", async () => {
     const { receive, arrivals } = sides();
     const [ada, ben] = [card("Ada"), card("Ben")];
     await receive(5, letter("hello", ada), ada);

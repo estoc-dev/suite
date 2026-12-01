@@ -1,9 +1,16 @@
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { perform, SqliteBackend, Store } from "@estoc/store";
+import { FunctionTable, perform, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
-import { type NoteObject, type NoteVersionObject, noteSchema, reviseNote, writeNote } from "../src/index.ts";
+import {
+  type NoteObject,
+  type NoteVersionObject,
+  noteSchema,
+  notesFunctions,
+  reviseNote,
+  writeNote,
+} from "../src/index.ts";
 
-export const newStore = () => new Store(new SqliteBackend(nodeDatabases()));
+export const newStore = () => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(notesFunctions));
 
 export const noteAt = (at: number): NoteObject => encodeObject(noteSchema, { at, nonce: new Uint8Array(16) });
 

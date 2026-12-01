@@ -1,41 +1,30 @@
-import { type Link, LinkValue } from "@estoc/object";
-import { recordedStatements, type View } from "@estoc/store";
-import {
-  type NoteObject,
-  type NoteVersionData,
-  type NoteVersionObject,
-  noteSchema,
-  noteVersionSchema,
-} from "./schema.ts";
+import type { ValueMap } from "@estoc/object";
+import { type Index, indexOver, NamedFunction, readGroupOfRows, recordedStatements } from "@estoc/store";
+import { type NoteVersionData, noteSchema, noteVersionSchema } from "./schema.ts";
 
 export const notes = recordedStatements.rowsOf(noteSchema);
 
 export const noteVersions = recordedStatements.rowsOf(noteVersionSchema);
 
-/**
- * The current version of a note is the one with the latest `at`, and of several at that `at`, the
- * one whose link comes last by its code points. The order they were recorded in plays no part.
- */
-export interface CurrentNotes {
-  versions(): AsyncIterable<NoteVersionObject>;
-  versionOf(note: Link<NoteObject>): Promise<NoteVersionObject | undefined>;
-}
+const latestVersionOfNote = new NamedFunction(
+  "b5a77d15-2d73-4bd5-a9e5-446d82d2962c",
+  "latest version of a note",
+  noteVersionSchema,
+  async function* ({ link }, reader) {
+    const { rows } = await readGroupOfRows(reader, link, noteVersionSchema);
+    // The rows come in the order of their links, so of several at the latest `at` the last stays.
+    yield rows.reduce((latest, version) => (version.data.at >= latest.data.at ? version : latest)).data;
+  },
+);
 
-export const currentNotesView: View<NoteVersionData, CurrentNotes> = {
-  index: noteVersions,
-  read: (rows) => ({
-    versions: async function* () {
-      let latest: NoteVersionObject | undefined;
-      for await (const version of rows.orderedBy("note", "at")) {
-        if (latest !== undefined && latest.data.note.link !== version.data.note.link) yield latest;
-        latest = version;
-      }
-      if (latest !== undefined) yield latest;
-    },
-    versionOf: async (note) => {
-      let latest: NoteVersionObject | undefined;
-      for await (const version of rows.rowsWhere("note", new LinkValue(note)).orderedBy("at")) latest = version;
-      return latest;
-    },
-  }),
-};
+/** What a store runs to read the indexes made here: its table holds each of them. */
+export const notesFunctions: readonly NamedFunction<ValueMap>[] = [latestVersionOfNote];
+
+/**
+ * One version of each note: the one with the latest `at`, and of several at that `at`, the one
+ * whose link comes last by its code points. The order they were recorded in plays no part.
+ */
+export const currentNoteVersions: Index<NoteVersionData> = indexOver(
+  noteVersions.groupedBy("note"),
+  latestVersionOfNote,
+);

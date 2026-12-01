@@ -24,7 +24,7 @@ import {
   Store,
   type UniformCollection,
 } from "../src/index.ts";
-import { nodeDatabases } from "../src/node.ts";
+import { memoryDatabases } from "./databases.ts";
 import { failuresOf, heldLinksIn, indexOverObjects, indexOverRows, recordedStatementsIn } from "./objects.ts";
 
 // Every field these tests write, each optional, so that a note or a tag holds any of them.
@@ -66,7 +66,7 @@ const backendGetting = (
     override get(link: Link<unknown>) {
       return get(link, () => super.get(link));
     }
-  })(nodeDatabases());
+  })(memoryDatabases());
 
 const backendNoting = (requestedLinks: Link<unknown>[]): SqliteBackend =>
   backendGetting((link, readStoredBytes) => {
@@ -74,7 +74,7 @@ const backendNoting = (requestedLinks: Link<unknown>[]): SqliteBackend =>
     return readStoredBytes();
   });
 
-const newStore = (backend = new SqliteBackend(nodeDatabases())) => new Store(backend);
+const newStore = (backend = new SqliteBackend(memoryDatabases())) => new Store(backend);
 
 interface KeptObject {
   readonly link: Link<EncodedObject>;
@@ -285,7 +285,7 @@ describe("an index whose rows read a blob of a recorded object's closure", () =>
       override get(link: Link<unknown>): Promise<Uint8Array | undefined> {
         return link === about.link && readOverride.get !== undefined ? readOverride.get() : super.get(link);
       }
-    })(nodeDatabases());
+    })(memoryDatabases());
     const store = newStore(backend);
     await recordIn(store, [record], [about.bytes, ...schemas]);
     await recordedStatementsIn(store);
@@ -458,7 +458,7 @@ describe("an index over records, read of a later snapshot", () => {
   });
 
   it("takes in the objects that are recorded through another store on the same backend", async () => {
-    const backend = new SqliteBackend(nodeDatabases());
+    const backend = new SqliteBackend(memoryDatabases());
     const [store, others] = [newStore(backend), newStore(backend)];
     await recordIn(store, [first], schemas);
     expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
@@ -590,7 +590,7 @@ describe("an index over blobs", () => {
   });
 
   it("holds the rows of a root of its schema, and of no blob of another schema", async () => {
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()));
     await store.write(
       batchOf([encodeObject(tag, { names: ["tag"] }), encodeObject(note, { names: ["note"] })], schemas),
     );
@@ -598,7 +598,7 @@ describe("an index over blobs", () => {
   });
 
   it("holds no rows of a blob of the batch that the write did not keep", async () => {
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()));
     await store.write(
       batchOf([encodeObject(note, {})], [encodeObject(tag, { names: ["outside the closure"] }).bytes, ...schemas]),
     );
@@ -612,7 +612,7 @@ describe("an index over blobs", () => {
     ["a map under no tag of an object", Uint8Array.of(0xa1, 0x61, 0x61, 1)],
   ])("holds no rows of %s, which it does not fail on", async (_, blob) => {
     const other = encodeObject(tag, { names: ["other"] });
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()));
     await store.write(batchOf([carrying(blob, other.bytes)], [blob, other.bytes, ...schemas]));
     expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["other"]);
     expect(await failuresOf(tagNames.boundTo(await store.snapshot()))).toEqual([]);
@@ -622,7 +622,7 @@ describe("an index over blobs", () => {
     const strict = encodeSchema<Entry>({ title: "Named", fields: { name: string(), names: array(string()) } });
     const misfit = objectFormat.encode(new ObjectValue(strict.link, { names: ["misfit"] }));
     const fitting = encodeObject(strict, { name: "a", names: ["fitting"] });
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()));
     await store.write(batchOf([carrying(misfit, fitting.bytes)], [misfit, fitting.bytes, strict.bytes, ...schemas]));
     const index = indexOverObjects(heldObjectsOf(strict), strict, named, namedOf);
     expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["fitting"]);
@@ -638,7 +638,7 @@ describe("an index over blobs", () => {
     };
 
     async function storeHoldingBoth() {
-      const store = new Store(new SqliteBackend(nodeDatabases()));
+      const store = new Store(new SqliteBackend(memoryDatabases()));
       await store.write(batchOf([unreadable, readable], schemas));
       return store;
     }
@@ -663,7 +663,7 @@ describe("an index over blobs", () => {
 
   it("fails on a blob when the data of a row of it does not fit the schema of the index", async () => {
     const misfit = encodeObject(tag, { n: 1 });
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()));
     await store.write(batchOf([encodeObject(tag, { names: ["a"] }), misfit], schemas));
     const index = indexOverObjects(heldObjectsOf(tag), tag, named, (object) => [
       ...namedOf(object),
@@ -772,7 +772,7 @@ describe("an index over blobs", () => {
     });
 
     it("takes in the blobs that another store on the same backend writes", async () => {
-      const backend = new SqliteBackend(nodeDatabases());
+      const backend = new SqliteBackend(memoryDatabases());
       const [store, other] = [new Store(backend), new Store(backend)];
       await store.write(batchOf([first], [firstTag.bytes, ...schemas]));
       expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["x"]);
@@ -862,7 +862,7 @@ describe("the rows of an index bound to a snapshot", () => {
         await write?.();
         return blobCount;
       }
-    })(nodeDatabases());
+    })(memoryDatabases());
     const [writer, store] = [newStore(backend), newStore(backend)];
     const union = noteNames.union(tagNames);
     await recordIn(writer, [first], [firstTag.bytes, ...schemas]);

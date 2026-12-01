@@ -23,7 +23,7 @@ import {
   successSchema,
   type UniformCollection,
 } from "../src/index.ts";
-import { nodeDatabases } from "../src/node.ts";
+import { memoryDatabases } from "./databases.ts";
 import { failuresOf, indexOverRows } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -54,7 +54,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 
 async function storeHolding(
   objects: readonly EncodedObject[],
-  backend = new SqliteBackend(nodeDatabases()),
+  backend = new SqliteBackend(memoryDatabases()),
 ): Promise<Store> {
   const store = new Store(backend);
   await store.write(batchOf(...objects));
@@ -105,7 +105,7 @@ describe("the rows of an index where a field holds a value given", () => {
         inputsOfStepsKept.push(kept[1]);
         return super.keep(...kept);
       }
-    })(nodeDatabases());
+    })(memoryDatabases());
     const store = await storeHolding([open, shut, late], backend);
     await rowsOf(shopRows.boundTo(await store.snapshot()));
     const stepCount = inputsOfStepsKept.length;
@@ -215,7 +215,7 @@ describe("the rows of an index where a field holds a value given", () => {
     const holding = (last: number) =>
       encodeObject(wide, Object.fromEntries(names.map((name, at) => [name, at === 63 ? last : 0])));
     const [selected, other] = [holding(1), holding(2)];
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()));
     await store.write({ roots: [selected.link, other.link], blobs: [selected.bytes, other.bytes, ...wide.blobs] });
     const rows = names.reduce(
       (among, name, at) => among.rowsWhere(name, at === 63 ? 1 : 0),
@@ -235,7 +235,7 @@ describe("the objects of a schema among the blobs held", () => {
   const image = new TextEncoder().encode("an image");
 
   it("are those that name the schema, recorded or not, and no other blob", async () => {
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()));
     await store.record({ statements: [open.link], blobs: batchOf(open).blobs });
     await store.write({ roots: [shut.link, linkOf(image)], blobs: [...batchOf(shut).blobs, image] });
     expect((await heldShopLinksIn(store)).sort()).toEqual([open.link, shut.link].sort());
@@ -278,7 +278,7 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
 
   it("are, of the schema that schemas are written to, the one written to itself and one that names it by link, each with its own link", async () => {
     const named = encodeSchema(rootSchema.document);
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()));
     await store.write({ roots: [rootSchema.link, named.link], blobs: named.blobs });
     const schemas = heldBlobs.rowsOf(rootSchema);
     const held = [rootSchema.link, named.link].sort();

@@ -14,8 +14,8 @@ import {
   sendableBlobs,
   type UniformCollection,
 } from "../src/index.ts";
-import { nodeDatabases } from "../src/node.ts";
 import { recordOf } from "../src/record.ts";
+import { memoryDatabases } from "./databases.ts";
 import { failuresOf, heldLinksIn, indexOverObjects, indexOverRows } from "./objects.ts";
 
 const noteSchema = schema("Note", { text: string(), about: optional(link()) });
@@ -39,7 +39,7 @@ const recordedTextIndexes = () => [
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const newStore = () => new Store(new SqliteBackend(nodeDatabases()));
+const newStore = () => new Store(new SqliteBackend(memoryDatabases()));
 
 async function keepIn(store: Store, objects: readonly EncodedObject[], blobs: Iterable<Uint8Array> = []) {
   await store.write({

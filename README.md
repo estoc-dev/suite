@@ -57,7 +57,8 @@ gives no meaning and no reader an advantage.
   that show it, over a channel that carries calls one way and replies the
   other: the lists it has of what the store holds, a page of one, a blob
   by its link, the actions it performs, and one of them performed on a
-  request.
+  request. It runs under Node, on a store in files, or in a worker of the
+  page, on a store that the browser keeps for the site.
 - `@estoc/explorer-web`: the pages that the explorer gives. One shows a
   list as a table with a column for each field of the schema its rows are
   written to, a page at a time. Another shows a blob: the schema it
@@ -97,7 +98,11 @@ says only what the code cannot, such as why a choice was made.
 
 ```bash
 pnpm install
+pnpm --filter @estoc/explorer-web exec playwright install --only-shell chromium
 pnpm check && pnpm typecheck && pnpm test
 ```
+
+The tests of the explorer's pages open them in Chromium, which the second
+line installs once.
 
 Biome formats and lints the code; `pnpm fix` applies what it can.

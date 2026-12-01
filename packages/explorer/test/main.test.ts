@@ -74,7 +74,7 @@ async function makePaths() {
   const folder = await makeTemporaryFolder();
   const pages = join(folder, "pages");
   await mkdir(pages);
-  await writeFile(join(pages, "index.html"), "<!doctype html>");
+  await writeFile(join(pages, "socket.html"), "<!doctype html>");
   return { database: join(folder, "store.db"), pages };
 }
 

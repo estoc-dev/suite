@@ -13,7 +13,8 @@ async function startServer() {
   const folder = await makeTemporaryFolder();
   const pages = join(folder, "pages");
   await mkdir(join(pages, "assets"), { recursive: true });
-  await writeFile(join(pages, "index.html"), "<!doctype html>");
+  await writeFile(join(pages, "socket.html"), "<!doctype html>");
+  await writeFile(join(pages, "index.html"), "<!doctype html><title>Another</title>");
   await writeFile(join(pages, "assets", "page.js"), "export {};");
   await writeFile(join(pages, "assets", "font.woff2"), "a font");
   await writeFile(join(folder, "beside.txt"), "beside the pages");
@@ -31,7 +32,8 @@ function openSocket(origin: string, pageOrigin: string | undefined): WebSocket {
 describe("serve", () => {
   it.each([
     ["/", "<!doctype html>", "text/html; charset=utf-8"],
-    ["/index.html", "<!doctype html>", "text/html; charset=utf-8"],
+    ["/socket.html", "<!doctype html>", "text/html; charset=utf-8"],
+    ["/index.html", "<!doctype html><title>Another</title>", "text/html; charset=utf-8"],
     ["/assets/page.js", "export {};", "text/javascript; charset=utf-8"],
     ["/assets/font.woff2", "a font", "application/octet-stream"],
   ])("gives %s of its folder", async (path, text, mediaType) => {

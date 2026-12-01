@@ -13,6 +13,9 @@ const mediaTypes: Readonly<Record<string, string>> = {
   ".svg": "image/svg+xml",
 };
 
+// The folder holds other pages too: those are for a server that lets a page keep a store of its own.
+const pageOfChannel = "socket.html";
+
 export interface ExplorerServer {
   readonly origin: string;
   close(): Promise<void>;
@@ -35,7 +38,7 @@ export async function serve(runtime: Runtime, pages: string, port: number): Prom
     try {
       const { pathname } = new URL(incoming.url ?? "/", origin);
       const path = resolve(folder, `.${decodeURIComponent(pathname)}`);
-      const file = pathname.endsWith("/") ? join(path, "index.html") : path;
+      const file = pathname.endsWith("/") ? join(path, pageOfChannel) : path;
       // The path names a file of the folder once what it encodes is decoded, as `..%2f` shows.
       if (!file.startsWith(folder + sep)) throw new Error(`${file} is outside ${folder}`);
       const body = await readFile(file);

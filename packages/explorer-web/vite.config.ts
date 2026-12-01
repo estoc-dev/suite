@@ -37,7 +37,6 @@ export default defineConfig({
   test: {
     projects: [
       { extends: true, test: { name: "happy-dom", environment: "happy-dom", include: ["test/*.test.{ts,tsx}"] } },
-      // These build the pages and open them in Chromium.
       { test: { name: "chromium", include: ["test/browser/*.test.ts"], testTimeout: 30_000, hookTimeout: 60_000 } },
     ],
   },

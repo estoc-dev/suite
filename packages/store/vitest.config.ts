@@ -5,8 +5,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: "node", include: ["test/**/*.test.ts"], provide: { sqlite: "node" } } },
-      { test: { name: "wasm", include: ["test/*.test.ts"], provide: { sqlite: "wasm" } } },
+      { test: { name: "node", include: ["test/*.test.ts", "test/node/*.test.ts"], provide: { sqlite: "node" } } },
+      { test: { name: "wasm", include: ["test/*.test.ts", "test/wasm/*.test.ts"], provide: { sqlite: "wasm" } } },
     ],
   },
 });

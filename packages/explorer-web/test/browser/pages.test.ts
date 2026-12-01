@@ -47,6 +47,7 @@ async function servePages(headers: Readonly<Record<string, string>> = {}): Promi
 }
 
 const alertsOf = (page: Page) => page.getByRole("alert").allTextContents();
+const storeIsClosed = "The channel to the store that this browser keeps for this site is closed";
 
 describe("the page of the store that a browser keeps", () => {
   it("shows the key it had generated once it is loaded again", async () => {
@@ -67,13 +68,22 @@ describe("the page of the store that a browser keeps", () => {
     await expect.poll(() => rows.allTextContents()).toEqual(keys);
   });
 
-  it("says that the store did not open where the server leaves the page with no memory to share", async () => {
+  it("says that the channel to the store is closed where the server leaves the page with no memory to share", async () => {
     const origin = await servePages({
       "Cross-Origin-Opener-Policy": "unsafe-none",
       "Cross-Origin-Embedder-Policy": "unsafe-none",
     });
     const page = await openPage(origin);
-    await expect.poll(() => alertsOf(page)).toContainEqual(expect.stringContaining("did not open"));
+    await expect.poll(() => alertsOf(page)).toContainEqual(expect.stringContaining(storeIsClosed));
+  });
+
+  it("says that the channel to the store is closed where the worker does not load", async () => {
+    const context = await browser.newContext();
+    onTestFinished(() => context.close());
+    await context.route(/\/assets\/worker-[^/]*\.js$/, (route) => route.fulfill({ status: 404 }));
+    const page = await context.newPage();
+    await page.goto(await servePages());
+    await expect.poll(() => alertsOf(page)).toContainEqual(expect.stringContaining(storeIsClosed));
   });
 });
 

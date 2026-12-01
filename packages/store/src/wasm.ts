@@ -44,7 +44,13 @@ export interface OriginFiles {
   readonly keptOutcomesPath: string;
 }
 
-const originNameOf = (path: string): string => `file:${escapedPath(path)}?vfs=opfs-wl`;
+function originNameOf(path: string): string {
+  // The file system opens the file at the path of a URL that it makes of the name. A name that this
+  // path does not repeat, as one with a space, a `?` or a `..`, would be opened as another file.
+  if (new URL(path, "file://irrelevant").pathname !== path)
+    throw new Error(`The files of an origin would hold ${JSON.stringify(path)} under another name`);
+  return `file:${escapedPath(path)}?vfs=opfs-wl`;
+}
 
 /**
  * Where `files` is left out both databases are in memory, and go when the backend is closed.
@@ -55,10 +61,10 @@ const originNameOf = (path: string): string => `file:${escapedPath(path)}?vfs=op
  *   the files of an origin whose storage it was not asked to persist.
  */
 export async function wasmDatabases(files?: OriginFiles): Promise<SqliteDatabases> {
-  const sqlite3 = await sqlite3InitModule();
   const [keptOutcomesName, blobsName] =
     files === undefined
       ? [":memory:", ":memory:"]
       : [originNameOf(files.keptOutcomesPath), originNameOf(files.blobsPath)];
+  const sqlite3 = await sqlite3InitModule();
   return { open: () => new WasmConnection(sqlite3, keptOutcomesName), blobsName, isBlobsReadOnly: false };
 }

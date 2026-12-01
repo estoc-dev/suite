@@ -37,7 +37,16 @@ export default defineConfig({
   test: {
     projects: [
       { extends: true, test: { name: "happy-dom", environment: "happy-dom", include: ["test/*.test.{ts,tsx}"] } },
-      { test: { name: "chromium", include: ["test/browser/*.test.ts"], testTimeout: 30_000, hookTimeout: 60_000 } },
+      {
+        test: {
+          name: "chromium",
+          include: ["test/browser/*.test.ts"],
+          testTimeout: 60_000,
+          hookTimeout: 60_000,
+          // A page that waits for a file that another page holds answers some seconds later.
+          expect: { poll: { timeout: 20_000 } },
+        },
+      },
     ],
   },
 });

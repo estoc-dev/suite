@@ -1,7 +1,9 @@
+import { once } from "node:events";
 import { access, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Worker } from "node:worker_threads";
 import {
   encodeObject,
   type Link,
@@ -317,6 +319,53 @@ describe("a SqliteBackend with its outcomes in a file", () => {
     await writer.put(blobsOf("one"));
     writer.close();
     expect(await heldLinksOf(openKeptOutcomesAt(path))).toEqual([]);
+  });
+});
+
+describe("a SqliteBackend on files that another connection is writing", () => {
+  const heldTime = 300;
+
+  async function beginWriteOf(path: string): Promise<void> {
+    const writer = new Worker(
+      `
+        const { DatabaseSync } = require("node:sqlite");
+        const { parentPort, workerData } = require("node:worker_threads");
+        const database = new DatabaseSync(workerData.path);
+        database.exec("BEGIN IMMEDIATE");
+        parentPort.postMessage("writing");
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData.heldTime);
+        database.exec("COMMIT");
+        database.close();
+      `,
+      { eval: true, workerData: { path, heldTime } },
+    );
+    onTestFinished(async () => {
+      await writer.terminate();
+    });
+    await once(writer, "message");
+  }
+
+  async function openFiles(): Promise<{ backend: SqliteBackend; files: Required<SqliteFiles> }> {
+    const files = {
+      blobsFile: { path: await makeTemporaryPath() },
+      keptOutcomesFile: { path: await makeTemporaryPath() },
+    };
+    return { backend: open(files), files };
+  }
+
+  it("puts once the other has committed to the blobs", async () => {
+    const { backend, files } = await openFiles();
+    const blobs = blobsOf("one");
+    await beginWriteOf(files.blobsFile.path);
+    await backend.put(blobs);
+    expect(await heldLinksOf(backend)).toEqual([...blobs.keys()]);
+  });
+
+  it("keeps once the other has committed to the outcomes", async () => {
+    const { backend, files } = await openFiles();
+    await beginWriteOf(files.keptOutcomesFile.path);
+    await keep(backend, mapping, input, rowsGiven("a row"));
+    expect(await keptIn(backend, mapping, input)).toEqual(rowsKept("a row"));
   });
 });
 

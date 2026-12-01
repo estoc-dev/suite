@@ -51,14 +51,22 @@ function originNameOf(path: string): string {
   // names between each `/`. A path of these characters alone names the same file to all three.
   if (!/^(\/[A-Za-z0-9_-]+)+$/.test(path))
     throw new Error(`${JSON.stringify(path)} is not a path of names of letters, digits, "-" and "_"`);
-  return `file:${path}?vfs=opfs-wl`;
+  // Not `opfs-wl`: in SQLite 3.54.1 it lets go of its lock on a file between reading it and writing
+  // it, and two pages that wrote the same file lost rows and left it malformed.
+  return `file:${path}?vfs=opfs`;
 }
 
 /**
  * Where `files` is left out both databases are in memory, and go when the backend is closed.
  *
  * - SQLite reaches the files of an origin only in a dedicated worker of a page that is cross-origin
- *   isolated: elsewhere its `opfs-wl` file system is absent, and opening them fails.
+ *   isolated: elsewhere its `opfs` file system is absent, and opening them fails.
+ * - A connection has a file to itself for as long as SQLite holds any lock on it, so no two read a
+ *   file at once.
+ * - The file system itself waits a few seconds for a file, at each try of SQLite for a lock on it,
+ *   before it tells SQLite that the file is busy: a call may end later than the busy timeout of the
+ *   backend. Opening a database reads its file under no lock, so creating a backend while another
+ *   connection holds either file through that wait fails with no further one.
  * - A file is as durable as the browser makes what it is told to flush, and the browser may clear
  *   the files of an origin whose storage it was not asked to persist.
  */

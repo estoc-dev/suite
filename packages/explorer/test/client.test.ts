@@ -16,7 +16,7 @@ import {
   heldObjectSchema,
   indexOver,
   memberObjectOf,
-  type NamedFunction,
+  NamedFunction,
   recordedStatements,
   SqliteBackend,
   Store,
@@ -426,15 +426,11 @@ const functionOverNotes = <F extends ValueMap>(
   rowSchema: Schema<F>,
   label: string,
   rows: (note: EncodedObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,
-): NamedFunction<F> => ({
-  name: crypto.randomUUID(),
-  label,
-  rows: rowSchema,
-  async *rowsOf({ link }, reader) {
+): NamedFunction<F> =>
+  new NamedFunction(crypto.randomUUID(), label, rowSchema, async function* ({ link }, reader) {
     const note = await readObjectNaming(reader, link, noteSchema);
     if (note !== undefined) yield* rows(note);
-  },
-});
+  });
 
 const storeRunning = (...functions: readonly NamedFunction<ValueMap>[]) =>
   new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(functions));

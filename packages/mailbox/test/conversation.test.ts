@@ -15,7 +15,7 @@ import {
   Intake,
   inboundSchema,
   indexOver,
-  type NamedFunction,
+  NamedFunction,
   recordedStatements,
   recordSchema,
   SqliteBackend,
@@ -51,11 +51,11 @@ type Delivery = DataOf<typeof delivery>;
 // The application's index of the deliveries its user's store records: a
 // row for each, by which way it went, the mailbox, when, and the bundle. What
 // was handed over out of band came in at no mailbox, and gives no row.
-const deliveriesOfStatement: NamedFunction<Delivery> = {
-  name: crypto.randomUUID(),
-  label: "deliveries",
-  rows: delivery,
-  async *rowsOf({ link }, reader) {
+const deliveriesOfStatement = new NamedFunction(
+  crypto.randomUUID(),
+  "deliveries",
+  delivery,
+  async function* ({ link }, reader) {
     const inbound = await readObjectNaming(reader, link, inboundSchema);
     if (inbound?.data.via !== undefined) {
       const { via, at, bundle } = inbound.data;
@@ -67,7 +67,7 @@ const deliveriesOfStatement: NamedFunction<Delivery> = {
       yield { direction: "outbound", mailbox, at, bundle };
     }
   },
-};
+);
 const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
 
 const newStore = () =>

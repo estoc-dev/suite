@@ -1,7 +1,7 @@
 import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
 import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
-import { type Arrivals, type Collection, heldBlobs, type Index, indexOver, type NamedFunction } from "@estoc/store";
+import { type Arrivals, type Collection, heldBlobs, type Index, indexOver, NamedFunction } from "@estoc/store";
 import type { People, Person } from "./person.ts";
 
 const { signedIdentities } = identityKit;
@@ -23,15 +23,15 @@ export interface IdentityVersionRows {
   rowsOf(identifier: Link<unknown>): AsyncIterable<{ readonly data: IdentityVersionData }>;
 }
 
-export const identityVersionsOfBlob: NamedFunction<IdentityVersionData> = {
-  name: "ab3c3343-0af9-404f-86f9-e4f5b33e46df",
-  label: "identity versions",
-  rows: identityVersionSchema,
-  async *rowsOf({ link }, reader) {
+export const identityVersionsOfBlob = new NamedFunction(
+  "ab3c3343-0af9-404f-86f9-e4f5b33e46df",
+  "identity versions",
+  identityVersionSchema,
+  async function* ({ link }, reader) {
     const object = await readObjectFitting(reader, link, signedIdentities.schema);
     if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object, reader));
   },
-};
+);
 
 /**
  * A row of each Signed Identity among the blobs that `collection` gives, where it and each identity

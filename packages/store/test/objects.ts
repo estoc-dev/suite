@@ -10,9 +10,10 @@ import {
   type Collection,
   FunctionTable,
   failureSchema,
+  type HeldBlob,
   type Index,
   indexOver,
-  type NamedFunction,
+  NamedFunction,
   recordedStatements,
   type Store,
   type UniformCollection,
@@ -40,9 +41,9 @@ const madeFunctions: NamedFunction<ValueMap>[] = [];
 /** Each function is given a name of its own, so that none is taken to give what another gave. */
 export function functionGiving<F extends ValueMap>(
   rows: Schema<F>,
-  rowsOf: NamedFunction<NoInfer<F>>["rowsOf"],
+  rowsOf: (blob: HeldBlob, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): NamedFunction<F> {
-  const named = { name: crypto.randomUUID(), label: `function ${madeFunctions.length}`, rows, rowsOf };
+  const named = new NamedFunction(crypto.randomUUID(), `function ${madeFunctions.length}`, rows, rowsOf);
   madeFunctions.push(named);
   return named;
 }

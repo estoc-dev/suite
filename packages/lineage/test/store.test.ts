@@ -11,7 +11,7 @@ import {
   FunctionTable,
   type Index,
   indexOver,
-  type NamedFunction,
+  NamedFunction,
   recordedWrittenObjects,
   SqliteBackend,
   Store,
@@ -37,15 +37,11 @@ type HeadIndex = Index<Head>;
 
 const writtenObjects = recordedWrittenObjects.linksAt("object");
 
-const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterable<Head>): NamedFunction<Head> => ({
-  name: crypto.randomUUID(),
-  label,
-  rows: headSchema,
-  async *rowsOf({ link }, reader) {
+const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterable<Head>) =>
+  new NamedFunction(crypto.randomUUID(), label, headSchema, async function* ({ link }, reader) {
     const head = await readObjectNaming(reader, link, lineageNodeSchema);
     if (head !== undefined) yield* headsOf(await lineages.read(head.link, reader));
-  },
-});
+  });
 
 const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, head }) => [
   { of: new LinkValue(first.link), head: new LinkValue(head.link) },
@@ -130,16 +126,16 @@ const notes = lineages.schemaLineageOf([v1, v2]);
 describe("an index that reads by a schema lineage", () => {
   it("holds the rows of the written objects of every version, and none of another schema", async () => {
     const titled = schema("Titled", { text: string(), title: string() });
-    const titledNotesOfBlob: NamedFunction<DataOf<typeof titled>> = {
-      name: crypto.randomUUID(),
-      label: "titled notes",
-      rows: titled,
-      async *rowsOf({ link, bytes }, reader) {
+    const titledNotesOfBlob = new NamedFunction(
+      crypto.randomUUID(),
+      "titled notes",
+      titled,
+      async function* ({ link, bytes }, reader) {
         if (!notes.hasSchemaNamedBy(bytes)) return;
         const { text, title } = await notes.read(link, reader);
         yield { text, title: title ?? "" };
       },
-    };
+    );
     const store = newStore(titledNotesOfBlob);
     await recordHeads(store, lineages.startingWith(first));
     const untitled = encodeObject(note, { text: "untitled" });

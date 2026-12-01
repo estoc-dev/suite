@@ -20,7 +20,7 @@ import {
   failureSchema,
   heldBlobs,
   indexOver,
-  type NamedFunction,
+  NamedFunction,
   SqliteBackend,
   Store,
   successSchema,
@@ -407,18 +407,13 @@ describe("a store whose backend has its outcomes in a file", () => {
   const textsName = crypto.randomUUID();
 
   function textsCalling(onRead: (link: Link<unknown>) => void): NamedFunction<{ readonly text: string }> {
-    return {
-      name: textsName,
-      label: "texts",
-      rows: textSchema,
-      async *rowsOf({ link }, reader) {
-        onRead(link);
-        const read = await readObjectFitting(reader, link, anything);
-        if (read === undefined) return;
-        if (read.data.text === "") throw new Error("no text");
-        yield { text: read.data.text };
-      },
-    };
+    return new NamedFunction(textsName, "texts", textSchema, async function* ({ link }, reader) {
+      onRead(link);
+      const read = await readObjectFitting(reader, link, anything);
+      if (read === undefined) return;
+      if (read.data.text === "") throw new Error("no text");
+      yield { text: read.data.text };
+    });
   }
 
   async function writeNotes(path: string): Promise<void> {

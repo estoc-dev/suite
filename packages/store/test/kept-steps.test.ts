@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   collectionOf,
   FunctionTable,
-  type HeldBlob,
   heldBlobs,
   indexOver,
   type KeptOutcome,
   memberObjectOf,
+  NamedFunction,
   type RowOrder,
   SqliteBackend,
   Store,
@@ -97,12 +97,8 @@ describe("what an index gave of a blob", () => {
     const backend = new SqliteBackend(memoryDatabases());
     const name = crypto.randomUUID();
     const givenLinks: Link<unknown>[] = [];
-    const wordsNamedCalling = (onRead: (link: Link<unknown>) => void) => ({
-      name,
-      label: "words",
-      rows: wordSchema,
-      rowsOf: wordsOfBlobCalling(onRead),
-    });
+    const wordsNamedCalling = (onRead: (link: Link<unknown>) => void) =>
+      new NamedFunction(name, "words", wordSchema, wordsOfBlobCalling(onRead));
     const [words, wordsMadeApart] = [wordsNamedCalling(() => {}), wordsNamedCalling((link) => givenLinks.push(link))];
     const store = new Store(backend, new FunctionTable([words]));
     await keepIn(store, first, wordless);
@@ -117,7 +113,12 @@ describe("what an index gave of a blob", () => {
   it("is not kept for a function of another name, or one of the same name with rows of another schema", async () => {
     const backend = new SqliteBackend(memoryDatabases());
     const name = crypto.randomUUID();
-    const words = { name, label: "words", rows: wordSchema, rowsOf: wordsOfBlobCalling(() => {}) };
+    const words = new NamedFunction(
+      name,
+      "words",
+      wordSchema,
+      wordsOfBlobCalling(() => {}),
+    );
     const store = new Store(backend, new FunctionTable([words]));
     await keepIn(store, first);
     await wordsOf(indexOver(heldBlobs, words).boundTo(await store.snapshot()));
@@ -127,15 +128,10 @@ describe("what an index gave of a blob", () => {
       [termSchema, name],
     ] as const) {
       const givenLinks: Link<unknown>[] = [];
-      const terms = {
-        name: termsName,
-        label: "terms",
-        rows,
-        rowsOf({ link }: HeldBlob) {
-          givenLinks.push(link);
-          return [{ word: "term" }];
-        },
-      };
+      const terms = new NamedFunction(termsName, "terms", rows, ({ link }) => {
+        givenLinks.push(link);
+        return [{ word: "term" }];
+      });
       const otherStore = new Store(backend, new FunctionTable([terms]));
       expect(await wordsOf(indexOver(heldBlobs, terms).boundTo(await otherStore.snapshot()))).toEqual(["term"]);
       expect(givenLinks).toContain(first.link);

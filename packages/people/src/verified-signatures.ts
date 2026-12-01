@@ -8,7 +8,7 @@ import {
   indexOver,
   linkedBlob,
   memberObjectOf,
-  type NamedFunction,
+  NamedFunction,
 } from "@estoc/store";
 
 const { signatures } = identityKit;
@@ -21,11 +21,11 @@ const verifiedSignatureSchema = schema("Verified Signature", {
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
-export const verifiedSignaturesOfBlob: NamedFunction<VerifiedSignatureData> = {
-  name: "a5f9b0eb-087f-49f4-80c1-861b9c69a100",
-  label: "verified signatures",
-  rows: verifiedSignatureSchema,
-  async *rowsOf({ link }, reader) {
+export const verifiedSignaturesOfBlob = new NamedFunction(
+  "a5f9b0eb-087f-49f4-80c1-861b9c69a100",
+  "verified signatures",
+  verifiedSignatureSchema,
+  async function* ({ link }, reader) {
     const object = await readObjectFitting(reader, link, signatures.schema);
     if (object === undefined) return;
     const signature = await signatures.verify(object, reader);
@@ -35,7 +35,7 @@ export const verifiedSignaturesOfBlob: NamedFunction<VerifiedSignatureData> = {
       object: new LinkValue(signature.object),
     };
   },
-};
+);
 
 /**
  * A row says nothing of what is signed but its link, and nothing of whether the signature is

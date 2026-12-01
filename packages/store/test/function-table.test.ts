@@ -1,13 +1,12 @@
-import { encodeObject, type Link, LinkValue } from "@estoc/object";
-import { link, schema, string } from "@estoc/schema";
+import { encodeObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
+import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   FunctionTable,
-  type HeldBlob,
   heldBlobs,
   indexOver,
   linkedBlob,
-  type NamedFunction,
+  NamedFunction,
   SqliteBackend,
   Store,
   type UniformCollection,
@@ -21,12 +20,8 @@ type Text = { readonly text: string };
 
 const note = encodeObject(noteSchema, { text: "soup" });
 
-const textsNamed = (name = crypto.randomUUID(), text = "read"): NamedFunction<Text> => ({
-  name,
-  label: `texts of ${text}`,
-  rows: textSchema,
-  rowsOf: ({ link }: HeldBlob) => (link === note.link ? [{ text }] : []),
-});
+const textsNamed = (name = crypto.randomUUID(), text = "read") =>
+  new NamedFunction(name, `texts of ${text}`, textSchema, ({ link }) => (link === note.link ? [{ text }] : []));
 
 async function backendHoldingNote(): Promise<SqliteBackend> {
   const backend = new SqliteBackend(memoryDatabases());
@@ -34,11 +29,28 @@ async function backendHoldingNote(): Promise<SqliteBackend> {
   return backend;
 }
 
-async function textsOf(rows: UniformCollection<Text>): Promise<string[]> {
-  const texts: string[] = [];
-  for await (const { data } of rows) texts.push(data.text);
-  return texts;
+async function rowsOf<F extends ValueMap>(rows: UniformCollection<F>): Promise<F[]> {
+  const listed: F[] = [];
+  for await (const { data } of rows) listed.push(data);
+  return listed;
 }
+
+const textsOf = async (rows: UniformCollection<Text>) => (await rowsOf(rows)).map(({ text }) => text);
+
+describe("a named function", () => {
+  it("is refused by the compiler where it gives a row that leaves out a field of its rows", () => {
+    // @ts-expect-error A row of Text holds a text.
+    new NamedFunction(crypto.randomUUID(), "texts", textSchema, () => [{}]);
+  });
+
+  it("is, to the compiler, no object that holds a name, a label, the rows and a function", () => {
+    const texts = { name: crypto.randomUUID(), label: "texts", rows: textSchema, rowsOf: () => [{ text: "read" }] };
+    // @ts-expect-error An index is over what `NamedFunction` made.
+    indexOver(heldBlobs, texts);
+    // @ts-expect-error A table holds what `NamedFunction` made.
+    new FunctionTable([texts]);
+  });
+});
 
 describe("a function table", () => {
   it("refuses two functions of one name, and says the label of each", () => {
@@ -59,6 +71,17 @@ describe("a store", () => {
     expect(await textsOf(indexOver(heldBlobs, others).boundTo(await store.snapshot()))).toEqual(["other"]);
   });
 
+  it("runs functions that give rows of different schemas", async () => {
+    const sizeSchema = schema("Size", { size: integer() });
+    const sizes = new NamedFunction(crypto.randomUUID(), "sizes", sizeSchema, ({ bytes }) => [{ size: bytes.length }]);
+    const texts = textsNamed();
+    const store = new Store(await backendHoldingNote(), new FunctionTable([texts, sizes]));
+    expect(await rowsOf(indexOver(heldBlobs, texts).boundTo(await store.snapshot()))).toEqual([{ text: "read" }]);
+    expect(await rowsOf(indexOver(heldBlobs.rowsOf(noteSchema), sizes).boundTo(await store.snapshot()))).toEqual([
+      { size: note.bytes.length },
+    ]);
+  });
+
   it("refuses to read an index of a function its table lacks, and keeps no failure of it", async () => {
     const texts = textsNamed();
     const backend = await backendHoldingNote();
@@ -74,7 +97,7 @@ describe("a store", () => {
 
   it("refuses to read an index where its function of that name gives rows of another schema", async () => {
     const texts = textsNamed();
-    const titles = { ...texts, rows: schema("Title", { text: string() }) };
+    const titles = new NamedFunction(texts.name, "titles", schema("Title", { text: string() }), () => []);
     const store = new Store(await backendHoldingNote(), new FunctionTable([titles]));
     await expect(textsOf(indexOver(heldBlobs, texts).boundTo(await store.snapshot()))).rejects.toThrow(
       `an index reads rows of Text of the function named ${texts.name}, and the store was given none`,

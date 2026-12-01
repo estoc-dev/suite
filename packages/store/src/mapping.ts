@@ -128,8 +128,11 @@ export function mappingJoinedAt<N extends string>(
 /** A value picked at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 
+type RowsOfBlob<F extends ValueMap> = (blob: HeldBlob, reader: Reader) => Iterable<F> | AsyncIterable<F>;
+
+let rowsFunctionOf: <F extends ValueMap>(named: NamedFunction<F>) => RowsOfBlob<F>;
+
 /**
- * A function that gives the rows of a blob, for an index over any collection.
  * - `name` stands for the function wherever what it gave is kept: a store runs, for an index of
  *   that name, the function that its table holds under it. `label` says which function it is to
  *   whoever reads an error, and is no part of what is kept.
@@ -147,11 +150,23 @@ export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
  *   throws, when a row of it links to any other blob, so what the fields of a row link to is read
  *   wherever the blob it is of is.
  */
-export interface NamedFunction<F extends ValueMap> {
+export class NamedFunction<F extends ValueMap> {
   readonly name: FunctionName;
   readonly label: string;
   readonly rows: Schema<F>;
-  rowsOf(blob: HeldBlob, reader: Reader): Iterable<F> | AsyncIterable<F>;
+  readonly #rowsOf: RowsOfBlob<F>;
+
+  static {
+    rowsFunctionOf = (named) => named.#rowsOf;
+  }
+
+  // What `rowsOf` gives is held to `rows` here, and nowhere after: a table holds functions of any rows.
+  constructor(name: FunctionName, label: string, rows: Schema<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
+    this.name = name;
+    this.label = label;
+    this.rows = rows;
+    this.#rowsOf = rowsOf;
+  }
 }
 
 let functionIn: <F extends ValueMap>(functions: FunctionTable, name: FunctionName, rows: Schema<F>) => NamedFunction<F>;
@@ -187,10 +202,10 @@ export function mappingNamed<F extends ValueMap>(name: FunctionName, rows: Schem
   return {
     definition: encodeObject(rowsNamedSchema, { name, rows: linkTo(rows) }),
     boundTo(functions) {
-      const named = functionIn(functions, name, rows);
+      const rowsOf = rowsFunctionOf(functionIn(functions, name, rows));
       return {
         async *rowsOf({ link, bytes, reader, closure }) {
-          for await (const row of named.rowsOf({ link, bytes }, reader)) {
+          for await (const row of rowsOf({ link, bytes }, reader)) {
             const object = encodeObject(rows, row);
             for (const linked of linksIn(object.data))
               if (!closure.has(linked))

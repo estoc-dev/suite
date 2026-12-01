@@ -1,11 +1,9 @@
-import { Client, socketChannel } from "@estoc/explorer";
-import { render } from "@solidjs/web";
-import { App } from "./app.tsx";
+import { portChannel } from "@estoc/explorer";
+import { showExplorer } from "./page.tsx";
 
-const socket = new WebSocket(`${location.origin.replace("http", "ws")}/channel`);
-// Made here and not in the markup, where a property is read anew each time it is used.
-const client = new Client(socketChannel(socket));
-// The page does not wait for the socket to open: a navigation made before that is its to show too.
-render(() => <App source={client} />, document.querySelector("#app") as HTMLElement);
-// A socket that does not open closes too, and after either every call fails.
-socket.addEventListener("close", () => document.querySelector("#closed")?.removeAttribute("hidden"));
+// Vite resolves the name as it does that of an import, and bundles the worker it finds there.
+const worker = new Worker(new URL("@estoc/explorer/worker", import.meta.url), { type: "module" });
+const { port1, port2 } = new MessageChannel();
+worker.postMessage(port2, [port2]);
+// The page does not wait for the worker to open the store: what is sent before that waits in the port.
+showExplorer(portChannel(port1));

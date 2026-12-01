@@ -21,6 +21,7 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @estoc/explorer-web exec playwright install --with-deps --only-shell chromium
       - run: pnpm exec biome ci
       - run: pnpm typecheck
       - run: pnpm test

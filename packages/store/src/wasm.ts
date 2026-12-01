@@ -1,12 +1,13 @@
-import sqlite3InitModule, { type Database } from "@sqlite.org/sqlite-wasm";
+import sqlite3InitModule, { type Database, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite-backend.ts";
-
-const sqlite3 = await sqlite3InitModule();
+import { escapedPath } from "./sqlite-name.ts";
 
 class WasmConnection implements SqliteConnection {
+  readonly #sqlite3: Sqlite3Static;
   readonly #database: Database;
 
-  constructor(name: string) {
+  constructor(sqlite3: Sqlite3Static, name: string) {
+    this.#sqlite3 = sqlite3;
     this.#database = new sqlite3.oo1.DB(name);
   }
 
@@ -17,7 +18,7 @@ class WasmConnection implements SqliteConnection {
         // Left to the library, a number without a fraction is bound as an integer of 64 bits, and one
         // too large for them as another number.
         if (typeof value === "number")
-          this.#database.checkRc(sqlite3.capi.sqlite3_bind_double(prepared, at + 1, value));
+          this.#database.checkRc(this.#sqlite3.capi.sqlite3_bind_double(prepared, at + 1, value));
         else prepared.bind(at + 1, value);
       }
       const rows: Record<string, SqliteValue>[] = [];
@@ -29,7 +30,7 @@ class WasmConnection implements SqliteConnection {
   }
 
   get isInTransaction(): boolean {
-    return sqlite3.capi.sqlite3_get_autocommit(this.#database.affirmOpen()) === 0;
+    return this.#sqlite3.capi.sqlite3_get_autocommit(this.#database.affirmOpen()) === 0;
   }
 
   close(): void {
@@ -37,7 +38,27 @@ class WasmConnection implements SqliteConnection {
   }
 }
 
-/** Both databases in memory, and gone when the backend is closed. */
-export function wasmDatabases(): SqliteDatabases {
-  return { open: () => new WasmConnection(":memory:"), blobsName: ":memory:", isBlobsReadOnly: false };
+/** Each a path from the root of the private file system of the origin, as `/store/blobs`. */
+export interface OriginFiles {
+  readonly blobsPath: string;
+  readonly keptOutcomesPath: string;
+}
+
+const originNameOf = (path: string): string => `file:${escapedPath(path)}?vfs=opfs-wl`;
+
+/**
+ * Where `files` is left out both databases are in memory, and go when the backend is closed.
+ *
+ * - SQLite reaches the files of an origin only in a dedicated worker of a page that is cross-origin
+ *   isolated: elsewhere its `opfs-wl` file system is absent, and opening them fails.
+ * - A file is as durable as the browser makes what it is told to flush, and the browser may clear
+ *   the files of an origin whose storage it was not asked to persist.
+ */
+export async function wasmDatabases(files?: OriginFiles): Promise<SqliteDatabases> {
+  const sqlite3 = await sqlite3InitModule();
+  const [keptOutcomesName, blobsName] =
+    files === undefined
+      ? [":memory:", ":memory:"]
+      : [originNameOf(files.keptOutcomesPath), originNameOf(files.blobsPath)];
+  return { open: () => new WasmConnection(sqlite3, keptOutcomesName), blobsName, isBlobsReadOnly: false };
 }

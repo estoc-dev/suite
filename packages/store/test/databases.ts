@@ -9,4 +9,6 @@ declare module "vitest" {
   }
 }
 
-export const memoryDatabases: () => SqliteDatabases = { node: nodeDatabases, wasm: wasmDatabases }[inject("sqlite")];
+const databases = inject("sqlite") === "node" ? nodeDatabases() : await wasmDatabases();
+
+export const memoryDatabases = (): SqliteDatabases => databases;

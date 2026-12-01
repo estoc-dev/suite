@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite-backend.ts";
+import { escapedPath } from "./sqlite-name.ts";
 
 export interface SqliteFiles {
   /** Where it is left out the blobs are in memory, and go when the backend is closed. */
@@ -13,11 +14,9 @@ export interface SqliteFiles {
  * of the path would have its `..` taken out before any symbolic link is followed, and so could name
  * another file than the path does to whatever else opens it.
  */
-const sqliteNameOf = (path: string, mode: "ro" | "rwc"): string => {
-  const escapedPath = path.replace(/[%?#]/g, (character) => `%${character.charCodeAt(0).toString(16)}`);
+const sqliteNameOf = (path: string, mode: "ro" | "rwc"): string =>
   // Without what goes before the path, SQLite reads `:memory:` as no file and a path that starts with `//` as naming a host.
-  return `file:${path.startsWith("/") ? "//" : "./"}${escapedPath}?mode=${mode}`;
-};
+  `file:${path.startsWith("/") ? "//" : "./"}${escapedPath(path)}?mode=${mode}`;
 
 class NodeConnection implements SqliteConnection {
   readonly #database: DatabaseSync;

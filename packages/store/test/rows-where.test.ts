@@ -24,7 +24,7 @@ import {
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { failuresOf, indexOverRows } from "./objects.ts";
+import { failuresOf, functionGiving, functionsMade, indexOverRows } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const fields = { name: string(), count: integer(), isOpen: boolean(), home: link(), tags: array(string()) };
@@ -56,7 +56,7 @@ async function storeHolding(
   objects: readonly EncodedObject[],
   backend = new SqliteBackend(memoryDatabases()),
 ): Promise<Store> {
-  const store = new Store(backend);
+  const store = new Store(backend, functionsMade());
   await store.write(batchOf(...objects));
   return store;
 }
@@ -175,9 +175,7 @@ describe("the rows of an index where a field holds a value given", () => {
     // The compiler takes a name typed as a string where the fields of the rows are not said.
     const rowsOfAny: Index<Record<string, string>> = indexOver(
       shopRows,
-      schema("Named", { name: string() }),
-      "no names",
-      () => [],
+      functionGiving(schema("Named", { name: string() }), () => []),
     );
     expect(() => rowsOfAny.rowsWhere("nmae", "open")).toThrow("a row of Named has no field nmae");
   });
@@ -229,13 +227,16 @@ describe("the objects of a schema among the blobs held", () => {
   const named = schema("Named", { name: string() });
   const shopNames = heldObjectsOf(shop).rowsTaking(named, { name: member.field("name") });
   const held = schema("Held", { object: link() });
-  const heldShops = indexOver(heldObjectsOf(shop), held, "held shops", ({ link }) => [{ object: new LinkValue(link) }]);
+  const heldShops = indexOver(
+    heldObjectsOf(shop),
+    functionGiving(held, ({ link }) => [{ object: new LinkValue(link) }]),
+  );
   const heldShopLinksIn = async (store: Store) =>
     (await rowsOf(heldShops.boundTo(await store.snapshot()))).map(({ data }) => data.object.link);
   const image = new TextEncoder().encode("an image");
 
   it("are those that name the schema, recorded or not, and no other blob", async () => {
-    const store = new Store(new SqliteBackend(memoryDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
     await store.record({ statements: [open.link], blobs: batchOf(open).blobs });
     await store.write({ roots: [shut.link, linkOf(image)], blobs: [...batchOf(shut).blobs, image] });
     expect((await heldShopLinksIn(store)).sort()).toEqual([open.link, shut.link].sort());

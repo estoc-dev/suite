@@ -12,9 +12,11 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
+  FunctionTable,
   heldObjectSchema,
   indexOver,
   memberObjectOf,
+  type NamedFunction,
   recordedStatements,
   SqliteBackend,
   Store,
@@ -420,26 +422,34 @@ describe("a client of a runtime", () => {
   });
 });
 
-const indexOverRecordedNotes = <F extends ValueMap>(
+const functionOverNotes = <F extends ValueMap>(
   rowSchema: Schema<F>,
-  name: string,
+  label: string,
   rows: (note: EncodedObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,
-) =>
-  indexOver(recordedStatements, rowSchema, name, async function* ({ link }, reader) {
+): NamedFunction<F> => ({
+  name: crypto.randomUUID(),
+  label,
+  rows: rowSchema,
+  async *rowsOf({ link }, reader) {
     const note = await readObjectNaming(reader, link, noteSchema);
     if (note !== undefined) yield* rows(note);
-  });
+  },
+});
+
+const storeRunning = (...functions: readonly NamedFunction<ValueMap>[]) =>
+  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(functions));
 
 describe("a client of a runtime that is given the list of an index", () => {
   const notedTextSchema = schema("Noted Text", { text: string(), note: link() });
-  const notedTexts = indexOverRecordedNotes(notedTextSchema, "noted texts", ({ link, data }) => {
+  const notedTextsOfNote = functionOverNotes(notedTextSchema, "noted texts", ({ link, data }) => {
     if (data.text === "unreadable") throw new Error("the index does not read this note");
     return [{ text: data.text, note: new LinkValue(link) }];
   });
+  const notedTexts = indexOver(recordedStatements, notedTextsOfNote);
   const notesList = listOfRows(notedTexts, "Notes by text", ["text"]);
 
   async function storeRecording(...texts: readonly string[]): Promise<Store> {
-    const store = new Store(new SqliteBackend(nodeDatabases()));
+    const store = storeRunning(notedTextsOfNote);
     await recordNotes(store, ...texts);
     return store;
   }
@@ -522,12 +532,14 @@ describe("a client of a runtime that is given the list of an index", () => {
   });
 
   it("reads a page of it without working out again the rows of the index that were read of the store before", async () => {
-    const store = await storeRecording("a");
     let readCount = 0;
-    const countedTexts = indexOverRecordedNotes(notedTextSchema, "counted texts", ({ link, data }) => {
+    const countedTextsOfNote = functionOverNotes(notedTextSchema, "counted texts", ({ link, data }) => {
       readCount += 1;
       return [{ text: data.text, note: new LinkValue(link) }];
     });
+    const countedTexts = indexOver(recordedStatements, countedTextsOfNote);
+    const store = storeRunning(countedTextsOfNote);
+    await recordNotes(store, "a");
     const texts: string[] = [];
     for await (const { data } of countedTexts.boundTo(await store.snapshot())) texts.push(data.text);
     expect(texts).toEqual(["a"]);

@@ -31,7 +31,7 @@ import {
 } from "../src/index.ts";
 import { mappingNamed, mappingTaking } from "../src/mapping.ts";
 import { memoryDatabases } from "./databases.ts";
-import { failuresOf, indexOverObjects, recordedStatementsIn } from "./objects.ts";
+import { failuresOf, functionGiving, functionsMade, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const person = schema("Person", { name: string(), home: link(), nickname: optional(string()) });
@@ -52,7 +52,7 @@ const cardOf = (title: string, owned: Link<unknown> = ada.link) =>
 const closure = [lisbon.bytes, ada.bytes, ...schemas];
 
 async function storeRecording(...statements: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(memoryDatabases()));
+  const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
   await store.record({
     statements: statements.map(({ link }) => link),
     blobs: [...statements.map(({ bytes }) => bytes), ...closure],
@@ -341,9 +341,10 @@ describe("the definition of an index", () => {
   });
 
   it("says, of rows that a function gives, its name and the schema of the rows", () => {
-    const { definition } = indexOver(recordedStatements, titled, "untitled", () => []);
-    expect(definition.link).toBe(mappingNamed("untitled", titled, () => []).definition.link);
-    expect(definition.data).toEqual({ name: "untitled", rows: linkTo(titled) });
+    const untitled = functionGiving(titled, () => []);
+    const { definition } = indexOver(recordedStatements, untitled);
+    expect(definition.link).toBe(mappingNamed(untitled.name, titled).definition.link);
+    expect(definition.data).toEqual({ name: untitled.name, rows: linkTo(titled) });
   });
 
   it("is of no union, of indexes alone or with other rows", async () => {

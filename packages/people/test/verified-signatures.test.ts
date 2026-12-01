@@ -2,6 +2,7 @@ import { ed25519, type Signature } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import {
+  FunctionTable,
   failureSchema,
   heldBlobs,
   recordedWrittenObjects,
@@ -12,7 +13,12 @@ import {
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
-import { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "../src/index.ts";
+import {
+  peopleFunctions,
+  type VerifiedSignatureData,
+  verifiedSignaturesOf,
+  verifiedSignaturesOver,
+} from "../src/index.ts";
 import { identityVersionInHand, publish, signatures, signer } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
@@ -34,7 +40,7 @@ const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureDa
 });
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(nodeDatabases()));
+  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
   await store.write({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return store;
 }

@@ -12,7 +12,6 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   anyMemberObject,
-  type Collection,
   heldBlobs,
   indexOver,
   linkedBlob,
@@ -22,7 +21,7 @@ import {
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { failuresOf } from "./objects.ts";
+import { failuresOf, functionGiving, functionsMade } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const route = schema("Route", { from: link(), to: link() });
@@ -52,7 +51,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(memoryDatabases()));
+  const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
   await store.write(batchOf(...objects));
   return store;
 }
@@ -192,10 +191,13 @@ describe("the rows of an index joined to those of the blob that a field links to
   it("hold, in a union of joins where what one is joined to throws on the blob linked to, the rows of the others and that failure", async () => {
     const reference = schema("Reference", { reference: link() });
     const ofAnyObject = linkedBlob.rowsTaking(reference, { reference: anyMemberObject.link });
-    const ofNorthward: typeof ofAnyObject = indexOver(linkedBlob, reference, "northward alone", ({ link }) => {
-      if (link !== northward.link) throw new Error("not northward");
-      return [{ reference: new LinkValue(link) }];
-    });
+    const ofNorthward: typeof ofAnyObject = indexOver(
+      linkedBlob,
+      functionGiving(reference, ({ link }) => {
+        if (link !== northward.link) throw new Error("not northward");
+        return [{ reference: new LinkValue(link) }];
+      }),
+    );
     const store = await storeHolding(north, south);
     const readingOf = async (joined: UniformCollection<RowOf<typeof trips> & RowOf<typeof ofAnyObject>>) => ({
       names: (await rowsOf(joined.boundTo(await store.snapshot()))).map(({ name }) => name).sort(),
@@ -210,7 +212,10 @@ describe("the rows of an index joined to those of the blob that a field links to
 
   it("hold what a function gives of the blob linked to", async () => {
     const sized = schema("Sized", { size: integer() });
-    const sizes = indexOver(linkedBlob, sized, "sizes", ({ bytes }) => [{ size: bytes.length }]);
+    const sizes = indexOver(
+      linkedBlob,
+      functionGiving(sized, ({ bytes }) => [{ size: bytes.length }]),
+    );
     const store = await storeHolding(north);
     expect(await rowsOf(trips.rowsJoinedAt("route", sizes).boundTo(await store.snapshot()))).toEqual([
       { name: "north", route: new LinkValue(northward.link), size: northward.bytes.length },
@@ -219,11 +224,10 @@ describe("the rows of an index joined to those of the blob that a field links to
 
   it("fail on the row that links to a blob where a function gives a row of the blob that does not fit, with the error the function fails with over the blobs held", async () => {
     const counted = schema("Counted", { count: integer() });
-    const countsOver = (collection: Collection) =>
-      indexOver(collection, counted, "counts", ({ bytes }) => {
-        const count = Number(new TextDecoder().decode(bytes));
-        return Number.isFinite(count) ? [{ count }] : [];
-      });
+    const counts = functionGiving(counted, ({ bytes }) => {
+      const count = Number(new TextDecoder().decode(bytes));
+      return Number.isFinite(count) ? [{ count }] : [];
+    });
     const whole = new TextEncoder().encode("2");
     const fraction = new TextEncoder().encode("1.5");
     const [toWhole, toFraction] = [tripTo("whole", linkOf(whole)), tripTo("fraction", linkOf(fraction))];
@@ -232,11 +236,11 @@ describe("the rows of an index joined to those of the blob that a field links to
       roots: [toWhole.link, toFraction.link],
       blobs: [toWhole.bytes, toFraction.bytes, whole, fraction],
     });
-    const joined = trips.rowsJoinedAt("route", countsOver(linkedBlob));
+    const joined = trips.rowsJoinedAt("route", indexOver(linkedBlob, counts));
     expect(await rowsOf(joined.boundTo(await store.snapshot()))).toEqual([
       { name: "whole", route: new LinkValue(linkOf(whole)), count: 2 },
     ]);
-    const [overHeld] = await failuresOf(countsOver(heldBlobs).boundTo(await store.snapshot()));
+    const [overHeld] = await failuresOf(indexOver(heldBlobs, counts).boundTo(await store.snapshot()));
     expect(overHeld?.input).toBe(linkOf(fraction));
     expect(await failuresOf(joined.boundTo(await store.snapshot()))).toEqual([
       { input: encodeObject(tripRow, toFraction.data).link, error: overHeld?.error },

@@ -1,6 +1,7 @@
 import { ed25519, eip191, loadIdentity, type Signer, SoftwareSigner } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
 import {
+  FunctionTable,
   failureSchema,
   recordedWrittenObjects,
   SqliteBackend,
@@ -16,6 +17,7 @@ import {
   identityVersions,
   identityVersionsOver,
 } from "../src/identity-versions.ts";
+import { peopleFunctions } from "../src/index.ts";
 import { key, keys, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
 
 const writtenSigned = (data: ValueMap) => objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data));
@@ -70,7 +72,7 @@ async function readingOf(store: Store, collection: UniformCollection<IdentityVer
 }
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(nodeDatabases()));
+  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
   await store.write({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   return store;
 }

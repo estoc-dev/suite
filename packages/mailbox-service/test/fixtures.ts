@@ -13,7 +13,8 @@ import {
 } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
-import { recordedStatements, SqliteBackend, Store, writtenObjectSchema } from "@estoc/store";
+import { peopleFunctions } from "@estoc/people";
+import { FunctionTable, recordedStatements, SqliteBackend, Store, writtenObjectSchema } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, onTestFinished } from "vitest";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
@@ -27,7 +28,8 @@ export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain]
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
-export const memoryStore = (backend = new SqliteBackend(nodeDatabases())): Store => new Store(backend);
+export const memoryStore = (backend = new SqliteBackend(nodeDatabases())): Store =>
+  new Store(backend, new FunctionTable(peopleFunctions));
 
 export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Uint8Array[] }) {
   const bytes = blobs.find((each) => linkOf(each) === link);

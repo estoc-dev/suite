@@ -4,7 +4,7 @@ import { type DataOf, integer, link, optional, schema, string } from "@estoc/sch
 import { describe, expect, it } from "vitest";
 import { Intake, inboundSchema, RefusedBatch, recordedStatements, SqliteBackend, Store } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { indexOverObjects, recordedStatementsIn } from "./objects.ts";
+import { functionsMade, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 // Every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
@@ -25,7 +25,7 @@ const ticking = (start = 1000) => {
 };
 
 function sides(clock = ticking()) {
-  const store = new Store(new SqliteBackend(memoryDatabases()));
+  const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
   return { store, intake: new Intake(store, clock) };
 }
 

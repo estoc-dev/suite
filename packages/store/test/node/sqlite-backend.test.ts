@@ -15,7 +15,16 @@ import {
 } from "@estoc/object";
 import { any, array, boolean, integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { failureSchema, heldBlobs, indexOver, SqliteBackend, Store, successSchema } from "../../src/index.ts";
+import {
+  FunctionTable,
+  failureSchema,
+  heldBlobs,
+  indexOver,
+  type NamedFunction,
+  SqliteBackend,
+  Store,
+  successSchema,
+} from "../../src/index.ts";
 import { nodeDatabases, type SqliteFiles } from "../../src/node.ts";
 import {
   anything,
@@ -39,7 +48,7 @@ import {
   thrown,
   utf8,
 } from "../backend.ts";
-import { heldLinksIn } from "../objects.ts";
+import { functionGiving, functionsMade, heldLinksIn } from "../objects.ts";
 
 function openDatabaseAt(path: string): DatabaseSync {
   const database = new DatabaseSync(path);
@@ -395,14 +404,21 @@ describe("a store whose backend has its outcomes in a file", () => {
   const textSchema = schema("Text", { text: string() });
   const [note, reply, textless] = [object({ text: "hello" }), object({ text: "hi" }), object({ text: "" })];
 
-  function textsCalling(onRead: (link: Link<unknown>) => void) {
-    return indexOver(heldBlobs, textSchema, "texts", async function* ({ link }, reader) {
-      onRead(link);
-      const read = await readObjectFitting(reader, link, anything);
-      if (read === undefined) return;
-      if (read.data.text === "") throw new Error("no text");
-      yield { text: read.data.text };
-    });
+  const textsName = crypto.randomUUID();
+
+  function textsCalling(onRead: (link: Link<unknown>) => void): NamedFunction<{ readonly text: string }> {
+    return {
+      name: textsName,
+      label: "texts",
+      rows: textSchema,
+      async *rowsOf({ link }, reader) {
+        onRead(link);
+        const read = await readObjectFitting(reader, link, anything);
+        if (read === undefined) return;
+        if (read.data.text === "") throw new Error("no text");
+        yield { text: read.data.text };
+      },
+    };
   }
 
   async function writeNotes(path: string): Promise<void> {
@@ -414,8 +430,10 @@ describe("a store whose backend has its outcomes in a file", () => {
     backend.close();
   }
 
-  async function readOf(store: Store, onRead: (link: Link<unknown>) => void) {
-    const rows = textsCalling(onRead).boundTo(await store.snapshot());
+  async function readOf(backend: SqliteBackend, onRead: (link: Link<unknown>) => void) {
+    const textsOfBlob = textsCalling(onRead);
+    const store = new Store(backend, new FunctionTable([textsOfBlob]));
+    const rows = indexOver(heldBlobs, textsOfBlob).boundTo(await store.snapshot());
     const texts: string[] = [];
     for await (const { data } of rows.orderedBy("text")) texts.push(data.text);
     const failures: string[] = [];
@@ -433,7 +451,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     };
     await writeNotes(files.blobsFile.path);
     const backend = new SqliteBackend(nodeDatabases(files));
-    const read = await readOf(new Store(backend), () => {});
+    const read = await readOf(backend, () => {});
     backend.close();
     const textOf = (text: string) => encodeObject(textSchema, { text }).link;
     expect(read).toEqual({
@@ -445,7 +463,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       ]),
     });
     const givenLinks: Link<unknown>[] = [];
-    expect(await readOf(new Store(open(files)), (link) => givenLinks.push(link))).toEqual(read);
+    expect(await readOf(open(files), (link) => givenLinks.push(link))).toEqual(read);
     expect(givenLinks).toEqual([]);
   });
 
@@ -456,11 +474,11 @@ describe("a store whose backend has its outcomes in a file", () => {
     };
     await writeNotes(files.blobsFile.path);
     const backend = new SqliteBackend(nodeDatabases(files));
-    const read = await readOf(new Store(backend), () => {});
+    const read = await readOf(backend, () => {});
     backend.close();
     await rm(files.keptOutcomesFile.path);
     const givenLinks: Link<unknown>[] = [];
-    expect(await readOf(new Store(open(files)), (link) => givenLinks.push(link))).toEqual(read);
+    expect(await readOf(open(files), (link) => givenLinks.push(link))).toEqual(read);
     expect(givenLinks).toContain(note.link);
   });
 
@@ -477,13 +495,14 @@ describe("a store whose backend has its outcomes in a file", () => {
       isLong: boolean(),
       words: array(string()),
     });
-    const summaries = indexOver(heldBlobs, summarySchema, "summaries", ({ link }) =>
+    const summaries = functionGiving(summarySchema, ({ link }) =>
       link === note.link
         ? [{ length: 5, text: "hello", note: new LinkValue(link), isLong: false, words: ["hello"] }]
         : [],
     );
     const backend = new SqliteBackend(nodeDatabases(files));
-    const rows = await listOf(summaries.boundTo(await new Store(backend).snapshot()));
+    const store = new Store(backend, functionsMade());
+    const rows = await listOf(indexOver(heldBlobs, summaries).boundTo(await store.snapshot()));
     backend.close();
     const database = openDatabaseAt(files.keptOutcomesFile.path);
     const values = database
@@ -548,9 +567,9 @@ describe("a store whose backend has its outcomes in a file", () => {
     const [blobsPath, outcomesPath] = [await makeTemporaryPath(), await makeTemporaryPath()];
     await writeNotes(blobsPath);
     const files = { blobsFile: { path: blobsPath, isReadOnly: true }, keptOutcomesFile: { path: outcomesPath } };
-    const read = await readOf(new Store(open(files)), () => {});
+    const read = await readOf(open(files), () => {});
     const givenLinks: Link<unknown>[] = [];
-    expect(await readOf(new Store(open(files)), (link) => givenLinks.push(link))).toEqual(read);
+    expect(await readOf(open(files), (link) => givenLinks.push(link))).toEqual(read);
     expect(givenLinks).toEqual([]);
   });
 });

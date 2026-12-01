@@ -8,12 +8,14 @@ import {
   SoftwareSigner,
 } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { peopleView } from "@estoc/people";
+import { peopleFunctions, peopleView } from "@estoc/people";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
+  FunctionTable,
   Intake,
   inboundSchema,
   indexOver,
+  type NamedFunction,
   recordedStatements,
   recordSchema,
   SqliteBackend,
@@ -49,18 +51,27 @@ type Delivery = DataOf<typeof delivery>;
 // The application's index of the deliveries its user's store records: a
 // row for each, by which way it went, the mailbox, when, and the bundle. What
 // was handed over out of band came in at no mailbox, and gives no row.
-const deliveries = indexOver(recordedStatements, delivery, "deliveries", async function* ({ link }, reader) {
-  const inbound = await readObjectNaming(reader, link, inboundSchema);
-  if (inbound?.data.via !== undefined) {
-    const { via, at, bundle } = inbound.data;
-    yield { direction: "inbound", mailbox: via, at, bundle };
-  }
-  const outbound = await readObjectNaming(reader, link, outboundSchema);
-  if (outbound !== undefined) {
-    const { mailbox, at, bundle } = outbound.data;
-    yield { direction: "outbound", mailbox, at, bundle };
-  }
-});
+const deliveriesOfStatement: NamedFunction<Delivery> = {
+  name: crypto.randomUUID(),
+  label: "deliveries",
+  rows: delivery,
+  async *rowsOf({ link }, reader) {
+    const inbound = await readObjectNaming(reader, link, inboundSchema);
+    if (inbound?.data.via !== undefined) {
+      const { via, at, bundle } = inbound.data;
+      yield { direction: "inbound", mailbox: via, at, bundle };
+    }
+    const outbound = await readObjectNaming(reader, link, outboundSchema);
+    if (outbound !== undefined) {
+      const { mailbox, at, bundle } = outbound.data;
+      yield { direction: "outbound", mailbox, at, bundle };
+    }
+  },
+};
+const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
+
+const newStore = () =>
+  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...peopleFunctions, deliveriesOfStatement]));
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];
@@ -110,8 +121,7 @@ async function chat(faults: Faults = {}) {
   const person = async (name: string, fill: number): Promise<Person> => {
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
     const signedIdentity = await publish(signer, { at: 0 });
-    const backend = new SqliteBackend(nodeDatabases());
-    const store = new Store(backend);
+    const store = newStore();
     const actor = signatures.actor(signer, signedIdentity, async (inHand) =>
       (await view(store, peopleView)).current(inHand),
     );
@@ -292,7 +302,7 @@ describe("a conversation", () => {
 
     // What Alice's store records, recorded again over a copy of what else it holds, last first
     // and twice. The copy writes its own Records, so those of Alice's store are left out.
-    const copy = new Store(new SqliteBackend(nodeDatabases()));
+    const copy = newStore();
     const statements = await recordedStatements.boundTo(await alice.store.snapshot()).members();
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [

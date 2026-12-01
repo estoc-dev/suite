@@ -4,6 +4,7 @@ import { nodeDatabases } from "@estoc/store/node";
 import { serve } from "./node.ts";
 import { Runtime } from "./runtime.ts";
 import { suiteActions } from "./suite-actions.ts";
+import { suiteFunctions } from "./suite-functions.ts";
 import { suiteLists } from "./suite-lists.ts";
 
 const [database, pages, port = "0", ...rest] = process.argv.slice(2);
@@ -18,6 +19,7 @@ if (database === undefined || pages === undefined || rest.length > 0) {
     new SqliteBackend(
       nodeDatabases({ blobsFile: { path: database }, keptOutcomesFile: { path: `${database}-outcomes` } }),
     ),
+    suiteFunctions,
   );
   const runtime = new Runtime(store, suiteLists, suiteActions({ transports: [httpTransport] }));
   const server = await serve(runtime, pages, Number(port));

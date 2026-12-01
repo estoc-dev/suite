@@ -1,8 +1,10 @@
-import { blobsOf, encodeObject, type Link, readObjectFitting } from "@estoc/object";
+import { blobsOf, encodeObject, type Link } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   collectionOf,
+  FunctionTable,
+  type HeldBlob,
   heldBlobs,
   indexOver,
   type KeptOutcome,
@@ -13,7 +15,7 @@ import {
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { failuresOf } from "./objects.ts";
+import { failuresOf, functionGiving, functionsMade, indexOverObjects } from "./objects.ts";
 import {
   first,
   keepIn,
@@ -25,18 +27,19 @@ import {
   wordSchema,
   wordsCalling,
   wordsOf,
+  wordsOfBlobCalling,
 } from "./words.ts";
 
-const newStore = (backend = new SqliteBackend(memoryDatabases())) => new Store(backend);
+const newStore = (backend = new SqliteBackend(memoryDatabases())) => new Store(backend, functionsMade());
 
 describe("what an index gave of a blob", () => {
   it("is kept for a snapshot taken before the one it was read of, where it gave no row as where it gave some", async () => {
+    const givenLinks: Link<unknown>[] = [];
+    const words = wordsCalling((link) => givenLinks.push(link));
     const store = newStore();
     await keepIn(store, first);
     const earlier = await store.snapshot();
     await keepIn(store, second);
-    const givenLinks: Link<unknown>[] = [];
-    const words = wordsCalling((link) => givenLinks.push(link));
     expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
     expect(givenLinks).toContain(note.link);
     givenLinks.length = 0;
@@ -45,12 +48,12 @@ describe("what an index gave of a blob", () => {
   });
 
   it("is kept for a snapshot taken before the one it was read of, where it failed", async () => {
+    const givenLinks: Link<unknown>[] = [];
+    const words = wordsCalling((link) => givenLinks.push(link));
     const store = newStore();
     await keepIn(store, wordless);
     const earlier = await store.snapshot();
     await keepIn(store, first);
-    const givenLinks: Link<unknown>[] = [];
-    const words = wordsCalling((link) => givenLinks.push(link));
     await wordsOf(words.boundTo(await store.snapshot()));
     givenLinks.length = 0;
     expect(await failuresOf(words.boundTo(earlier))).toEqual([{ input: wordless.link, error: "no words" }]);
@@ -58,12 +61,12 @@ describe("what an index gave of a blob", () => {
   });
 
   it("is kept for a collection object that lists the blob, and what it gave there for a snapshot", async () => {
+    const givenLinks: Link<unknown>[] = [];
+    const words = wordsCalling((link) => givenLinks.push(link));
     const store = newStore();
     await keepIn(store, first, second);
     const collection = collectionOf([first.link]);
     await store.write({ roots: [collection.link], blobs: blobsOf(collection) });
-    const givenLinks: Link<unknown>[] = [];
-    const words = wordsCalling((link) => givenLinks.push(link));
     expect(await wordsOf(words.boundTo(await store.heldCollection(collection.link)))).toEqual(["a"]);
     expect(givenLinks).toEqual([first.link]);
     expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
@@ -76,48 +79,65 @@ describe("what an index gave of a blob", () => {
   });
 
   it("is kept for a union that the index is in", async () => {
-    const store = newStore();
-    await keepIn(store, first);
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
+    const uppercaseWords = indexOverObjects(heldBlobs, note, wordSchema, ({ data }) => [
+      { word: data.text.toUpperCase() },
+    ]);
+    const store = newStore();
+    await keepIn(store, first);
     const snapshot = await store.snapshot();
     await wordsOf(words.boundTo(snapshot));
     givenLinks.length = 0;
-    const uppercaseWords = indexOver(heldBlobs, wordSchema, "uppercase words", async function* ({ link }, reader) {
-      const object = await readObjectFitting(reader, link, note);
-      if (object !== undefined) yield { word: object.data.text.toUpperCase() };
-    });
     expect(await wordsOf(words.union(uppercaseWords).boundTo(snapshot))).toEqual(["A", "a"]);
     expect(givenLinks).toEqual([]);
   });
 
-  it("is kept for an index made apart under the same name, with rows of the same schema", async () => {
-    const store = newStore();
-    await keepIn(store, first, wordless);
-    await wordsOf(wordsCalling(() => {}).boundTo(await store.snapshot()));
+  it("is kept for another store of the backend, whose function of the same name and rows is made apart", async () => {
+    const backend = new SqliteBackend(memoryDatabases());
+    const name = crypto.randomUUID();
     const givenLinks: Link<unknown>[] = [];
-    const wordsAgain = wordsCalling((link) => givenLinks.push(link)).boundTo(await store.snapshot());
+    const wordsNamedCalling = (onRead: (link: Link<unknown>) => void) => ({
+      name,
+      label: "words",
+      rows: wordSchema,
+      rowsOf: wordsOfBlobCalling(onRead),
+    });
+    const [words, wordsMadeApart] = [wordsNamedCalling(() => {}), wordsNamedCalling((link) => givenLinks.push(link))];
+    const store = new Store(backend, new FunctionTable([words]));
+    await keepIn(store, first, wordless);
+    await wordsOf(indexOver(heldBlobs, words).boundTo(await store.snapshot()));
+    const otherStore = new Store(backend, new FunctionTable([wordsMadeApart]));
+    const wordsAgain = indexOver(heldBlobs, wordsMadeApart).boundTo(await otherStore.snapshot());
     expect(await wordsOf(wordsAgain)).toEqual(["a"]);
     expect(await failuresOf(wordsAgain)).toEqual([{ input: wordless.link, error: "no words" }]);
     expect(givenLinks).toEqual([]);
   });
 
-  it("is not kept for an index under another name, or with rows of another schema", async () => {
-    const store = newStore();
+  it("is not kept for a function of another name, or one of the same name with rows of another schema", async () => {
+    const backend = new SqliteBackend(memoryDatabases());
+    const name = crypto.randomUUID();
+    const words = { name, label: "words", rows: wordSchema, rowsOf: wordsOfBlobCalling(() => {}) };
+    const store = new Store(backend, new FunctionTable([words]));
     await keepIn(store, first);
-    const snapshot = await store.snapshot();
-    await wordsOf(wordsCalling(() => {}).boundTo(snapshot));
+    await wordsOf(indexOver(heldBlobs, words).boundTo(await store.snapshot()));
     const termSchema = schema("Term", { word: string() });
-    for (const [rowSchema, name] of [
-      [wordSchema, "terms"],
-      [termSchema, "words"],
+    for (const [rows, termsName] of [
+      [wordSchema, crypto.randomUUID()],
+      [termSchema, name],
     ] as const) {
       const givenLinks: Link<unknown>[] = [];
-      const terms = indexOver(heldBlobs, rowSchema, name, ({ link }) => {
-        givenLinks.push(link);
-        return [{ word: "term" }];
-      });
-      expect(await wordsOf(terms.boundTo(snapshot))).toEqual(["term"]);
+      const terms = {
+        name: termsName,
+        label: "terms",
+        rows,
+        rowsOf({ link }: HeldBlob) {
+          givenLinks.push(link);
+          return [{ word: "term" }];
+        },
+      };
+      const otherStore = new Store(backend, new FunctionTable([terms]));
+      expect(await wordsOf(indexOver(heldBlobs, terms).boundTo(await otherStore.snapshot()))).toEqual(["term"]);
       expect(givenLinks).toContain(first.link);
     }
   });
@@ -125,6 +145,8 @@ describe("what an index gave of a blob", () => {
   it("is kept of a reading in which the store then fails to give another blob", async () => {
     const diskError = new Error("the disk is gone");
     let isGone = false;
+    const givenLinks: Link<unknown>[] = [];
+    const words = wordsCalling((link) => givenLinks.push(link));
     const store = newStore(
       new (class extends SqliteBackend {
         override get(link: Link<unknown>) {
@@ -134,8 +156,6 @@ describe("what an index gave of a blob", () => {
     );
     await keepIn(store, first);
     await keepIn(store, second);
-    const givenLinks: Link<unknown>[] = [];
-    const words = wordsCalling((link) => givenLinks.push(link));
     isGone = true;
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toBe(diskError);
     expect(givenLinks).toContain(first.link);
@@ -191,18 +211,16 @@ describe("what a store kept of a blob", () => {
 
   it("is not read by an index over its rows where the bytes kept for a row are those of another", async () => {
     let isDamaged = true;
+    const lengths = indexOver(
+      wordsCalling(() => {}),
+      functionGiving(lengthSchema, () => [{ length: 1 }]),
+    );
     const store = await storeIn(
       new (class extends SqliteBackend {
         override async keptObjectAt(link: Link<unknown>) {
           return isDamaged && link === rowOf("c").link ? rowOf("d").bytes : super.keptObjectAt(link);
         }
       })(memoryDatabases()),
-    );
-    const lengths = indexOver(
-      wordsCalling(() => {}),
-      lengthSchema,
-      "lengths of words",
-      () => [{ length: 1 }],
     );
     const lengthsRead = async () => {
       const read: number[] = [];
@@ -216,6 +234,7 @@ describe("what a store kept of a blob", () => {
   });
 
   it("is refused where no bytes are kept for a row of it", async () => {
+    const words = wordsCalling(() => {});
     const store = await storeIn(
       new (class extends SqliteBackend {
         override async keep(
@@ -229,13 +248,13 @@ describe("what a store kept of a blob", () => {
         }
       })(memoryDatabases()),
     );
-    const words = wordsCalling(() => {});
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
       `an outcome kept gives ${rowOf("c").link}, and no bytes are kept for it`,
     );
   });
 
   it("is refused where the bytes kept for a row of it are those of another row", async () => {
+    const words = wordsCalling(() => {});
     const store = await storeIn(
       new (class extends SqliteBackend {
         override async rowsInOrder(order: RowOrder) {
@@ -244,7 +263,6 @@ describe("what a store kept of a blob", () => {
         }
       })(memoryDatabases()),
     );
-    const words = wordsCalling(() => {});
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
       `the blob given for ${rowOf("c").link} is another blob`,
     );

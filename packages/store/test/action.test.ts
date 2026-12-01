@@ -13,7 +13,7 @@ import {
   writtenObjectsOf,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
+import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const card = (name: string) => encodeObject(cardSchema, { name });
@@ -28,7 +28,7 @@ async function cardNamesIn(store: Store): Promise<string[]> {
   return names;
 }
 
-const newStore = () => new Store(new SqliteBackend(memoryDatabases()));
+const newStore = () => new Store(new SqliteBackend(memoryDatabases()), functionsMade());
 
 const OtherRealmPromise = runInNewContext("Promise") as PromiseConstructor;
 

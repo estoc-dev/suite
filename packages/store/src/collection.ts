@@ -1,12 +1,4 @@
-import {
-  type EncodedObject,
-  encodeSchema,
-  type Link,
-  LinkValue,
-  type Reader,
-  type Schema,
-  type ValueMap,
-} from "@estoc/object";
+import { type EncodedObject, encodeSchema, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import {
   anyMemberObject,
@@ -18,7 +10,6 @@ import {
 } from "./definition.ts";
 import { fieldValueOf } from "./field-value.ts";
 import {
-  type HeldBlob,
   type LinkedRow,
   type Mapping,
   mappingJoinedAt,
@@ -27,6 +18,7 @@ import {
   mappingOfEachInClosureAt,
   mappingOfEachLinkFrom,
   mappingTaking,
+  type NamedFunction,
 } from "./mapping.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import type { Source } from "./source.ts";
@@ -451,29 +443,8 @@ export class Index<F extends ValueMap> extends UniformCollection<F> {
   }
 }
 
-/**
- * - The rows are to depend on the closure of what is read alone, which is all that `reader` gives,
- *   as the rows of a blob are kept for wherever it is read. What depends on what else is written,
- *   such as whether something replaced an object, is worked out from the rows when they are read.
- * - What `rows` did with a blob is kept under `name` and `schema`: the rows it gave in the order
- *   it gave them, or that it threw and the message of what it threw. Any function given with the
- *   same two is taken to do the same with that blob each time: readings that overlap may each call
- *   it with the same blob, and what the later keeps takes the place of what the earlier kept.
- *   Nothing checks that it does, so a function that would give other rows of some blob or the same
- *   in another order, throw where the other gave rows, or throw with another message, as after a
- *   change to what it calls, is given under another name.
- * - What the fields of a row link to is in that closure. Reading a blob fails, as where `rows`
- *   throws, when a row of it links to any other blob, so what the fields of a row link to is read
- *   wherever the blob it is of is.
- */
-export function indexOver<F extends ValueMap>(
-  collection: Collection,
-  schema: Schema<F>,
-  name: string,
-  rows: (blob: HeldBlob, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
-): Index<F> {
-  const derivation = new Derivation(schema, expressionOf(collection), mappingNamed(name, schema, rows));
-  return new Index(derivation, sourceOf(collection));
+export function indexOver<F extends ValueMap>(collection: Collection, { name, rows }: NamedFunction<F>): Index<F> {
+  return new Index(new Derivation(rows, expressionOf(collection), mappingNamed(name, rows)), sourceOf(collection));
 }
 
 export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), object: link() });

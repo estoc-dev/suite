@@ -1,4 +1,4 @@
-import { type CurveScheme, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
+import { type CurveScheme, identityKit, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
 import { type Link, linkOf } from "@estoc/object";
 import { type IdentityVersionRows, identityVersionOf, peopleSeenIn } from "../src/identity-versions.ts";
 import type { People } from "../src/index.ts";
@@ -9,7 +9,8 @@ export const signer = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 export const byLink = (blobs: readonly Uint8Array[]) => new Map(blobs.map((bytes) => [linkOf(bytes), bytes]));
-export const identityVersionInHand = async <T>(inHand: T) => inHand;
+export const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 
 function rowsOf(...signedIdentities: readonly SignedIdentityObject[]): IdentityVersionRows {
   const signedIdentitiesByLink = new Map<Link<unknown>, SignedIdentityObject>();

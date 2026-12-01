@@ -19,7 +19,7 @@ import {
   verifiedSignaturesOf,
   verifiedSignaturesOver,
 } from "../src/index.ts";
-import { identityVersionInHand, publish, signatures, signer } from "./fixtures.ts";
+import { actorCarrying, publish, signatures, signer } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
@@ -30,7 +30,7 @@ const signedBlobs = [note.bytes, card.bytes, image, ...noteSchema.blobs, ...card
 
 async function signatureBy(fill: number, object: { readonly link: Link<unknown> }): Promise<Signature> {
   const by = signer(ed25519, fill);
-  return signatures.actor(by, await publish(by, { at: 1_000 }), identityVersionInHand).sign(object);
+  return actorCarrying(by, await publish(by, { at: 1_000 })).sign(object);
 }
 
 const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureData => ({

@@ -7,6 +7,7 @@ import {
   identityKit,
   loadIdentity,
   type SignedIdentityObject,
+  type Signer,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
@@ -39,12 +40,13 @@ const { keys, identities, signatures, publish } = identity;
 // A kit that has verified nothing, as whoever a bundle comes to has: who signed is read from the
 // blobs that came.
 const receiverKit = () => loadIdentity([ed25519, eip191, solanaOffchain]);
-const identityVersionInHand = async <T>(inHand: T) => inHand;
+const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const sendSigned = async (mailbox: Mailbox, object: EncodedObject, by: SoftwareSigner) => {
-  const signature = await signatures.actor(by, await publish(by, { at: 0 }), identityVersionInHand).sign(object);
+  const signature = await actorCarrying(by, await publish(by, { at: 0 })).sign(object);
   await mailbox.send(signature.link, [...signature.blobs, object.bytes]);
   return signature;
 };
@@ -247,8 +249,8 @@ describe("two people who meet", () => {
       const signedIdentity = await publish(by, { at: 0 });
       const backend = new SqliteBackend(nodeDatabases());
       const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
-      const actor = signatures.actor(by, signedIdentity, async (inHand) =>
-        (await view(store, peopleView)).current(inHand),
+      const actor = signatures.actor(by, signedIdentity.identity.identifier, async () =>
+        (await view(store, peopleView)).current(signedIdentity),
       );
       const options = { transports: [network.transport], clock };
       const post = new Post(store, options);

@@ -84,20 +84,14 @@ export class Signatures {
   }
 
   /**
-   * `currentOf` is asked at each signature, since a reader takes in identity versions after the
-   * actor is made, and a signature carries the one that is current then. It is given
-   * `signedIdentity` as the one in hand, since a reader holds no identity version just published.
+   * `currentIdentityVersion` is asked at each signature, since a reader takes in identity versions
+   * after the actor is made, and a signature carries the one that is current then.
    */
-  actor(
-    signer: Signer,
-    signedIdentity: SignedIdentityObject,
-    currentOf: (inHand: SignedIdentityObject) => Promise<SignedIdentityObject>,
-  ): Actor {
-    const { identifier } = signedIdentity.identity;
+  actor(signer: Signer, identifier: Link<unknown>, currentIdentityVersion: () => Promise<SignedIdentityObject>): Actor {
     return {
       identifier,
       sign: async (object) => {
-        const current = await currentOf(signedIdentity);
+        const current = await currentIdentityVersion();
         if (current.identity.identifier !== identifier)
           throw new Error(
             `${current.link} is an identity version of ${current.identity.identifier}, and the actor signs for ${identifier}`,

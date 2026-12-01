@@ -30,8 +30,9 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
     new SqliteBackend(nodeDatabases()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
-  const actor = signatures.actor(signer, await publish(signer, { at: 0 }), async (inHand) =>
-    (await view(store, peopleView)).current(inHand),
+  const signedIdentity = await publish(signer, { at: 0 });
+  const actor = signatures.actor(signer, signedIdentity.identity.identifier, async () =>
+    (await view(store, peopleView)).current(signedIdentity),
   );
   const services = loadServices(store);
   const { account, mailbox: offer } = await services.fetch(origin);

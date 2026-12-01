@@ -126,8 +126,8 @@ async function chat(faults: Faults = {}) {
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
     const signedIdentity = await publish(signer, { at: 0 });
     const store = newStore();
-    const actor = signatures.actor(signer, signedIdentity, async (inHand) =>
-      (await view(store, peopleView)).current(inHand),
+    const actor = signatures.actor(signer, signedIdentity.identity.identifier, async () =>
+      (await view(store, peopleView)).current(signedIdentity),
     );
     const post = new Post(store, { transports, clock });
     const intake = new Intake(store, clock);

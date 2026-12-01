@@ -1,5 +1,12 @@
 import type { Bundle } from "@estoc/bundle";
-import { ed25519, identityKit, loadIdentity, SoftwareSigner } from "@estoc/identity";
+import {
+  ed25519,
+  identityKit,
+  loadIdentity,
+  type SignedIdentityObject,
+  type Signer,
+  SoftwareSigner,
+} from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import {
@@ -30,11 +37,12 @@ const { signatures, publish } = identityKit;
 // Of a kit that has verified nothing, as whoever a bundle comes to has: who signed is read from the
 // blobs that came.
 const receiverSignatures = () => loadIdentity([ed25519]).signatures;
-const identityVersionInHand = async <T>(inHand: T) => inHand;
+const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });
-const signature = await signatures.actor(alice, await publish(alice, { at: 0 }), identityVersionInHand).sign(hello);
+const signature = await actorCarrying(alice, await publish(alice, { at: 0 })).sign(hello);
 const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 

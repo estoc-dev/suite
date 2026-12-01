@@ -5,7 +5,7 @@ import { FunctionTable, failureSchema, SqliteBackend, Store, view } from "@estoc
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { checkHonors, identityVersions, peopleFunctions, peopleView } from "../src/index.ts";
-import { identityVersionInHand } from "./fixtures.ts";
+import { actorCarrying } from "./fixtures.ts";
 
 const { signatures, signedIdentities, publish } = identityKit;
 const note = schema("Note", { text: string() });
@@ -78,9 +78,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
 
   it("is honored when the current identity version the store holds lists the agent", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
-    const byAgent = await signatures
-      .actor(agent, listing, identityVersionInHand)
-      .sign(encodeObject(note, { text: "hello" }));
+    const byAgent = await actorCarrying(agent, listing).sign(encodeObject(note, { text: "hello" }));
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
     await store.write({ roots: [listing.link], blobs: [...listing.blobs] });
 
@@ -89,9 +87,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
 
   it("is refused, with its key and the identifier named, when the current identity version the store holds does not list the agent", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
-    const byAgent = await signatures
-      .actor(agent, listing, identityVersionInHand)
-      .sign(encodeObject(note, { text: "hello" }));
+    const byAgent = await actorCarrying(agent, listing).sign(encodeObject(note, { text: "hello" }));
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
     await store.write({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
@@ -110,7 +106,9 @@ describe("an actor that asks the people of a store", () => {
   it("signs by an identity version the store takes in after the actor is made", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    const actor = signatures.actor(agent, listing, async (inHand) => (await view(store, peopleView)).current(inHand));
+    const actor = signatures.actor(agent, listing.identity.identifier, async () =>
+      (await view(store, peopleView)).current(listing),
+    );
     expect((await actor.sign(hello)).signedIdentity.link).toBe(listing.link);
 
     const later = await publish(root, { prior: listing, agents: [agent.key], at: 2_000 });
@@ -123,7 +121,9 @@ describe("an actor that asks the people of a store", () => {
   it("signs nothing once the store takes in an identity version that does not list its key", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    const actor = signatures.actor(agent, listing, async (inHand) => (await view(store, peopleView)).current(inHand));
+    const actor = signatures.actor(agent, listing.identity.identifier, async () =>
+      (await view(store, peopleView)).current(listing),
+    );
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
     await store.write({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
 

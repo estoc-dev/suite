@@ -50,7 +50,9 @@ async function writeSample(store: Store): Promise<void> {
   await store.record({ statements: [agentKey.link], blobs: agentKey.blobs });
   const agent = agentKey.signer;
   const signedIdentity = await publish(root, { agents: [agent.key], at: firstDay });
-  const signature = await signatures.actor(agent, signedIdentity, async (inHand) => inHand).sign(photo);
+  const signature = await signatures
+    .actor(agent, signedIdentity.identity.identifier, async () => signedIdentity)
+    .sign(photo);
   await store.write({ roots: [signature.link], blobs: signature.blobs });
   await store.record(writtenObjectsOf([signature.link], firstDay + 121 * DAY));
 }

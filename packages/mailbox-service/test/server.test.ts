@@ -50,7 +50,6 @@ import {
   bytesOf,
   dataOf,
   identities,
-  identityVersionInHand,
   keyringOf,
   keys,
   makeTemporaryPath,
@@ -118,9 +117,7 @@ async function directAcceptance(offer: { readonly link: Link<unknown> }, by = al
 }
 
 async function delegatedAcceptance(offer: { readonly link: Link<unknown> }) {
-  const signature = await signatures
-    .actor(device, await publish(wallet, { agents: [device.key] }), identityVersionInHand)
-    .sign(offer);
+  const signature = await actorSigningBy(device, await publish(wallet, { agents: [device.key] })).sign(offer);
   return { signature, file: encodeBundle(signature.link, signature.blobs) };
 }
 
@@ -129,7 +126,7 @@ async function acceptanceBy(
   identityVersion: SignedIdentityObject,
   offer: { readonly link: Link<unknown> },
 ) {
-  const signature = await signatures.actor(agent, identityVersion, identityVersionInHand).sign(offer);
+  const signature = await actorSigningBy(agent, identityVersion).sign(offer);
   return encodeBundle(signature.link, signature.blobs);
 }
 
@@ -602,7 +599,7 @@ describe("a mailbox service first started on a store that holds identity version
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
     const people = await view(store, peopleView);
-    expect(await people.honors(await signatures.actor(agent, listing, identityVersionInHand).sign(offer))).toBe(true);
+    expect(await people.honors(await actorSigningBy(agent, listing).sign(offer))).toBe(true);
   });
 
   it("refuses to start when its keyring holds the Secret Key of an agent that the current one lists and not of its root", async () => {

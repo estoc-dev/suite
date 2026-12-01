@@ -19,7 +19,10 @@ const postFile = new File([encodeBundle(post.link, [post.bytes, body.bytes])], "
 
 const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-const signature = await signatures.actor(root, await publish(root, { at: 0 }), async (inHand) => inHand).sign(body);
+const signedIdentity = await publish(root, { at: 0 });
+const signature = await signatures
+  .actor(root, signedIdentity.identity.identifier, async () => signedIdentity)
+  .sign(body);
 const signatureBytes = signature.blobs.find((blob) => linkOf(blob) === signature.link);
 assert.exists(signatureBytes);
 const signatureFile = new File([encodeBundle(signature.link, [...signature.blobs, body.bytes])], "signature.eof");

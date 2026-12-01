@@ -40,7 +40,8 @@ import { recordedIn } from "./recorded.ts";
 // what came in by the grants they gave.
 
 const { signatures, publish } = identityKit;
-const identityVersionInHand = async <T>(inHand: T) => inHand;
+const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const note = schema("Note", { text: string() });
 const network = new MemoryNetwork();
 
@@ -65,7 +66,9 @@ async function personActingAs(
   // Those given the same backend are one person's devices as one: they share the blobs and the records.
   backend = new SqliteBackend(nodeDatabases()),
   actorOver = (store: Store) =>
-    signatures.actor(signer, signedIdentity, async (inHand) => (await view(store, peopleView)).current(inHand)),
+    signatures.actor(signer, signedIdentity.identity.identifier, async () =>
+      (await view(store, peopleView)).current(signedIdentity),
+    ),
 ): Promise<Person> {
   const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
   const post = new Post(store, { transports: [network.transport], clock });
@@ -475,7 +478,7 @@ describe("what came in at a mailbox", () => {
     const [formerBob, currentBob, alice] = await Promise.all([
       // A device that takes in no identity version signs by the one it has, whatever the store it shares holds.
       personActingAs(formerAgent, listingIdentityVersion, backend, () =>
-        signatures.actor(formerAgent, listingIdentityVersion, identityVersionInHand),
+        actorCarrying(formerAgent, listingIdentityVersion),
       ),
       personActingAs(currentAgent, removalIdentityVersion, backend),
       person(1),

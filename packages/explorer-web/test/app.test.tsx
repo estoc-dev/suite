@@ -562,8 +562,9 @@ describe("the page of an action", () => {
   it("shows the commits while it reads the blobs that it reads the result as a signature by", async () => {
     const { publish, signatures } = loadIdentity([ed25519]);
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+    const signedIdentity = await publish(signer, { at: 1763078400000 });
     const signature = await signatures
-      .actor(signer, await publish(signer, { at: 1763078400000 }), async (inHand) => inHand)
+      .actor(signer, signedIdentity.identity.identifier, async () => signedIdentity)
       .sign(entry);
     const signatureBytes = signature.blobs.find((blob) => linkOf(blob) === signature.link);
     if (signatureBytes === undefined) throw new Error("the blobs of the signature do not hold it");

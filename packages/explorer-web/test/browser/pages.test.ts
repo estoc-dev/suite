@@ -59,6 +59,7 @@ async function generateKey(page: Page): Promise<void> {
 
 async function showHeldKeys(page: Page): Promise<Locator> {
   await page.getByRole("link", { name: "Held Keys", exact: true }).click();
+  await page.getByRole("heading", { name: "Held Keys", exact: true }).waitFor();
   return page.locator("main tbody tr");
 }
 

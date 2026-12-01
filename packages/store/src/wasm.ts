@@ -63,8 +63,10 @@ function originNameOf(path: string): string {
  *   isolated: elsewhere its `opfs` file system is absent, and opening them fails.
  * - A connection has a file to itself for as long as SQLite holds any lock on it, so no two read a
  *   file at once.
- * - The file system itself waits a few seconds for a file before it tells SQLite that the file is
- *   busy. Opening a database reads its file under no lock, so that fails then with no further wait.
+ * - The file system itself waits a few seconds for a file, at each try of SQLite for a lock on it,
+ *   before it tells SQLite that the file is busy: a call may end later than the busy timeout of the
+ *   backend. Opening a database reads its file under no lock, so creating a backend while another
+ *   connection holds either file through that wait fails with no further one.
  * - A file is as durable as the browser makes what it is told to flush, and the browser may clear
  *   the files of an origin whose storage it was not asked to persist.
  */

@@ -325,7 +325,6 @@ describe("a SqliteBackend with its outcomes in a file", () => {
 describe("a SqliteBackend on files that another connection is writing", () => {
   const heldTime = 300;
 
-  /** Resolves once another thread has begun to write the file, which it commits `heldTime` later. */
   async function beginWriteOf(path: string): Promise<void> {
     const writer = new Worker(
       `

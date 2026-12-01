@@ -275,7 +275,9 @@ export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly fai
  * - Neither file is encrypted. The blobs hold Secrets, and the rows kept may hold what was taken out
  *   of them, so both go where only their user can read them.
  * - A call made while another connection reads or writes a file waits for the lock that SQLite
- *   needs on it, and fails with SQLite's `database is locked` once SQLite has waited ten seconds.
+ *   needs on it. The busy timeout of ten seconds counts only what SQLite sleeps between its tries
+ *   for the lock, so where the file system waits within a try too, the call fails with SQLite's
+ *   `database is locked` later than that.
  */
 export class SqliteBackend {
   readonly #connection: SqliteConnection;

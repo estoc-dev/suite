@@ -60,7 +60,6 @@ export interface GroupOfRows<F extends ValueMap> {
   readonly rows: readonly EncodedObject<F>[];
 }
 
-/** The group at `link`, whose members are rows of `rows`. */
 export async function readGroupOfRows<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,

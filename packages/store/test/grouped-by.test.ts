@@ -85,6 +85,14 @@ async function namesIn(grouped: Collection, store: Store): Promise<Map<Value, re
   return names;
 }
 
+async function citiesBySize(store: Store): Promise<Record<number, readonly string[]>> {
+  const sizes = indexOver(shopRows.groupedBy("home"), sizeOfHome);
+  const cities: Record<number, readonly string[]> = {};
+  for await (const { data } of indexOver(sizes.groupedBy("size"), citiesOfGroup).boundTo(await store.snapshot()))
+    cities[data.size as number] = data.cities;
+  return cities;
+}
+
 async function shopsByCity(rows: UniformCollection<{ city: string; names: readonly string[] }>) {
   const names: Record<string, readonly string[]> = {};
   for await (const { data } of rows) names[data.city] = data.names;
@@ -161,11 +169,14 @@ describe("a collection grouped by a field", () => {
 
   it("groups rows that were read of groups", async () => {
     const store = await storeHolding(open, shut, late, shopNamed("far", 1, true, faro));
-    const sizes = indexOver(shopRows.groupedBy("home"), sizeOfHome);
-    const cities: Record<number, readonly string[]> = {};
-    for await (const { data } of indexOver(sizes.groupedBy("size"), citiesOfGroup).boundTo(await store.snapshot()))
-      cities[data.size as number] = data.cities;
-    expect(cities).toEqual({ 1: ["Faro", "Lisbon"], 2: ["Porto"] });
+    expect(await citiesBySize(store)).toEqual({ 1: ["Faro", "Lisbon"], 2: ["Porto"] });
+  });
+
+  it("leaves out of a group a row that is no more among those grouped", async () => {
+    const store = await storeHolding(open, shut, late, shopNamed("far", 1, true, faro));
+    await citiesBySize(store);
+    await add(store, shopNamed("new", 1, true, lisbon));
+    expect(await citiesBySize(store)).toEqual({ 1: ["Faro"], 2: ["Lisbon", "Porto"] });
   });
 });
 

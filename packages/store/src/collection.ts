@@ -32,8 +32,9 @@ export type FieldNames<F> = readonly (keyof F & string)[];
  */
 export abstract class Expression {
   /**
-   * Whether what it gives among some blobs it gives among any blobs that hold those as well. It is
-   * worked out of what the expression is made of: one that reads groups anywhere within is not.
+   * True where every member it gives among some blobs is one it gives among any blobs that hold
+   * those as well. It is worked out of what the expression is made of, with no look at the members:
+   * one that reads groups anywhere within is false, and may give only more members all the same.
    */
   abstract readonly isMonotone: boolean;
 
@@ -168,9 +169,11 @@ export class Collection {
   }
 
   /**
-   * Whether each of its members among some blobs is one among any blobs that hold those as well, as
-   * a later snapshot of a store holds those of an earlier one. A row that comes of a group is not:
-   * the group is another object once another row holds its key.
+   * True where each of its members among some blobs is one among any blobs that hold those as well,
+   * as a later snapshot of a store holds those of an earlier one. Where it is false a member may be
+   * gone among more blobs, and may as well stay: whatever reads groups is false, since a group is
+   * another object once other rows hold its key, though what is read of the groups may keep every
+   * member.
    */
   get isMonotone(): boolean {
     return this.#expression.isMonotone;
@@ -362,8 +365,10 @@ export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObj
 
 /**
  * A collection whose members are objects of one schema, its rows.
- * - They are the set that what it reads gives, so going through all of that and adding each as it
- *   is written come to the same rows, whatever the order and however often one is added.
+ * - They are the set that the blobs of its source give, whatever the order those were written in
+ *   and however often one was. Where the collection is monotone, the rows of an earlier snapshot
+ *   are among those of a later one, so adding the rows of each blob as it is written comes to the
+ *   same set. Where it is not, a row of an earlier snapshot may be none of a later one.
  * - A mapping that throws on a blob does not make the reading throw: anyone can send a blob that
  *   one fails on, and that would stop the other rows from being read. What needs every row reads
  *   the `results` for failures, and those of each collection that this one reads, where it holds
@@ -411,8 +416,9 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   /**
    * Its members are objects of `groupSchema`, one for each value that the rows hold under `field`,
    * which every row of the schema holds a value under. A group holds every row of that value among
-   * the blobs of the source, so it is worked out each time the collection is read, and an index over
-   * the groups reads again each one that another row came into.
+   * the blobs of the source, so it is worked out each time the collection is read. Its link is of
+   * its key and those rows, so an index over the groups reads again each one that a row came into
+   * or went out of.
    */
   groupedBy<N extends keyof F & string>(field: N): Collection {
     requireValueUnder(this.#rows.schema, field);

@@ -15,7 +15,7 @@ import {
 import { memoryDatabases } from "./databases.ts";
 
 // A letter names the card of whoever wrote it and may enclose a note, so the closure of a letter
-// holds an object of the schema the view is made for and one of another.
+// holds an object of the schema whose arrivals are asked for and one of another.
 const cardSchema = schema("Card", { name: string() });
 const noteSchema = schema("Note", { text: string() });
 const letterSchema = schema("Letter", { text: string(), from: link(), enclosedNote: optional(link()) });

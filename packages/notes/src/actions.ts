@@ -16,7 +16,7 @@ export const writeNote = actionOver(
   schema("Written Note", { note: link<NoteObject>() }),
   async ({ text }, store, { clock = Date.now }: Environment) => {
     const at = clock();
-    const note = encodeObject(noteSchema, { at });
+    const note = encodeObject(noteSchema, { at, nonce: crypto.getRandomValues(new Uint8Array(16)) });
     const version = noteVersionOf(note.link, text, at);
     await store.record({ statements: [note.link, version.link], blobs: [...blobsOf(note), ...blobsOf(version)] });
     return { note: new LinkValue(note.link) };

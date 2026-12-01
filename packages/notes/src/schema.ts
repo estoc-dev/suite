@@ -1,11 +1,11 @@
 import type { EncodedObject } from "@estoc/object";
-import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
+import { bytes, type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
 
 /**
- * What the versions of one note link to. `at` is by the clock of the device that wrote the note, and
- * is all that tells two notes apart: two written at one `at` are one note.
+ * `at` is by the clock of the device that wrote the note. `nonce` is drawn at random for each note,
+ * and tells apart two written at one `at`.
  */
-export const noteSchema = schema("Note", { at: unixMilliseconds() });
+export const noteSchema = schema("Note", { at: unixMilliseconds(), nonce: bytes() });
 
 export type NoteData = DataOf<typeof noteSchema>;
 export type NoteObject = EncodedObject<NoteData>;

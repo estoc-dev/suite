@@ -13,8 +13,8 @@ export const notes = recordedStatements.rowsOf(noteSchema);
 export const noteVersions = recordedStatements.rowsOf(noteVersionSchema);
 
 /**
- * The current version of a note is the one with the latest `at`, whichever was recorded last. Two
- * versions of a note at one `at` are told apart by their links.
+ * The current version of a note is the one with the latest `at`, and of several at that `at`, the
+ * one whose link comes last by its code points. The order they were recorded in plays no part.
  */
 export interface CurrentNotes {
   versions(): AsyncIterable<NoteVersionObject>;

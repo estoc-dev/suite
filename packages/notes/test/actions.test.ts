@@ -12,15 +12,15 @@ describe("Write Note", () => {
     const store = newStore();
     const { result, commits } = await perform(store, writeNote, { text: "milk" }, { clock: () => 1000 });
     const note = await readObject(store, result.data.note.link, noteSchema);
-    expect(note.data).toEqual({ at: 1000 });
+    expect(note.data.at).toBe(1000);
     const version = encodeObject(noteVersionSchema, { note: new LinkValue(note.link), text: "milk", at: 1000 });
     expect(commits).toEqual([note.link, version.link]);
     expect(await recordsOf(store)).toEqual(commits);
   });
 
-  it("gives another note for the same text at another time", async () => {
+  it("gives another note for the same text at the same time", async () => {
     const store = newStore();
-    expect(await write(store, "milk", 1000)).not.toBe(await write(store, "milk", 1001));
+    expect(await write(store, "milk", 1000)).not.toBe(await write(store, "milk", 1000));
   });
 
   it("goes by the clock of the machine where it is given none", async () => {

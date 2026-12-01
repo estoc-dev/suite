@@ -1,9 +1,15 @@
-import { type Link, LinkValue } from "@estoc/object";
+import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { perform, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
-import { type NoteObject, type NoteVersionObject, reviseNote, writeNote } from "../src/index.ts";
+import { type NoteObject, type NoteVersionObject, noteSchema, reviseNote, writeNote } from "../src/index.ts";
 
 export const newStore = () => new Store(new SqliteBackend(nodeDatabases()));
+
+export const noteAt = (at: number): NoteObject => encodeObject(noteSchema, { at, nonce: new Uint8Array(16) });
+
+export async function record(store: Store, note: NoteObject): Promise<void> {
+  await store.record({ statements: [note.link], blobs: blobsOf(note) });
+}
 
 export async function write(store: Store, text: string, at: number): Promise<Link<NoteObject>> {
   const { result } = await perform(store, writeNote, { text }, { clock: () => at });

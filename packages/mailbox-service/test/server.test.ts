@@ -295,6 +295,17 @@ describe("a mailbox service", () => {
     expect((await postAcceptance(again, removedAcceptance)).status).toBe(403);
   });
 
+  it("answers 403 to an agent that an identity version removed, though only a request it refused carried that version", async () => {
+    const { service } = await memoryService();
+    const { offer, mailbox } = await rootOf(service);
+    const listing = await publish(wallet, { agents: [device.key], at: 1_000 });
+    const listedAcceptance = await acceptanceBy(device, listing, offer);
+    expect((await postAcceptance(service, listedAcceptance)).status).toBe(201);
+    const removal = await publish(wallet, { prior: listing, agents: [phone.key], at: 2_000 });
+    expect((await postAcceptance(service, await acceptanceBy(phone, removal, mailbox.offer))).status).toBe(400);
+    expect((await postAcceptance(service, listedAcceptance)).status).toBe(403);
+  });
+
   it("answers 403 to an agent whose body comes in only after a later identity version removed it, and signs nothing for it", async () => {
     const { service, store } = await memoryService();
     const { offer, acceptId } = await rootOf(service);

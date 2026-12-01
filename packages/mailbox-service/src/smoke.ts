@@ -2,7 +2,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { peopleFunctions, peopleView } from "@estoc/people";
-import { arrivalFunctions, FunctionTable, SqliteBackend, Store, view } from "@estoc/store";
+import { arrivalFunctions, FunctionTable, SqliteBackend, Store, view, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { loadServices } from "./client.ts";
@@ -31,8 +31,11 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
   const signedIdentity = await publish(signer, { at: 0 });
-  const actor = signatures.actor(signer, signedIdentity.identity.identifier, async () =>
-    (await view(store, peopleView)).current(signedIdentity),
+  await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+  await store.record(writtenObjectsOf([signedIdentity.link], Date.now()));
+  const { identifier } = signedIdentity.identity;
+  const actor = signatures.actor(signer, identifier, async () =>
+    (await view(store, peopleView)).currentIdentityVersionOf(identifier),
   );
   const services = loadServices(store);
   const { account, mailbox: offer } = await services.fetch(origin);

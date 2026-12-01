@@ -22,7 +22,7 @@ export class Correspondence {
   }
 
   async grant(to: SignedIdentityObject, mailboxes: readonly Link<EncodedObject<MailboxData>>[]): Promise<Signature> {
-    const current = await (await view(this.#store, peopleView)).current(to);
+    const current = await (await view(this.#store, peopleView)).currentIdentityVersionOf(to.identity.identifier);
     const at = this.#clock();
     const grant = mailboxGrantTo(current, mailboxes, at);
     const signature = await this.#actor.sign(grant);

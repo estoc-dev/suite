@@ -12,13 +12,13 @@ const { secretKeys, signatures, signedIdentities } = identityKit;
  * identity version leaves that key out.
  */
 export async function actorFor(signedIdentity: Link<unknown>, store: Store): Promise<Actor> {
-  const held = await signedIdentities.read(signedIdentity, store);
-  const current = async () => (await view(store, peopleView)).current(held);
+  const { identifier } = (await signedIdentities.read(signedIdentity, store)).identity;
+  const current = async () => (await view(store, peopleView)).currentIdentityVersionOf(identifier);
   const { identity, link } = await current();
   const keyring = new Keyring(store, secretKeys);
   for (const key of [identity.root, ...identity.agents]) {
     const signer = await keyring.signerFor(key.link);
-    if (signer !== undefined) return signatures.actor(signer, held.identity.identifier, current);
+    if (signer !== undefined) return signatures.actor(signer, identifier, current);
   }
   throw new Error(`the store records no Secret Key of a key that ${link} lists`);
 }

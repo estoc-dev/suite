@@ -1,4 +1,4 @@
-import { ed25519, eip191, loadIdentity, type Signer, SoftwareSigner } from "@estoc/identity";
+import { ed25519, eip191, loadIdentity, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
 import {
   FunctionTable,
@@ -17,7 +17,7 @@ import {
   identityVersions,
   identityVersionsOver,
 } from "../src/identity-versions.ts";
-import { peopleFunctions } from "../src/index.ts";
+import { type People, peopleFunctions } from "../src/index.ts";
 import { key, keys, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
 
 const writtenSigned = (data: ValueMap) => objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data));
@@ -168,11 +168,13 @@ describe("the identity versions over a collection", () => {
 
 describe("the identity versions a reader has seen", () => {
   const wallet = signer(eip191);
+  const currentIn = async (people: People, { identity }: SignedIdentityObject) =>
+    (await people.currentIdentityVersionOf(identity.identifier)).link;
 
   it("give as current the identity version of a root with the greatest at", async () => {
     const earlier = await publish(wallet, { agents: [key(ed25519, 3)], at: 1_000 });
     const later = await publish(wallet, { prior: earlier, agents: [key(ed25519, 2)], at: 2_000 });
-    expect((await peopleHavingSeen(later, earlier).current(earlier)).link).toBe(later.link);
+    expect(await currentIn(peopleHavingSeen(later, earlier), earlier)).toBe(later.link);
   });
 
   it("give as current of two identity versions at the same at that whose signed identity has the greater link", async () => {
@@ -183,36 +185,30 @@ describe("the identity versions a reader has seen", () => {
     ]);
     const greater = one.link > other.link ? one : other;
     const lesser = greater === one ? other : one;
-    expect((await peopleHavingSeen(lesser, greater).current(lesser)).link).toBe(greater.link);
-    expect((await peopleHavingSeen(lesser).current(greater)).link).toBe(greater.link);
+    expect(await currentIn(peopleHavingSeen(lesser, greater), lesser)).toBe(greater.link);
   });
 
-  it("give the identity version given as current when it is later than any of them", async () => {
-    const earlier = await publish(wallet, { agents: [key(ed25519, 2)], at: 1_000 });
-    const later = await publish(wallet, { prior: earlier, agents: [key(ed25519, 3)], at: 2_000 });
-    expect((await peopleHavingSeen(earlier).current(later)).link).toBe(later.link);
-  });
-
-  it("give the identity version given as current when none of them is of its root", async () => {
+  it("give no current identity version of a root when none of them is of it", async () => {
     const signedIdentity = await publish(wallet, { agents: [key(ed25519, 2)], at: 1_000 });
     const other = await publish(signer(ed25519, 4), { agents: [key(ed25519, 2)], at: 2_000 });
-    expect((await peopleHavingSeen(other).current(signedIdentity)).link).toBe(signedIdentity.link);
+    await expect(currentIn(peopleHavingSeen(other), signedIdentity)).rejects.toThrow(
+      `the reader holds no identity version of ${signedIdentity.identity.identifier}`,
+    );
   });
 
   it("give as current the latest identity version, whether it lists agents or not", async () => {
     const published = await publish(wallet, { at: 1_000 });
     const delegated = await publish(wallet, { prior: published, agents: [key(ed25519, 2)], at: 2_000 });
     const republished = await publish(wallet, { prior: delegated, at: 3_000 });
-    expect((await peopleHavingSeen(delegated).current(published)).link).toBe(delegated.link);
-    expect((await peopleHavingSeen(published, republished).current(delegated)).link).toBe(republished.link);
+    expect(await currentIn(peopleHavingSeen(delegated), published)).toBe(delegated.link);
+    expect(await currentIn(peopleHavingSeen(published, republished), delegated)).toBe(republished.link);
   });
 
   it("give as current the latest that follows the latest crisis, not a later one on a branch the crisis cuts", async () => {
     const first = await publish(wallet, { at: 1_000 });
     const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
     const branch = await publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 3_000 });
-    expect((await peopleHavingSeen(crisis, branch).current(first)).link).toBe(crisis.link);
-    expect((await peopleHavingSeen(crisis).current(branch)).link).toBe(crisis.link);
+    expect(await currentIn(peopleHavingSeen(crisis, branch), first)).toBe(crisis.link);
   });
 
   it("give as current a later crisis on another branch over the identity versions that follow an earlier one", async () => {
@@ -220,6 +216,6 @@ describe("the identity versions a reader has seen", () => {
     const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
     const after = await publish(wallet, { prior: crisis, at: 4_000 });
     const later = await publish(wallet, { prior: first, isCrisis: true, at: 3_000 });
-    expect((await peopleHavingSeen(after, later).current(first)).link).toBe(later.link);
+    expect(await currentIn(peopleHavingSeen(after, later), first)).toBe(later.link);
   });
 });

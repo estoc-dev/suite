@@ -32,11 +32,12 @@ describe("a signature by an agent, as identity versions follow one another", () 
     expect(await peopleHavingSeen(later).honors(signature)).toBe(false);
   });
 
-  it("is honored by the identity version it carries when that is later than any the reader has seen", async () => {
+  it("is not honored until the reader holds the identity version it carries", async () => {
     const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
     const second = await publish(wallet, { prior: first, agents: [laptop.key, phone.key], at: 2_000 });
     const signature = await actorCarrying(phone, second).sign(hello);
-    expect(await peopleHavingSeen(first).honors(signature)).toBe(true);
+    expect(await peopleHavingSeen(first).honors(signature)).toBe(false);
+    expect(await peopleHavingSeen(second).honors(signature)).toBe(true);
   });
 
   it("is honored, against an identity version at the same at that drops its agent, when the one that lists it has the greater link", async () => {
@@ -44,14 +45,13 @@ describe("a signature by an agent, as identity versions follow one another", () 
     const listing = await publish(wallet, { prior: first, agents: [laptop.key, phone.key], at: 1_000 });
     const dropping = await publish(wallet, { prior: first, agents: [phone.key], at: 1_000 });
     const signature = await actorCarrying(laptop, listing).sign(hello);
-    expect(await peopleHavingSeen(dropping).honors(signature)).toBe(listing.link > dropping.link);
+    expect(await peopleHavingSeen(dropping, listing).honors(signature)).toBe(listing.link > dropping.link);
   });
 
-  it("is honored by the identity version it carries when the reader has seen no identity versions", async () => {
+  it("is not honored when the reader holds no identity versions", async () => {
     const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
-    await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
     const signature = await actorCarrying(laptop, first).sign(hello);
-    expect(await peopleHavingSeen().honors(signature)).toBe(true);
+    expect(await peopleHavingSeen().honors(signature)).toBe(false);
   });
 });
 
@@ -148,19 +148,13 @@ describe("a signature by an identity version before a crisis", () => {
     expect(await people.honors(await actorCarrying(laptop, first).sign(hello))).toBe(false);
   });
 
-  it("is not honored once the signature of an identity version that follows the crisis carries it to the reader", async () => {
+  it("is honored until the reader holds an identity version that follows the crisis", async () => {
     const { first, after } = await chain();
-    const reading = peopleHavingSeen(first);
-    expect(await reading.honors(await actorCarrying(laptop, after).sign(hello))).toBe(true);
-    expect(await reading.honors(await actorCarrying(laptop, first).sign(hello))).toBe(true);
-    const seeing = peopleHavingSeen(first, after);
-    expect(await seeing.honors(await actorCarrying(laptop, first).sign(hello))).toBe(false);
-  });
-
-  it("is honored by the identity version it carries when the reader has seen no identity versions", async () => {
-    const { first } = await chain();
     const signature = await actorCarrying(laptop, first).sign(hello);
-    expect(await peopleHavingSeen().honors(signature)).toBe(true);
+    expect(await peopleHavingSeen(first).honors(signature)).toBe(true);
+    const people = peopleHavingSeen(first, after);
+    expect(await people.honors(await actorCarrying(laptop, after).sign(hello))).toBe(true);
+    expect(await people.honors(signature)).toBe(false);
   });
 
   it("is not honored once the reader has seen a later crisis that follows it", async () => {

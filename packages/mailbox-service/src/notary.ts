@@ -78,9 +78,9 @@ export async function loadNotary(
   { store, clock }: { readonly store: Store; readonly clock: () => number },
 ): Promise<Notary> {
   const recorded = await (await view(store, recordedIdentityView)).signedIdentity();
-  const current = async () => (await view(store, peopleView)).current(recorded);
-  const signer = await rootSigner(keyring, recorded.identity.root.link);
-  return new Notary(signatures.actor(signer, recorded.identity.identifier, current), store, clock);
+  const { identifier, root } = recorded.identity;
+  const current = async () => (await view(store, peopleView)).currentIdentityVersionOf(identifier);
+  return new Notary(signatures.actor(await rootSigner(keyring, root.link), identifier, current), store, clock);
 }
 
 /**

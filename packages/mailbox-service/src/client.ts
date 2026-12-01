@@ -201,7 +201,8 @@ async function post<K extends string, F extends Readonly<Record<K, LinkValue<unk
   const people = await view(store, peopleView);
   const acknowledgement = await signatures.read(answer.link, store);
   await checkHonors(people, acknowledgement);
-  if (!people.personOf(to.service).hasSigned(acknowledgement)) {
+  const service = await people.personIdentifiedBy(to.service.identity.identifier);
+  if (service?.hasSigned(acknowledgement) !== true) {
     throw new Error("the acknowledgement is signed for another identifier than the service's");
   }
   const { data } = await readObject(store, acknowledgement.object, to.schema);

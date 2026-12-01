@@ -21,9 +21,9 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { peopleFunctions, peopleView } from "@estoc/people";
+import { peopleFunctions, peopleView, receiveIdentityVersion } from "@estoc/people";
 import { link, optional, schema, string } from "@estoc/schema";
-import { arrivalFunctions, FunctionTable, Intake, SqliteBackend, Store, view } from "@estoc/store";
+import { arrivalFunctions, FunctionTable, Intake, SqliteBackend, Store, view, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { type Delivery, type Mailbox, type MailboxData, MailboxKey, mailboxAt, Post } from "../src/index.ts";
@@ -249,8 +249,10 @@ describe("two people who meet", () => {
       const signedIdentity = await publish(by, { at: 0 });
       const backend = new SqliteBackend(nodeDatabases());
       const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+      await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+      await store.record(writtenObjectsOf([signedIdentity.link], 0));
       const actor = signatures.actor(by, signedIdentity.identity.identifier, async () =>
-        (await view(store, peopleView)).current(signedIdentity),
+        (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
       );
       const options = { transports: [network.transport], clock };
       const post = new Post(store, options);
@@ -321,6 +323,8 @@ describe("two people who meet", () => {
 
   it("move a mailbox with nothing lost, and what came in at the old one still reads as a message", async () => {
     const { grace, heidi } = await twoPeople();
+    await receiveIdentityVersion(heidi.signedIdentity, grace.intake);
+    await receiveIdentityVersion(grace.signedIdentity, heidi.intake);
     const give = async (mailboxes: readonly Link<EncodedObject<MailboxData>>[]) =>
       grace.correspondence.grant(heidi.signedIdentity, mailboxes);
 

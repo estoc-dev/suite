@@ -14,8 +14,8 @@ import {
   schemaOf,
   type ValueMap,
 } from "@estoc/object";
-import { type People, peopleView } from "@estoc/people";
-import { type Store, sendableBlobs, view } from "@estoc/store";
+import { type People, peopleView, receiveIdentityVersion } from "@estoc/people";
+import { Intake, type Store, sendableBlobs, view } from "@estoc/store";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
 import { acknowledgementOfAcceptance } from "./acknowledgements.ts";
@@ -72,6 +72,7 @@ type SignedRequest = {
 class MailboxService {
   readonly #notary: Notary;
   readonly #store: Store;
+  readonly #intake: Intake;
   readonly #accounts: Accounts;
   readonly #mailboxes: Mailboxes;
   readonly #clock: () => number;
@@ -82,6 +83,7 @@ class MailboxService {
   ) {
     this.#notary = notary;
     this.#store = store;
+    this.#intake = new Intake(store, clock);
     this.#accounts = accounts;
     this.#mailboxes = mailboxes;
     this.#clock = clock;
@@ -131,12 +133,13 @@ class MailboxService {
    * Whether the signature is honored is asked of the identity versions the service holds once the
    * whole body has come in, however long the sender took to send it. So an agent its root removed
    * is refused even when they have an account, and even for a request that was acknowledged before.
+   * The identity version that the signature carries is received before that is asked, and the
+   * service holds it whatever it answers: its root signed it, which does not depend on the request.
    */
   async #readSigned(request: Request, limit: number): Promise<SignedRequest | Response> {
     const file = await readBody(request.body, limit);
     if (file === undefined) return answer(413, `a request holds at most ${limit} bytes`);
     const receivedAt = this.#clock();
-    const people = await view(this.#store, peopleView);
     let bundle: Bundle;
     let signature: Signature;
     try {
@@ -145,6 +148,8 @@ class MailboxService {
     } catch (error) {
       return answer(400, reasonOf(error));
     }
+    await receiveIdentityVersion(signature.signedIdentity, this.#intake);
+    const people = await view(this.#store, peopleView);
     if (!(await people.honors(signature))) {
       const { key, signedIdentity } = signature;
       return answer(

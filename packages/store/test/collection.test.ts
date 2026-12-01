@@ -16,7 +16,7 @@ import {
 } from "../src/index.ts";
 import { recordOf } from "../src/record.ts";
 import { memoryDatabases } from "./databases.ts";
-import { failuresOf, heldLinksIn, indexOverObjects, indexOverRows } from "./objects.ts";
+import { failuresOf, functionGiving, functionsMade, heldLinksIn, indexOverObjects, indexOverRows } from "./objects.ts";
 
 const noteSchema = schema("Note", { text: string(), about: optional(link()) });
 const note = (text: string, about?: Link<unknown>) =>
@@ -30,7 +30,7 @@ type TextRows = UniformCollection<Text>;
 const textPaths = { text: memberObjectOf(noteSchema).field("text"), note: memberObjectOf(noteSchema).link };
 const texts = heldBlobs.rowsTaking(textSchema, textPaths);
 
-const recordedTextIndexes = () => [
+const recordedTextIndexes = [
   recordedStatements.rowsTaking(textSchema, textPaths),
   indexOverObjects(recordedStatements, noteSchema, textSchema, ({ link, data }) => [
     { text: data.text, note: new LinkValue(link) },
@@ -39,7 +39,7 @@ const recordedTextIndexes = () => [
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const newStore = () => new Store(new SqliteBackend(memoryDatabases()));
+const newStore = () => new Store(new SqliteBackend(memoryDatabases()), functionsMade());
 
 async function keepIn(store: Store, objects: readonly EncodedObject[], blobs: Iterable<Uint8Array> = []) {
   await store.write({
@@ -137,14 +137,13 @@ describe("an index bound to a collection that a store holds", () => {
   });
 
   it("holds the same rows where a function gives them", async () => {
+    const textsByFunction = indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, ({ link, data }) => [
+      { text: data.text, note: new LinkValue(link) },
+    ]);
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
     await keepIn(store, [soup, salad]);
     const collection = await collectionIn(store, [salad.link]);
-
-    const textsByFunction = indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, ({ link, data }) => [
-      { text: data.text, note: new LinkValue(link) },
-    ]);
     expect(await rowDataOf(textsByFunction.boundTo(collection))).toEqual(await rowDataOf(texts.boundTo(collection)));
     expect(await textsOf(textsByFunction.boundTo(collection))).toEqual(["salad"]);
   });
@@ -155,7 +154,7 @@ describe("an index bound to a collection that a store holds", () => {
     await store.record({ statements: [soup.link, stew.link], blobs: [soup.bytes, stew.bytes, ...noteSchema.blobs] });
     await keepIn(store, [salad]);
 
-    const indexes = [texts, ...recordedTextIndexes()];
+    const indexes = [texts, ...recordedTextIndexes];
     const rowsInStore: Text[][] = [];
     for (const index of indexes) rowsInStore.push(await rowDataOf(index.boundTo(await store.snapshot())));
     expect(rowsInStore.map((rows) => rows.map(({ text }) => text))).toEqual([
@@ -176,7 +175,7 @@ describe("an index bound to a collection that a store holds", () => {
     await store.record({ statements: [soup.link, salad.link], blobs: [soup.bytes, salad.bytes, ...noteSchema.blobs] });
     const collection = await collectionIn(store, [recordOf(soup.link).link, salad.link]);
 
-    for (const index of recordedTextIndexes()) {
+    for (const index of recordedTextIndexes) {
       expect(await textsOf(index.boundTo(await store.snapshot()))).toEqual(["salad", "soup"]);
       expect(await textsOf(index.boundTo(collection))).toEqual(["soup"]);
     }
@@ -184,12 +183,6 @@ describe("an index bound to a collection that a store holds", () => {
   });
 
   it("reads the closure of a member from the store, and gives no row of its own to what is only there", async () => {
-    const store = newStore();
-    const soup = note("soup");
-    const remark = note("a remark", soup.link);
-    await keepIn(store, [remark, soup]);
-    const collection = await collectionIn(store, [remark.link]);
-
     const subjects = indexOverObjects(
       heldObjectsOf(noteSchema),
       noteSchema,
@@ -200,55 +193,60 @@ describe("an index bound to a collection that a store holds", () => {
         yield { text: subject.data.text, note: data.about };
       },
     );
+    const store = newStore();
+    const soup = note("soup");
+    const remark = note("a remark", soup.link);
+    await keepIn(store, [remark, soup]);
+    const collection = await collectionIn(store, [remark.link]);
+
     expect(await textsOf(subjects.boundTo(collection))).toEqual(["soup"]);
     expect(await textsOf(texts.boundTo(collection))).toEqual(["a remark"]);
     expect(await textsOf(collection.rowsTaking(textSchema, textPaths))).toEqual(["a remark"]);
   });
 
   it("reads what a row links to in the closure of a member, and has a failure of a member whose row links to any other blob held", async () => {
-    const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
     const remark = note("a remark", soup.link);
-    await keepIn(store, [remark, soup, salad]);
-    const collection = await collectionIn(store, [remark.link]);
-
     const rowsLinkedTo = (target: Link<unknown>) =>
       indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, ({ data }) => [
         { text: data.text, note: new LinkValue(target) },
       ]);
-    const textsLinkedTo = (target: Link<unknown>) =>
-      rowsLinkedTo(target).linksAt("note").rowsTaking(textSchema, textPaths);
-    expect(await textsOf(textsLinkedTo(soup.link).boundTo(collection))).toEqual(["soup"]);
-    expect(await failuresOf(rowsLinkedTo(soup.link).boundTo(collection))).toEqual([]);
-    expect(await textsOf(textsLinkedTo(salad.link).boundTo(collection))).toEqual([]);
-    expect(await failuresOf(rowsLinkedTo(salad.link).boundTo(collection))).toEqual([
+    const [toSoup, toSalad] = [rowsLinkedTo(soup.link), rowsLinkedTo(salad.link)];
+    const textsLinkedFrom = (rows: typeof toSoup) => rows.linksAt("note").rowsTaking(textSchema, textPaths);
+    const store = newStore();
+    await keepIn(store, [remark, soup, salad]);
+    const collection = await collectionIn(store, [remark.link]);
+
+    expect(await textsOf(textsLinkedFrom(toSoup).boundTo(collection))).toEqual(["soup"]);
+    expect(await failuresOf(toSoup.boundTo(collection))).toEqual([]);
+    expect(await textsOf(textsLinkedFrom(toSalad).boundTo(collection))).toEqual([]);
+    expect(await failuresOf(toSalad.boundTo(collection))).toEqual([
       { input: remark.link, error: `a row of ${remark.link} links to ${salad.link}, which is not in its closure` },
     ]);
   });
 
   it("reads an index that it is over from the members as well", async () => {
+    const shouted = indexOverRows(texts, textSchema, ({ data }) => [
+      { text: data.text.toUpperCase(), note: data.note },
+    ]);
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
     await keepIn(store, [soup, salad]);
     const collection = await collectionIn(store, [soup.link]);
-
-    const shouted = indexOverRows(texts, textSchema, ({ data }) => [
-      { text: data.text.toUpperCase(), note: data.note },
-    ]);
     expect(await textsOf(shouted.boundTo(await store.snapshot()))).toEqual(["SALAD", "SOUP"]);
     expect(await textsOf(shouted.boundTo(collection))).toEqual(["SOUP"]);
   });
 
   it("reads a member that is not an object as a blob held", async () => {
+    const sizes = indexOver(
+      heldBlobs,
+      functionGiving(textSchema, ({ link, bytes }) => [{ text: String(bytes.length), note: new LinkValue(link) }]),
+    );
     const store = newStore();
     const image = utf8("an image");
     const album = encodeObject(schema("Album", { images: array(link()) }), { images: [new LinkValue(linkOf(image))] });
     await keepIn(store, [album], [image]);
     const collection = await collectionIn(store, [linkOf(image)]);
-
-    const sizes = indexOver(heldBlobs, textSchema, "sizes with the blob as note", ({ link, bytes }) => [
-      { text: String(bytes.length), note: new LinkValue(link) },
-    ]);
     expect(await rowDataOf(sizes.boundTo(collection))).toEqual([
       { text: String(image.length), note: new LinkValue(linkOf(image)) },
     ]);
@@ -279,14 +277,13 @@ describe("an index bound to a collection that a store holds", () => {
   });
 
   it("has a failure of the member that its rows throw on", async () => {
-    const store = newStore();
     const soup = note("soup");
-    await keepIn(store, [soup]);
-    const collection = await collectionIn(store, [soup.link]);
-
     const refusing = indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, () => {
       throw new Error("no row of soup");
     });
+    const store = newStore();
+    await keepIn(store, [soup]);
+    const collection = await collectionIn(store, [soup.link]);
     expect(await failuresOf(refusing.boundTo(collection))).toEqual([{ input: soup.link, error: "no row of soup" }]);
   });
 });

@@ -20,7 +20,7 @@ import {
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { failuresOf, indexOverRows } from "./objects.ts";
+import { failuresOf, functionGiving, indexOverRows } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const route = schema("Route", { from: link(), to: link() });
@@ -205,7 +205,10 @@ describe("the rows of an index of each link from what a field links to", () => {
   });
 
   it("are refused where the rows have no such field", () => {
-    const stopped = indexOver(trips, schema("Stopped", { stop: link() }), "no stops", () => []);
+    const stopped = indexOver(
+      trips,
+      functionGiving(schema("Stopped", { stop: link() }), () => []),
+    );
     // The compiler takes a name typed as a string where every field of the rows is a link.
     const misspelled: string = "stpo";
     expect(() => stopped.rowsOfEachLinkFrom(misspelled)).toThrow("a row of Stopped may hold no link under stpo");

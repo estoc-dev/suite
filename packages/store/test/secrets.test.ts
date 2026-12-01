@@ -4,14 +4,14 @@ import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Intake, recordedStatements, SqliteBackend, Store, sendableBlobs } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
+import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 // What names a Secret without being one, as a key that links to its secret bytes.
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
 const keyTo = (secret: { readonly link: Link<unknown> }, name: string) =>
   encodeObject(keySchema, { name, secret: new LinkValue(secret.link) });
-const recordedKeys = () => indexOverObjects(recordedStatements, keySchema, keySchema, ({ data }) => [data]);
+const recordedKeys = indexOverObjects(recordedStatements, keySchema, keySchema, ({ data }) => [data]);
 
 async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
   const listed: T[] = [];
@@ -34,18 +34,14 @@ describe("a store", () => {
   });
 
   it("records a statement with the Secret it links to, and gives an index over records the link of the Secret", async () => {
-    const store = new Store(new SqliteBackend(memoryDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await store.record({
       statements: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
-    const [row] = await listOf(
-      recordedKeys()
-        .rowsWhere("name", "a")
-        .boundTo(await store.snapshot()),
-    );
+    const [row] = await listOf(recordedKeys.rowsWhere("name", "a").boundTo(await store.snapshot()));
     expect(row?.data.secret.link).toBe(secret.link);
     expect(await recordedStatementsIn(store)).toEqual([key.link]);
   });
@@ -53,7 +49,7 @@ describe("a store", () => {
 
 describe("an intake", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
-    const store = new Store(new SqliteBackend(memoryDatabases()));
+    const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(
@@ -61,7 +57,7 @@ describe("an intake", () => {
     );
     await new Intake(store).receive(bundle);
     expect(await store.get(secret.link)).toEqual(secret.bytes);
-    expect(await listOf(recordedKeys().boundTo(await store.snapshot()))).toEqual([]);
+    expect(await listOf(recordedKeys.boundTo(await store.snapshot()))).toEqual([]);
   });
 });
 

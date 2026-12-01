@@ -2,6 +2,7 @@ import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, typ
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { Derivation, Expression, RowsExpression } from "./collection.ts";
 import { takeStep } from "./kept-steps.ts";
+import type { FunctionTable } from "./mapping.ts";
 import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, Stretch } from "./sqlite-backend.ts";
 
 /**
@@ -14,23 +15,33 @@ export class Source {
   readonly blobCount: number;
   readonly #heldBlobs: Reader;
   readonly #backend: SqliteBackend;
+  readonly #functions: FunctionTable;
 
   /** `blobs` gives `blobCount` links, and `heldBlobs` gives the blobs that `backend` holds. */
-  constructor(blobs: MemberQuery, blobCount: number, heldBlobs: Reader, backend: SqliteBackend) {
+  constructor(
+    blobs: MemberQuery,
+    blobCount: number,
+    heldBlobs: Reader,
+    backend: SqliteBackend,
+    functions: FunctionTable,
+  ) {
     this.blobs = blobs;
     this.blobCount = blobCount;
     this.#heldBlobs = heldBlobs;
     this.#backend = backend;
+    this.#functions = functions;
   }
 
   /**
    * Each step that no outcome is kept of is taken first, those of what the derivation reads before
-   * its own, so that what this gives finds the rows kept.
+   * its own, so that what this gives finds the rows kept. The mapping is bound whether or not a step
+   * is taken, so whether a function is missing does not turn on what is kept.
    */
   async outcomeRowsOf<F extends ValueMap>({ collection, mapping }: Derivation<F>): Promise<OutcomeRowsQuery> {
+    const boundMapping = mapping.boundTo(this.#functions);
     const steps: Steps = { inputs: await collection.membersIn(this), mapping: mapping.definition.link };
     for (const input of await this.#backend.inputsLackingOutcome(steps))
-      await takeStep(this.#backend, mapping, await this.#blobAt(input));
+      await takeStep(this.#backend, steps.mapping, boundMapping, await this.#blobAt(input));
     return { of: "outcomeRows", steps };
   }
 
@@ -90,11 +101,13 @@ const decodedRows = <F extends ValueMap>(
 export class KeptRows {
   readonly #backend: SqliteBackend;
   readonly #heldBlobs: Reader;
+  readonly #functions: FunctionTable;
 
   /** `heldBlobs` gives the blobs that `backend` holds. */
-  constructor(backend: SqliteBackend, heldBlobs: Reader) {
+  constructor(backend: SqliteBackend, heldBlobs: Reader, functions: FunctionTable) {
     this.#backend = backend;
     this.#heldBlobs = heldBlobs;
+    this.#functions = functions;
   }
 
   /** The store as it is now: what is written to it afterwards is no part of it. */
@@ -116,7 +129,7 @@ export class KeptRows {
 
   /** `members` lists each of them once, and the store holds their closures. */
   sourceOfMembers(members: readonly Link<unknown>[]): Source {
-    return new Source({ of: "listed", links: members }, members.length, this.#heldBlobs, this.#backend);
+    return this.#sourceOf({ of: "listed", links: members }, members.length);
   }
 
   /**
@@ -125,6 +138,10 @@ export class KeptRows {
    * blob to check it.
    */
   #sourceOfFirst(blobCount: number): Source {
-    return new Source({ of: "blobs", blobCount }, blobCount, this.#heldBlobs, this.#backend);
+    return this.#sourceOf({ of: "blobs", blobCount }, blobCount);
+  }
+
+  #sourceOf(blobs: MemberQuery, blobCount: number): Source {
+    return new Source(blobs, blobCount, this.#heldBlobs, this.#backend, this.#functions);
   }
 }

@@ -24,7 +24,14 @@ import {
   writtenObjectsOf,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { failuresOf, heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
+import {
+  failuresOf,
+  functionGiving,
+  functionsMade,
+  heldLinksIn,
+  indexOverObjects,
+  recordedStatementsIn,
+} from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
@@ -42,7 +49,7 @@ const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Arra
 
 function sides() {
   const backend = new SqliteBackend(memoryDatabases());
-  return { backend, store: new Store(backend) };
+  return { backend, store: new Store(backend, functionsMade()) };
 }
 
 async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
@@ -52,12 +59,11 @@ async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
 }
 
 const namedSchema = schema("Named", { name: string(), at: integer() });
-const takenNames = () =>
-  indexOverObjects(recordedStatements, takenSchema, namedSchema, async function* ({ data }, reader) {
-    yield { name: (await readObject(reader, data.card.link, cardSchema)).data.name, at: data.at };
-  });
+const takenNames = indexOverObjects(recordedStatements, takenSchema, namedSchema, async function* ({ data }, reader) {
+  yield { name: (await readObject(reader, data.card.link, cardSchema)).data.name, at: data.at };
+});
 
-async function namesIn(store: Store, index = takenNames()): Promise<string[]> {
+async function namesIn(store: Store, index = takenNames): Promise<string[]> {
   const names: string[] = [];
   for await (const { data } of index.boundTo(await store.snapshot()).orderedBy("at")) names.push(data.name);
   return names;
@@ -362,14 +368,14 @@ describe("an index over records", () => {
   });
 
   it("reads of a later snapshot only the statements recorded since", async () => {
-    const { store } = sides();
-    const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     const readTimes: number[] = [];
     const index = indexOverObjects(recordedStatements, takenSchema, namedSchema, ({ data }) => {
       readTimes.push(data.at);
       return [{ name: "", at: data.at }];
     });
+    const { store } = sides();
+    const alice = card("Alice");
+    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     await listOf(index.boundTo(await store.snapshot()));
     await store.record(batchOf([taken(alice, 2)]));
@@ -380,25 +386,26 @@ describe("an index over records", () => {
   });
 
   it("has as the input of a failure the statement that its rows throw on, and not its Record", async () => {
+    const index = indexOverObjects(recordedStatements, takenSchema, namedSchema, () => {
+      throw new Error("not read");
+    });
     const { store } = sides();
     const alice = card("Alice");
     await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    const index = indexOverObjects(recordedStatements, takenSchema, namedSchema, () => {
-      throw new Error("not read");
-    });
     expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([
       { input: taken(alice, 1).link, error: "not read" },
     ]);
   });
 
   it("gives a view its rows, with the store to read what they name", async () => {
+    const takenStatements = indexOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
     const { store } = sides();
     const alice = card("Alice");
     await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     const latest = await view(store, {
-      index: indexOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]),
+      index: takenStatements,
       read: async (rows, reader) => {
         const [row] = await listOf(rows.orderedBy("at"));
         return row && (await readObject(reader, row.data.card.link, cardSchema)).data.name;
@@ -409,11 +416,13 @@ describe("an index over records", () => {
 });
 
 describe("an index over written objects", () => {
-  const writtenNames = () =>
-    indexOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => [
-      { name: data.name, at: 0 },
-    ]);
-  const namesByName = async (store: Store, index: ReturnType<typeof writtenNames>) =>
+  const writtenNames = indexOverObjects(
+    recordedWrittenObjects.linksAt("object"),
+    cardSchema,
+    namedSchema,
+    ({ data }) => [{ name: data.name, at: 0 }],
+  );
+  const namesByName = async (store: Store, index: typeof writtenNames) =>
     (await listOf(index.boundTo(await store.snapshot()).orderedBy("name"))).map(({ data }) => data.name);
 
   it("reads the objects that the Written Objects among the records link to", async () => {
@@ -422,7 +431,7 @@ describe("an index over written objects", () => {
     await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
     await store.record(batchOf([taken(bob, 1)], [...takenSchema.blobs]));
     await store.record(writtenObjectsOf([alice.link], 1));
-    expect(await namesByName(store, writtenNames())).toEqual(["Alice"]);
+    expect(await namesByName(store, writtenNames)).toEqual(["Alice"]);
   });
 
   it("reads nothing for a Written Object that links to a blob that is not an object, and reads the others", async () => {
@@ -431,7 +440,7 @@ describe("an index over written objects", () => {
     const image = utf8("not an object");
     await store.write({ roots: [alice.link, linkOf(image)], blobs: [alice.bytes, ...cardSchema.blobs, image] });
     await store.record(writtenObjectsOf([alice.link, linkOf(image)], 1));
-    expect(await namesByName(store, writtenNames())).toEqual(["Alice"]);
+    expect(await namesByName(store, writtenNames)).toEqual(["Alice"]);
   });
 
   it("reads no object whose Written Object only came to the store", async () => {
@@ -439,18 +448,18 @@ describe("an index over written objects", () => {
     const mallory = card("Mallory");
     const { statements, blobs } = writtenObjectsOf([mallory.link], 1);
     await store.write({ roots: statements, blobs: [mallory.bytes, ...cardSchema.blobs, ...blobs] });
-    expect(await namesByName(store, writtenNames())).toEqual([]);
+    expect(await namesByName(store, writtenNames)).toEqual([]);
   });
 
   it("reads of a later snapshot only what was recorded since, among statements of other schemas", async () => {
-    const { store } = sides();
-    const [alice, bob] = [card("Alice"), card("Bob")];
-    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
     const readNames: string[] = [];
     const index = indexOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => {
       readNames.push(data.name);
       return [{ name: data.name, at: 0 }];
     });
+    const { store } = sides();
+    const [alice, bob] = [card("Alice"), card("Bob")];
+    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     await store.record(writtenObjectsOf([bob.link], 1));
     expect(await namesByName(store, index)).toEqual(["Bob"]);
@@ -461,12 +470,12 @@ describe("an index over written objects", () => {
   });
 
   it("gives the rows of an object once that was written again, which is recorded with the time of each", async () => {
-    const { store } = sides();
-    const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     const index = indexOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => [
       { name: data.name, at: 0 },
     ]);
+    const { store } = sides();
+    const alice = card("Alice");
+    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await store.record(writtenObjectsOf([alice.link], 1));
     await store.record(writtenObjectsOf([alice.link], 1));
     expect(await namesByName(store, index)).toEqual(["Alice"]);
@@ -504,15 +513,16 @@ describe("the Written Objects among the records", () => {
   });
 
   it("link under `object` to what an index is given to read, whatever the blob is", async () => {
+    const readLinks = indexOver(
+      recordedWrittenObjects.linksAt("object"),
+      functionGiving(shownSchema, ({ link }) => [{ card: new LinkValue(link) }]),
+    );
     const { store } = sides();
     const alice = card("Alice");
     const image = utf8("not an object");
     await store.write({ roots: [alice.link, linkOf(image)], blobs: [alice.bytes, ...cardSchema.blobs, image] });
     await store.record(writtenObjectsOf([alice.link, linkOf(image)], 1));
     await store.record(writtenObjectsOf([alice.link], 2));
-    const readLinks = indexOver(recordedWrittenObjects.linksAt("object"), shownSchema, "links read", ({ link }) => [
-      { card: new LinkValue(link) },
-    ]);
     const links = (await listOf(readLinks.boundTo(await store.snapshot()))).map(({ data }) => data.card.link);
     expect(links.sort()).toEqual([alice.link, linkOf(image)].sort());
   });
@@ -520,6 +530,9 @@ describe("the Written Objects among the records", () => {
 
 describe("an index over blobs", () => {
   it("reads the statements recorded among those that came to the store", async () => {
+    const index = indexOverObjects(heldObjectsOf(takenSchema), takenSchema, namedSchema, ({ data }) => [
+      { name: "", at: data.at },
+    ]);
     const { store } = sides();
     const alice = card("Alice");
     const sentStatement = taken(alice, 0);
@@ -528,9 +541,6 @@ describe("an index over blobs", () => {
       blobs: [sentStatement.bytes, alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs],
     });
     await store.record(batchOf([taken(alice, 1)]));
-    const index = indexOverObjects(heldObjectsOf(takenSchema), takenSchema, namedSchema, ({ data }) => [
-      { name: "", at: data.at },
-    ]);
     const rows = await listOf(index.boundTo(await store.snapshot()).orderedBy("at"));
     expect(rows.map(({ data }) => data.at)).toEqual([0, 1]);
   });

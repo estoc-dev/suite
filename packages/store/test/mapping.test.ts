@@ -3,6 +3,7 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { anyMemberObject, memberObjectOf } from "../src/index.ts";
 import {
+  type FunctionName,
   type Mapping,
   mappingJoinedAt,
   mappingNamed,
@@ -21,7 +22,7 @@ const memberCard = memberObjectOf(card);
 const cardPaths = { card: memberCard.link, title: memberCard.field("title") };
 
 const linkTo = ({ link }: { readonly link: Link<unknown> }) => new LinkValue(link);
-const noRows = () => [];
+const [noTitles, titles] = [crypto.randomUUID(), crypto.randomUUID()];
 
 describe("the definition of a mapping", () => {
   it("holds, where paths give the rows, the schema of the rows and what each path takes", () => {
@@ -62,10 +63,7 @@ describe("the definition of a mapping", () => {
   });
 
   it("holds, where a function gives the rows, its name and the schema of the rows", () => {
-    expect(mappingNamed("no titles", titled, noRows).definition.data).toEqual({
-      name: "no titles",
-      rows: linkTo(titled),
-    });
+    expect(mappingNamed(noTitles, titled).definition.data).toEqual({ name: noTitles, rows: linkTo(titled) });
   });
 
   it("has the same link for mappings made apart of the same things", () => {
@@ -79,7 +77,7 @@ describe("the definition of a mapping", () => {
         mappingOfEachLinkFrom(owned, "owner"),
         mappingOfEachInClosureAt(owned, "owner"),
         mappingJoinedAt(owned, "owner", titles, joinedRows),
-        mappingNamed("no titles", titled, noRows),
+        mappingNamed(noTitles, titled),
       ].map(({ definition }) => definition.link);
     };
     const links = linksOfMappings();
@@ -97,16 +95,16 @@ describe("the definition of a mapping", () => {
       [mappingOf(titled), mappingOf(retitled)],
       [mappingOfEachLinkFrom(reowned, "owner"), mappingOfEachLinkFrom(reowned, "keeper")],
       [mappingOfEachLinkFrom(owned, "owner"), mappingOfEachLinkFrom(reowned, "owner")],
-      [mappingNamed("no titles", titled, noRows), mappingNamed("titles", titled, noRows)],
-      [mappingNamed("no titles", titled, noRows), mappingNamed("no titles", retitled, noRows)],
+      [mappingNamed(noTitles, titled), mappingNamed(titles, titled)],
+      [mappingNamed(noTitles, titled), mappingNamed(noTitles, retitled)],
     ];
     for (const [one, other] of differing) expect(one.definition.link).not.toBe(other.definition.link);
   });
 
   it("has, where rows are joined, another link for another mapping that gives the others", () => {
     const joinedRows = encodeSchema({ title: "", fields: { ...owned.document.fields, ...titled.document.fields } });
-    const joinedTo = (name: string) => mappingJoinedAt(owned, "owner", mappingNamed(name, titled, noRows), joinedRows);
-    expect(joinedTo("titles").definition.link).toBe(joinedTo("titles").definition.link);
-    expect(joinedTo("titles").definition.link).not.toBe(joinedTo("no titles").definition.link);
+    const joinedTo = (name: FunctionName) => mappingJoinedAt(owned, "owner", mappingNamed(name, titled), joinedRows);
+    expect(joinedTo(titles).definition.link).toBe(joinedTo(titles).definition.link);
+    expect(joinedTo(titles).definition.link).not.toBe(joinedTo(noTitles).definition.link);
   });
 });

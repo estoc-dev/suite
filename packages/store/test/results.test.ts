@@ -11,7 +11,7 @@ import {
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { failuresOf, indexOverObjects, indexOverRows } from "./objects.ts";
+import { failuresOf, functionsMade, indexOverObjects, indexOverRows } from "./objects.ts";
 
 const note = schema("Note", { text: string() });
 const word = schema("Word", { word: string() });
@@ -30,7 +30,7 @@ const wordOf = (text: string) => encodeObject(word, { word: text });
 const [greeting, blank, unread] = [noteOf("hello world"), noteOf(""), noteOf("almost !unread")];
 
 async function storeHolding(...notes: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(memoryDatabases()));
+  const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
   await store.write({
     roots: notes.map(({ link }) => link),
     blobs: [...notes.map(({ bytes }) => bytes), ...note.blobs],

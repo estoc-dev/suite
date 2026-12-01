@@ -1,6 +1,15 @@
-import { type EncodedObject, encodeObject, type Link, readObjectFitting } from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, type Reader, readObjectFitting } from "@estoc/object";
 import { integer, schema, string } from "@estoc/schema";
-import { heldBlobs, type Index, indexOver, type SqliteBackend, Store, type UniformCollection } from "../src/index.ts";
+import {
+  type HeldBlob,
+  heldBlobs,
+  type Index,
+  indexOver,
+  type SqliteBackend,
+  Store,
+  type UniformCollection,
+} from "../src/index.ts";
+import { functionGiving, functionsMade } from "./objects.ts";
 
 export const note = schema("Note", { text: string() });
 export const wordSchema = schema("Word", { word: string() });
@@ -10,14 +19,17 @@ type WordRow = { readonly word: string };
 export const noteOf = (text: string) => encodeObject(note, { text });
 export const [first, second, wordless] = [noteOf("a"), noteOf("b c"), noteOf("")];
 
-export function wordsCalling(onRead: (link: Link<unknown>) => void): Index<WordRow> {
-  return indexOver(heldBlobs, wordSchema, "words", async function* ({ link }, reader) {
+export const wordsOfBlobCalling = (onRead: (link: Link<unknown>) => void) =>
+  async function* ({ link }: HeldBlob, reader: Reader): AsyncIterable<WordRow> {
     onRead(link);
     const object = await readObjectFitting(reader, link, note);
     if (object === undefined) return;
     if (object.data.text === "") throw new Error("no words");
     for (const word of object.data.text.split(" ")) yield { word };
-  });
+  };
+
+export function wordsCalling(onRead: (link: Link<unknown>) => void): Index<WordRow> {
+  return indexOver(heldBlobs, functionGiving(wordSchema, wordsOfBlobCalling(onRead)));
 }
 
 export async function wordsOf(rows: UniformCollection<WordRow>): Promise<string[]> {
@@ -34,7 +46,7 @@ export async function keepIn(store: Store, ...objects: readonly EncodedObject[])
 }
 
 export async function storeIn(backend: SqliteBackend): Promise<Store> {
-  const store = new Store(backend);
+  const store = new Store(backend, functionsMade());
   await keepIn(store, first, second, wordless);
   return store;
 }

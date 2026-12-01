@@ -13,7 +13,7 @@ import {
   successSchema,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { heldLinksIn, indexOverObjects } from "./objects.ts";
+import { functionGiving, functionOverObjects, functionsMade, heldLinksIn, indexOverObjects } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
 const fields = { name: string(), count: integer(), home: link() };
@@ -39,7 +39,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(memoryDatabases()));
+  const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
   await store.write(batchOf(...objects));
   return store;
 }
@@ -204,14 +204,14 @@ describe("what is made of a collection bound to a snapshot", () => {
   }
 
   it("reads the blobs of the snapshot, whether rows are taken, selected or worked out of them", async () => {
+    const upperShops = functionOverObjects(shop, shopRow, ({ data }) => [{ ...data, name: data.name.toUpperCase() }]);
+    const oneCity = functionGiving(cityRow, () => [{ city: "any" }]);
     const snapshot = await snapshotBeforeLate();
     expect(await namesOf(snapshot.rowsOf(shop))).toEqual(["open", "shut"]);
     expect(await namesOf(snapshot.rowsTaking(shopRow, shopPaths))).toEqual(["open", "shut"]);
     expect(await namesOf(snapshot.rowsOf(shop).rowsWhere("count", 2))).toEqual(["open"]);
-    const upper = indexOverObjects(snapshot, shop, shopRow, ({ data }) => [{ ...data, name: data.name.toUpperCase() }]);
-    expect(await namesOf(upper)).toEqual(["OPEN", "SHUT"]);
-    const whole = indexOver(snapshot, cityRow, "one city of any blob", () => [{ city: "any" }]);
-    expect(await rowsOf(whole)).toHaveLength(1);
+    expect(await namesOf(indexOver(snapshot, upperShops))).toEqual(["OPEN", "SHUT"]);
+    expect(await rowsOf(indexOver(snapshot, oneCity))).toHaveLength(1);
   });
 
   it("reads the rows of the snapshot, whether they are selected, followed, joined or put together", async () => {
@@ -257,11 +257,11 @@ describe("what is made of a collection bound to a snapshot", () => {
   });
 
   it("reads the results of the rows in the snapshot", async () => {
-    const snapshot = await snapshotBeforeLate();
-    const named = indexOverObjects(heldBlobs, shop, shopRow, ({ data }) => {
+    const openShops = indexOverObjects(heldBlobs, shop, shopRow, ({ data }) => {
       if (data.name === "shut") throw new Error("shut is not read");
       return [data];
-    }).boundTo(snapshot);
+    });
+    const named = openShops.boundTo(await snapshotBeforeLate());
     expect(await namesOf(named)).toEqual(["open"]);
     expect(await rowsOf(named.results.rowsOf(successSchema))).toHaveLength(1);
     const failures = await rowsOf(named.results.rowsOf(failureSchema));

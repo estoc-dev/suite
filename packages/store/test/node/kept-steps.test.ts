@@ -1,12 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Link, readObjectFitting } from "@estoc/object";
+import type { Link } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { indexOver, SqliteBackend } from "../../src/index.ts";
+import { SqliteBackend } from "../../src/index.ts";
 import { nodeDatabases } from "../../src/node.ts";
-import { failuresOf } from "../objects.ts";
-import { lengthSchema, note, storeIn, wordless, wordSchema, wordsCalling, wordsOf } from "../words.ts";
+import { failuresOf, indexOverRows } from "../objects.ts";
+import { lengthSchema, note, storeIn, wordless, wordsCalling, wordsOf } from "../words.ts";
 
 describe("what a store kept of a blob", () => {
   it("is given to another store that keeps to the same file, where the index gave rows, gave none, or failed", async () => {
@@ -20,9 +20,9 @@ describe("what a store kept of a blob", () => {
       for (const backend of backends) backend.close();
       await rm(folder, { recursive: true });
     });
-    const [store, laterStore] = [await storeIn(backends[0]), await storeIn(backends[1])];
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
+    const [store, laterStore] = [await storeIn(backends[0]), await storeIn(backends[1])];
     await wordsOf(words.boundTo(await store.snapshot()));
     expect(givenLinks).toContain(note.link);
     givenLinks.length = 0;
@@ -43,13 +43,10 @@ describe("what a store kept of a blob", () => {
       for (const backend of backends) backend.close();
       await rm(folder, { recursive: true });
     });
-    const [store, laterStore] = [await storeIn(backends[0]), await storeIn(backends[1])];
     const words = wordsCalling(() => {});
+    const lengths = indexOverRows(words, lengthSchema, ({ data }) => [{ length: data.word.length }]);
+    const [store, laterStore] = [await storeIn(backends[0]), await storeIn(backends[1])];
     await wordsOf(words.boundTo(await store.snapshot()));
-    const lengths = indexOver(words, lengthSchema, "lengths", async function* ({ link }, reader) {
-      const row = await readObjectFitting(reader, link, wordSchema);
-      if (row !== undefined) yield { length: row.data.word.length };
-    });
     const read: number[] = [];
     for await (const { data } of lengths.boundTo(await laterStore.snapshot())) read.push(data.length);
     expect(read).toEqual([1]);

@@ -1,7 +1,7 @@
 import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
 import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
-import { type Arrivals, type Collection, heldBlobs, type Index, indexOver } from "@estoc/store";
+import { type Arrivals, type Collection, heldBlobs, type Index, indexOver, NamedFunction } from "@estoc/store";
 import type { People, Person } from "./person.ts";
 
 const { signedIdentities } = identityKit;
@@ -23,16 +23,23 @@ export interface IdentityVersionRows {
   rowsOf(identifier: Link<unknown>): AsyncIterable<{ readonly data: IdentityVersionData }>;
 }
 
+export const identityVersionsOfBlob = new NamedFunction(
+  "ab3c3343-0af9-404f-86f9-e4f5b33e46df",
+  "identity versions",
+  identityVersionSchema,
+  async function* ({ link }, reader) {
+    const object = await readObjectFitting(reader, link, signedIdentities.schema);
+    if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object, reader));
+  },
+);
+
 /**
  * A row of each Signed Identity among the blobs that `collection` gives, where it and each identity
  * version it follows verify. One that does not verify fails. A blob that names the schema of a
  * Signed Identity and does not fit it is not one, and gives no row.
  */
 export function identityVersionsOver(collection: Collection): Index<IdentityVersionData> {
-  return indexOver(collection, identityVersionSchema, "identity versions", async function* ({ link }, reader) {
-    const object = await readObjectFitting(reader, link, signedIdentities.schema);
-    if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object, reader));
-  });
+  return indexOver(collection, identityVersionsOfBlob);
 }
 
 /**

@@ -19,9 +19,9 @@ import {
   readObjectNaming,
   schemaOf,
 } from "@estoc/object";
-import { peopleView } from "@estoc/people";
+import { peopleFunctions, peopleView } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import { recordSchema, SqliteBackend, Store, view } from "@estoc/store";
+import { FunctionTable, recordSchema, SqliteBackend, Store, view } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -824,7 +824,7 @@ function sqliteParts(path: string) {
     accounts.close();
     mailboxes.close();
   };
-  return { store: new Store(backend), accounts, mailboxes, close };
+  return { store: new Store(backend, new FunctionTable(peopleFunctions)), accounts, mailboxes, close };
 }
 
 const bob = signer(ed25519, 6);

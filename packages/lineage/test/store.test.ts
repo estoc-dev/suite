@@ -1,8 +1,17 @@
-import { encodeObject, type Implementation, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import {
+  encodeObject,
+  type Implementation,
+  type Link,
+  LinkValue,
+  readObjectNaming,
+  type ValueMap,
+} from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
+  FunctionTable,
   type Index,
   indexOver,
+  NamedFunction,
   recordedWrittenObjects,
   SqliteBackend,
   Store,
@@ -28,20 +37,23 @@ type HeadIndex = Index<Head>;
 
 const writtenObjects = recordedWrittenObjects.linksAt("object");
 
-const headsOfEachWrittenLineage = (name: string, headsOf: (lineage: Lineage) => Iterable<Head>): HeadIndex =>
-  indexOver(writtenObjects, headSchema, name, async function* ({ link }, reader) {
+const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterable<Head>) =>
+  new NamedFunction(crypto.randomUUID(), label, headSchema, async function* ({ link }, reader) {
     const head = await readObjectNaming(reader, link, lineageNodeSchema);
     if (head !== undefined) yield* headsOf(await lineages.read(head.link, reader));
   });
 
-const headsOfSeries = headsOfEachWrittenLineage("heads of series", ({ first, head }) => [
+const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, head }) => [
   { of: new LinkValue(first.link), head: new LinkValue(head.link) },
 ]);
-const headsOfItems = headsOfEachWrittenLineage("heads of items", ({ items, head }) =>
+const headsOfEachItem = headsOfEachLineage("heads of items", ({ items, head }) =>
   items.map((item) => ({ of: new LinkValue(item), head: new LinkValue(head.link) })),
 );
+const headsOfSeries: HeadIndex = indexOver(writtenObjects, headsOfEachSeries);
+const headsOfItems: HeadIndex = indexOver(writtenObjects, headsOfEachItem);
 
-const newStore = () => new Store(new SqliteBackend(nodeDatabases()));
+const newStore = (...functions: readonly NamedFunction<ValueMap>[]) =>
+  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]));
 
 async function recordHeads(store: Store, ...chains: readonly Lineage[]) {
   const notes = [first, second, third, other].map(({ bytes }) => bytes);
@@ -113,7 +125,18 @@ const notes = lineages.schemaLineageOf([v1, v2]);
 
 describe("an index that reads by a schema lineage", () => {
   it("holds the rows of the written objects of every version, and none of another schema", async () => {
-    const store = newStore();
+    const titled = schema("Titled", { text: string(), title: string() });
+    const titledNotesOfBlob = new NamedFunction(
+      crypto.randomUUID(),
+      "titled notes",
+      titled,
+      async function* ({ link, bytes }, reader) {
+        if (!notes.hasSchemaNamedBy(bytes)) return;
+        const { text, title } = await notes.read(link, reader);
+        yield { text, title: title ?? "" };
+      },
+    );
+    const store = newStore(titledNotesOfBlob);
     await recordHeads(store, lineages.startingWith(first));
     const untitled = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
@@ -122,12 +145,7 @@ describe("an index that reads by a schema lineage", () => {
       blobs: [untitled.bytes, titledObject.bytes, ...notes.blobs],
     });
     await store.record(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
-    const titled = schema("Titled", { text: string(), title: string() });
-    const titledNotes = indexOver(writtenObjects, titled, "titled notes", async function* ({ link, bytes }, reader) {
-      if (!notes.hasSchemaNamedBy(bytes)) return;
-      const { text, title } = await notes.read(link, reader);
-      yield { text, title: title ?? "" };
-    });
+    const titledNotes = indexOver(writtenObjects, titledNotesOfBlob);
     const rows: DataOf<typeof titled>[] = [];
     for await (const { data } of titledNotes.boundTo(await store.snapshot()).orderedBy("text")) rows.push(data);
     expect(rows).toEqual([

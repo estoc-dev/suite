@@ -20,9 +20,9 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { peopleView } from "@estoc/people";
+import { peopleFunctions, peopleView } from "@estoc/people";
 import { link, optional, schema, string } from "@estoc/schema";
-import { Intake, SqliteBackend, Store, view } from "@estoc/store";
+import { FunctionTable, Intake, SqliteBackend, Store, view } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { type Delivery, type Mailbox, type MailboxData, MailboxKey, mailboxAt, Post } from "../src/index.ts";
@@ -246,7 +246,7 @@ describe("two people who meet", () => {
       const by = signer(ed25519, fill);
       const signedIdentity = await publish(by, { at: 0 });
       const backend = new SqliteBackend(nodeDatabases());
-      const store = new Store(backend);
+      const store = new Store(backend, new FunctionTable(peopleFunctions));
       const actor = signatures.actor(by, signedIdentity, async (inHand) =>
         (await view(store, peopleView)).current(inHand),
       );

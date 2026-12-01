@@ -10,6 +10,7 @@ import {
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { collectionSchema, membersOf } from "./collection-object.ts";
+import { FunctionTable } from "./mapping.ts";
 import { KeptRows } from "./source.ts";
 import type { SqliteBackend } from "./sqlite-backend.ts";
 
@@ -54,9 +55,9 @@ export class StoreOf implements Store {
   readonly #backend: SqliteBackend;
   readonly #keptRows: KeptRows;
 
-  constructor(backend: SqliteBackend) {
+  constructor(backend: SqliteBackend, functions: FunctionTable = new FunctionTable([])) {
     this.#backend = backend;
-    this.#keptRows = new KeptRows(backend, this);
+    this.#keptRows = new KeptRows(backend, this, functions);
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -97,4 +98,4 @@ export class StoreOf implements Store {
   }
 }
 
-export const Store: new (backend: SqliteBackend) => Store = StoreOf;
+export const Store: new (backend: SqliteBackend, functions?: FunctionTable) => Store = StoreOf;

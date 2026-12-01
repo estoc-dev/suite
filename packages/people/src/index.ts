@@ -1,12 +1,21 @@
 import { identityKit, type Signature } from "@estoc/identity";
-import { type Link, LinkValue } from "@estoc/object";
-import type { View } from "@estoc/store";
-import { type IdentityVersionData, identityVersions, peopleSeenIn } from "./identity-versions.ts";
+import { type Link, LinkValue, type ValueMap } from "@estoc/object";
+import type { NamedFunction, View } from "@estoc/store";
+import {
+  type IdentityVersionData,
+  identityVersions,
+  identityVersionsOfBlob,
+  peopleSeenIn,
+} from "./identity-versions.ts";
 import type { People, Person, SeenIdentityVersions } from "./person.ts";
+import { verifiedSignaturesOfBlob } from "./verified-signatures.ts";
 
 export { type IdentityVersionData, identityVersions, identityVersionsOver } from "./identity-versions.ts";
 export type { People, Person, SeenIdentityVersions } from "./person.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
+
+/** What a store runs to read the indexes made here: its table holds each of them. */
+export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [identityVersionsOfBlob, verifiedSignaturesOfBlob];
 
 export interface StorePeople extends People {
   personIdentifiedBy(identifier: Link<unknown>): Promise<Person | undefined>;

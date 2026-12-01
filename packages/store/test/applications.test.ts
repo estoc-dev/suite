@@ -13,7 +13,7 @@ import { link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { recordedWrittenObjects, SqliteBackend, Store, writtenObjectsOf } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { indexOverObjects, recordedStatementsIn } from "./objects.ts";
+import { functionsMade, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 // Two people, each with a store, handing each other bundles. What one writes is in their store,
 // with a record that it was written; what comes from the other is kept in the store, with a record
@@ -27,7 +27,7 @@ const contactSchema = schema("Contact", { name: string() });
 // Both people run one application, which gives its schemas with each write;
 // the store keeps those that what is written names.
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
-const newStore = () => new Store(new SqliteBackend(memoryDatabases()));
+const newStore = () => new Store(new SqliteBackend(memoryDatabases()), functionsMade());
 
 async function recordsOf<F extends ValueMap>(store: Store, schema: Schema<F>): Promise<EncodedObject<F>[]> {
   const statements: EncodedObject<F>[] = [];
@@ -94,6 +94,12 @@ describe("an object slipped into a bundle", () => {
   });
 
   it("is not among what the receiver recorded when it is in the closure of the bundle's root, though it is of a schema the receiver writes", async () => {
+    const writtenContacts = indexOverObjects(
+      recordedWrittenObjects.linksAt("object"),
+      contactSchema,
+      contactSchema,
+      ({ data }) => [data],
+    );
     const bob = newStore();
     const contact = encodeObject(contactSchema, { name: "Alice" });
     await bob.write({ roots: [contact.link], blobs: [contact.bytes, ...schemas] });
@@ -104,12 +110,6 @@ describe("an object slipped into a bundle", () => {
     await receive(bob, encodeBundle(reply.link, [reply.bytes, slippedContact.bytes]));
 
     expect((await readObject(bob, slippedContact.link, contactSchema)).data.name).toBe("Mallory, a friend of Bob's");
-    const writtenContacts = indexOverObjects(
-      recordedWrittenObjects.linksAt("object"),
-      contactSchema,
-      contactSchema,
-      ({ data }) => [data],
-    );
     const names: string[] = [];
     for await (const { data } of writtenContacts.boundTo(await bob.snapshot()).orderedBy("name")) names.push(data.name);
     expect(names).toEqual(["Alice"]);

@@ -4,6 +4,7 @@ import { wasmDatabases } from "@estoc/store/wasm";
 import { portChannel } from "./channel.ts";
 import { Runtime } from "./runtime.ts";
 import { suiteActions } from "./suite-actions.ts";
+import { suiteFunctions } from "./suite-functions.ts";
 import { suiteLists } from "./suite-lists.ts";
 
 /**
@@ -16,7 +17,7 @@ import { suiteLists } from "./suite-lists.ts";
 async function openRuntime(): Promise<Runtime> {
   const databases = await wasmDatabases({ blobsPath: "/store/blobs", keptOutcomesPath: "/store/kept-outcomes" });
   return new Runtime(
-    new Store(new SqliteBackend(databases)),
+    new Store(new SqliteBackend(databases), suiteFunctions),
     suiteLists,
     suiteActions({ transports: [httpTransport] }),
   );

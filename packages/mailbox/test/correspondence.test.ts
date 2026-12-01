@@ -8,9 +8,18 @@ import {
   SoftwareSigner,
 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { peopleView } from "@estoc/people";
+import { peopleFunctions, peopleView } from "@estoc/people";
 import { link, schema, string } from "@estoc/schema";
-import { Intake, RefusedBatch, SqliteBackend, Store, view, writtenObjectSchema, writtenObjectsOf } from "@estoc/store";
+import {
+  FunctionTable,
+  Intake,
+  RefusedBatch,
+  SqliteBackend,
+  Store,
+  view,
+  writtenObjectSchema,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import {
@@ -57,7 +66,7 @@ async function personActingAs(
   actorOver = (store: Store) =>
     signatures.actor(signer, signedIdentity, async (inHand) => (await view(store, peopleView)).current(inHand)),
 ): Promise<Person> {
-  const store = new Store(backend);
+  const store = new Store(backend, new FunctionTable(peopleFunctions));
   const post = new Post(store, { transports: [network.transport], clock });
   const intake = new Intake(store, clock);
   const actor = actorOver(store);

@@ -1,7 +1,15 @@
 import { identityKit } from "@estoc/identity";
 import { LinkValue, readObjectFitting, type Schema } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
-import { anyMemberObject, type Collection, type Index, indexOver, linkedBlob, memberObjectOf } from "@estoc/store";
+import {
+  anyMemberObject,
+  type Collection,
+  type Index,
+  indexOver,
+  linkedBlob,
+  memberObjectOf,
+  NamedFunction,
+} from "@estoc/store";
 
 const { signatures } = identityKit;
 
@@ -13,12 +21,11 @@ const verifiedSignatureSchema = schema("Verified Signature", {
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
-/**
- * A row says nothing of what is signed but its link, and nothing of whether the signature is
- * honored: that depends on the identity versions a reader has seen.
- */
-export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
-  return indexOver(collection, verifiedSignatureSchema, "verified signatures", async function* ({ link }, reader) {
+export const verifiedSignaturesOfBlob = new NamedFunction(
+  "a5f9b0eb-087f-49f4-80c1-861b9c69a100",
+  "verified signatures",
+  verifiedSignatureSchema,
+  async function* ({ link }, reader) {
     const object = await readObjectFitting(reader, link, signatures.schema);
     if (object === undefined) return;
     const signature = await signatures.verify(object, reader);
@@ -27,7 +34,15 @@ export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSi
       signature: new LinkValue(signature.link),
       object: new LinkValue(signature.object),
     };
-  });
+  },
+);
+
+/**
+ * A row says nothing of what is signed but its link, and nothing of whether the signature is
+ * honored: that depends on the identity versions a reader has seen.
+ */
+export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
+  return indexOver(collection, verifiedSignaturesOfBlob);
 }
 
 const signature = memberObjectOf(signatures.schema);

@@ -8,9 +8,12 @@ import {
 } from "@estoc/object";
 import {
   type Collection,
+  FunctionTable,
   failureSchema,
+  type HeldBlob,
   type Index,
   indexOver,
+  NamedFunction,
   recordedStatements,
   type Store,
   type UniformCollection,
@@ -33,20 +36,39 @@ export async function failuresOf<F extends ValueMap>(rows: UniformCollection<F>)
   return failures;
 }
 
-let indexCount = 0;
+const madeFunctions: NamedFunction<ValueMap>[] = [];
 
-/** Each index is given under a name of its own, so that none is taken to give what another gave. */
+/** Each function is given a name of its own, so that none is taken to give what another gave. */
+export function functionGiving<F extends ValueMap>(
+  rows: Schema<F>,
+  rowsOf: (blob: HeldBlob, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
+): NamedFunction<F> {
+  const named = new NamedFunction(crypto.randomUUID(), `function ${madeFunctions.length}`, rows, rowsOf);
+  madeFunctions.push(named);
+  return named;
+}
+
+/** Those that `functionGiving` has made so far: a store runs the ones made before it. */
+export const functionsMade = (): FunctionTable => new FunctionTable(madeFunctions);
+
+export function functionOverObjects<S extends ValueMap, F extends ValueMap>(
+  objectSchema: Schema<S>,
+  rowSchema: Schema<F>,
+  rows: (object: EncodedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
+): NamedFunction<F> {
+  return functionGiving(rowSchema, async function* ({ link }, reader) {
+    const object = await readObjectFitting(reader, link, objectSchema);
+    if (object !== undefined) yield* rows(object, reader);
+  });
+}
+
 export function indexOverObjects<S extends ValueMap, F extends ValueMap>(
   collection: Collection,
   objectSchema: Schema<S>,
   rowSchema: Schema<F>,
   rows: (object: EncodedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Index<F> {
-  indexCount += 1;
-  return indexOver(collection, rowSchema, `index ${indexCount}`, async function* ({ link }, reader) {
-    const object = await readObjectFitting(reader, link, objectSchema);
-    if (object !== undefined) yield* rows(object, reader);
-  });
+  return indexOver(collection, functionOverObjects(objectSchema, rowSchema, rows));
 }
 
 export function indexOverRows<S extends ValueMap, F extends ValueMap>(

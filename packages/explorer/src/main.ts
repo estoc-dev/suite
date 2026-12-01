@@ -26,5 +26,5 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   const stop = () => server.close();
   process.once("SIGTERM", stop).once("SIGINT", stop);
   // Whoever waits for this line can open the page from then on.
-  console.log(`${database} is shown at ${server.origin}/socket.html`);
+  console.log(`${database} is shown at ${server.origin}`);
 }

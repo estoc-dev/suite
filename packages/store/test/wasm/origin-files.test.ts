@@ -3,18 +3,24 @@ import { wasmDatabases } from "../../src/wasm.ts";
 
 describe("wasmDatabases", () => {
   it.each([
+    "",
+    "/",
+    "files/notes",
+    "/files/notes/",
+    "/files//notes",
+    "/files/../notes",
     "/files/June notes",
+    "/files/June%20notes",
     "/files/notes?of=June",
     "/files/notes#June",
-    "/files/../notes",
-    "files/notes",
+    "/files/notes.db",
     "/files/筆記",
-  ])("rejects %j, which the files of an origin would hold under another name", async (path) => {
+  ])("rejects %j as the path of a file of the origin", async (path) => {
     await expect(wasmDatabases({ blobsPath: path, keptOutcomesPath: "/files/outcomes" })).rejects.toThrow(
-      "under another name",
+      "is not a path of names",
     );
     await expect(wasmDatabases({ blobsPath: "/files/blobs", keptOutcomesPath: path })).rejects.toThrow(
-      "under another name",
+      "is not a path of names",
     );
   });
 });

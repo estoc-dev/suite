@@ -1,6 +1,5 @@
 import sqlite3InitModule, { type Database, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite-backend.ts";
-import { escapedPath } from "./sqlite-name.ts";
 
 class WasmConnection implements SqliteConnection {
   readonly #sqlite3: Sqlite3Static;
@@ -38,18 +37,21 @@ class WasmConnection implements SqliteConnection {
   }
 }
 
-/** Each a path from the root of the private file system of the origin, as `/store/blobs`. */
+/**
+ * Each a path from the root of the private file system of the origin, as `/store/blobs`: one name or
+ * more, each after a `/` and of the letters `a` to `z` and `A` to `Z`, digits, `-` and `_` alone.
+ */
 export interface OriginFiles {
   readonly blobsPath: string;
   readonly keptOutcomesPath: string;
 }
 
 function originNameOf(path: string): string {
-  // The file system opens the file at the path of a URL that it makes of the name. A name that this
-  // path does not repeat, as one with a space, a `?` or a `..`, would be opened as another file.
-  if (new URL(path, "file://irrelevant").pathname !== path)
-    throw new Error(`The files of an origin would hold ${JSON.stringify(path)} under another name`);
-  return `file:${escapedPath(path)}?vfs=opfs-wl`;
+  // SQLite reads the name as a URI, and the file system then reads what is left as a URL and by the
+  // names between each `/`. A path of these characters alone names the same file to all three.
+  if (!/^(\/[A-Za-z0-9_-]+)+$/.test(path))
+    throw new Error(`${JSON.stringify(path)} is not a path of names of letters, digits, "-" and "_"`);
+  return `file:${path}?vfs=opfs-wl`;
 }
 
 /**

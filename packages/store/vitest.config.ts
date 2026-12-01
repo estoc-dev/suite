@@ -1,7 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// The tests run once on each connection. Those under test/node are of files, which SQLite built to
-// WASM does not reach in Node.
+// Those under test/node are of files, which SQLite built to WASM does not reach in Node.
 export default defineConfig({
   test: {
     projects: [

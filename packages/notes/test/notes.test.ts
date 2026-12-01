@@ -1,13 +1,30 @@
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { type Store, view } from "@estoc/store";
+import type { Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
-import { currentNotesView, type NoteVersionObject, notes, noteVersionSchema, noteVersions } from "../src/index.ts";
+import {
+  currentNoteVersions,
+  type NoteObject,
+  type NoteVersionObject,
+  notes,
+  noteVersionSchema,
+  noteVersions,
+} from "../src/index.ts";
 import { newStore, noteAt, record, revise, write } from "./store.ts";
+
+const currentIn = async (store: Store) => currentNoteVersions.boundTo(await store.snapshot());
 
 async function currentVersions(store: Store): Promise<Link<NoteVersionObject>[]> {
   const versions: Link<NoteVersionObject>[] = [];
-  for await (const { link } of (await view(store, currentNotesView)).versions()) versions.push(link);
+  for await (const { link } of await currentIn(store)) versions.push(link);
   return versions.sort();
+}
+
+async function versionOf(
+  current: typeof currentNoteVersions,
+  note: Link<NoteObject>,
+): Promise<NoteVersionObject | undefined> {
+  for await (const version of current.rowsWhere("note", new LinkValue(note))) return version;
+  return undefined;
 }
 
 describe("the notes of a store", () => {
@@ -49,7 +66,7 @@ describe("the current notes", () => {
     const note = await write(store, "milk", 1000);
     const latest = await revise(store, note, "milk, eggs", 3000);
     await revise(store, note, "milk, flour", 2000);
-    const current = await (await view(store, currentNotesView)).versionOf(note);
+    const current = await versionOf(await currentIn(store), note);
     expect(current?.link).toBe(latest);
     expect(await currentVersions(store)).toEqual([latest]);
   });
@@ -65,7 +82,7 @@ describe("the current notes", () => {
       const versions: Link<NoteVersionObject>[] = [];
       for (const text of texts) versions.push(await revise(store, note.link, text, 2000));
       const last = versions.sort().at(-1);
-      expect((await (await view(store, currentNotesView)).versionOf(note.link))?.link).toBe(last);
+      expect((await versionOf(await currentIn(store), note.link))?.link).toBe(last);
       expect(await currentVersions(store)).toEqual([last]);
     }
   });
@@ -75,24 +92,24 @@ describe("the current notes", () => {
     const first = await write(store, "milk", 1000);
     const second = await write(store, "milk", 1000);
     await revise(store, second, "milk, eggs", 2000);
-    const current = await view(store, currentNotesView);
-    expect((await current.versionOf(first))?.data.text).toBe("milk");
-    expect((await current.versionOf(second))?.data.text).toBe("milk, eggs");
+    const current = await currentIn(store);
+    expect((await versionOf(current, first))?.data.text).toBe("milk");
+    expect((await versionOf(current, second))?.data.text).toBe("milk, eggs");
     expect(await currentVersions(store)).toHaveLength(2);
   });
 
   it("give no version of a note that none was recorded of", async () => {
     const store = newStore();
     await write(store, "milk", 1000);
-    expect(await (await view(store, currentNotesView)).versionOf(noteAt(5).link)).toBeUndefined();
+    expect(await versionOf(await currentIn(store), noteAt(5).link)).toBeUndefined();
   });
 
-  it("take in a version recorded after they were viewed only when viewed again", async () => {
+  it("take in a version recorded after a snapshot only when read of a later one", async () => {
     const store = newStore();
     const note = await write(store, "milk", 1000);
-    const earlierView = await view(store, currentNotesView);
+    const earlier = await currentIn(store);
     await revise(store, note, "milk, eggs", 2000);
-    expect((await earlierView.versionOf(note))?.data.text).toBe("milk");
-    expect((await (await view(store, currentNotesView)).versionOf(note))?.data.text).toBe("milk, eggs");
+    expect((await versionOf(earlier, note))?.data.text).toBe("milk");
+    expect((await versionOf(await currentIn(store), note))?.data.text).toBe("milk, eggs");
   });
 });

@@ -31,6 +31,12 @@ export type FieldNames<F> = readonly (keyof F & string)[];
  * collection is one of these with the source it is bound to, where it has one.
  */
 export abstract class Expression {
+  /**
+   * Whether what it gives among some blobs it gives among any blobs that hold those as well. It is
+   * worked out of what the expression is made of: one that reads groups anywhere within is not.
+   */
+  abstract readonly isMonotone: boolean;
+
   abstract membersIn(source: Source): Promise<MemberQuery>;
 }
 
@@ -50,12 +56,14 @@ export class Derivation<F extends ValueMap> extends RowsExpression<F> {
   readonly schema: Schema<F>;
   readonly collection: Expression;
   readonly mapping: Mapping<F>;
+  readonly isMonotone: boolean;
 
   constructor(schema: Schema<F>, collection: Expression, mapping: Mapping<F>) {
     super();
     this.schema = schema;
     this.collection = collection;
     this.mapping = mapping;
+    this.isMonotone = collection.isMonotone;
   }
 
   rowsIn(source: Source): Promise<RowsQuery> {
@@ -65,6 +73,7 @@ export class Derivation<F extends ValueMap> extends RowsExpression<F> {
 
 class RowsWhere<F extends ValueMap> extends RowsExpression<F> {
   readonly schema: Schema<F>;
+  readonly isMonotone: boolean;
   readonly #rows: RowsExpression<F>;
   readonly #field: string;
   readonly #value: FieldValue;
@@ -73,6 +82,7 @@ class RowsWhere<F extends ValueMap> extends RowsExpression<F> {
     super();
     requireFieldComparedWith(rows.schema, field, value);
     this.schema = rows.schema;
+    this.isMonotone = rows.isMonotone;
     this.#rows = rows;
     this.#field = field;
     this.#value = fieldValueOf(rows.schema, field, value);
@@ -85,11 +95,13 @@ class RowsWhere<F extends ValueMap> extends RowsExpression<F> {
 
 class RowsUnion<F extends ValueMap> extends RowsExpression<F> {
   readonly schema: Schema<F>;
+  readonly isMonotone: boolean;
   readonly #rows: readonly RowsExpression<F>[];
 
   constructor(schema: Schema<F>, rows: readonly RowsExpression<F>[]) {
     super();
     this.schema = schema;
+    this.isMonotone = rows.every((each) => each.isMonotone);
     this.#rows = rows;
   }
 
@@ -155,6 +167,15 @@ export class Collection {
     return boundSourceOf(this).blobCount;
   }
 
+  /**
+   * Whether each of its members among some blobs is one among any blobs that hold those as well, as
+   * a later snapshot of a store holds those of an earlier one. A row that comes of a group is not:
+   * the group is another object once another row holds its key.
+   */
+  get isMonotone(): boolean {
+    return this.#expression.isMonotone;
+  }
+
   async memberCount(): Promise<number> {
     return boundSourceOf(this).memberCountOf(this.#expression);
   }
@@ -192,6 +213,8 @@ export class Collection {
  */
 export const heldBlobs: Collection = new Collection(
   new (class extends Expression {
+    readonly isMonotone = true;
+
     async membersIn(source: Source): Promise<MemberQuery> {
       return source.blobs;
     }
@@ -204,6 +227,8 @@ export const heldBlobs: Collection = new Collection(
  */
 export const linkedBlob: Collection = new Collection(
   new (class extends Expression {
+    readonly isMonotone = true;
+
     membersIn(): Promise<MemberQuery> {
       return Promise.reject(
         new Error("an index that reads linkedBlob is what rows are joined to, and a source gives it no blob"),
@@ -237,10 +262,12 @@ function rowsMappedAt<N extends string>(
 }
 
 class ResultsBehind<F extends ValueMap> extends Expression {
+  readonly isMonotone: boolean;
   readonly #rows: RowsExpression<F>;
 
   constructor(rows: RowsExpression<F>) {
     super();
+    this.isMonotone = rows.isMonotone;
     this.#rows = rows;
   }
 
@@ -250,17 +277,42 @@ class ResultsBehind<F extends ValueMap> extends Expression {
 }
 
 class BlobsLinkedAt<N extends string> extends Expression {
+  readonly isMonotone: boolean;
   readonly #rows: RowsExpression<LinkedRow<N>>;
   readonly #field: N;
 
   constructor(rows: RowsExpression<LinkedRow<N>>, field: N) {
     super();
+    this.isMonotone = rows.isMonotone;
     this.#rows = rows;
     this.#field = field;
   }
 
   async membersIn(source: Source): Promise<MemberQuery> {
     return { of: "linksAt", rows: await this.#rows.rowsIn(source), field: this.#field };
+  }
+}
+
+function requireValueUnder({ document }: Schema, field: string): void {
+  const rowField = fieldOf(document, field);
+  if (rowField === undefined) throw new Error(`a row of ${document.title} has no field ${field}`);
+  if (rowField.optional === true)
+    throw new Error(`a row of ${document.title} may leave out ${field}, and each row grouped has a key`);
+}
+
+class GroupsBy<F extends ValueMap> extends Expression {
+  readonly isMonotone = false;
+  readonly #rows: RowsExpression<F>;
+  readonly #field: string;
+
+  constructor(rows: RowsExpression<F>, field: string) {
+    super();
+    this.#rows = rows;
+    this.#field = field;
+  }
+
+  membersIn(source: Source): Promise<MemberQuery> {
+    return source.groupsOf(this.#rows, this.#field);
   }
 }
 
@@ -354,6 +406,17 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   linksAt<N extends string>(this: UniformCollection<LinkedRow<N>>, field: N): Collection {
     requireLinkAt(this.#rows.schema, field);
     return new Collection(new BlobsLinkedAt(this.#rows, field), sourceOf(this));
+  }
+
+  /**
+   * Its members are objects of `groupSchema`, one for each value that the rows hold under `field`,
+   * which every row of the schema holds a value under. A group holds every row of that value among
+   * the blobs of the source, so it is worked out each time the collection is read, and an index over
+   * the groups reads again each one that another row came into.
+   */
+  groupedBy<N extends keyof F & string>(field: N): Collection {
+    requireValueUnder(this.#rows.schema, field);
+    return new Collection(new GroupsBy(this.#rows, field), sourceOf(this));
   }
 
   /**

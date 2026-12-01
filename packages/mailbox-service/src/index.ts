@@ -1,4 +1,4 @@
-export { acknowledgements } from "./acknowledgements.ts";
+export { acknowledgements, mailboxServiceFunctions } from "./acknowledgements.ts";
 export {
   type Account,
   type AccountOffer,

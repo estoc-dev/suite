@@ -21,7 +21,7 @@ import {
 } from "@estoc/object";
 import { peopleFunctions, peopleView } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import { FunctionTable, recordSchema, SqliteBackend, Store, view } from "@estoc/store";
+import { arrivalFunctions, FunctionTable, recordSchema, SqliteBackend, Store, view } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -35,6 +35,7 @@ import {
   mailboxAcknowledgementSchema,
   mailboxOfferSchema,
   mailboxRequestSchema,
+  mailboxServiceFunctions,
   pickupAnswerSchema,
   pickupRequestSchema,
   recordedIdentityVersions,
@@ -824,7 +825,12 @@ function sqliteParts(path: string) {
     accounts.close();
     mailboxes.close();
   };
-  return { store: new Store(backend, new FunctionTable(peopleFunctions)), accounts, mailboxes, close };
+  return {
+    store: new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions])),
+    accounts,
+    mailboxes,
+    close,
+  };
 }
 
 const bob = signer(ed25519, 6);

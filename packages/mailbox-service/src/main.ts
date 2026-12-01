@@ -2,8 +2,9 @@ import { access, open } from "node:fs/promises";
 import { ed25519, identityKit } from "@estoc/identity";
 import { Keyring } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
-import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { arrivalFunctions, FunctionTable, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
+import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serve } from "./node.ts";
 import { setUpNotary } from "./notary.ts";
 import { loadMailboxService } from "./server.ts";
@@ -34,7 +35,10 @@ async function start(): Promise<void> {
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
-  const store = new Store(backend, new FunctionTable(peopleFunctions));
+  const store = new Store(
+    backend,
+    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
+  );
   const keyring = new Keyring(store, identityKit.secretKeys);
   const service = await loadMailboxService(keyring, {
     origin,
@@ -74,7 +78,10 @@ async function setUp(): Promise<void> {
   await (await open(database, "wx", 0o600)).close();
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
-    const store = new Store(backend, new FunctionTable(peopleFunctions));
+    const store = new Store(
+      backend,
+      new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
+    );
     const keyring = new Keyring(store, identityKit.secretKeys);
     const root = await keyring.generate(ed25519);
     const signedIdentity = await setUpNotary(keyring, root.link, { store, at: Date.now() });

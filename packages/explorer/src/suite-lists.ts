@@ -1,5 +1,5 @@
 import { heldKeys } from "@estoc/keyring";
-import { heldMailboxKeys, mailboxGrants, signedIdentityArrivalsView } from "@estoc/mailbox";
+import { heldMailboxKeys, mailboxGrants, signedIdentityArrivals } from "@estoc/mailbox";
 import {
   acknowledgements,
   locations,
@@ -15,7 +15,7 @@ export const suiteLists = [
   listOfRows(identityVersions, "Identity Versions", ["identifier", "at", "signedIdentity"]),
   listOfRows(heldMailboxKeys, "Held Mailbox Keys", ["key"]),
   listOfRows(mailboxGrants, "Mailbox Grants", ["from", "to", "at", "signature"]),
-  listOfRows(signedIdentityArrivalsView.index, "Arrivals of Roots and Signed Identities", ["object", "at"]),
+  listOfRows(signedIdentityArrivals, "Earliest Arrivals of Roots and Signed Identities", ["object"]),
   listOfRows(locations, "Locations", ["identifier", "at", "service"]),
   listOfRows(acknowledgements, "Acknowledgements", ["acceptance", "acknowledgement"]),
   listOfRows(openedMailboxes, "Opened Mailboxes", ["transport", "acknowledgement"]),

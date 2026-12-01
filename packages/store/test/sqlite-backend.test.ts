@@ -22,5 +22,6 @@ describe("a SqliteBackend that is closed", () => {
     await expect(backend.linksOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();
     await expect(backend.objectsOf({ of: "outcomeRows", steps: stepsOf(mapping, input) })).rejects.toThrow();
     await expect(keep(backend, mapping, input, rowsGiven())).rejects.toThrow();
+    await expect(backend.keepObjects(blobsOf("one"))).rejects.toThrow();
   });
 });

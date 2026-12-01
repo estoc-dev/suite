@@ -8,7 +8,7 @@ import type { FieldValue, KeptRow, SqliteBackend } from "./sqlite-backend.ts";
 const valuesByFieldOf = ({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> =>
   new Map(Object.entries<Value>(data).map(([field, value]) => [field, fieldValueOf(schema, field, value)]));
 
-const blobsByLinkOf = (objects: readonly EncodedObject[]): ReadonlyMap<Link<unknown>, Uint8Array> =>
+export const blobsByLinkOf = (objects: readonly EncodedObject[]): ReadonlyMap<Link<unknown>, Uint8Array> =>
   new Map(objects.flatMap(blobsOf).map((bytes) => [linkOf(bytes), bytes]));
 
 /**

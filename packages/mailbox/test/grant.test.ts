@@ -19,7 +19,7 @@ import {
   objectFormat,
 } from "@estoc/object";
 import { peopleFunctions, peopleView } from "@estoc/people";
-import { FunctionTable, Intake, SqliteBackend, Store, view } from "@estoc/store";
+import { arrivalFunctions, arrivalsIn, FunctionTable, Intake, SqliteBackend, Store, view } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, test } from "vitest";
 import {
@@ -31,7 +31,7 @@ import {
   mailboxGrantTo,
   Post,
 } from "../src/index.ts";
-import { signedIdentityArrivalsView } from "../src/signed-identity-arrivals.ts";
+import { signedIdentityArrivals } from "../src/signed-identity-arrivals.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 
 // People who each keep a store and receive at a mailbox of their own. Whoever
@@ -64,7 +64,7 @@ const signerOf = (fill: number) => SoftwareSigner.fromSecretKey(ed25519, new Uin
 async function person(fill: number, backend = new SqliteBackend(nodeDatabases())): Promise<Person> {
   const signer = signerOf(fill);
   const signedIdentity = await publish(signer, { at: 0 });
-  const store = new Store(backend, new FunctionTable(peopleFunctions));
+  const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
   const actor = signatures.actor(signer, signedIdentity, async (inHand) =>
     (await view(store, peopleView)).current(inHand),
   );
@@ -123,7 +123,7 @@ const grantFrom = async ({ store }: Person, from: Person, to: Person) =>
   (await view(store, grantSeriesView)).grantFrom(
     from.identifier,
     to.identifier,
-    (await view(store, peopleView)).asOfArrival(await view(store, signedIdentityArrivalsView)),
+    (await view(store, peopleView)).asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(await store.snapshot()))),
   );
 
 describe("the index of mailbox grants", () => {
@@ -471,7 +471,7 @@ describe("a grant by an agent that a later identity version does not list", () =
     await handOver(former, bob, (await give(former, bob, [], 9_000)).link);
     const latest = await grantFrom(bob, current, bob);
 
-    const again = { ...bob, store: new Store(backend, new FunctionTable(peopleFunctions)) };
+    const again = { ...bob, store: new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions])) };
     expect(latest?.signature.link).toBe(before.link);
     expect((await grantFrom(again, current, bob))?.signature.link).toBe(before.link);
   });

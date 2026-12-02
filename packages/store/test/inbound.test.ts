@@ -4,15 +4,15 @@ import { type DataOf, integer, link, optional, schema, string } from "@estoc/sch
 import { describe, expect, it } from "vitest";
 import {
   inboundSchema,
+  ReceiveBundleTask,
   type ReceivedBundle,
   RefusedBatch,
-  receiveBundle,
   recordedStatements,
   SqliteBackend,
   Store,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { functionsMade, indexOverObjects, recordedStatementsIn, taskOf } from "./objects.ts";
+import { functionsMade, indexOverObjects, recordedStatementsIn, tasksAt } from "./objects.ts";
 
 // why: every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
@@ -32,7 +32,7 @@ function sides() {
   return {
     store,
     receive: async (bundle: ReceivedBundle, at: number, via?: EncodedObject) =>
-      receiveBundle(bundle, await taskOf(store, at), via),
+      tasksAt(store, at).run(new ReceiveBundleTask(bundle, via)),
   };
 }
 
@@ -64,7 +64,7 @@ describe("inboundSchema", () => {
   });
 });
 
-describe("receiveBundle", () => {
+describe("ReceiveBundleTask", () => {
   it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
     const { store, receive } = sides();
     const image = utf8("an image");
@@ -151,7 +151,7 @@ describe("receiveBundle", () => {
   });
 });
 
-describe("what receiveBundle records", () => {
+describe("what ReceiveBundleTask records", () => {
   const arrivalSchema = schema("Arrival", { bundle: link<never>(), at: integer() });
   const cameIn = indexOverObjects(recordedStatements, inboundSchema, arrivalSchema, ({ data }) => [
     { bundle: data.bundle, at: data.at },

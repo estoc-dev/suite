@@ -15,14 +15,14 @@ import {
   arrivalFunctions,
   earliestArrivalsOf,
   FunctionTable,
-  receiveBundle,
+  ReceiveBundleTask,
   SqliteBackend,
   Store,
   type UniformCollection,
   writtenObjectsOf,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { taskOf } from "./objects.ts";
+import { tasksAt } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const noteSchema = schema("Note", { text: string() });
@@ -62,7 +62,7 @@ function sides() {
     arrivals: () => arrivalsOf(store),
     async receive(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)]));
-      await receiveBundle(bundle, await taskOf(store, at));
+      await tasksAt(store, at).run(new ReceiveBundleTask(bundle));
     },
     async record(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
       await store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });

@@ -1,6 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, type SignedIdentityObject, signedIdentitySchema } from "@estoc/identity";
-import { Keyring } from "@estoc/keyring";
+import { GenerateKeyTask, Keyring } from "@estoc/keyring";
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
@@ -8,7 +8,7 @@ import {
   arrivalFunctions,
   FunctionTable,
   perform,
-  receiveBundle,
+  ReceiveBundleTask,
   SqliteBackend,
   Store,
   Tasks,
@@ -49,9 +49,9 @@ async function person(): Promise<Person> {
   );
   const tasks = new Tasks(store, clock);
   const keyring = new Keyring(secretKeys);
-  const key = await tasks.run((task) => keyring.generate(ed25519, task));
+  const key = await tasks.run(new GenerateKeyTask(secretKeys, ed25519));
   const root = await keyring.signerFor(key.link, await tasks.reading());
-  if (root === undefined) throw new Error("a keyring signs with a key it generated");
+  if (root === undefined) throw new Error(`the keyring gives no signer for ${key.link}, which was just generated`);
   const signedIdentity = await publish(root, { at: 0 });
   await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
   return { store, tasks, signedIdentity, environment: { transports: [network.transport] } };
@@ -59,7 +59,7 @@ async function person(): Promise<Person> {
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
-  await to.tasks.run((task) => receiveBundle(bundle, task));
+  await to.tasks.run(new ReceiveBundleTask(bundle));
 }
 
 async function acquaintances(): Promise<[Person, Person]> {

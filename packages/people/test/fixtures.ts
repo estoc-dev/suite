@@ -1,6 +1,6 @@
 import { type CurveScheme, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import { FunctionTable, type Reading, SqliteBackend, Store, type Task, Tasks } from "@estoc/store";
+import { FunctionTable, type Reading, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { countingIdentityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
 
@@ -10,7 +10,7 @@ export const signer = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 
-export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
+export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
 
 export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
 

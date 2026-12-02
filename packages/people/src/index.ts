@@ -1,6 +1,6 @@
-import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
+import { identityKit, type Signature, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
-import { type NamedFunction, type Reading, receiveBundle, type Task } from "@estoc/store";
+import type { NamedFunction, Reading } from "@estoc/store";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
@@ -20,6 +20,7 @@ export {
   peopleIn,
 } from "./identity-versions.ts";
 export type { People, Person, SeenIdentityVersions } from "./person.ts";
+export { ReceiveIdentityVersionTask } from "./receive-identity-version-task.ts";
 export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
@@ -33,21 +34,12 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
   signaturesHonoredAsOfArrivalOfIdentifier,
 ];
 
-/**
- * must: people answer by the identity versions a reading holds, so receive one that comes from
- * elsewhere in a task before the reading that asks the people for what goes by it, such as whether
- * a signature that carries it is honored.
- */
-export async function receiveIdentityVersion(signedIdentity: SignedIdentityObject, task: Task): Promise<void> {
-  await receiveBundle({ link: signedIdentity.link as Link<never>, blobs: () => signedIdentity.blobs }, task);
-}
-
 export interface Actor {
   readonly identifier: Link<unknown>;
   /**
    * why: a function property and not a method, because TypeScript compares the parameters of a
-   * method both ways. As a property, an actor that asks for more than a reading, such as a task to
-   * commit in, is refused where it is assigned.
+   * method both ways. As a property, an actor that asks for more than a reading is refused where it
+   * is assigned.
    */
   readonly sign: (object: { readonly link: Link<unknown> }, reading: Reading) => Promise<Signature>;
 }

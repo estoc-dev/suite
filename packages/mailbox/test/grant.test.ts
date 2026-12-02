@@ -21,7 +21,7 @@ import { type Actor, actorSigningWith, peopleFunctions } from "@estoc/people";
 import {
   arrivalFunctions,
   FunctionTable,
-  receiveBundle,
+  ReceiveBundleTask,
   SqliteBackend,
   Store,
   Tasks,
@@ -107,13 +107,11 @@ async function give(from: Person, to: Person, mailboxes: Link<EncodedObject<Mail
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
-  await to.tasks.run((task) => receiveBundle(bundle, task));
+  await to.tasks.run(new ReceiveBundleTask(bundle));
 }
 
 const seeIdentityVersion = (someone: Person, identityVersion: SignedIdentityObject) =>
-  someone.tasks.run((task) =>
-    receiveBundle(decodeBundle(encodeBundle(identityVersion.link, identityVersion.blobs)), task),
-  );
+  someone.tasks.run(new ReceiveBundleTask(decodeBundle(encodeBundle(identityVersion.link, identityVersion.blobs))));
 
 async function send(from: Person, to: Person, root: Link<unknown>) {
   await handOver(to, from, to.inbox.mailbox);
@@ -160,7 +158,7 @@ describe("the index of mailbox grants", () => {
     );
     const misfitSignature = await signedBy(mallory, { link: linkOf(misfit) });
     const blobs = [...misfitSignature.blobs, misfit, ...mailboxGrantSchema.blobs, ...bob.signedIdentity.blobs];
-    await bob.tasks.run((task) => receiveBundle(decodeBundle(encodeBundle(misfitSignature.link, blobs)), task));
+    await bob.tasks.run(new ReceiveBundleTask(decodeBundle(encodeBundle(misfitSignature.link, blobs))));
 
     const data = await grantsIn(bob.store);
     expect(data.map((row) => row.signature.link)).toEqual([signature.link]);
@@ -414,10 +412,9 @@ describe("a grant by an agent that a later identity version does not list", () =
       signature: new Uint8Array(64),
     });
     const blobs = removalIdentityVersion.blobs.filter((blob) => linkOf(blob) !== removalIdentityVersion.link);
-    await bob.tasks.run((task) =>
-      receiveBundle(
+    await bob.tasks.run(
+      new ReceiveBundleTask(
         decodeBundle(encodeBundle(forgedIdentityVersion.link, [forgedIdentityVersion.bytes, ...blobs])),
-        task,
       ),
     );
     expect(await bob.store.get(forgedIdentityVersion.link)).toEqual(forgedIdentityVersion.bytes);

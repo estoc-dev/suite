@@ -1,14 +1,17 @@
 import type { Bundle } from "@estoc/bundle";
-import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
-import { joinedBatch, RefusedBatch, receiveBundle, type Tasks, writtenObjectsOf } from "@estoc/store";
+import { RefusedBatch, type Tasks } from "@estoc/store";
 import { Correspondence } from "./correspondence.ts";
 import { heldMailboxKeys } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, mailboxAt, type Options, type Transport } from "./mailbox.ts";
 import type { Pickup } from "./pickup.ts";
-import { type MailboxData, type MailboxKeyData, mailboxKeySchema, mailboxSchema, outboundSchema } from "./schema.ts";
+import { ReceiveAtMailboxTask } from "./receive-at-mailbox-task.ts";
+import { RecordMailboxKeyTask } from "./record-mailbox-key-task.ts";
+import { RecordOutboundTask } from "./record-outbound-task.ts";
+import { type MailboxData, type MailboxKeyData, mailboxKeySchema, mailboxSchema } from "./schema.ts";
 
 export interface Delivery {
   readonly direction: "inbound" | "outbound";
@@ -54,14 +57,7 @@ export class Post {
       mailbox: new LinkValue(mailbox.link),
       secret: new LinkValue(secret.link),
     });
-    await this.#tasks.run(async (task) => {
-      await task.commit(
-        joinedBatch(
-          { statements: [object.link], blobs: [object, secret, mailbox, transport].flatMap((each) => blobsOf(each)) },
-          writtenObjectsOf([mailbox.link], task.at),
-        ),
-      );
-    });
+    await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox, [secret, transport]));
     return this.#inbox(mailbox, object.link, key);
   }
 
@@ -100,18 +96,7 @@ export class Outbox {
   async send(root: Link<unknown>): Promise<Delivery> {
     const closure = await (await this.#tasks.reading()).closure(root);
     await this.#mailbox.send(root, closure.values());
-    const { mailbox } = this;
-    const bundle = root as Link<never>;
-    return this.#tasks.run(async (task) => {
-      const { at } = task;
-      const outbound = encodeObject(outboundSchema, {
-        bundle: new LinkValue(bundle),
-        mailbox: new LinkValue(mailbox),
-        at,
-      });
-      await task.commit({ statements: [outbound.link], blobs: blobsOf(outbound) });
-      return { direction: "outbound", bundle, mailbox, at, link: outbound.link };
-    });
+    return this.#tasks.run(new RecordOutboundTask(root as Link<never>, this.mailbox));
   }
 }
 
@@ -172,10 +157,7 @@ export class Inbox {
     }
   }
 
-  async #keep(bundle: Bundle): Promise<Delivery> {
-    return this.#tasks.run(async (task) => {
-      const { link } = await receiveBundle(bundle, task, this.#mailbox);
-      return { direction: "inbound", bundle: bundle.link, mailbox: this.mailbox, at: task.at, link };
-    });
+  #keep(bundle: Bundle): Promise<Delivery> {
+    return this.#tasks.run(new ReceiveAtMailboxTask(this.#mailbox, bundle));
   }
 }

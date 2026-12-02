@@ -1,19 +1,13 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
-import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
+import { encodeObject, LinkValue } from "@estoc/object";
 import { actorSigningWith, peopleFunctions } from "@estoc/people";
-import {
-  arrivalFunctions,
-  FunctionTable,
-  joinedBatch,
-  SqliteBackend,
-  Store,
-  Tasks,
-  writtenObjectsOf,
-} from "@estoc/store";
+import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { Services } from "./client.ts";
+import { KeepMailboxTask } from "./keep-mailbox-task.ts";
+import { WriteIdentityVersionTask } from "./write-identity-version-task.ts";
 
 // why: anyone who reads this can sign as the test identity, which is all right for an account that
 // only tests a service. Nothing here opens what is sealed to the mailbox's key, so any 32 bytes do
@@ -39,14 +33,7 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   );
   const tasks = new Tasks(store, Date.now);
   const signedIdentity = await identityKit.publish(signer, { at: 0 });
-  await tasks.run((task) =>
-    task.commit(
-      joinedBatch(
-        { roots: [signedIdentity.link], blobs: signedIdentity.blobs },
-        writtenObjectsOf([signedIdentity.link], task.at),
-      ),
-    ),
-  );
+  await tasks.run(new WriteIdentityVersionTask(signedIdentity));
   const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
   const services = new Services(tasks);
   const { account, mailbox: offer } = await services.fetch(origin);
@@ -54,7 +41,7 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   await account.accept(actor);
   const transport = await offer.open(actor, MAILBOX_KEY);
   const mailbox = encodeObject(mailboxSchema, { key: MAILBOX_KEY, transport: new LinkValue(transport.link) });
-  await tasks.run((task) => task.commit({ roots: [mailbox.link], blobs: blobsOf(mailbox) }));
+  await tasks.run(new KeepMailboxTask(mailbox));
   return {
     url: transport.data.url,
     async pickUp() {

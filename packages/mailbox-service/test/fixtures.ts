@@ -21,7 +21,6 @@ import {
   recordedStatements,
   SqliteBackend,
   Store,
-  type Task,
   Tasks,
   writtenObjectSchema,
 } from "@estoc/store";
@@ -31,8 +30,8 @@ import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { type MailboxTerms, mailboxServiceFunctions, type ServiceData, serviceSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
 import { serve } from "../src/node.ts";
-import { setUpNotary } from "../src/notary.ts";
 import { loadMailboxService, type MailboxService } from "../src/server.ts";
+import { SetUpNotaryTask } from "../src/set-up-notary-task.ts";
 
 export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
 export const signer = (scheme: CurveScheme, fill: number) =>
@@ -77,7 +76,7 @@ export const keyringOf = (by: Signer): Pick<Keyring, "signerFor"> => ({
   signerFor: async (key) => (key === keys.encode(by.key).link ? by : undefined),
 });
 
-export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
+export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
 
 export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
 
@@ -117,7 +116,7 @@ export async function setUpService({
   readonly by?: Signer;
   readonly store: Store;
 }) {
-  return setUpNotary(keyringOf(by), keys.encode(by.key).link, new Tasks(store, () => start));
+  return new Tasks(store, () => start).run(new SetUpNotaryTask(keyringOf(by), keys.encode(by.key).link));
 }
 
 async function recordsIdentityVersion(store: Store): Promise<boolean> {

@@ -12,17 +12,36 @@ export interface Reading {
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
 }
 
-export interface Task extends Reading {
-  commit(batch: Batch): Promise<void>;
+export interface TaskOutcome<O> {
+  readonly output: O;
+  readonly batch?: Batch | undefined;
 }
 
 /**
- * must: what is run is given a task and nothing else, and still reads what it holds besides, as what
+ * must: a task is given a reading and nothing else, and still reads what it was made with, as what
  * holds a store reads that store; a task is no boundary on what it reads.
  */
+export interface Task<O> {
+  /**
+   * why: a function property and not a method, because TypeScript compares the parameters of a
+   * method both ways. As a property, a task that asks for more than a reading is refused where it
+   * is assigned.
+   */
+  readonly outcomeAt: (reading: Reading) => Promise<TaskOutcome<O>>;
+}
+
 export interface Tasks {
   reading(): Promise<Reading>;
-  run<T>(content: (task: Task) => Promise<T>): Promise<T>;
+  run<O>(task: Task<O>): Promise<Awaited<O>>;
+}
+
+/**
+ * why: a task whose output is a promise has answered once that is fulfilled. What runs a task takes
+ * the outcome here, so where it then fails over the batch, it leaves no output still to be rejected.
+ */
+export async function settledOutcomeOf<O>(task: Task<O>, reading: Reading): Promise<TaskOutcome<Awaited<O>>> {
+  const outcome = await task.outcomeAt(reading);
+  return { output: await outcome.output, batch: outcome.batch };
 }
 
 class StoreReading implements Reading {
@@ -45,19 +64,6 @@ class StoreReading implements Reading {
   }
 }
 
-class StoreTask extends StoreReading implements Task {
-  readonly #store: Store;
-
-  constructor(at: UnixMilliseconds, snapshot: Collection, store: Store) {
-    super(at, snapshot);
-    this.#store = store;
-  }
-
-  commit(batch: Batch): Promise<void> {
-    return this.#store.commit(batch);
-  }
-}
-
 class StoreTasks implements Tasks {
   readonly #store: Store;
   readonly #clock: () => UnixMilliseconds;
@@ -69,17 +75,18 @@ class StoreTasks implements Tasks {
 
   async reading(): Promise<Reading> {
     /**
-     * why: the clock is read once the snapshot is taken. So where each run stamps what it writes with
-     * the `at` of its task, and the clock does not go back, nothing in the snapshot is stamped later
-     * than `at`.
+     * why: the clock is read once the snapshot is taken. So where each task stamps what it proposes
+     * with the `at` of its reading, and the clock does not go back, nothing in the snapshot is stamped
+     * later than `at`.
      */
     const snapshot = await this.#store.snapshot();
     return new StoreReading(this.#clock(), snapshot);
   }
 
-  async run<T>(content: (task: Task) => Promise<T>): Promise<T> {
-    const { at, snapshot } = await this.reading();
-    return content(new StoreTask(at, snapshot, this.#store));
+  async run<O>(task: Task<O>): Promise<Awaited<O>> {
+    const { output, batch } = await settledOutcomeOf(task, await this.reading());
+    if (batch !== undefined) await this.#store.commit(batch);
+    return output;
   }
 }
 

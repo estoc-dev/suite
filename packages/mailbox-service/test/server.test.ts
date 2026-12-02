@@ -707,8 +707,8 @@ describe("a mailbox service started again", () => {
     const startedElsewhere = await memoryService({ store: elsewhere, origin: "https://post.example", start: 500 });
     const signedElsewhere = await bundleOf(await getRoot(startedElsewhere.service));
 
-    // The second reading of the store in a start is the snapshot it selects a Service by. It is held
-    // until the other Service is written.
+    // A start reads the store to load its notary, then takes the snapshot it selects a Service by.
+    // That second reading is held until the other Service is written.
     let release = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -724,11 +724,18 @@ describe("a mailbox service started again", () => {
     await store.write({ roots: [first.link], blobs: first.blobs });
     await memoryService({ store, start: 1_000 });
     heldCounts = 0;
-    const starting = memoryService({ store, start: 2_000 });
+    const starting = loadMailboxService(keyringOf(serviceSigner), {
+      origin: "https://mail.example",
+      store,
+      accounts: new MemoryAccounts(),
+      mailboxes: new MemoryMailboxes(),
+      terms,
+      clock: () => 2_000,
+    });
     await vi.waitFor(() => expect(heldCounts).toBe(2));
     await store.write({ roots: [signedElsewhere.link], blobs: [...signedElsewhere.blobs()] });
     release();
-    const { service } = await starting;
+    const service = await starting;
 
     const { signature, data } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(crisis.link);
@@ -1054,7 +1061,7 @@ describe("a mailbox service whose store holds a later identity version than a re
     return { service, actor, postHoldingLaterVersion, root: await rootOf(service) };
   }
 
-  it("signs an acknowledgement at when the request came in, however long reading that version takes", async () => {
+  it("signs an acknowledgement at the at of the task that answers, however long reading that version takes", async () => {
     const clock = { now: 1_000 };
     const { actor, postHoldingLaterVersion, root } = await serviceHoldingLaterVersion({ clock });
     const acceptance = await actor.sign(root.offer);

@@ -22,8 +22,8 @@ export interface Task {
 /**
  * Each run is a task of its own, a run inside another included.
  *
- * - What is written during a run is no part of its task's snapshot, so reading it takes another
- *   run.
+ * - What is written during a run is no part of its task's snapshot, so it takes another run for the
+ *   rows of a view to take it in.
  * - What is run is given a task and nothing else. What it holds besides, a store among them, it can
  *   still read.
  */

@@ -12,13 +12,17 @@ import { isRecord, type RecordObject, recordOf, recordSchema } from "./record.ts
 import type { SqliteBackend } from "./sqlite-backend.ts";
 
 export interface Batch {
-  readonly roots: Iterable<Link<unknown>>;
+  readonly roots?: Iterable<Link<unknown>>;
+  readonly statements?: Iterable<Link<unknown>>;
   readonly blobs: Iterable<Bytes<unknown>>;
 }
 
-export interface RecordBatch {
-  readonly statements: Iterable<Link<unknown>>;
-  readonly blobs: Iterable<Bytes<unknown>>;
+export function joinedBatch(...batches: readonly Batch[]): Batch {
+  return {
+    roots: batches.flatMap(({ roots = [] }) => [...roots]),
+    statements: batches.flatMap(({ statements = [] }) => [...statements]),
+    blobs: batches.flatMap(({ blobs }) => [...blobs]),
+  };
 }
 
 export class RefusedBatch extends Error {

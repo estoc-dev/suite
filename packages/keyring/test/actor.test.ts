@@ -24,7 +24,7 @@ const newStore = () => new Store(new SqliteBackend(nodeDatabases()), new Functio
 
 const taskOf = (store: Store): Promise<Task> => new Tasks(store, () => 0).run(async (task) => task);
 
-const hold = (store: Store, { link, blobs }: SignedIdentityObject) => store.write({ roots: [link], blobs });
+const hold = (store: Store, { link, blobs }: SignedIdentityObject) => store.commit({ roots: [link], blobs });
 
 const generateKey = async (store: Store) => new Keyring(secretKeys).generate(ed25519, await taskOf(store));
 

@@ -34,9 +34,9 @@ async function recordsOf<F extends ValueMap>(store: Store, schema: Schema<F>): P
 
 async function receive(store: Store, file: Uint8Array) {
   const bundle = decodeBundle(file);
-  await store.write({ roots: [bundle.link], blobs: [...schemas, ...bundle.blobs()] });
+  await store.commit({ roots: [bundle.link], blobs: [...schemas, ...bundle.blobs()] });
   const received = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.link) });
-  await store.record({ statements: [received.link], blobs: [received.bytes, ...receivedSchema.blobs] });
+  await store.commit({ statements: [received.link], blobs: [received.bytes, ...receivedSchema.blobs] });
   return received;
 }
 
@@ -48,7 +48,7 @@ describe("a reply", () => {
     const aliceStore = newStore();
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
-    await aliceStore.write({ roots: [reply.link], blobs: [note.bytes, reply.bytes, ...schemas] });
+    await aliceStore.commit({ roots: [reply.link], blobs: [note.bytes, reply.bytes, ...schemas] });
     const file = encodeBundle(reply.link, (await aliceStore.closure(reply.link)).values());
 
     const bob = newStore();
@@ -96,8 +96,8 @@ describe("an object slipped into a bundle", () => {
     );
     const bob = newStore();
     const contact = encodeObject(contactSchema, { name: "Alice" });
-    await bob.write({ roots: [contact.link], blobs: [contact.bytes, ...schemas] });
-    await bob.record(writtenObjectsOf([contact.link], Date.now()));
+    await bob.commit({ roots: [contact.link], blobs: [contact.bytes, ...schemas] });
+    await bob.commit(writtenObjectsOf([contact.link], Date.now()));
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
     const reply = replyTo(slippedContact, "a friend of yours");

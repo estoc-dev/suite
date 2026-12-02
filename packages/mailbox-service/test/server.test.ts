@@ -488,7 +488,7 @@ describe("a mailbox service", () => {
     });
     const signature = await asService.sign(earlier);
     const blobs = [...signature.blobs, earlier.bytes, droppedOffer.bytes, ...droppedSchema.blobs];
-    await store.write({ roots: [signature.link], blobs });
+    await store.commit({ roots: [signature.link], blobs });
     expect((await post(service, droppedOffer.link, (await directAcceptance(droppedOffer)).file)).status).toBe(410);
   });
 
@@ -507,7 +507,7 @@ describe("a mailbox service", () => {
       isCrisis: true,
       at: 2_000,
     });
-    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     await memoryService({ store, accounts, mailboxes, start: 3_000 });
     const actor = await actorOf(alice);
     const { file } = await directAcceptance((await rootOf(service)).offer);
@@ -531,9 +531,9 @@ describe("a mailbox service", () => {
     assert.exists(greater);
     assert.exists(lesser);
     for (const { object, signature } of [greater, lesser])
-      await first.store.write({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await first.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
     for (const { object, signature } of [lesser, greater])
-      await second.store.write({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await second.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
     for (const { service } of [first, second])
       expect((await rootOf(service)).signature.link).toBe(greater.signature.link);
   });
@@ -634,7 +634,7 @@ describe("a mailbox service first started on a store that holds identity version
     const store = memoryStore();
     const agent = signer(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.key], at: 500 });
-    await store.write({ roots: [listing.link], blobs: listing.blobs });
+    await store.commit({ roots: [listing.link], blobs: listing.blobs });
     const { service } = await memoryService({ store });
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
@@ -646,7 +646,7 @@ describe("a mailbox service first started on a store that holds identity version
     const store = memoryStore();
     const agent = signer(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.key], at: 500 });
-    await store.write({ roots: [listing.link], blobs: listing.blobs });
+    await store.commit({ roots: [listing.link], blobs: listing.blobs });
     await setUpService({ store });
     await expect(memoryService({ store, by: agent })).rejects.toThrow(
       `the keyring does not hold the Secret Key of ${serviceRoot.link}`,
@@ -657,7 +657,7 @@ describe("a mailbox service first started on a store that holds identity version
     const store = memoryStore();
     const first = await publish(serviceSigner, { at: 500 });
     const crisis = await publish(serviceSigner, { prior: first, isCrisis: true, at: 600 });
-    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     const { service } = await memoryService({ store });
     expect((await getRoot(service)).status).toBe(200);
     expect((await rootOf(service)).signature.signedIdentity.link).toBe(crisis.link);
@@ -699,7 +699,7 @@ describe("a mailbox service started again", () => {
     const first = await publish(serviceSigner, { at: 100 });
     const crisis = await publish(serviceSigner, { prior: first, isCrisis: true, at: 200 });
     const store = memoryStore();
-    await store.write({ roots: [first.link], blobs: first.blobs });
+    await store.commit({ roots: [first.link], blobs: first.blobs });
     await memoryService({ store, start: 1_000 });
 
     let release = () => {};
@@ -722,7 +722,7 @@ describe("a mailbox service started again", () => {
       terms,
     });
     await vi.waitFor(() => expect(isAsked).toBe(true));
-    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     release();
     await starting;
 
@@ -748,7 +748,7 @@ describe("a mailbox service started again", () => {
     const mailbox = await openMailbox(service, actor);
     const before = await rootOf(service);
     const crisis = await publish(serviceSigner, { prior: before.signature.signedIdentity, isCrisis: true, at: 2_000 });
-    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     const { service: again } = await memoryService({ store, accounts, mailboxes, start: 3_000 });
     const after = await rootOf(again);
     expect(after.signature.signedIdentity.link).toBe(crisis.link);
@@ -771,7 +771,7 @@ describe("a mailbox service started again", () => {
     const sendId = hex.encode(firstMailboxAcknowledgement.acknowledgement.data.sendId);
     expect((await post(service, sendId, ciphertextOf(1))).status).toBe(204);
     const crisis = await publish(serviceSigner, { prior: before.signature.signedIdentity, isCrisis: true, at: 2_000 });
-    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     const { service: again } = await memoryService({ store, accounts, mailboxes, start: 3_000 });
     const repeatedAcceptanceResponse = await postAcceptance(again, acceptance.file);
     expect(repeatedAcceptanceResponse.status).toBe(200);
@@ -809,7 +809,7 @@ describe("a mailbox service started again", () => {
     const { file: requestFile } = await mailboxRequest(await actorOf(alice), before.mailbox.offer);
     expect((await postMailboxRequest(service, requestFile)).status).toBe(201);
     const crisis = await publish(serviceSigner, { prior: before.signature.signedIdentity, isCrisis: true, at: 2_000 });
-    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     const { service: again } = await memoryService({ store, accounts, mailboxes, start: 3_000 });
     const answers = async () => [
       ...(await Promise.all(
@@ -822,7 +822,7 @@ describe("a mailbox service started again", () => {
     const records = await recordedObjectsOf(store);
 
     const laterIdentityVersion = await publish(serviceSigner, { prior: crisis, agents: [otherService.key], at: 4_000 });
-    await store.write({
+    await store.commit({
       roots: [laterIdentityVersion.link],
       blobs: laterIdentityVersion.blobs,
     });
@@ -982,8 +982,8 @@ function isWrittenTo(schema: Link<unknown>, bytes: Uint8Array): boolean {
   }
 }
 
-describe("a mailbox service that failed to record an acknowledgement signed again", () => {
-  it("records it when the request is posted again, and once however often it is posted after", async () => {
+describe("a mailbox service whose store failed to take an acknowledgement signed again", () => {
+  it("holds none of it, then records it when the request is posted again, and once however often it is posted after", async () => {
     const backend = new InterruptedBackend(nodeDatabases());
     const store = memoryStore(backend);
     const { service, accounts, mailboxes } = await memoryService({ store });
@@ -993,7 +993,7 @@ describe("a mailbox service that failed to record an acknowledgement signed agai
     const { file } = await mailboxRequest(actor, before.mailbox.offer);
     const first = await mailboxAcknowledgementIn(await postMailboxRequest(service, file));
     const crisis = await publish(serviceSigner, { prior: before.signature.signedIdentity, isCrisis: true, at: 2_000 });
-    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     const { service: again } = await memoryService({ store, accounts, mailboxes, start: 3_000 });
 
     backend.isInterrupted = true;
@@ -1002,7 +1002,7 @@ describe("a mailbox service that failed to record an acknowledgement signed agai
     const recordedAtInterruption = await writtenObjectsIn(store);
     const renewal = await mailboxAcknowledgementIn(await postMailboxRequest(again, file));
     expect(renewal.signature.link).not.toBe(first.signature.link);
-    expect(heldAtInterruption).toContain(renewal.signature.link);
+    expect(heldAtInterruption).not.toContain(renewal.signature.link);
     expect(recordedAtInterruption).not.toContain(renewal.signature.link);
     const records = await writtenObjectsIn(store);
     expect(records).toContain(renewal.signature.link);
@@ -1038,7 +1038,7 @@ describe("a mailbox service whose store holds a later identity version than a re
           async pull(controller) {
             const laterVersion = await publish(alice, { prior: latest, at: latest.identity.at + 1_000 });
             latest = laterVersion;
-            await store.write({ roots: [laterVersion.link], blobs: laterVersion.blobs });
+            await store.commit({ roots: [laterVersion.link], blobs: laterVersion.blobs });
             backend.onGet = (link) => {
               if (link !== laterVersion.link) return;
               backend.onGet = undefined;
@@ -1189,7 +1189,7 @@ describe("a mailbox service's offer of mailboxes", () => {
     const opener = postMailboxRequest(service, file);
     await vi.waitFor(() => expect(holder.pending).toHaveLength(1));
     const crisis = await publish(serviceSigner, { prior: before.signature.signedIdentity, isCrisis: true, at: 2_000 });
-    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     await memoryService({ store, accounts, mailboxes, start: 3_000 });
     const racer = postMailboxRequest(service, file);
     await vi.waitFor(() => expect(holder.pending).toHaveLength(2));

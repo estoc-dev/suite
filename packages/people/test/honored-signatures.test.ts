@@ -26,7 +26,7 @@ async function storeHolding(...held: readonly (Signature | SignedIdentityObject)
 }
 
 async function write(store: Store, ...held: readonly (Signature | SignedIdentityObject)[]): Promise<void> {
-  await store.write({
+  await store.commit({
     roots: held.map(({ link }) => link),
     blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
   });

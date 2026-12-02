@@ -55,8 +55,8 @@ async function personActingAs(
 ): Promise<Person> {
   const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
   // why: an identity version that their own root signed is recorded as one they wrote, not one that came in.
-  await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-  await store.record(writtenObjectsOf([signedIdentity.link], clock()));
+  await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+  await store.commit(writtenObjectsOf([signedIdentity.link], clock()));
   const tasks = new Tasks(store, clock);
   const post = new Post(tasks, { transports: [network.transport] });
   const correspondence = post.correspondenceAs(actor);
@@ -106,7 +106,7 @@ async function grantInbox(from: Person, to: Person): Promise<OpenedInbox> {
 async function writeNote({ actor, store, tasks }: Person, text: string) {
   const object = encodeObject(note, { text });
   const signature = await tasks.run((task) => actor.sign(object, task));
-  await store.write({
+  await store.commit({
     roots: [signature.link],
     blobs: [...signature.blobs, object.bytes, ...note.blobs],
   });
@@ -341,7 +341,7 @@ describe("what came in at a mailbox", () => {
   it("is no message when its root is not a signature", async () => {
     const { alice, bob, inbox, receive } = await twoPeople();
     const object = encodeObject(note, { text: "no one signed this" });
-    await alice.store.write({ roots: [object.link], blobs: [object.bytes, ...note.blobs] });
+    await alice.store.commit({ roots: [object.link], blobs: [object.bytes, ...note.blobs] });
     await (await alice.post.outbox(inbox.mailbox)).send(object.link);
     const { bundle } = await receive();
 
@@ -357,7 +357,7 @@ describe("what came in at a mailbox", () => {
       object: new LinkValue(other.link as Link<never>),
       signature: signature.signature,
     });
-    await alice.store.write({ roots: [forged.link], blobs: [forged.bytes, other.bytes] });
+    await alice.store.commit({ roots: [forged.link], blobs: [forged.bytes, other.bytes] });
     await (await alice.post.outbox(inbox.mailbox)).send(forged.link);
     const { bundle } = await receive();
 
@@ -424,8 +424,8 @@ describe("what came in at a mailbox", () => {
 
     const settingSchema = schema("Default inbox", { key: link() });
     const setting = encodeObject(settingSchema, { key: new LinkValue(inbox.key) });
-    await bob.store.write({ roots: [setting.link], blobs: [setting.bytes, ...settingSchema.blobs] });
-    await bob.store.record(writtenObjectsOf([setting.link], clock()));
+    await bob.store.commit({ roots: [setting.link], blobs: [setting.bytes, ...settingSchema.blobs] });
+    await bob.store.commit(writtenObjectsOf([setting.link], clock()));
     expect((await bob.correspondence.messageAt(inbox.mailbox, bundle))?.link).toBe(signature.link);
   });
 
@@ -434,14 +434,14 @@ describe("what came in at a mailbox", () => {
     const object = encodeObject(note, { text: "hi Bob" });
     const writtenObject = encodeObject(writtenObjectSchema, { object: new LinkValue(object.link), at: 5 });
     const signature = await alice.tasks.run((task) => alice.actor.sign(writtenObject, task));
-    await alice.store.write({
+    await alice.store.commit({
       roots: [signature.link],
       blobs: [...signature.blobs, writtenObject.bytes, ...writtenObjectSchema.blobs, object.bytes, ...note.blobs],
     });
     await alice.correspondence.send(bob.signedIdentity, signature.link);
     const { bundle } = await receive();
 
-    await bob.store.record(writtenObjectsOf([object.link], 5));
+    await bob.store.commit(writtenObjectsOf([object.link], 5));
     expect(await recordedIn(bob.store)).toContain(object.link);
     expect((await bob.correspondence.messageAt(inbox.mailbox, bundle))?.link).toBe(signature.link);
   });

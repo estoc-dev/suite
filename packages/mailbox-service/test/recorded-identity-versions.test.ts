@@ -11,8 +11,8 @@ async function storeRecording(
   blobs: readonly Uint8Array[],
 ): Promise<Store> {
   const store = memoryStore();
-  await store.write({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
-  await store.record(writtenObjectsOf(recordedLinks, 1));
+  await store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
+  await store.commit(writtenObjectsOf(recordedLinks, 1));
   return store;
 }
 

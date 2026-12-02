@@ -14,7 +14,7 @@ const signedBlobs = [note.bytes, service.bytes, misfit, ...noteSchema.blobs, ...
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
   const store = memoryStore();
-  await store.write({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
+  await store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return store;
 }
 
@@ -52,7 +52,7 @@ describe("the locations", () => {
     const serviceSignature = await signatures.sign(service, agent, first);
     const store = await storeHolding([serviceSignature.link], serviceSignature.blobs);
     expect(await locationsIn(store)).toHaveLength(1);
-    await store.write({ roots: [second.link], blobs: second.blobs });
+    await store.commit({ roots: [second.link], blobs: second.blobs });
     expect(await locationsIn(store)).toEqual([]);
   });
 });

@@ -177,7 +177,7 @@ export class MailboxOffer {
       acknowledgement: new LinkValue(acknowledgement.link),
     });
     await this.#posting.tasks.run((task) =>
-      task.record({
+      task.commit({
         statements: [openedMailbox.link],
         blobs: [...blobsOf(openedMailbox), ...blobsOf(transport)],
       }),

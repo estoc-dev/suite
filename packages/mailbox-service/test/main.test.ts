@@ -152,8 +152,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
     assert.exists(recorded);
     const withoutKey = { ...settings, MAILBOX_DATABASE: await makeTemporaryPath() };
     const copy = openStores(withoutKey.MAILBOX_DATABASE);
-    await copy.store.write({ roots: [recorded], blobs: (await setUp.store.closure(recorded)).values() });
-    await copy.store.record(writtenObjectsOf([recorded], 0));
+    await copy.store.commit({ roots: [recorded], blobs: (await setUp.store.closure(recorded)).values() });
+    await copy.store.commit(writtenObjectsOf([recorded], 0));
     const { code, stderr } = await run(main, [], withoutKey);
     expect(code).toBe(1);
     expect(stderr).toContain(`the keyring does not hold the Secret Key of ${stdout.trim()}`);

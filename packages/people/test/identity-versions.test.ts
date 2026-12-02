@@ -83,7 +83,7 @@ async function readingOf(store: Store, collection: UniformCollection<IdentityVer
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
   const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-  await store.write({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
+  await store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   return store;
 }
 
@@ -161,7 +161,7 @@ describe("the identity versions over a collection", () => {
       [recordedVersion.link, unrecordedVersion.link],
       [...recordedVersion.blobs, ...unrecordedVersion.blobs],
     );
-    await store.record(writtenObjectsOf([recordedVersion.link], 1));
+    await store.commit(writtenObjectsOf([recordedVersion.link], 1));
     expect(await readingOf(store, recordedVersions)).toEqual({
       data: [identityVersionOf(recordedVersion)],
       failedInputs: [],
@@ -171,7 +171,7 @@ describe("the identity versions over a collection", () => {
   it("hold none of what the collection gives that is not a Signed Identity, and that is no failure", async () => {
     const rootKey = keys.encode(signer(ed25519, 4).key);
     const store = await storeHolding([rootKey.link], rootKey.blobs);
-    await store.record(writtenObjectsOf([rootKey.link], 1));
+    await store.commit(writtenObjectsOf([rootKey.link], 1));
     expect(await readingOf(store, recordedVersions)).toEqual({ data: [], failedInputs: [] });
   });
 });

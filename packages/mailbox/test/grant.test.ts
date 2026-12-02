@@ -64,8 +64,8 @@ async function person(fill: number, backend = new SqliteBackend(nodeDatabases())
   const signer = signerOf(fill);
   const signedIdentity = await publish(signer, { at: 0 });
   const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
-  await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-  await store.record(writtenObjectsOf([signedIdentity.link], 0));
+  await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+  await store.commit(writtenObjectsOf([signedIdentity.link], 0));
   const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
   const tasks = new Tasks(store, clock);
   const post = new Post(tasks, { transports: [network.transport] });
@@ -85,7 +85,7 @@ const personSigningAs = (someone: Person, agent: Signer, identityVersion: Signed
 
 async function writeMailboxIn({ store }: Person): Promise<Link<EncodedObject<MailboxData>>> {
   const mailbox = network.queue().mailbox(new Uint8Array(32).fill(7));
-  await store.write({ roots: [mailbox.link], blobs: [...mailbox.blobs()] });
+  await store.commit({ roots: [mailbox.link], blobs: [...mailbox.blobs()] });
   return mailbox.link;
 }
 
@@ -101,7 +101,7 @@ const signedBy = ({ actor, tasks }: Person, object: { readonly link: Link<unknow
 async function give(from: Person, to: Person, mailboxes: Link<EncodedObject<MailboxData>>[], at: number) {
   const grant = mailboxGrantTo(to.signedIdentity, mailboxes, at);
   const signature = await signedBy(from, grant);
-  await from.store.write({ roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(grant, to)] });
+  await from.store.commit({ roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(grant, to)] });
   return signature;
 }
 
@@ -175,7 +175,7 @@ describe("the index of mailbox grants", () => {
     });
     const signature = await signedBy(alice, grant);
     const blobs = [...signature.blobs, grant.bytes, ...mailboxGrantSchema.blobs];
-    await alice.store.write({ roots: [signature.link], blobs });
+    await alice.store.commit({ roots: [signature.link], blobs });
 
     expect(await grantsIn(alice.store)).toEqual([]);
   });
@@ -202,7 +202,7 @@ describe("the index of mailbox grants", () => {
       forgedBytes,
       ...bob.signedIdentity.blobs,
     ];
-    await alice.store.write({ roots: [signature.link], blobs });
+    await alice.store.commit({ roots: [signature.link], blobs });
 
     expect(await grantsIn(alice.store)).toEqual([]);
   });
@@ -301,7 +301,7 @@ describe("the latest grant of one person to another", () => {
     const [alice, bob] = await Promise.all([person(1), person(2)]);
     const signature = await give(alice, bob, [alice.inbox.mailbox], 1_000);
     const countersignature = await signedBy(alice, signature);
-    await alice.store.write({ roots: [countersignature.link], blobs: countersignature.blobs });
+    await alice.store.commit({ roots: [countersignature.link], blobs: countersignature.blobs });
     await handOver(alice, bob, countersignature.link);
 
     expect((await grantFrom(bob, alice, bob))?.signature.link).toBe(signature.link);
@@ -343,7 +343,7 @@ describe("the latest grant of one person to another", () => {
       object: new LinkValue(grant.link as Link<never>),
       signature: signature.signature,
     });
-    await mallory.store.write({
+    await mallory.store.commit({
       roots: [forgedSignature.link],
       blobs: [
         forgedSignature.bytes,

@@ -2,7 +2,7 @@ import { identityKit, type Signature, type SignedIdentityObject, type Signer } f
 import type { Keyring } from "@estoc/keyring";
 import { type Bytes, blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
 import { type Actor, actorSigningWith, honoredSignaturesAmong, peopleIn, verifiedSignaturesOver } from "@estoc/people";
-import { recordedWrittenObjects, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
+import { joinedBatch, recordedWrittenObjects, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
 
 const { publish, signatures } = identityKit;
@@ -50,8 +50,12 @@ class Notary {
 export type { Notary };
 
 async function write(signature: Signature, task: Task, blobs: readonly Bytes<unknown>[] = []): Promise<void> {
-  await task.write({ roots: [signature.link], blobs: [...signature.blobs, ...blobs] });
-  await task.record(writtenObjectsOf([signature.link], task.at));
+  await task.commit(
+    joinedBatch(
+      { roots: [signature.link], blobs: [...signature.blobs, ...blobs] },
+      writtenObjectsOf([signature.link], task.at),
+    ),
+  );
 }
 
 export function setUpNotary(
@@ -63,10 +67,14 @@ export function setUpNotary(
     const person = await peopleIn(task).personIdentifiedBy(root);
     const signedIdentity =
       (await person?.current()) ?? (await publish(await rootSigner(keyring, root, task), { at: task.at }));
-    await task.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
     // why: the current identity version is recorded even when the store holds it, so that a notary
     // loaded in a later task signs as that identity.
-    await task.record(writtenObjectsOf([signedIdentity.link], task.at));
+    await task.commit(
+      joinedBatch(
+        { roots: [signedIdentity.link], blobs: signedIdentity.blobs },
+        writtenObjectsOf([signedIdentity.link], task.at),
+      ),
+    );
     return signedIdentity;
   });
 }

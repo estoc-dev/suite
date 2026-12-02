@@ -1,7 +1,15 @@
 import { encodeObject, LinkValue, linkOf, readObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { recordedWrittenObjects, SqliteBackend, Store, type Task, Tasks, writtenObjectsOf } from "../src/index.ts";
+import {
+  joinedBatch,
+  recordedWrittenObjects,
+  SqliteBackend,
+  Store,
+  type Task,
+  Tasks,
+  writtenObjectsOf,
+} from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
 import { functionsMade, indexOverObjects } from "./objects.ts";
 
@@ -35,8 +43,8 @@ const note = (text: string) => encodeObject(noteSchema, { text });
 
 async function record(store: Store, text: string, at: number): Promise<void> {
   const { link, bytes } = note(text);
-  await store.write({ roots: [link], blobs: [bytes, ...noteSchema.blobs] });
-  await store.record(writtenObjectsOf([link], at));
+  await store.commit({ roots: [link], blobs: [bytes, ...noteSchema.blobs] });
+  await store.commit(writtenObjectsOf([link], at));
 }
 
 describe("a task", () => {
@@ -60,9 +68,9 @@ describe("a task", () => {
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
-    await store.write({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+    await store.commit({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
     await new Tasks(store, ticking(1000)).run(async (task) => {
-      await store.write({ roots: [salad.link], blobs: [salad.bytes] });
+      await store.commit({ roots: [salad.link], blobs: [salad.bytes] });
       expect(await task.get(soup.link)).toEqual(soup.bytes);
       expect(await task.get(salad.link)).toBeUndefined();
       expect(await store.get(salad.link)).toEqual(salad.bytes);
@@ -72,9 +80,9 @@ describe("a task", () => {
   it("gives the closure of what the store held when it began, and none of what the store came to hold since", async () => {
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
-    await store.write({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+    await store.commit({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
     await new Tasks(store, ticking(1000)).run(async (task) => {
-      await store.write({ roots: [salad.link], blobs: [salad.bytes] });
+      await store.commit({ roots: [salad.link], blobs: [salad.bytes] });
       expect([...(await task.closure(soup.link)).keys()].sort()).toEqual(
         [soup.link, ...noteSchema.blobs.map((bytes) => linkOf(bytes))].sort(),
       );
@@ -82,12 +90,16 @@ describe("a task", () => {
     });
   });
 
-  it("writes and records to the store, and reads none of it", async () => {
+  it("commits to the store, and reads none of it", async () => {
     const store = newStore();
     const soup = note("soup");
     await new Tasks(store, ticking(1000)).run(async (task) => {
-      await task.write({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
-      await task.record(writtenObjectsOf([soup.link], task.at));
+      await task.commit(
+        joinedBatch(
+          { roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] },
+          writtenObjectsOf([soup.link], task.at),
+        ),
+      );
       expect(await store.get(soup.link)).toEqual(soup.bytes);
       expect(await task.get(soup.link)).toBeUndefined();
       expect(await textsOfNotesListedIn(task)).toEqual([]);
@@ -99,8 +111,8 @@ describe("a task", () => {
     const tasks = new Tasks(store, ticking(1000));
     const soup = note("soup");
     await tasks.run(async (task) => {
-      await task.write({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
-      await task.record(writtenObjectsOf([soup.link], task.at));
+      await task.commit({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+      await task.commit(writtenObjectsOf([soup.link], task.at));
     });
     await tasks.run(async (next) => {
       expect(await textsOfNotesListedIn(next)).toEqual(["soup"]);

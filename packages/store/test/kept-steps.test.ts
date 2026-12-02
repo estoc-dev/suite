@@ -66,14 +66,14 @@ describe("what an index gave of a blob", () => {
     const store = newStore();
     await keepIn(store, first, second);
     const collection = collectionOf([first.link]);
-    await store.write({ roots: [collection.link], blobs: blobsOf(collection) });
+    await store.commit({ roots: [collection.link], blobs: blobsOf(collection) });
     expect(await wordsOf(words.boundTo(await store.heldCollection(collection.link)))).toEqual(["a"]);
     expect(givenLinks).toEqual([first.link]);
     expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
     expect(givenLinks.filter((link) => link === first.link)).toHaveLength(1);
     givenLinks.length = 0;
     const both = collectionOf([first.link, second.link].sort());
-    await store.write({ roots: [both.link], blobs: blobsOf(both) });
+    await store.commit({ roots: [both.link], blobs: blobsOf(both) });
     expect(await wordsOf(words.boundTo(await store.heldCollection(both.link)))).toEqual(["a", "b", "c"]);
     expect(givenLinks).toEqual([]);
   });

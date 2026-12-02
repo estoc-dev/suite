@@ -128,7 +128,7 @@ describe("an HTTP outbox", () => {
     const store = new Store(backend);
     const post = new Post(new Tasks(store, Date.now), options);
     const mailbox = mailboxBundleAt(`http://127.0.0.1:${port}/late-once`);
-    await store.write({ roots: [mailbox.link, hello.link], blobs: [...mailbox.blobs(), hello.bytes, ...note.blobs] });
+    await store.commit({ roots: [mailbox.link, hello.link], blobs: [...mailbox.blobs(), hello.bytes, ...note.blobs] });
     const outbox = await post.outbox(mailbox.link);
     expect(await rejectedAs(outbox.send(hello.link))).toBe("later");
     expect(await recordedIn(store)).toEqual([]);

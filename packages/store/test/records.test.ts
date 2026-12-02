@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import {
   heldObjectsOf,
   indexOver,
+  joinedBatch,
   RefusedBatch,
   recordedStatements,
   recordedWrittenObjects,
@@ -73,10 +74,10 @@ describe("records", () => {
   it("are listed by their statements in the order they were written, which the store gives as any blob", async () => {
     const { store } = sides();
     const [alice, bob] = [card("Alice"), card("Bob")];
-    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
+    await store.commit({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
     const [first, second] = [taken(bob, 1), taken(alice, 2)];
-    await store.record(batchOf([first], [...takenSchema.blobs]));
-    await store.record(batchOf([second]));
+    await store.commit(batchOf([first], [...takenSchema.blobs]));
+    await store.commit(batchOf([second]));
     expect(await store.get(first.link)).toEqual(first.bytes);
     expect(await recordedStatementsIn(store)).toEqual([first.link, second.link]);
     expect(await heldLinksIn(store)).toContain(first.link);
@@ -85,10 +86,10 @@ describe("records", () => {
   it("are listed once each, however often a statement is recorded", async () => {
     const { store } = sides();
     const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
+    await store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     const statement = taken(alice, 1);
-    await store.record(batchOf([statement, statement], [...takenSchema.blobs]));
-    await store.record(batchOf([statement]));
+    await store.commit(batchOf([statement, statement], [...takenSchema.blobs]));
+    await store.commit(batchOf([statement]));
     expect(await recordedStatementsIn(store)).toEqual([statement.link]);
   });
 
@@ -96,7 +97,7 @@ describe("records", () => {
     const { backend, store } = sides();
     const alice = card("Alice");
     const statement = taken(alice, 1);
-    await store.record(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
+    await store.commit(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
     expect(await recordedStatementsIn(new Store(backend))).toEqual([statement.link]);
   });
 
@@ -112,13 +113,13 @@ describe("records", () => {
     );
     const alice = card("Alice");
     const first = taken(alice, 1);
-    await store.record(batchOf([first], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
+    await store.commit(batchOf([first], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
     await recordedStatementsIn(store);
     requestedLinks.length = 0;
     await recordedStatementsIn(store);
     expect(requestedLinks).toEqual([]);
     const second = taken(alice, 2);
-    await store.record(batchOf([second]));
+    await store.commit(batchOf([second]));
     await recordedStatementsIn(store);
     expect(requestedLinks).toContain(second.link);
     expect(requestedLinks).not.toContain(first.link);
@@ -138,9 +139,9 @@ describe("records", () => {
     })(memoryDatabases());
     const [writer, store] = [new Store(backend), new Store(backend)];
     const [first, second] = [card("Alice"), card("Bob")];
-    await writer.record(batchOf([first], [...cardSchema.blobs]));
+    await writer.commit(batchOf([first], [...cardSchema.blobs]));
     const heldCount = (await heldLinksIn(writer)).length;
-    recordAfterCounting = () => writer.record(batchOf([second]));
+    recordAfterCounting = () => writer.commit(batchOf([second]));
     const snapshot = await store.snapshot();
     expect(snapshot.blobCount).toBe(heldCount);
     expect(await recordedStatements.boundTo(snapshot).members()).toEqual([first.link]);
@@ -151,24 +152,24 @@ describe("records", () => {
     const { store } = sides();
     const alice = card("Alice");
     const statement = taken(alice, 1);
-    await store.write({
+    await store.commit({
       roots: [alice.link, statement.link],
       blobs: [alice.bytes, statement.bytes, ...cardSchema.blobs, ...takenSchema.blobs],
     });
     expect(await recordedStatementsIn(store)).toEqual([]);
-    await store.record(batchOf([statement]));
+    await store.commit(batchOf([statement]));
     expect(await recordedStatementsIn(store)).toEqual([statement.link]);
   });
 
   it("are listed in the order of their Records, whichever of the statements the store held first", async () => {
     const { store } = sides();
     const [alice, bob] = [card("Alice"), card("Bob")];
-    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
+    await store.commit({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
     const cards = (await heldLinksIn(store)).filter((link) => link === alice.link || link === bob.link);
     expect(cards).toEqual([alice.link, bob.link]);
-    await store.record(batchOf([bob]));
-    await store.record(batchOf([alice]));
-    await store.record(batchOf([bob]));
+    await store.commit(batchOf([bob]));
+    await store.commit(batchOf([alice]));
+    await store.commit(batchOf([bob]));
     expect(await recordedStatementsIn(store)).toEqual([bob.link, alice.link]);
   });
 
@@ -176,7 +177,7 @@ describe("records", () => {
     const { store } = sides();
     const alice = card("Alice");
     const statement = taken(alice, 1);
-    await store.record(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
+    await store.commit(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
     const record = recordOf(statement);
     expect(await store.get(record.link)).toEqual(record.bytes);
     const blobs = await heldLinksIn(store);
@@ -189,7 +190,7 @@ describe("records", () => {
     const { backend, store } = sides();
     const alice = card("Alice");
     const stray = utf8("not in the closure");
-    await store.record(batchOf([taken(alice, 1)], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs, stray]));
+    await store.commit(batchOf([taken(alice, 1)], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs, stray]));
     expect(await backend.has(alice.link)).toBe(true);
     expect(await backend.has(takenSchema.link)).toBe(true);
     expect(await backend.has(linkOf(stray))).toBe(false);
@@ -199,7 +200,7 @@ describe("records", () => {
     const { store } = sides();
     const absent = card("absent");
     const statement = taken(absent, 1);
-    await expect(store.record(batchOf([statement], [...takenSchema.blobs]))).rejects.toThrow(
+    await expect(store.commit(batchOf([statement], [...takenSchema.blobs]))).rejects.toThrow(
       `${statement.link} links to ${absent.link}, which neither the batch nor the store holds`,
     );
     expect(await recordedStatementsIn(store)).toEqual([]);
@@ -207,14 +208,14 @@ describe("records", () => {
 
   it("list the Record schema as any statement, when the batch gives its blob", async () => {
     const { store } = sides();
-    await store.record({ statements: [recordSchema.link], blobs: recordSchema.blobs });
+    await store.commit({ statements: [recordSchema.link], blobs: recordSchema.blobs });
     expect(await recordedStatementsIn(store)).toEqual([recordSchema.link]);
   });
 
   it("refuse a batch that gives another statement and not the blob of the Record schema it records", async () => {
     const { store } = sides();
     const alice = card("Alice");
-    const refusal = store.record({
+    const refusal = store.commit({
       statements: [alice.link, recordSchema.link],
       blobs: [alice.bytes, ...cardSchema.blobs],
     });
@@ -226,7 +227,7 @@ describe("records", () => {
   it("refuse a statement that is not an object", async () => {
     const { store } = sides();
     const image = utf8("an image");
-    const refusal = store.record({ statements: [linkOf(image)], blobs: [image] });
+    const refusal = store.commit({ statements: [linkOf(image)], blobs: [image] });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(`${linkOf(image)} is recorded but is not an object`);
   });
@@ -235,11 +236,11 @@ describe("records", () => {
     const { store } = sides();
     const alice = card("Alice");
     const statement = taken(alice, 1);
-    await store.write({
+    await store.commit({
       roots: [alice.link, statement.link],
       blobs: [alice.bytes, statement.bytes, ...cardSchema.blobs, ...takenSchema.blobs],
     });
-    const refusal = store.record({ statements: [statement.link], blobs: [] });
+    const refusal = store.commit({ statements: [statement.link], blobs: [] });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(`${statement.link} is recorded but is not among the blobs of the batch`);
     expect(await recordedStatementsIn(store)).toEqual([]);
@@ -256,7 +257,7 @@ describe("a store given a batch with a Record among its blobs", () => {
 
   it("refuses to write it, and keeps nothing of it", async () => {
     const { store } = sides();
-    const written = store.write({ roots: [record.link], blobs });
+    const written = store.commit({ roots: [record.link], blobs });
     await expect(written).rejects.toThrow(RefusedBatch);
     await expect(written).rejects.toThrow(refusal);
     expect(await heldLinksIn(store)).toEqual([]);
@@ -264,13 +265,57 @@ describe("a store given a batch with a Record among its blobs", () => {
 
   it("refuses to write it though no root reaches the Record", async () => {
     const { store } = sides();
-    await expect(store.write({ roots: [statement.link], blobs })).rejects.toThrow(refusal);
+    await expect(store.commit({ roots: [statement.link], blobs })).rejects.toThrow(refusal);
   });
 
   it("refuses to record it, though it would write the same Record", async () => {
     const { store } = sides();
-    await expect(store.record({ statements: [statement.link], blobs })).rejects.toThrow(refusal);
+    await expect(store.commit({ statements: [statement.link], blobs })).rejects.toThrow(refusal);
     expect(await recordedStatementsIn(store)).toEqual([]);
+  });
+});
+
+describe("a store given a batch with roots and statements", () => {
+  const [alice, bob] = [card("Alice"), card("Bob")];
+  const statement = taken(bob, 1);
+  const blobs = [alice.bytes, bob.bytes, statement.bytes, ...cardSchema.blobs, ...takenSchema.blobs];
+
+  it("keeps the roots and records the statements in one put", async () => {
+    let puts = 0;
+    const backend = new (class extends SqliteBackend {
+      override put(putBlobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
+        puts += 1;
+        return super.put(putBlobs);
+      }
+    })(memoryDatabases());
+    const store = new Store(backend, functionsMade());
+    await store.commit({ roots: [alice.link], statements: [statement.link], blobs });
+    expect(puts).toBe(1);
+    expect(await store.get(alice.link)).toEqual(alice.bytes);
+    expect(await recordedStatementsIn(store)).toEqual([statement.link]);
+  });
+
+  it("keeps none of the roots when it refuses a statement", async () => {
+    const { store } = sides();
+    const absent = taken(card("absent"), 1);
+    await expect(
+      store.commit({ roots: [alice.link], statements: [absent.link], blobs: [...blobs, absent.bytes] }),
+    ).rejects.toThrow(RefusedBatch);
+    expect(await heldLinksIn(store)).toEqual([]);
+  });
+
+  it("takes the roots, statements and blobs of each batch joined into it", async () => {
+    const { store } = sides();
+    await store.commit(
+      joinedBatch(
+        { roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] },
+        batchOf([statement], [bob.bytes, ...takenSchema.blobs]),
+        writtenObjectsOf([alice.link], 2),
+      ),
+    );
+    expect(await store.get(alice.link)).toEqual(alice.bytes);
+    const [written] = writtenObjectsOf([alice.link], 2).statements;
+    expect(await recordedStatementsIn(store)).toEqual([statement.link, written]);
   });
 });
 
@@ -283,22 +328,22 @@ describe("a store given a batch that links to a Record", () => {
 
   it("writes it once it holds the Record", async () => {
     const { store } = sides();
-    await store.record(batchOf([statement], statementBlobs));
-    await store.write({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] });
+    await store.commit(batchOf([statement], statementBlobs));
+    await store.commit({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] });
     expect(await store.get(shown.link)).toEqual(shown.bytes);
     expect(await recordedStatementsIn(store)).toEqual([statement.link]);
   });
 
   it("refuses to write it before it holds the Record, for a blob it does not hold", async () => {
     const { store } = sides();
-    await expect(store.write({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] })).rejects.toThrow(
+    await expect(store.commit({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] })).rejects.toThrow(
       `${shown.link} links to ${record.link}, which neither the batch nor the store holds`,
     );
   });
 
   it("records the statement together with one that links to its Record, which it writes first", async () => {
     const { store } = sides();
-    await store.record(batchOf([statement, shown], [...statementBlobs, ...shownSchema.blobs]));
+    await store.commit(batchOf([statement, shown], [...statementBlobs, ...shownSchema.blobs]));
     expect(await recordedStatementsIn(store)).toEqual([statement.link, shown.link]);
     const blobs = await heldLinksIn(store);
     expect(blobs).toContain(shown.link);
@@ -307,8 +352,8 @@ describe("a store given a batch that links to a Record", () => {
 
   it("records a statement that links to a Record it holds", async () => {
     const { store } = sides();
-    await store.record(batchOf([statement], statementBlobs));
-    await store.record(batchOf([shown], [...shownSchema.blobs]));
+    await store.commit(batchOf([statement], statementBlobs));
+    await store.commit(batchOf([shown], [...shownSchema.blobs]));
     expect(await recordedStatementsIn(store)).toEqual([statement.link, shown.link]);
   });
 });
@@ -317,11 +362,11 @@ describe("a store that records a statement", () => {
   it("gives the closure of the statement, and of what links to it, as of any blob", async () => {
     const { store } = sides();
     const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
+    await store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     const statement = taken(alice, 1);
-    await store.record(batchOf([statement], [...takenSchema.blobs]));
+    await store.commit(batchOf([statement], [...takenSchema.blobs]));
     const shown = encodeObject(shownSchema, { card: new LinkValue(statement.link) });
-    await store.write({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] });
+    await store.commit({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] });
     expect([...(await store.closure(statement.link)).keys()]).toEqual(
       expect.arrayContaining([statement.link, alice.link]),
     );
@@ -332,7 +377,7 @@ describe("a store that records a statement", () => {
     const { store } = sides();
     const alice = card("Alice");
     const statement = taken(alice, 1);
-    await store.record(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
+    await store.commit(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
     const record = recordOf(statement);
     const closure = await store.closure(record.link);
     expect(() => [...sendableBlobs(closure.values())]).toThrow(`${record.link} is a Record, which is not sent`);
@@ -344,8 +389,8 @@ describe("an index over records", () => {
   it("reads the statements recorded, and through them what the store holds", async () => {
     const { store } = sides();
     const [alice, bob] = [card("Alice"), card("Bob")];
-    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
-    await store.record(
+    await store.commit({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
+    await store.commit(
       batchOf(
         [taken(bob, 1), taken(alice, 2), encodeObject(shownSchema, { card: new LinkValue(alice.link) })],
         [...takenSchema.blobs, ...shownSchema.blobs],
@@ -358,12 +403,12 @@ describe("an index over records", () => {
     const { store } = sides();
     const [alice, mallory] = [card("Alice"), card("Mallory")];
     const sentStatement = taken(mallory, 0);
-    await store.write({
+    await store.commit({
       roots: [alice.link, sentStatement.link],
       blobs: [alice.bytes, sentStatement.bytes, mallory.bytes, ...cardSchema.blobs, ...takenSchema.blobs],
     });
     expect(await namesIn(store)).toEqual([]);
-    await store.record(batchOf([taken(alice, 1)]));
+    await store.commit(batchOf([taken(alice, 1)]));
     expect(await namesIn(store)).toEqual(["Alice"]);
   });
 
@@ -375,10 +420,10 @@ describe("an index over records", () => {
     });
     const { store } = sides();
     const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
-    await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
+    await store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
+    await store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     await listOf(index.boundTo(await store.snapshot()));
-    await store.record(batchOf([taken(alice, 2)]));
+    await store.commit(batchOf([taken(alice, 2)]));
     expect((await listOf(index.boundTo(await store.snapshot()).orderedBy("at"))).map(({ data }) => data.at)).toEqual([
       1, 2,
     ]);
@@ -391,8 +436,8 @@ describe("an index over records", () => {
     });
     const { store } = sides();
     const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
-    await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
+    await store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
+    await store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([
       { input: taken(alice, 1).link, error: "not read" },
     ]);
@@ -402,8 +447,8 @@ describe("an index over records", () => {
     const takenStatements = indexOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
     const { store } = sides();
     const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
-    await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
+    await store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
+    await store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     const task = await taskOf(store);
     const rows = await listOf(takenStatements.boundTo(task.snapshot).orderedBy("at"));
     const names = rows.map(async ({ data }) => (await readObject(task, data.card.link, cardSchema)).data.name);
@@ -424,9 +469,9 @@ describe("an index over written objects", () => {
   it("reads the objects that the Written Objects among the records link to", async () => {
     const { store } = sides();
     const [alice, bob] = [card("Alice"), card("Bob")];
-    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
-    await store.record(batchOf([taken(bob, 1)], [...takenSchema.blobs]));
-    await store.record(writtenObjectsOf([alice.link], 1));
+    await store.commit({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
+    await store.commit(batchOf([taken(bob, 1)], [...takenSchema.blobs]));
+    await store.commit(writtenObjectsOf([alice.link], 1));
     expect(await namesByName(store, writtenNames)).toEqual(["Alice"]);
   });
 
@@ -434,8 +479,8 @@ describe("an index over written objects", () => {
     const { store } = sides();
     const alice = card("Alice");
     const image = utf8("not an object");
-    await store.write({ roots: [alice.link, linkOf(image)], blobs: [alice.bytes, ...cardSchema.blobs, image] });
-    await store.record(writtenObjectsOf([alice.link, linkOf(image)], 1));
+    await store.commit({ roots: [alice.link, linkOf(image)], blobs: [alice.bytes, ...cardSchema.blobs, image] });
+    await store.commit(writtenObjectsOf([alice.link, linkOf(image)], 1));
     expect(await namesByName(store, writtenNames)).toEqual(["Alice"]);
   });
 
@@ -443,7 +488,7 @@ describe("an index over written objects", () => {
     const { store } = sides();
     const mallory = card("Mallory");
     const { statements, blobs } = writtenObjectsOf([mallory.link], 1);
-    await store.write({ roots: statements, blobs: [mallory.bytes, ...cardSchema.blobs, ...blobs] });
+    await store.commit({ roots: statements, blobs: [mallory.bytes, ...cardSchema.blobs, ...blobs] });
     expect(await namesByName(store, writtenNames)).toEqual([]);
   });
 
@@ -455,12 +500,12 @@ describe("an index over written objects", () => {
     });
     const { store } = sides();
     const [alice, bob] = [card("Alice"), card("Bob")];
-    await store.write({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
-    await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    await store.record(writtenObjectsOf([bob.link], 1));
+    await store.commit({ roots: [alice.link, bob.link], blobs: [alice.bytes, bob.bytes, ...cardSchema.blobs] });
+    await store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
+    await store.commit(writtenObjectsOf([bob.link], 1));
     expect(await namesByName(store, index)).toEqual(["Bob"]);
-    await store.record(batchOf([taken(bob, 2)]));
-    await store.record(writtenObjectsOf([alice.link], 2));
+    await store.commit(batchOf([taken(bob, 2)]));
+    await store.commit(writtenObjectsOf([alice.link], 2));
     expect(await namesByName(store, index)).toEqual(["Alice", "Bob"]);
     expect(readNames).toEqual(["Bob", "Alice"]);
   });
@@ -471,11 +516,11 @@ describe("an index over written objects", () => {
     ]);
     const { store } = sides();
     const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
-    await store.record(writtenObjectsOf([alice.link], 1));
-    await store.record(writtenObjectsOf([alice.link], 1));
+    await store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
+    await store.commit(writtenObjectsOf([alice.link], 1));
+    await store.commit(writtenObjectsOf([alice.link], 1));
     expect(await namesByName(store, index)).toEqual(["Alice"]);
-    await store.record(writtenObjectsOf([alice.link], 2));
+    await store.commit(writtenObjectsOf([alice.link], 2));
     expect(await namesByName(store, index)).toEqual(["Alice"]);
     const times: number[] = [];
     for (const statement of await recordedStatementsIn(store))
@@ -491,12 +536,12 @@ describe("the Written Objects among the records", () => {
   it("are rows with the links of the Written Objects, and none of a statement of another schema", async () => {
     const { store } = sides();
     const alice = card("Alice");
-    await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
-    await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
+    await store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
+    await store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     const first = writtenObjectsOf([alice.link], 1);
     const second = writtenObjectsOf([alice.link], 2);
-    await store.record(first);
-    await store.record(second);
+    await store.commit(first);
+    await store.commit(second);
     expect((await writtenLinksIn(store)).sort()).toEqual([...first.statements, ...second.statements].sort());
   });
 
@@ -504,7 +549,7 @@ describe("the Written Objects among the records", () => {
     const { store } = sides();
     const mallory = card("Mallory");
     const { statements, blobs } = writtenObjectsOf([mallory.link], 1);
-    await store.write({ roots: statements, blobs: [mallory.bytes, ...cardSchema.blobs, ...blobs] });
+    await store.commit({ roots: statements, blobs: [mallory.bytes, ...cardSchema.blobs, ...blobs] });
     expect(await writtenLinksIn(store)).toEqual([]);
   });
 
@@ -516,9 +561,9 @@ describe("the Written Objects among the records", () => {
     const { store } = sides();
     const alice = card("Alice");
     const image = utf8("not an object");
-    await store.write({ roots: [alice.link, linkOf(image)], blobs: [alice.bytes, ...cardSchema.blobs, image] });
-    await store.record(writtenObjectsOf([alice.link, linkOf(image)], 1));
-    await store.record(writtenObjectsOf([alice.link], 2));
+    await store.commit({ roots: [alice.link, linkOf(image)], blobs: [alice.bytes, ...cardSchema.blobs, image] });
+    await store.commit(writtenObjectsOf([alice.link, linkOf(image)], 1));
+    await store.commit(writtenObjectsOf([alice.link], 2));
     const links = (await listOf(readLinks.boundTo(await store.snapshot()))).map(({ data }) => data.card.link);
     expect(links.sort()).toEqual([alice.link, linkOf(image)].sort());
   });
@@ -532,11 +577,11 @@ describe("an index over blobs", () => {
     const { store } = sides();
     const alice = card("Alice");
     const sentStatement = taken(alice, 0);
-    await store.write({
+    await store.commit({
       roots: [sentStatement.link],
       blobs: [sentStatement.bytes, alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs],
     });
-    await store.record(batchOf([taken(alice, 1)]));
+    await store.commit(batchOf([taken(alice, 1)]));
     const rows = await listOf(index.boundTo(await store.snapshot()).orderedBy("at"));
     expect(rows.map(({ data }) => data.at)).toEqual([0, 1]);
   });

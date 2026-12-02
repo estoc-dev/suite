@@ -32,7 +32,7 @@ describe("the notes of a store", () => {
     const store = newStore();
     const note = await write(store, "milk", 1000);
     const heldNote = noteAt(5);
-    await store.write({ roots: [heldNote.link], blobs: blobsOf(heldNote) });
+    await store.commit({ roots: [heldNote.link], blobs: blobsOf(heldNote) });
     expect(await notes.boundTo(await store.snapshot()).members()).toEqual([note]);
   });
 });

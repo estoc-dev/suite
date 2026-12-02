@@ -72,7 +72,7 @@ async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store
 }
 
 async function add(store: Store, ...objects: readonly EncodedObject[]): Promise<void> {
-  await store.write({
+  await store.commit({
     roots: objects.map(({ link }) => link),
     blobs: [...objects.map(({ bytes }) => bytes), lisbon.bytes, porto.bytes, faro.bytes, ...schemas],
   });

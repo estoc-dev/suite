@@ -17,7 +17,7 @@ export const tasksAt = (store: Store, at: number) => new Tasks(store, () => at);
 export const noteAt = (at: number): NoteObject => encodeObject(noteSchema, { at, nonce: new Uint8Array(16) });
 
 export async function record(store: Store, note: NoteObject): Promise<void> {
-  await store.record({ statements: [note.link], blobs: blobsOf(note) });
+  await store.commit({ statements: [note.link], blobs: blobsOf(note) });
 }
 
 export async function write(store: Store, text: string, at: number): Promise<Link<NoteObject>> {

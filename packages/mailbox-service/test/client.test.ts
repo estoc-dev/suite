@@ -94,7 +94,7 @@ async function signedService(origin: string, offers: readonly EncodedObject[], b
 async function writeMailbox(store: Store, url: string) {
   const transport = encodeObject(http.schema, { url });
   const mailbox = encodeObject(mailboxSchema, { key: keyOf(7), transport: new LinkValue(transport.link) });
-  await store.write({
+  await store.commit({
     roots: [mailbox.link],
     blobs: [mailbox.bytes, ...mailboxSchema.blobs, transport.bytes, ...http.schema.blobs],
   });
@@ -110,7 +110,7 @@ async function removeAgent(store: Store) {
   const agent = signer(ed25519, 7);
   const earlier = await publish(serviceSigner, { agents: [agent.key], at: 1_500 });
   const later = await publish(serviceSigner, { prior: earlier, at: 2_000 });
-  await store.write({ roots: [later.link], blobs: later.blobs });
+  await store.commit({ roots: [later.link], blobs: later.blobs });
   return actorSigningBy(agent, earlier);
 }
 
@@ -193,7 +193,7 @@ describe("a service reached at its origin", () => {
     const { origin } = await startService({ start: 1_000 });
     const { store, services } = client();
     const { signedIdentity: later } = await serviceActor(2_000);
-    await store.write({ roots: [later.link], blobs: later.blobs });
+    await store.commit({ roots: [later.link], blobs: later.blobs });
     const account = await (await accountAt(services, origin)).accept(await actorOf(alice));
     expect(account.service.identity.link).toBe(serviceIdentity(1_000).link);
   });
@@ -276,9 +276,9 @@ describe("a service found by its identifier", () => {
     assert.exists(greater);
     assert.exists(lesser);
     for (const { object, signature } of [greater, lesser])
-      await first.store.write({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await first.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
     for (const { object, signature } of [lesser, greater])
-      await second.store.write({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await second.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
     for (const { services } of [first, second]) {
       expect(await services.latestOf(signedIdentity)).toMatchObject({
         origin: greater.object.data.origin,
@@ -315,7 +315,7 @@ describe("a service found by its identifier", () => {
       isCrisis: true,
       at: signedIdentity.identity.at + 1,
     });
-    await store.write({ roots: [later.link], blobs: later.blobs });
+    await store.commit({ roots: [later.link], blobs: later.blobs });
     expect(await services.latestOf(signedIdentity)).toBeUndefined();
   });
 
@@ -383,7 +383,10 @@ describe("an offer found by its link", () => {
 
   it("is not found while the store holds no Service of the identity it names", async () => {
     const { store, services } = client();
-    await store.write({ roots: [offer.link], blobs: [offer.bytes, ...accountOfferSchema.blobs, ...serviceRoot.blobs] });
+    await store.commit({
+      roots: [offer.link],
+      blobs: [offer.bytes, ...accountOfferSchema.blobs, ...serviceRoot.blobs],
+    });
     await expect(services.accountOffer(offer.link)).rejects.toThrow(`no Service of ${serviceRoot.link}`);
   });
 });
@@ -527,7 +530,7 @@ async function withAccount(actor: FixedActor, options: Parameters<typeof startSe
 async function openMailbox(store: Store, offer: MailboxOffer, actor: FixedActor, key = keyOf(7)) {
   const transport = await offer.open(actor, key);
   const mailbox = encodeObject(mailboxSchema, { key, transport: new LinkValue(transport.link) });
-  await store.write({ roots: [mailbox.link], blobs: [mailbox.bytes, ...mailboxSchema.blobs] });
+  await store.commit({ roots: [mailbox.link], blobs: [mailbox.bytes, ...mailboxSchema.blobs] });
   return { transport, mailbox: mailbox.link };
 }
 
@@ -593,7 +596,7 @@ describe("a mailbox that a service opened", () => {
     const sender = memoryStore();
     const noteSchema = schema("Note", { text: string() });
     const note = encodeObject(noteSchema, { text: "hello, Alice" });
-    await sender.write({
+    await sender.commit({
       roots: [inbox.mailbox, note.link],
       blobs: [...(await store.closure(inbox.mailbox)).values(), note.bytes, ...noteSchema.blobs],
     });
@@ -673,7 +676,7 @@ describe("a mailbox that a service opened", () => {
     const { transport, mailbox } = await openMailbox(store, before.mailbox, actor);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
     const crisis = await publish(serviceSigner, { prior: before.signedIdentity, isCrisis: true, at: 2_000 });
-    await run.store.write({ roots: [crisis.link], blobs: crisis.blobs });
+    await run.store.commit({ roots: [crisis.link], blobs: crisis.blobs });
     const { accounts, mailboxes } = run;
     current = (await memoryService({ store: run.store, accounts, mailboxes, origin: server.origin, start: 3_000 }))
       .service;

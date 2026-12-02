@@ -48,7 +48,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 
 async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
   const store = new Store(new SqliteBackend(memoryDatabases()));
-  await store.write(batchOf(...objects));
+  await store.commit(batchOf(...objects));
   return store;
 }
 
@@ -84,7 +84,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     const image = new TextEncoder().encode("an image");
     const pictured = encodeObject(trip, { name: "pictured", route: new LinkValue(linkOf(image)) });
     const store = await storeHolding(north);
-    await store.write({ roots: [pictured.link], blobs: [pictured.bytes, image] });
+    await store.commit({ roots: [pictured.link], blobs: [pictured.bytes, image] });
     expect((await rowsOf(trips.boundTo(await store.snapshot()))).map(({ name }) => name).sort()).toEqual([
       "north",
       "pictured",
@@ -96,7 +96,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     const around = encodeObject(route, { from: new LinkValue(lisbon.link), to: new LinkValue(lisbon.link) });
     const round = encodeObject(trip, { name: "round", route: new LinkValue(around.link) });
     const store = await storeHolding(north);
-    await store.write({ roots: [round.link], blobs: [round.bytes, around.bytes] });
+    await store.commit({ roots: [round.link], blobs: [round.bytes, around.bytes] });
     expect(await stopsIn(store, stops, "round")).toEqual([route.link, lisbon.link].sort());
   });
 
@@ -110,7 +110,7 @@ describe("the rows of an index of each link from what a field links to", () => {
       .rowsOfEachLinkFrom("target");
     const image = new TextEncoder().encode("an image");
     const store = await storeHolding(north);
-    await store.write({ roots: [linkOf(image)], blobs: [image] });
+    await store.commit({ roots: [linkOf(image)], blobs: [image] });
     const rows = await rowsOf(links.boundTo(await store.snapshot()));
     const targetsFrom = (source: Link<unknown>) =>
       rows.filter((row) => row.source.link === source).map(({ target }) => target.link);
@@ -194,7 +194,7 @@ describe("the rows of an index of each link from what a field links to", () => {
   it("hold in a later snapshot those of what was written since", async () => {
     const store = await storeHolding(north);
     expect(await stopsIn(store, stops, "south")).toEqual([]);
-    await store.write(batchOf(south));
+    await store.commit(batchOf(south));
     expect(await stopsIn(store, stops, "south")).toEqual([route.link, lisbon.link, faro.link].sort());
     expect(await stopsIn(store, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
   });
@@ -246,7 +246,7 @@ describe("the rows of an index of each blob in the closure of what a field links
     const image = new TextEncoder().encode("an image");
     const pictured = encodeObject(trip, { name: "pictured", route: new LinkValue(linkOf(image)) });
     const store = await storeHolding(north);
-    await store.write({ roots: [pictured.link], blobs: [pictured.bytes, image] });
+    await store.commit({ roots: [pictured.link], blobs: [pictured.bytes, image] });
     expect(await stopsIn(store, closureStops, "pictured")).toEqual([linkOf(image)]);
   });
 
@@ -276,7 +276,7 @@ describe("the rows of an index of each blob in the closure of what a field links
   it("hold in a later snapshot those of what was written since", async () => {
     const store = await storeHolding(north);
     expect(await stopsIn(store, closureStops, "south")).toEqual([]);
-    await store.write(batchOf(south));
+    await store.commit(batchOf(south));
     expect(await stopsIn(store, closureStops, "south")).toContain(faro.link);
   });
 

@@ -53,7 +53,7 @@ async function person(): Promise<Person> {
   const root = await tasks.run((task) => keyring.signerFor(key.link, task));
   if (root === undefined) throw new Error("a keyring signs with a key it generated");
   const signedIdentity = await publish(root, { at: 0 });
-  await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+  await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
   return { store, tasks, signedIdentity, environment: { transports: [network.transport] } };
 }
 
@@ -149,7 +149,7 @@ describe("Grant", () => {
 
   it("fails for a mailbox that is not a Mailbox, though the store holds it, and records nothing", async () => {
     const [alice, bob] = await acquaintances();
-    await alice.store.write({ roots: [hello.link], blobs: [hello.bytes, ...note.blobs] });
+    await alice.store.commit({ roots: [hello.link], blobs: [hello.bytes, ...note.blobs] });
     const recordedBefore = await recordedIn(alice.store);
 
     const request = grant.requestSchema.validate({
@@ -165,7 +165,7 @@ describe("Grant", () => {
 describe("Send To", () => {
   async function prepareSender() {
     const [alice, bob] = await acquaintances();
-    await alice.store.write({ roots: [hello.link], blobs: [hello.bytes, ...note.blobs] });
+    await alice.store.commit({ roots: [hello.link], blobs: [hello.bytes, ...note.blobs] });
     const request = {
       actor: new LinkValue(alice.signedIdentity.link),
       to: new LinkValue(bob.signedIdentity.link),

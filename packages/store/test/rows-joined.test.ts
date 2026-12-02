@@ -52,7 +52,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 
 async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
   const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-  await store.write(batchOf(...objects));
+  await store.commit(batchOf(...objects));
   return store;
 }
 
@@ -90,7 +90,7 @@ describe("the rows of an index joined to those of the blob that a field links to
     const toPlace = tripTo("to a place", lisbon.link);
     const pictured = tripTo("pictured", linkOf(image));
     const store = await storeHolding(north);
-    await store.write({ roots: [toPlace.link, pictured.link], blobs: [toPlace.bytes, pictured.bytes, image] });
+    await store.commit({ roots: [toPlace.link, pictured.link], blobs: [toPlace.bytes, pictured.bytes, image] });
     expect(await rowsOf(trips.boundTo(await store.snapshot()))).toHaveLength(3);
     expect(Object.keys(await endsByName(store))).toEqual(["north"]);
     expect(await failuresOf(tripEnds.boundTo(await store.snapshot()))).toEqual([]);
@@ -117,7 +117,7 @@ describe("the rows of an index joined to those of the blob that a field links to
     const misfit = objectFormat.encode(new ObjectValue(route.link, { from: 1 }));
     const astray = tripTo("astray", linkOf(misfit));
     const store = await storeHolding(north);
-    await store.write({ roots: [astray.link], blobs: [astray.bytes, misfit] });
+    await store.commit({ roots: [astray.link], blobs: [astray.bytes, misfit] });
     expect((await rowsOf(tripEnds.boundTo(await store.snapshot()))).map(({ name }) => name)).toEqual(["north"]);
     expect(await failuresOf(tripEnds.boundTo(await store.snapshot()))).toEqual([]);
   });
@@ -152,7 +152,7 @@ describe("the rows of an index joined to those of the blob that a field links to
   it("hold in a later snapshot those of what was written since", async () => {
     const store = await storeHolding(north);
     expect(Object.keys(await endsByName(store))).toEqual(["north"]);
-    await store.write(batchOf(south));
+    await store.commit(batchOf(south));
     expect(Object.keys(await endsByName(store)).sort()).toEqual(["north", "south"]);
   });
 
@@ -232,7 +232,7 @@ describe("the rows of an index joined to those of the blob that a field links to
     const fraction = new TextEncoder().encode("1.5");
     const [toWhole, toFraction] = [tripTo("whole", linkOf(whole)), tripTo("fraction", linkOf(fraction))];
     const store = await storeHolding(north);
-    await store.write({
+    await store.commit({
       roots: [toWhole.link, toFraction.link],
       blobs: [toWhole.bytes, toFraction.bytes, whole, fraction],
     });

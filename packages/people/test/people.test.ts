@@ -27,7 +27,7 @@ describe("the index of the people of a store", () => {
       signature: new Uint8Array(64),
     });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.write({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
+    await store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
 
     const rows = identityVersions.boundTo(await store.snapshot());
     const signedIdentitiesOfRows = [];
@@ -49,7 +49,7 @@ describe("a person of a store, found by their identifier", () => {
     const published = await publish(root, { at: 1_000 });
     const later = await publish(root, { prior: published, at: 2_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.write({ roots: [later.link], blobs: [...later.blobs] });
+    await store.commit({ roots: [later.link], blobs: [...later.blobs] });
 
     const people = peopleIn(await taskOf(store));
     const person = await people.personIdentifiedBy(published.identity.identifier);
@@ -62,7 +62,7 @@ describe("a person of a store, found by their identifier", () => {
     const published = await publish(root, { at: 1_000 });
     const crisis = await publish(root, { prior: published, isCrisis: true, at: 2_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.write({ roots: [crisis.link], blobs: [...crisis.blobs] });
+    await store.commit({ roots: [crisis.link], blobs: [...crisis.blobs] });
 
     const people = peopleIn(await taskOf(store));
     expect((await (await people.personIdentifiedBy(published.identity.identifier))?.current())?.link).toBe(crisis.link);
@@ -73,7 +73,7 @@ describe("a person of a store, found by their identifier", () => {
     const published = await publish(root, { at: 1_000 });
     const ofOther = await publish(other, { at: 2_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.write({ roots: [ofOther.link], blobs: [...ofOther.blobs] });
+    await store.commit({ roots: [ofOther.link], blobs: [...ofOther.blobs] });
 
     const people = peopleIn(await taskOf(store));
     expect(await people.personIdentifiedBy(published.identity.identifier)).toBeUndefined();
@@ -88,7 +88,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.write({ roots: [listing.link], blobs: [...listing.blobs] });
+    await store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
 
     await expect(checkHonors(peopleIn(await taskOf(store)), byAgent)).resolves.toBeUndefined();
   });
@@ -98,7 +98,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.write({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
+    await store.commit({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
 
     await expect(checkHonors(peopleIn(await taskOf(store)), byAgent)).rejects.toThrow(
       `the signature by ${byAgent.key.link} is not honored by the identity versions of ${listing.identity.identifier}`,
@@ -119,13 +119,13 @@ describe("an actor signing with a signer", () => {
   it("signs by the identity version that is current in the task it signs in", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.write({ roots: [listing.link], blobs: [...listing.blobs] });
+    await store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
     const actor = actorSigningWith(agent, listing.identity.identifier);
     const earlier = await taskOf(store);
     expect((await actor.sign(hello, earlier)).signedIdentity.link).toBe(listing.link);
 
     const later = await publish(root, { prior: listing, agents: [agent.key], at: 2_000 });
-    await store.write({ roots: [later.link], blobs: [...later.blobs] });
+    await store.commit({ roots: [later.link], blobs: [...later.blobs] });
     expect((await actor.sign(hello, earlier)).signedIdentity.link).toBe(listing.link);
     const task = await taskOf(store);
     const signature = await actor.sign(hello, task);
@@ -136,10 +136,10 @@ describe("an actor signing with a signer", () => {
   it("signs nothing in a task whose current identity version does not list its key", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.write({ roots: [listing.link], blobs: [...listing.blobs] });
+    await store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
     const actor = actorSigningWith(agent, listing.identity.identifier);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
-    await store.write({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
+    await store.commit({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
 
     await expect(actor.sign(hello, await taskOf(store))).rejects.toThrow(
       `the signer's key does not sign for ${withoutAgent.identity.link}`,

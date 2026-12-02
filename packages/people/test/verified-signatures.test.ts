@@ -41,7 +41,7 @@ const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureDa
 
 async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
   const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-  await store.write({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
+  await store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return store;
 }
 
@@ -71,7 +71,7 @@ describe("the verified signatures over a collection", () => {
       [noteSignature.link, imageSignature.link],
       [...noteSignature.blobs, ...imageSignature.blobs],
     );
-    await store.record(writtenObjectsOf([noteSignature.link, imageSignature.link], 1));
+    await store.commit(writtenObjectsOf([noteSignature.link, imageSignature.link], 1));
     const { data, failedInputs } = await readingOf(store, recordedSignatures);
     expect(data).toHaveLength(2);
     expect(data).toEqual(expect.arrayContaining([rowOf(noteSignature), rowOf(imageSignature)]));
@@ -85,14 +85,14 @@ describe("the verified signatures over a collection", () => {
       [recordedSignature.link, unrecordedSignature.link],
       [...recordedSignature.blobs, ...unrecordedSignature.blobs],
     );
-    await store.record(writtenObjectsOf([recordedSignature.link], 1));
+    await store.commit(writtenObjectsOf([recordedSignature.link], 1));
     expect(await readingOf(store, recordedSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedInputs: [] });
   });
 
   it("hold none of what the collection gives that is not a Signature, and that is no failure", async () => {
     const recordedSignature = await signatureBy(36, note);
     const store = await storeHolding([recordedSignature.link, linkOf(image)], recordedSignature.blobs);
-    await store.record(writtenObjectsOf([note.link, linkOf(image), recordedSignature.link], 1));
+    await store.commit(writtenObjectsOf([note.link, linkOf(image), recordedSignature.link], 1));
     expect(await readingOf(store, recordedSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedInputs: [] });
   });
 
@@ -103,14 +103,14 @@ describe("the verified signatures over a collection", () => {
       [retargetedSignature.link],
       [retargetedSignature.bytes, ...imageSignature.signedIdentity.blobs],
     );
-    await store.record(writtenObjectsOf([retargetedSignature.link], 1));
+    await store.commit(writtenObjectsOf([retargetedSignature.link], 1));
     expect(await readingOf(store, recordedSignatures)).toEqual({ data: [], failedInputs: [retargetedSignature.link] });
   });
 
   it("hold none of an object given that names the schema of a Signature and does not fit it, and that is no failure", async () => {
     const misfit = objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }));
     const store = await storeHolding([linkOf(misfit)], [misfit]);
-    await store.record(writtenObjectsOf([linkOf(misfit)], 1));
+    await store.commit(writtenObjectsOf([linkOf(misfit)], 1));
     expect(await readingOf(store, recordedSignatures)).toEqual({ data: [], failedInputs: [] });
   });
 });
@@ -136,7 +136,7 @@ describe("the verified signatures of a schema", () => {
       [recordedSignature.link, unrecordedSignature.link],
       [...recordedSignature.blobs, ...unrecordedSignature.blobs],
     );
-    await store.record(writtenObjectsOf([recordedSignature.link], 1));
+    await store.commit(writtenObjectsOf([recordedSignature.link], 1));
     const recordedNoteSignatures = verifiedSignaturesOf(noteSchema, recordedWrittenObjects.linksAt("object"));
     expect(await readingOf(store, recordedNoteSignatures)).toEqual({
       data: [rowOf(recordedSignature)],

@@ -384,7 +384,7 @@ describe("a store whose backend has its blobs in a file", () => {
     const note = object({ text: "hello" });
     const reply = object({ text: "hi", to: new LinkValue(note.link) });
     const writer = new Store(openBlobsAt(path));
-    await writer.write({ roots: [reply.link], blobs: [note.bytes, reply.bytes, ...anything.blobs] });
+    await writer.commit({ roots: [reply.link], blobs: [note.bytes, reply.bytes, ...anything.blobs] });
     const reader = new Store(openBlobsAt(path));
     expect(await heldLinksIn(reader)).toEqual(await heldLinksIn(writer));
     expect(await reader.closure(reply.link)).toEqual(await writer.closure(reply.link));
@@ -394,7 +394,7 @@ describe("a store whose backend has its blobs in a file", () => {
     const path = await makeTemporaryPath();
     const store = new Store(openBlobsAt(path));
     const note = object({ text: "hello" });
-    await store.write({ roots: [note.link], blobs: [note.bytes, ...anything.blobs] });
+    await store.commit({ roots: [note.link], blobs: [note.bytes, ...anything.blobs] });
     openDatabaseAt(path).prepare("UPDATE blobs SET bytes = ? WHERE link = ?").run(utf8("changed"), note.link);
     await expect(store.get(note.link)).rejects.toThrow(`another blob under ${note.link}`);
   });
@@ -418,7 +418,7 @@ describe("a store whose backend has its outcomes in a file", () => {
 
   async function writeNotes(path: string): Promise<void> {
     const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
-    await new Store(backend).write({
+    await new Store(backend).commit({
       roots: [note.link, reply.link, textless.link],
       blobs: [note.bytes, reply.bytes, textless.bytes, ...anything.blobs],
     });
@@ -535,7 +535,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     const [ofLink, ofItsText, ofOtherText] = [rowOf(new LinkValue(note.link)), rowOf(note.link), rowOf("zzz")];
     const backend = new SqliteBackend(nodeDatabases(files));
     const store = new Store(backend);
-    await store.write({
+    await store.commit({
       roots: [ofLink.link, ofItsText.link, ofOtherText.link],
       blobs: [note.bytes, ...anything.blobs, ofLink.bytes, ofItsText.bytes, ofOtherText.bytes, ...rankSchema.blobs],
     });

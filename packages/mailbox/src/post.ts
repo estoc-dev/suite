@@ -4,10 +4,10 @@ import type { Actor } from "@estoc/people";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
 import {
   joinedBatch,
-  type Proposal,
   type Reading,
   RefusedBatch,
   receiveBundle,
+  type TaskOutcome,
   type Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
@@ -39,7 +39,7 @@ async function recordMailboxKey(
     readonly parts: readonly EncodedObject[];
   },
   { at }: Reading,
-): Promise<Proposal<void>> {
+): Promise<TaskOutcome<void>> {
   return {
     output: undefined,
     batch: joinedBatch(
@@ -52,7 +52,7 @@ async function recordMailboxKey(
 async function recordOutbound(
   { bundle, mailbox }: { readonly bundle: Link<never>; readonly mailbox: Link<EncodedObject<MailboxData>> },
   { at }: Reading,
-): Promise<Proposal<Delivery>> {
+): Promise<TaskOutcome<Delivery>> {
   const outbound = encodeObject(outboundSchema, {
     bundle: new LinkValue(bundle),
     mailbox: new LinkValue(mailbox),
@@ -67,7 +67,7 @@ async function recordOutbound(
 async function receiveAt(
   { mailbox, bundle }: { readonly mailbox: EncodedObject<MailboxData>; readonly bundle: Bundle },
   reading: Reading,
-): Promise<Proposal<Delivery>> {
+): Promise<TaskOutcome<Delivery>> {
   const { output: inbound, batch } = await receiveBundle({ bundle, via: mailbox }, reading);
   return {
     output: { direction: "inbound", bundle: bundle.link, mailbox: mailbox.link, at: reading.at, link: inbound.link },

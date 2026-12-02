@@ -14,7 +14,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { peopleIn, receiveIdentityVersion } from "@estoc/people";
-import { type Proposal, type Reading, sendableBlobs, type Task, type Tasks } from "@estoc/store";
+import { type Reading, sendableBlobs, type Task, type TaskOutcome, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
 import { acknowledgementOfAcceptance } from "./acknowledgements.ts";
@@ -363,7 +363,7 @@ async function signCurrentService(
     terms,
   }: { readonly keyring: Pick<Keyring, "signerFor">; readonly origin: string; readonly terms: MailboxTerms },
   reading: Reading,
-): Promise<Proposal<Notary>> {
+): Promise<TaskOutcome<Notary>> {
   const notary = await loadNotary(keyring, reading);
   const identity = new LinkValue(notary.identifier);
   const { retentionMilliseconds, quotaBytes, messageLimitBytes } = terms;

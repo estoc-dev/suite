@@ -6,10 +6,10 @@ import {
   arrivalFunctions,
   FunctionTable,
   joinedBatch,
-  type Proposal,
   type Reading,
   SqliteBackend,
   Store,
+  type TaskOutcome,
   Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
@@ -23,7 +23,7 @@ import { Services } from "./client.ts";
 const IDENTITY_KEY = new Uint8Array(32).fill(1);
 const MAILBOX_KEY = new Uint8Array(32).fill(2);
 
-async function writeIdentityVersion(signedIdentity: SignedIdentityObject, { at }: Reading): Promise<Proposal<void>> {
+async function writeIdentityVersion(signedIdentity: SignedIdentityObject, { at }: Reading): Promise<TaskOutcome<void>> {
   return {
     output: undefined,
     batch: joinedBatch(
@@ -33,7 +33,7 @@ async function writeIdentityVersion(signedIdentity: SignedIdentityObject, { at }
   };
 }
 
-async function keepMailbox(mailbox: EncodedObject<MailboxData>): Promise<Proposal<void>> {
+async function keepMailbox(mailbox: EncodedObject<MailboxData>): Promise<TaskOutcome<void>> {
   return { output: undefined, batch: { roots: [mailbox.link], blobs: blobsOf(mailbox) } };
 }
 

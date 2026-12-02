@@ -1,6 +1,6 @@
 import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
-import type { Proposal, Reading } from "./task.ts";
+import type { Reading, TaskOutcome } from "./task.ts";
 
 /** must: leave `via` out only for what was handed over out of band. */
 export const inboundSchema = schema("Inbound", {
@@ -27,7 +27,7 @@ export interface ReceivedBundle {
 export async function receiveBundle(
   { bundle, via }: { readonly bundle: ReceivedBundle; readonly via?: EncodedObject | undefined },
   reading: Reading,
-): Promise<Proposal<InboundObject>> {
+): Promise<TaskOutcome<InboundObject>> {
   const data: InboundData = { bundle: new LinkValue(bundle.link), at: reading.at };
   const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: new LinkValue(via.link) });
   const viaBlobs = via === undefined ? [] : blobsOf(via);

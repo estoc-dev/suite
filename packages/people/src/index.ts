@@ -1,6 +1,6 @@
 import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
-import { type NamedFunction, type Proposal, type Reading, receiveBundle } from "@estoc/store";
+import { type NamedFunction, type Reading, receiveBundle, type TaskOutcome } from "@estoc/store";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
@@ -41,7 +41,7 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
 export async function receiveIdentityVersion(
   signedIdentity: SignedIdentityObject,
   reading: Reading,
-): Promise<Proposal<void>> {
+): Promise<TaskOutcome<void>> {
   const bundle = { link: signedIdentity.link as Link<never>, blobs: () => signedIdentity.blobs };
   const { batch } = await receiveBundle({ bundle }, reading);
   return { output: undefined, batch };

@@ -1,13 +1,13 @@
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string, type UnixMilliseconds } from "@estoc/schema";
-import { actionOver, type Proposal, type Reading } from "@estoc/store";
+import { actionOver, type Reading, type TaskOutcome } from "@estoc/store";
 import { type NoteObject, type NoteVersionObject, noteSchema, noteVersionSchema } from "./schema.ts";
 
 function noteVersionOf(note: Link<NoteObject>, text: string, at: UnixMilliseconds): NoteVersionObject {
   return encodeObject(noteVersionSchema, { note: new LinkValue(note), text, at });
 }
 
-async function recordNote(text: string, { at }: Reading): Promise<Proposal<NoteObject>> {
+async function recordNote(text: string, { at }: Reading): Promise<TaskOutcome<NoteObject>> {
   const note = encodeObject(noteSchema, { at, nonce: crypto.getRandomValues(new Uint8Array(16)) });
   const version = noteVersionOf(note.link, text, at);
   return {
@@ -19,7 +19,7 @@ async function recordNote(text: string, { at }: Reading): Promise<Proposal<NoteO
 async function recordNoteVersion(
   { note, text }: { readonly note: Link<NoteObject>; readonly text: string },
   { at }: Reading,
-): Promise<Proposal<NoteVersionObject>> {
+): Promise<TaskOutcome<NoteVersionObject>> {
   const version = noteVersionOf(note, text, at);
   return { output: version, batch: { statements: [version.link], blobs: blobsOf(version) } };
 }

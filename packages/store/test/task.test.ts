@@ -130,9 +130,9 @@ describe("a task", () => {
     const store = newStore();
     const heldWhileRunning: (Uint8Array | undefined)[] = [];
     const output = await new Tasks(store, ticking(1000)).run(async (text: string, reading) => {
-      const proposal = await writeNote(text, reading);
-      heldWhileRunning.push(await store.get(proposal.output.link));
-      return proposal;
+      const outcome = await writeNote(text, reading);
+      heldWhileRunning.push(await store.get(outcome.output.link));
+      return outcome;
     }, "soup");
     expect(heldWhileRunning).toEqual([undefined]);
     expect(await store.get(output.link)).toEqual(note("soup").bytes);
@@ -174,8 +174,8 @@ describe("a task", () => {
     const tasks = new Tasks(store, ticking(1000));
     const texts = await tasks.run(
       async (texts: readonly string[], reading) => {
-        const proposals = await Promise.all(texts.map((text) => writeNote(text, reading)));
-        return { output: texts, batch: joinedBatch(...proposals.map(({ batch }) => batch)) };
+        const outcomes = await Promise.all(texts.map((text) => writeNote(text, reading)));
+        return { output: texts, batch: joinedBatch(...outcomes.map(({ batch }) => batch)) };
       },
       ["soup", "salad"],
     );

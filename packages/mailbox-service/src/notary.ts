@@ -5,10 +5,10 @@ import { type Actor, actorSigningWith, honoredSignaturesAmong, peopleIn, verifie
 import {
   type Batch,
   joinedBatch,
-  type Proposal,
   type Reading,
   recordedWrittenObjects,
   type Task,
+  type TaskOutcome,
   writtenObjectsOf,
 } from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
@@ -72,7 +72,7 @@ function batchWriting(
 export async function setUpNotary(
   { keyring, root }: { readonly keyring: Pick<Keyring, "signerFor">; readonly root: Link<unknown> },
   reading: Reading,
-): Promise<Proposal<SignedIdentityObject>> {
+): Promise<TaskOutcome<SignedIdentityObject>> {
   const person = await peopleIn(reading).personIdentifiedBy(root);
   const signedIdentity =
     (await person?.current()) ?? (await publish(await rootSigner(keyring, root, reading), { at: reading.at }));

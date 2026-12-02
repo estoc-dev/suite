@@ -12,7 +12,7 @@ export interface Reading {
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
 }
 
-export interface Proposal<O> {
+export interface TaskOutcome<O> {
   readonly output: O;
   readonly batch?: Batch | undefined;
 }
@@ -21,7 +21,7 @@ export interface Proposal<O> {
  * must: a task is given its input and a reading and nothing else, and still reads what it holds
  * besides, as what holds a store reads that store; a task is no boundary on what it reads.
  */
-export type Task<I, O> = (input: I, reading: Reading) => Promise<Proposal<O>>;
+export type Task<I, O> = (input: I, reading: Reading) => Promise<TaskOutcome<O>>;
 
 export interface Tasks {
   reading(): Promise<Reading>;

@@ -128,14 +128,14 @@ class NotingTasks implements Tasks {
     const isBegunAfterAnswer = this.#isClosed;
     let proposedLinks: readonly Link<unknown>[] = [];
     const output = this.#tasks.run(async (given: I, reading) => {
-      const proposal = await task(given, reading);
-      if (proposal.batch === undefined) return proposal;
+      const outcome = await task(given, reading);
+      if (outcome.batch === undefined) return outcome;
       if (isBegunAfterAnswer) throw new Error("a task run after the action answered proposes no batch");
       // why: read once, since an iterable may give its links only the first time.
-      const roots = [...(proposal.batch.roots ?? [])];
-      const statements = [...(proposal.batch.statements ?? [])];
+      const roots = [...(outcome.batch.roots ?? [])];
+      const statements = [...(outcome.batch.statements ?? [])];
       proposedLinks = [...roots, ...statements];
-      return { output: proposal.output, batch: { roots, statements, blobs: proposal.batch.blobs } };
+      return { output: outcome.output, batch: { roots, statements, blobs: outcome.batch.blobs } };
     }, input);
     this.#runs.push(
       output.then(

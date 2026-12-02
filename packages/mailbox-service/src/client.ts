@@ -19,7 +19,7 @@ import {
 } from "@estoc/object";
 import { type Actor, checkHonors, peopleIn } from "@estoc/people";
 import type { DataOf, UnixMilliseconds } from "@estoc/schema";
-import { type Proposal, type Reading, receiveBundle, type Tasks } from "@estoc/store";
+import { type Reading, receiveBundle, type TaskOutcome, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { acknowledgementOpening } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
@@ -183,7 +183,7 @@ async function recordOpenedMailbox({
 }: {
   readonly transport: EncodedObject<HttpTransportData>;
   readonly acknowledgement: Link<unknown>;
-}): Promise<Proposal<void>> {
+}): Promise<TaskOutcome<void>> {
   const openedMailbox = encodeObject(openedMailboxSchema, {
     transport: new LinkValue(transport.link),
     acknowledgement: new LinkValue(acknowledgement),

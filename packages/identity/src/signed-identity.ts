@@ -31,8 +31,7 @@ export interface SignedIdentityObject {
 
 /**
  * What a signed identity reads as depends on it and its closure alone, so one that has read is kept
- * by its link. A reader that gives it again is asked for no blob of its closure but itself, which
- * is in `blobs`, and it is not verified again.
+ * by its link. A reader that gives it again is taken to hold its closure, which is not read again.
  */
 export class SignedIdentities {
   readonly schema = signedIdentitySchema;

@@ -44,11 +44,10 @@ export interface Signature {
 
 /**
  * A signature is verified by the identity version it carries alone, so what is read depends on the
- * signature and its closure, and an index can read by it. A signature that has read is kept by its
- * link. A reader that gives it again is asked for no blob of its closure but itself, which is in
- * `blobs`, and it is not verified again. Reading it does not need the object it signs. Whether the
- * signature is still honored depends on the identity versions a reader has seen, which are not read
- * here.
+ * signature and the closure of that identity version, and an index can read by it. One that has read
+ * is kept by its link, and a reader that gives it again is taken to hold that closure, which is not
+ * read again. Whether the signature is still honored depends on the identity versions a reader has
+ * seen, which are not read here.
  */
 export class Signatures {
   readonly schema = signatureSchema;

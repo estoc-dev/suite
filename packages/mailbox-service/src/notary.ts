@@ -8,8 +8,8 @@ import { RenewSignatureTask } from "./renew-signature-task.ts";
 import { SignTask } from "./sign-task.ts";
 
 /**
- * why: each task of its gives a signature with the batch that records it as written, which is how a
- * service tells its own signatures from ones that only came to its store.
+ * why: a signature that a task of its makes comes with the batch that records it as written, which is
+ * how a service tells its own signatures from ones that only came to its store.
  */
 class Notary {
   readonly #actor: Actor;

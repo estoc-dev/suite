@@ -155,8 +155,8 @@ describe("a task", () => {
 
   it("gives what a promise it gives as its output is fulfilled with", async () => {
     const tasks = new Tasks(newStore(), ticking(1000));
-    const output: string = await tasks.run({ outcomeAt: async () => ({ output: Promise.resolve("soup") }) });
-    expect(output).toBe("soup");
+    const run = tasks.run({ outcomeAt: async () => ({ output: Promise.resolve("soup") }) });
+    expect(await run.then((output) => output.toUpperCase())).toBe("SOUP");
   });
 
   it("fails as a promise it gives as its output is rejected, which leaves the store as it was", async () => {

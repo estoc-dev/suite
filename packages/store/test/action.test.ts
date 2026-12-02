@@ -279,6 +279,22 @@ describe("an action performed in the tasks of a store", () => {
     expect(await heldLinksIn(store)).toEqual([]);
   });
 
+  it("fails a run begun after it answered as the output of the task is rejected, where the task proposes a batch too", async () => {
+    const tasksGiven: Tasks[] = [];
+    const keepTasks = actionOver(schema("Keep Tasks", {}), schema("Kept Tasks", {}), async (_, tasks) => {
+      tasksGiven.push(tasks);
+      return {};
+    });
+    const store = newStore();
+    await perform(tasksOver(store), keepTasks, {});
+    const [given] = tasksGiven;
+    assert.exists(given);
+    const failure = new Error("the card is not read");
+    const run = given.run({ outcomeAt: async () => ({ output: Promise.reject(failure), batch: addingBatch("ace") }) });
+    await expect(run).rejects.toBe(failure);
+    expect(await heldLinksIn(store)).toEqual([]);
+  });
+
   it("is not run with a request its request schema refuses", async () => {
     const store = newStore();
     const request = { name: "ace", suit: "spades" };

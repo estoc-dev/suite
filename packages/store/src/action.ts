@@ -8,7 +8,7 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import type { Reading, Task, Tasks } from "./task.ts";
+import { type Reading, settledOutcomeOf, type Task, type Tasks } from "./task.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
@@ -133,7 +133,7 @@ class NotingTasks implements Tasks {
     let proposedLinks: readonly Link<unknown>[] = [];
     const output = this.#tasks.run({
       async outcomeAt(reading) {
-        const outcome = await task.outcomeAt(reading);
+        const outcome = await settledOutcomeOf(task, reading);
         if (outcome.batch === undefined) return outcome;
         if (isBegunAfterAnswer) throw new Error("a task run after the action answered proposes no batch");
         // why: read once, since an iterable may give its links only the first time.

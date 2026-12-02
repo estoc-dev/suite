@@ -35,6 +35,15 @@ export interface Tasks {
   run<O>(task: Task<O>): Promise<Awaited<O>>;
 }
 
+/**
+ * why: a task whose output is a promise has answered once that is fulfilled. What runs a task takes
+ * the outcome here, so where it then fails over the batch, it leaves no output still to be rejected.
+ */
+export async function settledOutcomeOf<O>(task: Task<O>, reading: Reading): Promise<TaskOutcome<Awaited<O>>> {
+  const outcome = await task.outcomeAt(reading);
+  return { output: await outcome.output, batch: outcome.batch };
+}
+
 class StoreReading implements Reading {
   readonly at: UnixMilliseconds;
   readonly snapshot: Collection;
@@ -75,11 +84,8 @@ class StoreTasks implements Tasks {
   }
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
-    const outcome = await task.outcomeAt(await this.reading());
-    // why: a task whose output is a promise has answered once that is fulfilled, so where it is
-    // rejected the run fails with nothing put.
-    const output = await outcome.output;
-    if (outcome.batch !== undefined) await this.#store.commit(outcome.batch);
+    const { output, batch } = await settledOutcomeOf(task, await this.reading());
+    if (batch !== undefined) await this.#store.commit(batch);
     return output;
   }
 }

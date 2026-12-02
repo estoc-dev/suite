@@ -19,7 +19,16 @@ import {
   objectFormat,
 } from "@estoc/object";
 import { peopleFunctions, peopleView } from "@estoc/people";
-import { arrivalFunctions, arrivalsIn, FunctionTable, Intake, SqliteBackend, Store, view } from "@estoc/store";
+import {
+  arrivalFunctions,
+  arrivalsIn,
+  FunctionTable,
+  Intake,
+  SqliteBackend,
+  Store,
+  view,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, test } from "vitest";
 import {
@@ -41,7 +50,8 @@ import { MemoryNetwork } from "./memory-network.ts";
 // store.
 
 const { signatures, signedIdentities, publish } = identityKit;
-const identityVersionInHand = async <T>(inHand: T) => inHand;
+const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const network = new MemoryNetwork();
 
 // One clock for everyone, so that what comes in later is recorded with the greater `at`.
@@ -65,8 +75,10 @@ async function person(fill: number, backend = new SqliteBackend(nodeDatabases())
   const signer = signerOf(fill);
   const signedIdentity = await publish(signer, { at: 0 });
   const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
-  const actor = signatures.actor(signer, signedIdentity, async (inHand) =>
-    (await view(store, peopleView)).current(inHand),
+  await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+  await store.record(writtenObjectsOf([signedIdentity.link], 0));
+  const actor = signatures.actor(signer, signedIdentity.identity.identifier, async () =>
+    (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
   );
   const post = new Post(store, { transports: [network.transport], clock });
   const intake = new Intake(store, clock);
@@ -80,7 +92,7 @@ async function person(fill: number, backend = new SqliteBackend(nodeDatabases())
 // The agent signs by `identityVersion` whatever the store holds, as a device its root removed still can.
 const personSigningAs = (someone: Person, agent: Signer, identityVersion: SignedIdentityObject): Person => ({
   ...someone,
-  actor: signatures.actor(agent, identityVersion, identityVersionInHand),
+  actor: actorCarrying(agent, identityVersion),
   signedIdentity: identityVersion,
   identifier: identityVersion.identity.identifier,
 });

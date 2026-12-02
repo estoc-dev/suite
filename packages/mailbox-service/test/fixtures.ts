@@ -74,9 +74,8 @@ export const keyringOf = (by: Signer): Pick<Keyring, "signerFor"> => ({
   signerFor: async (key) => (key === keys.encode(by.key).link ? by : undefined),
 });
 
-export const identityVersionInHand = async <T>(inHand: T) => inHand;
 export const actorSigningBy = (by: Signer, signedIdentity: SignedIdentityObject) => ({
-  ...signatures.actor(by, signedIdentity, identityVersionInHand),
+  ...signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity),
   signedIdentity,
 });
 export const actorOf = async (by: Signer) => actorSigningBy(by, await publish(by, { at: 0 }));

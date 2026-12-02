@@ -1,5 +1,12 @@
 import type { Bundle } from "@estoc/bundle";
-import { ed25519, identityKit, loadIdentity, SoftwareSigner } from "@estoc/identity";
+import {
+  ed25519,
+  identityKit,
+  loadIdentity,
+  type SignedIdentityObject,
+  type Signer,
+  SoftwareSigner,
+} from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -9,7 +16,8 @@ import { mailboxBundle } from "./mailbox-bundle.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 
 const { identities, signatures, publish } = identityKit;
-const identityVersionInHand = async <T>(inHand: T) => inHand;
+const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 
 const network = new MemoryNetwork();
 const options = { transports: [network.transport] };
@@ -19,7 +27,7 @@ const note = schema("Note", { text: string() });
 const otherTransportSchema = schema("Other transport", { place: string() });
 const otherTransport = encodeObject(otherTransportSchema, { place: "elsewhere" });
 const hello = encodeObject(note, { text: "hello, Bob" });
-const signature = await signatures.actor(alice, await publish(alice, { at: 0 }), identityVersionInHand).sign(hello);
+const signature = await actorCarrying(alice, await publish(alice, { at: 0 })).sign(hello);
 const mailboxIn = (bundle: Bundle) => mailboxAt(bundle.link, bundle, options);
 
 describe("a mailbox", () => {

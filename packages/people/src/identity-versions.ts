@@ -65,63 +65,50 @@ export function identityVersionOf(signedIdentity: SignedIdentityObject): Identit
  */
 export function peopleSeenIn(rows: IdentityVersionRows, reader: Reader): People {
   const read = (link: Link<unknown>) => signedIdentities.read(link, reader);
-  const versionsOf = async (signedIdentity: SignedIdentityObject) => {
-    const inHand = new Map<Link<unknown>, SignedIdentityObject>(
-      [...chainOf(signedIdentity)].map((each) => [each.link, each] as const),
-    );
-    const seen = new Map<Link<unknown>, IdentityVersionData>(
-      [...inHand.values()].map((each) => [each.link, identityVersionOf(each)] as const),
-    );
-    for await (const { data } of rows.rowsOf(signedIdentity.identity.identifier))
-      seen.set(data.signedIdentity.link, data);
-    const signedIdentityOf = async (link: Link<unknown>) => inHand.get(link) ?? read(link);
-    return {
-      inHand,
-      seen: [...seen.values()].sort(compareIdentityVersions),
-      signedIdentityOf,
-      currentAmong: (countingVersions: readonly Link<unknown>[]) =>
-        // biome-ignore lint/style/noNonNullAssertion: the latest crisis counts, or the one in hand when none is a crisis
-        signedIdentityOf(countingVersions.at(-1)!),
-    };
+  const versionsOf = async (identifier: Link<unknown>) => {
+    const seen: IdentityVersionData[] = [];
+    for await (const { data } of rows.rowsOf(identifier)) seen.push(data);
+    return seen.sort(compareIdentityVersions);
   };
-  const personOf = (signedIdentity: SignedIdentityObject): Person => {
-    const { identifier } = signedIdentity.identity;
+  const personIdentifiedBy = async (identifier: Link<unknown>): Promise<Person | undefined> => {
+    const countingVersions = countingVersionsAmong(await versionsOf(identifier));
+    const current = countingVersions.at(-1);
+    if (current === undefined) return undefined;
     return {
       identifier,
-      identityVersions: async () => {
-        const { seen, signedIdentityOf } = await versionsOf(signedIdentity);
-        return Promise.all(countingVersionsAmong(seen).map(signedIdentityOf));
-      },
-      current: async () => {
-        const { seen, currentAmong } = await versionsOf(signedIdentity);
-        return currentAmong(countingVersionsAmong(seen));
-      },
+      identityVersions: () => Promise.all(countingVersions.map(read)),
+      current: () => read(current),
       hasSigned: (signature) => signature.signedIdentity.identity.identifier === identifier,
     };
   };
   const honors = async (signature: Signature, arrivals?: Arrivals) => {
     const { signedIdentity, key } = signature;
-    const { inHand, seen, currentAmong } = await versionsOf(signedIdentity);
+    const seen = await versionsOf(signedIdentity.identity.identifier);
     const countingVersions = countingVersionsAmong(seen);
     let countingVersionsThen = countingVersions;
     const at = await arrivals?.atOf(signature.link);
     if (arrivals !== undefined && at !== undefined) {
       const heldThen: IdentityVersionData[] = [];
       for (const row of seen) {
-        const { link } = row.signedIdentity;
-        const heldSince = inHand.has(link) ? undefined : await arrivals.atOf(link);
+        const heldSince = await arrivals.atOf(row.signedIdentity.link);
         if (heldSince === undefined || heldSince <= at) heldThen.push(row);
       }
       countingVersionsThen = countingVersionsAmong(heldThen);
     }
+    const currentThen = countingVersionsThen.at(-1);
     return (
       countingVersions.includes(signedIdentity.link) &&
-      hasSigner((await currentAmong(countingVersionsThen)).identity, key)
+      currentThen !== undefined &&
+      hasSigner((await read(currentThen)).identity, key)
     );
   };
   return {
-    personOf,
-    current: (signedIdentity) => personOf(signedIdentity).current(),
+    personIdentifiedBy,
+    currentIdentityVersionOf: async (identifier) => {
+      const person = await personIdentifiedBy(identifier);
+      if (person === undefined) throw new Error(`the reader holds no identity version of ${identifier}`);
+      return person.current();
+    },
     honors: (signature) => honors(signature),
     asOfArrival: (arrivals) => ({ honors: (signature) => honors(signature, arrivals) }),
   };

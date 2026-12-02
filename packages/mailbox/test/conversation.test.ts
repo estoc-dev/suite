@@ -8,7 +8,7 @@ import {
   SoftwareSigner,
 } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { peopleFunctions, peopleView } from "@estoc/people";
+import { peopleFunctions, peopleView, receiveIdentityVersion } from "@estoc/people";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
@@ -22,6 +22,7 @@ import {
   SqliteBackend,
   Store,
   view,
+  writtenObjectsOf,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
@@ -126,8 +127,10 @@ async function chat(faults: Faults = {}) {
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
     const signedIdentity = await publish(signer, { at: 0 });
     const store = newStore();
-    const actor = signatures.actor(signer, signedIdentity, async (inHand) =>
-      (await view(store, peopleView)).current(inHand),
+    await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+    await store.record(writtenObjectsOf([signedIdentity.link], 0));
+    const actor = signatures.actor(signer, signedIdentity.identity.identifier, async () =>
+      (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
     );
     const post = new Post(store, { transports, clock });
     const intake = new Intake(store, clock);
@@ -144,6 +147,7 @@ async function chat(faults: Faults = {}) {
   const mailboxFor = async (owner: Person, peer: Person) => {
     const queue = network.queue();
     const inbox = await owner.post.openInbox(() => queue.transport);
+    await receiveIdentityVersion(peer.signedIdentity, owner.intake);
     const grant = await owner.correspondence.grant(peer.signedIdentity, [inbox.mailbox]);
     await handOver(owner, peer, grant.link);
     return { mailbox: inbox.mailbox, inbox, pickup: queue.pickup(inbox.mailbox) };

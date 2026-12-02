@@ -4,6 +4,8 @@ import {
   eip191,
   loadIdentity,
   type Signature,
+  type SignedIdentityObject,
+  type Signer,
   SoftwareSigner,
   signatureSchema,
   solanaOffchain,
@@ -30,11 +32,12 @@ const readBody = { link: body.link, html: "<h2>Identity</h2>\n" };
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, publish, signatures } = loadIdentity(schemes);
-const identityVersionInHand = async <T>(inHand: T) => inHand;
+const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
-const signature = await signatures.actor(agent, signedIdentity, identityVersionInHand).sign(body);
+const signature = await actorCarrying(agent, signedIdentity).sign(body);
 
 describe("the page of a blob", () => {
   it("holds what the reader gives for the link, read as an object where it is one", async () => {
@@ -96,7 +99,7 @@ describe("the reading of a blob", () => {
       const root = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1));
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
       const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
-      const signature = await signatures.actor(agent, signedIdentity, identityVersionInHand).sign(body);
+      const signature = await actorCarrying(agent, signedIdentity).sign(body);
       expect(await readingAt(bytesOf(signature), signedIdentity.blobs)).toMatchObject({
         kind: "read",
         as: signatureReading,
@@ -136,7 +139,7 @@ describe("the reading of a blob", () => {
   it("is the link the reader gives no blob for, for a signature whose signed identity it lacks", async () => {
     const stranger = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(3));
     const unheldIdentity = await publish(stranger, { at: 1763078400000 });
-    const unheldSignature = await signatures.actor(stranger, unheldIdentity, identityVersionInHand).sign(body);
+    const unheldSignature = await actorCarrying(stranger, unheldIdentity).sign(body);
     const reading = await readingAt(bytesOf(unheldSignature));
     expect(reading).toMatchObject({ kind: "unread", as: signatureReading, error: { link: unheldIdentity.link } });
     expect(reading).toHaveProperty("error", expect.any(AbsentBlob));

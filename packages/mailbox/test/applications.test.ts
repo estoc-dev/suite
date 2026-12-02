@@ -7,6 +7,7 @@ import {
   identityKit,
   loadIdentity,
   type SignedIdentityObject,
+  type Signer,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
@@ -20,9 +21,9 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { peopleFunctions, peopleView } from "@estoc/people";
+import { peopleFunctions, peopleView, receiveIdentityVersion } from "@estoc/people";
 import { link, optional, schema, string } from "@estoc/schema";
-import { arrivalFunctions, FunctionTable, Intake, SqliteBackend, Store, view } from "@estoc/store";
+import { arrivalFunctions, FunctionTable, Intake, SqliteBackend, Store, view, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { type Delivery, type Mailbox, type MailboxData, MailboxKey, mailboxAt, Post } from "../src/index.ts";
@@ -39,12 +40,13 @@ const { keys, identities, signatures, publish } = identity;
 // A kit that has verified nothing, as whoever a bundle comes to has: who signed is read from the
 // blobs that came.
 const receiverKit = () => loadIdentity([ed25519, eip191, solanaOffchain]);
-const identityVersionInHand = async <T>(inHand: T) => inHand;
+const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const sendSigned = async (mailbox: Mailbox, object: EncodedObject, by: SoftwareSigner) => {
-  const signature = await signatures.actor(by, await publish(by, { at: 0 }), identityVersionInHand).sign(object);
+  const signature = await actorCarrying(by, await publish(by, { at: 0 })).sign(object);
   await mailbox.send(signature.link, [...signature.blobs, object.bytes]);
   return signature;
 };
@@ -247,8 +249,10 @@ describe("two people who meet", () => {
       const signedIdentity = await publish(by, { at: 0 });
       const backend = new SqliteBackend(nodeDatabases());
       const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
-      const actor = signatures.actor(by, signedIdentity, async (inHand) =>
-        (await view(store, peopleView)).current(inHand),
+      await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+      await store.record(writtenObjectsOf([signedIdentity.link], 0));
+      const actor = signatures.actor(by, signedIdentity.identity.identifier, async () =>
+        (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
       );
       const options = { transports: [network.transport], clock };
       const post = new Post(store, options);
@@ -319,6 +323,8 @@ describe("two people who meet", () => {
 
   it("move a mailbox with nothing lost, and what came in at the old one still reads as a message", async () => {
     const { grace, heidi } = await twoPeople();
+    await receiveIdentityVersion(heidi.signedIdentity, grace.intake);
+    await receiveIdentityVersion(grace.signedIdentity, heidi.intake);
     const give = async (mailboxes: readonly Link<EncodedObject<MailboxData>>[]) =>
       grace.correspondence.grant(heidi.signedIdentity, mailboxes);
 

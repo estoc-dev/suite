@@ -1,8 +1,7 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
+import { identityKit, type Signature } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
 import {
-  type Bytes,
   blobsOf,
   type EncodedObject,
   encodeObject,
@@ -14,8 +13,8 @@ import {
   schemaOf,
   type ValueMap,
 } from "@estoc/object";
-import { type People, peopleView } from "@estoc/people";
-import { type Store, sendableBlobs, view } from "@estoc/store";
+import { type People, peopleView, receiveIdentityVersion } from "@estoc/people";
+import { Intake, type Store, sendableBlobs, view } from "@estoc/store";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
 import { acknowledgementOfAcceptance } from "./acknowledgements.ts";
@@ -131,12 +130,13 @@ class MailboxService {
    * Whether the signature is honored is asked of the identity versions the service holds once the
    * whole body has come in, however long the sender took to send it. So an agent its root removed
    * is refused even when they have an account, and even for a request that was acknowledged before.
+   * The identity version that the signature carries is received before that is asked, and the
+   * service holds it whatever it answers: its root signed it, which does not depend on the request.
    */
   async #readSigned(request: Request, limit: number): Promise<SignedRequest | Response> {
     const file = await readBody(request.body, limit);
     if (file === undefined) return answer(413, `a request holds at most ${limit} bytes`);
     const receivedAt = this.#clock();
-    const people = await view(this.#store, peopleView);
     let bundle: Bundle;
     let signature: Signature;
     try {
@@ -145,6 +145,8 @@ class MailboxService {
     } catch (error) {
       return answer(400, reasonOf(error));
     }
+    await receiveIdentityVersion(signature.signedIdentity, new Intake(this.#store, () => receivedAt));
+    const people = await view(this.#store, peopleView);
     if (!(await people.honors(signature))) {
       const { key, signedIdentity } = signature;
       return answer(
@@ -181,10 +183,9 @@ class MailboxService {
     const acknowledgement =
       heldAcknowledgement === undefined
         ? (
-            await this.#acknowledge(
+            await this.#notary.sign(
               encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at }),
-              bundle,
-              acceptance.signedIdentity,
+              [...bundle.blobs()],
             )
           ).link
         : await this.#notary.renew(heldAcknowledgement, people);
@@ -204,16 +205,14 @@ class MailboxService {
     if (existingMailbox !== undefined)
       return this.#answerWith(await this.#notary.renew(existingMailbox.acknowledgement, people), 200);
     const [sendId, pickupId] = [newId(), newId()];
-    const acknowledgement = await this.#acknowledge(
+    const acknowledgement = await this.#notary.sign(
       encodeObject(mailboxAcknowledgementSchema, {
         request: new LinkValue(signature.link),
         at,
         sendId: hex.decode(sendId),
         pickupId: hex.decode(pickupId),
       }),
-      bundle,
-      signature.signedIdentity,
-      mailboxRequestSchema.blobs,
+      [...mailboxRequestSchema.blobs, ...bundle.blobs()],
     );
     const { identity: _, ...terms } = offer.data;
     const mailbox = {
@@ -229,18 +228,6 @@ class MailboxService {
     const keptMailbox = await this.#mailboxes.open(mailbox);
     if (keptMailbox.acknowledgement === acknowledgement.link) return this.#answerWith(acknowledgement.link, 201);
     return this.#answerWith(await this.#notary.renew(keptMailbox.acknowledgement, people), 200);
-  }
-
-  async #acknowledge(
-    acknowledgement: EncodedObject,
-    bundle: Bundle,
-    signedIdentity: SignedIdentityObject,
-    blobs: readonly Bytes<unknown>[] = [],
-  ): Promise<Signature> {
-    // Reading what is acknowledged takes none of the schemas in its signed
-    // identity's closure, so the bundle need not hold them, and the store
-    // takes a blob in only with its whole closure.
-    return this.#notary.sign(acknowledgement, [...signedIdentity.blobs, ...blobs, ...bundle.blobs()]);
   }
 
   async #receive(request: Request, { sendId, terms }: OpenMailbox): Promise<Response> {

@@ -4,6 +4,8 @@ import {
   eip191,
   loadIdentity,
   type Signature,
+  type SignedIdentityObject,
+  type Signer,
   SoftwareSigner,
   signatureSchema,
   solanaOffchain,
@@ -36,11 +38,12 @@ const readBody = { link: body.link, html: "<h2>Identity</h2>\n" };
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, publish, signatures } = loadIdentity(schemes);
-const identityVersionInHand = async <T>(inHand: T) => inHand;
+const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
+  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
-const signature = await signatures.actor(agent, signedIdentity, identityVersionInHand).sign(body);
+const signature = await actorCarrying(agent, signedIdentity).sign(body);
 
 describe("the reading of what a link reads as", () => {
   it("is the body that a Markdown body reads as", async () => {
@@ -84,7 +87,7 @@ describe("the reading of what a link reads as", () => {
       const root = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1));
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
       const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
-      const signature = await signatures.actor(agent, signedIdentity, identityVersionInHand).sign(body);
+      const signature = await actorCarrying(agent, signedIdentity).sign(body);
       expect(await readingAt(bytesOf(signature), signedIdentity.blobs)).toMatchObject({
         kind: "read",
         as: signatureReading,

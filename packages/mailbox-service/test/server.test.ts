@@ -21,7 +21,17 @@ import {
 } from "@estoc/object";
 import { peopleFunctions, peopleView } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import { arrivalFunctions, FunctionTable, recordSchema, SqliteBackend, Store, view } from "@estoc/store";
+import {
+  arrivalFunctions,
+  arrivalsIn,
+  earliestArrivalsOf,
+  FunctionTable,
+  recordSchema,
+  SqliteBackend,
+  Store,
+  view,
+  writtenObjectSchema,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -50,7 +60,6 @@ import {
   bytesOf,
   dataOf,
   identities,
-  identityVersionInHand,
   keyringOf,
   keys,
   makeTemporaryPath,
@@ -65,6 +74,7 @@ import {
   setUpService,
   signatures,
   signedAtOrigins,
+  signedIdentities,
   signer,
   terms,
   writtenObjectsIn,
@@ -118,9 +128,7 @@ async function directAcceptance(offer: { readonly link: Link<unknown> }, by = al
 }
 
 async function delegatedAcceptance(offer: { readonly link: Link<unknown> }) {
-  const signature = await signatures
-    .actor(device, await publish(wallet, { agents: [device.key] }), identityVersionInHand)
-    .sign(offer);
+  const signature = await actorSigningBy(device, await publish(wallet, { agents: [device.key] })).sign(offer);
   return { signature, file: encodeBundle(signature.link, signature.blobs) };
 }
 
@@ -129,7 +137,7 @@ async function acceptanceBy(
   identityVersion: SignedIdentityObject,
   offer: { readonly link: Link<unknown> },
 ) {
-  const signature = await signatures.actor(agent, identityVersion, identityVersionInHand).sign(offer);
+  const signature = await actorSigningBy(agent, identityVersion).sign(offer);
   return encodeBundle(signature.link, signature.blobs);
 }
 
@@ -296,6 +304,17 @@ describe("a mailbox service", () => {
     expect((await postAcceptance(service, removedAcceptance)).status).toBe(403);
     const { service: again } = await memoryService({ store });
     expect((await postAcceptance(again, removedAcceptance)).status).toBe(403);
+  });
+
+  it("answers 403 to an agent that an identity version removed, though only a request it refused carried that version", async () => {
+    const { service } = await memoryService();
+    const { offer, mailbox } = await rootOf(service);
+    const listing = await publish(wallet, { agents: [device.key], at: 1_000 });
+    const listedAcceptance = await acceptanceBy(device, listing, offer);
+    expect((await postAcceptance(service, listedAcceptance)).status).toBe(201);
+    const removal = await publish(wallet, { prior: listing, agents: [phone.key], at: 2_000 });
+    expect((await postAcceptance(service, await acceptanceBy(phone, removal, mailbox.offer))).status).toBe(400);
+    expect((await postAcceptance(service, listedAcceptance)).status).toBe(403);
   });
 
   it("answers 403 to an agent whose body comes in only after a later identity version removed it, and signs nothing for it", async () => {
@@ -590,6 +609,14 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     const rows = await dataOf(recordedIdentityVersions.boundTo(await store.snapshot()));
     expect(rows).toEqual([{ identifier, signedIdentity: new LinkValue(signedIdentity.link) }]);
   });
+
+  it("has the identity version that the acceptance carried as come at the at of the acknowledgement", async () => {
+    const { store, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
+    const { object } = await signatureIn(acknowledgement, acknowledgement.link);
+    const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
+    const arrivals = arrivalsIn(earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot()));
+    expect(await arrivals.atOf(acceptance.signature.signedIdentity.link)).toBe(at);
+  });
 });
 
 describe("a mailbox service first started on a store that holds identity versions of its root", () => {
@@ -602,7 +629,7 @@ describe("a mailbox service first started on a store that holds identity version
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
     const people = await view(store, peopleView);
-    expect(await people.honors(await signatures.actor(agent, listing, identityVersionInHand).sign(offer))).toBe(true);
+    expect(await people.honors(await actorSigningBy(agent, listing).sign(offer))).toBe(true);
   });
 
   it("refuses to start when its keyring holds the Secret Key of an agent that the current one lists and not of its root", async () => {
@@ -915,7 +942,7 @@ class InterruptedBackend extends SqliteBackend {
   isInterrupted = false;
 
   override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    if (this.isInterrupted && [...blobs.values()].some(isRecord)) {
+    if (this.isInterrupted && recordsWrittenObject(blobs)) {
       this.isInterrupted = false;
       throw new Error("the write was interrupted");
     }
@@ -923,9 +950,17 @@ class InterruptedBackend extends SqliteBackend {
   }
 }
 
-function isRecord(bytes: Uint8Array): boolean {
+function recordsWrittenObject(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): boolean {
+  return [...blobs.values()].some((bytes) => {
+    if (!isWrittenTo(recordSchema.link, bytes)) return false;
+    const statement = blobs.get(decodeObject(bytes, recordSchema).data.object.link);
+    return statement !== undefined && isWrittenTo(writtenObjectSchema.link, statement);
+  });
+}
+
+function isWrittenTo(schema: Link<unknown>, bytes: Uint8Array): boolean {
   try {
-    return schemaOf(bytes) === recordSchema.link;
+    return schemaOf(bytes) === schema;
   } catch {
     return false;
   }
@@ -947,8 +982,12 @@ describe("a mailbox service that failed to record an acknowledgement signed agai
 
     backend.isInterrupted = true;
     await expect(postMailboxRequest(again, file)).rejects.toThrow("the write was interrupted");
+    const heldAtInterruption = await (await store.snapshot()).members();
+    const recordedAtInterruption = await writtenObjectsIn(store);
     const renewal = await mailboxAcknowledgementIn(await postMailboxRequest(again, file));
     expect(renewal.signature.link).not.toBe(first.signature.link);
+    expect(heldAtInterruption).toContain(renewal.signature.link);
+    expect(recordedAtInterruption).not.toContain(renewal.signature.link);
     const records = await writtenObjectsIn(store);
     expect(records).toContain(renewal.signature.link);
     expect((await mailboxAcknowledgementIn(await postMailboxRequest(again, file))).signature.link).toBe(

@@ -36,7 +36,7 @@ async function person(): Promise<{ readonly store: Store; readonly signedIdentit
   const store = memoryStore();
   const keyring = new Keyring(secretKeys);
   const key = await tasksOf(store).run((task) => keyring.generate(ed25519, task));
-  const root = await tasksOf(store).run((task) => keyring.signerFor(key.link, task));
+  const root = await keyring.signerFor(key.link, await tasksOf(store).reading());
   if (root === undefined) throw new Error("a keyring signs with a key it generated");
   const signedIdentity = await publish(root, { at: 0 });
   await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });

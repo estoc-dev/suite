@@ -14,6 +14,7 @@ import {
   type Index,
   indexOver,
   NamedFunction,
+  type Reading,
   recordedStatements,
   type Store,
   type Task,
@@ -22,6 +23,8 @@ import {
 } from "../src/index.ts";
 
 export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
+
+export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
 
 export const heldLinksIn = async (store: Store): Promise<Link<unknown>[]> => (await store.snapshot()).members();
 

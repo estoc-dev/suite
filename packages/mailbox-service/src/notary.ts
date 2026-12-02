@@ -2,7 +2,14 @@ import { identityKit, type Signature, type SignedIdentityObject, type Signer } f
 import type { Keyring } from "@estoc/keyring";
 import { type Bytes, blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
 import { type Actor, actorSigningWith, honoredSignaturesAmong, peopleIn, verifiedSignaturesOver } from "@estoc/people";
-import { joinedBatch, recordedWrittenObjects, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
+import {
+  joinedBatch,
+  type Reading,
+  recordedWrittenObjects,
+  type Task,
+  type Tasks,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
 
 const { publish, signatures } = identityKit;
@@ -68,7 +75,7 @@ export function setUpNotary(
     const signedIdentity =
       (await person?.current()) ?? (await publish(await rootSigner(keyring, root, task), { at: task.at }));
     // why: the current identity version is recorded even when the store holds it, so that a notary
-    // loaded in a later task signs as that identity.
+    // loaded later signs as that identity.
     await task.commit(
       joinedBatch(
         { roots: [signedIdentity.link], blobs: signedIdentity.blobs },
@@ -79,21 +86,22 @@ export function setUpNotary(
   });
 }
 
-export async function loadNotary(keyring: Pick<Keyring, "signerFor">, task: Task): Promise<Notary> {
+export async function loadNotary(keyring: Pick<Keyring, "signerFor">, reading: Reading): Promise<Notary> {
   const identifiers = new Set<Link<unknown>>();
-  for await (const { data } of recordedIdentityVersions.boundTo(task.snapshot)) identifiers.add(data.identifier.link);
+  for await (const { data } of recordedIdentityVersions.boundTo(reading.snapshot))
+    identifiers.add(data.identifier.link);
   const [identifier] = identifiers;
   if (identifier === undefined || identifiers.size > 1)
     throw new Error(`the store records identity versions of ${identifiers.size} identities, where a service takes one`);
-  return new Notary(actorSigningWith(await rootSigner(keyring, identifier, task), identifier));
+  return new Notary(actorSigningWith(await rootSigner(keyring, identifier, reading), identifier));
 }
 
 /**
  * why: the root is the one key that each identity version lists, so a version that the store takes in
  * while the service runs still lists the key that a notary signs by.
  */
-async function rootSigner(keyring: Pick<Keyring, "signerFor">, root: Link<unknown>, task: Task): Promise<Signer> {
-  const signer = await keyring.signerFor(root, task);
+async function rootSigner(keyring: Pick<Keyring, "signerFor">, root: Link<unknown>, reading: Reading): Promise<Signer> {
+  const signer = await keyring.signerFor(root, reading);
   if (signer === undefined) throw new Error(`the keyring does not hold the Secret Key of ${root}`);
   return signer;
 }

@@ -59,7 +59,7 @@ const listCards = actionOver(
   schema("List Cards", {}),
   schema("Card List", { names: array(string()) }),
   async (_, tasks) => ({
-    names: await tasks.run((task) => cardNamesIn(task.snapshot)),
+    names: await cardNamesIn((await tasks.reading()).snapshot),
   }),
 );
 
@@ -255,7 +255,7 @@ describe("an action performed in the tasks of a store", () => {
     await expect(perform(tasksOver(newStore()), failInOtherRealm, {})).rejects.toBe(failure);
   });
 
-  it("refuses a batch begun in its tasks after its promise was fulfilled, and still gives them tasks to read in", async () => {
+  it("refuses a batch begun in its tasks after its promise was fulfilled, and still gives readings", async () => {
     const tasksGiven: Tasks[] = [];
     const keepTasks = actionOver(schema("Keep Tasks", {}), schema("Kept Tasks", {}), async (_, tasks) => {
       tasksGiven.push(tasks);
@@ -270,8 +270,8 @@ describe("an action performed in the tasks of a store", () => {
       await expect(
         task.commit({ roots: [card("ace").link], blobs: [card("ace").bytes, ...cardSchema.blobs] }),
       ).rejects.toThrow(noBatchAfterAnswer);
-      expect(await cardNamesIn(task.snapshot)).toEqual([]);
     });
+    expect(await cardNamesIn((await given.reading()).snapshot)).toEqual([]);
     expect(commits).toEqual([]);
     expect(await heldLinksIn(store)).toEqual([]);
   });

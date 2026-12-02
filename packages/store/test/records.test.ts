@@ -30,8 +30,8 @@ import {
   functionsMade,
   heldLinksIn,
   indexOverObjects,
+  readingOf,
   recordedStatementsIn,
-  taskOf,
 } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -443,15 +443,15 @@ describe("an index over records", () => {
     ]);
   });
 
-  it("gives, of the snapshot of a task, rows that link to what the task reads", async () => {
+  it("gives, of the snapshot of a reading, rows that link to what the reading reads", async () => {
     const takenStatements = indexOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
     const { store } = sides();
     const alice = card("Alice");
     await store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    const task = await taskOf(store);
-    const rows = await listOf(takenStatements.boundTo(task.snapshot).orderedBy("at"));
-    const names = rows.map(async ({ data }) => (await readObject(task, data.card.link, cardSchema)).data.name);
+    const reading = await readingOf(store);
+    const rows = await listOf(takenStatements.boundTo(reading.snapshot).orderedBy("at"));
+    const names = rows.map(async ({ data }) => (await readObject(reading, data.card.link, cardSchema)).data.name);
     expect(await Promise.all(names)).toEqual(["Alice"]);
   });
 });

@@ -105,7 +105,7 @@ async function grantInbox(from: Person, to: Person): Promise<OpenedInbox> {
 
 async function writeNote({ actor, store, tasks }: Person, text: string) {
   const object = encodeObject(note, { text });
-  const signature = await tasks.run((task) => actor.sign(object, task));
+  const signature = await actor.sign(object, await tasks.reading());
   await store.commit({
     roots: [signature.link],
     blobs: [...signature.blobs, object.bytes, ...note.blobs],
@@ -308,7 +308,7 @@ describe("what came in at a mailbox", () => {
     await alice.correspondence.send(bob.signedIdentity, signature.link);
     const { bundle } = await receive();
 
-    const message = await bob.correspondence.messageAt(inbox.mailbox, bundle);
+    const message = await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading());
     expect(message?.link).toBe(signature.link);
     expect(message?.signedIdentity.link).toBe(alice.signedIdentity.link);
   });
@@ -321,7 +321,7 @@ describe("what came in at a mailbox", () => {
     await (await mallory.post.outbox(inbox.mailbox)).send(signature.link);
     const { bundle } = await receive();
 
-    expect(await bob.correspondence.messageAt(inbox.mailbox, bundle)).toBeUndefined();
+    expect(await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading())).toBeUndefined();
   });
 
   it("is a message only at a mailbox that was granted to whoever signed it", async () => {
@@ -334,8 +334,10 @@ describe("what came in at a mailbox", () => {
     await (await carol.post.outbox(inbox.mailbox)).send(signature.link);
     const { bundle } = await receive();
 
-    expect(await bob.correspondence.messageAt(inbox.mailbox, bundle)).toBeUndefined();
-    expect((await bob.correspondence.messageAt(toCarol.inbox.mailbox, bundle))?.link).toBe(signature.link);
+    expect(await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading())).toBeUndefined();
+    expect((await bob.correspondence.messageAt(toCarol.inbox.mailbox, bundle, await bob.tasks.reading()))?.link).toBe(
+      signature.link,
+    );
   });
 
   it("is no message when its root is not a signature", async () => {
@@ -345,7 +347,7 @@ describe("what came in at a mailbox", () => {
     await (await alice.post.outbox(inbox.mailbox)).send(object.link);
     const { bundle } = await receive();
 
-    expect(await bob.correspondence.messageAt(inbox.mailbox, bundle)).toBeUndefined();
+    expect(await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading())).toBeUndefined();
   });
 
   it("is no message when its signature does not verify", async () => {
@@ -361,7 +363,7 @@ describe("what came in at a mailbox", () => {
     await (await alice.post.outbox(inbox.mailbox)).send(forged.link);
     const { bundle } = await receive();
 
-    expect(await bob.correspondence.messageAt(inbox.mailbox, bundle)).toBeUndefined();
+    expect(await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading())).toBeUndefined();
   });
 
   describe("signed by a key that its signer's root removes", () => {
@@ -382,14 +384,16 @@ describe("what came in at a mailbox", () => {
       const { bob, inbox, receive } = await formerAlice();
       const { signature, bundle } = await receive();
       await seeIdentityVersion(bob, removalIdentityVersion);
-      expect((await bob.correspondence.messageAt(inbox.mailbox, bundle))?.link).toBe(signature.link);
+      expect((await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading()))?.link).toBe(
+        signature.link,
+      );
     });
 
     it("is no message when it came in after the removal, though it carries an identity version that lists the key", async () => {
       const { bob, inbox, receive } = await formerAlice();
       await seeIdentityVersion(bob, removalIdentityVersion);
       const { bundle } = await receive();
-      expect(await bob.correspondence.messageAt(inbox.mailbox, bundle)).toBeUndefined();
+      expect(await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading())).toBeUndefined();
     });
 
     it("is no message once the store holds a crisis that the identity version it carries does not follow", async () => {
@@ -402,7 +406,7 @@ describe("what came in at a mailbox", () => {
         at: 3_000,
       });
       await seeIdentityVersion(bob, crisis);
-      expect(await bob.correspondence.messageAt(inbox.mailbox, bundle)).toBeUndefined();
+      expect(await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading())).toBeUndefined();
     });
   });
 
@@ -413,7 +417,9 @@ describe("what came in at a mailbox", () => {
     const { bundle } = await receive();
 
     await grantInbox(bob, alice);
-    expect((await bob.correspondence.messageAt(inbox.mailbox, bundle))?.link).toBe(signature.link);
+    expect((await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading()))?.link).toBe(
+      signature.link,
+    );
   });
 
   it("is still a message once the receiver records an object that links to the Mailbox Key of an inbox", async () => {
@@ -426,14 +432,16 @@ describe("what came in at a mailbox", () => {
     const setting = encodeObject(settingSchema, { key: new LinkValue(inbox.key) });
     await bob.store.commit({ roots: [setting.link], blobs: [setting.bytes, ...settingSchema.blobs] });
     await bob.store.commit(writtenObjectsOf([setting.link], clock()));
-    expect((await bob.correspondence.messageAt(inbox.mailbox, bundle))?.link).toBe(signature.link);
+    expect((await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading()))?.link).toBe(
+      signature.link,
+    );
   });
 
   it("is still a message once the receiver records the Written Object it signs as their own", async () => {
     const { alice, bob, inbox, receive } = await twoPeople();
     const object = encodeObject(note, { text: "hi Bob" });
     const writtenObject = encodeObject(writtenObjectSchema, { object: new LinkValue(object.link), at: 5 });
-    const signature = await alice.tasks.run((task) => alice.actor.sign(writtenObject, task));
+    const signature = await alice.actor.sign(writtenObject, await alice.tasks.reading());
     await alice.store.commit({
       roots: [signature.link],
       blobs: [...signature.blobs, writtenObject.bytes, ...writtenObjectSchema.blobs, object.bytes, ...note.blobs],
@@ -443,7 +451,9 @@ describe("what came in at a mailbox", () => {
 
     await bob.store.commit(writtenObjectsOf([object.link], 5));
     expect(await recordedIn(bob.store)).toContain(object.link);
-    expect((await bob.correspondence.messageAt(inbox.mailbox, bundle))?.link).toBe(signature.link);
+    expect((await bob.correspondence.messageAt(inbox.mailbox, bundle, await bob.tasks.reading()))?.link).toBe(
+      signature.link,
+    );
   });
 
   it("is still a message once the receiver's root has removed the key that signed its grant, as the grant was recorded before the removal was", async () => {
@@ -459,9 +469,14 @@ describe("what came in at a mailbox", () => {
     assert.exists(delivery);
 
     const currentBob = await personActingAs(currentAgent, removalIdentityVersion, backend);
-    expect((await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle))?.link).toBe(signature.link);
+    expect(
+      (await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle, await currentBob.tasks.reading()))
+        ?.link,
+    ).toBe(signature.link);
     const again = await personActingAs(currentAgent, removalIdentityVersion, backend);
-    expect((await again.correspondence.messageAt(inbox.mailbox, delivery.bundle))?.link).toBe(signature.link);
+    expect(
+      (await again.correspondence.messageAt(inbox.mailbox, delivery.bundle, await again.tasks.reading()))?.link,
+    ).toBe(signature.link);
   });
 
   it("is still a message by a grant its key signed while another grant was under way, though the store took in the removal of that key before that other grant was signed", async () => {
@@ -501,7 +516,10 @@ describe("what came in at a mailbox", () => {
     const [delivery] = await inbox.collect(pickup);
     assert.exists(delivery);
     const currentBob = await personActingAs(currentAgent, removalIdentityVersion, backend);
-    expect((await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle))?.link).toBe(signature.link);
+    expect(
+      (await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle, await currentBob.tasks.reading()))
+        ?.link,
+    ).toBe(signature.link);
   });
 
   it("is no message by a grant recorded after the removal of the key that signed it was, until a listed key signs one", async () => {
@@ -522,10 +540,15 @@ describe("what came in at a mailbox", () => {
     await alice.correspondence.send(formerBob.signedIdentity, signature.link);
     const [delivery] = await inbox.collect(pickup);
     assert.exists(delivery);
-    expect(await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle)).toBeUndefined();
+    expect(
+      await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle, await currentBob.tasks.reading()),
+    ).toBeUndefined();
 
     await currentBob.correspondence.grant(alice.signedIdentity, [inbox.mailbox]);
-    expect((await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle))?.link).toBe(signature.link);
+    expect(
+      (await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle, await currentBob.tasks.reading()))
+        ?.link,
+    ).toBe(signature.link);
   });
 
   it("fails while the store fails to give a blob of it or no longer holds one, and reads once the store gives it", async () => {
@@ -548,18 +571,24 @@ describe("what came in at a mailbox", () => {
     await alice.correspondence.send(bob.signedIdentity, signature.link);
     const [delivery] = await inbox.collect(pickup);
     assert.exists(delivery);
-    expect((await bob.correspondence.messageAt(inbox.mailbox, delivery.bundle))?.link).toBe(signature.link);
+    expect((await bob.correspondence.messageAt(inbox.mailbox, delivery.bundle, await bob.tasks.reading()))?.link).toBe(
+      signature.link,
+    );
 
     failingLink = signature.link;
-    await expect(bob.correspondence.messageAt(inbox.mailbox, delivery.bundle)).rejects.toBe(diskError);
+    await expect(bob.correspondence.messageAt(inbox.mailbox, delivery.bundle, await bob.tasks.reading())).rejects.toBe(
+      diskError,
+    );
     failingLink = undefined;
     for (const link of [signature.link, signature.signedIdentity.link]) {
       lostLink = link;
-      await expect(bob.correspondence.messageAt(inbox.mailbox, delivery.bundle)).rejects.toThrow(
-        `the snapshot of the task does not hold ${link}`,
-      );
+      await expect(
+        bob.correspondence.messageAt(inbox.mailbox, delivery.bundle, await bob.tasks.reading()),
+      ).rejects.toThrow(`the snapshot of the reading does not hold ${link}`);
     }
     lostLink = undefined;
-    expect((await bob.correspondence.messageAt(inbox.mailbox, delivery.bundle))?.link).toBe(signature.link);
+    expect((await bob.correspondence.messageAt(inbox.mailbox, delivery.bundle, await bob.tasks.reading()))?.link).toBe(
+      signature.link,
+    );
   });
 });

@@ -2,7 +2,7 @@ import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/i
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { identityVersionsOver, signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
 import { link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
-import { heldBlobs, linkedBlob, memberObjectOf, type Task } from "@estoc/store";
+import { heldBlobs, linkedBlob, memberObjectOf, type Reading } from "@estoc/store";
 import { type MailboxData, type MailboxGrantData, mailboxGrantSchema } from "./schema.ts";
 import { signedIdentityArrivals } from "./signed-identity-arrivals.ts";
 
@@ -72,22 +72,22 @@ export function mailboxGrantTo(
 export async function* mailboxGrantsFrom(
   from: Link<unknown>,
   to: Link<unknown>,
-  task: Task,
+  reading: Reading,
 ): AsyncIterable<MailboxGrant> {
   const series = mailboxGrants.rowsWhere("from", new LinkValue(from)).rowsWhere("to", new LinkValue(to));
-  for await (const { data } of series.boundTo(task.snapshot).orderedBy("at", "signature")) {
-    const signature = await signatures.read(data.signature.link, task);
-    const object = await readObject(task, signature.object, mailboxGrantSchema);
-    yield { object, signature, to: await signedIdentities.read(object.data.to.link, task) };
+  for await (const { data } of series.boundTo(reading.snapshot).orderedBy("at", "signature")) {
+    const signature = await signatures.read(data.signature.link, reading);
+    const object = await readObject(reading, signature.object, mailboxGrantSchema);
+    yield { object, signature, to: await signedIdentities.read(object.data.to.link, reading) };
   }
 }
 
 export async function latestMailboxGrantFrom(
   from: Link<unknown>,
   to: Link<unknown>,
-  task: Task,
+  reading: Reading,
 ): Promise<MailboxGrant | undefined> {
   let latest: MailboxGrant | undefined;
-  for await (const each of mailboxGrantsFrom(from, to, task)) latest = each;
+  for await (const each of mailboxGrantsFrom(from, to, reading)) latest = each;
   return latest;
 }

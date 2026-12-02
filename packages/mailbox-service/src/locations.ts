@@ -2,7 +2,7 @@ import { identityKit, type Signature } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import { honoredSignaturesAmong, verifiedSignaturesOf } from "@estoc/people";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
-import { heldBlobs, linkedBlob, memberObjectOf, type Task } from "@estoc/store";
+import { heldBlobs, linkedBlob, memberObjectOf, type Reading } from "@estoc/store";
 import { serviceSchema } from "./schemas.ts";
 
 const { signatures } = identityKit;
@@ -32,13 +32,13 @@ export const locations = signedServices.rowsTaking(locationSchema, {
   service: signedService.field("signature"),
 });
 
-export async function servicesOf(identifier: Link<unknown>, task: Task): Promise<Signature[]> {
+export async function servicesOf(identifier: Link<unknown>, reading: Reading): Promise<Signature[]> {
   const services: Signature[] = [];
   const locationsOfIdentifier = locations.rowsWhere("identifier", new LinkValue(identifier));
   // why: the signature comes after `at`, so that of two Services at the same `at`, as services started
   // at once on one store can sign, every store takes the same one for the latest, whatever order
   // it took them in.
-  for await (const { data } of locationsOfIdentifier.boundTo(task.snapshot).orderedBy("at", "service"))
-    services.unshift(await signatures.read(data.service.link, task));
+  for await (const { data } of locationsOfIdentifier.boundTo(reading.snapshot).orderedBy("at", "service"))
+    services.unshift(await signatures.read(data.service.link, reading));
   return services;
 }

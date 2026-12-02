@@ -248,7 +248,7 @@ describe("two people who meet", () => {
       };
       const say = async (to: SignedIdentityObject, text: string) => {
         const object = encodeObject(chat, { text });
-        const signature = await tasks.run((task) => actor.sign(object, task));
+        const signature = await actor.sign(object, await tasks.reading());
         await store.commit({
           roots: [signature.link],
           blobs: [...signature.blobs, object.bytes, ...chat.blobs],
@@ -257,8 +257,9 @@ describe("two people who meet", () => {
       };
       const shownLinesOf = async (deliveries: readonly Delivery[]) => {
         const shownLines: [Link<unknown>, string][] = [];
+        const reading = await tasks.reading();
         for (const { mailbox, bundle } of deliveries) {
-          const message = await correspondence.messageAt(mailbox, bundle);
+          const message = await correspondence.messageAt(mailbox, bundle, reading);
           if (message === undefined) continue;
           const line = await readObjectNaming(store, message.object, chat);
           if (line !== undefined) shownLines.push([message.signedIdentity.identity.identifier, line.data.text]);

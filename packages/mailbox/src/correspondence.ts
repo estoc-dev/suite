@@ -1,7 +1,7 @@
 import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
 import { type Actor, peopleIn, signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOver } from "@estoc/people";
-import { heldBlobs, joinedBatch, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
+import { heldBlobs, joinedBatch, type Reading, type Tasks, writtenObjectsOf } from "@estoc/store";
 import { latestMailboxGrantFrom, mailboxGrantsFrom, mailboxGrantTo } from "./grant.ts";
 import { UndeliveredMessage } from "./mailbox.ts";
 import type { Delivery, Post } from "./post.ts";
@@ -41,10 +41,8 @@ export class Correspondence {
 
   async send(to: SignedIdentityObject, root: Link<unknown>): Promise<Delivery[]> {
     const from = to.identity.identifier;
-    const mailboxes = await this.#tasks.run(async (task) => {
-      const grant = await latestMailboxGrantFrom(from, this.#actor.identifier, task);
-      return grant?.object.data.mailboxes ?? [];
-    });
+    const grant = await latestMailboxGrantFrom(from, this.#actor.identifier, await this.#tasks.reading());
+    const mailboxes = grant?.object.data.mailboxes ?? [];
     if (mailboxes.length === 0)
       throw new UndeliveredMessage("gone", `${from} grants ${this.#actor.identifier} no mailbox`);
     const deliveries: Delivery[] = [];
@@ -65,22 +63,20 @@ export class Correspondence {
    * why: a message counts when its mailbox is in any grant of the actor to the signer that is
    * honored, not only the latest, so what came in before a move still reads as theirs.
    */
-  messageAt(mailbox: Link<EncodedObject>, bundle: Link<never>): Promise<Signature | undefined> {
-    return this.#tasks.run(async (task) => {
-      const signature = await signatureAtRootOf(bundle, task);
-      if (signature === undefined || !(await isHonoredAsOfArrival(signature, task))) return undefined;
-      const signer = signature.signedIdentity.identity.identifier;
-      for await (const { object } of mailboxGrantsFrom(this.#actor.identifier, signer, task)) {
-        if (object.data.mailboxes.some(({ link }) => link === mailbox)) return signature;
-      }
-      return undefined;
-    });
+  async messageAt(mailbox: Link<EncodedObject>, bundle: Link<never>, reading: Reading): Promise<Signature | undefined> {
+    const signature = await signatureAtRootOf(bundle, reading);
+    if (signature === undefined || !(await isHonoredAsOfArrival(signature, reading))) return undefined;
+    const signer = signature.signedIdentity.identity.identifier;
+    for await (const { object } of mailboxGrantsFrom(this.#actor.identifier, signer, reading)) {
+      if (object.data.mailboxes.some(({ link }) => link === mailbox)) return signature;
+    }
+    return undefined;
   }
 }
 
 // why: the closure is read first, so that a store that fails is told apart from a bundle that does not read.
-async function signatureAtRootOf(bundle: Link<never>, task: Task): Promise<Signature | undefined> {
-  const closure = await task.closure(bundle);
+async function signatureAtRootOf(bundle: Link<never>, reading: Reading): Promise<Signature | undefined> {
+  const closure = await reading.closure(bundle);
   try {
     return await identityKit.signatures.read(bundle, { get: (link) => closure.get(link) });
   } catch {
@@ -88,8 +84,8 @@ async function signatureAtRootOf(bundle: Link<never>, task: Task): Promise<Signa
   }
 }
 
-async function isHonoredAsOfArrival({ link }: Signature, task: Task): Promise<boolean> {
+async function isHonoredAsOfArrival({ link }: Signature, reading: Reading): Promise<boolean> {
   const rows = signaturesHonoredAsOfArrival.rowsWhere("signature", new LinkValue(link));
-  for await (const _ of rows.boundTo(task.snapshot)) return true;
+  for await (const _ of rows.boundTo(reading.snapshot)) return true;
   return false;
 }

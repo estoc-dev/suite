@@ -17,6 +17,7 @@ import { peopleFunctions } from "@estoc/people";
 import {
   arrivalFunctions,
   FunctionTable,
+  type Reading,
   recordedStatements,
   SqliteBackend,
   Store,
@@ -77,6 +78,8 @@ export const keyringOf = (by: Signer): Pick<Keyring, "signerFor"> => ({
 });
 
 export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
+
+export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
 
 export const actorSigningBy = (by: Signer, signedIdentity: SignedIdentityObject) => ({
   identifier: signedIdentity.identity.identifier,

@@ -95,8 +95,8 @@ const blobsOf = (grant: EncodedObject, to: Person) => [
   ...to.signedIdentity.blobs,
 ];
 
-const signedBy = ({ actor, tasks }: Person, object: { readonly link: Link<unknown> }) =>
-  tasks.run((task) => actor.sign(object, task));
+const signedBy = async ({ actor, tasks }: Person, object: { readonly link: Link<unknown> }) =>
+  actor.sign(object, await tasks.reading());
 
 async function give(from: Person, to: Person, mailboxes: Link<EncodedObject<MailboxData>>[], at: number) {
   const grant = mailboxGrantTo(to.signedIdentity, mailboxes, at);
@@ -121,8 +121,8 @@ async function send(from: Person, to: Person, root: Link<unknown>) {
   await to.collect();
 }
 
-const grantFrom = ({ tasks }: Person, from: Person, to: Person) =>
-  tasks.run((task) => latestMailboxGrantFrom(from.identifier, to.identifier, task));
+const grantFrom = async ({ tasks }: Person, from: Person, to: Person) =>
+  latestMailboxGrantFrom(from.identifier, to.identifier, await tasks.reading());
 
 describe("the index of mailbox grants", () => {
   const grantsIn = async (store: Store) => {

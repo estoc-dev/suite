@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import type { Batch } from "./batch.ts";
 import type { Collection } from "./collection.ts";
-import type { Task, Tasks } from "./task.ts";
+import type { Reading, Task, Tasks } from "./task.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
@@ -91,12 +91,11 @@ export async function perform<Q extends ValueMap, R extends ValueMap>(
   // why: the type of a request admits what its schema refuses, such as a field the schema does not name.
   const validRequest = action.requestSchema.validate(request);
   const targetSchemas: { readonly [field: string]: Schema | undefined } = action.targetSchemas;
-  await tasks.run(async (task) => {
-    for (const [field, schema] of Object.entries(targetSchemas)) {
-      if (schema === undefined) continue;
-      for (const link of linksAt(validRequest[field])) await readObject(task, link, schema);
-    }
-  });
+  const reading = await tasks.reading();
+  for (const [field, schema] of Object.entries(targetSchemas)) {
+    if (schema === undefined) continue;
+    for (const link of linksAt(validRequest[field])) await readObject(reading, link, schema);
+  }
   const commitNotes = new CommitNotes();
   let data: R;
   try {
@@ -144,6 +143,10 @@ class NotingTasks implements Tasks {
   constructor(tasks: Tasks, commitNotes: CommitNotes) {
     this.#tasks = tasks;
     this.#commitNotes = commitNotes;
+  }
+
+  reading(): Promise<Reading> {
+    return this.#tasks.reading();
   }
 
   run<T>(content: (task: Task) => Promise<T>): Promise<T> {

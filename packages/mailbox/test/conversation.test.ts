@@ -142,7 +142,7 @@ async function chat(faults: Faults = {}) {
 
   const writeLine = async ({ actor, store, tasks }: Person, text: string) => {
     const object = encodeObject(line, { text });
-    const signature = await tasks.run((task) => actor.sign(object, task));
+    const signature = await actor.sign(object, await tasks.reading());
     await store.commit({
       roots: [signature.link],
       blobs: [...signature.blobs, object.bytes, ...schemas],
@@ -158,11 +158,12 @@ async function chat(faults: Faults = {}) {
 
   const show = async (person: Person, mine: Mailbox, theirs: Mailbox) => {
     const rows = await conversation(person.store, mine, theirs);
+    const reading = await person.tasks.reading();
     const lines = await Promise.all(
       rows.map(async ({ direction, mailbox, bundle }) => {
         const signature: Signature | undefined =
           direction === "inbound"
-            ? await person.correspondence.messageAt(mailbox.link, bundle.link)
+            ? await person.correspondence.messageAt(mailbox.link, bundle.link, reading)
             : await signatures.read(bundle.link, person.store);
         if (signature === undefined) return undefined;
         const { data } = await readObject(person.store, signature.object, line);

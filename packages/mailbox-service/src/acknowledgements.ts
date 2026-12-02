@@ -7,9 +7,9 @@ import {
   linkedBlob,
   memberObjectOf,
   NamedFunction,
+  type Reading,
   readGroupOfRows,
   recordedWrittenObjects,
-  type Task,
 } from "@estoc/store";
 import { openedMailboxes } from "./opened-mailboxes.ts";
 import { acknowledgementSchema } from "./schemas.ts";
@@ -84,10 +84,10 @@ const acknowledgementOfEachTransport = indexOver(
  */
 export async function acknowledgementOfAcceptance(
   acceptance: Link<unknown>,
-  task: Task,
+  reading: Reading,
 ): Promise<Link<unknown> | undefined> {
   const ofAcceptance = acknowledgementOfEachAcceptance.rowsWhere("acceptance", new LinkValue(acceptance));
-  for await (const { data } of ofAcceptance.boundTo(task.snapshot)) return data.acknowledgement.link;
+  for await (const { data } of ofAcceptance.boundTo(reading.snapshot)) return data.acknowledgement.link;
   return undefined;
 }
 
@@ -99,9 +99,9 @@ export async function acknowledgementOfAcceptance(
  */
 export async function acknowledgementOpening(
   transport: Link<EncodedObject>,
-  task: Task,
+  reading: Reading,
 ): Promise<Link<unknown> | undefined> {
   const ofTransport = acknowledgementOfEachTransport.rowsWhere("transport", new LinkValue(transport));
-  for await (const { data } of ofTransport.boundTo(task.snapshot)) return data.acknowledgement.link;
+  for await (const { data } of ofTransport.boundTo(reading.snapshot)) return data.acknowledgement.link;
   return undefined;
 }

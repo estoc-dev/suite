@@ -1,6 +1,6 @@
 import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
-import { type NamedFunction, receiveBundle, type Task } from "@estoc/store";
+import { type NamedFunction, type Reading, receiveBundle, type Task } from "@estoc/store";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
@@ -34,9 +34,9 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
 ];
 
 /**
- * must: people answer by the identity versions a store holds, so receive one that comes from
- * elsewhere in a task before the one that asks the people for what goes by it, such as whether a
- * signature that carries it is honored.
+ * must: people answer by the identity versions a reading holds, so receive one that comes from
+ * elsewhere in a task before the reading that asks the people for what goes by it, such as whether
+ * a signature that carries it is honored.
  */
 export async function receiveIdentityVersion(signedIdentity: SignedIdentityObject, task: Task): Promise<void> {
   await receiveBundle({ link: signedIdentity.link as Link<never>, blobs: () => signedIdentity.blobs }, task);
@@ -44,14 +44,14 @@ export async function receiveIdentityVersion(signedIdentity: SignedIdentityObjec
 
 export interface Actor {
   readonly identifier: Link<unknown>;
-  sign(object: { readonly link: Link<unknown> }, task: Task): Promise<Signature>;
+  sign(object: { readonly link: Link<unknown> }, reading: Reading): Promise<Signature>;
 }
 
 export function actorSigningWith(signer: Signer, identifier: Link<unknown>): Actor {
   return {
     identifier,
-    sign: async (object, task) => {
-      const current = await peopleIn(task).currentIdentityVersionOf(identifier);
+    sign: async (object, reading) => {
+      const current = await peopleIn(reading).currentIdentityVersionOf(identifier);
       return identityKit.signatures.sign(object, signer, current);
     },
   };

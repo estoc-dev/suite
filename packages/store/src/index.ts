@@ -1,10 +1,8 @@
 export { type Action, type ActionOutcome, actionOver, perform } from "./action.ts";
 export {
   type ArrivalData,
-  type Arrivals,
   arrivalFunctions,
   arrivalSchema,
-  arrivalsIn,
   earliestArrivalsOf,
 } from "./arrival.ts";
 export { type Batch, type RecordBatch, RefusedBatch } from "./batch.ts";
@@ -59,7 +57,6 @@ export {
 } from "./sqlite-backend.ts";
 export { Store } from "./store.ts";
 export { type Task, Tasks } from "./task.ts";
-export type { View } from "./view.ts";
 export {
   recordedWrittenObjects,
   type WrittenObject,

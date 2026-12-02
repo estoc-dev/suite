@@ -1,6 +1,6 @@
-import { type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
+import { LinkValue, type Schema, type ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
-import { type Index, indexOver, linkedBlob, recordedStatements, type UniformCollection } from "./collection.ts";
+import { type Index, indexOver, linkedBlob, recordedStatements } from "./collection.ts";
 import { anyMemberObject, memberObjectOf } from "./definition.ts";
 import { readGroupOfRows } from "./group.ts";
 import { inboundSchema } from "./inbound.ts";
@@ -11,10 +11,6 @@ import { writtenObjectSchema } from "./written-object.ts";
 export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
 
 export type ArrivalData = DataOf<typeof arrivalSchema>;
-
-export interface Arrivals {
-  atOf(link: Link<unknown>): Promise<number | undefined>;
-}
 
 const inbound = memberObjectOf(inboundSchema);
 const writtenObject = memberObjectOf(writtenObjectSchema);
@@ -63,14 +59,4 @@ export function earliestArrivalsOf(schema: Schema): Index<ArrivalData> {
     arrivalsOfSchema.rowsTaking(arrivalSchema, { object: arrival.field("object"), at: arrival.field("at") }),
   );
   return indexOver(arrivals.groupedBy("object"), earliestArrivalOfObject);
-}
-
-/** `earliestArrivals` hold one row of each object, as those of `earliestArrivalsOf` do. */
-export function arrivalsIn(earliestArrivals: UniformCollection<ArrivalData>): Arrivals {
-  return {
-    async atOf(link) {
-      for await (const { data } of earliestArrivals.rowsWhere("object", new LinkValue(link))) return data.at;
-      return undefined;
-    },
-  };
 }

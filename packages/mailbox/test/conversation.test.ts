@@ -9,6 +9,7 @@ import {
   inboundSchema,
   indexOver,
   NamedFunction,
+  type Reading,
   type ReceivedBundle,
   receiveBundle,
   recordedStatements,
@@ -70,10 +71,8 @@ async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   return values;
 }
 
-// why: both ways are read of one snapshot, so a write between the two leaves no delivery in one
-// that the other was read without.
-async function conversation(store: Store, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
-  const rows = deliveries.boundTo(await store.snapshot());
+async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
+  const rows = deliveries.boundTo(reading.snapshot);
   const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<never>>();
     const selectedRows = rows.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox));
@@ -127,7 +126,8 @@ async function chat(faults: Faults = {}) {
   };
   const alice = await person("Alice", 1);
   const bob = await person("Bob", 2);
-  const names = new Map([alice, bob].map(({ name, actor }) => [actor.identifier, name]));
+  const carol = await person("Carol", 3);
+  const names = new Map([alice, bob, carol].map(({ name, actor }) => [actor.identifier, name]));
 
   const mailboxFor = async (owner: Person, peer: Person) => {
     const queue = network.queue();
@@ -142,7 +142,7 @@ async function chat(faults: Faults = {}) {
 
   const writeLine = async ({ actor, store, tasks }: Person, text: string) => {
     const object = encodeObject(line, { text });
-    const signature = await tasks.run((task) => actor.sign(object, task));
+    const signature = await actor.sign(object, await tasks.reading());
     await store.commit({
       roots: [signature.link],
       blobs: [...signature.blobs, object.bytes, ...schemas],
@@ -156,16 +156,18 @@ async function chat(faults: Faults = {}) {
   };
   const collect = ({ inbox, pickup }: { inbox: Inbox; pickup: Pickup }) => inbox.collect(pickup);
 
-  const show = async (person: Person, mine: Mailbox, theirs: Mailbox) => {
-    const rows = await conversation(person.store, mine, theirs);
+  // why: which deliveries there are, which of them are messages and what they say are all read of
+  // one reading, so what is shown is what one snapshot holds, whatever came in while it was read.
+  const show = async (person: Person, mine: Mailbox, theirs: Mailbox, reading: Reading) => {
+    const rows = await conversation(reading, mine, theirs);
     const lines = await Promise.all(
       rows.map(async ({ direction, mailbox, bundle }) => {
         const signature: Signature | undefined =
           direction === "inbound"
-            ? await person.correspondence.messageAt(mailbox.link, bundle.link)
-            : await signatures.read(bundle.link, person.store);
+            ? await person.correspondence.messageAt(mailbox.link, bundle.link, reading)
+            : await signatures.read(bundle.link, reading);
         if (signature === undefined) return undefined;
-        const { data } = await readObject(person.store, signature.object, line);
+        const { data } = await readObject(reading, signature.object, line);
         return [direction, names.get(signature.signedIdentity.identity.identifier), data.text];
       }),
     );
@@ -179,23 +181,28 @@ async function chat(faults: Faults = {}) {
         .orderedBy("mailbox", "at", "bundle"),
     );
 
-  const carol = await person("Carol", 3);
   await handOver(bob, carol, atAlice.mailbox);
 
   return {
     alice: {
       say: (text: string) => say(alice, bob.signedIdentity, text),
       collect: () => collect(atAlice),
-      show: () => show(alice, atAlice.mailbox, atBob.mailbox),
+      reading: () => alice.tasks.reading(),
+      show: async (reading?: Reading) =>
+        show(alice, atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: (root: Link<unknown>) => alice.correspondence.send(bob.signedIdentity, root),
+      grantCarol: async () => {
+        await alice.seeIdentityVersion(carol.signedIdentity);
+        await alice.correspondence.grant(carol.signedIdentity, [atAlice.mailbox]);
+      },
       store: alice.store,
-      conversation: async (store: Store) => conversation(store, atAlice.mailbox, atBob.mailbox),
+      conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
     },
     bob: {
       say: (text: string) => say(bob, alice.signedIdentity, text),
       collect: () => collect(atBob),
-      show: () => show(bob, atBob.mailbox, atAlice.mailbox),
+      show: async () => show(bob, atBob.mailbox, atAlice.mailbox, await bob.tasks.reading()),
       recorded: (direction: Direction) => recorded(bob, direction),
     },
     carol: {
@@ -281,6 +288,24 @@ describe("a conversation", () => {
     expect(await alice.show()).toEqual([["inbound", "Bob", "hi Alice"]]);
   });
 
+  it("shows by an earlier reading neither a line that went out since nor the lines that a grant since lets a later reading show", async () => {
+    const { alice, carol } = await chat();
+    await carol.sayToAlice("hi Alice");
+    await alice.collect();
+    const earlier = await alice.reading();
+    await alice.say("hi Bob");
+    await carol.sayToAlice("it is Carol");
+    await alice.collect();
+    await alice.grantCarol();
+
+    expect(await alice.show()).toEqual([
+      ["inbound", "Carol", "hi Alice"],
+      ["outbound", "Alice", "hi Bob"],
+      ["inbound", "Carol", "it is Carol"],
+    ]);
+    expect(await alice.show(earlier)).toEqual([]);
+  });
+
   it("reads the same when the statements are recorded in another order and more than once", async () => {
     const { alice, bob } = await chat({ twice: true, isLatestFirst: true });
     await alice.say("hi Bob");
@@ -305,6 +330,7 @@ describe("a conversation", () => {
       assert.exists(bytes);
       await copy.commit({ statements: [statement], blobs: [bytes] });
     }
-    expect(await alice.conversation(copy)).toEqual(await alice.conversation(alice.store));
+    const copied = await new Tasks(copy, () => 0).reading();
+    expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));
   });
 });

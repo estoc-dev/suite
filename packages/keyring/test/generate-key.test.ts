@@ -17,13 +17,13 @@ const recordsOf = async (store: Store): Promise<Link<unknown>[]> =>
 
 describe("Generate Key", () => {
   it.each(schemes)(
-    "gives a key in the scheme named $name, which a keyring signs with in a later task",
+    "gives a key in the scheme named $name, which a keyring gives a signer for in a later reading",
     async (scheme) => {
       const store = newStore();
       const { result } = await perform(tasksOver(store), generateKey, { scheme: scheme.name });
       const key = await keys.read(result.data.key.link, store);
       expect(key.scheme).toBe(scheme);
-      const signer = await tasksOver(store).run((task) => new Keyring(secretKeys).signerFor(key.link, task));
+      const signer = await new Keyring(secretKeys).signerFor(key.link, await tasksOver(store).reading());
       assert.exists(signer);
       expect(verify(key, digest, await signer.sign(digest))).toBe(true);
     },

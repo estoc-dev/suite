@@ -59,7 +59,7 @@ const listCards = actionOver(
   schema("List Cards", {}),
   schema("Card List", { names: array(string()) }),
   async (_, tasks) => ({
-    names: await tasks.run((task) => cardNamesIn(task.snapshot)),
+    names: await cardNamesIn((await tasks.reading()).snapshot),
   }),
 );
 
@@ -81,7 +81,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(await recordedStatementsIn(store)).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
-  it("gives no commits when it only reads, and reads the snapshot of a task of those it is performed in", async () => {
+  it("gives no commits when it only reads, and reads the snapshot of a reading of those it is performed in", async () => {
     const store = newStore();
     await perform(tasksOver(store), addCard, { name: "king" });
     await perform(tasksOver(store), addCard, { name: "ace" });
@@ -255,7 +255,7 @@ describe("an action performed in the tasks of a store", () => {
     await expect(perform(tasksOver(newStore()), failInOtherRealm, {})).rejects.toBe(failure);
   });
 
-  it("refuses a batch begun in its tasks after its promise was fulfilled, and still gives them tasks to read in", async () => {
+  it("refuses a batch begun in its tasks after its promise was fulfilled, and still gives readings", async () => {
     const tasksGiven: Tasks[] = [];
     const keepTasks = actionOver(schema("Keep Tasks", {}), schema("Kept Tasks", {}), async (_, tasks) => {
       tasksGiven.push(tasks);
@@ -270,8 +270,8 @@ describe("an action performed in the tasks of a store", () => {
       await expect(
         task.commit({ roots: [card("ace").link], blobs: [card("ace").bytes, ...cardSchema.blobs] }),
       ).rejects.toThrow(noBatchAfterAnswer);
-      expect(await cardNamesIn(task.snapshot)).toEqual([]);
     });
+    expect(await cardNamesIn((await given.reading()).snapshot)).toEqual([]);
     expect(commits).toEqual([]);
     expect(await heldLinksIn(store)).toEqual([]);
   });

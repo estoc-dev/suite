@@ -26,7 +26,7 @@ function keyringOver(backend = new SqliteBackend(nodeDatabases()), kit = secretK
   const keyring = new Keyring(kit);
   return {
     generate: (scheme: CurveScheme) => tasks.run((task) => keyring.generate(scheme, task)),
-    signerFor: (key: Link<unknown>) => tasks.run((task) => keyring.signerFor(key, task)),
+    signerFor: async (key: Link<unknown>) => keyring.signerFor(key, await tasks.reading()),
   };
 }
 

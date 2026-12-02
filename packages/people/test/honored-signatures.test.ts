@@ -10,7 +10,7 @@ import {
   verifiedSignaturesOf,
   verifiedSignaturesOver,
 } from "../src/index.ts";
-import { publish, signatures, signer, sortedLinksOf, storeHavingSeen, taskOf } from "./fixtures.ts";
+import { publish, readingOf, signatures, signer, sortedLinksOf, storeHavingSeen } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const hello = encodeObject(noteSchema, { text: "hello" });
@@ -130,7 +130,7 @@ describe("the honored signatures among verified ones", () => {
       await signatures.sign(hello, stranger, strangerIdentity),
     ];
     const store = await storeHolding(...held);
-    const people = peopleIn(await taskOf(store));
+    const people = peopleIn(await readingOf(store));
     const honored: Signature[] = [];
     for (const signature of held) if (await people.honors(signature)) honored.push(signature);
     expect(honored).toHaveLength(3);

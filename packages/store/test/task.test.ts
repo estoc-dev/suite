@@ -3,10 +3,10 @@ import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   joinedBatch,
+  type Reading,
   recordedWrittenObjects,
   SqliteBackend,
   Store,
-  type Task,
   Tasks,
   writtenObjectsOf,
 } from "../src/index.ts";
@@ -24,10 +24,10 @@ const listedNotes = indexOverObjects(
   ({ link, data }) => [{ text: data.text, note: new LinkValue(link) }],
 );
 
-async function textsOfNotesListedIn(task: Task): Promise<string[]> {
+async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   const texts: string[] = [];
-  for await (const { data } of listedNotes.boundTo(task.snapshot).orderedBy("text")) {
-    texts.push((await readObject(task, data.note.link, noteSchema)).data.text);
+  for await (const { data } of listedNotes.boundTo(reading.snapshot).orderedBy("text")) {
+    texts.push((await readObject(reading, data.note.link, noteSchema)).data.text);
   }
   return texts;
 }
@@ -47,47 +47,79 @@ async function record(store: Store, text: string, at: number): Promise<void> {
   await store.commit(writtenObjectsOf([link], at));
 }
 
-describe("a task", () => {
+describe("a reading", () => {
   it("keeps one reading of the clock, however often its time is read", async () => {
     const clock = ticking(1000);
-    const times = await new Tasks(newStore(), clock).run(async (task) => [task.at, task.at]);
-    expect(times).toEqual([1000, 1000]);
+    const reading = await new Tasks(newStore(), clock).reading();
+    expect([reading.at, reading.at]).toEqual([1000, 1000]);
     expect(clock()).toBe(1001);
   });
 
   it("gives the rows of what the store held when it began, with the objects they name", async () => {
     const store = newStore();
     await record(store, "soup", 1);
-    await new Tasks(store, ticking(1000)).run(async (task) => {
-      await record(store, "salad", task.at);
-      expect(await textsOfNotesListedIn(task)).toEqual(["soup"]);
-      expect(await listedNotes.boundTo(task.snapshot).memberCount()).toBe(1);
-    });
+    const reading = await new Tasks(store, ticking(1000)).reading();
+    await record(store, "salad", reading.at);
+    expect(await textsOfNotesListedIn(reading)).toEqual(["soup"]);
+    expect(await listedNotes.boundTo(reading.snapshot).memberCount()).toBe(1);
   });
 
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
     await store.commit({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
-    await new Tasks(store, ticking(1000)).run(async (task) => {
-      await store.commit({ roots: [salad.link], blobs: [salad.bytes] });
-      expect(await task.get(soup.link)).toEqual(soup.bytes);
-      expect(await task.get(salad.link)).toBeUndefined();
-      expect(await store.get(salad.link)).toEqual(salad.bytes);
-    });
+    const reading = await new Tasks(store, ticking(1000)).reading();
+    await store.commit({ roots: [salad.link], blobs: [salad.bytes] });
+    expect(await reading.get(soup.link)).toEqual(soup.bytes);
+    expect(await reading.get(salad.link)).toBeUndefined();
+    expect(await store.get(salad.link)).toEqual(salad.bytes);
   });
 
   it("gives the closure of what the store held when it began, and none of what the store came to hold since", async () => {
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
     await store.commit({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
-    await new Tasks(store, ticking(1000)).run(async (task) => {
-      await store.commit({ roots: [salad.link], blobs: [salad.bytes] });
-      expect([...(await task.closure(soup.link)).keys()].sort()).toEqual(
-        [soup.link, ...noteSchema.blobs.map((bytes) => linkOf(bytes))].sort(),
-      );
-      await expect(task.closure(salad.link)).rejects.toThrow(`the snapshot of the task does not hold ${salad.link}`);
+    const reading = await new Tasks(store, ticking(1000)).reading();
+    await store.commit({ roots: [salad.link], blobs: [salad.bytes] });
+    expect([...(await reading.closure(soup.link)).keys()].sort()).toEqual(
+      [soup.link, ...noteSchema.blobs.map((bytes) => linkOf(bytes))].sort(),
+    );
+    await expect(reading.closure(salad.link)).rejects.toThrow(
+      `the snapshot of the reading does not hold ${salad.link}`,
+    );
+  });
+
+  it("is followed by one at a later time, which reads what a task committed between them", async () => {
+    const store = newStore();
+    const tasks = new Tasks(store, ticking(1000));
+    const soup = note("soup");
+    const earlier = await tasks.reading();
+    await tasks.run((task) =>
+      task.commit(
+        joinedBatch(
+          { roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] },
+          writtenObjectsOf([soup.link], task.at),
+        ),
+      ),
+    );
+    const later = await tasks.reading();
+    expect([earlier.at, later.at]).toEqual([1000, 1002]);
+    expect(await textsOfNotesListedIn(earlier)).toEqual([]);
+    expect(await textsOfNotesListedIn(later)).toEqual(["soup"]);
+  });
+});
+
+describe("a task", () => {
+  it("reads what the store held when it began, at one reading of the clock", async () => {
+    const store = newStore();
+    await record(store, "soup", 1);
+    const clock = ticking(1000);
+    await new Tasks(store, clock).run(async (task) => {
+      await record(store, "salad", task.at);
+      expect([task.at, task.at]).toEqual([1000, 1000]);
+      expect(await textsOfNotesListedIn(task)).toEqual(["soup"]);
     });
+    expect(clock()).toBe(1001);
   });
 
   it("commits to the store, and reads none of it", async () => {

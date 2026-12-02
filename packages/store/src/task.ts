@@ -4,12 +4,15 @@ import { type Batch, closureIn } from "./batch.ts";
 import { boundSourceOf, type Collection } from "./collection.ts";
 import type { Store } from "./store.ts";
 
-export interface Task {
+export interface Reading {
   readonly at: UnixMilliseconds;
   readonly snapshot: Collection;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
+}
+
+export interface Task extends Reading {
   commit(batch: Batch): Promise<void>;
 }
 
@@ -18,18 +21,17 @@ export interface Task {
  * holds a store reads that store; a task is no boundary on what it reads.
  */
 export interface Tasks {
+  reading(): Promise<Reading>;
   run<T>(content: (task: Task) => Promise<T>): Promise<T>;
 }
 
-class StoreTask implements Task {
+class StoreReading implements Reading {
   readonly at: UnixMilliseconds;
   readonly snapshot: Collection;
-  readonly #store: Store;
 
-  constructor(at: UnixMilliseconds, snapshot: Collection, store: Store) {
+  constructor(at: UnixMilliseconds, snapshot: Collection) {
     this.at = at;
     this.snapshot = snapshot;
-    this.#store = store;
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -39,7 +41,16 @@ class StoreTask implements Task {
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
-    return closureIn(this, link, "the snapshot of the task");
+    return closureIn(this, link, "the snapshot of the reading");
+  }
+}
+
+class StoreTask extends StoreReading implements Task {
+  readonly #store: Store;
+
+  constructor(at: UnixMilliseconds, snapshot: Collection, store: Store) {
+    super(at, snapshot);
+    this.#store = store;
   }
 
   commit(batch: Batch): Promise<void> {
@@ -56,14 +67,19 @@ class StoreTasks implements Tasks {
     this.#clock = clock;
   }
 
-  async run<T>(content: (task: Task) => Promise<T>): Promise<T> {
+  async reading(): Promise<Reading> {
     /**
      * why: the clock is read once the snapshot is taken. So where each run stamps what it writes with
      * the `at` of its task, and the clock does not go back, nothing in the snapshot is stamped later
      * than `at`.
      */
     const snapshot = await this.#store.snapshot();
-    return content(new StoreTask(this.#clock(), snapshot, this.#store));
+    return new StoreReading(this.#clock(), snapshot);
+  }
+
+  async run<T>(content: (task: Task) => Promise<T>): Promise<T> {
+    const { at, snapshot } = await this.reading();
+    return content(new StoreTask(at, snapshot, this.#store));
   }
 }
 

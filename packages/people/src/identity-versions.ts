@@ -7,8 +7,8 @@ import {
   type Index,
   indexOver,
   NamedFunction,
+  type Reading,
   readGroupOfRows,
-  type Task,
 } from "@estoc/store";
 import type { People, Person } from "./person.ts";
 
@@ -96,12 +96,12 @@ export function isHonored(
   return carriesCountingVersion && hasSigner(current.identity, key);
 }
 
-export function peopleIn(task: Task): People {
-  const read = (link: Link<unknown>) => signedIdentities.read(link, task);
+export function peopleIn(reading: Reading): People {
+  const read = (link: Link<unknown>) => signedIdentities.read(link, reading);
   const countingVersionsOf = async (identifier: Link<unknown>) => {
     const ofIdentifier = countingIdentityVersions.rowsWhere("identifier", new LinkValue(identifier));
     const countingVersions: CountingIdentityVersionData[] = [];
-    for await (const { data } of ofIdentifier.boundTo(task.snapshot)) countingVersions.push(data);
+    for await (const { data } of ofIdentifier.boundTo(reading.snapshot)) countingVersions.push(data);
     return countingVersions;
   };
   const personIdentifiedBy = async (identifier: Link<unknown>): Promise<Person | undefined> => {

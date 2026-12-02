@@ -59,6 +59,7 @@ import {
   memoryService,
   memoryStore,
   publish,
+  readingOf,
   schemes,
   serviceActor,
   serviceIdentity,
@@ -69,7 +70,6 @@ import {
   signedAtOrigins,
   signedIdentities,
   signer,
-  taskOf,
   terms,
   writtenObjectsIn,
 } from "./fixtures.ts";
@@ -515,7 +515,7 @@ describe("a mailbox service", () => {
     expect(acceptanceResponse.status).toBe(201);
     const { signature } = await acknowledgementIn(acceptanceResponse);
     const mailbox = await openMailbox(service, actor);
-    const people = peopleIn(await taskOf(store));
+    const people = peopleIn(await readingOf(store));
     for (const link of [signature.link, mailbox.link]) {
       const read = await signatures.read(link, store);
       expect(read.signedIdentity.link).toBe(crisis.link);
@@ -638,7 +638,7 @@ describe("a mailbox service first started on a store that holds identity version
     const { service } = await memoryService({ store });
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
-    const people = peopleIn(await taskOf(store));
+    const people = peopleIn(await readingOf(store));
     expect(await people.honors(await actorSigningBy(agent, listing).sign(offer))).toBe(true);
   });
 
@@ -753,7 +753,7 @@ describe("a mailbox service started again", () => {
     const after = await rootOf(again);
     expect(after.signature.signedIdentity.link).toBe(crisis.link);
     expect(after.acceptId).toBe(before.acceptId);
-    const people = peopleIn(await taskOf(store));
+    const people = peopleIn(await readingOf(store));
     expect(await people.honors(after.signature)).toBe(true);
     await openMailbox(again, actor, keyOf(0x22));
     expect((await post(again, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
@@ -779,7 +779,7 @@ describe("a mailbox service started again", () => {
     const repeatedRequestResponse = await postMailboxRequest(again, file);
     expect(repeatedRequestResponse.status).toBe(200);
     const renewedMailboxAcknowledgement = await mailboxAcknowledgementIn(repeatedRequestResponse);
-    const people = peopleIn(await taskOf(store));
+    const people = peopleIn(await readingOf(store));
     for (const [renewal, first] of [
       [renewedAccountAcknowledgement, firstAccountAcknowledgement],
       [renewedMailboxAcknowledgement, firstMailboxAcknowledgement],
@@ -1201,7 +1201,7 @@ describe("a mailbox service's offer of mailboxes", () => {
     expect([openerAnswer.status, racerAnswer.status]).toEqual([201, 200]);
     const [first, second] = await Promise.all([openerAnswer, racerAnswer].map(mailboxAcknowledgementIn));
     expect(second?.signature.object).toBe(first?.signature.object);
-    const people = peopleIn(await taskOf(store));
+    const people = peopleIn(await readingOf(store));
     assert.exists(second);
     expect(second.signature.signedIdentity.link).toBe(crisis.link);
     expect(await people.honors(second.signature)).toBe(true);

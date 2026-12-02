@@ -12,7 +12,7 @@ const { signedIdentities } = identityKit;
 const signedIdentityLink = () => link<EncodedObject<SignedIdentityData>>();
 
 async function correspondenceAs(actor: Link<unknown>, tasks: Tasks, options: Options): Promise<Correspondence> {
-  return new Post(tasks, options).correspondenceAs(await tasks.run((task) => actorFor(actor, task)));
+  return new Post(tasks, options).correspondenceAs(await actorFor(actor, await tasks.reading()));
 }
 
 export const grant = actionOver(
@@ -26,7 +26,7 @@ export const grant = actionOver(
     // why: a grant is signed and recorded, and goes out by no transport, so it is given none.
     const correspondence = await correspondenceAs(actor.link, tasks, { transports: [] });
     const signature = await correspondence.grant(
-      await tasks.run((task) => signedIdentities.read(to.link, task)),
+      await signedIdentities.read(to.link, await tasks.reading()),
       mailboxes.map((mailbox) => mailbox.link),
     );
     return { signature: new LinkValue(signature.link) };
@@ -41,7 +41,7 @@ export const sendTo = actionOver(
   schema("Delivered Bundle", { outbounds: array(link<EncodedObject>()) }),
   async ({ actor, to, root }, tasks, environment: Options) => {
     const correspondence = await correspondenceAs(actor.link, tasks, environment);
-    const recipient = await tasks.run((task) => signedIdentities.read(to.link, task));
+    const recipient = await signedIdentities.read(to.link, await tasks.reading());
     const deliveries = await correspondence.send(recipient, root.link);
     return { outbounds: deliveries.map((delivery) => new LinkValue(delivery.link)) };
   },

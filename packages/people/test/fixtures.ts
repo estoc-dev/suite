@@ -1,6 +1,6 @@
 import { type CurveScheme, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import { FunctionTable, SqliteBackend, Store, type Task, Tasks } from "@estoc/store";
+import { FunctionTable, type Reading, SqliteBackend, Store, type Task, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { countingIdentityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
 
@@ -12,6 +12,8 @@ export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 
 export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
 
+export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
+
 export async function storeHavingSeen(...versions: readonly SignedIdentityObject[]): Promise<Store> {
   const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
   await store.commit({ roots: versions.map(({ link }) => link), blobs: versions.flatMap(({ blobs }) => blobs) });
@@ -19,7 +21,7 @@ export async function storeHavingSeen(...versions: readonly SignedIdentityObject
 }
 
 export const peopleHavingSeen = async (...versions: readonly SignedIdentityObject[]): Promise<People> =>
-  peopleIn(await taskOf(await storeHavingSeen(...versions)));
+  peopleIn(await readingOf(await storeHavingSeen(...versions)));
 
 /** why: the rows come in no order that says anything, so the links of the counting ones are sorted. */
 export async function countingVersionsIn(store: Store, { identity }: SignedIdentityObject) {

@@ -45,9 +45,10 @@ export interface Signature {
 /**
  * A signature is verified by the identity version it carries alone, so what is read depends on the
  * signature and its closure, and an index can read by it. A signature that has read is kept by its
- * link and given again without asking the reader: what it is read from is in `blobs`, and reading
- * it does not need the object it signs. Whether the signature is still honored depends on the
- * identity versions a reader has seen, which are not read here.
+ * link. A reader that gives it again is asked for no blob of its closure but itself, which is in
+ * `blobs`, and it is not verified again. Reading it does not need the object it signs. Whether the
+ * signature is still honored depends on the identity versions a reader has seen, which are not read
+ * here.
  */
 export class Signatures {
   readonly schema = signatureSchema;
@@ -75,7 +76,7 @@ export class Signatures {
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<Signature> {
-    return this.#cache.get(link) ?? this.verify(await readObject(reader, link, this.schema), reader);
+    return this.verify(await readObject(reader, link, this.schema), reader);
   }
 
   async sign(

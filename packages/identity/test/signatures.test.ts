@@ -155,20 +155,29 @@ describe("a signature", () => {
 describe("signatures", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("give a signature they have read again, without asking the reader or verifying it again", async () => {
+  it("give a signature they have read again to a reader that gives it alone, without verifying it again", async () => {
     const signature = await sign(hello, signer(ed25519));
     const { signatures } = freshKit();
     const read = await signatures.read(signature.link, blobsByLink(signature.blobs));
     const verify = vi.spyOn(ed25519, "verify");
-    expect(await signatures.read(signature.link, new Map())).toEqual(read);
+    expect(await signatures.read(signature.link, blobsByLink([bytesOf(signature)]))).toEqual(read);
     expect(verify).not.toHaveBeenCalled();
   });
 
-  it("give a signature they signed without asking the reader", async () => {
+  it("give a signature they signed to a reader that gives it alone", async () => {
     const by = signer(ed25519);
     const { signatures, publish } = freshKit();
     const signature = await signatures.sign(hello, by, await publish(by));
-    expect(await signatures.read(signature.link, new Map())).toEqual(signature);
+    expect(await signatures.read(signature.link, blobsByLink([bytesOf(signature)]))).toEqual(signature);
+  });
+
+  it("read no signature that the reader does not give, though they have read it", async () => {
+    const signature = await sign(hello, signer(ed25519));
+    const { signatures } = freshKit();
+    await signatures.read(signature.link, blobsByLink(signature.blobs));
+    const error = await signatures.read(signature.link, new Map()).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(AbsentBlob);
+    expect(error).toHaveProperty("link", signature.link);
   });
 
   it("read a signature by a signed identity they have read, verifying the signature alone", async () => {
@@ -176,7 +185,8 @@ describe("signatures", () => {
     const { signatures, signedIdentities } = freshKit();
     await signedIdentities.read(signature.signedIdentity.link, identityOf(signature));
     const verify = vi.spyOn(ed25519, "verify");
-    expect(await signatures.read(signature.link, blobsByLink([bytesOf(signature)]))).toEqual(signature);
+    const withoutIdentity = [bytesOf(signature), bytesOf(signature.signedIdentity)];
+    expect(await signatures.read(signature.link, blobsByLink(withoutIdentity))).toEqual(signature);
     expect(verify).toHaveBeenCalledOnce();
   });
 

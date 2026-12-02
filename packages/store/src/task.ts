@@ -10,8 +10,9 @@ import type { View } from "./view.ts";
  * - What a task reads is of the blobs the store held when the task began, however long the task
  *   takes: the rows of `snapshot` and of each view that `view` reads, and the blobs that `get` and
  *   `closure` give, which give none that the store came to hold since.
- * - `write` and `record` put blobs in the store, which are no part of `snapshot`. So a task does not
- *   read what it wrote, which it has in hand, and it takes a later task to read that of the store.
+ * - `write` and `record` put blobs in the store, and those the store did not hold before are no part
+ *   of `snapshot`. So a task reads none of the blobs it added to the store, which it has in hand,
+ *   and it takes a later task to read them of the store.
  * - `at` is in milliseconds since the Unix epoch.
  */
 export interface Task {

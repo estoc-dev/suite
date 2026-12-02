@@ -490,7 +490,8 @@ describe("a grant by an agent that a later identity version does not list", () =
     await handOver(former, bob, (await give(former, bob, [], 9_000)).link);
     const latest = await grantFrom(bob, current, bob);
 
-    const again = { ...bob, store: new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions])) };
+    const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+    const again = { ...bob, store, tasks: new Tasks(store, clock) };
     expect(latest?.signature.link).toBe(before.link);
     expect((await grantFrom(again, current, bob))?.signature.link).toBe(before.link);
   });

@@ -283,7 +283,7 @@ class MailboxService {
     });
   }
 
-  /** In a task of its own, which reads what the task before it signed. */
+  /** An acknowledgement is written by the task before, so its closure is read in a task that begins after. */
   #answerWith(link: Link<unknown>, status: number): Promise<Response> {
     return this.#tasks.run(async (task) => {
       const blobs = (await task.closure(link)).values();

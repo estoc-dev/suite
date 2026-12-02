@@ -1,5 +1,5 @@
 import { ed25519, identityKit, isSameKey, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
-import { encodeObject } from "@estoc/object";
+import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import { FunctionTable, SqliteBackend, Store, type Task, Tasks } from "@estoc/store";
@@ -70,6 +70,20 @@ describe("the actor for a signed identity", () => {
     const signature = await (await actorFor(listing.link, task)).sign(note, task);
     expect(signature.signedIdentity.link).toBe(removal.link);
     expect(isSameKey(signature.key, current)).toBe(true);
+  });
+
+  it("is not made for a signed identity that the snapshot of the task does not hold, whatever a later task has read", async () => {
+    const store = newStore();
+    const root = await generateSigner(store);
+    const first = await publish(root, { at: 1_000 });
+    await hold(store, first);
+    const earlier = await taskOf(store);
+    const next = await publish(root, { prior: first, at: 2_000 });
+    await hold(store, next);
+
+    await expect(actorFor(next.link, earlier)).rejects.toThrow(AbsentBlob);
+    expect((await actorFor(next.link, await taskOf(store))).identifier).toBe(first.identity.identifier);
+    await expect(actorFor(next.link, earlier)).rejects.toThrow(AbsentBlob);
   });
 
   it("is not made in a task whose snapshot records the Secret Key of no key that the current identity version lists", async () => {

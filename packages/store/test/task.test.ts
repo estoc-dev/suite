@@ -28,6 +28,11 @@ const texts: View<Listed, { all(): Promise<string[]> }> = {
   }),
 };
 
+const blobAt: View<Listed, (link: Link<unknown>) => Promise<Uint8Array | undefined>> = {
+  index: listedNotes,
+  read: (_rows, reader) => async (link) => reader.get(link),
+};
+
 const newStore = () => new Store(new SqliteBackend(memoryDatabases()), functionsMade());
 
 const ticking = (start: number) => {
@@ -59,6 +64,19 @@ describe("a task", () => {
       expect(await (await task.view(texts)).all()).toEqual(["soup"]);
       expect(await listedNotes.boundTo(task.snapshot).memberCount()).toBe(1);
     });
+  });
+
+  it("gives each view a reader of the blobs the store held when it began, whatever link the view is asked for", async () => {
+    const store = newStore();
+    const tasks = new Tasks(store, ticking(1000));
+    const salad = note("salad");
+    await tasks.run(async (task) => {
+      const read = await task.view(blobAt);
+      await store.write({ roots: [salad.link], blobs: [salad.bytes, ...noteSchema.blobs] });
+      expect(await read(salad.link)).toBeUndefined();
+    });
+    const read = await tasks.run((task) => task.view(blobAt));
+    expect(await read(salad.link)).toEqual(salad.bytes);
   });
 
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {

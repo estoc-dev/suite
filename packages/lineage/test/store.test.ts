@@ -55,8 +55,8 @@ const newStore = (...functions: readonly NamedFunction<ValueMap>[]) =>
 async function recordHeads(store: Store, ...chains: readonly Lineage[]) {
   const notes = [first, second, third, other].map(({ bytes }) => bytes);
   const heads = chains.map(({ head }) => head.link);
-  await store.write({ roots: heads, blobs: [...chains.flatMap(({ blobs }) => blobs), ...notes, ...note.blobs] });
-  await store.record(writtenObjectsOf(heads, Date.now()));
+  await store.commit({ roots: heads, blobs: [...chains.flatMap(({ blobs }) => blobs), ...notes, ...note.blobs] });
+  await store.commit(writtenObjectsOf(heads, Date.now()));
 }
 
 async function readHeads(
@@ -137,11 +137,11 @@ describe("an index that reads by a schema lineage", () => {
     await recordHeads(store, lineages.startingWith(first));
     const untitled = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
-    await store.write({
+    await store.commit({
       roots: [untitled.link, titledObject.link],
       blobs: [untitled.bytes, titledObject.bytes, ...notes.blobs],
     });
-    await store.record(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
+    await store.commit(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
     const titledNotes = indexOver(writtenObjects, titledNotesOfBlob);
     const rows: DataOf<typeof titled>[] = [];
     for await (const { data } of titledNotes.boundTo(await store.snapshot()).orderedBy("text")) rows.push(data);

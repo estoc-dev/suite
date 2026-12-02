@@ -23,7 +23,7 @@ describe("a store", () => {
     const store = new Store(new SqliteBackend(memoryDatabases()));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
-    await store.write({
+    await store.commit({
       roots: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
@@ -36,7 +36,7 @@ describe("a store", () => {
     const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
-    await store.record({
+    await store.commit({
       statements: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });

@@ -30,11 +30,11 @@ async function storeRecording(
 ): Promise<Store> {
   const store = memoryStore();
   const all = [...recordedSignatures, ...unrecordedSignatures];
-  await store.write({
+  await store.commit({
     roots: all.map(({ link }) => link),
     blobs: [...all.flatMap(({ blobs }) => blobs), ...signedBlobs],
   });
-  await store.record(
+  await store.commit(
     writtenObjectsOf(
       recordedSignatures.map(({ link }) => link),
       1,

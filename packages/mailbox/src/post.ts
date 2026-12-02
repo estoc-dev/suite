@@ -2,7 +2,7 @@ import type { Bundle } from "@estoc/bundle";
 import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
-import { RefusedBatch, receiveBundle, type Tasks, writtenObjectsOf } from "@estoc/store";
+import { joinedBatch, RefusedBatch, receiveBundle, type Tasks, writtenObjectsOf } from "@estoc/store";
 import { Correspondence } from "./correspondence.ts";
 import { heldMailboxKeys } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
@@ -55,13 +55,12 @@ export class Post {
       secret: new LinkValue(secret.link),
     });
     await this.#tasks.run(async (task) => {
-      // why: the key is recorded first, so that a recorded mailbox has its key recorded wherever
-      // the writes are cut short.
-      await task.record({
-        statements: [object.link],
-        blobs: [object, secret, mailbox, transport].flatMap((each) => blobsOf(each)),
-      });
-      await task.record(writtenObjectsOf([mailbox.link], task.at));
+      await task.commit(
+        joinedBatch(
+          { statements: [object.link], blobs: [object, secret, mailbox, transport].flatMap((each) => blobsOf(each)) },
+          writtenObjectsOf([mailbox.link], task.at),
+        ),
+      );
     });
     return this.#inbox(mailbox, object.link, key);
   }
@@ -111,7 +110,7 @@ export class Outbox {
         mailbox: new LinkValue(mailbox),
         at,
       });
-      await task.record({ statements: [outbound.link], blobs: blobsOf(outbound) });
+      await task.commit({ statements: [outbound.link], blobs: blobsOf(outbound) });
       return { direction: "outbound", bundle, mailbox, at, link: outbound.link };
     });
   }

@@ -57,7 +57,7 @@ async function storeHolding(
   backend = new SqliteBackend(memoryDatabases()),
 ): Promise<Store> {
   const store = new Store(backend, functionsMade());
-  await store.write(batchOf(...objects));
+  await store.commit(batchOf(...objects));
   return store;
 }
 
@@ -162,7 +162,7 @@ describe("the rows of an index where a field holds a value given", () => {
     const index = shopRows.rowsWhere("count", 2);
     const store = await storeHolding([open, shut]);
     expect(await namesIn(store, index)).toEqual(["open"]);
-    await store.write(batchOf(late));
+    await store.commit(batchOf(late));
     expect(await namesIn(store, index)).toEqual(["late", "open"]);
   });
 
@@ -214,7 +214,7 @@ describe("the rows of an index where a field holds a value given", () => {
       encodeObject(wide, Object.fromEntries(names.map((name, at) => [name, at === 63 ? last : 0])));
     const [selected, other] = [holding(1), holding(2)];
     const store = new Store(new SqliteBackend(memoryDatabases()));
-    await store.write({ roots: [selected.link, other.link], blobs: [selected.bytes, other.bytes, ...wide.blobs] });
+    await store.commit({ roots: [selected.link, other.link], blobs: [selected.bytes, other.bytes, ...wide.blobs] });
     const rows = names.reduce(
       (among, name, at) => among.rowsWhere(name, at === 63 ? 1 : 0),
       heldBlobs.rowsOf(wide) as UniformCollection<Record<string, number>>,
@@ -237,8 +237,8 @@ describe("the objects of a schema among the blobs held", () => {
 
   it("are those that name the schema, recorded or not, and no other blob", async () => {
     const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-    await store.record({ statements: [open.link], blobs: batchOf(open).blobs });
-    await store.write({ roots: [shut.link, linkOf(image)], blobs: [...batchOf(shut).blobs, image] });
+    await store.commit({ statements: [open.link], blobs: batchOf(open).blobs });
+    await store.commit({ roots: [shut.link, linkOf(image)], blobs: [...batchOf(shut).blobs, image] });
     expect((await heldShopLinksIn(store)).sort()).toEqual([open.link, shut.link].sort());
     expect(await namesIn(store, shopNames)).toEqual(["open", "shut"]);
   });
@@ -246,7 +246,7 @@ describe("the objects of a schema among the blobs held", () => {
   it("hold one that names the schema and does not fit it, which an index that takes it as the schema holds no row of", async () => {
     const misfit = objectFormat.encode(new ObjectValue(shop.link, { name: "misfit" }));
     const store = await storeHolding([open]);
-    await store.write({ roots: [linkOf(misfit)], blobs: [misfit] });
+    await store.commit({ roots: [linkOf(misfit)], blobs: [misfit] });
     expect(await namesIn(store, shopNames)).toEqual(["open"]);
     expect(await failuresOf(shopNames.boundTo(await store.snapshot()))).toEqual([]);
     expect(await heldShopLinksIn(store)).toContain(linkOf(misfit));
@@ -264,7 +264,7 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
 
   async function storeHoldingNoted(): Promise<Store> {
     const store = await storeHolding([open]);
-    await store.write({
+    await store.commit({
       roots: [bare.link, away.link, linkOf(misfit), linkOf(image)],
       blobs: [bare.bytes, away.bytes, misfit, image, ...noted.blobs],
     });
@@ -280,7 +280,7 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
   it("are, of the schema that schemas are written to, the one written to itself and one that names it by link, each with its own link", async () => {
     const named = encodeSchema(rootSchema.document);
     const store = new Store(new SqliteBackend(memoryDatabases()));
-    await store.write({ roots: [rootSchema.link, named.link], blobs: named.blobs });
+    await store.commit({ roots: [rootSchema.link, named.link], blobs: named.blobs });
     const schemas = heldBlobs.rowsOf(rootSchema);
     const held = [rootSchema.link, named.link].sort();
     expect((await rowsOf(schemas.boundTo(await store.snapshot()))).map(({ link }) => link).sort()).toEqual(held);

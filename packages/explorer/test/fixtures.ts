@@ -19,7 +19,7 @@ export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes]
 
 export async function storeOfNote(backend = new SqliteBackend(nodeDatabases())): Promise<Store> {
   const store = new Store(backend);
-  await store.write({ roots: [note.link], blobs: noteBlobs });
+  await store.commit({ roots: [note.link], blobs: noteBlobs });
   return store;
 }
 

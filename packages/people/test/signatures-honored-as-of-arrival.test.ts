@@ -42,7 +42,7 @@ const emptyStore = () =>
   new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
 
 async function write(store: Store, ...held: readonly Held[]): Promise<void> {
-  await store.write({
+  await store.commit({
     roots: held.map(({ link }) => link),
     blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
   });
@@ -52,7 +52,7 @@ async function storeHolding(...arrivals: readonly (readonly [Held, number])[]): 
   const store = emptyStore();
   for (const [held, at] of arrivals) {
     await write(store, held);
-    await store.record(writtenObjectsOf([held.link], at));
+    await store.commit(writtenObjectsOf([held.link], at));
   }
   return store;
 }
@@ -127,11 +127,11 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const store = await storeHolding([first, 1], [signature, 5]);
     expect(await signaturesIn(store)).toEqual([signature.link]);
     await write(store, second);
-    await store.record(writtenObjectsOf([second.link], 9));
+    await store.commit(writtenObjectsOf([second.link], 9));
     expect(await signaturesIn(store)).toEqual([signature.link]);
     const crisis = await publish(wallet, { prior: second, isCrisis: true, at: 3_000 });
     await write(store, crisis);
-    await store.record(writtenObjectsOf([crisis.link], 12));
+    await store.commit(writtenObjectsOf([crisis.link], 12));
     expect(await signaturesIn(store)).toEqual([]);
     expect(signaturesHonoredAsOfArrival.isMonotone).toBe(false);
   });

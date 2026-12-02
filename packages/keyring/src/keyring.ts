@@ -16,7 +16,7 @@ export class Keyring {
 
   async generate(scheme: CurveScheme, task: Task): Promise<KeyObject> {
     const { link, key, blobs } = this.#secretKeys.encode(scheme, scheme.curve.randomSecretKey());
-    await task.record({ statements: [link], blobs });
+    await task.commit({ statements: [link], blobs });
     return key;
   }
 

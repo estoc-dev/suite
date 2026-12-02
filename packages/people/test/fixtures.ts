@@ -14,7 +14,7 @@ export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, 
 
 export async function storeHavingSeen(...versions: readonly SignedIdentityObject[]): Promise<Store> {
   const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-  await store.write({ roots: versions.map(({ link }) => link), blobs: versions.flatMap(({ blobs }) => blobs) });
+  await store.commit({ roots: versions.map(({ link }) => link), blobs: versions.flatMap(({ blobs }) => blobs) });
   return store;
 }
 

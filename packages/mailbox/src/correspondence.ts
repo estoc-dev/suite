@@ -1,7 +1,7 @@
 import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
 import { type Actor, peopleIn, signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOver } from "@estoc/people";
-import { heldBlobs, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
+import { heldBlobs, joinedBatch, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
 import { latestMailboxGrantFrom, mailboxGrantsFrom, mailboxGrantTo } from "./grant.ts";
 import { UndeliveredMessage } from "./mailbox.ts";
 import type { Delivery, Post } from "./post.ts";
@@ -29,11 +29,12 @@ export class Correspondence {
       const current = await peopleIn(task).currentIdentityVersionOf(to.identity.identifier);
       const grant = mailboxGrantTo(current, mailboxes, task.at);
       const signature = await this.#actor.sign(grant, task);
-      await task.write({
-        roots: [signature.link],
-        blobs: [...signature.blobs, ...blobsOf(grant), ...current.blobs],
-      });
-      await task.record(writtenObjectsOf([signature.link], task.at));
+      await task.commit(
+        joinedBatch(
+          { roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(grant), ...current.blobs] },
+          writtenObjectsOf([signature.link], task.at),
+        ),
+      );
       return signature;
     });
   }

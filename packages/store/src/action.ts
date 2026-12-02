@@ -9,13 +9,12 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import type { Batch, RecordBatch } from "./batch.ts";
+import type { Batch } from "./batch.ts";
 import type { Collection } from "./collection.ts";
 import type { Task, Tasks } from "./task.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
-  /** must: a commit says that its batch went through, and not that the store held less before it. */
   readonly commits: readonly Link<unknown>[];
 }
 
@@ -179,14 +178,12 @@ class NotingTask implements Task {
     return this.#task.closure(link);
   }
 
-  async write({ roots, blobs }: Batch): Promise<void> {
-    // why: read once, since an iterable may give its roots only the first time.
-    const writtenRoots = [...roots];
-    await this.#commitNotes.note(writtenRoots, () => this.#task.write({ roots: writtenRoots, blobs }));
-  }
-
-  async record({ statements, blobs }: RecordBatch): Promise<void> {
+  async commit({ roots = [], statements = [], blobs }: Batch): Promise<void> {
+    // why: read once, since an iterable may give its links only the first time.
+    const rootLinks = [...roots];
     const statementLinks = [...statements];
-    await this.#commitNotes.note(statementLinks, () => this.#task.record({ statements: statementLinks, blobs }));
+    await this.#commitNotes.note([...rootLinks, ...statementLinks], () =>
+      this.#task.commit({ roots: rootLinks, statements: statementLinks, blobs }),
+    );
   }
 }

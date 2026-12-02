@@ -79,11 +79,11 @@ async function writeSignedNote(database: string) {
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
     const store = new Store(backend);
-    await store.record({ statements: [agentKey.link], blobs: agentKey.blobs });
-    await store.write({ roots: [note.link], blobs: noteBlobs });
-    await store.record(writtenObjectsOf([note.link], 2));
-    await store.write({ roots: [signature.link], blobs: signature.blobs });
-    await store.record(writtenObjectsOf([signature.link], 3));
+    await store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
+    await store.commit({ roots: [note.link], blobs: noteBlobs });
+    await store.commit(writtenObjectsOf([note.link], 2));
+    await store.commit({ roots: [signature.link], blobs: signature.blobs });
+    await store.commit(writtenObjectsOf([signature.link], 3));
   } finally {
     backend.close();
   }
@@ -185,7 +185,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
-    await new Store(backend).write({
+    await new Store(backend).commit({
       roots: [mailbox.link, note.link],
       blobs: [...blobsOf(mailbox), ...blobsOf(transport), ...blobsOf(note)],
     });

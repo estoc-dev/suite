@@ -40,7 +40,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 
 async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
   const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-  await store.write(batchOf(...objects));
+  await store.commit(batchOf(...objects));
   return store;
 }
 
@@ -63,7 +63,7 @@ describe("a collection bound to a snapshot of a store", () => {
     const store = await storeHolding(open);
     const bound = shopRows.boundTo(await store.snapshot());
     expect(await namesOf(bound)).toEqual(["open"]);
-    await store.write(batchOf(late));
+    await store.commit(batchOf(late));
     expect(await namesOf(bound)).toEqual(["open"]);
     expect(await namesOf(bound.boundTo(await store.snapshot()))).toEqual(["late", "open"]);
     expect(await namesOf(bound)).toEqual(["open"]);
@@ -72,7 +72,7 @@ describe("a collection bound to a snapshot of a store", () => {
   it("gives the rows of an earlier snapshot after those of a later one were read", async () => {
     const store = await storeHolding(open);
     const earlier = await store.snapshot();
-    await store.write(batchOf(shut, late));
+    await store.commit(batchOf(shut, late));
     const later = await store.snapshot();
     const cities = shopRows.rowsJoinedAt("home", linkedCity);
     expect(await namesOf(shopRows.boundTo(later))).toEqual(["late", "open", "shut"]);
@@ -94,7 +94,7 @@ describe("a collection bound to a snapshot of a store", () => {
     const store = await storeHolding(open);
     const snapshot = await store.snapshot();
     const blobCount = (await heldLinksIn(store)).length;
-    await store.write(batchOf(late));
+    await store.commit(batchOf(late));
     expect(snapshot.blobCount).toBe(blobCount);
     expect(shopRows.boundTo(snapshot).rowsWhere("count", 2).blobCount).toBe(blobCount);
     expect((await store.snapshot()).blobCount).toBe((await heldLinksIn(store)).length);
@@ -104,7 +104,7 @@ describe("a collection bound to a snapshot of a store", () => {
   it("taken at the count of an earlier one, gives what that one gave", async () => {
     const store = await storeHolding(open);
     const { blobCount } = await store.snapshot();
-    await store.write(batchOf(shut, late));
+    await store.commit(batchOf(shut, late));
     const earlier = await store.snapshotAt(blobCount);
     expect(earlier.blobCount).toBe(blobCount);
     expect(await namesOf(shopRows.boundTo(earlier))).toEqual(["open"]);
@@ -136,7 +136,7 @@ describe("a collection bound to a snapshot of a store", () => {
   it("is left as it was by binding it to another", async () => {
     const store = await storeHolding(open);
     const earlier = shopRows.boundTo(await store.snapshot());
-    await store.write(batchOf(late));
+    await store.commit(batchOf(late));
     const later = earlier.boundTo(await store.snapshot());
     expect(later.blobCount).toBeGreaterThan(earlier.blobCount);
     expect(later.definition).toEqual(shopRows.definition);
@@ -148,9 +148,9 @@ describe("the members of a collection bound to a snapshot of a store", () => {
   it("are, of the snapshot, the blobs held when it was taken, in the order they were written", async () => {
     const store = await storeHolding(open);
     const heldFirst = await heldLinksIn(store);
-    await store.write(batchOf(shut));
+    await store.commit(batchOf(shut));
     const snapshot = await store.snapshot();
-    await store.write(batchOf(late));
+    await store.commit(batchOf(late));
     const blobs = [...heldFirst, porto.link, shut.link];
     expect(heldFirst).toContain(open.link);
     expect(await snapshot.members()).toEqual(blobs);
@@ -199,7 +199,7 @@ describe("what is made of a collection bound to a snapshot", () => {
   async function snapshotBeforeLate(): Promise<Collection> {
     const store = await storeHolding(open, shut);
     const snapshot = await store.snapshot();
-    await store.write(batchOf(late));
+    await store.commit(batchOf(late));
     return snapshot;
   }
 
@@ -246,7 +246,7 @@ describe("what is made of a collection bound to a snapshot", () => {
   it("gives the blobs that its rows link to under a field, and none that a row written since links to", async () => {
     const store = await storeHolding(open);
     const bound = shopRows.boundTo(await store.snapshot());
-    await store.write(batchOf(shut));
+    await store.commit(batchOf(shut));
     expect(
       await citiesOf(bound.linksAt("home").rowsTaking(cityRow, { city: memberObjectOf(place).field("city") })),
     ).toEqual(["Lisbon"]);
@@ -276,7 +276,7 @@ describe("what is made of a collection bound to a snapshot", () => {
   it("joined to the rows of an index, is read of its own source whatever that index is bound to", async () => {
     const store = await storeHolding(open);
     const earlier = await store.snapshot();
-    await store.write(batchOf(shut));
+    await store.commit(batchOf(shut));
     const later = await store.snapshot();
     const citiesJoinedTo = (linked: typeof linkedCity) => shopRows.boundTo(earlier).rowsJoinedAt("home", linked);
     expect(await citiesOf(citiesJoinedTo(linkedCity))).toEqual(["Lisbon"]);

@@ -65,8 +65,8 @@ function sides() {
       await receiveBundle(bundle, await taskOf(store, at));
     },
     async record(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
-      await store.write({ roots: [root.link], blobs: blobsWith(root, ...others) });
-      await store.record(writtenObjectsOf([root.link], at));
+      await store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });
+      await store.commit(writtenObjectsOf([root.link], at));
     },
   };
 }
@@ -105,7 +105,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const { store, record, arrivals } = sides();
     const ada = card("Ada");
     const secret = encodeObject(secretSchema, { bytes: Uint8Array.of(7) });
-    await store.write({ roots: [secret.link], blobs: [secret.bytes, ...secretSchema.blobs] });
+    await store.commit({ roots: [secret.link], blobs: [secret.bytes, ...secretSchema.blobs] });
     await record(7, letter("the key is enclosed", ada, secret), ada);
 
     expect(await timesIn(await arrivals(), ada.link)).toEqual([7]);
@@ -143,8 +143,8 @@ describe("when something came to a user's devices, by the records of a store", (
       from: new LinkValue(ada.link),
       enclosedNote: new LinkValue(linkOf(nameless)),
     });
-    await store.write({ roots: [hello.link], blobs: [nameless, ...blobsWith(hello, ada)] });
-    await store.record(writtenObjectsOf([hello.link], 7));
+    await store.commit({ roots: [hello.link], blobs: [nameless, ...blobsWith(hello, ada)] });
+    await store.commit(writtenObjectsOf([hello.link], 7));
 
     const earliestArrivals = await arrivals();
     expect(await timesIn(earliestArrivals, ada.link)).toEqual([7]);
@@ -154,7 +154,7 @@ describe("when something came to a user's devices, by the records of a store", (
   it("is nothing for what the store holds with no record of it", async () => {
     const { store, arrivals } = sides();
     const ada = card("Ada");
-    await store.write({ roots: [ada.link], blobs: blobsWith(ada) });
+    await store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
 
     expect(await timesIn(await arrivals(), ada.link)).toEqual([]);
   });
@@ -169,8 +169,8 @@ describe("when something came to a user's devices, by the records of a store", (
     })(memoryDatabases());
     const store = new Store(backend, functions);
     const ada = card("Ada");
-    await store.write({ roots: [ada.link], blobs: blobsWith(ada) });
-    await store.record(writtenObjectsOf([ada.link], 7));
+    await store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
+    await store.commit(writtenObjectsOf([ada.link], 7));
     const earliestArrivals = await arrivalsOf(store);
     isCountable = false;
 

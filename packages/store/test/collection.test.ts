@@ -42,7 +42,7 @@ const utf8 = (text: string) => new TextEncoder().encode(text);
 const newStore = () => new Store(new SqliteBackend(memoryDatabases()), functionsMade());
 
 async function keepIn(store: Store, objects: readonly EncodedObject[], blobs: Iterable<Uint8Array> = []) {
-  await store.write({
+  await store.commit({
     roots: objects.map(({ link }) => link),
     blobs: [...objects.flatMap(blobsOf), ...blobs],
   });
@@ -151,7 +151,7 @@ describe("an index bound to a collection that a store holds", () => {
   it("holds the rows of the store where it lists every blob the store holds, of what is recorded as well", async () => {
     const store = newStore();
     const [soup, salad, stew] = [note("soup"), note("salad"), note("stew")];
-    await store.record({ statements: [soup.link, stew.link], blobs: [soup.bytes, stew.bytes, ...noteSchema.blobs] });
+    await store.commit({ statements: [soup.link, stew.link], blobs: [soup.bytes, stew.bytes, ...noteSchema.blobs] });
     await keepIn(store, [salad]);
 
     const indexes = [texts, ...recordedTextIndexes];
@@ -172,7 +172,7 @@ describe("an index bound to a collection that a store holds", () => {
   it("holds a row of a statement whose Record is a member, and none where only the statement is", async () => {
     const store = newStore();
     const [soup, salad] = [note("soup"), note("salad")];
-    await store.record({ statements: [soup.link, salad.link], blobs: [soup.bytes, salad.bytes, ...noteSchema.blobs] });
+    await store.commit({ statements: [soup.link, salad.link], blobs: [soup.bytes, salad.bytes, ...noteSchema.blobs] });
     const collection = await collectionIn(store, [recordOf(soup.link).link, salad.link]);
 
     for (const index of recordedTextIndexes) {
@@ -291,7 +291,7 @@ describe("an index bound to a collection that a store holds", () => {
 test("sendableBlobs refuses the closure of a collection that lists a Record", async () => {
   const store = newStore();
   const soup = note("soup");
-  await store.record({ statements: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+  await store.commit({ statements: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
   const record = recordOf(soup.link);
   const collection = collectionOf([record.link]);
   await keepIn(store, [collection]);

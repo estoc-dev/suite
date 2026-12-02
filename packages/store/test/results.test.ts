@@ -31,7 +31,7 @@ const [greeting, blank, unread] = [noteOf("hello world"), noteOf(""), noteOf("al
 
 async function storeHolding(...notes: readonly EncodedObject[]): Promise<Store> {
   const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-  await store.write({
+  await store.commit({
     roots: notes.map(({ link }) => link),
     blobs: [...notes.map(({ bytes }) => bytes), ...note.blobs],
   });
@@ -99,7 +99,7 @@ describe("the results of a uniform collection", () => {
     const store = await storeHolding(unread);
     expect(await failuresOf(words.boundTo(await store.snapshot()))).toHaveLength(1);
     const later = noteOf("!later");
-    await store.write({ roots: [later.link], blobs: [later.bytes] });
+    await store.commit({ roots: [later.link], blobs: [later.bytes] });
     expect((await failuresOf(words.boundTo(await store.snapshot()))).map(({ input }) => input).sort()).toEqual(
       [unread.link, later.link].sort(),
     );

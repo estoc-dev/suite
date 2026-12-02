@@ -14,7 +14,7 @@ export const writeNote = actionOver(
     tasks.run(async (task) => {
       const note = encodeObject(noteSchema, { at: task.at, nonce: crypto.getRandomValues(new Uint8Array(16)) });
       const version = noteVersionOf(note.link, text, task.at);
-      await task.record({ statements: [note.link, version.link], blobs: [...blobsOf(note), ...blobsOf(version)] });
+      await task.commit({ statements: [note.link, version.link], blobs: [...blobsOf(note), ...blobsOf(version)] });
       return { note: new LinkValue(note.link) };
     }),
 );
@@ -25,7 +25,7 @@ export const reviseNote = actionOver(
   ({ note, text }, tasks) =>
     tasks.run(async (task) => {
       const version = noteVersionOf(note.link, text, task.at);
-      await task.record({ statements: [version.link], blobs: blobsOf(version) });
+      await task.commit({ statements: [version.link], blobs: blobsOf(version) });
       return { version: new LinkValue(version.link) };
     }),
 ).taking("note", noteSchema);

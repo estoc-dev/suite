@@ -230,8 +230,8 @@ describe("two people who meet", () => {
       const signedIdentity = await publish(by, { at: 0 });
       const backend = new SqliteBackend(nodeDatabases());
       const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
-      await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-      await store.record(writtenObjectsOf([signedIdentity.link], 0));
+      await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+      await store.commit(writtenObjectsOf([signedIdentity.link], 0));
       const actor = actorSigningWith(by, signedIdentity.identity.identifier);
       const tasks = new Tasks(store, clock);
       const options = { transports: [network.transport] };
@@ -249,7 +249,7 @@ describe("two people who meet", () => {
       const say = async (to: SignedIdentityObject, text: string) => {
         const object = encodeObject(chat, { text });
         const signature = await tasks.run((task) => actor.sign(object, task));
-        await store.write({
+        await store.commit({
           roots: [signature.link],
           blobs: [...signature.blobs, object.bytes, ...chat.blobs],
         });

@@ -53,7 +53,7 @@ const closure = [lisbon.bytes, ada.bytes, ...schemas];
 
 async function storeRecording(...statements: readonly EncodedObject[]): Promise<Store> {
   const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-  await store.record({
+  await store.commit({
     statements: statements.map(({ link }) => link),
     blobs: [...statements.map(({ bytes }) => bytes), ...closure],
   });
@@ -86,7 +86,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
   it("holds no row of a statement of the schema that the store holds and did not record", async () => {
     const store = await storeRecording(cardOf("recorded"));
     const held = cardOf("held");
-    await store.write({ roots: [held.link], blobs: [held.bytes, ...closure] });
+    await store.commit({ roots: [held.link], blobs: [held.bytes, ...closure] });
     expect(await titlesIn(store, cardRows)).toEqual(["recorded"]);
   });
 
@@ -112,8 +112,8 @@ describe("an index of rows taken along paths, reading the statements recorded", 
       })(memoryDatabases()),
     );
     const [statement, other] = [cardOf("a"), encodeObject(place, { city: "Porto" })];
-    await store.record({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
-    await store.write({ roots: [other.link], blobs: [other.bytes, ...closure] });
+    await store.commit({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
+    await store.commit({ roots: [other.link], blobs: [other.bytes, ...closure] });
     await recordedStatementsIn(store);
     requestedLinks.length = 0;
     expect(await titlesIn(store, cardRows)).toEqual(["a"]);
@@ -136,7 +136,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     const statements = people.map((bytes) => linkOf(bytes));
     const decode = vi.spyOn(objectFormat, "decode");
     const store = new Store(new SqliteBackend(memoryDatabases()));
-    await store.record({ statements, blobs: [...people, ...closure] });
+    await store.commit({ statements, blobs: [...people, ...closure] });
     expect(await titlesIn(store, titles)).toEqual([]);
     const decodedLinks = decode.mock.calls.map(([bytes]) => linkOf(bytes));
     expect(decodedLinks.filter((decoded) => statements.includes(decoded)).sort()).toEqual(statements.sort());
@@ -180,7 +180,7 @@ describe("an index of rows taken along paths, reading every blob held", () => {
     const store = await storeRecording(cardOf("recorded"));
     const [held, deep] = [cardOf("held"), cardOf("deep")];
     const carrying = encodeObject(person, { name: "Bo", home: new LinkValue(deep.link) });
-    await store.write({
+    await store.commit({
       roots: [held.link, carrying.link],
       blobs: [held.bytes, carrying.bytes, deep.bytes, ...closure],
     });
@@ -190,7 +190,7 @@ describe("an index of rows taken along paths, reading every blob held", () => {
   it("holds no row of an object that names the schema and does not fit it, which is no failure", async () => {
     const untitled = objectFormat.encode(new ObjectValue(card.link, { owner: new LinkValue(ada.link), tags: [] }));
     const store = await storeRecording(cardOf("a"));
-    await store.write({ roots: [linkOf(untitled)], blobs: [untitled] });
+    await store.commit({ roots: [linkOf(untitled)], blobs: [untitled] });
     expect(await titlesIn(store, heldTitles)).toEqual(["a"]);
     expect(await failuresOf(heldTitles.boundTo(await store.snapshot()))).toEqual([]);
   });
@@ -200,7 +200,7 @@ describe("an index of rows taken along paths, reading every blob held", () => {
     const [name, city] = [memberObjectOf(person).field("name"), memberObjectOf(place).field("city")];
     const nameless = objectFormat.encode(new ObjectValue(person.link, { home: new LinkValue(lisbon.link) }));
     const store = await storeRecording(cardOf("a"));
-    await store.write({ roots: [linkOf(nameless)], blobs: [nameless] });
+    await store.commit({ roots: [linkOf(nameless)], blobs: [nameless] });
     for (const index of [heldBlobs.rowsTaking(names, { name, city }), heldBlobs.rowsTaking(names, { city, name })]) {
       expect(await rowDataOf(index.boundTo(await store.snapshot()))).toEqual([]);
       expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([]);
@@ -216,7 +216,7 @@ describe("an index of rows taken along paths, reading the rows of another index"
     const store = await storeRecording(cardOf("recorded"));
     const [card, owner] = [new LinkValue(lisbon.link), new LinkValue(ada.link)];
     const held = encodeObject(cardRow, { card, title: "held", owner });
-    await store.write({ roots: [held.link], blobs: [held.bytes, ...cardRow.blobs, ...closure] });
+    await store.commit({ roots: [held.link], blobs: [held.bytes, ...cardRow.blobs, ...closure] });
     expect(await titlesIn(store, titlesOfRecordedCards)).toEqual(["recorded"]);
     expect(await titlesIn(store, heldBlobs.rowsTaking(titled, rowTitle))).toEqual(["held"]);
   });
@@ -246,7 +246,7 @@ describe("an index of rows taken along paths from every object held", () => {
 
   async function storeHoldingAnImage(): Promise<Store> {
     const store = await storeRecording(statement);
-    await store.write({ roots: [linkOf(image)], blobs: [image] });
+    await store.commit({ roots: [linkOf(image)], blobs: [image] });
     return store;
   }
 
@@ -276,7 +276,7 @@ describe("an index of rows taken along paths from every object held", () => {
     const braga = objectFormat.encode(new ObjectValue(place.link, { city: "Braga" }));
     const decode = vi.spyOn(objectFormat, "decode");
     const store = await storeHoldingAnImage();
-    await store.write({ roots: [linkOf(braga)], blobs: [braga] });
+    await store.commit({ roots: [linkOf(braga)], blobs: [braga] });
     await rowDataOf(schemasOfObjects.boundTo(await store.snapshot()));
     expect(decode.mock.calls.filter(([bytes]) => linkOf(bytes) === linkOf(braga))).toHaveLength(1);
   });
@@ -312,7 +312,7 @@ describe("the definition of an index", () => {
   it("is written to a store with the schemas, where its paths are read at its link", async () => {
     const { definition, rowSchema } = heldObjects;
     const store = new Store(new SqliteBackend(memoryDatabases()));
-    await store.write({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
+    await store.commit({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
     const written = await readObjectFitting(store, definition.link, definition.schema);
     expect(written?.data).toEqual({
       rows: linkTo(heldObjectSchema),

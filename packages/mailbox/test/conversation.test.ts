@@ -114,8 +114,8 @@ async function chat(faults: Faults = {}) {
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
     const signedIdentity = await publish(signer, { at: 0 });
     const store = newStore();
-    await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-    await store.record(writtenObjectsOf([signedIdentity.link], 0));
+    await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+    await store.commit(writtenObjectsOf([signedIdentity.link], 0));
     const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
     const tasks = new Tasks(store, clock);
     const post = new Post(tasks, { transports });
@@ -143,7 +143,7 @@ async function chat(faults: Faults = {}) {
   const writeLine = async ({ actor, store, tasks }: Person, text: string) => {
     const object = encodeObject(line, { text });
     const signature = await tasks.run((task) => actor.sign(object, task));
-    await store.write({
+    await store.commit({
       roots: [signature.link],
       blobs: [...signature.blobs, object.bytes, ...schemas],
     });
@@ -299,11 +299,11 @@ describe("a conversation", () => {
     );
     const heldLinks = (await (await alice.store.snapshot()).members()).filter((link) => !written.has(link));
     const heldBlobs = await Promise.all(heldLinks.map((link) => alice.store.get(link)));
-    await copy.write({ roots: heldLinks, blobs: heldBlobs.filter((bytes) => bytes !== undefined) });
+    await copy.commit({ roots: heldLinks, blobs: heldBlobs.filter((bytes) => bytes !== undefined) });
     for (const statement of [...statements, ...statements].reverse()) {
       const bytes = await alice.store.get(statement);
       assert.exists(bytes);
-      await copy.record({ statements: [statement], blobs: [bytes] });
+      await copy.commit({ statements: [statement], blobs: [bytes] });
     }
     expect(await alice.conversation(copy)).toEqual(await alice.conversation(alice.store));
   });

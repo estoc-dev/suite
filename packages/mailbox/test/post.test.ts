@@ -74,7 +74,7 @@ describe("an outbox", () => {
   it("sends the closure of a root the store holds, and records that it went out once the transport takes it", async () => {
     const network = new MemoryNetwork();
     const { store, post, queue, mailbox } = await prepareSender(network);
-    await store.write({ roots: [signature.link], blobs: signatureBlobs });
+    await store.commit({ roots: [signature.link], blobs: signatureBlobs });
 
     const outbox = await post.outbox(mailbox.link);
     expect(outbox.mailbox).toBe(mailbox.link);
@@ -117,7 +117,7 @@ describe("an outbox", () => {
   it("records nothing when the transport cannot hand on what it sends, and rejects as the transport does", async () => {
     const network = new MemoryNetwork();
     const { store, post, queue, mailbox } = await prepareSender(network);
-    await store.write({ roots: [signature.link], blobs: signatureBlobs });
+    await store.commit({ roots: [signature.link], blobs: signatureBlobs });
     queue.turnBack("gone");
     const before = await recordedIn(store);
 
@@ -156,7 +156,7 @@ describe("an outbox", () => {
     })(nodeDatabases());
     const network = new MemoryNetwork();
     const { store, post, queue, mailbox } = await prepareSender(network, backend);
-    await store.write({ roots: [signature.link], blobs: signatureBlobs });
+    await store.commit({ roots: [signature.link], blobs: signatureBlobs });
     const outbox = await post.outbox(mailbox.link);
     const before = await recordedIn(store);
 
@@ -172,7 +172,7 @@ describe("an outbox", () => {
     const keySchema = schema("Key", { secret: link() });
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32) });
     const key = encodeObject(keySchema, { secret: new LinkValue(secret.link) });
-    await store.write({
+    await store.commit({
       roots: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
@@ -187,7 +187,7 @@ describe("an outbox", () => {
   it("refuses a root that is a Record, and sends and records nothing", async () => {
     const network = new MemoryNetwork();
     const { store, post, queue, mailbox } = await prepareSender(network);
-    await store.write({ roots: [signature.link], blobs: signatureBlobs });
+    await store.commit({ roots: [signature.link], blobs: signatureBlobs });
     const outbox = await post.outbox(mailbox.link);
     const { link: outbound } = await outbox.send(signature.link);
     queue.take();
@@ -221,7 +221,7 @@ describe("an inbox", () => {
     expect(await store.get(queue.transport.link)).toEqual(queue.transport.bytes);
   });
 
-  it("leaves a record of its Mailbox Key and none of its mailbox when the store fails to record the mailbox", async () => {
+  it("records its Mailbox Key and its mailbox in one batch", async () => {
     const network = new MemoryNetwork();
     let writesLeft = 1;
     const backend = new (class extends SqliteBackend {
@@ -231,10 +231,8 @@ describe("an inbox", () => {
     })(nodeDatabases());
     const { store, post } = await postAt(network, new Store(backend));
 
-    await expect(post.openInbox(() => network.queue().transport)).rejects.toThrow("the disk is full");
-    const [key, ...others] = await recordedIn(store);
-    expect(others).toEqual([]);
-    await readObject(store, key as Link<never>, mailboxKeySchema);
+    const inbox = await post.openInbox(() => network.queue().transport);
+    expect(await recordedIn(store)).toEqual([inbox.key, inbox.mailbox]);
   });
 
   it("is made again from its key, found by an index of the Mailbox Keys that are recorded", async () => {
@@ -381,7 +379,7 @@ describe("an inbox", () => {
       mailbox: new LinkValue(inbox.mailbox),
       secret: new LinkValue(secret.link),
     });
-    await store.record({ statements: [wrong.link], blobs: [wrong.bytes, secret.bytes] });
+    await store.commit({ statements: [wrong.link], blobs: [wrong.bytes, secret.bytes] });
     await expect(post.inbox(wrong.link)).rejects.toThrow(`${inbox.mailbox} names another key than ${wrong.link} holds`);
   });
 
@@ -395,7 +393,7 @@ describe("an inbox", () => {
       secret: new LinkValue(secret.link),
     });
     await handOver({ store }, mailbox);
-    await store.write({ roots: [sentKey.link], blobs: [sentKey.bytes, secret.bytes, ...mailboxKeySchema.blobs] });
+    await store.commit({ roots: [sentKey.link], blobs: [sentKey.bytes, secret.bytes, ...mailboxKeySchema.blobs] });
     await expect(post.inbox(sentKey.link)).rejects.toThrow(
       `${sentKey.link} is not a Mailbox Key among the records of the store`,
     );

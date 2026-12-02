@@ -104,7 +104,7 @@ describe("a keyring", () => {
   it("gives no signer for a Secret Key that only came to the store, with its Secret", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const { link, key, blobs } = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
-    await new Store(backend).write({ roots: [link], blobs });
+    await new Store(backend).commit({ roots: [link], blobs });
     expect(await keyringOver(backend).signerFor(key.link)).toBeUndefined();
   });
 });

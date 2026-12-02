@@ -21,8 +21,6 @@ export interface ReceivedBundle {
 /**
  * - must: the Inbound says only that the bundle came in, so a reader of it verifies what it reads
  *   itself.
- * - why: the bundle is written first and the Inbound recorded after, so a stop in between leaves a
- *   bundle that the store holds with no record of it, and not a record of a bundle it lacks.
  * - must: receive this way what comes from elsewhere; it is a rule for programs, which the store does
  *   not enforce.
  */
@@ -30,7 +28,10 @@ export async function receiveBundle(bundle: ReceivedBundle, task: Task, via?: En
   const data: InboundData = { bundle: new LinkValue(bundle.link), at: task.at };
   const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: new LinkValue(via.link) });
   const viaBlobs = via === undefined ? [] : blobsOf(via);
-  await task.write({ roots: [bundle.link], blobs: bundle.blobs() });
-  await task.record({ statements: [inbound.link], blobs: [...blobsOf(inbound), ...viaBlobs] });
+  await task.commit({
+    roots: [bundle.link],
+    statements: [inbound.link],
+    blobs: [...bundle.blobs(), ...blobsOf(inbound), ...viaBlobs],
+  });
   return inbound;
 }

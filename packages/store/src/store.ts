@@ -1,13 +1,5 @@
 import { type Bytes, type Link, linkOf } from "@estoc/object";
-import {
-  type Batch,
-  closureIn,
-  hashedBatchWith,
-  hashedBlobs,
-  leavesFirst,
-  type RecordBatch,
-  recordsOf,
-} from "./batch.ts";
+import { type Batch, closureIn, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { readMembers } from "./collection-object.ts";
 import { FunctionTable } from "./mapping.ts";
@@ -21,7 +13,7 @@ import type { SqliteBackend } from "./sqlite-backend.ts";
  * - must: a store keeps no rule about who reads what. Packages are given tasks of it, which read the
  *   whole of it, Secrets and Records as well, so what shows a part of it to an app, or sends a
  *   closure to another party, leaves out or refuses what is not to go there.
- * - must: Records are not signed, and `record` records any statement, so it is no boundary between
+ * - must: Records are not signed, and `commit` records any statement, so it is no boundary between
  *   the programs that share a store. A program records what it composed itself, and puts an object
  *   that came from elsewhere inside a statement of its own; the store does not enforce it.
  * - must: there is no transaction that reads and then writes. Two devices that each find something
@@ -31,8 +23,7 @@ import type { SqliteBackend } from "./sqlite-backend.ts";
 export interface Store {
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  write(batch: Batch): Promise<void>;
-  record(batch: RecordBatch): Promise<void>;
+  commit(batch: Batch): Promise<void>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
   heldCollection(link: Link<unknown>): Promise<Collection>;
   snapshot(): Promise<Collection>;
@@ -56,15 +47,11 @@ export class StoreOf implements Store {
     return bytes;
   }
 
-  async write({ roots, blobs }: Batch): Promise<void> {
-    await this.#backend.put(await leavesFirst(roots, hashedBlobs(blobs), this.#backend));
-  }
-
-  async record({ statements, blobs }: RecordBatch): Promise<void> {
+  async commit({ roots = [], statements = [], blobs }: Batch): Promise<void> {
     const givenBlobs = hashedBlobs(blobs);
     const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
     // why: each Record goes after the closure of its statement, so the blobs listed up to a Record hold its statement whole.
-    await this.#backend.put(await leavesFirst(hashedBatch.records, hashedBatch.blobs, this.#backend));
+    await this.#backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend));
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {

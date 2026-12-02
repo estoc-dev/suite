@@ -118,13 +118,13 @@ describe("receiveBundle", () => {
   it("takes a bundle that leaves out blobs the store holds", async () => {
     const { store, receive } = sides();
     const heldNote = object({ text: "held" });
-    await store.write({ roots: [heldNote.link], blobs: [heldNote.bytes, ...anything.blobs] });
+    await store.commit({ roots: [heldNote.link], blobs: [heldNote.bytes, ...anything.blobs] });
     const reply = object({ to: new LinkValue(heldNote.link) });
     await receive(bundleOf(reply, []), 1000);
     expect(await store.get(reply.link)).toEqual(reply.bytes);
   });
 
-  it("refuses a bundle that leaves out a blob of its root's closure that the store does not hold", async () => {
+  it("refuses a bundle that leaves out a blob of its root's closure that neither the store nor the rest of the batch holds", async () => {
     const { store, receive } = sides();
     const missing = utf8("not in the bundle");
     const note = object({ image: new LinkValue(linkOf(missing)) });
@@ -133,12 +133,20 @@ describe("receiveBundle", () => {
     expect(await store.get(note.link)).toBeUndefined();
   });
 
-  it("keeps a bundle with no record of it when the channel links to a blob that nothing holds", async () => {
+  it("takes a bundle that leaves out a blob of its root's closure which the Inbound of the same batch gives", async () => {
+    const { store, receive } = sides();
+    const note = object({ text: "hello" });
+    const inbound = await receive(bundleOf(note, [anything.bytes]), 1000);
+    expect(await store.get(note.link)).toEqual(note.bytes);
+    expect(await recordedStatementsIn(store)).toEqual([inbound.link]);
+  });
+
+  it("keeps neither the bundle nor a record of it when the channel links to a blob that nothing holds", async () => {
     const { store, receive } = sides();
     const mailbox = object({ name: "a mailbox", icon: new LinkValue(linkOf(utf8("not held"))) });
     const note = object({ text: "hello" });
     await expect(receive(bundleOf(note), 1000, mailbox)).rejects.toThrow(RefusedBatch);
-    expect(await store.get(note.link)).toEqual(note.bytes);
+    expect(await store.get(note.link)).toBeUndefined();
     expect(await recordedStatementsIn(store)).toEqual([]);
   });
 });

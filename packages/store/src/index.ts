@@ -5,7 +5,7 @@ export {
   arrivalSchema,
   earliestArrivalsOf,
 } from "./arrival.ts";
-export { type Batch, type RecordBatch, RefusedBatch } from "./batch.ts";
+export { type Batch, joinedBatch, RefusedBatch } from "./batch.ts";
 export {
   type Collection,
   type FieldNames,

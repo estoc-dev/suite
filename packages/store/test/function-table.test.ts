@@ -25,7 +25,7 @@ const textsNamed = (name = crypto.randomUUID(), text = "read") =>
 
 async function backendHoldingNote(): Promise<SqliteBackend> {
   const backend = new SqliteBackend(memoryDatabases());
-  await new Store(backend).write({ roots: [note.link], blobs: [note.bytes, ...noteSchema.blobs] });
+  await new Store(backend).commit({ roots: [note.link], blobs: [note.bytes, ...noteSchema.blobs] });
   return backend;
 }
 
@@ -118,7 +118,7 @@ describe("a store", () => {
     const pointer = encodeObject(pointerSchema, { to: new LinkValue(note.link as Link<unknown>) });
     const backend = await backendHoldingNote();
     const store = new Store(backend);
-    await store.write({ roots: [pointer.link], blobs: [pointer.bytes, ...pointerSchema.blobs] });
+    await store.commit({ roots: [pointer.link], blobs: [pointer.bytes, ...pointerSchema.blobs] });
     const joined = heldBlobs.rowsOf(pointerSchema).rowsJoinedAt("to", indexOver(linkedBlob, textsNamed()));
     const read = async () => {
       for await (const _ of joined.boundTo(await store.snapshot()));

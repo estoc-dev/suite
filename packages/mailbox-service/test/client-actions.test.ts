@@ -39,7 +39,7 @@ async function person(): Promise<{ readonly store: Store; readonly signedIdentit
   const root = await tasksOf(store).run((task) => keyring.signerFor(key.link, task));
   if (root === undefined) throw new Error("a keyring signs with a key it generated");
   const signedIdentity = await publish(root, { at: 0 });
-  await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+  await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
   return { store, signedIdentity };
 }
 
@@ -76,7 +76,7 @@ async function clientWithInbox() {
 
 async function sendNote(store: Store, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
   const sender = memoryStore();
-  await sender.write({
+  await sender.commit({
     roots: [mailbox, sentNote.link],
     blobs: [...(await store.closure(mailbox)).values(), sentNote.bytes, ...noteSchema.blobs],
   });

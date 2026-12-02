@@ -39,7 +39,7 @@ export async function wordsOf(rows: UniformCollection<WordRow>): Promise<string[
 }
 
 export async function keepIn(store: Store, ...objects: readonly EncodedObject[]): Promise<void> {
-  await store.write({
+  await store.commit({
     roots: objects.map(({ link }) => link),
     blobs: [...objects.map(({ bytes }) => bytes), ...note.blobs],
   });

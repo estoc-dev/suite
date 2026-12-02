@@ -1,6 +1,6 @@
 import type { Bytes, Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { type Batch, closureIn, type RecordBatch } from "./batch.ts";
+import { type Batch, closureIn } from "./batch.ts";
 import { boundSourceOf, type Collection } from "./collection.ts";
 import type { Store } from "./store.ts";
 
@@ -10,8 +10,7 @@ export interface Task {
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
-  write(batch: Batch): Promise<void>;
-  record(batch: RecordBatch): Promise<void>;
+  commit(batch: Batch): Promise<void>;
 }
 
 /**
@@ -43,12 +42,8 @@ class StoreTask implements Task {
     return closureIn(this, link, "the snapshot of the task");
   }
 
-  write(batch: Batch): Promise<void> {
-    return this.#store.write(batch);
-  }
-
-  record(batch: RecordBatch): Promise<void> {
-    return this.#store.record(batch);
+  commit(batch: Batch): Promise<void> {
+    return this.#store.commit(batch);
   }
 }
 

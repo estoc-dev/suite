@@ -1,7 +1,7 @@
 import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { identityVersionsOver, signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
-import { link, schema, unixMilliseconds } from "@estoc/schema";
+import { link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import { heldBlobs, linkedBlob, memberObjectOf, type Task } from "@estoc/store";
 import { type MailboxData, type MailboxGrantData, mailboxGrantSchema } from "./schema.ts";
 import { signedIdentityArrivals } from "./signed-identity-arrivals.ts";
@@ -60,7 +60,7 @@ export interface MailboxGrant {
 export function mailboxGrantTo(
   to: SignedIdentityObject,
   mailboxes: readonly Link<EncodedObject<MailboxData>>[],
-  signerClockAt: number,
+  signerClockAt: UnixMilliseconds,
 ): EncodedObject<MailboxGrantData> {
   return encodeObject(mailboxGrantSchema, {
     to: new LinkValue(to.link),

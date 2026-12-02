@@ -1,7 +1,7 @@
 import { type Bytes, type Link, linkOf, schemaOf } from "@estoc/object";
 import { encode, Tokenizer, Type } from "cborg";
 
-/** must: a reader verifies the signatures in a bundle and checks the rest of what it reads itself. */
+/** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
   /** why: any object, a signature included, so neither its bytes nor its link name a type. */
   readonly root: Uint8Array;

@@ -14,7 +14,7 @@ const album = encodeObject(albumSchema, { cover: new LinkValue(linkOf(photo)) })
 const albumFile = new File([encodeBundle(album.link, [album.bytes, photo])], "album.eof");
 
 const body = markdownBodyOf("## Identity\n");
-const post = encodeObject(postSchema, { title: "Identity", date: "2026-10-20", body: new LinkValue(body.link) });
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body.link) });
 const postFile = new File([encodeBundle(post.link, [post.bytes, body.bytes])], "post.eof");
 
 const { publish, signatures } = loadIdentity([ed25519]);

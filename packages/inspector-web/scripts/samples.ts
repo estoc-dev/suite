@@ -69,7 +69,7 @@ const misfitBody = objectFormat.encode(new ObjectValue(markdownBodySchema.link, 
 const post = encodeObject(postSchema, {
   title: "A post",
   description: "What a post links to.",
-  date: "2026-10-20",
+  publishedOn: "2026-10-20",
   body: new LinkValue(body.link),
 });
 

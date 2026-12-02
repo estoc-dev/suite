@@ -12,7 +12,6 @@ export const link = <T = unknown>(): ItemOf<LinkValue<T>> => ({ type: "link" });
 export const bytes = (): ItemOf<Uint8Array> => ({ type: "bytes" });
 export const integer = (): ItemOf<number> => ({ type: "integer" });
 export type UnixMilliseconds = number;
-/** must: a writer gives the time it writes the object by its own clock, and a row the time of the object it comes of. */
 export const unixMilliseconds = (): ItemOf<UnixMilliseconds> => ({ type: "integer", format: "unix-milliseconds" });
 export const string = (): ItemOf<string> => ({ type: "string" });
 /** must: a writer gives a day as RFC 3339 writes a full-date, such as `2026-10-20`. */

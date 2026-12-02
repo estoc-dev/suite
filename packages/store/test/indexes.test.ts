@@ -35,7 +35,6 @@ import {
   recordedStatementsIn,
 } from "./objects.ts";
 
-// why: every field these tests write, each optional, so that a note or a tag holds any of them.
 const fields = {
   names: optional(array(string())),
   name: optional(string()),

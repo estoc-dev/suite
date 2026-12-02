@@ -30,7 +30,7 @@ async function writeSample(store: Store): Promise<void> {
     const body = markdownBodyOf(`Written on day ${day + 1}.\n\n- one\n- two`);
     const post = encodeObject(postSchema, {
       title: `Post ${day + 1}`,
-      date: new Date(at).toISOString().slice(0, 10),
+      publishedOn: new Date(at).toISOString().slice(0, 10),
       body: new LinkValue(body.link),
     });
     await store.write({ roots: [post.link], blobs: [...blobsOf(post), ...blobsOf(body)] });

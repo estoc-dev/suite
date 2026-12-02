@@ -16,7 +16,7 @@ describe("a post", () => {
     const body = markdownBodyOf("Most of our online identities depend on platforms.\n");
     const post = encodeObject(postSchema, {
       title: "Imagining the internet from offline",
-      date: "2026-10-20",
+      publishedOn: "2026-10-20",
       body: new LinkValue(body.link),
     });
     const reader = byLink([post.bytes, body.bytes]);

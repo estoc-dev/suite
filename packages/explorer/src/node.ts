@@ -2,9 +2,8 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
+import { type Runtime, socketChannel } from "@estoc/app";
 import { WebSocketServer } from "ws";
-import { socketChannel } from "./channel.ts";
-import type { Runtime } from "./runtime.ts";
 
 const mediaTypes: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",

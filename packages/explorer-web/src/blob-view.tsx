@@ -1,4 +1,4 @@
-import type { Client } from "@estoc/explorer";
+import type { Client } from "@estoc/app";
 import type { Link } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Errored, For, Loading, Show } from "solid-js";

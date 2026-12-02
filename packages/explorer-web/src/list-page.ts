@@ -1,4 +1,4 @@
-import type { Client, ListData } from "@estoc/explorer";
+import type { Client, ListData } from "@estoc/app";
 import { decodeObject, type Field, type Link, memberOf, type Schema, type Value } from "@estoc/object";
 import { readSchema } from "./schema.ts";
 

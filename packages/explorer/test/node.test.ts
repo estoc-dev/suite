@@ -2,12 +2,13 @@ import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { Client, Runtime, socketChannel } from "@estoc/app";
+import { SqliteBackend, Store } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
-import { Client, socketChannel } from "../src/index.ts";
 import { serve } from "../src/node.ts";
-import { Runtime } from "../src/runtime.ts";
-import { makeTemporaryFolder, note, storeOfNote } from "./fixtures.ts";
+import { makeTemporaryFolder, note, noteBlobs } from "./fixtures.ts";
 
 async function startServer() {
   const folder = await makeTemporaryFolder();
@@ -18,7 +19,9 @@ async function startServer() {
   await writeFile(join(pages, "assets", "page.js"), "export {};");
   await writeFile(join(pages, "assets", "font.woff2"), "a font");
   await writeFile(join(folder, "beside.txt"), "beside the pages");
-  const server = await serve(new Runtime(await storeOfNote(), [], []), pages, 0);
+  const store = new Store(new SqliteBackend(nodeDatabases()));
+  await store.commit({ roots: [note.link], blobs: noteBlobs });
+  const server = await serve(new Runtime(store, { lists: [], actions: [], functions: [] }), pages, 0);
   onTestFinished(() => server.close());
   return server;
 }

@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/app": "workspace:*",
     "@estoc/blog": "workspace:*",
     "@estoc/explorer": "workspace:*",
     "@estoc/identity": "workspace:*",

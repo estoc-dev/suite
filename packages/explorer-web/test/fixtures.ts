@@ -1,4 +1,4 @@
-import { actionSchema, type LinkPage, type ListData, listSchema } from "@estoc/explorer";
+import { actionSchema, type LinkPage, type ListData, listSchema } from "@estoc/app";
 import {
   encodeObject,
   itself,
@@ -66,7 +66,7 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
     objectsOf: noLinks,
     sourcesOf: noLinks,
     actions: async () => [],
-    perform: async () => {
+    performEncoded: async () => {
       throw new Error("the source performs no action");
     },
   };
@@ -133,7 +133,7 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
           ),
         }),
       ),
-    async perform(request) {
+    async performEncoded(request) {
       const { schema, data } = objectFormat.decode(request);
       const action = actions.find(({ requestSchema }) => requestSchema.link === schema);
       if (action === undefined || schema === itself) throw new Error("no action takes that request");

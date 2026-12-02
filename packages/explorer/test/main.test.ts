@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { Client, heldBlobSchema, socketChannel } from "@estoc/app";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { generateKey, heldKeys } from "@estoc/keyring";
 import { grant, MailboxKey, mailboxSchema, outboundSchema, send, sendTo, signedIdentityArrivals } from "@estoc/mailbox";
@@ -17,8 +18,6 @@ import { recordedStatements, SqliteBackend, Store, writtenObjectsOf } from "@est
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
-import { Client, socketChannel } from "../src/index.ts";
-import { heldBlobSchema } from "../src/runtime.ts";
 import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
@@ -163,9 +162,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ),
     );
 
-    const request = encodeObject(generateKey.requestSchema, { scheme: ed25519.name });
-    const { result, commits } = await client.perform(request.bytes);
-    const { key } = decodeObject(result, generateKey.resultSchema).data;
+    const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });
+    const { key } = result.data;
     const heldKeyRows = (await client.page("Held Keys", 0, 10)).rows;
     expect(heldKeyRows.map((bytes) => decodeObject(bytes, heldKeys.rowSchema).data.key.link)).toEqual([key.link]);
     socket.terminate();
@@ -194,12 +192,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
-    const request = encodeObject(send.requestSchema, {
-      mailbox: new LinkValue(mailbox.link),
-      root: new LinkValue(note.link),
-    });
+    const request = { mailbox: new LinkValue(mailbox.link), root: new LinkValue(note.link) };
     const posted = once(mailboxServer, "request");
-    const reply = expect(new Client(socketChannel(socket)).perform(request.bytes)).rejects.toThrow(
+    const reply = expect(new Client(socketChannel(socket)).perform(send, request)).rejects.toThrow(
       "the channel closed before the reply",
     );
     const [, outgoing] = (await posted) as [unknown, ServerResponse];

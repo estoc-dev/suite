@@ -1,4 +1,4 @@
-import type { ListData } from "@estoc/explorer";
+import type { ListData } from "@estoc/app";
 import { createMemo, For, Show } from "solid-js";
 import { isShownLastFirst, readListPage, readRowSchema, type Source } from "./list-page.ts";
 import { fragmentOf, type ListPlace } from "./place.ts";

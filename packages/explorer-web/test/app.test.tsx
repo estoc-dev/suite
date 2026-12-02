@@ -133,7 +133,7 @@ function closing(source: AppSource): { source: AppSource; close: () => void } {
       objectsOf: whileOpen(source.objectsOf),
       sourcesOf: whileOpen(source.sourcesOf),
       actions: whileOpen(source.actions),
-      perform: whileOpen(source.perform),
+      performEncoded: whileOpen(source.performEncoded),
     },
     close: () => {
       isClosed = true;
@@ -544,7 +544,7 @@ describe("the page of an action", () => {
         },
       }),
     );
-    const performed = vi.spyOn(source, "perform");
+    const performed = vi.spyOn(source, "performEncoded");
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
     type(root, "words", "good day");

@@ -1,4 +1,4 @@
-import type { LinkPage } from "@estoc/explorer";
+import type { LinkPage } from "@estoc/app";
 import type { Link, Schema } from "@estoc/object";
 import { createSignal } from "solid-js";
 import { type ActionForm, type ActionSource, readActionForms, readResultPage, requestOf } from "./action-page.ts";
@@ -51,7 +51,7 @@ export class ActionSession {
   async perform(): Promise<void> {
     this.#setState({ kind: "performing" });
     try {
-      const { result, commits } = await this.#source.perform(requestOf(this.form, this.#texts));
+      const { result, commits } = await this.#source.performEncoded(requestOf(this.form, this.#texts));
       this.#setState({ kind: "performed", result, commits });
     } catch (error) {
       this.#setState({ kind: "failed", error });

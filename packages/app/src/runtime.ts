@@ -1,31 +1,19 @@
 import {
   decodeObject,
-  type EncodedObject,
   encodeObject,
   isValueMap,
   itself,
   type Link,
   LinkValue,
   linkOf,
-  namedSchemaOf,
   objectFormat,
-  type Schema,
-  schemaOf,
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
-import {
-  anyMemberObject,
-  type Collection,
-  heldBlobs,
-  heldObjects,
-  recordedStatements,
-  type Store,
-  Tasks,
-  type UniformCollection,
-} from "@estoc/store";
+import type { DataOf } from "@estoc/schema";
+import { heldObjects, type Store, Tasks, type UniformCollection } from "@estoc/store";
 import type { ListedAction } from "./action.ts";
+import type { App } from "./app.ts";
 import {
   actionSchema,
   actionsCall,
@@ -42,64 +30,8 @@ import {
   sourcesCall,
 } from "./calls.ts";
 import type { Channel } from "./channel.ts";
-import { type List, listOfRows, stretchIn } from "./list.ts";
-
-async function heldBytesOf(store: Store, blob: Link<unknown>): Promise<Uint8Array> {
-  const bytes = await store.get(blob);
-  if (bytes === undefined) throw new Error(`the store lists ${blob} and does not hold it`);
-  return bytes;
-}
-
-/** must: `rowOf` says what the blob of its link alone tells, so a page is made from its own blobs alone. */
-function listInWrittenOrder<F extends ValueMap>(
-  name: string,
-  rowSchema: Schema<F>,
-  members: Collection,
-  rowOf: (link: Link<unknown>, bytes: Uint8Array) => F,
-): List {
-  return {
-    name,
-    rowSchema,
-    order: [],
-    async page(store, snapshot, start, limit) {
-      const shownMembers = members.boundTo(snapshot);
-      const rowCount = await shownMembers.memberCount();
-      const stretch = stretchIn(rowCount, start, limit);
-      const rows: Uint8Array[] = [];
-      for (const link of await shownMembers.membersFrom(stretch.start, stretch.count)) {
-        rows.push(encodeObject(rowSchema, rowOf(link, await heldBytesOf(store, link))).bytes);
-      }
-      return { start: stretch.start, rowCount, blobCount: snapshot.blobCount, rows };
-    },
-  };
-}
-
-export const recordedStatementSchema = schema("Recorded Statement", {
-  statement: link<EncodedObject>(),
-  schema: link<Schema>(),
-});
-
-const recordsList = listInWrittenOrder("Records", recordedStatementSchema, recordedStatements, (statement, bytes) => ({
-  statement: new LinkValue(statement),
-  schema: new LinkValue(schemaOf(bytes)),
-}));
-
-export const heldBlobSchema = schema("Held Blob", { blob: link(), size: integer(), schema: optional(link<Schema>()) });
-
-const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, heldBlobs, (blob, bytes) => {
-  const schema = namedSchemaOf(bytes);
-  return {
-    blob: new LinkValue(blob),
-    size: bytes.length,
-    ...(schema === undefined ? {} : { schema: new LinkValue(schema) }),
-  };
-});
-
-export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
-
-const heldLinks = heldBlobs
-  .rowsTaking(heldLinkSchema, { target: anyMemberObject.link, source: anyMemberObject.link })
-  .rowsOfEachLinkFrom("target");
+import { type List, stretchIn } from "./list.ts";
+import { heldLinks } from "./store-lists.ts";
 
 /** why: each row holds another link under `field`, so the count of rows is the count of links. */
 async function linkPageOf<N extends string>(
@@ -144,15 +76,10 @@ function answerTo<P extends ValueMap, R extends ValueMap>(
 export class Runtime {
   readonly #answers: ReadonlyMap<string, Answer>;
 
-  constructor(store: Store, lists: readonly List[], actions: readonly ListedAction[]) {
+  /** must: `store` was made with a table of the functions of `app`. */
+  constructor(store: Store, { lists, actions }: App) {
     const listsByName = new Map<string, List>();
-    for (const list of [
-      recordsList,
-      blobsList,
-      listOfRows(heldObjects, "Schemas", ["schema", "object"]),
-      listOfRows(heldLinks, "Links", ["target", "source"]),
-      ...lists,
-    ]) {
+    for (const list of lists) {
       if (listsByName.has(list.name)) throw new Error(`two lists are named ${list.name}`);
       listsByName.set(list.name, list);
     }

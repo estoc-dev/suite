@@ -3,13 +3,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./app": "./src/app.ts"
   },
   "scripts": {
     "typecheck": "tsc",
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/app": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*"

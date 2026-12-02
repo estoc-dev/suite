@@ -1,11 +1,8 @@
-import { httpTransport } from "@estoc/mailbox/http";
-import { SqliteBackend, Store } from "@estoc/store";
+import { Runtime } from "@estoc/app";
+import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
+import { explorerApp } from "./app.ts";
 import { serve } from "./node.ts";
-import { Runtime } from "./runtime.ts";
-import { suiteActions } from "./suite-actions.ts";
-import { suiteFunctions } from "./suite-functions.ts";
-import { suiteLists } from "./suite-lists.ts";
 
 const [database, pages, port = "0", ...rest] = process.argv.slice(2);
 if (database === undefined || pages === undefined || rest.length > 0) {
@@ -19,10 +16,9 @@ if (database === undefined || pages === undefined || rest.length > 0) {
     new SqliteBackend(
       nodeDatabases({ blobsFile: { path: database }, keptOutcomesFile: { path: `${database}-outcomes` } }),
     ),
-    suiteFunctions,
+    new FunctionTable(explorerApp.functions),
   );
-  const runtime = new Runtime(store, suiteLists, suiteActions({ transports: [httpTransport] }));
-  const server = await serve(runtime, pages, Number(port));
+  const server = await serve(new Runtime(store, explorerApp), pages, Number(port));
   // why: the database is left open, as an action that is still being performed writes to it after the
   // server has closed, and the process ends once none is.
   const stop = () => server.close();

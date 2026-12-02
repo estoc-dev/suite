@@ -4,7 +4,7 @@ import { type MailboxData, mailboxKeySchema, mailboxSchema, Post } from "@estoc/
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { inboundSchema, perform, recordedStatements, type Store, writtenObjectSchema } from "@estoc/store";
+import { inboundSchema, perform, recordedStatements, type Store, Tasks, writtenObjectSchema } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import {
   acceptAccountOffer,
@@ -30,11 +30,13 @@ const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "hello, Alice" });
 const laterNote = encodeObject(noteSchema, { text: "hello again, Alice" });
 const clock = () => 9_000;
+const tasksOf = (store: Store, tasksClock: () => number = Date.now) => new Tasks(store, tasksClock);
 
 async function person(): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
   const store = memoryStore();
-  const keyring = new Keyring(store, secretKeys);
-  const root = await keyring.signerFor((await keyring.generate(ed25519)).link);
+  const keyring = new Keyring(secretKeys);
+  const key = await tasksOf(store).run((task) => keyring.generate(ed25519, task));
+  const root = await tasksOf(store).run((task) => keyring.signerFor(key.link, task));
   if (root === undefined) throw new Error("a keyring signs with a key it generated");
   const signedIdentity = await publish(root, { at: 0 });
   await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
@@ -52,7 +54,7 @@ async function clientAtService() {
     return service.fetch(request);
   });
   const { store, signedIdentity } = await person();
-  const { result } = await perform(store, fetchService, { origin: run.origin });
+  const { result } = await perform(tasksOf(store), fetchService, { origin: run.origin });
   const service = (await signatures.read(result.data.service.link, store)).signedIdentity;
   return {
     origin: run.origin,
@@ -66,13 +68,13 @@ async function clientAtService() {
 
 async function clientWithAccount() {
   const client = await clientAtService();
-  await perform(client.store, acceptAccountOffer, { actor: client.actor, offer: accountOffer });
+  await perform(tasksOf(client.store), acceptAccountOffer, { actor: client.actor, offer: accountOffer });
   return client;
 }
 
 async function clientWithInbox() {
   const client = await clientWithAccount();
-  const { result } = await perform(client.store, openInbox, { actor: client.actor, offer: mailboxOffer });
+  const { result } = await perform(tasksOf(client.store), openInbox, { actor: client.actor, offer: mailboxOffer });
   return { ...client, mailbox: result.data.mailbox, mailboxKey: result.data.mailboxKey };
 }
 
@@ -82,7 +84,7 @@ async function sendNote(store: Store, mailbox: Link<EncodedObject<MailboxData>>,
     roots: [mailbox, sentNote.link],
     blobs: [...(await store.closure(mailbox)).values(), sentNote.bytes, ...noteSchema.blobs],
   });
-  await (await new Post(sender, { transports: [httpTransport] }).outbox(mailbox)).send(sentNote.link);
+  await (await new Post(tasksOf(sender), { transports: [httpTransport] }).outbox(mailbox)).send(sentNote.link);
 }
 
 const statementsIn = async (store: Store) => recordedStatements.boundTo(await store.snapshot()).members();
@@ -107,18 +109,18 @@ describe("Fetch Service", () => {
     const { origin } = await startService();
     const { store } = await person();
 
-    const { result } = await perform(store, fetchService, { origin });
+    const { result } = await perform(tasksOf(store), fetchService, { origin });
     const signature = await signatures.read(result.data.service.link, store);
     expect(signature.signedIdentity.identity.identifier).toBe(serviceRoot.link);
     expect((await readObject(store, signature.object, serviceSchema)).data.origin).toBe(origin);
   });
 
-  it("commits the bundle it took and the Inbound of it at the time of the clock given, and nothing else", async () => {
+  it("commits the bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startService();
     const { store } = await person();
     const recordedBefore = await statementsIn(store);
 
-    const { result, commits } = await perform(store, fetchService, { origin }, { clock });
+    const { result, commits } = await perform(tasksOf(store, clock), fetchService, { origin });
     expect(commits).toHaveLength(2);
     const [bundle, inbound] = commits;
     expect(bundle).toBe(result.data.service.link);
@@ -131,7 +133,7 @@ describe("Accept Account Offer", () => {
   it("gives the service's signature over an acknowledgement of the actor's acceptance of the offer", async () => {
     const { store, signedIdentity, actor } = await clientAtService();
 
-    const { result } = await perform(store, acceptAccountOffer, { actor, offer: accountOffer });
+    const { result } = await perform(tasksOf(store), acceptAccountOffer, { actor, offer: accountOffer });
     const acknowledgement = await signatures.read(result.data.acknowledgement.link, store);
     expect(acknowledgement.signedIdentity.identity.identifier).toBe(serviceRoot.link);
     const { acceptance } = (await readObject(store, acknowledgement.object, acknowledgementSchema)).data;
@@ -140,11 +142,14 @@ describe("Accept Account Offer", () => {
     expect(acceptanceSignature.signedIdentity.link).toBe(signedIdentity.link);
   });
 
-  it("commits the acknowledgement it took and the Inbound of it at the time of the clock given, and nothing else", async () => {
+  it("commits the acknowledgement it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
     const { store, actor } = await clientAtService();
     const recordedBefore = await statementsIn(store);
 
-    const { result, commits } = await perform(store, acceptAccountOffer, { actor, offer: accountOffer }, { clock });
+    const { result, commits } = await perform(tasksOf(store, clock), acceptAccountOffer, {
+      actor,
+      offer: accountOffer,
+    });
     expect(commits).toHaveLength(2);
     const [bundle, inbound] = commits;
     expect(bundle).toBe(result.data.acknowledgement.link);
@@ -161,7 +166,7 @@ describe("Accept Account Offer", () => {
     const recordedBefore = await statementsIn(store);
 
     const request = { actor: service, offer: accountOffer };
-    await expect(perform(store, acceptAccountOffer, request)).rejects.toThrow(/no Secret Key/);
+    await expect(perform(tasksOf(store), acceptAccountOffer, request)).rejects.toThrow(/no Secret Key/);
     expect(postCount()).toBe(0);
     expect(await statementsIn(store)).toEqual(recordedBefore);
   });
@@ -171,19 +176,19 @@ describe("Open Inbox", () => {
   it("gives a mailbox at the service, and the Mailbox Key of it that the store records", async () => {
     const { origin, store, actor } = await clientWithAccount();
 
-    const { result } = await perform(store, openInbox, { actor, offer: mailboxOffer });
+    const { result } = await perform(tasksOf(store), openInbox, { actor, offer: mailboxOffer });
     const { mailbox, mailboxKey } = result.data;
     const { transport } = (await readObject(store, mailbox.link, mailboxSchema)).data;
     const { url } = (await readObject(store, transport.link, httpTransport.schema)).data;
     expect(new URL(url).origin).toBe(origin);
-    expect((await new Post(store, { transports: [] }).inbox(mailboxKey.link)).mailbox).toBe(mailbox.link);
+    expect((await new Post(tasksOf(store), { transports: [] }).inbox(mailboxKey.link)).mailbox).toBe(mailbox.link);
   });
 
   it("commits the acknowledgement it took, the Inbound of it, the Opened mailbox, the Mailbox Key and the Written Object of the mailbox, and nothing else", async () => {
     const { store, actor } = await clientWithAccount();
     const recordedBefore = await statementsIn(store);
 
-    const { result, commits } = await perform(store, openInbox, { actor, offer: mailboxOffer }, { clock });
+    const { result, commits } = await perform(tasksOf(store, clock), openInbox, { actor, offer: mailboxOffer });
     expect(await schemasAt(store, commits)).toEqual([
       signatures.schema.link,
       inboundSchema.link,
@@ -212,7 +217,7 @@ describe("Open Inbox", () => {
     const recordedBefore = await statementsIn(store);
 
     const request = { actor: service, offer: mailboxOffer };
-    await expect(perform(store, openInbox, request)).rejects.toThrow(/no Secret Key/);
+    await expect(perform(tasksOf(store), openInbox, request)).rejects.toThrow(/no Secret Key/);
     expect(postCount()).toBe(postCountBefore);
     expect(await statementsIn(store)).toEqual(recordedBefore);
   });
@@ -224,24 +229,24 @@ describe("Collect", () => {
     const notes = [note, laterNote];
     for (const sentNote of notes) await sendNote(store, mailbox.link, sentNote);
 
-    const { result } = await perform(store, collect, { actor, mailboxKey });
+    const { result } = await perform(tasksOf(store), collect, { actor, mailboxKey });
     const inbounds = await Promise.all(result.data.inbounds.map(({ link }) => inboundAt(store, link)));
     expect(inbounds.map(({ bundle, via }) => [bundle.link, via?.link])).toEqual(
       notes.map(({ link }) => [link, mailbox.link]),
     );
     for (const { link, bytes } of notes) expect(await store.get(link)).toEqual(bytes);
 
-    const again = await perform(store, collect, { actor, mailboxKey });
+    const again = await perform(tasksOf(store), collect, { actor, mailboxKey });
     expect(again.result.data.inbounds).toEqual([]);
     expect(again.commits).toEqual([]);
   });
 
-  it("commits each bundle it took and the Inbound of it at the time of the clock given, and nothing else", async () => {
+  it("commits each bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
     const { store, actor, mailbox, mailboxKey } = await clientWithInbox();
     await sendNote(store, mailbox.link);
     const recordedBefore = await statementsIn(store);
 
-    const { result, commits } = await perform(store, collect, { actor, mailboxKey }, { clock });
+    const { result, commits } = await perform(tasksOf(store, clock), collect, { actor, mailboxKey });
     expect(commits).toEqual([note.link, result.data.inbounds[0]?.link]);
     expect((await inboundAt(store, commits[1])).at).toBe(9_000);
     expect(await statementsIn(store)).toEqual([...recordedBefore, commits[1]]);
@@ -256,7 +261,7 @@ describe("Collect", () => {
     await sendNote(store, mailbox.link);
     const postCountBefore = postCount();
 
-    await expect(perform(store, collect, { actor: service, mailboxKey })).rejects.toThrow(/no Secret Key/);
+    await expect(perform(tasksOf(store), collect, { actor: service, mailboxKey })).rejects.toThrow(/no Secret Key/);
     expect(postCount()).toBe(postCountBefore);
   });
 });

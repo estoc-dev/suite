@@ -1,9 +1,9 @@
-import { type Actor, identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
+import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
 import { type Bytes, blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
-import { peopleView } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleView } from "@estoc/people";
 import type { DataOf } from "@estoc/schema";
-import { type Store, type Task, type View, view, writtenObjectsOf } from "@estoc/store";
+import { type Task, type Tasks, type View, writtenObjectsOf } from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
 import { recordedSignatures } from "./recorded-signatures.ts";
 
@@ -15,11 +15,9 @@ const { publish, signatures, signedIdentities } = identityKit;
  */
 class Notary {
   readonly #actor: Actor;
-  readonly #store: Store;
 
-  constructor(actor: Actor, store: Store) {
+  constructor(actor: Actor) {
     this.#actor = actor;
-    this.#store = store;
   }
 
   get identifier(): Link<unknown> {
@@ -28,63 +26,65 @@ class Notary {
 
   /** `blobs` hold what the closure of `object` takes besides the object and its schema. */
   async sign(object: EncodedObject, task: Task, blobs: readonly Bytes<unknown>[] = []): Promise<Signature> {
-    const signature = await this.#actor.sign(object);
-    await this.#write(signature, task.at, [...blobsOf(object), ...blobs]);
+    const signature = await this.#actor.sign(object, task);
+    await write(signature, task, [...blobsOf(object), ...blobs]);
     return signature;
   }
 
   async renew(link: Link<unknown>, task: Task): Promise<Link<unknown>> {
-    const signature = await signatures.read(link, this.#store);
+    const signature = await signatures.read(link, task);
     const people = await task.view(peopleView);
     if (await people.honors(signature)) return link;
     const recordedLinks = await (await task.view(recordedSignaturesView)).signaturesOver(signature.object);
     for (const recordedLink of recordedLinks) {
       if (recordedLink === link) continue;
-      const recordedSignature = await signatures.read(recordedLink, this.#store);
+      const recordedSignature = await signatures.read(recordedLink, task);
       if (await people.honors(recordedSignature)) return recordedLink;
     }
-    const renewedSignature = await this.#actor.sign({ link: signature.object });
-    await this.#write(renewedSignature, task.at);
+    const renewedSignature = await this.#actor.sign({ link: signature.object }, task);
+    await write(renewedSignature, task);
     return renewedSignature.link;
-  }
-
-  async #write(signature: Signature, at: number, blobs: readonly Bytes<unknown>[] = []): Promise<void> {
-    await this.#store.write({ roots: [signature.link], blobs: [...signature.blobs, ...blobs] });
-    await this.#store.record(writtenObjectsOf([signature.link], at));
   }
 }
 
 export type { Notary };
 
-/**
- * Signs the first identity version of `root` unless the store holds one, and records the current
- * one, so that a notary loaded over that store signs as that identity.
- */
-export async function setUpNotary(
-  keyring: Pick<Keyring, "signerFor">,
-  root: Link<unknown>,
-  { store, at }: { readonly store: Store; readonly at: number },
-): Promise<SignedIdentityObject> {
-  const person = await (await view(store, peopleView)).personIdentifiedBy(root);
-  const signedIdentity = (await person?.current()) ?? (await publish(await rootSigner(keyring, root), { at }));
-  await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-  await store.record(writtenObjectsOf([signedIdentity.link], at));
-  return signedIdentity;
+async function write(signature: Signature, task: Task, blobs: readonly Bytes<unknown>[] = []): Promise<void> {
+  await task.write({ roots: [signature.link], blobs: [...signature.blobs, ...blobs] });
+  await task.record(writtenObjectsOf([signature.link], task.at));
 }
 
-export async function loadNotary(keyring: Pick<Keyring, "signerFor">, store: Store): Promise<Notary> {
-  const recorded = await (await view(store, recordedIdentityView)).signedIdentity();
+/**
+ * Signs the first identity version of `root` unless the store holds one, and records the current
+ * one, so that a notary loaded in a later task signs as that identity.
+ */
+export function setUpNotary(
+  keyring: Pick<Keyring, "signerFor">,
+  root: Link<unknown>,
+  tasks: Tasks,
+): Promise<SignedIdentityObject> {
+  return tasks.run(async (task) => {
+    const person = await (await task.view(peopleView)).personIdentifiedBy(root);
+    const signedIdentity =
+      (await person?.current()) ?? (await publish(await rootSigner(keyring, root, task), { at: task.at }));
+    await task.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+    await task.record(writtenObjectsOf([signedIdentity.link], task.at));
+    return signedIdentity;
+  });
+}
+
+export async function loadNotary(keyring: Pick<Keyring, "signerFor">, task: Task): Promise<Notary> {
+  const recorded = await (await task.view(recordedIdentityView)).signedIdentity();
   const { identifier, root } = recorded.identity;
-  const current = async () => (await view(store, peopleView)).currentIdentityVersionOf(identifier);
-  return new Notary(signatures.actor(await rootSigner(keyring, root.link), identifier, current), store);
+  return new Notary(actorSigningWith(await rootSigner(keyring, root.link, task), identifier));
 }
 
 /**
  * The root is the one key that each identity version lists, so a version that the store takes in
  * while the service runs still lists the key that a notary signs by.
  */
-async function rootSigner(keyring: Pick<Keyring, "signerFor">, root: Link<unknown>): Promise<Signer> {
-  const signer = await keyring.signerFor(root);
+async function rootSigner(keyring: Pick<Keyring, "signerFor">, root: Link<unknown>, task: Task): Promise<Signer> {
+  const signer = await keyring.signerFor(root, task);
   if (signer === undefined) throw new Error(`the keyring does not hold the Secret Key of ${root}`);
   return signer;
 }

@@ -11,7 +11,8 @@ import {
 } from "@estoc/object";
 import type { Batch, RecordBatch } from "./batch.ts";
 import type { Collection } from "./collection.ts";
-import type { Store } from "./store.ts";
+import type { Task, Tasks } from "./task.ts";
+import type { View } from "./view.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
@@ -24,7 +25,7 @@ export interface ActionOutcome<R extends ValueMap> {
 
 type Run<Q extends ValueMap, R extends ValueMap, E extends object> = (
   request: Q,
-  store: Store,
+  tasks: Tasks,
   environment: E,
 ) => R | Promise<R>;
 
@@ -45,7 +46,7 @@ let runOf: <Q extends ValueMap, R extends ValueMap, E extends object>(action: Ac
 
 /**
  * - The request schema names the action: what offers several actions tells them apart by it.
- * - `E` is what an action is given that a store cannot give, such as a clock.
+ * - `E` is what an action is given that tasks cannot give, such as a transport.
  */
 export class Action<Q extends ValueMap, R extends ValueMap, E extends object = object> {
   readonly requestSchema: Schema<Q>;
@@ -77,25 +78,25 @@ export class Action<Q extends ValueMap, R extends ValueMap, E extends object = o
 export function actionOver<Q extends ValueMap, R extends ValueMap, E extends object = object>(
   requestSchema: Schema<Q>,
   resultSchema: Schema<R>,
-  run: (request: Q, store: Store, environment: E) => NoInfer<R> | Promise<NoInfer<R>>,
+  run: (request: Q, tasks: Tasks, environment: E) => NoInfer<R> | Promise<NoInfer<R>>,
 ): Action<Q, R, E> {
   return new Action(requestSchema, resultSchema, run);
 }
 
 /** When the action throws, what it committed before stays in the store, and its commits are not given. */
 export function perform<Q extends ValueMap, R extends ValueMap>(
-  store: Store,
+  tasks: Tasks,
   action: Action<Q, R>,
   request: Q,
 ): Promise<ActionOutcome<R>>;
 export function perform<Q extends ValueMap, R extends ValueMap, E extends object>(
-  store: Store,
+  tasks: Tasks,
   action: Action<Q, R, E>,
   request: Q,
   environment: E,
 ): Promise<ActionOutcome<R>>;
 export async function perform<Q extends ValueMap, R extends ValueMap>(
-  store: Store,
+  tasks: Tasks,
   action: Action<Q, R>,
   request: Q,
   environment: object = {},
@@ -103,14 +104,16 @@ export async function perform<Q extends ValueMap, R extends ValueMap>(
   // The type of a request admits what its schema refuses, such as a field the schema does not name.
   const validRequest = action.requestSchema.validate(request);
   const targetSchemas: { readonly [field: string]: Schema | undefined } = action.targetSchemas;
-  for (const [field, schema] of Object.entries(targetSchemas)) {
-    if (schema === undefined) continue;
-    for (const link of linksAt(validRequest[field])) await readObject(store, link, schema);
-  }
+  await tasks.run(async (task) => {
+    for (const [field, schema] of Object.entries(targetSchemas)) {
+      if (schema === undefined) continue;
+      for (const link of linksAt(validRequest[field])) await readObject(task, link, schema);
+    }
+  });
   const commitNotes = new CommitNotes();
   let data: R;
   try {
-    data = await runOf(action)(validRequest, new NotingStore(store, commitNotes), environment);
+    data = await runOf(action)(validRequest, new NotingTasks(tasks, commitNotes), environment);
   } finally {
     commitNotes.close();
   }
@@ -128,7 +131,7 @@ class CommitNotes {
   #isClosed = false;
 
   note(links: readonly Link<unknown>[], putThrough: () => Promise<void>): Promise<void> {
-    if (this.#isClosed) throw new Error("the store given to an action takes no batch after the action answered");
+    if (this.#isClosed) throw new Error("a task given to an action takes no batch after the action answered");
     const notedBatch = putThrough().then(() => {
       // One at a time, since a batch may give more links than a call takes arguments.
       for (const link of links) this.#links.push(link);
@@ -151,45 +154,59 @@ class CommitNotes {
   }
 }
 
-class NotingStore implements Store {
-  readonly #store: Store;
+class NotingTasks implements Tasks {
+  readonly #tasks: Tasks;
   readonly #commitNotes: CommitNotes;
 
-  constructor(store: Store, commitNotes: CommitNotes) {
-    this.#store = store;
+  constructor(tasks: Tasks, commitNotes: CommitNotes) {
+    this.#tasks = tasks;
     this.#commitNotes = commitNotes;
+  }
+
+  run<T>(content: (task: Task) => Promise<T>): Promise<T> {
+    return this.#tasks.run((task) => content(new NotingTask(task, this.#commitNotes)));
+  }
+}
+
+class NotingTask implements Task {
+  readonly #task: Task;
+  readonly #commitNotes: CommitNotes;
+
+  constructor(task: Task, commitNotes: CommitNotes) {
+    this.#task = task;
+    this.#commitNotes = commitNotes;
+  }
+
+  get at(): number {
+    return this.#task.at;
+  }
+
+  get snapshot(): Collection {
+    return this.#task.snapshot;
+  }
+
+  view<F extends ValueMap, V>(view: View<F, V>): Promise<Awaited<V>> {
+    return this.#task.view(view);
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return this.#store.get(link);
+    return this.#task.get(link);
+  }
+
+  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
+    return this.#task.closure(link);
   }
 
   async write({ roots, blobs }: Batch): Promise<void> {
     // Read once, since an iterable may give its roots only the first time.
     const writtenRoots = [...roots];
-    await this.#commitNotes.note(writtenRoots, () => this.#store.write({ roots: writtenRoots, blobs }));
+    await this.#commitNotes.note(writtenRoots, () => this.#task.write({ roots: writtenRoots, blobs }));
   }
 
   async record({ statements, blobs }: RecordBatch): Promise<void> {
     const statementLinks = [...statements];
-    await this.#commitNotes.note(statementLinks, () => this.#store.record({ statements: statementLinks, blobs }));
-  }
-
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
-    return this.#store.closure(link);
-  }
-
-  heldCollection(link: Link<unknown>): Promise<Collection> {
-    return this.#store.heldCollection(link);
-  }
-
-  snapshot(): Promise<Collection> {
-    return this.#store.snapshot();
-  }
-
-  snapshotAt(blobCount: number): Promise<Collection> {
-    return this.#store.snapshotAt(blobCount);
+    await this.#commitNotes.note(statementLinks, () => this.#task.record({ statements: statementLinks, blobs }));
   }
 }

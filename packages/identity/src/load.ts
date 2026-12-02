@@ -35,8 +35,4 @@ export function loadIdentity(schemes: readonly Scheme[]): IdentityKit {
   };
 }
 
-/**
- * Those who use this kit share what it keeps: a signature or a signed identity that it has verified
- * for one of them, it reads for another without the reader.
- */
 export const identityKit = loadIdentity([ed25519, eip191, solanaOffchain]);

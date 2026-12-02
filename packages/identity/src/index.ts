@@ -22,7 +22,6 @@ export { solanaOffchain } from "./key/solana-offchain.ts";
 export { type IdentityKit, identityKit, loadIdentity } from "./load.ts";
 export { type SecretKeyData, type SecretKeyObject, type SecretKeys, secretKeySchema } from "./secret-key.ts";
 export {
-  type Actor,
   type Signature,
   type SignatureData,
   type Signatures,

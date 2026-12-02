@@ -26,17 +26,17 @@ const annotatedSchema = schema("Annotated", { annotation: link() });
 const annotate = actionOver(
   schema("Annotate", { note: link<EncodedObject<DataOf<typeof noteSchema>>>(), text: string() }),
   annotatedSchema,
-  async ({ note: annotated, text }, store) => {
+  async ({ note: annotated, text }, tasks) => {
     const annotation = encodeObject(noteSchema, { text, image: new LinkValue(annotated.link) });
-    await store.write({ roots: [annotation.link], blobs: [annotation.bytes] });
+    await tasks.run((task) => task.write({ roots: [annotation.link], blobs: [annotation.bytes] }));
     return { annotation: new LinkValue(annotation.link) };
   },
 ).taking("note", noteSchema);
 
 const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
 
-const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, store) => {
-  await store.write({ roots: [lateNote.link], blobs: [lateNote.bytes, ...noteSchema.blobs] });
+const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
+  await tasks.run((task) => task.write({ roots: [lateNote.link], blobs: [lateNote.bytes, ...noteSchema.blobs] }));
   throw new Error("the action failed after it wrote");
 });
 

@@ -75,9 +75,7 @@ async function writeSignedNote(database: string) {
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
   const signedIdentity = await publish(root, { agents: [agentKey.signer.key], at: 1 });
-  const signature = await signatures
-    .actor(agentKey.signer, signedIdentity.identity.identifier, async () => signedIdentity)
-    .sign(note);
+  const signature = await signatures.sign(note, agentKey.signer, signedIdentity);
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
     const store = new Store(backend);

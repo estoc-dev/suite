@@ -85,13 +85,17 @@ export function linksIn(link: Link<unknown>, bytes: Uint8Array): Iterable<Link<u
   return objectFormat.links(object);
 }
 
-export async function closureIn(reader: Reader, link: Link<unknown>): Promise<Map<Link<unknown>, Uint8Array>> {
+export async function closureIn(
+  reader: Reader,
+  link: Link<unknown>,
+  holder = "the store",
+): Promise<Map<Link<unknown>, Uint8Array>> {
   const closureBlobs = new Map<Link<unknown>, Uint8Array>();
   const seenLinks = new Set([link]);
   const pendingLinks = [link];
   for (let next = pendingLinks.pop(); next !== undefined; next = pendingLinks.pop()) {
     const bytes = await reader.get(next);
-    if (bytes === undefined) throw new Error(`the store does not hold ${next}`);
+    if (bytes === undefined) throw new Error(`${holder} does not hold ${next}`);
     closureBlobs.set(next, bytes);
     for (const targetLink of linksIn(next, bytes)) {
       if (seenLinks.has(targetLink)) continue;

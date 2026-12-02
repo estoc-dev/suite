@@ -1,5 +1,5 @@
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { FunctionTable, perform, SqliteBackend, Store } from "@estoc/store";
+import { FunctionTable, perform, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import {
   type NoteObject,
@@ -12,6 +12,8 @@ import {
 
 export const newStore = () => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(notesFunctions));
 
+export const tasksAt = (store: Store, at: number) => new Tasks(store, () => at);
+
 export const noteAt = (at: number): NoteObject => encodeObject(noteSchema, { at, nonce: new Uint8Array(16) });
 
 export async function record(store: Store, note: NoteObject): Promise<void> {
@@ -19,7 +21,7 @@ export async function record(store: Store, note: NoteObject): Promise<void> {
 }
 
 export async function write(store: Store, text: string, at: number): Promise<Link<NoteObject>> {
-  const { result } = await perform(store, writeNote, { text }, { clock: () => at });
+  const { result } = await perform(tasksAt(store, at), writeNote, { text });
   return result.data.note.link;
 }
 
@@ -29,6 +31,6 @@ export async function revise(
   text: string,
   at: number,
 ): Promise<Link<NoteVersionObject>> {
-  const { result } = await perform(store, reviseNote, { note: new LinkValue(note), text }, { clock: () => at });
+  const { result } = await perform(tasksAt(store, at), reviseNote, { note: new LinkValue(note), text });
   return result.data.version.link;
 }

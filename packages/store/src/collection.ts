@@ -123,7 +123,7 @@ let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsEx
 let derivationOf: <F extends ValueMap>(index: Index<F>) => Derivation<F>;
 let sourceOf: (collection: Collection) => Source | undefined;
 
-function boundSourceOf(collection: Collection): Source {
+export function boundSourceOf(collection: Collection): Source {
   const source = sourceOf(collection);
   if (source === undefined) throw new Error("a collection is read of the source it is bound to, and this one has none");
   return source;

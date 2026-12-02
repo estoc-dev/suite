@@ -459,19 +459,28 @@ describe("signed identities", () => {
   const root = signer(ed25519, 5);
   afterEach(() => vi.restoreAllMocks());
 
-  it("give a signed identity they have read again, without asking the reader or verifying it again", async () => {
+  it("give a signed identity they have read again to a reader that gives it alone, without verifying it again", async () => {
     const signedIdentity = await publish(root, { at: 1_000 });
     const { signedIdentities } = freshKit();
     const read = await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
     const verify = vi.spyOn(ed25519, "verify");
-    expect(await signedIdentities.read(signedIdentity.link, new Map())).toEqual(read);
+    expect(await signedIdentities.read(signedIdentity.link, byLink([bytesOf(signedIdentity)]))).toEqual(read);
     expect(verify).not.toHaveBeenCalled();
   });
 
-  it("give a signed identity they signed without asking the reader", async () => {
+  it("give a signed identity they signed to a reader that gives it alone", async () => {
     const { signedIdentities, publish } = freshKit();
     const signedIdentity = await publish(root, { at: 1_000 });
-    expect(await signedIdentities.read(signedIdentity.link, new Map())).toEqual(signedIdentity);
+    expect(await signedIdentities.read(signedIdentity.link, byLink([bytesOf(signedIdentity)]))).toEqual(signedIdentity);
+  });
+
+  it("read no signed identity that the reader does not give, though they have read it", async () => {
+    const signedIdentity = await publish(root, { at: 1_000 });
+    const { signedIdentities } = freshKit();
+    await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
+    const error = await signedIdentities.read(signedIdentity.link, new Map()).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(AbsentBlob);
+    expect(error).toHaveProperty("link", signedIdentity.link);
   });
 
   it("read an identity version that follows one they have read, verifying its own signature alone", async () => {
@@ -480,8 +489,8 @@ describe("signed identities", () => {
     const { signedIdentities } = freshKit();
     await signedIdentities.read(first.link, byLink(first.blobs));
     const verify = vi.spyOn(ed25519, "verify");
-    const without = second.blobs.filter((bytes) => linkOf(bytes) !== first.link);
-    expect(await signedIdentities.read(second.link, byLink(without))).toEqual(second);
+    const withoutIdentity = second.blobs.filter((bytes) => linkOf(bytes) !== first.identity.link);
+    expect(await signedIdentities.read(second.link, byLink(withoutIdentity))).toEqual(second);
     expect(verify).toHaveBeenCalledOnce();
   });
 

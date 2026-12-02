@@ -563,9 +563,7 @@ describe("the page of an action", () => {
     const { publish, signatures } = loadIdentity([ed25519]);
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
     const signedIdentity = await publish(signer, { at: 1763078400000 });
-    const signature = await signatures
-      .actor(signer, signedIdentity.identity.identifier, async () => signedIdentity)
-      .sign(entry);
+    const signature = await signatures.sign(entry, signer, signedIdentity);
     const signatureBytes = signature.blobs.find((blob) => linkOf(blob) === signature.link);
     if (signatureBytes === undefined) throw new Error("the blobs of the signature do not hold it");
     const others = signature.blobs.filter((blob) => blob !== signatureBytes);

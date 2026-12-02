@@ -1,13 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  type Actor,
-  ed25519,
-  eip191,
-  loadIdentity,
-  type SignedIdentityObject,
-  type Signer,
-  SoftwareSigner,
-} from "@estoc/identity";
+import { ed25519, eip191, loadIdentity, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
 import {
   decodeObject,
   encodeObject,
@@ -30,7 +22,7 @@ import {
   recordSchema,
   SqliteBackend,
   Store,
-  view,
+  Tasks,
   writtenObjectSchema,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -60,6 +52,7 @@ import {
   actorSigningBy,
   bytesOf,
   dataOf,
+  type FixedActor,
   identities,
   keyringOf,
   keys,
@@ -77,6 +70,7 @@ import {
   signedAtOrigins,
   signedIdentities,
   signer,
+  taskOf,
   terms,
   writtenObjectsIn,
 } from "./fixtures.ts";
@@ -204,11 +198,10 @@ describe("a mailbox service", () => {
     await setUpService({ store });
     const options: ServiceOptions = {
       origin: "https://mail.example",
-      store,
+      tasks: new Tasks(store, () => 2_000),
       accounts: new MemoryAccounts(),
       mailboxes: new MemoryMailboxes(),
       terms,
-      clock: () => 2_000,
     };
     const service = await loadMailboxService(keyringOf(serviceSigner), Object.create(options));
     const { file } = await directAcceptance((await rootOf(service)).offer);
@@ -223,11 +216,10 @@ describe("a mailbox service", () => {
     });
     const service = await loadMailboxService(keyringOf(serviceSigner), {
       origin: "https://mail.example",
-      store,
+      tasks: new Tasks(store, () => 2_000),
       accounts: new MemoryAccounts(),
       mailboxes: new MemoryMailboxes(),
       terms: inheritedTerms,
-      clock: () => 2_000,
     });
     expect((await rootOf(service)).mailbox.offer.data).toEqual({
       identity: new LinkValue(serviceRoot.link),
@@ -519,7 +511,7 @@ describe("a mailbox service", () => {
     expect(acceptanceResponse.status).toBe(201);
     const { signature } = await acknowledgementIn(acceptanceResponse);
     const mailbox = await openMailbox(service, actor);
-    const people = await view(store, peopleView);
+    const people = await (await taskOf(store)).view(peopleView);
     for (const link of [signature.link, mailbox.link]) {
       const read = await signatures.read(link, store);
       expect(read.signedIdentity.link).toBe(crisis.link);
@@ -642,7 +634,7 @@ describe("a mailbox service first started on a store that holds identity version
     const { service } = await memoryService({ store });
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
-    const people = await view(store, peopleView);
+    const people = await (await taskOf(store)).view(peopleView);
     expect(await people.honors(await actorSigningBy(agent, listing).sign(offer))).toBe(true);
   });
 
@@ -699,47 +691,51 @@ describe("a mailbox service started again", () => {
     expect(sign).toHaveBeenCalledOnce();
   });
 
-  it("signs a new Service as a crisis of its root, which its store takes in between its readings of the store with a Service that another start signed as the crisis at another origin", async () => {
+  it("signs a new Service as the identity version its store held when it began to start, and as a crisis of its root that the store takes in while it starts only when started again", async () => {
     const first = await publish(serviceSigner, { at: 100 });
     const crisis = await publish(serviceSigner, { prior: first, isCrisis: true, at: 200 });
-    const elsewhere = memoryStore();
-    await elsewhere.write({ roots: [crisis.link], blobs: crisis.blobs });
-    const startedElsewhere = await memoryService({ store: elsewhere, origin: "https://post.example", start: 500 });
-    const signedElsewhere = await bundleOf(await getRoot(startedElsewhere.service));
+    const store = memoryStore();
+    await store.write({ roots: [first.link], blobs: first.blobs });
+    await memoryService({ store, start: 1_000 });
 
-    // A start reads the store to load its notary, then takes the snapshot it selects a Service by.
-    // That second reading is held until the other Service is written.
+    // A start asks the keyring for its signer once it has taken its snapshot, and is held there.
     let release = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    let heldCounts: number | undefined;
-    class HeldBackend extends SqliteBackend {
-      override async blobCount() {
-        if (heldCounts !== undefined && ++heldCounts === 2) await released;
-        return super.blobCount();
-      }
-    }
-    const store = memoryStore(new HeldBackend(nodeDatabases()));
-    await store.write({ roots: [first.link], blobs: first.blobs });
-    await memoryService({ store, start: 1_000 });
-    heldCounts = 0;
-    const starting = loadMailboxService(keyringOf(serviceSigner), {
-      origin: "https://mail.example",
-      store,
+    let isAsked = false;
+    const heldKeyring: Parameters<typeof loadMailboxService>[0] = {
+      signerFor: async (key, task) => {
+        isAsked = true;
+        await released;
+        return keyringOf(serviceSigner).signerFor(key, task);
+      },
+    };
+    const starting = loadMailboxService(heldKeyring, {
+      origin: "https://post.example",
+      tasks: new Tasks(store, () => 2_000),
       accounts: new MemoryAccounts(),
       mailboxes: new MemoryMailboxes(),
       terms,
-      clock: () => 2_000,
     });
-    await vi.waitFor(() => expect(heldCounts).toBe(2));
-    await store.write({ roots: [signedElsewhere.link], blobs: [...signedElsewhere.blobs()] });
+    await vi.waitFor(() => expect(isAsked).toBe(true));
+    await store.write({ roots: [crisis.link], blobs: crisis.blobs });
     release();
-    const service = await starting;
+    await starting;
 
-    const { signature, data } = await rootOf(service);
-    expect(signature.signedIdentity.link).toBe(crisis.link);
-    expect(data).toMatchObject({ origin: "https://mail.example", at: 2_000 });
+    const signedAtStart = (await writtenObjectsIn(store)).at(-1);
+    assert.exists(signedAtStart);
+    const signature = await signatures.read(signedAtStart, store);
+    expect(signature.signedIdentity.link).toBe(first.link);
+    expect((await readObject(store, signature.object, serviceSchema)).data).toMatchObject({
+      origin: "https://post.example",
+      at: 2_000,
+    });
+    const arrivals = arrivalsIn(earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot()));
+    expect(await arrivals.atOf(crisis.link)).toBeUndefined();
+
+    const startedAgain = await memoryService({ store, origin: "https://post.example", start: 3_000 });
+    expect((await rootOf(startedAgain.service)).signature.signedIdentity.link).toBe(crisis.link);
   });
 
   it("once its root signed a crisis, signs as it, and keeps the accounts and the mailboxes it opened", async () => {
@@ -754,7 +750,7 @@ describe("a mailbox service started again", () => {
     const after = await rootOf(again);
     expect(after.signature.signedIdentity.link).toBe(crisis.link);
     expect(after.acceptId).toBe(before.acceptId);
-    const people = await view(store, peopleView);
+    const people = await (await taskOf(store)).view(peopleView);
     expect(await people.honors(after.signature)).toBe(true);
     await openMailbox(again, actor, keyOf(0x22));
     expect((await post(again, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
@@ -780,7 +776,7 @@ describe("a mailbox service started again", () => {
     const repeatedRequestResponse = await postMailboxRequest(again, file);
     expect(repeatedRequestResponse.status).toBe(200);
     const renewedMailboxAcknowledgement = await mailboxAcknowledgementIn(repeatedRequestResponse);
-    const people = await view(store, peopleView);
+    const people = await (await taskOf(store)).view(peopleView);
     for (const [renewal, first] of [
       [renewedAccountAcknowledgement, firstAccountAcknowledgement],
       [renewedMailboxAcknowledgement, firstMailboxAcknowledgement],
@@ -886,15 +882,15 @@ const bob = signer(ed25519, 6);
 const keyOf = (fill: number) => new Uint8Array(32).fill(fill);
 const ciphertextOf = (fill: number, length = 64) => new Uint8Array(length).fill(fill);
 
-async function acceptAccount(service: MailboxService, actor: Actor) {
+async function acceptAccount(service: MailboxService, actor: FixedActor) {
   const signature = await actor.sign((await rootOf(service)).offer);
   return (await postAcceptance(service, encodeBundle(signature.link, signature.blobs))).status;
 }
 
-const openAccount = async (service: MailboxService, actor: Actor) =>
+const openAccount = async (service: MailboxService, actor: FixedActor) =>
   expect(await acceptAccount(service, actor)).toBe(201);
 
-async function mailboxRequest(actor: Actor, offer: { readonly link: Link<unknown> }, key = keyOf(0x11)) {
+async function mailboxRequest(actor: FixedActor, offer: { readonly link: Link<unknown> }, key = keyOf(0x11)) {
   const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(offer.link as Link<never>), key });
   const signature = await actor.sign(request);
   return {
@@ -921,7 +917,7 @@ async function mailboxAcknowledgementIn(response: Response) {
  * account of whoever it signs for, which is open already: the link of the service's
  * signature over the acknowledgement, and what the acknowledgement says.
  */
-async function openMailbox(service: MailboxService, actor: Actor, key = keyOf(0x11)) {
+async function openMailbox(service: MailboxService, actor: FixedActor, key = keyOf(0x11)) {
   const { file } = await mailboxRequest(actor, (await rootOf(service)).mailbox.offer, key);
   const response = await postMailboxRequest(service, file);
   expect(response.status).toBe(201);
@@ -933,7 +929,7 @@ function openedMailboxOf({ signature, acknowledgement }: Awaited<ReturnType<type
   return { link: signature.link, ...acknowledgement.data, sendId: hex.encode(sendId), pickupId: hex.encode(pickupId) };
 }
 
-async function pickupRequest(actor: Actor, mailbox: OpenedMailbox, receipts: readonly Uint8Array[] = []) {
+async function pickupRequest(actor: FixedActor, mailbox: OpenedMailbox, receipts: readonly Uint8Array[] = []) {
   const request = encodeObject(pickupRequestSchema, {
     mailbox: mailbox.request,
     receipts: receipts.map((ciphertext) => new LinkValue<Uint8Array>(linkOf(ciphertext))),
@@ -947,7 +943,7 @@ type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 async function queueAt(
   service: MailboxService,
   mailbox: OpenedMailbox,
-  actor: Actor,
+  actor: FixedActor,
   receipts: readonly Uint8Array[] = [],
 ) {
   const response = await post(service, mailbox.pickupId, await pickupRequest(actor, mailbox, receipts));
@@ -1207,7 +1203,7 @@ describe("a mailbox service's offer of mailboxes", () => {
     expect([openerAnswer.status, racerAnswer.status]).toEqual([201, 200]);
     const [first, second] = await Promise.all([openerAnswer, racerAnswer].map(mailboxAcknowledgementIn));
     expect(second?.signature.object).toBe(first?.signature.object);
-    const people = await view(store, peopleView);
+    const people = await (await taskOf(store)).view(peopleView);
     assert.exists(second);
     expect(second.signature.signedIdentity.link).toBe(crisis.link);
     expect(await people.honors(second.signature)).toBe(true);
@@ -1241,7 +1237,7 @@ describe("a mailbox service's offer of mailboxes", () => {
     expect(await response.text()).toMatch(/is not honored/);
   });
 
-  it.each<[string, (service: MailboxService, actor: Actor) => Promise<Uint8Array<ArrayBuffer>>]>([
+  it.each<[string, (service: MailboxService, actor: FixedActor) => Promise<Uint8Array<ArrayBuffer>>]>([
     [
       "for the offer of an account",
       async (service, actor) => (await mailboxRequest(actor, (await rootOf(service)).offer)).file,
@@ -1470,7 +1466,9 @@ describe("a mailbox that a service opened", () => {
     expect(await response.text()).toMatch(/is not honored/);
   });
 
-  it.each<[string, (actor: Actor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<Uint8Array<ArrayBuffer>>]>([
+  it.each<
+    [string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<Uint8Array<ArrayBuffer>>]
+  >([
     ["that names another mailbox", (actor, _, other) => pickupRequest(actor, other)],
     [
       "that names the mailbox by its acknowledgement",

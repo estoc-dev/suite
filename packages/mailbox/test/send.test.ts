@@ -1,11 +1,12 @@
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { Intake, perform, SqliteBackend, Store } from "@estoc/store";
+import { perform, receiveBundle, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxSchema, outboundSchema, send, UndeliveredMessage } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
+import { taskOf } from "./task.ts";
 
 const note = schema("Note", { text: string() });
 const hello = encodeObject(note, { text: "hello, Bob" });
@@ -16,18 +17,18 @@ async function prepareSender() {
   const store = new Store(new SqliteBackend(nodeDatabases()));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
-  await new Intake(store).receive(mailbox, 0);
+  await receiveBundle(mailbox, await taskOf(store));
   await store.write({ roots: [hello.link], blobs: [hello.bytes, ...note.blobs] });
-  const environment = { transports: [network.transport], clock: () => 1000 };
-  return { store, queue, mailbox, environment };
+  const environment = { transports: [network.transport] };
+  return { store, tasks: new Tasks(store, () => 1000), queue, mailbox, environment };
 }
 
 describe("Send", () => {
-  it("sends the closure of the root to the mailbox, and gives the Outbound of it at the time of the clock given", async () => {
-    const { store, queue, mailbox, environment } = await prepareSender();
+  it("sends the closure of the root to the mailbox, and gives the Outbound of it at the time of its task", async () => {
+    const { store, tasks, queue, mailbox, environment } = await prepareSender();
     const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
 
-    const { result } = await perform(store, send, request, environment);
+    const { result } = await perform(tasks, send, request, environment);
     expect((await readObject(store, result.data.outbound.link, outboundSchema)).data).toEqual({
       bundle: new LinkValue(hello.link),
       mailbox: new LinkValue(mailbox.link),
@@ -39,11 +40,11 @@ describe("Send", () => {
   });
 
   it("commits the Outbound it gives, and nothing else", async () => {
-    const { store, mailbox, environment } = await prepareSender();
+    const { store, tasks, mailbox, environment } = await prepareSender();
     const recordedBefore = await recordedIn(store);
 
     const { result, commits } = await perform(
-      store,
+      tasks,
       send,
       { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) },
       environment,
@@ -53,12 +54,12 @@ describe("Send", () => {
   });
 
   it("fails as the transport does when the mailbox turns back what it sends, and records nothing", async () => {
-    const { store, queue, mailbox, environment } = await prepareSender();
+    const { store, tasks, queue, mailbox, environment } = await prepareSender();
     queue.turnBack("gone");
     const recordedBefore = await recordedIn(store);
 
     const sending = perform(
-      store,
+      tasks,
       send,
       { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) },
       environment,
@@ -73,14 +74,14 @@ describe("Send", () => {
   });
 
   it("fails for a request whose mailbox is not a Mailbox, and sends and records nothing", async () => {
-    const { store, queue, environment } = await prepareSender();
+    const { store, tasks, queue, environment } = await prepareSender();
     const recordedBefore = await recordedIn(store);
 
     const request = send.requestSchema.validate({
       root: new LinkValue(hello.link),
       mailbox: new LinkValue(hello.link),
     });
-    await expect(perform(store, send, request, environment)).rejects.toThrow(mailboxSchema.link);
+    await expect(perform(tasks, send, request, environment)).rejects.toThrow(mailboxSchema.link);
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(store)).toEqual(recordedBefore);
   });

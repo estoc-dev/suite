@@ -77,6 +77,11 @@ export class Source {
     return this.#backend.linksOf(await expression.membersIn(this), stretch);
   }
 
+  /** The blob at `link` where it is one of `blobs`: one that the backend came to hold since is not given. */
+  async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
+    return (await this.#backend.hasAmong(link, this.blobs)) ? this.#heldBlobs.get(link) : undefined;
+  }
+
   /**
    * The whole closure is read before any mapping is given the blob, so what the store fails to
    * give is thrown to whoever reads, and is not kept as what a mapping gave of the blob. A row is

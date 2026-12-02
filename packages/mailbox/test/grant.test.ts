@@ -1,6 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
-  type Actor,
   ed25519,
   identityKit,
   type Signature,
@@ -18,15 +17,16 @@ import {
   ObjectValue,
   objectFormat,
 } from "@estoc/object";
-import { peopleFunctions, peopleView } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleFunctions, peopleView } from "@estoc/people";
 import {
   arrivalFunctions,
   arrivalsIn,
   FunctionTable,
-  Intake,
+  receiveBundle,
   SqliteBackend,
   Store,
-  view,
+  type Task,
+  Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -41,6 +41,7 @@ import {
   Post,
 } from "../src/index.ts";
 import { signedIdentityArrivals } from "../src/signed-identity-arrivals.ts";
+import { actorCarrying } from "./actors.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 
 // People who each keep a store and receive at a mailbox of their own. Whoever
@@ -50,8 +51,6 @@ import { MemoryNetwork } from "./memory-network.ts";
 // store.
 
 const { signatures, signedIdentities, publish } = identityKit;
-const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
-  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const network = new MemoryNetwork();
 
 // One clock for everyone, so that what comes in later is recorded with the greater `at`.
@@ -63,8 +62,8 @@ interface Person {
   readonly signedIdentity: SignedIdentityObject;
   readonly identifier: Link<unknown>;
   readonly store: Store;
+  readonly tasks: Tasks;
   readonly post: Post;
-  readonly intake: Intake;
   readonly inbox: Inbox;
   collect(): Promise<unknown>;
 }
@@ -77,16 +76,14 @@ async function person(fill: number, backend = new SqliteBackend(nodeDatabases())
   const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
   await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
   await store.record(writtenObjectsOf([signedIdentity.link], 0));
-  const actor = signatures.actor(signer, signedIdentity.identity.identifier, async () =>
-    (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
-  );
-  const post = new Post(store, { transports: [network.transport], clock });
-  const intake = new Intake(store);
+  const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
+  const tasks = new Tasks(store, clock);
+  const post = new Post(tasks, { transports: [network.transport] });
   const queue = network.queue();
   const inbox = await post.openInbox(() => queue.transport);
   const collect = () => inbox.collect(queue.pickup(inbox.mailbox));
   const { identifier } = actor;
-  return { actor, signedIdentity, identifier, store, post, intake, inbox, collect };
+  return { actor, signedIdentity, identifier, store, tasks, post, inbox, collect };
 }
 
 // The agent signs by `identityVersion` whatever the store holds, as a device its root removed still can.
@@ -111,19 +108,25 @@ const blobsOf = (grant: EncodedObject, to: Person) => [
   ...to.signedIdentity.blobs,
 ];
 
+const signedBy = ({ actor, tasks }: Person, object: { readonly link: Link<unknown> }) =>
+  tasks.run((task) => actor.sign(object, task));
+
 async function give(from: Person, to: Person, mailboxes: Link<EncodedObject<MailboxData>>[], at: number) {
   const grant = mailboxGrantTo(to.signedIdentity, mailboxes, at);
-  const signature = await from.actor.sign(grant);
+  const signature = await signedBy(from, grant);
   await from.store.write({ roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(grant, to)] });
   return signature;
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())), clock());
+  const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
+  await to.tasks.run((task) => receiveBundle(bundle, task));
 }
 
 const seeIdentityVersion = (someone: Person, identityVersion: SignedIdentityObject) =>
-  someone.intake.receive(decodeBundle(encodeBundle(identityVersion.link, identityVersion.blobs)), clock());
+  someone.tasks.run((task) =>
+    receiveBundle(decodeBundle(encodeBundle(identityVersion.link, identityVersion.blobs)), task),
+  );
 
 async function send(from: Person, to: Person, root: Link<unknown>) {
   await handOver(to, from, to.inbox.mailbox);
@@ -131,11 +134,12 @@ async function send(from: Person, to: Person, root: Link<unknown>) {
   await to.collect();
 }
 
-const grantFrom = async ({ store }: Person, from: Person, to: Person) =>
-  (await view(store, grantSeriesView)).grantFrom(
-    from.identifier,
-    to.identifier,
-    (await view(store, peopleView)).asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(await store.snapshot()))),
+const peopleAsOfArrivalIn = async (task: Task) =>
+  (await task.view(peopleView)).asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(task.snapshot)));
+
+const grantFrom = ({ tasks }: Person, from: Person, to: Person) =>
+  tasks.run(async (task) =>
+    (await task.view(grantSeriesView)).grantFrom(from.identifier, to.identifier, await peopleAsOfArrivalIn(task)),
   );
 
 describe("the index of mailbox grants", () => {
@@ -172,9 +176,9 @@ describe("the index of mailbox grants", () => {
     const misfit = objectFormat.encode(
       new ObjectValue(mailboxGrantSchema.link, { to: new LinkValue(bob.signedIdentity.link), at: 2_000 }),
     );
-    const misfitSignature = await mallory.actor.sign({ link: linkOf(misfit) });
+    const misfitSignature = await signedBy(mallory, { link: linkOf(misfit) });
     const blobs = [...misfitSignature.blobs, misfit, ...mailboxGrantSchema.blobs, ...bob.signedIdentity.blobs];
-    await bob.intake.receive(decodeBundle(encodeBundle(misfitSignature.link, blobs)), clock());
+    await bob.tasks.run((task) => receiveBundle(decodeBundle(encodeBundle(misfitSignature.link, blobs)), task));
 
     const data = await grantsIn(bob.store);
     expect(data.map((row) => row.signature.link)).toEqual([signature.link]);
@@ -187,7 +191,7 @@ describe("the index of mailbox grants", () => {
       mailboxes: [],
       at: 1_000,
     });
-    const signature = await alice.actor.sign(grant);
+    const signature = await signedBy(alice, grant);
     const blobs = [...signature.blobs, grant.bytes, ...mailboxGrantSchema.blobs];
     await alice.store.write({ roots: [signature.link], blobs });
 
@@ -208,7 +212,7 @@ describe("the index of mailbox grants", () => {
       mailboxes: [],
       at: 1_000,
     });
-    const signature = await alice.actor.sign(grant);
+    const signature = await signedBy(alice, grant);
     const blobs = [
       ...signature.blobs,
       grant.bytes,
@@ -286,7 +290,7 @@ describe("the latest grant of one person to another", () => {
   it("reads the same from below the root of what came in as from what its signer wrote", async () => {
     const [alice, bob] = await Promise.all([person(1), person(2)]);
     const signature = await give(alice, bob, [alice.inbox.mailbox], 1_000);
-    const countersignature = await alice.actor.sign(signature);
+    const countersignature = await signedBy(alice, signature);
     await alice.store.write({ roots: [countersignature.link], blobs: countersignature.blobs });
     await handOver(alice, bob, countersignature.link);
 
@@ -404,9 +408,11 @@ describe("a grant by an agent that a later identity version does not list", () =
       signature: new Uint8Array(64),
     });
     const blobs = removalIdentityVersion.blobs.filter((blob) => linkOf(blob) !== removalIdentityVersion.link);
-    await bob.intake.receive(
-      decodeBundle(encodeBundle(forgedIdentityVersion.link, [forgedIdentityVersion.bytes, ...blobs])),
-      clock(),
+    await bob.tasks.run((task) =>
+      receiveBundle(
+        decodeBundle(encodeBundle(forgedIdentityVersion.link, [forgedIdentityVersion.bytes, ...blobs])),
+        task,
+      ),
     );
     expect(await bob.store.get(forgedIdentityVersion.link)).toEqual(forgedIdentityVersion.bytes);
 
@@ -484,7 +490,8 @@ describe("a grant by an agent that a later identity version does not list", () =
     await handOver(former, bob, (await give(former, bob, [], 9_000)).link);
     const latest = await grantFrom(bob, current, bob);
 
-    const again = { ...bob, store: new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions])) };
+    const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+    const again = { ...bob, store, tasks: new Tasks(store, clock) };
     expect(latest?.signature.link).toBe(before.link);
     expect((await grantFrom(again, current, bob))?.signature.link).toBe(before.link);
   });

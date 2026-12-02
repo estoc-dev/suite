@@ -1,6 +1,6 @@
 import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
-import type { Store } from "./store.ts";
+import type { Task } from "./task.ts";
 
 /**
  * - `at` is by the clock of the device that wrote the object.
@@ -25,22 +25,14 @@ export interface ReceivedBundle {
  * - The Inbound says only that the bundle came in: a reader of it verifies what it reads itself.
  * - The bundle is written first and the Inbound recorded after, so a stop in between leaves a
  *   bundle that the store holds with no record of it.
- * - That what comes from elsewhere goes through an intake is a rule for programs, which the store
+ * - That what comes from elsewhere is received this way is a rule for programs, which the store
  *   does not enforce.
  */
-export class Intake {
-  readonly #store: Store;
-
-  constructor(store: Store) {
-    this.#store = store;
-  }
-
-  async receive(bundle: ReceivedBundle, at: number, via?: EncodedObject): Promise<InboundObject> {
-    const data: InboundData = { bundle: new LinkValue(bundle.link), at };
-    const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: new LinkValue(via.link) });
-    const viaBlobs = via === undefined ? [] : blobsOf(via);
-    await this.#store.write({ roots: [bundle.link], blobs: bundle.blobs() });
-    await this.#store.record({ statements: [inbound.link], blobs: [...blobsOf(inbound), ...viaBlobs] });
-    return inbound;
-  }
+export async function receiveBundle(bundle: ReceivedBundle, task: Task, via?: EncodedObject): Promise<InboundObject> {
+  const data: InboundData = { bundle: new LinkValue(bundle.link), at: task.at };
+  const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: new LinkValue(via.link) });
+  const viaBlobs = via === undefined ? [] : blobsOf(via);
+  await task.write({ roots: [bundle.link], blobs: bundle.blobs() });
+  await task.record({ statements: [inbound.link], blobs: [...blobsOf(inbound), ...viaBlobs] });
+  return inbound;
 }

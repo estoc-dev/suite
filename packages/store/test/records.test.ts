@@ -19,7 +19,6 @@ import {
   SqliteBackend,
   Store,
   sendableBlobs,
-  view,
   writtenObjectSchema,
   writtenObjectsOf,
 } from "../src/index.ts";
@@ -31,6 +30,7 @@ import {
   heldLinksIn,
   indexOverObjects,
   recordedStatementsIn,
+  taskOf,
 } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -398,13 +398,13 @@ describe("an index over records", () => {
     ]);
   });
 
-  it("gives a view its rows, with the store to read what they name", async () => {
+  it("gives a view its rows, with the task to read what they name", async () => {
     const takenStatements = indexOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
     const { store } = sides();
     const alice = card("Alice");
     await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    const latest = await view(store, {
+    const latest = await (await taskOf(store)).view({
       index: takenStatements,
       read: async (rows, reader) => {
         const [row] = await listOf(rows.orderedBy("at"));

@@ -2,7 +2,7 @@ import { access, open } from "node:fs/promises";
 import { ed25519, identityKit } from "@estoc/identity";
 import { Keyring } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions, FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serve } from "./node.ts";
@@ -39,10 +39,9 @@ async function start(): Promise<void> {
     backend,
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
-  const keyring = new Keyring(store, identityKit.secretKeys);
-  const service = await loadMailboxService(keyring, {
+  const service = await loadMailboxService(new Keyring(identityKit.secretKeys), {
     origin,
-    store,
+    tasks: new Tasks(store, Date.now),
     accounts,
     mailboxes,
     terms,
@@ -82,9 +81,10 @@ async function setUp(): Promise<void> {
       backend,
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     );
-    const keyring = new Keyring(store, identityKit.secretKeys);
-    const root = await keyring.generate(ed25519);
-    const signedIdentity = await setUpNotary(keyring, root.link, { store, at: Date.now() });
+    const tasks = new Tasks(store, Date.now);
+    const keyring = new Keyring(identityKit.secretKeys);
+    const root = await tasks.run((task) => keyring.generate(ed25519, task));
+    const signedIdentity = await setUpNotary(keyring, root.link, tasks);
     console.log(signedIdentity.identity.identifier);
   } finally {
     backend.close();

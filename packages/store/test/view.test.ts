@@ -1,9 +1,9 @@
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { recordedWrittenObjects, SqliteBackend, Store, type View, view, writtenObjectsOf } from "../src/index.ts";
+import { recordedWrittenObjects, SqliteBackend, Store, type View, writtenObjectsOf } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { functionsMade, indexOverObjects } from "./objects.ts";
+import { functionsMade, indexOverObjects, taskOf } from "./objects.ts";
 
 const noteSchema = schema("Note", { text: string(), tags: array(string()), at: integer() });
 type Note = DataOf<typeof noteSchema>;
@@ -43,7 +43,7 @@ async function record(store: Store, ...notes: Note[]): Promise<void> {
 }
 
 describe("the value of a view", () => {
-  it("is worked out from the rows of its index, with what it is viewed on giving the objects they name", async () => {
+  it("is worked out from the rows of its index, with the task it is viewed in giving the objects they name", async () => {
     const store = newStore();
     await record(
       store,
@@ -51,7 +51,7 @@ describe("the value of a view", () => {
       { text: "soup", tags: ["lunch"], at: 1 },
       { text: "salad", tags: ["lunch", "dinner"], at: 2 },
     );
-    const notes = await view(store, latest);
+    const notes = await (await taskOf(store)).view(latest);
     expect(await notes.noteTagged("lunch")).toMatchObject({ text: "salad" });
     expect(await notes.noteTagged("dinner")).toMatchObject({ text: "stew" });
     expect(await notes.noteTagged("breakfast")).toBeUndefined();
@@ -60,18 +60,18 @@ describe("the value of a view", () => {
   it("stays as it was when viewed, and takes in later writes when viewed again", async () => {
     const store = newStore();
     await record(store, { text: "soup", tags: ["lunch"], at: 1 });
-    const before = await view(store, latest);
+    const before = await (await taskOf(store)).view(latest);
     await record(store, { text: "salad", tags: ["lunch"], at: 2 });
     expect(await before.noteTagged("lunch")).toMatchObject({ text: "soup" });
-    expect(await (await view(store, latest)).noteTagged("lunch")).toMatchObject({ text: "salad" });
+    expect(await (await (await taskOf(store)).view(latest)).noteTagged("lunch")).toMatchObject({ text: "salad" });
   });
 
-  it("is of the store it is viewed on, whatever the index of the view is bound to", async () => {
+  it("is of the task it is viewed in, whatever the index of the view is bound to", async () => {
     const [store, other] = [newStore(), newStore()];
     await record(store, { text: "soup", tags: ["lunch"], at: 1 });
     await record(other, { text: "salad", tags: ["lunch"], at: 2 });
     const boundLatest = { ...latest, index: taggedNotes.boundTo(await store.snapshot()) };
-    expect(await (await view(other, boundLatest)).noteTagged("lunch")).toMatchObject({ text: "salad" });
+    expect(await (await (await taskOf(other)).view(boundLatest)).noteTagged("lunch")).toMatchObject({ text: "salad" });
   });
 
   it("is what `read` resolves to, when it gives a promise", async () => {
@@ -85,6 +85,6 @@ describe("the value of a view", () => {
     };
     const store = newStore();
     await record(store, { text: "soup", tags: ["lunch"], at: 1 }, { text: "salad", tags: ["lunch", "dinner"], at: 2 });
-    expect(await view(store, tags).then((tags) => [...tags])).toEqual(["dinner", "lunch"]);
+    expect([...(await (await taskOf(store)).view(tags))]).toEqual(["dinner", "lunch"]);
   });
 });

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
-import { ed25519, loadIdentity, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
+import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, rootSchema } from "@estoc/object";
 import { any, array, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 
@@ -74,12 +74,10 @@ const post = encodeObject(postSchema, {
 });
 
 const { publish, signatures } = loadIdentity([ed25519]);
-const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
-  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
-const signature = await actorCarrying(agent, signedIdentity).sign(post);
+const signature = await signatures.sign(post, agent, signedIdentity);
 const signedPost = [
   ...signatures.schema.blobs,
   post.bytes,

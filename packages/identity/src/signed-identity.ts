@@ -31,7 +31,7 @@ export interface SignedIdentityObject {
 
 /**
  * What a signed identity reads as depends on it and its closure alone, so one that has read is kept
- * by its link and given again without asking the reader: its closure is in `blobs`.
+ * by its link. A reader that gives it again is taken to hold its closure, which is not read again.
  */
 export class SignedIdentities {
   readonly schema = signedIdentitySchema;
@@ -56,7 +56,7 @@ export class SignedIdentities {
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<SignedIdentityObject> {
-    return this.#cache.get(link) ?? this.verify(await readObject(reader, link, this.schema), reader);
+    return this.verify(await readObject(reader, link, this.schema), reader);
   }
 
   /**

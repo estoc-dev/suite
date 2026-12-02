@@ -7,7 +7,6 @@ import {
   identityKit,
   loadIdentity,
   type SignedIdentityObject,
-  type Signer,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
@@ -21,16 +20,16 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { peopleFunctions, peopleView, receiveIdentityVersion } from "@estoc/people";
+import { actorSigningWith, peopleFunctions, receiveIdentityVersion } from "@estoc/people";
 import { link, optional, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   FunctionTable,
-  Intake,
   type ReceivedBundle,
+  receiveBundle,
   SqliteBackend,
   Store,
-  view,
+  Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -49,13 +48,11 @@ const { keys, identities, signatures, publish } = identity;
 // A kit that has verified nothing, as whoever a bundle comes to has: who signed is read from the
 // blobs that came.
 const receiverKit = () => loadIdentity([ed25519, eip191, solanaOffchain]);
-const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
-  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const sendSigned = async (mailbox: Mailbox, object: EncodedObject, by: SoftwareSigner) => {
-  const signature = await actorCarrying(by, await publish(by, { at: 0 })).sign(object);
+  const signature = await signatures.sign(object, by, await publish(by, { at: 0 }));
   await mailbox.send(signature.link, [...signature.blobs, object.bytes]);
   return signature;
 };
@@ -260,15 +257,13 @@ describe("two people who meet", () => {
       const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
       await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
       await store.record(writtenObjectsOf([signedIdentity.link], 0));
-      const actor = signatures.actor(by, signedIdentity.identity.identifier, async () =>
-        (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
-      );
-      const options = { transports: [network.transport], clock };
-      const post = new Post(store, options);
-      const intake = new Intake(store);
-      const receive = (bundle: ReceivedBundle) => intake.receive(bundle, clock());
+      const actor = actorSigningWith(by, signedIdentity.identity.identifier);
+      const tasks = new Tasks(store, clock);
+      const options = { transports: [network.transport] };
+      const post = new Post(tasks, options);
+      const receive = (bundle: ReceivedBundle) => tasks.run((task) => receiveBundle(bundle, task));
       const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
-        receiveIdentityVersion(identityVersion, intake, clock());
+        tasks.run((task) => receiveIdentityVersion(identityVersion, task));
       const correspondence = post.correspondenceAs(actor);
       const openInbox = async () => {
         const queue = network.queue();
@@ -278,7 +273,7 @@ describe("two people who meet", () => {
       };
       const say = async (to: SignedIdentityObject, text: string) => {
         const object = encodeObject(chat, { text });
-        const signature = await actor.sign(object);
+        const signature = await tasks.run((task) => actor.sign(object, task));
         await store.write({
           roots: [signature.link],
           blobs: [...signature.blobs, object.bytes, ...chat.blobs],

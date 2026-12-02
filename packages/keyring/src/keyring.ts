@@ -1,31 +1,29 @@
 import type { CurveScheme, KeyObject, SecretKeys, Signer } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import type { Store } from "@estoc/store";
+import type { Task } from "@estoc/store";
 import { heldKeys } from "./held-keys.ts";
 
 /**
- * What is given the store reads the bytes of every key, so the signers this hands out are a shape
- * for callers to work with and no boundary.
+ * What is given a task reads the bytes of every key, so the signers this hands out are a shape for
+ * callers to work with and no boundary.
  */
 export class Keyring {
-  readonly #store: Store;
   readonly #secretKeys: SecretKeys;
 
-  constructor(store: Store, secretKeys: SecretKeys) {
-    this.#store = store;
+  constructor(secretKeys: SecretKeys) {
     this.#secretKeys = secretKeys;
   }
 
-  async generate(scheme: CurveScheme): Promise<KeyObject> {
+  async generate(scheme: CurveScheme, task: Task): Promise<KeyObject> {
     const { link, key, blobs } = this.#secretKeys.encode(scheme, scheme.curve.randomSecretKey());
-    await this.#store.record({ statements: [link], blobs });
+    await task.record({ statements: [link], blobs });
     return key;
   }
 
-  async signerFor(key: Link<unknown>): Promise<Signer | undefined> {
-    const rows = heldKeys.rowsWhere("key", new LinkValue(key)).boundTo(await this.#store.snapshot());
+  async signerFor(key: Link<unknown>, task: Task): Promise<Signer | undefined> {
+    const rows = heldKeys.rowsWhere("key", new LinkValue(key)).boundTo(task.snapshot);
     for await (const { data } of rows.orderedBy())
-      return (await this.#secretKeys.read(data.secretKey.link, this.#store)).signer;
+      return (await this.#secretKeys.read(data.secretKey.link, task)).signer;
     return undefined;
   }
 }

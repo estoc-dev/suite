@@ -16,8 +16,13 @@ import {
   NamedFunction,
   recordedStatements,
   type Store,
+  type Task,
+  Tasks,
   type UniformCollection,
 } from "../src/index.ts";
+
+/** A task of `store` whose time is `at`, kept after its run: it reads what the store held when it was run. */
+export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
 
 export const heldLinksIn = async (store: Store): Promise<Link<unknown>[]> => (await store.snapshot()).members();
 

@@ -18,9 +18,9 @@ import type { SqliteBackend } from "./sqlite-backend.ts";
  * - Holding a blob says that it came in, and not whose it is: what reads the blobs themselves reads
  *   a stranger's among them. A statement is the store's own where a Record links to it, so one of
  *   the same schema that came in a bundle records nothing.
- * - A store keeps no rule about who reads what. Packages are given the whole of it, Secrets and
- *   Records as well, and what shows a part of it to an app, or sends a closure to another party,
- *   leaves out or refuses what is not to go there.
+ * - A store keeps no rule about who reads what. Packages are given tasks of it, which read the whole
+ *   of it, Secrets and Records as well, and what shows a part of it to an app, or sends a closure to
+ *   another party, leaves out or refuses what is not to go there.
  * - Records are not signed, and `record` records any statement, so it is no boundary between the
  *   programs that share a store. A program records what it composed itself, and puts an object
  *   that came from elsewhere inside a statement of its own; the store does not enforce it.

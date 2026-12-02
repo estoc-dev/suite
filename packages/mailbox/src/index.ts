@@ -5,7 +5,7 @@ export { heldMailboxKeys } from "./held-mailbox-keys.ts";
 export { MailboxKey } from "./key.ts";
 export { type Mailbox, mailboxAt, type Options, type Route, type Transport, UndeliveredMessage } from "./mailbox.ts";
 export type { Arrival, Pickup } from "./pickup.ts";
-export { type Delivery, type Inbox, type Outbox, Post, type PostOptions } from "./post.ts";
+export { type Delivery, type Inbox, type Outbox, Post } from "./post.ts";
 export {
   type MailboxData,
   type MailboxGrantData,

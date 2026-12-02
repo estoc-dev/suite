@@ -20,6 +20,8 @@ import {
   recordedStatements,
   SqliteBackend,
   Store,
+  type Task,
+  Tasks,
   writtenObjectSchema,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -74,10 +76,16 @@ export const keyringOf = (by: Signer): Pick<Keyring, "signerFor"> => ({
   signerFor: async (key) => (key === keys.encode(by.key).link ? by : undefined),
 });
 
+/** A task of `store` whose time is `at`, kept after its run: it reads what the store held when it was run. */
+export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
+
+/** It signs by `signedIdentity` in whichever task, and where there is none, as whoever posts to a service does. */
 export const actorSigningBy = (by: Signer, signedIdentity: SignedIdentityObject) => ({
-  ...signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity),
+  identifier: signedIdentity.identity.identifier,
+  sign: (object: { readonly link: Link<unknown> }) => signatures.sign(object, by, signedIdentity),
   signedIdentity,
 });
+export type FixedActor = Pick<ReturnType<typeof actorSigningBy>, "identifier" | "sign">;
 export const actorOf = async (by: Signer) => actorSigningBy(by, await publish(by, { at: 0 }));
 
 export async function unverifiedSignatureOver(object: Link<unknown>, by: Signer) {
@@ -108,7 +116,7 @@ export async function setUpService({
   readonly by?: Signer;
   readonly store: Store;
 }) {
-  return setUpNotary(keyringOf(by), keys.encode(by.key).link, { store, at: start });
+  return setUpNotary(keyringOf(by), keys.encode(by.key).link, new Tasks(store, () => start));
 }
 
 async function recordsIdentityVersion(store: Store): Promise<boolean> {
@@ -147,11 +155,10 @@ export async function memoryService({
   let now = start;
   const service = await loadMailboxService(keyringOf(by), {
     origin,
-    store,
+    tasks: new Tasks(store, clock === undefined ? () => now++ : () => clock.now),
     accounts,
     mailboxes,
     terms: offeredTerms,
-    clock: clock === undefined ? () => now++ : () => clock.now,
   });
   return { service, store, accounts, mailboxes };
 }

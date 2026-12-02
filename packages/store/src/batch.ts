@@ -1,5 +1,6 @@
 import {
   type Bytes,
+  blobsOf,
   type EncodedObject,
   type Link,
   linkOf,
@@ -8,7 +9,7 @@ import {
   objectValueAt,
   type Reader,
 } from "@estoc/object";
-import { isRecord, type RecordObject, recordOf, recordSchema } from "./record.ts";
+import { isRecord, type RecordObject, recordOf } from "./record.ts";
 import type { SqliteBackend } from "./sqlite-backend.ts";
 
 export interface Batch {
@@ -68,8 +69,8 @@ export function hashedBatchWith(
   records: readonly RecordObject[],
   givenBlobs: ReadonlyMap<Link<unknown>, Uint8Array>,
 ): HashedBatch {
-  const blobs = new Map([...givenBlobs, ...hashedBlobs(recordSchema.blobs)]);
-  for (const { link, bytes } of records) blobs.set(link, bytes);
+  const blobs = new Map(givenBlobs);
+  for (const record of records) for (const blob of blobsOf(record)) blobs.set(linkOf(blob), blob);
   return { blobs, records: records.map(({ link }) => link) };
 }
 

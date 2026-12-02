@@ -314,8 +314,8 @@ describe("a store given a batch with roots and statements", () => {
       ),
     );
     expect(await store.get(alice.link)).toEqual(alice.bytes);
-    const [written] = writtenObjectsOf([alice.link], 2).statements;
-    expect(await recordedStatementsIn(store)).toEqual([statement.link, written]);
+    const [writtenObjectLink] = writtenObjectsOf([alice.link], 2).statements;
+    expect(await recordedStatementsIn(store)).toEqual([statement.link, writtenObjectLink]);
   });
 });
 

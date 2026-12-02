@@ -983,7 +983,7 @@ function isWrittenTo(schema: Link<unknown>, bytes: Uint8Array): boolean {
 }
 
 describe("a mailbox service whose store failed to take an acknowledgement signed again", () => {
-  it("holds none of it, then records it when the request is posted again, and once however often it is posted after", async () => {
+  it("holds no signature from the interrupted request, then records one when the request is posted again, and once however often it is posted after", async () => {
     const backend = new InterruptedBackend(nodeDatabases());
     const store = memoryStore(backend);
     const { service, accounts, mailboxes } = await memoryService({ store });

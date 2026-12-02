@@ -107,6 +107,17 @@ describe("a store", () => {
     expect(await heldLinksIn(store)).toEqual([]);
   });
 
+  it("adds no blob to a batch without statements: it refuses one that leaves out the root schema, and takes one that gives it", async () => {
+    const store = newStore();
+    const note = object({ text: "hello" });
+    await expect(store.commit(batchOf([note], [anything.bytes]))).rejects.toThrow(
+      `${anything.link} links to ${rootSchema.link}, which neither the batch nor the store holds`,
+    );
+    expect(await heldLinksIn(store)).toEqual([]);
+    await store.commit(batchOf([note], [anything.bytes, rootSchema.bytes]));
+    expect(await heldLinksIn(store)).toEqual([rootSchema.link, anything.link, note.link]);
+  });
+
   it("refuses a batch for what it is with a RefusedBatch, and passes on a backend's own failure as it is", async () => {
     const image = utf8("an image");
     const note = object({ text: "hello", image: new LinkValue(linkOf(image)) });

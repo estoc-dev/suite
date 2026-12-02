@@ -124,13 +124,21 @@ describe("receiveBundle", () => {
     expect(await store.get(reply.link)).toEqual(reply.bytes);
   });
 
-  it("refuses a bundle that leaves out a blob of its root's closure that the store does not hold", async () => {
+  it("refuses a bundle that leaves out a blob of its root's closure that neither the store nor the rest of the batch holds", async () => {
     const { store, receive } = sides();
     const missing = utf8("not in the bundle");
     const note = object({ image: new LinkValue(linkOf(missing)) });
     await expect(receive(bundleOf(note), 1000)).rejects.toThrow(RefusedBatch);
     expect(await recordedStatementsIn(store)).toEqual([]);
     expect(await store.get(note.link)).toBeUndefined();
+  });
+
+  it("takes a bundle that leaves out a blob of its root's closure which the Inbound of the same batch gives", async () => {
+    const { store, receive } = sides();
+    const note = object({ text: "hello" });
+    const inbound = await receive(bundleOf(note, [anything.bytes]), 1000);
+    expect(await store.get(note.link)).toEqual(note.bytes);
+    expect(await recordedStatementsIn(store)).toEqual([inbound.link]);
   });
 
   it("keeps neither the bundle nor a record of it when the channel links to a blob that nothing holds", async () => {

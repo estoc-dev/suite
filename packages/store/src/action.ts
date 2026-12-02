@@ -15,7 +15,6 @@ import type { Task, Tasks } from "./task.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
-  /** must: a commit says that its batch went through, and not that the store held less before it. */
   readonly commits: readonly Link<unknown>[];
 }
 

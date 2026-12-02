@@ -23,12 +23,6 @@ import { assert, describe, expect, it } from "vitest";
 import { type Correspondence, type Inbox, outboundSchema, type Pickup, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
-// A chat between two people, each with a mailbox for the other and a grant of
-// that mailbox from the other, handed over out of band. The application reads
-// a conversation out of the records of its store alone, and shows a
-// line as a message from whoever signed it where the reader gave them that
-// mailbox.
-
 const identity = identityKit;
 const { signatures, publish } = identity;
 const line = schema("Line", { text: string() });
@@ -44,15 +38,13 @@ const delivery = schema("Delivery", {
 });
 type Delivery = DataOf<typeof delivery>;
 
-// The application's index of the deliveries its user's store records: a
-// row for each, by which way it went, the mailbox, when, and the bundle. What
-// was handed over out of band came in at no mailbox, and gives no row.
 const deliveriesOfStatement = new NamedFunction(
   crypto.randomUUID(),
   "deliveries",
   delivery,
   async function* ({ link }, reader) {
     const inbound = await readObjectNaming(reader, link, inboundSchema);
+    // why: what was handed over out of band came in at no mailbox, and gives no row.
     if (inbound?.data.via !== undefined) {
       const { via, at, bundle } = inbound.data;
       yield { direction: "inbound", mailbox: via, at, bundle };
@@ -78,8 +70,8 @@ async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   return values;
 }
 
-// Both ways are read of one snapshot, so a write between the two leaves no
-// delivery in one that the other was read without.
+// why: both ways are read of one snapshot, so a write between the two leaves no delivery in one
+// that the other was read without.
 async function conversation(store: Store, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
   const rows = deliveries.boundTo(await store.snapshot());
   const first = async (direction: Direction, mailbox: Mailbox) => {
@@ -116,7 +108,7 @@ async function handOver(from: Person, to: Person, root: Link<unknown>) {
 async function chat(faults: Faults = {}) {
   const network = new MemoryNetwork(faults);
   const transports = [network.transport];
-  // One clock for both, so that what one does reads as before what the other does next.
+  // why: one clock for both, so that what one does reads as before what the other does next.
   let now = 0;
   const clock = () => ++now;
   const person = async (name: string, fill: number): Promise<Person> => {
@@ -138,9 +130,6 @@ async function chat(faults: Faults = {}) {
   const bob = await person("Bob", 2);
   const names = new Map([alice, bob].map(({ name, actor }) => [actor.identifier, name]));
 
-  // `owner` opens a mailbox for `peer`, signs a grant of it and hands it over
-  // out of band, and the peer keeps it in their store with a record that it
-  // came in, to send to it.
   const mailboxFor = async (owner: Person, peer: Person) => {
     const queue = network.queue();
     const inbox = await owner.post.openInbox(() => queue.transport);
@@ -168,9 +157,6 @@ async function chat(faults: Faults = {}) {
   };
   const collect = ({ inbox, pickup }: { inbox: Inbox; pickup: Pickup }) => inbox.collect(pickup);
 
-  // What the person sees of their conversation with the other: each line,
-  // which way it went and who wrote it. What came in and is no message from
-  // anyone the person gave that mailbox is left out.
   const show = async (person: Person, mine: Mailbox, theirs: Mailbox) => {
     const rows = await conversation(person.store, mine, theirs);
     const lines = await Promise.all(
@@ -194,8 +180,6 @@ async function chat(faults: Faults = {}) {
         .orderedBy("mailbox", "at", "bundle"),
     );
 
-  // Someone who was given no grant, and was passed the mailbox that Alice gave
-  // Bob, sends a line of their own there.
   const carol = await person("Carol", 3);
   await handOver(bob, carol, atAlice.mailbox);
 
@@ -299,14 +283,13 @@ describe("a conversation", () => {
   });
 
   it("reads the same when the statements are recorded in another order and more than once", async () => {
-    const { alice, bob } = await chat({ twice: true, reversed: true });
+    const { alice, bob } = await chat({ twice: true, isLatestFirst: true });
     await alice.say("hi Bob");
     await bob.collect();
     await bob.say("hi Alice");
     await alice.collect();
 
-    // What Alice's store records, recorded again over a copy of what else it holds, last first
-    // and twice. The copy writes its own Records, so those of Alice's store are left out.
+    // why: the copy writes its own Records, so those of Alice's store are left out of what it is given.
     const copy = newStore();
     const statements = await recordedStatements.boundTo(await alice.store.snapshot()).members();
     const written = new Set<Link<unknown>>(

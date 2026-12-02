@@ -48,11 +48,6 @@ export const honoredSignaturesOfIdentifier = new NamedFunction(
   },
 );
 
-/**
- * The verified signatures in the rows of `verifiedSignatures` that `People.honors` honors by the
- * identity versions among the same blobs, and not as of when each came. A row goes out when an
- * identity version that comes to the store takes its key out or cuts the one it carries.
- */
 export function honoredSignaturesAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {

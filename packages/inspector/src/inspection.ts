@@ -29,8 +29,8 @@ export type NamedSchema =
     };
 
 /**
- * The links of an object come as walking `data` meets them, which is not always the order of the
- * bytes: JavaScript lists a member named `10` before one named `a`.
+ * must: `links` come as walking `data` meets them, which is not always the order of the bytes, as
+ * JavaScript lists a member named `10` before one named `a`; read no byte order from them.
  */
 export type Inspection =
   | { readonly kind: "absent"; readonly link: Link<unknown> }
@@ -45,9 +45,9 @@ export type Inspection =
     };
 
 /**
- * This reads whatever is there, by the schema the blob names, so a title is the one its schema gave
- * itself and data that fits says only that its shape is right. Whose the object is, and whether a
- * signature verifies, is for the program to say.
+ * must: this reads whatever is there by the schema the blob names, so a title is the one its schema gave
+ * itself and data that fits says only that its shape is right; whose the object is, and whether a
+ * signature verifies, is for the caller to settle.
  */
 export async function inspect(link: Link<unknown>, reader: Reader): Promise<Inspection> {
   const bytes = await reader.get(link);

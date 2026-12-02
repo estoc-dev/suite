@@ -3,8 +3,8 @@ import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/sc
 import type { Task } from "./task.ts";
 
 /**
- * - `at` is by the clock of the device that wrote the object.
- * - `via` is left out for what was handed over out of band.
+ * - must: read `at` as by the clock of the device that wrote the object.
+ * - must: leave `via` out only for what was handed over out of band.
  */
 export const inboundSchema = schema("Inbound", {
   bundle: link<never>(),
@@ -22,11 +22,12 @@ export interface ReceivedBundle {
 }
 
 /**
- * - The Inbound says only that the bundle came in: a reader of it verifies what it reads itself.
- * - The bundle is written first and the Inbound recorded after, so a stop in between leaves a
- *   bundle that the store holds with no record of it.
- * - That what comes from elsewhere is received this way is a rule for programs, which the store
- *   does not enforce.
+ * - must: the Inbound says only that the bundle came in, so a reader of it verifies what it reads
+ *   itself.
+ * - why: the bundle is written first and the Inbound recorded after, so a stop in between leaves a
+ *   bundle that the store holds with no record of it, and not a record of a bundle it lacks.
+ * - must: receive this way what comes from elsewhere; it is a rule for programs, which the store does
+ *   not enforce.
  */
 export async function receiveBundle(bundle: ReceivedBundle, task: Task, via?: EncodedObject): Promise<InboundObject> {
   const data: InboundData = { bundle: new LinkValue(bundle.link), at: task.at };

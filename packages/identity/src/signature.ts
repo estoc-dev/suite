@@ -17,9 +17,8 @@ import type { SignedIdentities, SignedIdentityObject } from "./signed-identity.t
 import type { Signer } from "./signer.ts";
 
 /**
- * `signature` holds bytes, and the schema says no more of them: the schema of the identity says
- * which key signs and how the bytes are laid out, so this schema does not change for a scheme added
- * later.
+ * why: `signature` is bare bytes. The identity says which key signs and how the bytes are laid out,
+ * so this schema does not change for a scheme added later.
  */
 export const signatureSchema = schema("Signature", {
   signedIdentity: link(),
@@ -29,10 +28,7 @@ export const signatureSchema = schema("Signature", {
 
 export type SignatureData = DataOf<typeof signatureSchema>;
 
-/**
- * Who has to sign, in what role and by when are for the application that reads the object to
- * decide.
- */
+/** must: who has to sign, in what role and by when are for the application that reads the object to check. */
 export interface Signature {
   readonly link: Link<unknown>;
   readonly signedIdentity: SignedIdentityObject;
@@ -43,11 +39,11 @@ export interface Signature {
 }
 
 /**
- * A signature is verified by the identity version it carries alone, so what is read depends on the
- * signature and the closure of that identity version, and an index can read by it. One that has read
- * is kept by its link, and a reader that gives it again is taken to hold that closure, which is not
- * read again. Whether the signature is still honored depends on the identity versions a reader has
- * seen, which are not read here.
+ * - why: a signature is verified by the identity version it carries alone, so what it reads as
+ *   depends on the signature and that version's closure, and one that has read is kept by its link.
+ *   A reader that gives it again is taken to hold that closure, which is not read again.
+ * - must: whether the signature is still honored depends on the identity versions a reader has
+ *   seen, which the caller checks apart from this.
  */
 export class Signatures {
   readonly schema = signatureSchema;
@@ -57,7 +53,7 @@ export class Signatures {
   };
   readonly #signedIdentities: SignedIdentities;
   /**
-   * Apart from the signed identities kept, so that signatures read once, as requests to a server
+   * why: apart from the signed identities kept, so that signatures read once, as requests to a server
    * mostly are, do not push out the signed identities every signature reads.
    */
   readonly #cache = new LRUCache<Link<unknown>, Signature>({ max: 10_000 });

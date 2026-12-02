@@ -38,7 +38,7 @@ export const openInbox = actionOver(
   async ({ actor, offer }, tasks) => {
     const mailboxOffer = await new Services(tasks).mailboxOffer(offer.link);
     const signingActor = await tasks.run((task) => actorFor(actor.link, task));
-    // The transport object that a service gives is an HTTP one, so the post needs that transport alone.
+    // why: the transport object that a service gives is an HTTP one, so the post needs that transport alone.
     const post = new Post(tasks, { transports: [httpTransport] });
     const inbox = await post.openInbox((publicKey) => mailboxOffer.open(signingActor, publicKey));
     return { mailbox: new LinkValue(inbox.mailbox), mailboxKey: new LinkValue(inbox.key) };
@@ -51,7 +51,7 @@ export const collect = actionOver(
   schema("Collect", { actor: signedIdentityLink(), mailboxKey: mailboxKeyLink() }),
   schema("Collected Bundles", { inbounds: array(link<EncodedObject>()) }),
   async ({ actor, mailboxKey }, tasks) => {
-    // An inbox is found by its key and collects from a pickup, so the post needs no transport.
+    // why: an inbox is found by its key and collects from a pickup, so the post needs no transport.
     const inbox = await new Post(tasks, { transports: [] }).inbox(mailboxKey.link);
     const collectingActor = await tasks.run((task) => actorFor(actor.link, task));
     const pickup = await new Services(tasks).pickup(inbox.mailbox, collectingActor);

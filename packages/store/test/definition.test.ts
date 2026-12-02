@@ -129,7 +129,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
       titleOf(memberObjectOf(place).field("city")),
       titleOf(memberObjectOf(schema("Trip", { name: string() })).field("name")),
     );
-    // Written out by hand, so that nothing has decoded them before the store does.
+    // why: written out by hand, so that nothing has decoded them before the store does.
     const people = ["Grace", "Edsger", "Barbara"].map((name) =>
       objectFormat.encode(new ObjectValue(person.link, { name, home: new LinkValue(lisbon.link) })),
     );
@@ -272,7 +272,7 @@ describe("an index of rows taken along paths from every object held", () => {
   });
 
   it("decodes an object once, to write it and for its link and its schema", async () => {
-    // Written out by hand, so that nothing has decoded it before the store does.
+    // why: written out by hand, so that nothing has decoded it before the store does.
     const braga = objectFormat.encode(new ObjectValue(place.link, { city: "Braga" }));
     const decode = vi.spyOn(objectFormat, "decode");
     const store = await storeHoldingAnImage();
@@ -401,7 +401,7 @@ describe("an index of rows taken along paths", () => {
     // @ts-expect-error A field that an object may leave out is not what a field that every row holds takes.
     const nickname: ValuePath<string> = memberObjectOf(person).field("nickname");
     expect(() => heldBlobs.rowsTaking(titled, { title: nickname })).toThrow("may leave out");
-    // The compiler takes it for a field that a row may leave out.
+    // why: the compiler takes it for a field that a row may leave out.
     const nicknamed = schema("Nicknamed", { nickname: optional(string()) });
     expect(() => heldBlobs.rowsTaking(nicknamed, { nickname: memberObjectOf(person).field("nickname") })).toThrow(
       "the path of nickname in Nicknamed takes the field nickname, which an object of Person may leave out",

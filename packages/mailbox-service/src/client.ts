@@ -43,14 +43,14 @@ import {
 
 const { signatures } = identityKit;
 
-// The answers hold an acceptance and a few blobs of the service's. The
-// client chose the service, so this only bounds what it reads.
+// why: the answers hold an acceptance and a few blobs of the service's, and the client chose the
+// service, so this only bounds what it reads.
 const ANSWER_LIMIT = 1024 * 1024;
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-// A redirect would take the request to another origin than the one the
-// client chose, or the one the Service names.
+// why: a redirect would take the request to another origin than the one the client chose, or the
+// one the Service names.
 const REQUEST = {
   redirect: "error",
   credentials: "omit",
@@ -60,8 +60,8 @@ const REQUEST = {
 type HttpTransportData = DataOf<typeof httpTransport.schema>;
 
 /**
- * `origin` is where the offer was taken, which a Service that the service signs later at another
- * origin does not change.
+ * why: `origin` is where the offer was taken, which a Service that the service signs later at
+ * another origin does not change.
  */
 type Posting = {
   readonly tasks: Tasks;
@@ -115,7 +115,7 @@ export class AccountOffer {
   }
 
   async accept(actor: Actor): Promise<Account> {
-    // The service holds the offer, so it is left out.
+    // why: the service holds the offer, so it is left out.
     const acceptance = await this.#posting.tasks.run((task) => actor.sign({ link: this.link }, task));
     const { signature, data } = await post(
       { url: this.#url, service: this.service, schema: acknowledgementSchema, field: "acceptance" },
@@ -161,7 +161,7 @@ export class MailboxOffer {
 
   async open(actor: Actor, key: Uint8Array): Promise<EncodedObject<HttpTransportData>> {
     const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(this.link), key });
-    // The service holds the offer and the schemas, so they are left out.
+    // why: the service holds the offer and the schemas, so they are left out.
     const signature = await this.#posting.tasks.run((task) => actor.sign(request, task));
     const { signature: acknowledgement, data } = await post(
       { url: this.#url, service: this.service, schema: mailboxAcknowledgementSchema, field: "request" },
@@ -238,11 +238,10 @@ class ServicePickup implements Pickup {
     this.#url = target.url;
     this.#actor = actor;
     this.#tasks = tasks;
-    // Room for the Pickup answer at the root, and for the head of the byte string around each ciphertext.
+    // why: room for the Pickup answer at the root, and for the head of the byte string around each ciphertext.
     this.#limit = Math.max(PICKUP.bytes, target.size) + 64 * 1024;
   }
 
-  /** What is dropped once the last request is sent still waits. */
   async *arrivals(signal?: AbortSignal): AsyncGenerator<Arrival> {
     const handedLinks = new Set<Link<Uint8Array>>();
     const receipts: Link<Uint8Array>[] = [];
@@ -293,11 +292,11 @@ export class Services {
   }
 
   /**
-   * - What the origin answers over TLS is the service's, so the identity that signed the Service is
-   *   taken as the service's.
-   * - The answer is kept as come in from the origin before it is read, so the store holds a Service
-   *   that is refused here, and what looks for the Service of its identifier reads this one as it
-   *   does one that came in at a mailbox.
+   * - why: what the origin answers over TLS is the service's, so the identity that signed the
+   *   Service is taken as the service's.
+   * - why: the answer is kept as come in from the origin before it is read, so the store holds a
+   *   Service that is refused here, and what looks for the Service of its identifier reads this one
+   *   as it does one that came in at a mailbox.
    */
   async fetch(origin: string): Promise<Service> {
     checkOrigin(origin);
@@ -308,20 +307,11 @@ export class Services {
     return service;
   }
 
-  /**
-   * Only a Service signed by a key that the current identity version the store holds lists is
-   * honored, so one that a key taken out signs after does not stand in for the service, whatever
-   * its `at`.
-   */
   async latestOf(signedIdentity: SignedIdentityObject): Promise<Service | undefined> {
     const listing = await this.#tasks.run((task) => this.#latestOf(signedIdentity.identity.identifier, task));
     return listing?.service;
   }
 
-  /**
-   * An offer is taken up where the latest Service of the identity it names lists it, so one that
-   * the service offers no more is not found.
-   */
   async accountOffer(link: Link<EncodedObject<AccountOfferData>>): Promise<AccountOffer> {
     return this.#listedOffer(link, accountOfferSchema, ({ accountOffers }) => accountOffers);
   }
@@ -330,16 +320,12 @@ export class Services {
     return this.#listedOffer(link, mailboxOfferSchema, ({ mailboxOffers }) => mailboxOffers);
   }
 
-  /**
-   * A later identity version of the account that takes out the key that signed the request does not
-   * change it, so the mailbox stays the account's.
-   */
   pickup(mailbox: Link<EncodedObject<MailboxData>>, actor: Actor): Promise<Pickup> {
     return this.#tasks.run(async (task) => {
       const { key, transport } = (await readObject(task, mailbox, mailboxSchema)).data;
       const link = await acknowledgementOpening(transport.link, task);
       if (link === undefined) throw new Error(`the store has no record of opening a mailbox at ${transport.link}`);
-      // It says only where to pick up, which a later identity version of the
+      // why: the acknowledgement says only where to pick up, which a later identity version of the
       // service that does not list the key that signed it does not change.
       const { signedIdentity, object } = await signatures.read(link, task);
       const { request, pickupId } = (await readObject(task, object, mailboxAcknowledgementSchema)).data;
@@ -415,9 +401,8 @@ export class Services {
 
 const originObjectOf = (origin: string): EncodedObject<OriginData> => encodeObject(originSchema, { origin });
 
-// Plain http is for the client's own machine alone, as in development: on
-// first contact the origin is what makes a Service the service's, and only
-// TLS says that an answer came from it.
+// why: plain http is for the client's own machine alone, as in development: on first contact the
+// origin is what makes a Service the service's, and only TLS says that an answer came from it.
 function checkOrigin(origin: string): void {
   const url = new URL(origin);
   if (url.origin !== origin) throw new Error(`${origin} is not an origin, which is a scheme, a host and a port alone`);

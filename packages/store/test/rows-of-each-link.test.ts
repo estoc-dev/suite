@@ -209,7 +209,7 @@ describe("the rows of an index of each link from what a field links to", () => {
       trips,
       functionGiving(schema("Stopped", { stop: link() }), () => []),
     );
-    // The compiler takes a name typed as a string where every field of the rows is a link.
+    // why: the compiler takes a name typed as a string where every field of the rows is a link.
     const misspelled: string = "stpo";
     expect(() => stopped.rowsOfEachLinkFrom(misspelled)).toThrow("a row of Stopped may hold no link under stpo");
   });

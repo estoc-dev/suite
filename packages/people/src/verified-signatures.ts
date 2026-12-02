@@ -39,16 +39,16 @@ export const verifiedSignaturesOfBlob = new NamedFunction(
 );
 
 /**
- * A row says nothing of what is signed but its link, and nothing of whether the signature is
- * honored: that depends on the identity versions a reader has seen.
+ * must: a row says nothing of whether the signature is honored, which depends on the identity
+ * versions a reader has seen; the reader checks that apart.
  */
 export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
   return indexOver(collection, verifiedSignaturesOfBlob);
 }
 
 /**
- * What reads a group tells the rows of one index from those of another by the schema of each, and
- * rows that hold more than a verified signature, as joined ones do, are of another schema.
+ * why: what reads a group tells the rows of one index from those of another by the schema of each,
+ * and rows that hold more than a verified signature, as joined ones do, are of another schema.
  */
 export function verifiedSignatureRowsOf(rows: UniformCollection<VerifiedSignatureData>): Index<VerifiedSignatureData> {
   const row = memberObjectOf(rows.rowSchema);
@@ -64,8 +64,8 @@ const signedObjectSchema = schema("Signed Object", { signature: link(), object: 
 const namedSchemaSchema = schema("Named Schema", { schema: link<Schema>() });
 
 /**
- * A Signature that signs anything but an object that names `schema` is not verified, so the index
- * does not fail on one that would not verify.
+ * why: a Signature that signs anything but an object that names `schema` is left out before it is
+ * verified, so the index does not fail on one that would not verify.
  */
 export function verifiedSignaturesOf(schema: Schema, collection: Collection): Index<VerifiedSignatureData> {
   return verifiedSignaturesOver(

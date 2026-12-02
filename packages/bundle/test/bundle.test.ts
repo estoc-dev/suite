@@ -27,7 +27,7 @@ describe("a bundle", () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root.bytes, hello.bytes]));
     const bytes = bundle.get(hello.link);
     assert.exists(bytes);
-    // @ts-expect-error: refused at compile time too
+    // @ts-expect-error: these bytes are typed for Note, but the schema is Links.
     expect(() => decodeObject(bytes, links)).toThrow();
   });
 });

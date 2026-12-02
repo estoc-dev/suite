@@ -2,10 +2,7 @@ import { isValueMap, LinkValue, memberOf, type Value, type ValueMap } from "./ob
 
 const types = ["array", "link", "bytes", "integer", "string", "boolean", "any"] as const;
 
-/**
- * A format says what the values of a field mean, and leaves which values fit to the type.
- * - `unix-milliseconds` is an instant, in milliseconds since the Unix epoch.
- */
+/** why: a format says what the values of a field mean and checks nothing; which values fit is left to the type. */
 const formats = { integer: ["unix-milliseconds"] } as const;
 
 type Formats = typeof formats;
@@ -17,12 +14,12 @@ type Type =
   | { readonly [T in keyof Formats]: { readonly type: T; readonly format?: Formats[T][number] } }[keyof Formats]
   | { readonly type: "array"; readonly items: Item };
 
-/** Not optional, since an array has no place left empty. */
+/** why: not optional, since an array has no place left empty. */
 export type Item = Type & { readonly optional?: never };
 
 export type Field = Type & { readonly optional?: true };
 
-/** The title sets apart two schemas of the same fields, and no data is checked against it. */
+/** why: no data is checked against the title; it sets apart two schemas of the same fields. */
 export type SchemaDocument = {
   readonly title: string;
   readonly fields: { readonly [name: string]: Field };
@@ -36,10 +33,10 @@ export const rootDocument: SchemaDocument = {
 export type RootData = { readonly title: string; readonly fields: Value };
 
 /**
- * - What `fields` may hold is more than the root schema can say, so it is checked here.
- * - A field says no bounds, lengths or fixed values: those are for the program that reads the object
- *   to check.
- * - No place in a document takes a link, so the closure of a schema is the schema and its root
+ * - why: what `fields` may hold is more than the root schema can say, so it is checked here.
+ * - must: a field says no bounds, lengths or fixed values; the program that reads the object checks
+ *   those.
+ * - why: no place in a document takes a link, so the closure of a schema is the schema and its root
  *   schema.
  */
 export function documentOf({ title, fields }: RootData): SchemaDocument {
@@ -113,8 +110,8 @@ function* problemsAt(value: Value, type: Field | Item, path: string): Generator<
 }
 
 /**
- * What fits is answered from the document and the data alone, so the link of a schema fixes all that
- * its data is checked against.
+ * why: what fits is answered from the document and the data alone, so the link of a schema fixes all
+ * that its data is checked against.
  */
 export function problemsOf(data: ValueMap, { fields }: SchemaDocument): string[] {
   const problems = Object.keys(data)

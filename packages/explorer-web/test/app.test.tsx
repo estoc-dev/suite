@@ -11,8 +11,8 @@ import {
   entriesOf,
   entrySchema,
   type GivenAction,
-  type LinkPair,
   listOf,
+  type ObjectPair,
   sourceHolding,
   sourceOf,
   sourceWithActions,
@@ -35,7 +35,6 @@ vi.stubGlobal("navigation", navigation);
 let loadedEntry = navigation.currentEntry;
 const openedEntries = new Map<string, { id: string }>();
 
-/** The handlers the page intercepts the navigation with. A browser runs them once it has changed the address. */
 function navigate(url: string, sameDocument: boolean): NavigationInterceptHandler[] {
   const handlers: NavigationInterceptHandler[] = [];
   const intercept = ({ handler }: NavigationInterceptOptions) => handler && handlers.push(handler);
@@ -43,13 +42,13 @@ function navigate(url: string, sameDocument: boolean): NavigationInterceptHandle
   return handlers;
 }
 
+/** why: the address and the entry change before the handlers run, as a browser runs them once it has changed both. */
 async function showEntry(fragment: string, entry: { id: string }): Promise<void> {
   location.hash = fragment;
   navigation.currentEntry = entry;
   await Promise.all(navigate(location.href, true).map((handler) => handler()));
 }
 
-/** Makes an entry of the history at the fragment, as a link does, and resolves when the page says that the place is shown. */
 function open(fragment: string): Promise<void> {
   const entry = historyEntry();
   openedEntries.set(fragment, entry);
@@ -74,7 +73,7 @@ function finishOf(promise: Promise<void>): { promise: Promise<void>; isFinished:
   return finish;
 }
 
-/** Long enough for the page to settle on what it can show without another read. */
+/** why: one task is long enough for the page to settle on what it can show without another read. */
 const turn = () => new Promise((resolve) => setTimeout(resolve));
 
 const textsOf = (root: HTMLElement, selector: string) =>
@@ -118,7 +117,6 @@ const tick: GivenAction = {
 
 const placeOf = ({ requestSchema }: GivenAction) => `#action=${encodeURIComponent(requestSchema.link)}`;
 
-/** A source that refuses what it is asked once it is closed, as a client does once its channel closed. */
 function closing(source: AppSource): { source: AppSource; close: () => void } {
   let isClosed = false;
   const whileOpen =
@@ -771,7 +769,7 @@ describe("the page of an action", () => {
     location.hash = placeOf(greet);
     const objects = Array.from({ length: 12 }, (_, at) => linkOf(Uint8Array.of(at)));
     const holding = (...held: readonly Link<unknown>[]) =>
-      sourceWithLinks(sourceOf(), { objects: held.map((object): LinkPair => [entrySchema.link, object]) });
+      sourceWithLinks(sourceOf(), { objects: held.map((object): ObjectPair => [entrySchema.link, object]) });
     let source = holding(...objects);
     const root = show(sourceWithActions({ ...source, objectsOf: (...asked) => source.objectsOf(...asked) }, greet));
     await vi.waitFor(() => expect(textsOf(root, ".remaining")).toEqual(["The first 10 of 12 objects."]));

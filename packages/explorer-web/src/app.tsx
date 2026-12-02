@@ -27,8 +27,8 @@ interface Visit {
   readonly historyEntry: string;
 }
 
-// The browser has changed the address and the entry by the time it runs what a navigation was
-// intercepted with.
+// why: read from `location` and the current entry, as the browser has changed both by the time it runs
+// what a navigation was intercepted with.
 function currentVisit(): Visit {
   const entry = navigation.currentEntry;
   if (entry === null) throw new Error("the page is at no entry of the history of a tab");
@@ -43,12 +43,12 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
     showFirstPlace = resolve;
   });
   onSettled(() => {
-    // The browser applies the scroll of an entry of its history once the promise of the handler
+    // why: the browser applies the scroll of an entry of its history once the promise of the handler
     // resolves, so the place has to be in the document by then, with its height. The page settles
     // when a place is read and shown, but before the first one it settles on the fallback: inside
     // `Loading`, `PlaceReadiness` is held back until that place is shown.
     const show = (event: NavigateEvent) => {
-      // Not `hashChange`, which is false of a navigation to the address the page is already at.
+      // why: not `hashChange`, which is false of a navigation to the address the page is already at.
       if (!event.destination.sameDocument) return;
       event.intercept({
         handler: async () => {
@@ -61,7 +61,7 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
     navigation.addEventListener("navigate", show);
     return () => navigation.removeEventListener("navigate", show);
   });
-  // A navigation to the address the page is at reads no place again.
+  // why: a memo of the fragment alone, so a navigation to the address the page is at reads no place again.
   const fragment = createMemo(() => visit().fragment);
   const place = createMemo(() => placeIn(fragment()));
   const lists = createMemo(async () => (await props.source.lists()).map(({ data }) => data));
@@ -81,7 +81,6 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
     const shown = place();
     return shown !== undefined && "action" in shown ? shown : undefined;
   });
-  // The first list of the runtime is shown while the fragment names no place.
   const shownList = createMemo(() => {
     if (place() === undefined) return lists()[0];
     const name = listPlace()?.list;

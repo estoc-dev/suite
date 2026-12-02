@@ -23,13 +23,12 @@ export function schemaLinkOf(read: LinkWithBlobs): Link<unknown> {
   return typeof schema === "string" ? schema : read.link;
 }
 
-// The closure a store gathers from a blob: the blob and every blob reached by
-// the links the object format finds in it, past which a blob that is not an object links to nothing.
 export function closure(link: Link<unknown>, blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Set<Link<unknown>> {
   const reached = new Set([link]);
   for (const next of reached) {
     const bytes = blobs.get(next);
     if (bytes === undefined) continue;
+    // why: as in the closure a store gathers, a blob that is not an object links to nothing.
     let value: ObjectValue;
     try {
       value = objectFormat.decode(bytes);

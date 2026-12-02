@@ -24,7 +24,7 @@ beforeAll(async () => {
   };
 });
 
-/** A page of a browser that has kept nothing of any origin. */
+/** why: a context of its own, so the page starts with nothing kept of any origin. */
 async function openPage(address: string): Promise<Page> {
   const context = await browser.newContext();
   onTestFinished(() => context.close());
@@ -92,7 +92,7 @@ describe("the page of the store that a browser keeps", () => {
       pages.map(async (page) => {
         for (let generated = 0; generated < keyCountOfEach; generated++) {
           await generateKey(page);
-          // Reading the list between two keys has both pages keep what the list is made of at once.
+          // why: reading the list between two keys has both pages keep what the list is made of at once.
           const rows = await showHeldKeys(page);
           await expect.poll(() => rows.count()).toBeGreaterThan(generated);
         }
@@ -101,7 +101,7 @@ describe("the page of the store that a browser keeps", () => {
 
     const [first, second] = await Promise.all(
       pages.map(async (page) => {
-        // A page reads a list again when it is loaded, and not when another page writes.
+        // why: a page reads a list again when it is loaded, and not when another page writes.
         await page.reload();
         const rows = await showHeldKeys(page);
         await expect.poll(() => rows.count()).toBe(2 * keyCountOfEach);

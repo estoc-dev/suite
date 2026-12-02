@@ -63,7 +63,6 @@ export const stepsOf = (ofMapping: Link<unknown>, ...inputs: Link<unknown>[]): S
   mapping: ofMapping,
 });
 
-/** The rows and the results that a backend gives of one mapping and one input, where it keeps an outcome of the two. */
 export async function keptIn(backend: SqliteBackend, ofMapping: Link<unknown>, ofInput: Link<unknown>) {
   const steps = stepsOf(ofMapping, ofInput);
   if ((await backend.inputsLackingOutcome(steps)).length > 0) return undefined;
@@ -363,13 +362,12 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
 
     it("gives rows by a number too large for an integer of 64 bits as the number it is", async () => {
       const backend = await openNew();
-      // What is left of 1e20 in an integer of 64 bits.
-      const remainder = 1e20 - 5 * 2 ** 64;
+      const int64WrapOf1e20 = 1e20 - 5 * 2 ** 64;
       await keep(
         backend,
         mapping,
         input,
-        rowsWithValues({ b: { size: 2e20 }, a: { size: 1e20 }, c: { size: remainder } }),
+        rowsWithValues({ b: { size: 2e20 }, a: { size: 1e20 }, c: { size: int64WrapOf1e20 } }),
       );
       const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
       const namesOf = (kept: readonly KeptObject[]) => kept.map(({ bytes }) => textOf(bytes));

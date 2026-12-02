@@ -4,12 +4,12 @@ import { hex } from "@scure/base";
 import { expect, test } from "vitest";
 import { MailboxKey } from "../src/index.ts";
 
-// The ciphertext was made by the HPKE of Python's cryptography package, with
-// a random ephemeral key, for the secret key of 32 bytes of 1, over the file
-// of a bundle, whose CBOR was written out by hand in Python; another info,
-// KEM, KDF or AEAD does not open it. The root is written to the schema of a
-// note, whose bytes and those of its root schema were written the same way,
-// and the links were checked against Python's hashlib.
+// why: the vector comes from another implementation rather than from this one. The ciphertext was
+// made by the HPKE of Python's cryptography package, with a random ephemeral key, for the secret
+// key of 32 bytes of 1, over the file of a bundle whose CBOR was written out by hand in Python;
+// another info, KEM, KDF or AEAD does not open it. The root is written to the schema of a note,
+// whose bytes and those of its root schema were written the same way, and the links were checked
+// against Python's hashlib.
 const noteLink = "sha256:90efcb1ea7df1a7472978dadfe968d51eccfca2ba23b09f4f71a8650aadd906f";
 const root = `da656f663f82d9486c5820${noteLink.slice("sha256:".length)}a164746578746568656c6c6f`;
 const rootLink = "sha256:ad3418aebeca30a35d5813e55d56efc72556f6373cbae60df25061af877393bd";

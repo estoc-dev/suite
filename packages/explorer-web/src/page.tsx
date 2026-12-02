@@ -3,7 +3,7 @@ import { render } from "@solidjs/web";
 import { App } from "./app.tsx";
 
 export function showExplorer(channel: Channel): void {
-  // Made here and not in the markup, where a property is read anew each time it is used.
+  // why: made here and not in the markup, where a property is read anew each time it is used.
   const client = new Client({
     send: (message) => channel.send(message),
     receive: (onMessage, onClose) =>

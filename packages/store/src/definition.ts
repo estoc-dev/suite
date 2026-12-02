@@ -13,7 +13,6 @@ import {
 } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 
-/** Where there is a `memberSchema`, the path takes a value of an object written to it, and of no other. */
 type Path =
   | { readonly take: "field"; readonly name: string; readonly memberSchema: Schema }
   | { readonly take: "link" | "schema"; readonly memberSchema: Schema | undefined };
@@ -22,7 +21,6 @@ declare const end: unique symbol;
 
 let pathOf: (valuePath: ValuePath<unknown>) => Path;
 
-/** `F` holds the fields that the path can take: none where it does not say the schema of the object. */
 export class ObjectPath<F extends ValueMap> {
   readonly #memberSchema: Schema<F> | undefined;
 
@@ -64,7 +62,6 @@ export function memberObjectOf<F extends ValueMap>(schema: Schema<F>): ObjectPat
   return new ObjectPath(schema);
 }
 
-/** Each path takes a value of a blob that is read, where the blob is an object. */
 export type RowPaths = { readonly [rowField: string]: ValuePath<unknown> };
 
 export function pathValueOf(valuePath: ValuePath<unknown>): ValueMap {
@@ -100,7 +97,7 @@ function requirePathsToFit(rows: Schema, paths: readonly (readonly [rowField: st
       throw new Error(`the path of ${name} in ${rowDocument.title} ${reason}`);
     };
     const field = fieldTakenBy(path, refuse);
-    // What a row takes of a field that an object left out is not settled.
+    // why: what a row takes of a field that an object left out is not settled.
     if (path.take === "field" && field.optional === true)
       refuse(`takes the field ${path.name}, which an object of ${path.memberSchema.document.title} may leave out`);
     const [type, rowType] = [nameOf(typeOf(field)), nameOf(typeOf(rowField))];
@@ -117,7 +114,7 @@ async function valueTakenBy(path: Path, blob: BlobWithClosure, namedSchema: Link
 
 export type ComparedValue = LinkValue<unknown> | string | number | boolean;
 
-/** Links are compared as addresses, so a link is compared with one that is said to link to anything. */
+/** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
 
 const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
@@ -153,7 +150,7 @@ export function rowReaderOf(
     if (namedSchema === undefined) return undefined;
     const entries: RowEntry[] = [];
     for (const [rowField, path] of paths) entries.push([rowField, await valueTakenBy(path, blob, namedSchema)]);
-    // A row may hold a field named `__proto__`, which assigning to an object would leave out.
+    // why: a row may hold a field named `__proto__`, which assigning to an object would leave out.
     return entries.every(hasValue) ? Object.fromEntries(entries) : undefined;
   };
 }

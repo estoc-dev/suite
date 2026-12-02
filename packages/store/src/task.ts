@@ -3,18 +3,8 @@ import { type Batch, closureIn, type RecordBatch } from "./batch.ts";
 import { boundSourceOf, type Collection } from "./collection.ts";
 import type { Store } from "./store.ts";
 
-/**
- * One reading of what changes while a program runs: the time, and the blobs a store holds.
- *
- * - What a task reads is of the blobs the store held when the task began, however long the task
- *   takes: the rows of `snapshot`, and the blobs that `get` and `closure` give, which give none
- *   that the store came to hold since.
- * - `write` and `record` put blobs in the store, and those the store did not hold before are no part
- *   of `snapshot`. So a task reads none of the blobs it added to the store, which it has in hand,
- *   and it takes a later task to read them of the store.
- * - `at` is in milliseconds since the Unix epoch.
- */
 export interface Task {
+  /** must: give milliseconds since the Unix epoch. */
   readonly at: number;
   readonly snapshot: Collection;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -25,9 +15,8 @@ export interface Task {
 }
 
 /**
- * - Each run is a task of its own, a run inside another included.
- * - What is run is given a task and nothing else. What it holds besides it can still read, as what
- *   holds a store reads that store.
+ * must: what is run is given a task and nothing else, and still reads what it holds besides, as what
+ * holds a store reads that store; a task is no boundary on what it reads.
  */
 export interface Tasks {
   run<T>(content: (task: Task) => Promise<T>): Promise<T>;
@@ -73,9 +62,11 @@ class StoreTasks implements Tasks {
   }
 
   async run<T>(content: (task: Task) => Promise<T>): Promise<T> {
-    // The clock is read once the snapshot is taken. So where each run stamps what it writes with
-    // the `at` of its task, and the clock does not go back, nothing in the snapshot is stamped later
-    // than `at`.
+    /**
+     * why: the clock is read once the snapshot is taken. So where each run stamps what it writes with
+     * the `at` of its task, and the clock does not go back, nothing in the snapshot is stamped later
+     * than `at`.
+     */
     const snapshot = await this.#store.snapshot();
     return content(new StoreTask(this.#clock(), snapshot, this.#store));
   }

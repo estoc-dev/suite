@@ -45,7 +45,6 @@ async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uin
   return store;
 }
 
-/** A Signature that holds what `signature` holds and signs `object`, which the identity version it carries does not verify. */
 const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unknown>) =>
   encodeObject(signatures.schema, {
     signedIdentity: new LinkValue(signedIdentity.link),

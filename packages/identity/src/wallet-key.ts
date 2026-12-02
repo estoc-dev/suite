@@ -5,8 +5,9 @@ import type { Key, KeyObject } from "./key/interface.ts";
 import type { Keys } from "./key/keys.ts";
 
 /**
- * It is kept private, as it means something to that device alone, and does not say which wallet
- * holds the key: the program finds that by the public key the wallet gives.
+ * - must: keep a Wallet Key private; it means something to that device alone.
+ * - why: it does not name the wallet that holds the key, as the program finds the wallet by the
+ *   public key the wallet gives.
  */
 export const walletKeySchema = schema("Wallet Key", { key: link() });
 

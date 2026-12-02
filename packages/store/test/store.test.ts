@@ -5,7 +5,7 @@ import { type Batch, RefusedBatch, SqliteBackend, Store } from "../src/index.ts"
 import { memoryDatabases } from "./databases.ts";
 import { heldLinksIn } from "./objects.ts";
 
-// Every field these tests write, each optional, so that one schema takes all their objects.
+// why: every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
   text: optional(string()),
   hash: optional(string()),

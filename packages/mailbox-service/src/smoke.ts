@@ -7,9 +7,9 @@ import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { Services } from "./client.ts";
 
-// Anyone who reads this can sign as the test identity, which is all right
-// for an account that only tests a service. Nothing here opens what is sealed
-// to the mailbox's key, so any 32 bytes do for it.
+// why: anyone who reads this can sign as the test identity, which is all right for an account that
+// only tests a service. Nothing here opens what is sealed to the mailbox's key, so any 32 bytes do
+// for it.
 const IDENTITY_KEY = new Uint8Array(32).fill(1);
 const MAILBOX_KEY = new Uint8Array(32).fill(2);
 
@@ -19,9 +19,9 @@ export interface TestMailbox {
 }
 
 /**
- * The identity is published at time 0, so each run signs the same acceptance and reaches the same
- * account. While the service offers mailboxes on the same terms, each run signs the same request
- * too, and reaches the same mailbox.
+ * why: the identity is published at time 0, so each run signs the same acceptance and reaches the
+ * same account. While the service offers mailboxes on the same terms, each run signs the same
+ * request too, and reaches the same mailbox.
  */
 export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   const signer = SoftwareSigner.fromSecretKey(ed25519, IDENTITY_KEY);

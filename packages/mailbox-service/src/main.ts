@@ -30,7 +30,7 @@ async function start(): Promise<void> {
     quota: Number(process.env.MAILBOX_QUOTA ?? 64 * MIB),
     size: Number(process.env.MAILBOX_SIZE ?? MIB),
   };
-  // SQLite makes a file that is missing, which would be a service that is not set up.
+  // why: SQLite makes a file that is missing, which would be a service that is not set up.
   await access(database);
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   const accounts = new SqliteAccounts(database);
@@ -66,14 +66,14 @@ async function start(): Promise<void> {
     for (const file of [backend, accounts, mailboxes]) file.close();
   };
   process.once("SIGTERM", stop).once("SIGINT", stop);
-  // Whoever waits for this line can ask it to stop from then on.
+  // why: whoever waits for this line can ask it to stop from then on, so it comes once the signals are heard.
   console.log(`${origin} is served at ${server.origin} as ${service.identifier}`);
 }
 
 async function setUp(): Promise<void> {
   const database = settingNamed("MAILBOX_DATABASE");
-  // The database holds the key of the service. SQLite gives the files it makes beside a database
-  // the database's mode.
+  // why: the database holds the key of the service, and SQLite gives the files it makes beside a
+  // database the database's mode.
   await (await open(database, "wx", 0o600)).close();
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {

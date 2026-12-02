@@ -21,11 +21,6 @@ export interface RecordBatch {
   readonly blobs: Iterable<Bytes<unknown>>;
 }
 
-/**
- * A store refuses the batch for what it is, and refuses the same batch again unless what it was
- * missing has come to be held. A backend that fails rejects with an error of its own, and may write
- * the same batch the next time.
- */
 export class RefusedBatch extends Error {
   override readonly name = "RefusedBatch";
 }
@@ -42,7 +37,6 @@ export function hashedBlobs(blobs: Iterable<Bytes<unknown>>): Map<Link<unknown>,
 
 export interface HashedBatch {
   readonly blobs: ReadonlyMap<Link<unknown>, Uint8Array>;
-  /** The link of every Record among `blobs`. */
   readonly records: readonly Link<unknown>[];
 }
 
@@ -107,8 +101,8 @@ export async function closureIn(
 }
 
 /**
- * `backend` holds the closure of each blob it holds, so a blob that `blobs` leaves out is only
- * asked for there. One that `blobs` gives is followed whether or not it is held.
+ * why: `backend` holds the closure of each blob it holds, so a blob that `blobs` leaves out is only
+ * asked for there and what it links to is not followed.
  */
 export async function leavesFirst(
   roots: Iterable<Link<unknown>>,
@@ -129,7 +123,7 @@ export async function leavesFirst(
       if (await backend.has(root)) continue;
       throw new RefusedBatch(`neither the batch nor the store holds ${root}, which the batch is to keep`);
     }
-    // A link is a hash of its blob, so no blob on the path is in the closure of one after it.
+    // why: a link is a hash of its blob, so no blob on the path is in the closure of one after it.
     const path = [frame(root, rootBytes)];
     for (let top = path.at(-1); top !== undefined; top = path.at(-1)) {
       const next = top.links.next();

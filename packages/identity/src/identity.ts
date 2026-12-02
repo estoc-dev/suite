@@ -7,11 +7,7 @@ import type { Keys } from "./key/keys.ts";
 import type { SignedIdentityObject } from "./signed-identity.ts";
 import type { Signer } from "./signer.ts";
 
-/**
- * - `crisis` is left out of an identity that is no crisis, so that it has one object.
- * - It lists each agent once and not its root, or one signature would verify under two indexes, as
- *   two signatures with two links.
- */
+/** why: `crisis` is left out of an identity that is no crisis, rather than false, so that it has one object. */
 export const identitySchema = schema("Identity", {
   prior: optional(link()),
   root: link(),
@@ -22,7 +18,6 @@ export const identitySchema = schema("Identity", {
 
 export type IdentityData = DataOf<typeof identitySchema>;
 
-/** `at` is when the root signs it, by the root's clock. */
 export interface IdentityObject {
   readonly link: Link<unknown>;
   readonly identifier: Link<unknown>;
@@ -113,6 +108,8 @@ function identityOf(
   if (prior !== undefined && at <= prior.identity.at) {
     throw new Error(`${object.link} is not later than ${prior.link}, which it follows`);
   }
+  // why: an agent listed twice, or the root listed as one, would let one signature verify under two
+  // indexes, as two signatures with two links.
   if (agents.some(({ link }) => link === root.link)) throw new Error(`${object.link} lists its root as an agent`);
   if (new Set(agents.map((agent) => agent.link)).size < agents.length) {
     throw new Error(`${object.link} lists an agent twice`);

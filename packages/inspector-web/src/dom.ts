@@ -2,9 +2,9 @@ export type Child = Node | string | false | undefined | readonly Child[];
 type Attribute = string | boolean | undefined | ((event: Event) => void);
 
 /**
- * - A string child is text, so what a file holds is shown and not read as markup.
- * - A list as long as a file makes it is passed as an array, since an engine takes only so many
- *   arguments in one call.
+ * - why: a string child is appended as text, so what a file holds is shown and not read as markup.
+ * - must: pass a list as long as a file makes it as one array and not spread, since an engine takes
+ *   only so many arguments in one call.
  */
 export function h(tag: string, attributes: Record<string, Attribute> | null = null, ...children: Child[]): HTMLElement {
   const node = document.createElement(tag);
@@ -18,8 +18,8 @@ export function h(tag: string, attributes: Record<string, Attribute> | null = nu
 }
 
 /**
- * For markup the page wrote itself, as it does to render a body. What a file holds goes through
- * `h`, which shows it as text.
+ * must: give this only markup the page wrote itself, as it does to render a body; what a file holds
+ * goes through `h`, which shows it as text.
  */
 export function markup(tag: string, attributes: Record<string, Attribute> | null, html: string): HTMLElement {
   const node = h(tag, attributes);

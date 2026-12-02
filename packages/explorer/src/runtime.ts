@@ -50,13 +50,7 @@ async function heldBytesOf(store: Store, blob: Link<unknown>): Promise<Uint8Arra
   return bytes;
 }
 
-/**
- * - A row for each member of `members`, in the order a store gives them. That is the order they
- *   were written in for the blobs a store holds and for the statements it recorded, so a row of
- *   those keeps its place.
- * - `rowOf` says what the blob of its link alone tells, so the rows of a page are made from the
- *   blobs of that page and no others.
- */
+/** must: `rowOf` says what the blob of its link alone tells, so a page is made from its own blobs alone. */
 function listInWrittenOrder<F extends ValueMap>(
   name: string,
   rowSchema: Schema<F>,
@@ -90,7 +84,6 @@ const recordsList = listInWrittenOrder("Records", recordedStatementSchema, recor
   schema: new LinkValue(schemaOf(bytes)),
 }));
 
-/** `size` is in bytes, and `schema` is left out for a blob that is not an object. */
 export const heldBlobSchema = schema("Held Blob", { blob: link(), size: integer(), schema: optional(link<Schema>()) });
 
 const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, heldBlobs, (blob, bytes) => {
@@ -102,17 +95,13 @@ const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, heldBlobs, (blob, 
   };
 });
 
-/** A `source` that gives its schema by a link to `target` is a row here as well as in Schemas. */
 export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
 
 const heldLinks = heldBlobs
   .rowsTaking(heldLinkSchema, { target: anyMemberObject.link, source: anyMemberObject.link })
   .rowsOfEachLinkFrom("target");
 
-/**
- * A page of the links that `rows` hold under `field`. Each row holds another link there, so there
- * are as many links as rows.
- */
+/** why: each row holds another link under `field`, so the count of rows is the count of links. */
 async function linkPageOf<N extends string>(
   rows: UniformCollection<{ readonly [K in N]: LinkValue<unknown> }>,
   field: N,
@@ -146,21 +135,15 @@ function answerTo<P extends ValueMap, R extends ValueMap>(
 }
 
 /**
- * What holds the store, and answers the calls of the pages that show it.
- *
- * - A page is given the whole of the store, Secrets as well: its user is inside the boundary that
- *   the store is in.
- * - A page has any of the actions performed on any request, so it signs and sends as any Signed
+ * - must: a page is given the whole of the store, Secrets as well, so serve only pages whose user is
+ *   inside the boundary that the store is in.
+ * - must: a page has any of the actions performed on any request, so it signs and sends as any Signed
  *   Identity that the store holds, where the store records a Secret Key of the root or of an agent
  *   of its current version.
  */
 export class Runtime {
   readonly #answers: ReadonlyMap<string, Answer>;
 
-  /**
-   * - `lists` are shown after those of what the store holds, and each has a name of its own.
-   * - Each of `actions` has a request schema of its own.
-   */
   constructor(store: Store, lists: readonly List[], actions: readonly ListedAction[]) {
     const listsByName = new Map<string, List>();
     for (const list of [
@@ -196,8 +179,8 @@ export class Runtime {
           ),
         }).bytes,
     );
-    // Rows, requests and results are not written to the store, and a page reads their schemas to
-    // show them, as it reads the schema of what a field takes to say which objects fit.
+    // why: rows, requests and results are not written to the store, yet a page reads their schemas to
+    // show them, and the schema of what a field takes to say which objects fit.
     const shownSchemas = [
       ...Array.from(listsByName.values(), ({ rowSchema }) => rowSchema),
       ...actions.flatMap(({ requestSchema, resultSchema, targetSchemas }) => [
@@ -243,7 +226,7 @@ export class Runtime {
     ]);
   }
 
-  /** Answers the calls that come over `channel`, each as it is done, so a long one holds up none after it. */
+  /** why: each call is answered as it is done and not in turn, so a long one holds up none after it. */
   serve(channel: Channel): void {
     channel.receive(
       async (message) => {
@@ -251,7 +234,7 @@ export class Runtime {
         try {
           call = decodeObject(message, callSchema).data;
         } catch {
-          // What is not a call has no id to answer under.
+          // why: what is not a call has no id to answer under, so the channel is closed.
           channel.close();
           return;
         }

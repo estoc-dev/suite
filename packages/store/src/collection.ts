@@ -26,22 +26,17 @@ import type { FieldValue, MemberQuery, RowsQuery, Stretch } from "./sqlite-backe
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
-/**
- * What gives the members of a collection among the blobs of whatever source it is read of. A
- * collection is one of these with the source it is bound to, where it has one.
- */
 export abstract class Expression {
   /**
-   * True where every member it gives among some blobs is one it gives among any blobs that hold
-   * those as well. It is worked out of what the expression is made of, with no look at the members:
-   * one that reads groups anywhere within is false, and may give only more members all the same.
+   * must: true only where every member it gives among some blobs is one it gives among any blobs
+   * that hold those as well. One that reads groups anywhere within is false, though it may give only
+   * more members all the same.
    */
   abstract readonly isMonotone: boolean;
 
   abstract membersIn(source: Source): Promise<MemberQuery>;
 }
 
-/** What gives rows of one schema among the blobs of a source. */
 export abstract class RowsExpression<F extends ValueMap> extends Expression {
   abstract readonly schema: Schema<F>;
 
@@ -52,7 +47,6 @@ export abstract class RowsExpression<F extends ValueMap> extends Expression {
   }
 }
 
-/** Rows that a mapping gives of the members it reads, and that are kept as the outcomes of those steps. */
 export class Derivation<F extends ValueMap> extends RowsExpression<F> {
   readonly schema: Schema<F>;
   readonly collection: Expression;
@@ -117,7 +111,7 @@ function requireCountOf(counted: "members" | "rows", value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count of ${counted}`);
 }
 
-// A store reads what a collection is made of, which nothing outside this package can.
+// why: a store reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
 export let expressionOf: (collection: Collection) => Expression;
 let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
 let derivationOf: <F extends ValueMap>(index: Index<F>) => Derivation<F>;
@@ -136,11 +130,6 @@ function sharedSourceOf(collections: readonly Collection[]): Source | undefined 
   return source;
 }
 
-/**
- * A set of links, for an index to read the blob of each. Which they are is worked out among the
- * blobs of the source it is bound to, which gives each once. What is made of a collection is bound
- * to the same source.
- */
 export class Collection {
   readonly #expression: Expression;
   readonly #source: Source | undefined;
@@ -155,25 +144,17 @@ export class Collection {
     this.#source = source;
   }
 
-  /** The source is the one that `sourced` is bound to, whichever this one had. */
   boundTo(sourced: Collection): Collection {
     return new Collection(this.#expression, sourced.#source);
   }
 
-  /**
-   * How many blobs the source holds. Of a store it is how many it held when the source was taken:
-   * a store only grows, so what is read of it while it holds as many is the same.
-   */
   get blobCount(): number {
     return boundSourceOf(this).blobCount;
   }
 
   /**
-   * True where each of its members among some blobs is one among any blobs that hold those as well,
-   * as a later snapshot of a store holds those of an earlier one. Where it is false a member may be
-   * gone among more blobs, and may as well stay: whatever reads groups is false, since a group is
-   * another object once other rows hold its key, though what is read of the groups may keep every
-   * member.
+   * must: where this is false, a member of an earlier snapshot may be none of a later one, so read
+   * the collection again rather than adding the members of each blob as it is written.
    */
   get isMonotone(): boolean {
     return this.#expression.isMonotone;
@@ -183,18 +164,10 @@ export class Collection {
     return boundSourceOf(this).memberCountOf(this.#expression);
   }
 
-  /**
-   * A collection bound to a source gives its members in the same order each time. That of the blobs
-   * of a store is the order they were written.
-   */
   async members(): Promise<Link<unknown>[]> {
     return boundSourceOf(this).membersOf(this.#expression);
   }
 
-  /**
-   * `count` of its members at the most, after the first `start` of `members`: going from one stretch
-   * to the next gives each member once.
-   */
   async membersFrom(start: number, count: number): Promise<Link<unknown>[]> {
     requireCountOf("members", start);
     requireCountOf("members", count);
@@ -210,10 +183,7 @@ export class Collection {
   }
 }
 
-/**
- * Every blob of a source, whatever its bytes are: an attachment and what a stranger sent as well as
- * an object of the store's own.
- */
+/** must: a member may be an attachment or what a stranger sent as well as an object of the store's own. */
 export const heldBlobs: Collection = new Collection(
   new (class extends Expression {
     readonly isMonotone = true;
@@ -224,10 +194,6 @@ export const heldBlobs: Collection = new Collection(
   })(),
 );
 
-/**
- * The blob that a row links to under the field it is joined at, whatever its bytes are.
- * `rowsJoinedAt` gives it to an index that reads it, and reading such an index throws.
- */
 export const linkedBlob: Collection = new Collection(
   new (class extends Expression {
     readonly isMonotone = true;
@@ -246,9 +212,11 @@ function requireLinkAt({ document }: Schema, field: string): void {
     throw new Error(`a row of ${document.title} may hold no link under ${field}`);
 }
 
-// The field that the links are put under is told by its name, and a name is not always one key to the
-// compiler: a field named `10`, or one of a schema made with names that are worked out. So the type
-// says of no link in the rows what it leads to.
+/**
+ * why: the field that the links are put under is told by its name, and a name is not always one key
+ * to the compiler, as a field named `10` or one of a schema made with names that are worked out. So
+ * the type says of no link in the rows what it leads to.
+ */
 type WithLinksToAnything<F> = {
   readonly [K in keyof F]: F[K] extends LinkValue<unknown> ? LinkValue<unknown> : F[K];
 };
@@ -324,19 +292,12 @@ function sharedSchemaOf<F extends ValueMap>(
   others: readonly UniformCollection<F>[],
 ): Schema<F> {
   const schema = first.rowSchema;
-  // The compiler takes two schemas whose fields fit each other as one.
+  // why: the compiler takes two schemas whose fields fit each other as one.
   if (others.some((other) => other.rowSchema.link !== schema.link))
     throw new Error("the collections in a union hold rows of one schema, and one of these holds rows of another");
   return schema;
 }
 
-/**
- * The rows of a collection in one order, so that each has a place among them.
- * - They go by what each holds under the fields given, one field after another: a row that leaves
- *   the field out first, then numbers, then strings by their code points, then any other value by
- *   the bytes it is written as. A link goes as a string where the schema says the field holds one.
- * - Rows that hold the same under them all go by their links.
- */
 export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObject<F>> {
   readonly #rows: UniformCollection<F>;
   readonly #by: readonly string[];
@@ -350,7 +311,6 @@ export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObj
     yield* await this.#read();
   }
 
-  /** `count` of them at the most, after the first `start`. */
   async rowsFrom(start: number, count: number): Promise<EncodedObject<F>[]> {
     requireCountOf("rows", start);
     requireCountOf("rows", count);
@@ -364,16 +324,11 @@ export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObj
 }
 
 /**
- * A collection whose members are objects of one schema, its rows.
- * - They are the set that the blobs of its source give, whatever the order those were written in
- *   and however often one was. Where the collection is monotone, the rows of an earlier snapshot
- *   are among those of a later one, so adding the rows of each blob as it is written comes to the
- *   same set. Where it is not, a row of an earlier snapshot may be none of a later one.
- * - A mapping that throws on a blob does not make the reading throw: anyone can send a blob that
- *   one fails on, and that would stop the other rows from being read. What needs every row reads
- *   the `results` for failures, and those of each collection that this one reads, where it holds
- *   that one: a module may keep to itself a collection that the one it gives reads.
- * - Rows are worked out when they are read, so what the source fails to read is thrown there.
+ * - why: a mapping that throws on a blob does not make the reading throw, since anyone can send a
+ *   blob that one fails on, and that would stop the other rows from being read.
+ * - must: what needs every row reads the `results` for failures, and those of each collection that
+ *   this one reads where it holds that one, since a module may keep to itself a collection that the
+ *   one it gives reads.
  */
 export class UniformCollection<F extends ValueMap> extends Collection implements AsyncIterable<EncodedObject<F>> {
   readonly #rows: RowsExpression<F>;
@@ -395,18 +350,13 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     return this.#rows.schema;
   }
 
-  /**
-   * Its members are objects of `successSchema` and of `failureSchema`: the results of every step
-   * that its rows are read of. Where its rows are those that hold a value, the steps are those of
-   * the rows the value is asked of, so the results of rows that do not hold it are among them.
-   */
   get results(): Collection {
     return new Collection(new ResultsBehind(this.#rows), sourceOf(this));
   }
 
   /**
-   * The blobs are the store's own as far as the rows are: what a row that comes of a stranger's
-   * object links to is whatever the stranger named.
+   * must: the blobs are the store's own only as far as the rows are, since what a row that comes of
+   * a stranger's object links to is whatever the stranger named.
    */
   linksAt<N extends string>(this: UniformCollection<LinkedRow<N>>, field: N): Collection {
     requireLinkAt(this.#rows.schema, field);
@@ -414,11 +364,8 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   }
 
   /**
-   * Its members are objects of `groupSchema`, one for each value that the rows hold under `field`,
-   * which every row of the schema holds a value under. A group holds every row of that value among
-   * the blobs of the source, so it is worked out each time the collection is read. Its link is of
-   * its key and those rows, so an index over the groups reads again each one that a row came into
-   * or went out of.
+   * why: a group holds every row of its value among the blobs of the source, so it is worked out
+   * each time the collection is read and is kept as the outcome of no step.
    */
   groupedBy<N extends keyof F & string>(field: N): Collection {
     requireValueUnder(this.#rows.schema, field);
@@ -426,8 +373,8 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   }
 
   /**
-   * The value is no part of a mapping: the rows that hold it are found among those kept when they
-   * are read, so asking for another value takes no step.
+   * why: the value is no part of a mapping; the rows that hold it are found among those kept when
+   * they are read, so asking for another value takes no step.
    */
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): UniformCollection<F> {
     return new UniformCollection(new RowsWhere(this.#rows, field, value), sourceOf(this));
@@ -463,8 +410,7 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
       throw new Error("rows are joined to those of an index that reads linkedBlob, and this one reads something else");
     const schema = encodeSchema({ title: "", fields: { ...document.fields, ...linkedFields } });
     const derivation = new Derivation(schema, rows, mappingJoinedAt(rows.schema, field, mapping, schema));
-    // `linked` reads the blob each row links to and no blob of a source, so a source it is bound to
-    // is none of the join's.
+    // why: `linked` reads the blob each row links to and no blob of a source, so a source it is bound to is none of the join's.
     return new UniformCollection<ValueMap>(derivation, sourceOf(this)) as UniformCollection<F & G>;
   }
 
@@ -473,20 +419,16 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     return new UniformCollection(rows, sharedSourceOf([this, ...others]));
   }
 
-  /**
-   * The order they come in when gone through is no part of what a collection gives, and this is how
-   * to ask for one.
-   */
   orderedBy<N extends keyof F & string>(...by: readonly N[]): OrderedRows<F> {
     return new OrderedRows(this, by);
   }
 
+  /** must: the order the rows come in is no part of what a collection gives; ask for one with `orderedBy`. */
   async *[Symbol.asyncIterator](): AsyncIterator<EncodedObject<F>> {
     yield* await boundSourceOf(this).objectsOf(this.#rows);
   }
 }
 
-/** A uniform collection whose rows one mapping works out of the members of the collection it reads. */
 export class Index<F extends ValueMap> extends UniformCollection<F> {
   readonly #derivation: Derivation<F>;
 
@@ -500,8 +442,8 @@ export class Index<F extends ValueMap> extends UniformCollection<F> {
   }
 
   /**
-   * It says how the rows come of a blob that is read. Which blobs those are is no part of it, so an
-   * index over another collection has the same.
+   * must: which blobs are read is no part of the definition, so an index over another collection has
+   * the same one; it does not tell indexes apart.
    */
   get definition(): EncodedObject {
     return this.#derivation.mapping.definition;
@@ -518,15 +460,14 @@ export function indexOver<F extends ValueMap>(collection: Collection, { name, ro
 
 export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), object: link() });
 
-/** An object written to itself has its own link as that of its schema. */
 export const heldObjects = heldBlobs.rowsTaking(heldObjectSchema, {
   schema: anyMemberObject.schema,
   object: anyMemberObject.link,
 });
 
 /**
- * The objects that name `schema` among the blobs read, whether they fit it or not, and wherever
- * they came from: anyone can send a bundle with an object of any schema in it.
+ * must: a member names `schema` and may not fit it, and may come from anywhere, since anyone can
+ * send a bundle with an object of any schema in it.
  */
 export function heldObjectsOf(schema: Schema): Collection {
   return heldObjects.rowsWhere("schema", new LinkValue(schema.link)).linksAt("object");
@@ -534,8 +475,4 @@ export function heldObjectsOf(schema: Schema): Collection {
 
 export const heldRecords: UniformCollection<RecordData> = heldObjectsOf(recordSchema).rowsOf(recordSchema);
 
-/**
- * The statements the store recorded, in the order their Records come among the blobs of the
- * source. One of the same schema that only came to the store, as in a bundle, is not one of these.
- */
 export const recordedStatements: Collection = heldRecords.linksAt("object");

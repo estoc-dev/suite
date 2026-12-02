@@ -61,8 +61,8 @@ export class Correspondence {
   }
 
   /**
-   * A message counts when its mailbox is in any grant of the actor to the signer that is honored,
-   * not only the latest, so what came in before a move still reads as theirs.
+   * why: a message counts when its mailbox is in any grant of the actor to the signer that is
+   * honored, not only the latest, so what came in before a move still reads as theirs.
    */
   messageAt(mailbox: Link<EncodedObject>, bundle: Link<never>): Promise<Signature | undefined> {
     return this.#tasks.run(async (task) => {
@@ -77,7 +77,7 @@ export class Correspondence {
   }
 }
 
-// The closure is read first, so that a store that fails is told apart from a bundle that does not read.
+// why: the closure is read first, so that a store that fails is told apart from a bundle that does not read.
 async function signatureAtRootOf(bundle: Link<never>, task: Task): Promise<Signature | undefined> {
   const closure = await task.closure(bundle);
   try {

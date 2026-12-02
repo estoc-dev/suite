@@ -12,8 +12,8 @@ const honoredRecordedSignatures = honoredSignaturesAmong(
 );
 
 /**
- * It records what it signs, which is how a service tells its own signatures from ones that only
- * came to its store.
+ * why: it records what it signs, which is how a service tells its own signatures from ones that
+ * only came to its store.
  */
 class Notary {
   readonly #actor: Actor;
@@ -26,7 +26,6 @@ class Notary {
     return this.#actor.identifier;
   }
 
-  /** `blobs` hold what the closure of `object` takes besides the object and its schema. */
   async sign(object: EncodedObject, task: Task, blobs: readonly Bytes<unknown>[] = []): Promise<Signature> {
     const signature = await this.#actor.sign(object, task);
     await write(signature, task, [...blobsOf(object), ...blobs]);
@@ -55,10 +54,6 @@ async function write(signature: Signature, task: Task, blobs: readonly Bytes<unk
   await task.record(writtenObjectsOf([signature.link], task.at));
 }
 
-/**
- * Signs the first identity version of `root` unless the store holds one, and records the current
- * one, so that a notary loaded in a later task signs as that identity.
- */
 export function setUpNotary(
   keyring: Pick<Keyring, "signerFor">,
   root: Link<unknown>,
@@ -69,6 +64,8 @@ export function setUpNotary(
     const signedIdentity =
       (await person?.current()) ?? (await publish(await rootSigner(keyring, root, task), { at: task.at }));
     await task.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+    // why: the current identity version is recorded even when the store holds it, so that a notary
+    // loaded in a later task signs as that identity.
     await task.record(writtenObjectsOf([signedIdentity.link], task.at));
     return signedIdentity;
   });
@@ -84,7 +81,7 @@ export async function loadNotary(keyring: Pick<Keyring, "signerFor">, task: Task
 }
 
 /**
- * The root is the one key that each identity version lists, so a version that the store takes in
+ * why: the root is the one key that each identity version lists, so a version that the store takes in
  * while the service runs still lists the key that a notary signs by.
  */
 async function rootSigner(keyring: Pick<Keyring, "signerFor">, root: Link<unknown>, task: Task): Promise<Signer> {

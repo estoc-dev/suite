@@ -71,7 +71,7 @@ h2 {
   color: var(--string);
 }
 
-/* Two names that differ in their spaces alone are shown as two. */
+/* why: two names that differ in their spaces alone are shown as two. */
 th,
 .name,
 .key,
@@ -205,7 +205,6 @@ tr:last-child td {
   font-variant-numeric: tabular-nums;
 }
 
-/* A cell shows where a link starts, and its title the whole of it. */
 td .address {
   display: block;
   max-width: 24ch;
@@ -218,7 +217,6 @@ td .address {
   list-style: none;
 }
 
-/* The table of fields and what the page reads the object as come under the head of the card. */
 .fields th,
 .band {
   border-top: 1px solid var(--line);

@@ -5,8 +5,8 @@ import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, rootSchema } from "@estoc/object";
 import { any, array, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 
-// Files to open in the page by hand: one of each thing it shows. They are written beside the
-// package and kept out of git, since this script writes them again.
+// why: the files to open in the page by hand are written beside the package and kept out of git, as
+// this script writes them again.
 const directory = new URL("../samples/", import.meta.url);
 
 const noteSchema = schema("Note", {

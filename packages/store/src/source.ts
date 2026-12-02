@@ -6,11 +6,6 @@ import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
 import type { FunctionTable } from "./mapping.ts";
 import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, Stretch } from "./sqlite-backend.ts";
 
-/**
- * Blobs that stay as they are, for what is made of them to be read: the first so many of a store in
- * the order they were written, whatever is written to it afterwards, or the members of a collection
- * object.
- */
 export class Source {
   readonly blobs: MemberQuery;
   readonly blobCount: number;
@@ -18,7 +13,7 @@ export class Source {
   readonly #backend: SqliteBackend;
   readonly #functions: FunctionTable;
 
-  /** `blobs` gives `blobCount` links, and `heldBlobs` gives the blobs that `backend` holds. */
+  /** must: `blobs` gives `blobCount` links, and `heldBlobs` gives the blobs that `backend` holds. */
   constructor(
     blobs: MemberQuery,
     blobCount: number,
@@ -33,11 +28,7 @@ export class Source {
     this.#functions = functions;
   }
 
-  /**
-   * Each step that no outcome is kept of is taken first, those of what the derivation reads before
-   * its own, so that what this gives finds the rows kept. The mapping is bound whether or not a step
-   * is taken, so whether a function is missing does not turn on what is kept.
-   */
+  /** why: the mapping is bound whether or not a step is taken, so whether a function is missing does not turn on what is kept. */
   async outcomeRowsOf<F extends ValueMap>({ collection, mapping }: Derivation<F>): Promise<OutcomeRowsQuery> {
     const boundMapping = mapping.boundTo(this.#functions);
     const steps: Steps = { inputs: await collection.membersIn(this), mapping: mapping.definition.link };
@@ -47,9 +38,8 @@ export class Source {
   }
 
   /**
-   * The groups are kept, with the collection object of each, beside the rows they hold: what reads
-   * a group reads its closure of what is kept and of the blobs. They are worked out of the rows each
-   * time, and those kept before stay, whichever source they were of.
+   * why: the groups are kept, with the collection object of each, beside the rows they hold, since
+   * what reads a group reads its closure of what is kept and of the blobs.
    */
   async groupsOf<F extends ValueMap>(rows: RowsExpression<F>, field: string): Promise<MemberQuery> {
     const groups = groupsOfRows(await this.objectsInOrder(rows, [field]), field);
@@ -77,15 +67,16 @@ export class Source {
     return this.#backend.linksOf(await expression.membersIn(this), stretch);
   }
 
-  /** The blob at `link` where it is one of `blobs`: one that the backend came to hold since is not given. */
+  /** why: a blob that the backend came to hold since the source was taken is no part of `blobs`. */
   async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
     return (await this.#backend.hasAmong(link, this.blobs)) ? this.#heldBlobs.get(link) : undefined;
   }
 
   /**
-   * The whole closure is read before any mapping is given the blob, so what the store fails to
-   * give is thrown to whoever reads, and is not kept as what a mapping gave of the blob. A row is
-   * read of what is kept for it: the store holds one only where it is an object written there.
+   * - why: the whole closure is read before any mapping is given the blob, so what the store fails
+   *   to give is thrown to whoever reads, and is not kept as what a mapping gave of the blob.
+   * - why: a row is read of what is kept for it first, since the store holds one only where it is an
+   *   object written there.
    */
   #blobAt(link: Link<unknown>): Promise<BlobWithClosure> {
     const closureBlobs: Reader = {
@@ -111,28 +102,22 @@ const decodedRows = <F extends ValueMap>(
   rows: readonly KeptObject[],
 ): EncodedObject<F>[] => rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, schema));
 
-/**
- * The sources that the rows of one store are read of. What a mapping gave of a blob read of one is
- * kept for them all.
- */
 export class KeptRows {
   readonly #backend: SqliteBackend;
   readonly #heldBlobs: Reader;
   readonly #functions: FunctionTable;
 
-  /** `heldBlobs` gives the blobs that `backend` holds. */
+  /** must: `heldBlobs` gives the blobs that `backend` holds. */
   constructor(backend: SqliteBackend, heldBlobs: Reader, functions: FunctionTable) {
     this.#backend = backend;
     this.#heldBlobs = heldBlobs;
     this.#functions = functions;
   }
 
-  /** The store as it is now: what is written to it afterwards is no part of it. */
   async source(): Promise<Source> {
     return this.#sourceOfFirst(await this.#backend.blobCount());
   }
 
-  /** The first `blobCount` blobs of the store, in the order they were written. */
   async sourceAt(blobCount: number): Promise<Source> {
     if (!Number.isInteger(blobCount) || blobCount < 0)
       throw new Error(`a snapshot is of a count of blobs, which ${blobCount} is not`);
@@ -144,14 +129,14 @@ export class KeptRows {
     return this.#sourceOfFirst(blobCount);
   }
 
-  /** `members` lists each of them once, and the store holds their closures. */
+  /** must: `members` lists each of them once, and the store holds their closures. */
   sourceOfMembers(members: readonly Link<unknown>[]): Source {
     return this.#sourceOf({ of: "listed", links: members }, members.length);
   }
 
   /**
-   * A blob is put after the blobs it links to, so the first so many hold the closure of each of
-   * them: reading one of them reads no blob written since, and a step whose outcome is kept reads no
+   * why: a blob is put after the blobs it links to, so the first so many hold the closure of each of
+   * them; reading one of them reads no blob written since, and a step whose outcome is kept reads no
    * blob to check it.
    */
   #sourceOfFirst(blobCount: number): Source {

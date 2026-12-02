@@ -6,7 +6,10 @@ const recordedSignatureSchema = schema("Recorded signature", { object: link(), s
 
 const signature = memberObjectOf(signatureSchema);
 
-/** A signature that the store holds may have no record, as when a write stopped between the two. */
+/**
+ * why: it goes by what the store records as written rather than by the signatures it holds, since a
+ * signature that the store holds may have no record, as when a write stopped between the two.
+ */
 export const recordedSignatures = recordedWrittenObjects.linksAt("object").rowsTaking(recordedSignatureSchema, {
   object: signature.field("object"),
   signature: signature.link,

@@ -174,8 +174,7 @@ describe("the root schema", () => {
     expect(bytesToHex(rootSchema.bytes)).toMatch(/^da656f663f826473656c66a2/);
   });
 
-  it("has the link of its bytes as they were written out by hand elsewhere", () => {
-    // The CBOR was written by hand in Python and hashed with its hashlib.
+  it("has the link that Python's hashlib gives its bytes written out by hand", () => {
     expect(rootSchema.link).toBe("sha256:0ca86dbda2c90f10b57610d2174c9c1d71169926bbef6522bea63e926d33765b");
   });
 

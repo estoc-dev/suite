@@ -9,8 +9,8 @@ export interface HttpServer {
 }
 
 /**
- * A request's body comes in as the handler reads it, so a handler that stops reading at a limit
- * holds none of the rest of a large body.
+ * why: a request's body comes in as the handler reads it rather than whole, so a handler that stops
+ * reading at a limit holds none of the rest of a large body.
  */
 export async function serve(
   handle: (request: Request) => Promise<Response>,
@@ -27,7 +27,7 @@ export async function serve(
     }
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body === null) outgoing.end();
-    // A client that went away takes no answer.
+    // why: a client that went away takes no answer.
     else await pipeline(Readable.from(response.body), outgoing).catch(() => {});
   });
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
@@ -43,13 +43,10 @@ function requestOf(incoming: IncomingMessage, origin: string): Request {
 }
 
 /**
- * The body of `incoming`, read as the stream is.
- *
- * - Nothing is read until the stream is, so that Node reads and drops a body
- *   that no one reads.
- * - Once the stream is canceled, the rest of the body is read and dropped
- *   too. `Readable.toWeb` closes the connection then, which a client can find
- *   closed under its next request.
+ * - why: nothing is read until the stream is, so that Node reads and drops a body that no one reads.
+ * - why: once the stream is canceled, the rest of the body is read and dropped too, rather than
+ *   through `Readable.toWeb`, which closes the connection then, and a client can find it closed
+ *   under its next request.
  */
 function bodyOf(incoming: IncomingMessage): ReadableStream<Uint8Array> {
   const chunks = incoming.iterator({ destroyOnReturn: false });

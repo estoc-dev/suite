@@ -23,8 +23,8 @@ const signedServices = honoredSignaturesAmong(verifiedSignaturesOf(serviceSchema
 const signedService = memberObjectOf(signedServices.rowSchema);
 
 /**
- * A Service carries its authority in the signature, so one that came in at a mailbox is honored as
- * one fetched.
+ * why: a Service carries its authority in the signature, so one that came in at a mailbox is
+ * honored as one fetched.
  */
 export const locations = signedServices.rowsTaking(locationSchema, {
   identifier: signedService.field("identifier"),
@@ -35,7 +35,7 @@ export const locations = signedServices.rowsTaking(locationSchema, {
 export async function servicesOf(identifier: Link<unknown>, task: Task): Promise<Signature[]> {
   const services: Signature[] = [];
   const locationsOfIdentifier = locations.rowsWhere("identifier", new LinkValue(identifier));
-  // The signature comes after `at`, so that of two Services at the same `at`, as services started
+  // why: the signature comes after `at`, so that of two Services at the same `at`, as services started
   // at once on one store can sign, every store takes the same one for the latest, whatever order
   // it took them in.
   for await (const { data } of locationsOfIdentifier.boundTo(task.snapshot).orderedBy("at", "service"))

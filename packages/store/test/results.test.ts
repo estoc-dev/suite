@@ -113,6 +113,14 @@ describe("the results of a uniform collection", () => {
     expect(errors).toEqual(["!unread is not read"]);
   });
 
+  it("are, of the rows that hold a value, those of every row the value is asked of", async () => {
+    const store = await storeHolding(greeting, unread);
+    const hello = words.rowsWhere("word", "hello").boundTo(await store.snapshot());
+    expect(await successesOf(hello)).toEqual(await successesOf(words.boundTo(await store.snapshot())));
+    expect(await failuresOf(hello)).toEqual(await failuresOf(words.boundTo(await store.snapshot())));
+    expect(await failuresOf(hello)).toHaveLength(1);
+  });
+
   it("are, of a union, the results of each collection in it, with one success where two gave the same row of a member", async () => {
     const shouted = indexOverObjects(heldBlobs, note, word, ({ data: { text } }) =>
       text.split(" ").map((each) => ({ word: each === "hello" ? each : each.toUpperCase() })),

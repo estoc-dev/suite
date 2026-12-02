@@ -1,23 +1,23 @@
 /**
- * One end of a line between a page and the runtime that holds the store. Each message sent comes out
- * whole at the other end, in the order sent. Both ends are inside the boundary of the user, so
- * nothing that crosses is kept from either.
+ * - must: an implementation delivers each message whole at the other end, in the order sent.
+ * - must: nothing that crosses is kept from either end, so connect both ends only inside the boundary
+ *   of the user that the store is in.
  */
 export interface Channel {
-  /** The channel may send `message` after this returns, so its bytes are left as they are. */
   send(message: Uint8Array<ArrayBuffer>): void;
   /**
-   * Takes the messages that come from then on. A channel has one receiver. `onClose` is called
-   * once, when either end closes.
+   * - must: call this once; a channel has one receiver.
+   * - must: an implementation calls `onClose` once, when either end closes.
    */
   receive(onMessage: (message: Uint8Array) => void, onClose: () => void): void;
   close(): void;
 }
 
 /**
- * A browser gives a port no event when either end closes, so the end that closes sends `null`
- * first, which is not a message. An end that is ended without closing, as by terminating its
- * worker, sends nothing: whoever ends it closes the other end too.
+ * - why: a browser gives a port no event when either end closes, so the end that closes sends `null`
+ *   first, which is not a message.
+ * - must: an end that is ended without closing, as by terminating its worker, sends nothing, so
+ *   whoever ends it closes the other end too.
  */
 export function portChannel(port: MessagePort): Channel {
   let isClosed = false;
@@ -42,7 +42,7 @@ export function portChannel(port: MessagePort): Channel {
   };
 }
 
-/** What a `WebSocket` of a browser and one of `ws` both are. */
+/** why: a structural type, so that a `WebSocket` of a browser and one of `ws` both fit. */
 interface Socket {
   binaryType: string;
   readonly readyState: number;
@@ -56,9 +56,10 @@ interface Socket {
 
 export function socketChannel(socket: Socket): Channel {
   socket.binaryType = "arraybuffer";
-  // A socket of `ws` throws an error that no one listens for. It closes next, which the receiver is told.
+  // why: a socket of `ws` throws an error that no one listens for; it closes next, which the receiver is told.
   socket.addEventListener("error", () => {});
-  // An earlier `open` listener can send while this channel still has waiting messages.
+  // why: an earlier `open` listener can send while this channel still has waiting messages, so `send`
+  // checks for waiting messages and not for `readyState`.
   let waitingMessages: Uint8Array<ArrayBuffer>[] | undefined = socket.readyState === socket.CONNECTING ? [] : undefined;
   socket.addEventListener("open", () => {
     for (const message of waitingMessages ?? []) socket.send(message);

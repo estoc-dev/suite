@@ -55,8 +55,8 @@ export class Post {
       secret: new LinkValue(secret.link),
     });
     await this.#tasks.run(async (task) => {
-      // The key is recorded first, so that a recorded mailbox has its key recorded wherever the
-      // writes are cut short.
+      // why: the key is recorded first, so that a recorded mailbox has its key recorded wherever
+      // the writes are cut short.
       await task.record({
         statements: [object.link],
         blobs: [object, secret, mailbox, transport].flatMap((each) => blobsOf(each)),
@@ -144,8 +144,8 @@ export class Inbox {
   }
 
   /**
-   * What does not open, and a bundle that the store refuses, are done with and leave no record,
-   * rather than wait for the blobs a bundle leaves out to reach the store.
+   * why: what does not open, and a bundle that the store refuses, are done with and leave no
+   * record, rather than wait for the blobs a bundle leaves out to reach the store.
    */
   async collect(pickup: Pickup, signal?: AbortSignal): Promise<Delivery[]> {
     if (pickup.mailbox !== this.mailbox)

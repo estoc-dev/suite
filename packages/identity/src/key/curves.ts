@@ -11,10 +11,10 @@ export interface Curve {
 }
 
 /**
- * - `curveScheme` alone makes one. A scheme that only verifies may have a member named `curve`
- *   too, and no curve signs in it.
- * - Its curve is in a private field, so that TypeScript takes no object of the same members for
- *   one.
+ * - why: `isCurveScheme` tests the class and not for a member named `curve`, as a scheme that only
+ *   verifies may have one too, and no curve signs in it.
+ * - why: its curve is in a private field, so that TypeScript takes no object of the same members
+ *   for one.
  */
 export class CurveScheme implements Scheme {
   readonly name: string;
@@ -49,9 +49,9 @@ export function curveScheme(
   return new CurveScheme(name, curve, message);
 }
 
-// Verification is strict so that one signing act has one valid encoding. Strict Ed25519 also
-// refuses small-order keys, which admit signatures that verify for many messages, so their holder
-// could later deny which one was signed.
+// why: verification is strict, not ZIP-215, so that one signing act has one valid encoding. Strict
+// Ed25519 also refuses small-order keys, which admit signatures that verify for many messages, so
+// their holder could later deny which one was signed.
 export const ed25519Curve: Curve = {
   publicKeyLength: 32,
   randomSecretKey: () => ed25519.utils.randomSecretKey(),
@@ -61,13 +61,11 @@ export const ed25519Curve: Curve = {
 };
 
 /**
- * ECDSA on secp256k1, over a 32-byte hash.
- *
- * - It signs a hash, so what a scheme gives it is a hash of the whole framed
- *   text, as `eip191`'s Keccak-256 is. Text given as it is would be cut to
- *   its first 32 bytes, and the rest left unsigned.
- * - Signatures are compact `r || s` without the recovery byte: the public
- *   key is already known, and the byte would be one more thing to vary.
+ * - must: a scheme on this curve gives it a 32-byte hash of the whole framed text, as `eip191`'s
+ *   Keccak-256 is. Text given as it is would be cut to its first 32 bytes, and the rest left unsigned.
+ * - why: keys are compressed, 33 bytes, so that each key has one form to compare.
+ * - why: signatures are compact `r || s` without the recovery byte: the public key is already
+ *   known, and the byte would be one more thing to vary.
  */
 export const secp256k1Curve: Curve = {
   publicKeyLength: 33,

@@ -12,14 +12,14 @@ export type ActionState =
   | { readonly kind: "performed"; readonly result: Uint8Array; readonly commits: readonly Link<unknown>[] };
 
 /**
- * The runtime gives a reply once and keeps none for the page, so leaving the page of an action for
- * a blob that its result links to would otherwise lose the result.
+ * why: the session is kept apart from the page, as the runtime gives a reply once and keeps none, so
+ * leaving the page of an action for a blob that its result links to would otherwise lose the result.
  */
 export class ActionSession {
   readonly form: ActionForm;
   readonly #source: ActionSource;
-  // A signal gives what it held before a write until the writes are flushed, and what performs
-  // right after a text is set reads that text. So the texts are held here, and the signal only
+  // why: a signal gives what it held before a write until the writes are flushed, and what performs
+  // right after a text is set reads that text, so the texts are held here, and the signal only
   // tells what shows them that one was set.
   readonly #texts = new Map<string, string>();
   readonly #trackTexts;
@@ -67,7 +67,7 @@ export class ActionSession {
   }
 }
 
-/** A runtime lists the same actions for as long as it runs, so the page reads their forms once. */
+/** why: a runtime lists the same actions for as long as it runs, so the page reads their forms once. */
 export class ActionSessions {
   readonly #source: ActionSource;
   #sessions: Promise<readonly ActionSession[]> | undefined;
@@ -88,7 +88,7 @@ export class ActionSessions {
     return this.#sessions;
   }
 
-  /** `historyEntry` tells the entry of the history of the browser that is at `place` from its other entries. */
+  /** must: give a `historyEntry` that tells the entry of the browser history at `place` from every other entry. */
   async enter({ action, filledField }: ActionPlace, historyEntry: string): Promise<ActionSession | undefined> {
     const session = (await this.all()).find(({ form }) => form.request.link === action);
     if (filledField !== undefined && !this.#filledHistoryEntries.has(historyEntry)) {

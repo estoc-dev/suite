@@ -15,17 +15,11 @@ import { recordedWrittenObjects, SqliteBackend, Store, writtenObjectsOf } from "
 import { memoryDatabases } from "./databases.ts";
 import { functionsMade, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
-// Two people, each with a store, handing each other bundles. What one writes is in their store,
-// with a record that it was written; what comes from the other is kept in the store, with a record
-// that it was received, and is read by following links from that record.
-
 const noteSchema = schema("Note", { text: string() });
 const replySchema = schema("Reply", { text: string(), inReplyTo: link() });
 const receivedSchema = schema("Received", { bundle: link<never>() });
 const contactSchema = schema("Contact", { name: string() });
 
-// Both people run one application, which gives its schemas with each write;
-// the store keeps those that what is written names.
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
 const newStore = () => new Store(new SqliteBackend(memoryDatabases()), functionsMade());
 

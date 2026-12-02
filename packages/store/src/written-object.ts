@@ -4,7 +4,7 @@ import type { RecordBatch } from "./batch.ts";
 import { type Index, recordedStatements } from "./collection.ts";
 import { memberObjectOf } from "./definition.ts";
 
-/** `at` is when `object` was written, by the clock of the device that wrote it. */
+/** must: read `at` as when `object` was written, by the clock of the device that wrote it. */
 export const writtenObjectSchema = schema("Written Object", { object: link(), at: unixMilliseconds() });
 
 export type WrittenObjectData = DataOf<typeof writtenObjectSchema>;
@@ -23,7 +23,7 @@ export function writtenObjectsOf(objects: Iterable<Link<unknown>>, at: number): 
 
 const writtenObject = memberObjectOf(writtenObjectSchema);
 
-/** A row is encoded to the same bytes as the Written Object it comes of, so the rows are those Written Objects. */
+/** why: a row is encoded to the same bytes as the Written Object it comes of, so the rows are those Written Objects. */
 export const recordedWrittenObjects: Index<WrittenObjectData> = recordedStatements.rowsTaking(writtenObjectSchema, {
   object: writtenObject.field("object"),
   at: writtenObject.field("at"),

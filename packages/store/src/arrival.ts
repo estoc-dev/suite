@@ -7,7 +7,7 @@ import { inboundSchema } from "./inbound.ts";
 import { NamedFunction } from "./mapping.ts";
 import { writtenObjectSchema } from "./written-object.ts";
 
-/** `at` is the `at` of the Inbound or Written Object, by the clock of the device that recorded it. */
+/** must: read `at` as by the clock of the device that recorded the Inbound or Written Object. */
 export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
 
 export type ArrivalData = DataOf<typeof arrivalSchema>;
@@ -15,7 +15,7 @@ export type ArrivalData = DataOf<typeof arrivalSchema>;
 const inbound = memberObjectOf(inboundSchema);
 const writtenObject = memberObjectOf(writtenObjectSchema);
 
-// A root has a row whatever it is.
+// why: a root has a row whatever it is; only the objects in its closure are picked by the schema they name.
 const rootArrivals = recordedStatements
   .rowsTaking(arrivalSchema, { object: inbound.field("bundle"), at: inbound.field("at") })
   .union(
@@ -41,16 +41,12 @@ const earliestArrivalOfObject = new NamedFunction(
   },
 );
 
-/** What a store runs to read the indexes made here: its table holds each of them. */
+/** must: give these to the function table of a store that reads the indexes made here. */
 export const arrivalFunctions: readonly NamedFunction<ValueMap>[] = [earliestArrivalOfObject];
 
 /**
- * One row of each root and of each object that names `schema` in the closure of a root, with the
- * earliest `at` that any record has of it.
- * - Where a store keeps a blob says nothing here, so the same bytes sent by someone else change no
- *   time unless they are recorded as coming in.
- * - What a closure holds is told by the schema it names, so an object that names `schema` and does
- *   not fit it has a time as well, as a root has whatever it is.
+ * why: the time comes of the records and not of where a store keeps a blob, so the same bytes sent
+ * by someone else change no time unless they are recorded as coming in.
  */
 export function earliestArrivalsOf(schema: Schema): Index<ArrivalData> {
   const arrivalsOfSchema = closureArrivals.rowsWhere("schema", new LinkValue(schema.link));

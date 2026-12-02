@@ -14,10 +14,6 @@ import type { People, Person } from "./person.ts";
 
 const { signedIdentities } = identityKit;
 
-/**
- * A root that signs one identity twice with a signer that signs with randomness makes two identity
- * versions at one `at`, told apart by the links of their signed identities.
- */
 const identityVersionSchema = schema("Identity Version", {
   identifier: link(),
   at: unixMilliseconds(),
@@ -45,18 +41,13 @@ export const identityVersionsOfBlob = new NamedFunction(
   },
 );
 
-/**
- * A row of each Signed Identity among the blobs that `collection` gives, where it and each identity
- * version it follows verify. One that does not verify fails. A blob that names the schema of a
- * Signed Identity and does not fit it is not one, and gives no row.
- */
 export function identityVersionsOver(collection: Collection): Index<IdentityVersionData> {
   return indexOver(collection, identityVersionsOfBlob);
 }
 
 /**
- * A store takes in identity versions from anyone it corresponds with. One that its root signed
- * gives a row whether or not a signature that carries it is honored.
+ * why: over every blob held, as a store takes in identity versions from anyone it corresponds with;
+ * one that its root signed gives a row whether or not a signature that carries it is honored.
  */
 export const identityVersions = identityVersionsOver(heldBlobs);
 
@@ -159,6 +150,8 @@ export function countingVersionsAmong(versions: readonly IdentityVersionData[]):
   return countingVersions;
 }
 
+// why: a root that signs one identity twice with a signer that signs with randomness makes two
+// identity versions at one `at`, so the links of their signed identities break the tie.
 function compareIdentityVersions(a: IdentityVersionData, b: IdentityVersionData): number {
   const [link, otherLink] = [a.signedIdentity.link, b.signedIdentity.link];
   return a.at !== b.at ? a.at - b.at : link < otherLink ? -1 : link > otherLink ? 1 : 0;

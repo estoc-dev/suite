@@ -24,13 +24,12 @@ const mailboxIn = (bundle: Bundle) => mailboxAt(bundle.link, bundle, options);
 describe("a mailbox", () => {
   it("carries a bundle to the queue it names, sealed so that its key opens it", async () => {
     const queue = network.queue();
-    // Bob hands the mailbox out on its own, in a QR code say.
     await (await mailboxIn(queue.mailbox(bob.publicKey))).send(signature.link, [...signature.blobs, hello.bytes]);
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
     expect(bundle.get(hello.link)).toEqual(hello.bytes);
-    // Bob reads with a kit of his own, which has verified nothing that Alice signed, so who signed
-    // is read from the blobs that the mailbox carried.
+    // why: Bob reads with a kit of his own, which has verified nothing that Alice signed, so who
+    // signed is read from the blobs that the mailbox carried.
     const bobsSignatures = loadIdentity([ed25519]).signatures;
     expect((await bobsSignatures.read(bundle.link, bundle)).signedIdentity.identity).toEqual(
       identities.encode(alice.key, { at: 0 }),

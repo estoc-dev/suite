@@ -22,9 +22,6 @@ import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { type Lineage, type LineageNodeObject, lineageNodeSchema, lineages } from "../src/index.ts";
 
-// An application that keeps notes in series, and records the head of a
-// lineage each time it appends a version.
-
 const note = schema("Note", { text: string() });
 const first = encodeObject(note, { text: "first" });
 const second = encodeObject(note, { text: "second" });

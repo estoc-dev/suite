@@ -41,16 +41,10 @@ import {
 import { actorCarrying } from "./actors.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 
-// People who each keep a store and receive at a mailbox of their own. Whoever
-// takes someone's messages at some mailboxes signs a grant of them to that
-// someone, writes the signature to their own store and sends it to them or hands
-// it over out of band, and each reads the latest grant of a series from their own
-// store.
-
 const { signatures, signedIdentities, publish } = identityKit;
 const network = new MemoryNetwork();
 
-// One clock for everyone, so that what comes in later is recorded with the greater `at`.
+// why: one clock for everyone, so that what comes in later is recorded with the greater `at`.
 let now = 0;
 const clock = () => ++now;
 
@@ -83,7 +77,6 @@ async function person(fill: number, backend = new SqliteBackend(nodeDatabases())
   return { actor, signedIdentity, identifier, store, tasks, post, inbox, collect };
 }
 
-// The agent signs by `identityVersion` whatever the store holds, as a device its root removed still can.
 const personSigningAs = (someone: Person, agent: Signer, identityVersion: SignedIdentityObject): Person => ({
   ...someone,
   actor: actorCarrying(agent, identityVersion),
@@ -91,14 +84,12 @@ const personSigningAs = (someone: Person, agent: Signer, identityVersion: Signed
   identifier: identityVersion.identity.identifier,
 });
 
-// A mailbox at a queue of its own, which no one receives at, in `person`'s store.
 async function writeMailboxIn({ store }: Person): Promise<Link<EncodedObject<MailboxData>>> {
   const mailbox = network.queue().mailbox(new Uint8Array(32).fill(7));
   await store.write({ roots: [mailbox.link], blobs: [...mailbox.blobs()] });
   return mailbox.link;
 }
 
-// The blobs a store that holds the mailboxes of `grant` takes to write it, to `to`, beside those of a signature over it.
 const blobsOf = (grant: EncodedObject, to: Person) => [
   grant.bytes,
   ...mailboxGrantSchema.blobs,
@@ -347,8 +338,6 @@ describe("the latest grant of one person to another", () => {
     const signature = await give(alice, bob, [alice.inbox.mailbox], 1_000);
     await send(alice, bob, signature.link);
 
-    // Mallory has seen Alice's signed identity and a signature of hers, and
-    // puts them over a later grant of a mailbox Mallory receives at.
     const grant = mailboxGrantTo(bob.signedIdentity, [mallory.inbox.mailbox], 2_000);
     const forgedSignature = encodeObject(signatures.schema, {
       signedIdentity: new LinkValue(signature.signedIdentity.link),
@@ -370,7 +359,6 @@ describe("the latest grant of one person to another", () => {
   });
 });
 
-// A wallet lists one agent at 1_000, and at 5_000 lists another in its place.
 const wallet = signerOf(11);
 const [formerAgent, currentAgent] = [signerOf(12), signerOf(13)];
 const listingIdentityVersion = await publish(wallet, { agents: [formerAgent.key], at: 1_000 });
@@ -412,7 +400,6 @@ describe("a grant by an agent that a later identity version does not list", () =
   it("is not honored when it comes in after that identity version came in below the root of a bundle", async () => {
     const { former, current, bob } = await twoPeople();
     const carol = await person(3);
-    // Carol's grant is to that identity version, and only her signature is at the root.
     const toWallet = await give(carol, current, [carol.inbox.mailbox], 6_000);
     await handOver(carol, bob, toWallet.link);
 

@@ -12,7 +12,7 @@ import type { Reading } from "./reading.ts";
 import { messageOf, quantityOf, typeNameOf } from "./text.ts";
 import { linkView, valueView } from "./value-view.tsx";
 
-// A value has a line to itself here, so a string is shown with its quotes and what an array or a
+// why: a value has a line to itself here, so a string is shown with its quotes and what an array or a
 // map holds is shown under it.
 function heldView(value: Value, partCount: number): JSX.Element {
   if (typeof value === "string") return <span class="mono string">{JSON.stringify(value)}</span>;
@@ -21,7 +21,7 @@ function heldView(value: Value, partCount: number): JSX.Element {
   return valueView(value);
 }
 
-// The problems of an array or a map come before what it holds, so that they are not read as those of its last part.
+// why: the problems of an array or a map come before what it holds, so they are not read as those of its last part.
 function slotView({ value, meaning, problems, parts }: Slot, key?: string): JSX.Element {
   return (
     <div class={key === undefined ? "slot" : "slot part"}>
@@ -75,7 +75,7 @@ function fieldTableView({ rows }: FieldTable, isTyped: boolean): JSX.Element {
   );
 }
 
-// A title is the one the schema gave itself, so it is shown beside the link of the schema, which
+// why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
 // is what tells one schema from another of the same title.
 function schemaView(schema: NamedSchema, object: InspectedObject, { unplacedProblems }: FieldTable): JSX.Element {
   if (schema.kind === "absent")
@@ -112,7 +112,7 @@ function schemaView(schema: NamedSchema, object: InspectedObject, { unplacedProb
   );
 }
 
-// What the page reads the object as stands above its fields and does not take their place: the
+// why: what the page reads the object as stands above its fields and does not take their place, as the
 // fields are what the blob says of itself.
 function readingView(reading: Reading): JSX.Element {
   return (

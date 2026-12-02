@@ -5,8 +5,8 @@ import { ed25519, eip191, type Key, SoftwareSigner, signingText, solanaOffchain,
 const digest = Uint8Array.from({ length: 32 }, (_, i) => i);
 const otherDigest = digest.map((byte) => byte ^ 0xff);
 
-// The Hardhat and Anvil development account #0, so the vector can be
-// reproduced with any Ethereum tooling.
+// why: the Hardhat and Anvil development account #0, so the vector can be reproduced with any
+// Ethereum tooling.
 const secp256k1Secret = hexToBytes("ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
 const ed25519Secret = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 
@@ -64,10 +64,7 @@ describe("signingText", () => {
   });
 });
 
-// Signatures made outside this package, by the Ed25519 of Python's
-// cryptography package, viem's `signMessage` and `@solana/offchain-messages`,
-// over `signingText(digest)`.
-describe("signatures made elsewhere", () => {
+describe("signatures made by Python's cryptography, viem and @solana/offchain-messages", () => {
   test("an Ed25519 signature over the text itself verifies, and a software signer makes the same one", async () => {
     const key: Key = {
       scheme: ed25519,

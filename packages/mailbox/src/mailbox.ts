@@ -16,31 +16,32 @@ import { publicKeyFrom, seal } from "./key.ts";
 import { type MailboxData, mailboxSchema } from "./schema.ts";
 
 /**
- * A transport carries ciphertexts even where it encrypts on its own: a message is kept, passed on
- * and can arrive late, so the layer from end to end is the same whatever carries it.
+ * why: a transport carries ciphertexts even where it encrypts on its own: a message is kept, passed
+ * on and can arrive late, so the layer from end to end is the same whatever carries it.
  */
 export interface Transport<F extends ValueMap = ValueMap> {
   readonly schema: Schema<F>;
   /**
-   * Throws `UndeliveredMessage` when the transport object names a place that no route reaches, so
-   * that a sender turns back that mailbox alone.
+   * must: an implementation throws `UndeliveredMessage` when the transport object names a place that
+   * no route reaches, so that a sender turns back that mailbox alone.
    */
   routeTo(transport: F): Route;
 }
 
 export interface Route {
   /**
-   * Resolving says only that the ciphertext was handed on: nothing confirms that a message arrived,
-   * and none is sent again. It rejects with `UndeliveredMessage` when the ciphertext cannot be
-   * handed on.
+   * - must: an implementation rejects with `UndeliveredMessage` when the ciphertext cannot be handed on.
+   * - must: a caller takes resolving only as the ciphertext handed on: nothing confirms that a message
+   *   arrived, and none is sent again.
    */
   deliver(ciphertext: Uint8Array<ArrayBuffer>): Promise<void>;
 }
 
 /**
- * - `later`: the same can be sent again later, as when the network is down or the mailbox is full.
- * - `gone`: the mailbox takes nothing more, and another is needed.
- * - `refused`: the mailbox takes others but not this one, as when it is too large.
+ * must: a transport picks the kind by what a sender can do next: `later` when the same can be sent
+ * again later, as when the network is down or the mailbox is full; `gone` when the mailbox takes
+ * nothing more and another is needed; `refused` when the mailbox takes others but not this one, as
+ * when it is too large.
  */
 export class UndeliveredMessage extends Error {
   override readonly name = "UndeliveredMessage";
@@ -73,8 +74,8 @@ export class Mailbox {
 }
 
 /**
- * A mailbox whose transport is not given is out of reach as much as one that its transport has no
- * route to, so it too is turned back as gone, and a sender goes on to the others it is given.
+ * why: a mailbox whose transport is not given is out of reach as much as one that its transport has
+ * no route to, so it too is turned back as gone, and a sender goes on to the others it is given.
  */
 export async function mailboxAt(
   link: Link<EncodedObject<MailboxData>>,

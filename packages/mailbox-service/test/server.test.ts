@@ -92,7 +92,10 @@ async function recordedSignaturesOf(store: Store) {
     if ((await readObjectNaming(store, link, signatures.schema)) !== undefined) links.push(link);
   return links;
 }
-/** Read by a kit of its own, as a client reads a response, so that what the test signed is read from the bundle. */
+/**
+ * why: read by a kit of its own, as a client reads a response, so that what the test signed is read
+ * from the bundle.
+ */
 const signatureIn = (bundle: Reader, link: Link<unknown>) => loadIdentity(schemes).signatures.read(link, bundle);
 
 async function rootOf(service: MailboxService) {
@@ -135,7 +138,6 @@ async function acceptanceBy(
   return encodeBundle(signature.link, signature.blobs);
 }
 
-/** A signer as `signer` that, while `isHolding`, holds each signature back until it is released, the first asked first. */
 function heldSigner(signer: Signer) {
   const pending: (() => void)[] = [];
   const holder = {
@@ -534,8 +536,6 @@ describe("a mailbox service", () => {
   });
 
   it("answers alike from two starts at once on one store, at two origins, though both sign the same at", async () => {
-    // Each start signs only once both have read the store, as starts can
-    // whose signer answers over a network.
     let release = () => {};
     const bothRead = new Promise<void>((resolve) => (release = resolve));
     let startsLeft = 2;
@@ -602,7 +602,6 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     expect(rows).toEqual([{ identifier, signedIdentity: new LinkValue(signedIdentity.link) }]);
   });
 
-  // The clock of the service counts up a millisecond a reading.
   it("has the identity version that the acceptance carried as come a reading of the clock before the at of the acknowledgement", async () => {
     const { store, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
     const { object } = await signatureIn(acknowledgement, acknowledgement.link);
@@ -700,7 +699,6 @@ describe("a mailbox service started again", () => {
     await store.write({ roots: [first.link], blobs: first.blobs });
     await memoryService({ store, start: 1_000 });
 
-    // A start asks the keyring for its signer once it has taken its snapshot, and is held there.
     let release = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -914,11 +912,6 @@ async function mailboxAcknowledgementIn(response: Response) {
   };
 }
 
-/**
- * A mailbox sealed to `key` that `actor` opens at `service`, under the
- * account of whoever it signs for, which is open already: the link of the service's
- * signature over the acknowledgement, and what the acknowledgement says.
- */
 async function openMailbox(service: MailboxService, actor: FixedActor, key = keyOf(0x11)) {
   const { file } = await mailboxRequest(actor, (await rootOf(service)).mailbox.offer, key);
   const response = await postMailboxRequest(service, file);
@@ -1027,9 +1020,9 @@ class WatchedBackend extends SqliteBackend {
 }
 
 describe("a mailbox service whose store holds a later identity version than a request carries", () => {
-  // The service reads the identity versions its store holds before it reads a request's body, and
-  // keeps one it has read. So the store takes a later version while the body comes in, for the
-  // service to read after it, and `onRead` runs at the first read of that version.
+  // why: the service reads the identity versions its store holds before it reads a request's body,
+  // and keeps one it has read, so the store takes a later version while the body comes in, for the
+  // service to read after it.
   async function serviceHoldingLaterVersion(options: Parameters<typeof memoryService>[0] = {}) {
     const backend = new WatchedBackend(nodeDatabases());
     const store = memoryStore(backend);
@@ -1407,7 +1400,7 @@ describe("a mailbox that a service opened", () => {
       ciphertextOf(4, 1_536 * KiB),
     ];
     for (const ciphertext of [a, b, c, d]) expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
-    // Compared by link, since a difference between bytes this large takes long to print.
+    // why: compared by link, since a difference between bytes this large takes long to print.
     const linksAt = async (receipts: readonly Uint8Array[]) =>
       (await queueAt(service, mailbox, actor, receipts)).map((ciphertext) => linkOf(ciphertext));
     expect(await linksAt([])).toEqual([linkOf(a), linkOf(b)]);

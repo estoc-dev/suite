@@ -1,4 +1,4 @@
-import { type Bytes, type Link, linkOf, readObject } from "@estoc/object";
+import { type Bytes, type Link, linkOf } from "@estoc/object";
 import {
   type Batch,
   closureIn,
@@ -9,24 +9,24 @@ import {
   recordsOf,
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
-import { collectionSchema, membersOf } from "./collection-object.ts";
+import { readMembers } from "./collection-object.ts";
 import { FunctionTable } from "./mapping.ts";
 import { KeptRows } from "./source.ts";
 import type { SqliteBackend } from "./sqlite-backend.ts";
 
 /**
- * - Holding a blob says that it came in, and not whose it is: what reads the blobs themselves reads
- *   a stranger's among them. A statement is the store's own where a Record links to it, so one of
- *   the same schema that came in a bundle records nothing.
- * - A store keeps no rule about who reads what. Packages are given tasks of it, which read the whole
- *   of it, Secrets and Records as well, and what shows a part of it to an app, or sends a closure to
- *   another party, leaves out or refuses what is not to go there.
- * - Records are not signed, and `record` records any statement, so it is no boundary between the
- *   programs that share a store. A program records what it composed itself, and puts an object
+ * - must: holding a blob says that it came in, and not whose it is, so what reads the blobs
+ *   themselves reads a stranger's among them. A statement is the store's own where a Record links to
+ *   it; one of the same schema that came in a bundle records nothing.
+ * - must: a store keeps no rule about who reads what. Packages are given tasks of it, which read the
+ *   whole of it, Secrets and Records as well, so what shows a part of it to an app, or sends a
+ *   closure to another party, leaves out or refuses what is not to go there.
+ * - must: Records are not signed, and `record` records any statement, so it is no boundary between
+ *   the programs that share a store. A program records what it composed itself, and puts an object
  *   that came from elsewhere inside a statement of its own; the store does not enforce it.
- * - There is no transaction that reads and then writes. Two devices that each find something
- *   missing will both write it, so what has to come out as one is written so that every device
- *   writes the same object, with the same link.
+ * - must: there is no transaction that reads and then writes. Two devices that each find something
+ *   missing will both write it, so write what has to come out as one so that every device writes the
+ *   same object, with the same link.
  */
 export interface Store {
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -34,20 +34,8 @@ export interface Store {
   write(batch: Batch): Promise<void>;
   record(batch: RecordBatch): Promise<void>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
-  /**
-   * The blobs that the collection object at `link` lists, as a collection to read and to bind
-   * others to: they are its members, whatever the store comes to hold.
-   */
   heldCollection(link: Link<unknown>): Promise<Collection>;
-  /**
-   * The blobs held now, as a collection to read and to bind others to. What is written afterwards
-   * is no part of it, and another snapshot holds that.
-   */
   snapshot(): Promise<Collection>;
-  /**
-   * The first `blobCount` blobs held, in the order they were written. It throws where the store
-   * holds fewer.
-   */
   snapshotAt(blobCount: number): Promise<Collection>;
 }
 
@@ -75,8 +63,7 @@ export class StoreOf implements Store {
   async record({ statements, blobs }: RecordBatch): Promise<void> {
     const givenBlobs = hashedBlobs(blobs);
     const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
-    // Each Record goes after the closure of its statement, so the blobs listed up to a Record hold
-    // its statement whole.
+    // why: each Record goes after the closure of its statement, so the blobs listed up to a Record hold its statement whole.
     await this.#backend.put(await leavesFirst(hashedBatch.records, hashedBatch.blobs, this.#backend));
   }
 
@@ -85,7 +72,7 @@ export class StoreOf implements Store {
   }
 
   async heldCollection(link: Link<unknown>): Promise<Collection> {
-    const members = membersOf(await readObject(this, link, collectionSchema));
+    const members = await readMembers(this, link);
     return new Collection(expressionOf(heldBlobs), this.#keptRows.sourceOfMembers(members));
   }
 

@@ -204,7 +204,7 @@ describe("an action performed in the tasks of a store", () => {
     const keepTask = actionOver(schema("Keep Task", {}), schema("Kept Task", {}), (_, tasks) =>
       tasks.run(async (task) => {
         tasksGiven.push(task);
-        // It runs once this has answered, and before `perform` takes the answer.
+        // why: it runs once this has answered, and before `perform` takes the answer.
         queueMicrotask(() =>
           batchesBegun.push(task.write({ roots: [card("ace").link], blobs: [card("ace").bytes, ...cardSchema.blobs] })),
         );

@@ -1,11 +1,7 @@
 import type { Schema, ValueMap } from "@estoc/object";
 import { type Action, type ActionOutcome, perform, type Tasks } from "@estoc/store";
 
-/**
- * An action with the environment it is performed in, which takes as a request the data of an
- * object that was read with no schema in hand. It is bound to no store: whoever performs it gives
- * the tasks it runs.
- */
+/** why: `perform` takes any `ValueMap` and validates it, as a request is read with no schema in hand. */
 export interface ListedAction {
   readonly requestSchema: Schema;
   readonly resultSchema: Schema;

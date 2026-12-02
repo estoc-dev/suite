@@ -26,23 +26,16 @@ import { byLink, schemaLinkOf } from "./fixtures.ts";
 
 const secretKey = new Uint8Array(32).fill(1);
 
-// An Ed25519 signature `R || S` with the group order added to S, which a
-// verifier that does not check S against it would take.
-const withOrderAdded = (signature: Uint8Array) => {
+const withOrderAddedToS = (signature: Uint8Array) => {
   const s = bytesToNumberLE(signature.subarray(32)) + edwards.Point.CURVE().n;
   return Uint8Array.of(...signature.subarray(0, 32), ...numberToBytesLE(s, 32));
 };
 
-// A secp256k1 signature `r || s` with s negated, which a verifier that takes
-// high s would take.
 const withSNegated = (signature: Uint8Array) => {
   const s = secp256k1.Point.CURVE().n - bytesToNumberBE(signature.subarray(32));
   return Uint8Array.of(...signature.subarray(0, 32), ...numberToBytesBE(s, 32));
 };
 
-// A scheme written as a `Scheme` alone, with no curve of this package: P-256
-// over the SHA-256 of the text, its signatures in DER and of no fixed
-// length, as a passkey's are.
 const p256Der: Scheme = {
   name: "p256-der",
   publicKeyLength: 33,
@@ -60,9 +53,9 @@ const withDerSNegated = (signature: Uint8Array) => {
 };
 
 test.each([
-  { scheme: ed25519, reencoded: withOrderAdded },
+  { scheme: ed25519, reencoded: withOrderAddedToS },
   { scheme: eip191, reencoded: withSNegated },
-  { scheme: solanaOffchain, reencoded: withOrderAdded },
+  { scheme: solanaOffchain, reencoded: withOrderAddedToS },
 ])("$scheme.name keeps the rules for a scheme", async ({ scheme, reencoded }) => {
   expect(await checkScheme(scheme, SoftwareSigner.fromSecretKey(scheme, secretKey), reencoded)).toEqual([]);
 });
@@ -132,7 +125,7 @@ describe("a scheme given as a Scheme alone", () => {
     const note = schema("Note", { text: string() });
     const signedIdentity = await publish(p256Signer);
     const signature = await signatures.sign(encodeObject(note, { text: "hello" }), p256Signer, signedIdentity);
-    // A kit keeps what it signed, so another one reads the signature from its blobs.
+    // why: a kit keeps what it signed, so another one reads the signature from its blobs.
     const read = await loadIdentity([ed25519, p256Der]).signatures.read(signature.link, byLink(signature.blobs));
     expect(isSameKey(read.key, p256Signer.key)).toBe(true);
     expect(read.signature.length).not.toBe(64);

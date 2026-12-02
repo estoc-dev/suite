@@ -21,7 +21,6 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-/** A keyring whose every call is a task of a store over `backend`. */
 function keyringOver(backend = new SqliteBackend(nodeDatabases()), kit = secretKeys) {
   const tasks = new Tasks(new Store(backend), () => 0);
   const keyring = new Keyring(kit);
@@ -67,7 +66,7 @@ describe("a keyring", () => {
     };
     const backend = new SqliteBackend(nodeDatabases());
     const keyring = keyringOver(backend, loadIdentity([handwrittenScheme]).secretKeys);
-    // @ts-expect-error: refused at compile time too
+    // @ts-expect-error: an object written by hand has no private curve of a `CurveScheme`.
     await expect(keyring.generate(handwrittenScheme)).rejects.toThrow(/not one a curve signs in/);
     expect(await recordedStatements.boundTo(await new Store(backend).snapshot()).members()).toEqual([]);
   });

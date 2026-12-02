@@ -127,7 +127,7 @@ describe("a client of a runtime that is given actions", () => {
   it("is refused a request whose link is to an object of another schema than its field takes, and nothing is written", async () => {
     const store = await storeOfNote();
     const client = clientOf(store, [], [listedAction(annotate, {})]);
-    // A page writes a request with no types in hand, so a link of it can be to anything.
+    // why: a page writes a request with no types in hand, so a link of it can be to anything.
     const request = encodeObject<ValueMap>(annotate.requestSchema, {
       note: new LinkValue(noteSchema.link),
       text: "seen",

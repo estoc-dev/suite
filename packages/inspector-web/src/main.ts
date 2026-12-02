@@ -10,7 +10,7 @@ const drawLatest = latestOnly(draw);
 
 const show = () => void drawLatest(pageOf(fileTask, location.hash));
 
-// The links of one file are mostly absent from the next, so a file opens at its root.
+// why: the links of one file are mostly absent from the next, so a file opens at its root.
 function open(file: File): void {
   fileTask = readFile(file);
   history.replaceState(null, "", location.pathname + location.search);

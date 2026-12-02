@@ -707,7 +707,8 @@ describe("a mailbox service started again", () => {
     const startedElsewhere = await memoryService({ store: elsewhere, origin: "https://post.example", start: 500 });
     const signedElsewhere = await bundleOf(await getRoot(startedElsewhere.service));
 
-    // A start reads the store once for each of the two views it selects by, and the second is held.
+    // The second reading of the store in a start is the snapshot it selects a Service by. It is held
+    // until the other Service is written.
     let release = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;

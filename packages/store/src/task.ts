@@ -4,10 +4,14 @@ import type { Store } from "./store.ts";
 import type { View } from "./view.ts";
 
 /**
- * One reading of what changes while a program runs: the time, and the blobs a store holds. What
- * works from a task works from the same time and the same blobs however long it takes.
+ * One reading of what changes while a program runs: the time, and the blobs a store holds.
  *
- * `at` is in milliseconds since the Unix epoch.
+ * - The rows of `snapshot`, and of each view that `view` reads, are of the blobs the store held when
+ *   the task began, however long the task takes.
+ * - What a view reads by link is read from the store as it is by then, which may hold more than the
+ *   snapshot does. A link names a blob by its content, so the blob that a link from a row reads is
+ *   the same whenever the store holds it.
+ * - `at` is in milliseconds since the Unix epoch.
  */
 export interface Task {
   readonly at: number;

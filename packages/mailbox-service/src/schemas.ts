@@ -32,7 +32,7 @@ export const accountOfferSchema = schema("Account offer", { identity: link() });
 
 export type AccountOfferData = DataOf<typeof accountOfferSchema>;
 
-/** `at` is when the service received the acceptance, by the service's clock. */
+/** `at` is when the service acknowledged the acceptance, by the service's clock. */
 export const acknowledgementSchema = schema("Acknowledgement", {
   acceptance: link(),
   at: unixMilliseconds(),
@@ -72,7 +72,7 @@ export const mailboxRequestSchema = schema("Mailbox request", {
 
 export type MailboxRequestData = DataOf<typeof mailboxRequestSchema>;
 
-/** `at` is when the service received the request, by the service's clock. */
+/** `at` is when the service acknowledged the request, by the service's clock. */
 export const mailboxAcknowledgementSchema = schema("Mailbox acknowledgement", {
   request: link(),
   at: unixMilliseconds(),

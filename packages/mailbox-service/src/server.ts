@@ -14,7 +14,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { peopleView, receiveIdentityVersion } from "@estoc/people";
-import { Intake, type Store, sendableBlobs, Task } from "@estoc/store";
+import { Intake, type Store, sendableBlobs, type Task, Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
 import { acknowledgementOfAcceptance } from "./acknowledgements.ts";
@@ -64,26 +64,25 @@ export interface ServiceOptions {
 type SignedRequest = {
   readonly signature: Signature;
   readonly bundle: Bundle;
-  /** Begun once the identity version that the signature carries was received, so its snapshot holds it. */
-  readonly task: Task;
 };
 
 class MailboxService {
   readonly #notary: Notary;
+  readonly #tasks: Tasks;
   readonly #store: Store;
   readonly #accounts: Accounts;
   readonly #mailboxes: Mailboxes;
-  readonly #clock: () => number;
 
   constructor(
     notary: Notary,
-    { store, accounts, mailboxes, clock }: Required<Pick<ServiceOptions, "store" | "accounts" | "mailboxes" | "clock">>,
+    tasks: Tasks,
+    { store, accounts, mailboxes }: Pick<ServiceOptions, "store" | "accounts" | "mailboxes">,
   ) {
     this.#notary = notary;
+    this.#tasks = tasks;
     this.#store = store;
     this.#accounts = accounts;
     this.#mailboxes = mailboxes;
-    this.#clock = clock;
   }
 
   get identifier(): Link<unknown> {
@@ -93,9 +92,10 @@ class MailboxService {
   /** It answers any origin, since no request carries credentials. */
   async fetch(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
-    const task = await this.#beginTask();
-    const locations = await task.view(locationsView);
-    const [latest, ...earlier] = await locations.servicesOf(this.#notary.identifier, await task.view(peopleView));
+    const [latest, ...earlier] = await this.#tasks.run(async (task) => {
+      const locations = await task.view(locationsView);
+      return locations.servicesOf(this.#notary.identifier, await task.view(peopleView));
+    });
     if (latest === undefined) throw new Error("the store holds no Service of the service's");
     if (pathname === "/") return answerTo(request, "GET", () => this.#answerWith(latest.link, 200));
     const id = pathname.slice(1);
@@ -130,10 +130,15 @@ class MailboxService {
    * Whether the signature is honored is asked of the identity versions the service holds once the
    * whole body has come in, however long the sender took to send it. So an agent its root removed
    * is refused even when they have an account, and even for a request that was acknowledged before.
-   * The identity version that the signature carries is received before that is asked, and the
-   * service holds it whatever it answers: its root signed it, which does not depend on the request.
+   * The identity version that the signature carries is received in a task before the one that asks,
+   * and the service holds it whatever it answers: its root signed it, which does not depend on the
+   * request.
    */
-  async #readSigned(request: Request, limit: number): Promise<SignedRequest | Response> {
+  async #answerSigned(
+    request: Request,
+    limit: number,
+    answerIn: (signedRequest: SignedRequest, task: Task) => Promise<Response>,
+  ): Promise<Response> {
     const file = await readBody(request.body, limit);
     if (file === undefined) return answer(413, `a request holds at most ${limit} bytes`);
     let bundle: Bundle;
@@ -144,125 +149,125 @@ class MailboxService {
     } catch (error) {
       return answer(400, reasonOf(error));
     }
-    const { at: receivedAt } = await this.#beginTask();
-    await receiveIdentityVersion(signature.signedIdentity, new Intake(this.#store), receivedAt);
-    const task = await this.#beginTask();
-    if (!(await (await task.view(peopleView)).honors(signature))) {
-      const { key, signedIdentity } = signature;
+    const { key, signedIdentity } = signature;
+    await this.#tasks.run(({ at }) => receiveIdentityVersion(signedIdentity, new Intake(this.#store), at));
+    return this.#tasks.run(async (task) => {
+      if (await (await task.view(peopleView)).honors(signature)) return answerIn({ signature, bundle }, task);
       return answer(
         403,
         `the signature by ${key.link} is not honored by the identity versions of ${signedIdentity.identity.identifier}`,
       );
-    }
-    return { signature, bundle, task };
+    });
   }
 
-  async #readSignedObject<F extends ValueMap>(
+  #answerSignedObject<F extends ValueMap>(
     request: Request,
     limit: number,
     schema: Schema<F>,
-  ): Promise<(SignedRequest & { readonly object: EncodedObject<F> }) | Response> {
-    const signedRequest = await this.#readSigned(request, limit);
-    if (signedRequest instanceof Response) return signedRequest;
-    const { signature, bundle } = signedRequest;
-    try {
-      return { ...signedRequest, object: await readObject(bundle, signature.object, schema) };
-    } catch (error) {
-      return answer(400, reasonOf(error));
-    }
+    answerIn: (signedRequest: SignedRequest & { readonly object: EncodedObject<F> }, task: Task) => Promise<Response>,
+  ): Promise<Response> {
+    return this.#answerSigned(request, limit, async (signedRequest, task) => {
+      const { signature, bundle } = signedRequest;
+      let object: EncodedObject<F>;
+      try {
+        object = await readObject(bundle, signature.object, schema);
+      } catch (error) {
+        return answer(400, reasonOf(error));
+      }
+      return answerIn({ ...signedRequest, object }, task);
+    });
   }
 
-  async #openAccount(request: Request, offer: Link<EncodedObject>): Promise<Response> {
-    const signedRequest = await this.#readSigned(request, REQUEST_LIMIT);
-    if (signedRequest instanceof Response) return signedRequest;
-    const { signature: acceptance, bundle, task } = signedRequest;
-    if (acceptance.object !== offer) return answer(400, `the acceptance signs ${acceptance.object}, not the offer`);
-    if (acceptance.signedIdentity.identity.identifier === this.#notary.identifier)
-      return answer(400, "a service opens no account for itself");
-    const heldAcknowledgement = await acknowledgementOfAcceptance(this.#store, acceptance.link);
-    const acknowledgement =
-      heldAcknowledgement === undefined
-        ? (
-            await this.#notary.sign(
-              encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: task.at }),
-              task,
-              [...bundle.blobs()],
-            )
-          ).link
-        : await this.#notary.renew(heldAcknowledgement, task);
-    const isNewAccount = await this.#accounts.add(acceptance.signedIdentity.identity.identifier, acknowledgement);
-    return this.#answerWith(acknowledgement, isNewAccount ? 201 : 200);
+  #openAccount(request: Request, offer: Link<EncodedObject>): Promise<Response> {
+    return this.#answerSigned(request, REQUEST_LIMIT, async ({ signature: acceptance, bundle }, task) => {
+      if (acceptance.object !== offer) return answer(400, `the acceptance signs ${acceptance.object}, not the offer`);
+      if (acceptance.signedIdentity.identity.identifier === this.#notary.identifier)
+        return answer(400, "a service opens no account for itself");
+      const heldAcknowledgement = await acknowledgementOfAcceptance(this.#store, acceptance.link);
+      const acknowledgement =
+        heldAcknowledgement === undefined
+          ? (
+              await this.#notary.sign(
+                encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: task.at }),
+                task,
+                [...bundle.blobs()],
+              )
+            ).link
+          : await this.#notary.renew(heldAcknowledgement, task);
+      const isNewAccount = await this.#accounts.add(acceptance.signedIdentity.identity.identifier, acknowledgement);
+      return this.#answerWith(acknowledgement, isNewAccount ? 201 : 200);
+    });
   }
 
-  async #openMailbox(request: Request, offer: EncodedObject<MailboxOfferData>): Promise<Response> {
-    const signedRequest = await this.#readSignedObject(request, REQUEST_LIMIT, mailboxRequestSchema);
-    if (signedRequest instanceof Response) return signedRequest;
-    const { signature, object, bundle, task } = signedRequest;
-    if (object.data.offer.link !== offer.link)
-      return answer(400, `the request asks for ${object.data.offer.link}, not the offer`);
-    const { identifier } = signature.signedIdentity.identity;
-    if (!(await this.#accounts.has(identifier))) return answer(403, `${identifier} has no account here`);
-    const existingMailbox = await this.#mailboxes.mailboxOpenedBy(signature.link);
-    if (existingMailbox !== undefined)
-      return this.#answerWith(await this.#notary.renew(existingMailbox.acknowledgement, task), 200);
-    const [sendId, pickupId] = [newId(), newId()];
-    const acknowledgement = await this.#notary.sign(
-      encodeObject(mailboxAcknowledgementSchema, {
-        request: new LinkValue(signature.link),
-        at: task.at,
-        sendId: hex.decode(sendId),
-        pickupId: hex.decode(pickupId),
-      }),
-      task,
-      [...mailboxRequestSchema.blobs, ...bundle.blobs()],
+  #openMailbox(request: Request, offer: EncodedObject<MailboxOfferData>): Promise<Response> {
+    return this.#answerSignedObject(
+      request,
+      REQUEST_LIMIT,
+      mailboxRequestSchema,
+      async ({ signature, object, bundle }, task) => {
+        if (object.data.offer.link !== offer.link)
+          return answer(400, `the request asks for ${object.data.offer.link}, not the offer`);
+        const { identifier } = signature.signedIdentity.identity;
+        if (!(await this.#accounts.has(identifier))) return answer(403, `${identifier} has no account here`);
+        const existingMailbox = await this.#mailboxes.mailboxOpenedBy(signature.link);
+        if (existingMailbox !== undefined)
+          return this.#answerWith(await this.#notary.renew(existingMailbox.acknowledgement, task), 200);
+        const [sendId, pickupId] = [newId(), newId()];
+        const acknowledgement = await this.#notary.sign(
+          encodeObject(mailboxAcknowledgementSchema, {
+            request: new LinkValue(signature.link),
+            at: task.at,
+            sendId: hex.decode(sendId),
+            pickupId: hex.decode(pickupId),
+          }),
+          task,
+          [...mailboxRequestSchema.blobs, ...bundle.blobs()],
+        );
+        const { identity: _, ...terms } = offer.data;
+        const mailbox = {
+          request: signature.link,
+          acknowledgement: acknowledgement.link,
+          identifier,
+          sendId,
+          pickupId,
+          terms,
+        };
+        // Requests of one mailbox at once can each sign an acknowledgement, and
+        // each is answered with the one that opened it.
+        const keptMailbox = await this.#mailboxes.open(mailbox);
+        if (keptMailbox.acknowledgement === acknowledgement.link) return this.#answerWith(acknowledgement.link, 201);
+        return this.#answerWith(await this.#notary.renew(keptMailbox.acknowledgement, task), 200);
+      },
     );
-    const { identity: _, ...terms } = offer.data;
-    const mailbox = {
-      request: signature.link,
-      acknowledgement: acknowledgement.link,
-      identifier,
-      sendId,
-      pickupId,
-      terms,
-    };
-    // Requests of one mailbox at once can each sign an acknowledgement, and
-    // each is answered with the one that opened it.
-    const keptMailbox = await this.#mailboxes.open(mailbox);
-    if (keptMailbox.acknowledgement === acknowledgement.link) return this.#answerWith(acknowledgement.link, 201);
-    return this.#answerWith(await this.#notary.renew(keptMailbox.acknowledgement, task), 200);
   }
 
   async #receive(request: Request, { sendId, terms }: OpenMailbox): Promise<Response> {
     const ciphertext = await readBody(request.body, terms.size);
     if (ciphertext === undefined) return answer(413, `a message to this mailbox holds at most ${terms.size} bytes`);
-    const { at } = await this.#beginTask();
-    const waits = await this.#mailboxes.put(sendId, ciphertext, {
-      at,
-      since: at - terms.retention,
-      quota: terms.quota,
+    return this.#tasks.run(async ({ at }) => {
+      const waits = await this.#mailboxes.put(sendId, ciphertext, {
+        at,
+        since: at - terms.retention,
+        quota: terms.quota,
+      });
+      return waits ? answer(204) : answer(429, `this mailbox holds at most ${terms.quota} bytes that wait`);
     });
-    return waits ? answer(204) : answer(429, `this mailbox holds at most ${terms.quota} bytes that wait`);
   }
 
-  async #pickUp(request: Request, mailbox: OpenMailbox): Promise<Response> {
-    const signedRequest = await this.#readSignedObject(request, PICKUP_LIMIT, pickupRequestSchema);
-    if (signedRequest instanceof Response) return signedRequest;
-    const { signature, object, task } = signedRequest;
-    if (object.data.mailbox.link !== mailbox.request)
-      return answer(400, `the request picks up at ${object.data.mailbox.link}, not at this mailbox`);
-    if (signature.signedIdentity.identity.identifier !== mailbox.identifier)
-      return answer(403, "the request is signed for another identifier than the mailbox's account");
-    const receipts = object.data.receipts.map(({ link }) => link);
-    await this.#mailboxes.drop(mailbox.sendId, receipts);
-    const ciphertexts = await batchOf(this.#mailboxes.queue(mailbox.sendId, task.at - mailbox.terms.retention));
-    const pickupAnswer = encodeObject(pickupAnswerSchema, {
-      ciphertexts: ciphertexts.map((bytes) => new LinkValue<Uint8Array>(linkOf(bytes))),
+  #pickUp(request: Request, mailbox: OpenMailbox): Promise<Response> {
+    return this.#answerSignedObject(request, PICKUP_LIMIT, pickupRequestSchema, async ({ signature, object }, task) => {
+      if (object.data.mailbox.link !== mailbox.request)
+        return answer(400, `the request picks up at ${object.data.mailbox.link}, not at this mailbox`);
+      if (signature.signedIdentity.identity.identifier !== mailbox.identifier)
+        return answer(403, "the request is signed for another identifier than the mailbox's account");
+      const receipts = object.data.receipts.map(({ link }) => link);
+      await this.#mailboxes.drop(mailbox.sendId, receipts);
+      const ciphertexts = await batchOf(this.#mailboxes.queue(mailbox.sendId, task.at - mailbox.terms.retention));
+      const pickupAnswer = encodeObject(pickupAnswerSchema, {
+        ciphertexts: ciphertexts.map((bytes) => new LinkValue<Uint8Array>(linkOf(bytes))),
+      });
+      return bundleAnswer(200, encodeBundle(pickupAnswer.link, [pickupAnswer.bytes, ...ciphertexts]));
     });
-    return bundleAnswer(200, encodeBundle(pickupAnswer.link, [pickupAnswer.bytes, ...ciphertexts]));
-  }
-
-  #beginTask(): Promise<Task> {
-    return Task.begin(this.#store, this.#clock);
   }
 
   async #answerWith(link: Link<unknown>, status: number): Promise<Response> {
@@ -324,16 +329,18 @@ export async function loadMailboxService(
     encodeObject(accountOfferSchema, { identity }),
     encodeObject(mailboxOfferSchema, { identity, retention, quota, size }),
   ];
-  const task = await Task.begin(store, clock);
-  const locations = await task.view(locationsView);
-  const [latest] = await locations.servicesOf(notary.identifier, await task.view(peopleView));
-  const previous = latest === undefined ? undefined : (await readObject(store, latest.object, serviceSchema)).data;
-  const next: ServiceData = { origin, at: task.at, offers: offers.map(({ link }) => new LinkValue(link)) };
-  if (previous === undefined || formOf(previous) !== formOf(next))
-    await notary.sign(
-      encodeObject(serviceSchema, next),
-      task,
-      offers.flatMap((offer) => blobsOf(offer)),
-    );
-  return new MailboxService(notary, { store, accounts, mailboxes, clock });
+  const tasks = new Tasks(store, clock);
+  await tasks.run(async (task) => {
+    const locations = await task.view(locationsView);
+    const [latest] = await locations.servicesOf(notary.identifier, await task.view(peopleView));
+    const previous = latest === undefined ? undefined : (await readObject(store, latest.object, serviceSchema)).data;
+    const next: ServiceData = { origin, at: task.at, offers: offers.map(({ link }) => new LinkValue(link)) };
+    if (previous === undefined || formOf(previous) !== formOf(next))
+      await notary.sign(
+        encodeObject(serviceSchema, next),
+        task,
+        offers.flatMap((offer) => blobsOf(offer)),
+      );
+  });
+  return new MailboxService(notary, tasks, { store, accounts, mailboxes });
 }

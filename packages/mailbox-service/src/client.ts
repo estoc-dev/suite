@@ -19,7 +19,7 @@ import {
 } from "@estoc/object";
 import { checkHonors, peopleView } from "@estoc/people";
 import type { DataOf } from "@estoc/schema";
-import { Intake, type Store, Task } from "@estoc/store";
+import { Intake, type Store, type Task, Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { acknowledgementOpening } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
@@ -65,7 +65,7 @@ type HttpTransportData = DataOf<typeof httpTransport.schema>;
  */
 type Posting = {
   readonly store: Store;
-  readonly clock: () => number;
+  readonly tasks: Tasks;
   readonly origin: EncodedObject<OriginData>;
 };
 
@@ -194,23 +194,24 @@ async function post<K extends string, F extends Readonly<Record<K, LinkValue<unk
   },
   signature: Signature,
   blobs: readonly Bytes<unknown>[],
-  { store, clock, origin }: Posting,
+  { store, tasks, origin }: Posting,
 ): Promise<{ readonly signature: Signature; readonly data: F }> {
   const answer = await postSigned(to.url, signature, blobs, { statuses: [200, 201] });
-  const { at } = await Task.begin(store, clock);
-  await new Intake(store).receive(answer, at, origin);
-  const people = await (await Task.begin(store, clock)).view(peopleView);
-  const acknowledgement = await signatures.read(answer.link, store);
-  await checkHonors(people, acknowledgement);
-  const service = await people.personIdentifiedBy(to.service.identity.identifier);
-  if (service?.hasSigned(acknowledgement) !== true) {
-    throw new Error("the acknowledgement is signed for another identifier than the service's");
-  }
-  const { data } = await readObject(store, acknowledgement.object, to.schema);
-  const acknowledgedSignature = data[to.field].link;
-  if (acknowledgedSignature !== signature.link)
-    throw new Error(`the acknowledgement is of ${acknowledgedSignature}, not the one sent`);
-  return { signature: acknowledgement, data };
+  await tasks.run(({ at }) => new Intake(store).receive(answer, at, origin));
+  return tasks.run(async (task) => {
+    const people = await task.view(peopleView);
+    const acknowledgement = await signatures.read(answer.link, store);
+    await checkHonors(people, acknowledgement);
+    const service = await people.personIdentifiedBy(to.service.identity.identifier);
+    if (service?.hasSigned(acknowledgement) !== true) {
+      throw new Error("the acknowledgement is signed for another identifier than the service's");
+    }
+    const { data } = await readObject(store, acknowledgement.object, to.schema);
+    const acknowledgedSignature = data[to.field].link;
+    if (acknowledgedSignature !== signature.link)
+      throw new Error(`the acknowledgement is of ${acknowledgedSignature}, not the one sent`);
+    return { signature: acknowledgement, data };
+  });
 }
 
 class ServicePickup implements Pickup {
@@ -282,11 +283,11 @@ class ServicePickup implements Pickup {
 
 export class Services {
   readonly #store: Store;
-  readonly #clock: () => number;
+  readonly #tasks: Tasks;
 
-  constructor(store: Store, clock: () => number) {
+  constructor(store: Store, tasks: Tasks) {
     this.#store = store;
-    this.#clock = clock;
+    this.#tasks = tasks;
   }
 
   /**
@@ -299,9 +300,8 @@ export class Services {
   async fetch(origin: string): Promise<Service> {
     checkOrigin(origin);
     const bundle = await bundleIn(await fetch(new URL("/", origin), REQUEST), [200]);
-    const { at } = await this.#beginTask();
-    await new Intake(this.#store).receive(bundle, at, this.#originOf(origin));
-    const { service } = await this.#read(bundle.link, await this.#beginTask());
+    await this.#tasks.run(({ at }) => new Intake(this.#store).receive(bundle, at, this.#originOf(origin)));
+    const { service } = await this.#tasks.run((task) => this.#read(bundle.link, task));
     if (service.origin !== origin) throw new Error(`the Service at ${origin} names ${service.origin}`);
     return service;
   }
@@ -352,10 +352,11 @@ export class Services {
   }
 
   async #latestOf(identifier: Link<unknown>): Promise<ServiceListing | undefined> {
-    const task = await this.#beginTask();
-    const locations = await task.view(locationsView);
-    const [latest] = await locations.servicesOf(identifier, await task.view(peopleView));
-    return latest === undefined ? undefined : this.#read(latest.link, task);
+    return this.#tasks.run(async (task) => {
+      const locations = await task.view(locationsView);
+      const [latest] = await locations.servicesOf(identifier, await task.view(peopleView));
+      return latest === undefined ? undefined : this.#read(latest.link, task);
+    });
   }
 
   async #listedOffer<
@@ -381,7 +382,7 @@ export class Services {
     checkOrigin(origin);
     const posting = {
       store: this.#store,
-      clock: this.#clock,
+      tasks: this.#tasks,
       origin: this.#originOf(origin),
     };
     const accountOffers: AccountOffer[] = [];
@@ -407,10 +408,6 @@ export class Services {
     }
     const service = { signedIdentity, origin, at, link, account: accountOffers[0], mailbox: mailboxOffers[0] };
     return { service, accountOffers, mailboxOffers };
-  }
-
-  #beginTask(): Promise<Task> {
-    return Task.begin(this.#store, this.#clock);
   }
 
   #originOf(origin: string): EncodedObject<OriginData> {
@@ -455,5 +452,5 @@ async function bundleIn(response: Response, statuses: readonly number[], limit =
 }
 
 export function loadServices(store: Store, { clock = Date.now }: { readonly clock?: () => number } = {}): Services {
-  return new Services(store, clock);
+  return new Services(store, new Tasks(store, clock));
 }

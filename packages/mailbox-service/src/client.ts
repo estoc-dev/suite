@@ -17,7 +17,7 @@ import {
   schemaOf,
   type ValueMap,
 } from "@estoc/object";
-import { type Actor, checkHonors, peopleView } from "@estoc/people";
+import { type Actor, checkHonors, peopleIn } from "@estoc/people";
 import type { DataOf } from "@estoc/schema";
 import { receiveBundle, type Task, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
@@ -200,7 +200,7 @@ async function post<K extends string, F extends Readonly<Record<K, LinkValue<unk
   const answer = await postSigned(to.url, signature, blobs, { statuses: [200, 201] });
   await tasks.run((task) => receiveBundle(answer, task, origin));
   return tasks.run(async (task) => {
-    const people = await task.view(peopleView);
+    const people = peopleIn(task);
     const acknowledgement = await signatures.read(answer.link, task);
     await checkHonors(people, acknowledgement);
     const service = await people.personIdentifiedBy(to.service.identity.identifier);
@@ -359,7 +359,7 @@ export class Services {
 
   async #latestOf(identifier: Link<unknown>, task: Task): Promise<ServiceListing | undefined> {
     const locations = await task.view(locationsView);
-    const [latest] = await locations.servicesOf(identifier, await task.view(peopleView));
+    const [latest] = await locations.servicesOf(identifier, peopleIn(task));
     return latest === undefined ? undefined : this.#read(latest.link, task);
   }
 
@@ -380,7 +380,7 @@ export class Services {
   }
 
   async #read(link: Link<unknown>, task: Task): Promise<ServiceListing> {
-    const people = await task.view(peopleView);
+    const people = peopleIn(task);
     const serviceSignature = await signatures.read(link, task);
     await checkHonors(people, serviceSignature);
     const { signedIdentity, object } = serviceSignature;

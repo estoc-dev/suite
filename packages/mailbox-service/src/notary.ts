@@ -1,7 +1,7 @@
 import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
 import { type Bytes, blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
-import { type Actor, actorSigningWith, peopleView } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleIn } from "@estoc/people";
 import type { DataOf } from "@estoc/schema";
 import { type Task, type Tasks, type View, writtenObjectsOf } from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
@@ -33,7 +33,7 @@ class Notary {
 
   async renew(link: Link<unknown>, task: Task): Promise<Link<unknown>> {
     const signature = await signatures.read(link, task);
-    const people = await task.view(peopleView);
+    const people = peopleIn(task);
     if (await people.honors(signature)) return link;
     const recordedLinks = await (await task.view(recordedSignaturesView)).signaturesOver(signature.object);
     for (const recordedLink of recordedLinks) {
@@ -64,7 +64,7 @@ export function setUpNotary(
   tasks: Tasks,
 ): Promise<SignedIdentityObject> {
   return tasks.run(async (task) => {
-    const person = await (await task.view(peopleView)).personIdentifiedBy(root);
+    const person = await peopleIn(task).personIdentifiedBy(root);
     const signedIdentity =
       (await person?.current()) ?? (await publish(await rootSigner(keyring, root, task), { at: task.at }));
     await task.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });

@@ -16,7 +16,6 @@ export interface SeenIdentityVersions {
 /** Goes by the identity versions the reader holds, so one that their root signed later may be missing. */
 export interface Person {
   readonly identifier: Link<unknown>;
-  identityVersions(): Promise<readonly SignedIdentityObject[]>;
   current(): Promise<SignedIdentityObject>;
   hasSigned(signature: Signature): boolean;
 }

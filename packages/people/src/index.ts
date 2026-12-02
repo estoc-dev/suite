@@ -1,31 +1,31 @@
 import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
-import { type Link, LinkValue, type ValueMap } from "@estoc/object";
-import { type NamedFunction, receiveBundle, type Task, type View } from "@estoc/store";
-import {
-  type IdentityVersionData,
-  identityVersions,
-  identityVersionsOfBlob,
-  peopleSeenIn,
-} from "./identity-versions.ts";
-import type { People, SeenIdentityVersions } from "./person.ts";
+import type { Link, ValueMap } from "@estoc/object";
+import { type NamedFunction, receiveBundle, type Task } from "@estoc/store";
+import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
+import type { SeenIdentityVersions } from "./person.ts";
 import { verifiedSignaturesOfBlob } from "./verified-signatures.ts";
 
-export { type IdentityVersionData, identityVersions, identityVersionsOver } from "./identity-versions.ts";
+export {
+  type CountingIdentityVersionData,
+  countingIdentityVersions,
+  type IdentityVersionData,
+  identityVersions,
+  identityVersionsOver,
+  peopleIn,
+} from "./identity-versions.ts";
 export type { People, Person, SeenIdentityVersions } from "./person.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
 /** What a store runs to read the indexes made here: its table holds each of them. */
-export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [identityVersionsOfBlob, verifiedSignaturesOfBlob];
-
-export const peopleView: View<IdentityVersionData, People> = {
-  index: identityVersions,
-  read: (rows, reader) =>
-    peopleSeenIn({ rowsOf: (identifier) => rows.rowsWhere("identifier", new LinkValue(identifier)) }, reader),
-};
+export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
+  identityVersionsOfBlob,
+  countingIdentityVersionsOfRoot,
+  verifiedSignaturesOfBlob,
+];
 
 /**
  * People answer by the identity versions a store holds, so one that comes from elsewhere is
- * received in a task before the one that views the people for what goes by it, such as whether a
+ * received in a task before the one that asks the people for what goes by it, such as whether a
  * signature that carries it is honored.
  */
 export async function receiveIdentityVersion(signedIdentity: SignedIdentityObject, task: Task): Promise<void> {
@@ -42,8 +42,8 @@ export function actorSigningWith(signer: Signer, identifier: Link<unknown>): Act
   return {
     identifier,
     sign: async (object, task) => {
-      const people = await task.view(peopleView);
-      return identityKit.signatures.sign(object, signer, await people.currentIdentityVersionOf(identifier));
+      const current = await peopleIn(task).currentIdentityVersionOf(identifier);
+      return identityKit.signatures.sign(object, signer, current);
     },
   };
 }

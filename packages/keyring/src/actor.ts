@@ -1,6 +1,6 @@
 import { identityKit } from "@estoc/identity";
 import type { Link } from "@estoc/object";
-import { type Actor, peopleView } from "@estoc/people";
+import { type Actor, peopleIn } from "@estoc/people";
 import type { Task } from "@estoc/store";
 import { Keyring } from "./keyring.ts";
 
@@ -17,7 +17,7 @@ export async function actorFor(signedIdentity: Link<unknown>, task: Task): Promi
   const { identifier } = (await signedIdentities.read(signedIdentity, task)).identity;
   const keyring = new Keyring(secretKeys);
   const signingIn = async (signingTask: Task) => {
-    const current = await (await signingTask.view(peopleView)).currentIdentityVersionOf(identifier);
+    const current = await peopleIn(signingTask).currentIdentityVersionOf(identifier);
     for (const key of [current.identity.root, ...current.identity.agents]) {
       const signer = await keyring.signerFor(key.link, signingTask);
       if (signer !== undefined) return { signer, current };

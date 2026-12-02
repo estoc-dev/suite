@@ -1,6 +1,6 @@
 import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, type EncodedObject, type Link } from "@estoc/object";
-import { type Actor, peopleView, type SeenIdentityVersions } from "@estoc/people";
+import { type Actor, peopleIn, type SeenIdentityVersions } from "@estoc/people";
 import { arrivalsIn, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
 import { grantSeriesView, mailboxGrantTo } from "./grant.ts";
 import { UndeliveredMessage } from "./mailbox.ts";
@@ -21,7 +21,7 @@ export class Correspondence {
 
   grant(to: SignedIdentityObject, mailboxes: readonly Link<EncodedObject<MailboxData>>[]): Promise<Signature> {
     return this.#tasks.run(async (task) => {
-      const current = await (await task.view(peopleView)).currentIdentityVersionOf(to.identity.identifier);
+      const current = await peopleIn(task).currentIdentityVersionOf(to.identity.identifier);
       const grant = mailboxGrantTo(current, mailboxes, task.at);
       const signature = await this.#actor.sign(grant, task);
       await task.write({
@@ -37,7 +37,7 @@ export class Correspondence {
     const from = to.identity.identifier;
     const mailboxes = await this.#tasks.run(async (task) => {
       const series = await task.view(grantSeriesView);
-      const grant = await series.grantFrom(from, this.#actor.identifier, await peopleAsOfArrivalIn(task));
+      const grant = await series.grantFrom(from, this.#actor.identifier, peopleAsOfArrivalIn(task));
       return grant?.object.data.mailboxes ?? [];
     });
     if (mailboxes.length === 0)
@@ -64,7 +64,7 @@ export class Correspondence {
     return this.#tasks.run(async (task) => {
       const signature = await signatureAtRootOf(bundle, task);
       if (signature === undefined) return undefined;
-      const peopleAsOfArrival = await peopleAsOfArrivalIn(task);
+      const peopleAsOfArrival = peopleAsOfArrivalIn(task);
       if (!(await peopleAsOfArrival.honors(signature))) return undefined;
       const series = await task.view(grantSeriesView);
       const signer = signature.signedIdentity.identity.identifier;
@@ -86,7 +86,6 @@ async function signatureAtRootOf(bundle: Link<never>, task: Task): Promise<Signa
   }
 }
 
-async function peopleAsOfArrivalIn(task: Task): Promise<SeenIdentityVersions> {
-  const people = await task.view(peopleView);
-  return people.asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(task.snapshot)));
+function peopleAsOfArrivalIn(task: Task): SeenIdentityVersions {
+  return peopleIn(task).asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(task.snapshot)));
 }

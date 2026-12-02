@@ -17,30 +17,27 @@ import {
   ObjectValue,
   objectFormat,
 } from "@estoc/object";
-import { type Actor, actorSigningWith, peopleFunctions, peopleIn } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleFunctions } from "@estoc/people";
 import {
   arrivalFunctions,
-  arrivalsIn,
   FunctionTable,
   receiveBundle,
   SqliteBackend,
   Store,
-  type Task,
   Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, test } from "vitest";
 import {
-  grantSeriesView,
   type Inbox,
+  latestMailboxGrantFrom,
   type MailboxData,
   mailboxGrantSchema,
   mailboxGrants,
   mailboxGrantTo,
   Post,
 } from "../src/index.ts";
-import { signedIdentityArrivals } from "../src/signed-identity-arrivals.ts";
 import { actorCarrying } from "./actors.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 
@@ -134,13 +131,8 @@ async function send(from: Person, to: Person, root: Link<unknown>) {
   await to.collect();
 }
 
-const peopleAsOfArrivalIn = (task: Task) =>
-  peopleIn(task).asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(task.snapshot)));
-
 const grantFrom = ({ tasks }: Person, from: Person, to: Person) =>
-  tasks.run(async (task) =>
-    (await task.view(grantSeriesView)).grantFrom(from.identifier, to.identifier, peopleAsOfArrivalIn(task)),
-  );
+  tasks.run((task) => latestMailboxGrantFrom(from.identifier, to.identifier, task));
 
 describe("the index of mailbox grants", () => {
   const grantsIn = async (store: Store) => {
@@ -223,6 +215,34 @@ describe("the index of mailbox grants", () => {
     await alice.store.write({ roots: [signature.link], blobs });
 
     expect(await grantsIn(alice.store)).toEqual([]);
+  });
+
+  it("keeps the row of a grant by a key that an identity version that comes in after it takes out", async () => {
+    const [alice, bob] = await Promise.all([person(1), person(2)]);
+    const former = personSigningAs(alice, formerAgent, listingIdentityVersion);
+    const signature = await give(former, bob, [former.inbox.mailbox], 2_000);
+    await handOver(former, bob, signature.link);
+    await seeIdentityVersion(bob, removalIdentityVersion);
+
+    expect((await grantsIn(bob.store)).map((row) => row.signature.link)).toEqual([signature.link]);
+  });
+
+  it("gives no row of a grant that comes in after an identity version that takes its key out, and loses rows as a crisis comes in", async () => {
+    const [alice, bob] = await Promise.all([person(1), person(2)]);
+    const [former, current] = [
+      personSigningAs(alice, formerAgent, listingIdentityVersion),
+      personSigningAs(alice, currentAgent, removalIdentityVersion),
+    ];
+    await seeIdentityVersion(bob, removalIdentityVersion);
+    const byFormer = await give(former, bob, [former.inbox.mailbox], 2_000);
+    await handOver(former, bob, byFormer.link);
+    const byCurrent = await give(current, bob, [current.inbox.mailbox], 1_000);
+    await handOver(current, bob, byCurrent.link);
+    expect((await grantsIn(bob.store)).map((row) => row.signature.link)).toEqual([byCurrent.link]);
+
+    await seeIdentityVersion(bob, await publish(wallet, { prior: removalIdentityVersion, isCrisis: true, at: 6_000 }));
+    expect(await grantsIn(bob.store)).toEqual([]);
+    expect(mailboxGrants.isMonotone).toBe(false);
   });
 });
 
@@ -497,7 +517,7 @@ describe("a grant by an agent that a later identity version does not list", () =
   });
 });
 
-test("a view whose store fails to give a grant that came in fails, and a later one reads the grant", async () => {
+test("the latest grant fails to read while the store fails to give a grant that came in, and reads once the store gives it", async () => {
   let failingLink: Link<unknown> | undefined;
   const diskError = new Error("the disk fails to read");
   const backend = new (class extends SqliteBackend {

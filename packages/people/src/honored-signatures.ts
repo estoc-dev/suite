@@ -15,7 +15,7 @@ import {
   currentAmong,
   isHonored,
 } from "./identity-versions.ts";
-import { type VerifiedSignatureData, verifiedSignatureSchema } from "./verified-signatures.ts";
+import { type VerifiedSignatureData, verifiedSignatureRowsOf, verifiedSignatureSchema } from "./verified-signatures.ts";
 
 const { signatures, signedIdentities } = identityKit;
 
@@ -56,19 +56,11 @@ export const honoredSignaturesOfIdentifier = new NamedFunction(
 export function honoredSignaturesAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {
-  // What reads a group tells a verified signature from a counting identity version by the schema of
-  // the row, and rows that hold more than a verified signature, as joined ones do, are of another.
-  const givenRow = memberObjectOf(verifiedSignatures.rowSchema);
-  const verifiedSignatureRows = verifiedSignatures.rowsTaking(verifiedSignatureSchema, {
-    identifier: givenRow.field("identifier"),
-    signature: givenRow.field("signature"),
-    object: givenRow.field("object"),
-  });
   const countingVersionsByIdentifier = countingIdentityVersions.rowsTaking(rowOfIdentifierSchema, {
     identifier: countingIdentityVersion.field("identifier"),
     row: countingIdentityVersion.link,
   });
-  const verifiedSignaturesByIdentifier = verifiedSignatureRows.rowsTaking(rowOfIdentifierSchema, {
+  const verifiedSignaturesByIdentifier = verifiedSignatureRowsOf(verifiedSignatures).rowsTaking(rowOfIdentifierSchema, {
     identifier: verifiedSignature.field("identifier"),
     row: verifiedSignature.link,
   });

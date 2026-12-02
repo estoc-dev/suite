@@ -4,6 +4,10 @@ import { type NamedFunction, receiveBundle, type Task } from "@estoc/store";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
+import {
+  rowsWithArrivalOfObject,
+  signaturesHonoredAsOfArrivalOfIdentifier,
+} from "./signatures-honored-as-of-arrival.ts";
 import { verifiedSignaturesOfBlob } from "./verified-signatures.ts";
 
 export { honoredSignaturesAmong } from "./honored-signatures.ts";
@@ -16,6 +20,7 @@ export {
   peopleIn,
 } from "./identity-versions.ts";
 export type { People, Person, SeenIdentityVersions } from "./person.ts";
+export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
 /** What a store runs to read the indexes made here: its table holds each of them. */
@@ -24,6 +29,8 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
   countingIdentityVersionsOfRoot,
   verifiedSignaturesOfBlob,
   honoredSignaturesOfIdentifier,
+  rowsWithArrivalOfObject,
+  signaturesHonoredAsOfArrivalOfIdentifier,
 ];
 
 /**

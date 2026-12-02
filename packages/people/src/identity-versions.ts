@@ -2,7 +2,6 @@ import { hasSigner, identityKit, type Signature, type SignedIdentityObject } fro
 import { type Link, LinkValue, readObjectFitting } from "@estoc/object";
 import { boolean, type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import {
-  type Arrivals,
   type Collection,
   heldBlobs,
   type Index,
@@ -97,7 +96,7 @@ export function currentAmong(countingVersions: readonly CountingIdentityVersionD
 
 export function isHonored(
   { signedIdentity, key }: Signature,
-  countingVersions: readonly CountingIdentityVersionData[],
+  countingVersions: readonly Pick<IdentityVersionData, "signedIdentity">[],
   current: SignedIdentityObject,
 ): boolean {
   const carriesCountingVersion = countingVersions.some(
@@ -114,19 +113,6 @@ export function peopleIn(task: Task): People {
     for await (const { data } of ofIdentifier.boundTo(task.snapshot)) countingVersions.push(data);
     return countingVersions;
   };
-  /**
-   * The counting identity versions of now do not tell which was current then: a crisis that came
-   * since cuts ones that counted then.
-   */
-  const currentAmongHeldBy = async (at: number, identifier: Link<unknown>, arrivals: Arrivals) => {
-    const ofIdentifier = identityVersions.rowsWhere("identifier", new LinkValue(identifier));
-    const heldThen: IdentityVersionData[] = [];
-    for await (const { data } of ofIdentifier.boundTo(task.snapshot)) {
-      const heldSince = await arrivals.atOf(data.signedIdentity.link);
-      if (heldSince === undefined || heldSince <= at) heldThen.push(data);
-    }
-    return countingVersionsAmong(heldThen).at(-1)?.signedIdentity.link;
-  };
   const personIdentifiedBy = async (identifier: Link<unknown>): Promise<Person | undefined> => {
     const current = currentAmong(await countingVersionsOf(identifier));
     if (current === undefined) return undefined;
@@ -136,16 +122,6 @@ export function peopleIn(task: Task): People {
       hasSigned: (signature) => signature.signedIdentity.identity.identifier === identifier,
     };
   };
-  const honors = async (signature: Signature, arrivals?: Arrivals) => {
-    const { identifier } = signature.signedIdentity.identity;
-    const countingVersions = await countingVersionsOf(identifier);
-    const at = await arrivals?.atOf(signature.link);
-    const currentThen =
-      arrivals === undefined || at === undefined
-        ? currentAmong(countingVersions)
-        : await currentAmongHeldBy(at, identifier, arrivals);
-    return currentThen !== undefined && isHonored(signature, countingVersions, await read(currentThen));
-  };
   return {
     personIdentifiedBy,
     currentIdentityVersionOf: async (identifier) => {
@@ -153,8 +129,11 @@ export function peopleIn(task: Task): People {
       if (person === undefined) throw new Error(`the reader holds no identity version of ${identifier}`);
       return person.current();
     },
-    honors: (signature) => honors(signature),
-    asOfArrival: (arrivals) => ({ honors: (signature) => honors(signature, arrivals) }),
+    honors: async (signature) => {
+      const countingVersions = await countingVersionsOf(signature.signedIdentity.identity.identifier);
+      const current = currentAmong(countingVersions);
+      return current !== undefined && isHonored(signature, countingVersions, await read(current));
+    },
   };
 }
 
@@ -169,7 +148,7 @@ function lastCrisisOf(signedIdentity: SignedIdentityObject): Link<unknown> | und
   return undefined;
 }
 
-function countingVersionsAmong(versions: readonly IdentityVersionData[]): IdentityVersionData[] {
+export function countingVersionsAmong(versions: readonly IdentityVersionData[]): IdentityVersionData[] {
   let countingVersions: IdentityVersionData[] = [];
   let cut: Link<unknown> | undefined;
   for (const version of [...versions].sort(compareIdentityVersions)) {

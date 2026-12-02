@@ -1,6 +1,5 @@
 import type { Signature, SignedIdentityObject } from "@estoc/identity";
 import type { Link } from "@estoc/object";
-import type { Arrivals } from "@estoc/store";
 
 export interface SeenIdentityVersions {
   /**
@@ -24,6 +23,4 @@ export interface People extends SeenIdentityVersions {
   /** Undefined where the reader holds no identity version of `identifier`. */
   personIdentifiedBy(identifier: Link<unknown>): Promise<Person | undefined>;
   currentIdentityVersionOf(identifier: Link<unknown>): Promise<SignedIdentityObject>;
-  /** An identity version that `arrivals` give no time for counts as come before any signature. */
-  asOfArrival(arrivals: Arrivals): SeenIdentityVersions;
 }

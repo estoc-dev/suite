@@ -1,9 +1,10 @@
 import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { identityVersionsOver, type SeenIdentityVersions, verifiedSignaturesOf } from "@estoc/people";
-import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
-import { heldBlobs, linkedBlob, memberObjectOf, type View } from "@estoc/store";
+import { identityVersionsOver, signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
+import { link, schema, unixMilliseconds } from "@estoc/schema";
+import { heldBlobs, linkedBlob, memberObjectOf, type Task } from "@estoc/store";
 import { type MailboxData, type MailboxGrantData, mailboxGrantSchema } from "./schema.ts";
+import { signedIdentityArrivals } from "./signed-identity-arrivals.ts";
 
 const { signatures, signedIdentities } = identityKit;
 
@@ -18,7 +19,10 @@ const mailboxGrantRowSchema = schema("Mailbox Grant Row", {
   signature: link(),
 });
 
-const grantSignatures = verifiedSignaturesOf(mailboxGrantSchema, heldBlobs);
+const grantSignatures = signaturesHonoredAsOfArrivalAmong(
+  verifiedSignaturesOf(mailboxGrantSchema, heldBlobs),
+  signedIdentityArrivals,
+);
 const grantSignature = memberObjectOf(grantSignatures.rowSchema);
 const grant = memberObjectOf(mailboxGrantSchema);
 
@@ -53,19 +57,6 @@ export interface MailboxGrant {
   readonly to: SignedIdentityObject;
 }
 
-export interface GrantSeries {
-  grantsFrom(
-    from: Link<unknown>,
-    to: Link<unknown>,
-    seenIdentityVersions: SeenIdentityVersions,
-  ): AsyncIterable<MailboxGrant>;
-  grantFrom(
-    from: Link<unknown>,
-    to: Link<unknown>,
-    seenIdentityVersions: SeenIdentityVersions,
-  ): Promise<MailboxGrant | undefined>;
-}
-
 export function mailboxGrantTo(
   to: SignedIdentityObject,
   mailboxes: readonly Link<EncodedObject<MailboxData>>[],
@@ -78,33 +69,26 @@ export function mailboxGrantTo(
   });
 }
 
-export const grantSeriesView: View<DataOf<typeof mailboxGrants.rowSchema>, GrantSeries> = {
-  index: mailboxGrants,
-  read: (rows, reader) => {
-    const grantOf = async (signature: Signature): Promise<MailboxGrant> => {
-      const object = await readObject(reader, signature.object, mailboxGrantSchema);
-      return { object, signature, to: await signedIdentities.read(object.data.to.link, reader) };
-    };
-    const honoredSignatures = async function* (
-      from: Link<unknown>,
-      to: Link<unknown>,
-      seenIdentityVersions: SeenIdentityVersions,
-    ) {
-      const grants = rows.rowsWhere("from", new LinkValue(from)).rowsWhere("to", new LinkValue(to));
-      for await (const { data } of grants.orderedBy("at", "signature")) {
-        const signature = await signatures.read(data.signature.link, reader);
-        if (await seenIdentityVersions.honors(signature)) yield signature;
-      }
-    };
-    return {
-      grantsFrom: async function* (from, to, seenIdentityVersions) {
-        for await (const signature of honoredSignatures(from, to, seenIdentityVersions)) yield grantOf(signature);
-      },
-      grantFrom: async (from, to, seenIdentityVersions) => {
-        let latest: Signature | undefined;
-        for await (const signature of honoredSignatures(from, to, seenIdentityVersions)) latest = signature;
-        return latest === undefined ? undefined : grantOf(latest);
-      },
-    };
-  },
-};
+/** In the order of `at`, and of the links of their signatures where two are at one `at`. */
+export async function* mailboxGrantsFrom(
+  from: Link<unknown>,
+  to: Link<unknown>,
+  task: Task,
+): AsyncIterable<MailboxGrant> {
+  const series = mailboxGrants.rowsWhere("from", new LinkValue(from)).rowsWhere("to", new LinkValue(to));
+  for await (const { data } of series.boundTo(task.snapshot).orderedBy("at", "signature")) {
+    const signature = await signatures.read(data.signature.link, task);
+    const object = await readObject(task, signature.object, mailboxGrantSchema);
+    yield { object, signature, to: await signedIdentities.read(object.data.to.link, task) };
+  }
+}
+
+export async function latestMailboxGrantFrom(
+  from: Link<unknown>,
+  to: Link<unknown>,
+  task: Task,
+): Promise<MailboxGrant | undefined> {
+  let latest: MailboxGrant | undefined;
+  for await (const each of mailboxGrantsFrom(from, to, task)) latest = each;
+  return latest;
+}

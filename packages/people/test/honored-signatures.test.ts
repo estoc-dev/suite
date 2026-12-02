@@ -1,7 +1,7 @@
 import { ed25519, eip191, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { heldBlobs, type Store, type UniformCollection } from "@estoc/store";
+import { heldBlobs, linkedBlob, memberObjectOf, type Store, type UniformCollection } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import {
   honoredSignaturesAmong,
@@ -98,6 +98,22 @@ describe("the honored signatures among verified ones", () => {
     const honoredNoteSignatures = honoredSignaturesAmong(verifiedSignaturesOf(noteSchema, heldBlobs));
     expect(await signaturesIn(store, honoredNoteSignatures)).toEqual([overNote.link]);
     expect(await signaturesIn(store)).toEqual(sortedLinksOf([overNote, overCard]));
+  });
+
+  it("hold the same signatures of rows joined to what each signs as of the rows before they are joined", async () => {
+    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
+    const second = await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
+    const [byLaptop, byPhone] = [
+      await signatures.sign(hello, laptop, first),
+      await signatures.sign(hello, phone, first),
+    ];
+    const store = await storeHolding(second, byLaptop, byPhone);
+    const verifiedNoteSignatures = verifiedSignaturesOf(noteSchema, heldBlobs);
+    const notes = linkedBlob.rowsTaking(noteSchema, { text: memberObjectOf(noteSchema).field("text") });
+    const honoredAmongJoined = honoredSignaturesAmong(verifiedNoteSignatures.rowsJoinedAt("object", notes));
+    const honoredThenJoined = honoredSignaturesAmong(verifiedNoteSignatures).rowsJoinedAt("object", notes);
+    expect(await signaturesIn(store, honoredAmongJoined)).toEqual([byPhone.link]);
+    expect(await signaturesIn(store, honoredThenJoined)).toEqual([byPhone.link]);
   });
 
   it("hold the signatures that the people of the same store honor, of each identifier", async () => {

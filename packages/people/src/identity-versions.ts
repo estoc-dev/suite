@@ -95,7 +95,6 @@ export function currentAmong(countingVersions: readonly CountingIdentityVersionD
   return countingVersions.find(({ isCurrent }) => isCurrent)?.signedIdentity.link;
 }
 
-/** The signature carries one of `countingVersions`, and `current` lists the key that signed it. */
 export function isHonored(
   { signedIdentity, key }: Signature,
   countingVersions: readonly CountingIdentityVersionData[],

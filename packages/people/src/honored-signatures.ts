@@ -49,18 +49,26 @@ export const honoredSignaturesOfIdentifier = new NamedFunction(
 );
 
 /**
- * The rows of `verifiedSignatures` whose Signature `People.honors` honors by the identity versions
- * among the same blobs, and not as of when it came. A row goes out when an identity version that
- * comes to the store takes its key out or cuts the one it carries.
+ * The verified signatures in the rows of `verifiedSignatures` that `People.honors` honors by the
+ * identity versions among the same blobs, and not as of when each came. A row goes out when an
+ * identity version that comes to the store takes its key out or cuts the one it carries.
  */
 export function honoredSignaturesAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {
+  // What reads a group tells a verified signature from a counting identity version by the schema of
+  // the row, and rows that hold more than a verified signature, as joined ones do, are of another.
+  const givenRow = memberObjectOf(verifiedSignatures.rowSchema);
+  const verifiedSignatureRows = verifiedSignatures.rowsTaking(verifiedSignatureSchema, {
+    identifier: givenRow.field("identifier"),
+    signature: givenRow.field("signature"),
+    object: givenRow.field("object"),
+  });
   const countingVersionsByIdentifier = countingIdentityVersions.rowsTaking(rowOfIdentifierSchema, {
     identifier: countingIdentityVersion.field("identifier"),
     row: countingIdentityVersion.link,
   });
-  const verifiedSignaturesByIdentifier = verifiedSignatures.rowsTaking(rowOfIdentifierSchema, {
+  const verifiedSignaturesByIdentifier = verifiedSignatureRows.rowsTaking(rowOfIdentifierSchema, {
     identifier: verifiedSignature.field("identifier"),
     row: verifiedSignature.link,
   });

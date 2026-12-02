@@ -53,12 +53,17 @@ gives no meaning and no reader an advantage.
   links in its data.
 - `@estoc/inspector-web`: a page that opens a bundle and shows what the
   inspector reads of its blobs, from the root along the links.
-- `@estoc/explorer`: a program that holds a store and answers the pages
-  that show it, over a channel that carries calls one way and replies the
-  other: the lists it has of what the store holds, a page of one, a blob
-  by its link, the actions it performs, and one of them performed on a
-  request. It runs under Node, on a store in files, or in a worker of the
-  page, on a store that the browser keeps for the site.
+- `@estoc/app`: what an application gives of itself, as its lists, its
+  actions and the functions its indexes name, and a runtime that holds a
+  store and answers the pages of the application over a channel that
+  carries calls one way and replies the other: the lists it has, a page
+  of one, a blob by its link, the actions it performs, and one of them
+  performed on a request. A page asks with the list or the action that
+  the application gave. A worker of the page opens the runtime on a store
+  that the browser keeps for the site.
+- `@estoc/explorer`: the application that lists what a store holds, with
+  the lists and the actions of the semantics below. It runs under Node,
+  on a store in files, or in a worker of the page.
 - `@estoc/explorer-web`: the pages that the explorer gives. One shows a
   list as a table with a column for each field of the schema its rows are
   written to, a page at a time. Another shows a blob: the schema it

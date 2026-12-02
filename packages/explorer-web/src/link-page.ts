@@ -1,4 +1,4 @@
-import type { Client } from "@estoc/explorer";
+import type { Client } from "@estoc/app";
 import type { Link } from "@estoc/object";
 import { pageSize } from "./list-page.ts";
 import type { LinkSet } from "./place.ts";

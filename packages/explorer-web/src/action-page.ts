@@ -1,4 +1,4 @@
-import type { Client } from "@estoc/explorer";
+import type { Client } from "@estoc/app";
 import {
   encodeObject,
   type Field,
@@ -15,7 +15,7 @@ import { type BlobPage, readBlobPage } from "./blob-page.ts";
 import { readSchema } from "./schema.ts";
 import { typeNameOf } from "./text.ts";
 
-export type ActionSource = Pick<Client, "get" | "objectsOf" | "actions" | "perform">;
+export type ActionSource = Pick<Client, "get" | "objectsOf" | "actions" | "performEncoded">;
 
 export interface FormField {
   readonly name: string;

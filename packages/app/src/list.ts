@@ -2,9 +2,9 @@ import type { Schema, ValueMap } from "@estoc/object";
 import type { Collection, FieldNames, Store, UniformCollection } from "@estoc/store";
 import type { Page } from "./calls.ts";
 
-export interface List {
+export interface List<F extends ValueMap = ValueMap> {
   readonly name: string;
-  readonly rowSchema: Schema;
+  readonly rowSchema: Schema<F>;
   readonly order: readonly string[];
   page(store: Store, snapshot: Collection, start: number, limit: number): Promise<Page>;
 }
@@ -14,11 +14,11 @@ export function stretchIn(count: number, start: number, limit: number): { start:
   return { start: first, count: Math.max(limit, 0) };
 }
 
-export function listOfRows<F extends ValueMap>(
+export function listOf<F extends ValueMap>(
   collection: UniformCollection<F>,
   name: string,
   order: FieldNames<F>,
-): List {
+): List<F> {
   return {
     name,
     rowSchema: collection.rowSchema,

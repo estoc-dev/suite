@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./worker": "./src/worker.ts"
   },
   "scripts": {
@@ -11,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/app": "workspace:*",
     "@estoc/blog": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",

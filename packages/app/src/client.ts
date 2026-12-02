@@ -11,6 +11,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
+import type { ActionOutcome } from "@estoc/store";
 import {
   type ActionData,
   actionSchema,
@@ -30,6 +31,7 @@ import {
   sourcesCall,
 } from "./calls.ts";
 import type { Channel } from "./channel.ts";
+import type { List } from "./list.ts";
 
 type Reply = DataOf<typeof replySchema>;
 
@@ -38,6 +40,13 @@ export interface LinkPage {
   readonly linkCount: number;
   readonly blobCount: number;
   readonly links: readonly Link<unknown>[];
+}
+
+export interface RowPage<F extends ValueMap> {
+  readonly start: number;
+  readonly rowCount: number;
+  readonly blobCount: number;
+  readonly rows: readonly EncodedObject<F>[];
 }
 
 const linkPageOf = ({ links, ...counts }: LinkPageData): LinkPage => ({
@@ -88,6 +97,16 @@ export class Client implements Reader {
     return this.#call(pageCall, { list, ...spanOf(start, limit, blobCount) });
   }
 
+  async rowsOf<F extends ValueMap>(
+    list: List<F>,
+    start: number,
+    limit: number,
+    blobCount?: number,
+  ): Promise<RowPage<F>> {
+    const { rows, ...counts } = await this.page(list.name, start, limit, blobCount);
+    return { ...counts, rows: rows.map((bytes) => decodeObject(bytes, list.rowSchema)) };
+  }
+
   async objectsOf(schema: Link<Schema>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, blobCount);
     return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), ...span }));
@@ -103,9 +122,17 @@ export class Client implements Reader {
     return actions.map((bytes) => decodeObject(bytes, actionSchema));
   }
 
-  async perform(request: Uint8Array): Promise<{ result: Uint8Array; commits: Link<unknown>[] }> {
+  async performEncoded(request: Uint8Array): Promise<{ result: Uint8Array; commits: Link<unknown>[] }> {
     const { result, commits } = await this.#call(performCall, { request });
     return { result, commits: commits.map(({ link }) => link) };
+  }
+
+  async perform<Q extends ValueMap, R extends ValueMap>(
+    action: { readonly requestSchema: Schema<Q>; readonly resultSchema: Schema<R> },
+    request: NoInfer<Q>,
+  ): Promise<ActionOutcome<R>> {
+    const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request).bytes);
+    return { result: decodeObject(result, action.resultSchema), commits };
   }
 
   async #call<P extends ValueMap, R extends ValueMap>(kind: CallKind<P, R>, parameters: P): Promise<R> {

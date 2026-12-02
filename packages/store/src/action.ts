@@ -12,7 +12,6 @@ import {
 import type { Batch, RecordBatch } from "./batch.ts";
 import type { Collection } from "./collection.ts";
 import type { Task, Tasks } from "./task.ts";
-import type { View } from "./view.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
@@ -183,10 +182,6 @@ class NotingTask implements Task {
 
   get snapshot(): Collection {
     return this.#task.snapshot;
-  }
-
-  view<F extends ValueMap, V>(view: View<F, V>): Promise<Awaited<V>> {
-    return this.#task.view(view);
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;

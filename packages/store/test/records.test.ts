@@ -398,20 +398,16 @@ describe("an index over records", () => {
     ]);
   });
 
-  it("gives a view its rows, with the task to read what they name", async () => {
+  it("gives, of the snapshot of a task, rows that link to what the task reads", async () => {
     const takenStatements = indexOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
     const { store } = sides();
     const alice = card("Alice");
     await store.write({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await store.record(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    const latest = await (await taskOf(store)).view({
-      index: takenStatements,
-      read: async (rows, reader) => {
-        const [row] = await listOf(rows.orderedBy("at"));
-        return row && (await readObject(reader, row.data.card.link, cardSchema)).data.name;
-      },
-    });
-    expect(latest).toBe("Alice");
+    const task = await taskOf(store);
+    const rows = await listOf(takenStatements.boundTo(task.snapshot).orderedBy("at"));
+    const names = rows.map(async ({ data }) => (await readObject(task, data.card.link, cardSchema)).data.name);
+    expect(await Promise.all(names)).toEqual(["Alice"]);
   });
 });
 

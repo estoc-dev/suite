@@ -1,15 +1,24 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type EncodedObject, encodeObject, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import {
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  linkOf,
+  ObjectValue,
+  objectFormat,
+} from "@estoc/object";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
+  type ArrivalData,
   arrivalFunctions,
-  arrivalsIn,
   earliestArrivalsOf,
   FunctionTable,
   receiveBundle,
   SqliteBackend,
   Store,
+  type UniformCollection,
   writtenObjectsOf,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
@@ -39,7 +48,13 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
 
 const arrivalsOfCards = earliestArrivalsOf(cardSchema);
 const functions = new FunctionTable(arrivalFunctions);
-const arrivalsOf = async (store: Store) => arrivalsIn(arrivalsOfCards.boundTo(await store.snapshot()));
+const arrivalsOf = async (store: Store) => arrivalsOfCards.boundTo(await store.snapshot());
+
+async function timesIn(arrivals: UniformCollection<ArrivalData>, link: Link<unknown>): Promise<number[]> {
+  const times: number[] = [];
+  for await (const { data } of arrivals.rowsWhere("object", new LinkValue(link))) times.push(data.at);
+  return times;
+}
 
 function sides() {
   const backend = new SqliteBackend(memoryDatabases());
@@ -65,7 +80,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const hello = letter("hello", ada);
     await receive(5, hello, ada);
 
-    expect(await (await arrivals()).atOf(hello.link)).toBe(5);
+    expect(await timesIn(await arrivals(), hello.link)).toEqual([5]);
   });
 
   it("is when the user wrote it, for a recorded object", async () => {
@@ -74,7 +89,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const hello = letter("hello", ada);
     await record(7, hello, ada);
 
-    expect(await (await arrivals()).atOf(hello.link)).toBe(7);
+    expect(await timesIn(await arrivals(), hello.link)).toEqual([7]);
   });
 
   it("is that of the root, for an object of the schema in the closure of a root", async () => {
@@ -83,9 +98,9 @@ describe("when something came to a user's devices, by the records of a store", (
     await receive(5, letter("hello", ada), ada);
     await record(7, letter("hi", ben), ben);
 
-    const arrivalTimes = await arrivals();
-    expect(await arrivalTimes.atOf(ada.link)).toBe(5);
-    expect(await arrivalTimes.atOf(ben.link)).toBe(7);
+    const earliestArrivals = await arrivals();
+    expect(await timesIn(earliestArrivals, ada.link)).toEqual([5]);
+    expect(await timesIn(earliestArrivals, ben.link)).toEqual([7]);
   });
 
   it("is that of the root, for an object in a closure that holds a Secret as well", async () => {
@@ -95,7 +110,7 @@ describe("when something came to a user's devices, by the records of a store", (
     await store.write({ roots: [secret.link], blobs: [secret.bytes, ...secretSchema.blobs] });
     await record(7, letter("the key is enclosed", ada, secret), ada);
 
-    expect(await (await arrivals()).atOf(ada.link)).toBe(7);
+    expect(await timesIn(await arrivals(), ada.link)).toEqual([7]);
   });
 
   it("is the earliest, for what several records have", async () => {
@@ -106,9 +121,9 @@ describe("when something came to a user's devices, by the records of a store", (
     await record(4, letter("an earlier draft", ada), ada);
     await receive(6, hello, ada);
 
-    const arrivalTimes = await arrivals();
-    expect(await arrivalTimes.atOf(hello.link)).toBe(6);
-    expect(await arrivalTimes.atOf(ada.link)).toBe(4);
+    const earliestArrivals = await arrivals();
+    expect(await timesIn(earliestArrivals, hello.link)).toEqual([6]);
+    expect(await timesIn(earliestArrivals, ada.link)).toEqual([4]);
   });
 
   it("is nothing for a blob of a closure that is of another schema", async () => {
@@ -116,9 +131,9 @@ describe("when something came to a user's devices, by the records of a store", (
     const [ada, enclosedNote] = [card("Ada"), note("see you soon")];
     await receive(5, letter("hello", ada, enclosedNote), ada, enclosedNote);
 
-    const arrivalTimes = await arrivals();
-    expect(await arrivalTimes.atOf(enclosedNote.link)).toBeUndefined();
-    expect(await arrivalTimes.atOf(letterSchema.link)).toBeUndefined();
+    const earliestArrivals = await arrivals();
+    expect(await timesIn(earliestArrivals, enclosedNote.link)).toEqual([]);
+    expect(await timesIn(earliestArrivals, letterSchema.link)).toEqual([]);
   });
 
   it("is that of the root for a blob in its closure that names the schema, whether or not it fits it", async () => {
@@ -133,9 +148,9 @@ describe("when something came to a user's devices, by the records of a store", (
     await store.write({ roots: [hello.link], blobs: [nameless, ...blobsWith(hello, ada)] });
     await store.record(writtenObjectsOf([hello.link], 7));
 
-    const arrivalTimes = await arrivals();
-    expect(await arrivalTimes.atOf(ada.link)).toBe(7);
-    expect(await arrivalTimes.atOf(linkOf(nameless))).toBe(7);
+    const earliestArrivals = await arrivals();
+    expect(await timesIn(earliestArrivals, ada.link)).toEqual([7]);
+    expect(await timesIn(earliestArrivals, linkOf(nameless))).toEqual([7]);
   });
 
   it("is nothing for what the store holds with no record of it", async () => {
@@ -143,7 +158,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const ada = card("Ada");
     await store.write({ roots: [ada.link], blobs: blobsWith(ada) });
 
-    expect(await (await arrivals()).atOf(ada.link)).toBeUndefined();
+    expect(await timesIn(await arrivals(), ada.link)).toEqual([]);
   });
 
   it("is read of a snapshot while the store fails to count its blobs", async () => {
@@ -158,10 +173,10 @@ describe("when something came to a user's devices, by the records of a store", (
     const ada = card("Ada");
     await store.write({ roots: [ada.link], blobs: blobsWith(ada) });
     await store.record(writtenObjectsOf([ada.link], 7));
-    const arrivalTimes = await arrivalsOf(store);
+    const earliestArrivals = await arrivalsOf(store);
     isCountable = false;
 
-    expect(await arrivalTimes.atOf(ada.link)).toBe(7);
+    expect(await timesIn(earliestArrivals, ada.link)).toEqual([7]);
   });
 
   it("takes in what is recorded after, when read of a later snapshot", async () => {
@@ -171,7 +186,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const before = await arrivals();
     await receive(8, letter("hi", ben), ben);
 
-    expect(await before.atOf(ben.link)).toBeUndefined();
-    expect(await (await arrivals()).atOf(ben.link)).toBe(8);
+    expect(await timesIn(before, ben.link)).toEqual([]);
+    expect(await timesIn(await arrivals(), ben.link)).toEqual([8]);
   });
 });

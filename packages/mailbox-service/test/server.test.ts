@@ -15,7 +15,6 @@ import { peopleFunctions, peopleIn } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
 import {
   arrivalFunctions,
-  arrivalsIn,
   earliestArrivalsOf,
   FunctionTable,
   recordedWrittenObjects,
@@ -608,8 +607,11 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     const { store, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
     const { object } = await signatureIn(acknowledgement, acknowledgement.link);
     const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
-    const arrivals = arrivalsIn(earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot()));
-    expect(await arrivals.atOf(acceptance.signature.signedIdentity.link)).toBe(at - 1);
+    const { link } = acceptance.signature.signedIdentity;
+    const arrivals = earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot());
+    expect(await dataOf(arrivals.rowsWhere("object", new LinkValue(link)))).toEqual([
+      { object: new LinkValue(link), at: at - 1 },
+    ]);
   });
 
   it("has each signature of the service as written at the at of what it signs", async () => {
@@ -731,8 +733,8 @@ describe("a mailbox service started again", () => {
       origin: "https://post.example",
       at: 2_000,
     });
-    const arrivals = arrivalsIn(earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot()));
-    expect(await arrivals.atOf(crisis.link)).toBeUndefined();
+    const arrivals = earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot());
+    expect(await dataOf(arrivals.rowsWhere("object", new LinkValue(crisis.link)))).toEqual([]);
 
     const startedAgain = await memoryService({ store, origin: "https://post.example", start: 3_000 });
     expect((await rootOf(startedAgain.service)).signature.signedIdentity.link).toBe(crisis.link);

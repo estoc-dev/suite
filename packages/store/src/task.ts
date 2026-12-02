@@ -1,15 +1,14 @@
-import type { Bytes, Link, ValueMap } from "@estoc/object";
+import type { Bytes, Link } from "@estoc/object";
 import { type Batch, closureIn, type RecordBatch } from "./batch.ts";
 import { boundSourceOf, type Collection } from "./collection.ts";
 import type { Store } from "./store.ts";
-import type { View } from "./view.ts";
 
 /**
  * One reading of what changes while a program runs: the time, and the blobs a store holds.
  *
  * - What a task reads is of the blobs the store held when the task began, however long the task
- *   takes: the rows of `snapshot` and of each view that `view` reads, and the blobs that `get` and
- *   `closure` give, which give none that the store came to hold since.
+ *   takes: the rows of `snapshot`, and the blobs that `get` and `closure` give, which give none
+ *   that the store came to hold since.
  * - `write` and `record` put blobs in the store, and those the store did not hold before are no part
  *   of `snapshot`. So a task reads none of the blobs it added to the store, which it has in hand,
  *   and it takes a later task to read them of the store.
@@ -18,7 +17,6 @@ import type { View } from "./view.ts";
 export interface Task {
   readonly at: number;
   readonly snapshot: Collection;
-  view<F extends ValueMap, V>(view: View<F, V>): Promise<Awaited<V>>;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
@@ -44,10 +42,6 @@ class StoreTask implements Task {
     this.at = at;
     this.snapshot = snapshot;
     this.#store = store;
-  }
-
-  async view<F extends ValueMap, V>(view: View<F, V>): Promise<Awaited<V>> {
-    return await view.read(view.index.boundTo(this.snapshot), this);
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;

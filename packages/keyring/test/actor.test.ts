@@ -17,13 +17,11 @@ import { actorFor, Keyring } from "../src/index.ts";
 const { publish, secretKeys } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
 
-// A root whose Secret Key no store records, as that of a wallet.
-const wallet = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+const walletRoot = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key;
 
 const newStore = () => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
 
-/** A task of `store`, kept after its run: it reads what the store held when it was run. */
 const taskOf = (store: Store): Promise<Task> => new Tasks(store, () => 0).run(async (task) => task);
 
 const hold = (store: Store, { link, blobs }: SignedIdentityObject) => store.write({ roots: [link], blobs });
@@ -58,7 +56,7 @@ describe("the actor for a signed identity", () => {
   it("signs by the first agent listed whose Secret Key the snapshot records, when it records none of the root", async () => {
     const store = newStore();
     const [first, second] = [await generateKey(store), await generateKey(store)];
-    const signedIdentity = await publish(wallet, { agents: [keyOutside, first, second], at: 0 });
+    const signedIdentity = await publish(walletRoot, { agents: [keyOutside, first, second], at: 0 });
     await hold(store, signedIdentity);
 
     const task = await taskOf(store);
@@ -69,8 +67,8 @@ describe("the actor for a signed identity", () => {
   it("signs by a key of the identity version that is current, where the one given is one that it follows", async () => {
     const store = newStore();
     const [former, current] = [await generateKey(store), await generateKey(store)];
-    const listing = await publish(wallet, { agents: [former], at: 1_000 });
-    const removal = await publish(wallet, { prior: listing, agents: [current], at: 2_000 });
+    const listing = await publish(walletRoot, { agents: [former], at: 1_000 });
+    const removal = await publish(walletRoot, { prior: listing, agents: [current], at: 2_000 });
     await hold(store, removal);
 
     const task = await taskOf(store);
@@ -82,7 +80,7 @@ describe("the actor for a signed identity", () => {
   it("is not made for a signed identity that the snapshot of the task does not hold, whatever a later task has read", async () => {
     const store = newStore();
     const root = await generateSigner(store);
-    // Published by another kit than the one the actor reads by, which has read neither version.
+    // why: published by another kit than the one the actor reads by, so that kit has read neither version.
     const elsewhere = loadIdentity([ed25519]);
     const first = await elsewhere.publish(root, { at: 1_000 });
     await hold(store, first);
@@ -98,8 +96,8 @@ describe("the actor for a signed identity", () => {
   it("is not made in a task whose snapshot records the Secret Key of no key that the current identity version lists", async () => {
     const store = newStore();
     const former = await generateKey(store);
-    const listing = await publish(wallet, { agents: [former], at: 1_000 });
-    const removal = await publish(wallet, { prior: listing, agents: [keyOutside], at: 2_000 });
+    const listing = await publish(walletRoot, { agents: [former], at: 1_000 });
+    const removal = await publish(walletRoot, { prior: listing, agents: [keyOutside], at: 2_000 });
     await hold(store, removal);
 
     await expect(actorFor(listing.link, await taskOf(store))).rejects.toThrow(removal.link);
@@ -108,11 +106,11 @@ describe("the actor for a signed identity", () => {
   it("signs nothing in a later task whose current identity version lists no key that its snapshot records", async () => {
     const store = newStore();
     const former = await generateKey(store);
-    const listing = await publish(wallet, { agents: [former], at: 1_000 });
+    const listing = await publish(walletRoot, { agents: [former], at: 1_000 });
     await hold(store, listing);
     const actor = await actorFor(listing.link, await taskOf(store));
 
-    const removal = await publish(wallet, { prior: listing, agents: [keyOutside], at: 2_000 });
+    const removal = await publish(walletRoot, { prior: listing, agents: [keyOutside], at: 2_000 });
     await hold(store, removal);
     await expect(actor.sign(note, await taskOf(store))).rejects.toThrow(removal.link);
   });
@@ -120,14 +118,14 @@ describe("the actor for a signed identity", () => {
   it("chooses its key in each task it signs in, by the identity version current there and the keys recorded there", async () => {
     const store = newStore();
     const former = await generateKey(store);
-    const listing = await publish(wallet, { agents: [former], at: 1_000 });
+    const listing = await publish(walletRoot, { agents: [former], at: 1_000 });
     await hold(store, listing);
     const earlier = await taskOf(store);
     const actor = await actorFor(listing.link, earlier);
     expect(isSameKey((await actor.sign(note, earlier)).key, former)).toBe(true);
 
     const current = await generateKey(store);
-    const removal = await publish(wallet, { prior: listing, agents: [current], at: 2_000 });
+    const removal = await publish(walletRoot, { prior: listing, agents: [current], at: 2_000 });
     await hold(store, removal);
     const later = await actor.sign(note, await taskOf(store));
     expect(later.signedIdentity.link).toBe(removal.link);

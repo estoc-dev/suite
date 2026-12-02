@@ -11,9 +11,9 @@ export interface EncodedObject<F extends ValueMap = ValueMap> {
 }
 
 /**
- * - A reader gives under a link only the blob that the link names, or nothing, so what reads from
- *   it can look at the bytes before choosing how to read them.
- * - A reader whose bytes come from where they may have changed, such as a disk or the network,
+ * - must: a reader gives under a link only the blob that the link names, or nothing, so what reads
+ *   from it can look at the bytes before choosing how to read them.
+ * - must: a reader whose bytes come from where they may have changed, such as a disk or the network,
  *   hashes them before it gives them.
  */
 export interface Reader {
@@ -22,16 +22,14 @@ export interface Reader {
 
 interface DecodedBlob {
   readonly object: ObjectValue;
-  /** The object names one schema, so whether its data fits is settled by the blob, whoever asks. */
+  /** why: the object names one schema, so whether its data fits is settled by the blob, whoever asks. */
   hasValidData: boolean;
 }
 
 /**
- * What the blob that a link names decodes to. A link names one blob, which does not change, so
- * nothing kept here goes stale, and a blob is kept only once its bytes were hashed to the link.
- *
- * A blob counts for the length of its bytes, as what it decodes to may hold most of them, and one
- * that is longer than all that is kept together is not kept.
+ * - why: a link names one blob, which does not change, so nothing kept here goes stale. A blob is
+ *   kept only once its bytes were hashed to the link, and is given after that without a look at them.
+ * - why: a blob counts for the length of its bytes, as what it decodes to may hold most of them.
  */
 const decodedBlobs = new LRUCache<Link<unknown>, DecodedBlob>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
 
@@ -45,10 +43,6 @@ function schemaLinkOf(object: ObjectValue, link: Link<unknown>): Link<Schema> {
   return (object.schema === itself ? link : object.schema) as Link<Schema>;
 }
 
-/**
- * `bytes` are what a reader gave for `link`. They are decoded and hashed the first time; after
- * that, what is kept under the link is given without a look at them.
- */
 export function objectValueAt(link: Link<unknown>, bytes: Uint8Array): ObjectValue {
   const kept = decodedBlobs.get(link);
   if (kept !== undefined) return kept.object;

@@ -63,7 +63,6 @@ const leastAcknowledgementOfTransport = leastAcknowledgementAmong(
   openedMailboxes.rowSchema,
 );
 
-/** What a store runs to read the indexes made here: its table holds each of them. */
 export const mailboxServiceFunctions: readonly NamedFunction<ValueMap>[] = [
   leastAcknowledgementOfAcceptance,
   leastAcknowledgementOfTransport,
@@ -80,8 +79,8 @@ const acknowledgementOfEachTransport = indexOver(
 );
 
 /**
- * Requests of one acceptance at once can each sign an acknowledgement, and every service sharing
- * the store goes by the one of the least link, so they answer alike.
+ * why: requests of one acceptance at once can each sign an acknowledgement, and every service
+ * sharing the store goes by the one of the least link, so they answer alike.
  */
 export async function acknowledgementOfAcceptance(
   acceptance: Link<unknown>,
@@ -93,10 +92,10 @@ export async function acknowledgementOfAcceptance(
 }
 
 /**
- * An acknowledgement that the store came to hold another way, such as at a mailbox, opens none: a
- * key that a later identity version of whoever holds the account takes out still signs requests by
- * the identity version before, so the signature does not tell a request sent while the key was
- * listed from one sent after.
+ * why: an acknowledgement that the store came to hold another way, such as at a mailbox, opens
+ * none: a key that a later identity version of whoever holds the account takes out still signs
+ * requests by the identity version before, so the signature does not tell a request sent while the
+ * key was listed from one sent after.
  */
 export async function acknowledgementOpening(
   transport: Link<EncodedObject>,

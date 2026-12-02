@@ -29,15 +29,11 @@ import { mailboxBundle } from "./mailbox-bundle.ts";
 import { MemoryNetwork, type Queue } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
 
-// People who each keep a store and correspond as one actor: each gives the
-// other a grant of a mailbox, sends by the grant they were given, and reads
-// what came in by the grants they gave.
-
 const { signatures, publish } = identityKit;
 const note = schema("Note", { text: string() });
 const network = new MemoryNetwork();
 
-// One clock for everyone, so that what is done later has the greater `at`.
+// why: one clock for everyone, so that what is done later has the greater `at`.
 let now = 0;
 const clock = () => ++now;
 
@@ -55,12 +51,11 @@ const signerOf = (fill: number) => SoftwareSigner.fromSecretKey(ed25519, new Uin
 async function personActingAs(
   signer: Signer,
   signedIdentity: SignedIdentityObject,
-  // Those given the same backend are one person's devices as one: they share the blobs and the records.
   backend = new SqliteBackend(nodeDatabases()),
   actor = actorSigningWith(signer, signedIdentity.identity.identifier),
 ): Promise<Person> {
   const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
-  // A person keeps an identity version that their own root signed, as one they wrote.
+  // why: an identity version that their own root signed is recorded as one they wrote, not one that came in.
   await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
   await store.record(writtenObjectsOf([signedIdentity.link], clock()));
   const tasks = new Tasks(store, clock);
@@ -119,7 +114,6 @@ async function writeNote({ actor, store, tasks }: Person, text: string) {
   return signature;
 }
 
-// A wallet lists one agent at 1_000, and at 2_000 lists another in its place.
 const wallet = signerOf(11);
 const [formerAgent, currentAgent] = [signerOf(12), signerOf(13)];
 const listingIdentityVersion = await publish(wallet, { agents: [formerAgent.key], at: 1_000 });
@@ -478,8 +472,6 @@ describe("what came in at a mailbox", () => {
       release = resolve;
     });
     let isAsked = false;
-    // The root signs by every identity version. It is held once its grant is to be signed, which is
-    // after the task of that grant has begun.
     const root = actorSigningWith(wallet, listingIdentityVersion.identity.identifier);
     const heldRoot: Actor = {
       identifier: root.identifier,
@@ -516,7 +508,6 @@ describe("what came in at a mailbox", () => {
   it("is no message by a grant recorded after the removal of the key that signed it was, until a listed key signs one", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const [formerBob, currentBob, alice] = await Promise.all([
-      // A device that takes in no identity version signs by the one it has, whatever the store it shares holds.
       personActingAs(formerAgent, listingIdentityVersion, backend, actorCarrying(formerAgent, listingIdentityVersion)),
       personActingAs(currentAgent, removalIdentityVersion, backend),
       person(1),

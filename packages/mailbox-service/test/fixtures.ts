@@ -67,8 +67,8 @@ export async function makeTemporaryPath(): Promise<string> {
   return join(folder, "service.db");
 }
 
-// A kit of its own, as a process apart from the service has: the service has verified nothing that
-// the tests sign before it reads it.
+// why: a kit of its own, as a process apart from the service has, so the service has verified
+// nothing that the tests sign before it reads it.
 const kit = loadIdentity(schemes);
 export const { keys, identities, signedIdentities, signatures, publish } = kit;
 
@@ -76,10 +76,8 @@ export const keyringOf = (by: Signer): Pick<Keyring, "signerFor"> => ({
   signerFor: async (key) => (key === keys.encode(by.key).link ? by : undefined),
 });
 
-/** A task of `store` whose time is `at`, kept after its run: it reads what the store held when it was run. */
 export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
 
-/** It signs by `signedIdentity` in whichever task, and where there is none, as whoever posts to a service does. */
 export const actorSigningBy = (by: Signer, signedIdentity: SignedIdentityObject) => ({
   identifier: signedIdentity.identity.identifier,
   sign: (object: { readonly link: Link<unknown> }) => signatures.sign(object, by, signedIdentity),
@@ -125,13 +123,6 @@ async function recordsIdentityVersion(store: Store): Promise<boolean> {
   return false;
 }
 
-/**
- * A service that keeps everything in memory, and whose clock counts up a
- * millisecond a reading from `start`, or stands at `clock.now` when it is
- * given, which a test moves. Given the store of another, with its accounts
- * and its mailboxes, it is that service started again. It is set up as
- * `setUpService` does unless its store records an identity version.
- */
 export async function memoryService({
   start = 1_000,
   by = serviceSigner,
@@ -184,11 +175,6 @@ export async function startService(
   return { ...run, origin: server.origin, close: () => server.close() };
 }
 
-/**
- * The signatures over a Service like `service` at each of `origins`, each
- * with its Service, the greater link first, of a service that first started
- * at 1000, as `memoryService` starts one unless it is given another start.
- */
 export async function signedAtOrigins(service: ServiceData, origins: readonly string[]) {
   const actor = await serviceActor(1_000);
   const signedServices = await Promise.all(

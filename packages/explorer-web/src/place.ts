@@ -1,29 +1,20 @@
 import { isLink, type Link, type Schema } from "@estoc/object";
 
 /**
- * How many blobs of the store a page is of: the first so many, in the order they were written. A
- * link from one page to another of the same list carries the count of the page it is on, so the
- * two are pages of one list, whatever is written between reading them. Left out, the page is of
- * all that the store holds when it is read.
+ * why: a link from one page to another of the same list carries the `blobCount` of the page it is on,
+ * so the two are pages of one list, whatever is written between reading them.
  */
 interface PageOfSnapshot {
   readonly blobCount?: number;
 }
 
-/**
- * `from` counts the rows of the list before where the page begins. The page goes on from there in
- * the order the list is shown: towards the end of a list shown in its own order, and towards the
- * front of one shown last row first. Left out, the page begins where the list as shown begins.
- */
 export interface ListPlace extends PageOfSnapshot {
   readonly list: string;
   readonly from?: number;
 }
 
-/** The objects held that are written to a schema, or the objects held that link to a blob. */
 export type LinkSet = { readonly objectsOf: Link<Schema> } | { readonly sourcesOf: Link<unknown> };
 
-/** `from` counts the links of the set before where the page begins, and left out it is none. */
 export type LinksPlace = LinkSet & PageOfSnapshot & { readonly from?: number };
 
 export interface BlobPlace {
@@ -38,10 +29,8 @@ export interface FilledField {
 }
 
 /**
- * A place with `filledField` has that field of the form set to the link, over what was typed for
- * it, once for each entry of the history of the browser that is at the place: a link to the place
- * makes an entry, and going back or forward to an entry makes none. So a form that was shown is as
- * it was left on going back to it. A page that is loaded again has set nothing yet.
+ * why: `filledField` sets that field of the form once for each entry of the browser history at the
+ * place, not on each visit, so a form that was shown is as it was left on going back to it.
  */
 export interface ActionPlace {
   readonly action: Link<Schema>;

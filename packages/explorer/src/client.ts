@@ -33,10 +33,6 @@ import type { Channel } from "./channel.ts";
 
 type Reply = DataOf<typeof replySchema>;
 
-/**
- * `start` is how many of the links come before `links`, `linkCount` how many there are, and
- * `blobCount` how many blobs the page is of.
- */
 export interface LinkPage {
   readonly start: number;
   readonly linkCount: number;
@@ -88,10 +84,6 @@ export class Client implements Reader {
     return lists.map((bytes) => decodeObject(bytes, listSchema));
   }
 
-  /**
-   * The page is of the first `blobCount` blobs of the store in the order they were written, or of
-   * all it holds where no count is given. So is a page of links.
-   */
   page(list: string, start: number, limit: number, blobCount?: number): Promise<Page> {
     return this.#call(pageCall, { list, ...spanOf(start, limit, blobCount) });
   }
@@ -111,7 +103,6 @@ export class Client implements Reader {
     return actions.map((bytes) => decodeObject(bytes, actionSchema));
   }
 
-  /** `request` is the bytes of an object written to the request schema of an action. */
   async perform(request: Uint8Array): Promise<{ result: Uint8Array; commits: Link<unknown>[] }> {
     const { result, commits } = await this.#call(performCall, { request });
     return { result, commits: commits.map(({ link }) => link) };

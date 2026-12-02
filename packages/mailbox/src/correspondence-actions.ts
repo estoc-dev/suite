@@ -23,7 +23,7 @@ export const grant = actionOver(
   }),
   schema("Signed Grant", { signature: link() }),
   async ({ actor, to, mailboxes }, tasks) => {
-    // A grant is signed and recorded, and goes out by no transport.
+    // why: a grant is signed and recorded, and goes out by no transport, so it is given none.
     const correspondence = await correspondenceAs(actor.link, tasks, { transports: [] });
     const signature = await correspondence.grant(
       await tasks.run((task) => signedIdentities.read(to.link, task)),

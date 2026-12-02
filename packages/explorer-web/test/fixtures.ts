@@ -44,11 +44,7 @@ function pageIn<T>(items: readonly T[], start: number, limit: number): { start: 
   return { start: first, items: items.slice(first, first + Math.max(limit, 0)) };
 }
 
-/**
- * Gives the pages of `lists` by the rule of a runtime, reading the rows as they are when it is
- * asked. Each row stands for a blob: a page at a count of no more blobs than there are rows is of
- * the first so many rows. It lists no action, and holds no object written to a schema and nothing that links to a blob.
- */
+/** why: each row stands for a blob, so a page at a count of blobs is of the first so many rows. */
 export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource & LinkSource {
   const blobs = readerOf(...lists.flatMap(({ rowSchema }) => rowSchema.blobs));
   const noLinks = async () => ({ start: 0, linkCount: 0, blobCount: 0, links: [] });
@@ -76,20 +72,16 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
   };
 }
 
-export type LinkPair = readonly [Link<unknown>, Link<unknown>];
+export type ObjectPair = readonly [schema: Link<unknown>, object: Link<unknown>];
+type LinkPair = readonly [target: Link<unknown>, source: Link<unknown>];
 
-/**
- * - Each of `objects` is a schema and an object written to it, and each of `links` a blob and what
- *   links to it.
- * - Gives the pages of them by the rule of a runtime, in the order given. Each pair stands for a
- *   blob: a page at a count of no more blobs than there are pairs is of the first so many pairs.
- */
+/** why: each pair stands for a blob, so a page at a count of blobs is of the first so many pairs. */
 export function sourceWithLinks<S extends object>(
   source: S,
-  { objects = [], links = [] }: { readonly objects?: readonly LinkPair[]; readonly links?: readonly LinkPair[] },
+  { objects = [], links = [] }: { readonly objects?: readonly ObjectPair[]; readonly links?: readonly LinkPair[] },
 ): S & LinkSource {
   const pageUnder = (
-    pairs: readonly LinkPair[],
+    pairs: readonly (ObjectPair | LinkPair)[],
     first: Link<unknown>,
     start: number,
     limit: number,
@@ -119,7 +111,6 @@ export interface GivenAction {
   perform(request: ValueMap): Promise<{ result: ValueMap; commits: Link<unknown>[] }>;
 }
 
-/** Lists `actions` and performs them as a runtime does, and gives the blobs of the schemas they name. */
 export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsOf">>(
   source: S,
   ...actions: readonly GivenAction[]

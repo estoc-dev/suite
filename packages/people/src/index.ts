@@ -23,7 +23,7 @@ export type { People, Person, SeenIdentityVersions } from "./person.ts";
 export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
-/** What a store runs to read the indexes made here: its table holds each of them. */
+/** must: the function table of a store that reads the indexes made here holds each of these. */
 export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
   identityVersionsOfBlob,
   countingIdentityVersionsOfRoot,
@@ -34,8 +34,8 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
 ];
 
 /**
- * People answer by the identity versions a store holds, so one that comes from elsewhere is
- * received in a task before the one that asks the people for what goes by it, such as whether a
+ * must: people answer by the identity versions a store holds, so receive one that comes from
+ * elsewhere in a task before the one that asks the people for what goes by it, such as whether a
  * signature that carries it is honored.
  */
 export async function receiveIdentityVersion(signedIdentity: SignedIdentityObject, task: Task): Promise<void> {
@@ -44,7 +44,6 @@ export async function receiveIdentityVersion(signedIdentity: SignedIdentityObjec
 
 export interface Actor {
   readonly identifier: Link<unknown>;
-  /** The signature carries the identity version of `identifier` that is current in `task`. */
   sign(object: { readonly link: Link<unknown> }, task: Task): Promise<Signature>;
 }
 

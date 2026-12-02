@@ -39,24 +39,19 @@ import {
   serviceSchema,
 } from "./schemas.ts";
 
-// Anyone can post to a service, and a request is a few small blobs: a
-// signature, its signed identity, and what it signs.
+// why: anyone can post to a service, and a request is a few small blobs: a signature, its signed
+// identity, and what it signs.
 const REQUEST_LIMIT = 64 * 1024;
-// A pickup request also lists, as receipts, what the receiver is done with of
-// the answer before: PICKUP.count ciphertexts at most, each by a link of under
-// 128 bytes.
+// why: a pickup request also lists, as receipts, what the receiver is done with of the answer
+// before: PICKUP.count ciphertexts at most, each by a link of under 128 bytes.
 const PICKUP_LIMIT = REQUEST_LIMIT + PICKUP.count * 128;
 
 export interface ServiceOptions {
-  /** Set here rather than read from a request, whose host is the requester's to choose. */
+  /** why: set here rather than read from a request, whose host is the requester's to choose. */
   readonly origin: string;
   readonly tasks: Tasks;
   readonly accounts: Accounts;
   readonly mailboxes: Mailboxes;
-  /**
-   * A mailbox opens on the terms of the offer that the latest Service lists, which another start on
-   * the same store may have signed, and keeps them.
-   */
   readonly terms: MailboxTerms;
 }
 
@@ -85,7 +80,7 @@ class MailboxService {
     return this.#notary.identifier;
   }
 
-  /** It answers any origin, since no request carries credentials. */
+  /** why: it answers any origin, since no request carries credentials. */
   async fetch(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
     const [latest, ...earlier] = await this.#tasks.run(async (task) => {
@@ -124,12 +119,13 @@ class MailboxService {
   }
 
   /**
-   * Whether the signature is honored is asked of the identity versions the service holds once the
-   * whole body has come in, however long the sender took to send it. So an agent its root removed
-   * is refused even when they have an account, and even for a request that was acknowledged before.
-   * The identity version that the signature carries is received in a task before the one that asks,
-   * and the service holds it whatever it answers: its root signed it, which does not depend on the
-   * request.
+   * - why: whether the signature is honored is asked of the identity versions the service holds once
+   *   the whole body has come in, however long the sender took to send it, and not taken from an
+   *   account or an earlier acknowledgement. So an agent its root removed is refused even when they
+   *   have an account, and even for a request that was acknowledged before.
+   * - why: the identity version that the signature carries is received in a task before the one that
+   *   asks, and the service holds it whatever it answers: its root signed it, which does not depend
+   *   on the request.
    */
   async #answerSigned<T>(
     request: Request,
@@ -236,8 +232,8 @@ class MailboxService {
           pickupId,
           terms,
         };
-        // Requests of one mailbox at once can each sign an acknowledgement, and
-        // each is answered with the one that opened it.
+        // why: requests of one mailbox at once can each sign an acknowledgement, and each is
+        // answered with the one that opened it.
         const keptMailbox = await this.#mailboxes.open(mailbox);
         return {
           acknowledgement: keptMailbox.acknowledgement,
@@ -247,7 +243,7 @@ class MailboxService {
     );
     if (opened instanceof Response) return opened;
     if (opened.isNew) return this.#answerWith(opened.acknowledgement, 201);
-    // The mailboxes are no part of a snapshot: the acknowledgement of one they hold may have been
+    // why: the mailboxes are no part of a snapshot: the acknowledgement of one they hold may have been
     // written since the task above began, so it is read in a task that begins after they gave it.
     const renewed = await this.#tasks.run((task) => this.#notary.renew(opened.acknowledgement, task));
     return this.#answerWith(renewed, 200);
@@ -282,7 +278,10 @@ class MailboxService {
     });
   }
 
-  /** An acknowledgement is written by the task before, so its closure is read in a task that begins after. */
+  /**
+   * why: an acknowledgement is written by the task before, so its closure is read in a task that
+   * begins after.
+   */
   #answerWith(link: Link<unknown>, status: number): Promise<Response> {
     return this.#tasks.run(async (task) => {
       const blobs = (await task.closure(link)).values();
@@ -309,7 +308,7 @@ async function batchOf(queue: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> 
 }
 
 function answerTo(request: Request, method: string, handle: () => Promise<Response>): Promise<Response> | Response {
-  // A browser asks before it posts a bundle, or a ciphertext, to another origin.
+  // why: a browser asks before it posts a bundle, or a ciphertext, to another origin.
   if (request.method === "OPTIONS") {
     return answer(204, null, {
       "access-control-allow-methods": method,

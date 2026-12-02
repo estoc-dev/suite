@@ -172,7 +172,7 @@ describe("the rows of an index where a field holds a value given", () => {
   });
 
   it("are refused where the rows have no such field", () => {
-    // The compiler takes a name typed as a string where the fields of the rows are not said.
+    // why: the compiler takes a name typed as a string where the fields of the rows are not said.
     const rowsOfAny: Index<Record<string, string>> = indexOver(
       shopRows,
       functionGiving(schema("Named", { name: string() }), () => []),

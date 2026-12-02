@@ -1,5 +1,5 @@
 /**
- * What an earlier task comes to is dropped, in whatever order the tasks end, so that a file that is
+ * why: what an earlier task comes to is dropped, in whatever order the tasks end, so that a file that is
  * slow to read does not take the place of one chosen after it.
  */
 export function latestOnly<T>(show: (value: T) => void): (task: Promise<T>) => Promise<void> {

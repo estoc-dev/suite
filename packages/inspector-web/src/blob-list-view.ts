@@ -5,7 +5,7 @@ import { type Child, h, muted } from "./dom.ts";
 import { linkView } from "./link-view.ts";
 import { sizeOf } from "./text.ts";
 
-// A title is the one the schema gave itself, so the link of the schema stands beside it here too.
+// why: a title is the one the schema gave itself, so the link of the schema stands beside it here too.
 function summaryOf(inspection: Inspection): Child {
   if (inspection.kind === "absent") return muted("absent");
   if (inspection.kind === "bytes") return muted("bytes");

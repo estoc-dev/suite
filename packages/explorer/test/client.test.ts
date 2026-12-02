@@ -153,8 +153,8 @@ describe("a client of a runtime", () => {
     const page = await client.page("Blobs", -2, 1, 3);
     expect(page).toMatchObject({ start: 1, rowCount: 3, blobCount: 3 });
     expect(heldBlobsIn(page.rows).map(({ blob }) => blob.link)).toEqual([links[1]]);
-    // The note, the fourth blob, is the one object written to its schema.
-    expect(await client.page("Schemas", 0, 10, 3)).toMatchObject({ rowCount: 2, blobCount: 3 });
+    const schemasBeforeNote = await client.page("Schemas", 0, 10, 3);
+    expect(schemasBeforeNote).toMatchObject({ rowCount: 2, blobCount: 3 });
   });
 
   it("fails a page at a count of more blobs than the store holds", async () => {
@@ -171,7 +171,6 @@ describe("a client of a runtime", () => {
     await store.record(first);
     await store.record(second);
     const page = await clientOf(store).page("Records", 0, 10);
-    // The note, the statements and their schema, and a Record of each with the schema of Records.
     expect(page).toMatchObject({ start: 0, rowCount: 2, blobCount: 10 });
     expect(page.rows.map((bytes) => decodeObject(bytes, recordedStatementSchema).data)).toEqual(
       [...first.statements, ...second.statements].map((statement) => ({
@@ -200,7 +199,6 @@ describe("a client of a runtime", () => {
     recordAfterCounting = () => writer.record(later);
     expect(await client.page("Records", -1, 1)).toEqual(earlier);
     const page = await client.page("Records", -1, 1);
-    // The later statement and its Record.
     expect(page).toMatchObject({ start: 1, rowCount: 2, blobCount: earlier.blobCount + 2 });
     expect(page.rows.map((bytes) => decodeObject(bytes, recordedStatementSchema).data.statement.link)).toEqual(
       later.statements,

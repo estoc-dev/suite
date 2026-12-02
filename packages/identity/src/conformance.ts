@@ -2,9 +2,8 @@ import { equalBytes } from "@noble/curves/utils.js";
 import { type Key, type Scheme, verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
 
-// Each pair differs in its last byte alone, so a scheme that signs only the
-// start of the text, as a curve that signs a hash does when given the text
-// itself, verifies a signature over one for the other.
+// why: each pair differs in its last byte alone, so a scheme that signs only the start of the text,
+// as a curve that signs a hash does when given the text itself, verifies a signature over one for the other.
 const digest = new Uint8Array(32).fill(1);
 const otherDigest = Uint8Array.of(...new Uint8Array(31).fill(1), 2);
 const signedIdentity = new Uint8Array(32).fill(3);

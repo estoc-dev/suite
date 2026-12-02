@@ -25,8 +25,8 @@ const anything = schemaTaking("v", "text", "a", "b", "list", "again", "__proto__
 const a = linkOf(new TextEncoder().encode("a"));
 const b = linkOf(new TextEncoder().encode("b"));
 
-// The bytes of the tests are written out by hand, in hex, so that they do not
-// turn on the encoder they test.
+// why: the bytes of the tests are written out by hand, in hex, so that they do not turn on the
+// encoder they test.
 const objectHead = "da656f663f82";
 const itselfHex = "6473656c66";
 const linkHex = (link: Link<unknown>) => `d9486c5820${link.slice("sha256:".length)}`;

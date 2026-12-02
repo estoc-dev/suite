@@ -30,8 +30,8 @@ export interface SignedIdentityObject {
 }
 
 /**
- * What a signed identity reads as depends on it and its closure alone, so one that has read is kept
- * by its link. A reader that gives it again is taken to hold its closure, which is not read again.
+ * why: what a signed identity reads as depends on it and its closure alone, so one that has read is
+ * kept by its link. A reader that gives it again is taken to hold its closure, which is not read again.
  */
 export class SignedIdentities {
   readonly schema = signedIdentitySchema;
@@ -60,8 +60,8 @@ export class SignedIdentities {
   }
 
   /**
-   * The identity is written before its root is asked to sign, so a root is not asked to sign an
-   * identity that would not read.
+   * why: this takes an identity already written, so a root is not asked to sign an identity that
+   * would not read.
    */
   async sign(root: Signer, identity: IdentityObject): Promise<SignedIdentityObject> {
     const signature = await root.sign(digestOf(identity.link));

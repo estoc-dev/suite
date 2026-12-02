@@ -2,9 +2,8 @@ import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/o
 import { array, type DataOf, link, schema } from "@estoc/schema";
 
 /**
- * `members` holds the link of each member once, in the order of the links as strings, so that the
- * same members make the same object, with the same link. The schema language cannot say that order,
- * so an object of this schema may list its members otherwise: `membersOf` refuses it, and what
+ * must: read the members with `membersOf`, which refuses an object that does not list each link
+ * once in the order of the links as strings; the schema language cannot say that order, and what
  * decodes the object itself is given the members as they are written.
  */
 export const collectionSchema = schema("Collection", { members: array(link()) });

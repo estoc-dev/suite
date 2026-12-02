@@ -21,7 +21,6 @@ import {
   type UniformCollection,
 } from "../src/index.ts";
 
-/** A task of `store` whose time is `at`, kept after its run: it reads what the store held when it was run. */
 export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
 
 export const heldLinksIn = async (store: Store): Promise<Link<unknown>[]> => (await store.snapshot()).members();
@@ -43,7 +42,7 @@ export async function failuresOf<F extends ValueMap>(rows: UniformCollection<F>)
 
 const madeFunctions: NamedFunction<ValueMap>[] = [];
 
-/** Each function is given a name of its own, so that none is taken to give what another gave. */
+/** why: each function is given a name of its own, so that none is taken to give what another gave. */
 export function functionGiving<F extends ValueMap>(
   rows: Schema<F>,
   rowsOf: (blob: HeldBlob, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
@@ -53,7 +52,7 @@ export function functionGiving<F extends ValueMap>(
   return named;
 }
 
-/** Those that `functionGiving` has made so far: a store runs the ones made before it. */
+/** must: make the functions with `functionGiving` before the store, which runs only those made so far. */
 export const functionsMade = (): FunctionTable => new FunctionTable(madeFunctions);
 
 export function functionOverObjects<S extends ValueMap, F extends ValueMap>(

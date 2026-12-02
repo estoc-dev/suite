@@ -150,7 +150,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const setUp = openStores(settings.MAILBOX_DATABASE);
     const [recorded] = await writtenObjectsIn(setUp.store);
     assert.exists(recorded);
-    // The identity version and a record of it, as the database that was set up holds them, without the key.
     const withoutKey = { ...settings, MAILBOX_DATABASE: await makeTemporaryPath() };
     const copy = openStores(withoutKey.MAILBOX_DATABASE);
     await copy.store.write({ roots: [recorded], blobs: (await setUp.store.closure(recorded)).values() });

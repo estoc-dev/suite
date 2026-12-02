@@ -18,7 +18,6 @@ const { signatures, signedIdentities } = identityKit;
 
 const rowOfObjectSchema = schema("Row Of Object", { object: link(), row: link() });
 
-/** `row` is a verified signature or an identity version, and `arrivedAt` is the `at` of the arrival of what it is of. */
 const rowWithArrivalSchema = schema("Row With Arrival", {
   identifier: link(),
   row: link(),
@@ -72,8 +71,8 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
       const heldThen = versions.filter(
         (held) => arrivedAt === undefined || held.arrivedAt === undefined || held.arrivedAt <= arrivedAt,
       );
-      // The counting identity versions of now do not tell which was current then: a crisis that
-      // came since cuts ones that counted then.
+      // why: the counting identity versions of now do not tell which was current then, as a crisis
+      // that came since cuts ones that counted then.
       const currentThen = countingVersionsAmong(heldThen.map(({ version }) => version)).at(-1);
       if (currentThen === undefined) continue;
       const signature = await signatures.read(row.signature.link, reader);
@@ -83,14 +82,7 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
   },
 );
 
-/**
- * The verified signatures in the rows of `verifiedSignatures` that are honored as of when each
- * came: the identity version one carries counts by the identity versions the store holds now, and
- * the current among those it held when the signature came lists the key.
- * - `earliestArrivals` hold one row of each object, as those of `earliestArrivalsOf` do.
- * - An identity version that `earliestArrivals` give no time for counts as come before any
- *   signature, and a signature they give no time for is honored as one that comes in now.
- */
+/** must: `earliestArrivals` hold one row of each object, as those of `earliestArrivalsOf` do. */
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
   earliestArrivals: UniformCollection<ArrivalData>,

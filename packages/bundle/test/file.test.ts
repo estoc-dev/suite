@@ -5,8 +5,8 @@ import { decodeBundle, encodeBundle } from "../src/index.ts";
 const bytesOf = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
 const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-// The objects are made with `objectFormat` alone, to a schema that is an object
-// written to itself, so that the bytes written out below turn on the object format alone.
+// why: the objects are made with `objectFormat` alone, to a schema that is an object written to
+// itself, so that the bytes written out below turn on the object format alone.
 const anything = objectFormat.encode(new ObjectValue(itself, { title: "Anything" }));
 const hello = objectFormat.encode(new ObjectValue(linkOf(anything), { text: "hello" }));
 const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -16,8 +16,8 @@ const root = objectFormat.encode(
 const rootLink = linkOf(root);
 const text = new TextEncoder().encode('{"text":"hello"}');
 
-// The files of the tests are written out by hand, in hex, so that they do not
-// turn on the writer they test.
+// why: the files of the tests are written out by hand, in hex, so that they do not turn on the
+// writer they test.
 const rootHex = hexOf(root);
 const helloHex = `5837${hexOf(hello)}`;
 const imageHex = `48${hexOf(image)}`;

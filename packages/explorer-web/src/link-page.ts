@@ -5,15 +5,8 @@ import type { LinkSet } from "./place.ts";
 
 export type LinkSource = Pick<Client, "objectsOf" | "sourcesOf">;
 
-/** How many links of a set are shown where the set is not what the page is of. */
 export const shownLinkLimit = 10;
 
-/**
- * - `linkCount` is how many links the set has, and `start` how many of them come before `links`.
- * - `blobCount` is how many blobs of the store the page is of.
- * - `previous` and `next` are where the pages before and after this one begin, each left out where
- *   the set ends.
- */
 export interface LinkSetPage {
   readonly links: readonly Link<unknown>[];
   readonly start: number;

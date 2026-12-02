@@ -11,10 +11,7 @@ export const markdownBodySchema = schema("Markdown Body", { text: string() });
 
 export type MarkdownBodyData = DataOf<typeof markdownBodySchema>;
 
-/**
- * HTML written in the text is rendered as text and not as markup, so the body of a post written by
- * anyone can be put on a page.
- */
+/** why: HTML in the text renders as text, not markup, so a post by anyone can be put on a page. */
 export const markdownBody: Implementation<Body, MarkdownBodyData> = {
   schema: markdownBodySchema,
   read: ({ link, data }) => ({ link, html: micromark(data.text) }),

@@ -15,10 +15,7 @@ import type { Task, Tasks } from "./task.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
   readonly result: EncodedObject<R>;
-  /**
-   * The roots written and the statements recorded by the batches that went through. Each says that
-   * its batch went through, and not that the store held less before it.
-   */
+  /** must: a commit says that its batch went through, and not that the store held less before it. */
   readonly commits: readonly Link<unknown>[];
 }
 
@@ -28,10 +25,7 @@ type Run<Q extends ValueMap, R extends ValueMap, E extends object> = (
   environment: E,
 ) => R | Promise<R>;
 
-/**
- * For a field of a request whose links are to objects of one schema, that schema. The schema of a
- * request does not say it: there a link is to anything.
- */
+/** why: the schema of a request does not say what its links are to; there a link is to anything. */
 type TargetSchemas<Q extends ValueMap> = {
   readonly [K in keyof Q]?: Exclude<Q[K], undefined> extends
     | LinkValue<EncodedObject<infer F>>
@@ -40,13 +34,10 @@ type TargetSchemas<Q extends ValueMap> = {
     : never;
 };
 
-// `perform` reads what an action runs, which nothing outside this package can.
+// why: `perform` reads what an action runs, which nothing outside this package can.
 let runOf: <Q extends ValueMap, R extends ValueMap, E extends object>(action: Action<Q, R, E>) => Run<Q, R, E>;
 
-/**
- * - The request schema names the action: what offers several actions tells them apart by it.
- * - `E` is what an action is given that tasks cannot give, such as a transport.
- */
+/** must: give each action a request schema of its own, since what offers several actions tells them apart by it. */
 export class Action<Q extends ValueMap, R extends ValueMap, E extends object = object> {
   readonly requestSchema: Schema<Q>;
   readonly resultSchema: Schema<R>;
@@ -82,7 +73,6 @@ export function actionOver<Q extends ValueMap, R extends ValueMap, E extends obj
   return new Action(requestSchema, resultSchema, run);
 }
 
-/** When the action throws, what it committed before stays in the store, and its commits are not given. */
 export function perform<Q extends ValueMap, R extends ValueMap>(
   tasks: Tasks,
   action: Action<Q, R>,
@@ -100,7 +90,7 @@ export async function perform<Q extends ValueMap, R extends ValueMap>(
   request: Q,
   environment: object = {},
 ): Promise<ActionOutcome<R>> {
-  // The type of a request admits what its schema refuses, such as a field the schema does not name.
+  // why: the type of a request admits what its schema refuses, such as a field the schema does not name.
   const validRequest = action.requestSchema.validate(request);
   const targetSchemas: { readonly [field: string]: Schema | undefined } = action.targetSchemas;
   await tasks.run(async (task) => {
@@ -132,7 +122,7 @@ class CommitNotes {
   note(links: readonly Link<unknown>[], putThrough: () => Promise<void>): Promise<void> {
     if (this.#isClosed) throw new Error("a task given to an action takes no batch after the action answered");
     const notedBatch = putThrough().then(() => {
-      // One at a time, since a batch may give more links than a call takes arguments.
+      // why: one at a time, since a batch may give more links than a call takes arguments.
       for (const link of links) this.#links.push(link);
     });
     this.#notedBatches.push(notedBatch);
@@ -143,10 +133,6 @@ class CommitNotes {
     this.#isClosed = true;
   }
 
-  /**
-   * The links of the batches that went through, once each batch begun has ended. After `close`, no
-   * link is noted after these.
-   */
   async settledLinks(): Promise<readonly Link<unknown>[]> {
     await Promise.allSettled(this.#notedBatches);
     return this.#links;
@@ -195,7 +181,7 @@ class NotingTask implements Task {
   }
 
   async write({ roots, blobs }: Batch): Promise<void> {
-    // Read once, since an iterable may give its roots only the first time.
+    // why: read once, since an iterable may give its roots only the first time.
     const writtenRoots = [...roots];
     await this.#commitNotes.note(writtenRoots, () => this.#task.write({ roots: writtenRoots, blobs }));
   }

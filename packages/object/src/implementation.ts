@@ -11,7 +11,7 @@ export interface Implementation<T, F extends ValueMap = ValueMap> {
 export class Implementations<T, I extends Implementation<T> = Implementation<T>> {
   readonly #implementations: ReadonlyMap<Link<Schema>, I>;
 
-  // Naming `T` beside `I` lets it be inferred from the implementations rather than left unknown.
+  // why: naming `T` beside `I` lets it be inferred from the implementations rather than left unknown.
   constructor(implementations: Iterable<I & Implementation<T>>) {
     const byLink = new Map<Link<Schema>, I>();
     for (const implementation of implementations) {

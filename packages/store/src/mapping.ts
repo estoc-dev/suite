@@ -13,17 +13,15 @@ import type { BlobWithClosure } from "./blob-with-closure.ts";
 import { pathValueOf, type RowPaths, rowReaderOf } from "./definition.ts";
 
 /**
- * What gives the rows of one blob, whichever collection the blob is a member of. What it did with a
- * blob, the rows it gave or that it threw and with what message, is kept under the link of its
- * definition, so any mapping of that definition is taken to do the same with that blob. The
- * definition of each mapping made here says all that this depends on besides the blob and its
- * closure, but for a function given under a name, which the name stands for.
+ * must: the definition says all that the rows depend on besides the blob and its closure, but for a
+ * function given under a name, which the name stands for. What a mapping did with a blob is kept
+ * under the link of its definition, so any mapping of that definition is taken to do the same.
  */
 export interface Mapping<F extends ValueMap> {
   readonly definition: EncodedObject;
   /**
-   * A function that the definition names is looked for here and not as a blob is read: what is
-   * thrown as a blob is read is kept as what the mapping did with that blob.
+   * why: a function that the definition names is looked for here and not as a blob is read, since
+   * what is thrown as a blob is read is kept as what the mapping did with that blob.
    */
   boundTo(functions: FunctionTable): BoundMapping<F>;
 }
@@ -91,8 +89,10 @@ function mappingOfEachLinked<N extends string>(
   return { definition: encodeObject(definitionSchema, { rows: linkTo(rows), field }), boundTo: () => bound };
 }
 
-// A schema says that a field holds a link, and not what the link leads to, so the rows given are of
-// the schema of the rows read.
+/**
+ * why: a schema says that a field holds a link, and not what the link leads to, so the rows given are
+ * of the schema of the rows read.
+ */
 export const mappingOfEachLinkFrom = <N extends string>(rows: Schema<LinkedRow<N>>, field: N): Mapping<ValueMap> =>
   mappingOfEachLinked(rowsOfEachLinkSchema, rows, field, (linkedBlob) => linkedBlob.links);
 
@@ -101,7 +101,7 @@ export const mappingOfEachInClosureAt = <N extends string>(rows: Schema<LinkedRo
 
 const rowsJoinedSchema = schema("Rows Joined", { rows: link<Schema>(), field: string(), linked: link() });
 
-/** The rows are of `joinedRows`, which holds the fields of `rows` and those of what `linked` gives. */
+/** must: `joinedRows` holds the fields of `rows` and those of what `linked` gives. */
 export function mappingJoinedAt<N extends string>(
   rows: Schema<LinkedRow<N>>,
   field: N,
@@ -125,7 +125,7 @@ export function mappingJoinedAt<N extends string>(
   };
 }
 
-/** A value picked at random where the function is written, as `crypto.randomUUID()` gives one. */
+/** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 
 type RowsOfBlob<F extends ValueMap> = (blob: HeldBlob, reader: Reader) => Iterable<F> | AsyncIterable<F>;
@@ -133,22 +133,13 @@ type RowsOfBlob<F extends ValueMap> = (blob: HeldBlob, reader: Reader) => Iterab
 let rowsFunctionOf: <F extends ValueMap>(named: NamedFunction<F>) => RowsOfBlob<F>;
 
 /**
- * - `name` stands for the function wherever what it gave is kept: a store runs, for an index of
- *   that name, the function that its table holds under it. `label` says which function it is to
- *   whoever reads an error, and is no part of what is kept.
- * - The rows are to depend on the closure of what is read alone, which is all that `reader` gives,
+ * - must: the rows depend on the closure of what is read alone, which is all that `reader` gives,
  *   as the rows of a blob are kept for wherever it is read. What depends on what else is written,
  *   such as whether something replaced an object, is worked out from the rows when they are read.
- * - What `rowsOf` did with a blob is kept under `name` and `rows`: the rows it gave in the order it
- *   gave them, or that it threw and the message of what it threw. A function of that name is taken
- *   to do the same with that blob each time: readings that overlap may each call it with the same
- *   blob, and what the later keeps takes the place of what the earlier kept. Nothing checks that it
- *   does, so a function that would give other rows of some blob or the same in another order, throw
- *   where the other gave rows, or throw with another message, as after a change to what it calls,
- *   is given another name.
- * - What the fields of a row link to is in that closure. Reading a blob fails, as where `rowsOf`
- *   throws, when a row of it links to any other blob, so what the fields of a row link to is read
- *   wherever the blob it is of is.
+ * - must: what `rowsOf` did with a blob is kept under `name` and `rows`, and a function of that name
+ *   is taken to do the same with that blob each time. Nothing checks that it does, so give another
+ *   name to a function that would give other rows of some blob or the same in another order, throw
+ *   where the other gave rows, or throw with another message, as after a change to what it calls.
  */
 export class NamedFunction<F extends ValueMap> {
   readonly name: FunctionName;
@@ -160,7 +151,7 @@ export class NamedFunction<F extends ValueMap> {
     rowsFunctionOf = (named) => named.#rowsOf;
   }
 
-  // What `rowsOf` gives is held to `rows` here, and nowhere after: a table holds functions of any rows.
+  // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a table holds functions of any rows.
   constructor(name: FunctionName, label: string, rows: Schema<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
     this.name = name;
     this.label = label;
@@ -171,7 +162,6 @@ export class NamedFunction<F extends ValueMap> {
 
 let functionIn: <F extends ValueMap>(functions: FunctionTable, name: FunctionName, rows: Schema<F>) => NamedFunction<F>;
 
-/** The functions that a store runs. Reading an index of any other of that store throws. */
 export class FunctionTable {
   readonly #functions = new Map<FunctionName, NamedFunction<ValueMap>>();
 
@@ -182,7 +172,7 @@ export class FunctionTable {
         throw new Error(
           `an index reads rows of ${rows.document.title} of the function named ${name}, and the store was given none`,
         );
-      // Two schemas of one link are one schema, which the compiler cannot tell.
+      // why: two schemas of one link are one schema, which the compiler cannot tell.
       return named as NamedFunction<F>;
     };
   }

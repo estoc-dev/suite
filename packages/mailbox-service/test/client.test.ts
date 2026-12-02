@@ -514,10 +514,6 @@ describe("accepting an account offer", () => {
 const keyOf = (fill: number) => new Uint8Array(32).fill(fill);
 const postTo = (url: string, ciphertext: Uint8Array<ArrayBuffer>) => fetch(url, { method: "POST", body: ciphertext });
 
-/**
- * A service running at an origin of 127.0.0.1, and a client whose store
- * holds its Service, at which whoever `actor` signs for opened an account.
- */
 async function withAccount(actor: FixedActor, options: Parameters<typeof startService>[0] = {}) {
   const run = await startService(options);
   const { store, services } = client();
@@ -528,10 +524,6 @@ async function withAccount(actor: FixedActor, options: Parameters<typeof startSe
   return { run, store, services, offer: mailbox };
 }
 
-/**
- * A mailbox for `key` at the HTTP transport object that `actor` opens by `offer`, both of which
- * `store` holds.
- */
 async function openMailbox(store: Store, offer: MailboxOffer, actor: FixedActor, key = keyOf(7)) {
   const transport = await offer.open(actor, key);
   const mailbox = encodeObject(mailboxSchema, { key, transport: new LinkValue(transport.link) });
@@ -836,11 +828,6 @@ describe("a mailbox that a service opened", () => {
   });
 });
 
-/**
- * The bundle of `by`'s signature over an acknowledgement from `at`, at
- * `sendId`, of `requester`'s request for a mailbox for `keyOf(7)` by an offer
- * that names `offerer` by its identifier, with its closure.
- */
 async function mailboxAcknowledgementBy(
   by: FixedActor,
   requester: FixedActor,
@@ -875,11 +862,6 @@ async function mailboxAcknowledgementBy(
 describe("a mailbox acknowledgement that came in at a mailbox", () => {
   const sendId = "1".repeat(32);
 
-  /**
-   * A client whose store holds the Service of a running service, a mailbox
-   * at `sendId` there for `keyOf(7)`, and `acknowledgement`, which came in at
-   * that mailbox.
-   */
   async function clientHolding(acknowledgement: Bundle) {
     const { origin } = await startService();
     const { store, services } = client();

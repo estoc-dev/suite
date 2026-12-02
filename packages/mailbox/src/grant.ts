@@ -9,8 +9,8 @@ import { signedIdentityArrivals } from "./signed-identity-arrivals.ts";
 const { signatures, signedIdentities } = identityKit;
 
 /**
- * Two grants of a series at one `at` are told apart by the links of their signatures, as two
- * identity versions are.
+ * why: the row keeps `signature` beside `at`, since two grants of a series at one `at` are told
+ * apart by the links of their signatures, as two identity versions are.
  */
 const mailboxGrantRowSchema = schema("Mailbox Grant Row", {
   from: link(),
@@ -29,7 +29,7 @@ const grant = memberObjectOf(mailboxGrantSchema);
 const signedGrantSchema = schema("Signed Mailbox Grant", { from: link(), signature: link(), grant: link() });
 const grantRecipientSchema = schema("Mailbox Grant Recipient", { grantedAt: unixMilliseconds(), grantee: link() });
 
-// The fields are named apart from those of an identity version, which the rows are joined to.
+// why: the fields are named apart from those of an identity version, which the rows are joined to.
 const grantsToIdentityVersions = grantSignatures
   .rowsTaking(signedGrantSchema, {
     from: grantSignature.field("identifier"),
@@ -60,16 +60,15 @@ export interface MailboxGrant {
 export function mailboxGrantTo(
   to: SignedIdentityObject,
   mailboxes: readonly Link<EncodedObject<MailboxData>>[],
-  at: number,
+  signerClockAt: number,
 ): EncodedObject<MailboxGrantData> {
   return encodeObject(mailboxGrantSchema, {
     to: new LinkValue(to.link),
     mailboxes: mailboxes.map((mailbox) => new LinkValue(mailbox)),
-    at,
+    at: signerClockAt,
   });
 }
 
-/** In the order of `at`, and of the links of their signatures where two are at one `at`. */
 export async function* mailboxGrantsFrom(
   from: Link<unknown>,
   to: Link<unknown>,

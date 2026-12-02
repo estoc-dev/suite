@@ -1,4 +1,4 @@
-/** A bundle has no media type of its own, so it goes as bytes. */
+/** why: a bundle has no media type of its own, so it goes as bytes. */
 export const BUNDLE_TYPE = "application/octet-stream";
 
 export async function readBody(

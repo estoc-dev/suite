@@ -88,8 +88,8 @@ async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uin
 }
 
 describe("the index of identity versions", () => {
-  // The kit that the index reads by keeps what it has signed or verified, so what the index is to
-  // verify is published by another kit, as a root that signs nothing else.
+  // why: the kit that the index reads by keeps what it has signed or verified, so what the index is
+  // to verify is published by another kit, as a root that signs nothing else.
   const elsewhere = loadIdentity([ed25519]);
   const freshRoot = () => SoftwareSigner.fromSecretKey(ed25519, crypto.getRandomValues(new Uint8Array(32)));
   const root = signer(ed25519, 4);

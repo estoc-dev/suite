@@ -170,7 +170,7 @@ describe("a SqliteBackend given the paths of its files", () => {
     const folder = await makeTemporaryFolders();
     await mkdir(join(folder, "releases", "current"), { recursive: true });
     await symlink(join("releases", "current"), join(folder, "active"));
-    // Joined by hand: `join` takes `..` out as a URL does.
+    // why: joined by hand, since `join` takes `..` out as a URL does.
     const files = {
       blobsFile: { path: `${folder}/active/../blobs.db` },
       keptOutcomesFile: { path: `${folder}/active/../kept.db` },

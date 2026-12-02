@@ -27,7 +27,6 @@ const signatureFile = new File([encodeBundle(signature.link, [...signature.blobs
 
 const removal = new Error("the file was removed");
 
-/** A file that gives no bytes once `fail` is called, as one removed after it was chosen. */
 function lostFile(name: string): { readonly file: Pick<File, "name" | "arrayBuffer">; readonly fail: () => void } {
   let fail = () => {};
   const bytes = new Promise<ArrayBuffer>((_, reject) => {

@@ -2,8 +2,8 @@ import { type Implementations, type Link, type Reader, schemaOf } from "@estoc/o
 import type { Lineage } from "./lineage.ts";
 
 /**
- * A schema does not say which version it follows. The lineage says it, with no more authority than
- * any other: the same versions in the same order give the same head.
+ * must: a schema does not say which version it follows, and the lineage says it with no more
+ * authority than any other: the same versions in the same order give the same head.
  */
 export class SchemaLineage<T> {
   readonly lineage: Lineage;

@@ -23,7 +23,7 @@ if (database === undefined || rest.length > 0) {
   }
 }
 
-/** Every blob and time is the same each run, so writing the sample to a store that holds it adds nothing. */
+/** why: every blob and time is fixed, so writing the sample to a store that holds it adds nothing. */
 async function writeSample(store: Store): Promise<void> {
   for (let day = 0; day < 120; day++) {
     const at = firstDay + day * DAY;
@@ -45,7 +45,7 @@ async function writeSample(store: Store): Promise<void> {
 
   const { publish, secretKeys, signatures } = identityKit;
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-  // Recorded as a keyring records the key it generates, which is another each run.
+  // why: recorded as a keyring records the key it generates, since a keyring generates another each run.
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
   await store.record({ statements: [agentKey.link], blobs: agentKey.blobs });
   const agent = agentKey.signer;

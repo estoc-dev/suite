@@ -11,19 +11,22 @@ export interface OpenMailbox {
 }
 
 /**
- * When the service receives the ciphertexts, and which of them still count, is the service's to
- * say: what was received before `since` no longer waits.
+ * - why: the service gives `at` and `since` rather than an implementation reading a clock, since
+ *   when the service receives the ciphertexts, and which of them still count, is the service's to say.
+ * - must: an implementation counts what was received before `since` as no longer waiting.
  */
 export interface Mailboxes {
-  /** Keeps `mailbox` unless one is kept for its request, in one step, and resolves to the one kept. */
+  /**
+   * must: an implementation keeps `mailbox` unless one is kept for its request in one step, so that of
+   * two requests at once only one is kept.
+   */
   open(mailbox: OpenMailbox): Promise<OpenMailbox>;
   mailboxOpenedBy(request: Link<unknown>): Promise<OpenMailbox | undefined>;
   mailboxNamed(id: string): Promise<OpenMailbox | undefined>;
   /**
-   * Keeps `ciphertext`, received `at`, waiting at the mailbox `sendId`,
-   * unless the bytes that wait there and it would come to more than `quota`,
-   * in one step. A ciphertext that waits already waits once. Resolves to
-   * whether it waits.
+   * - must: an implementation keeps `ciphertext` waiting at the mailbox `sendId` unless the bytes that
+   *   wait there and it would come to more than `quota`, in one step.
+   * - must: a ciphertext that waits already waits once.
    */
   put(
     sendId: string,

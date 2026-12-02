@@ -10,7 +10,6 @@ export const signer = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 
-/** A task of `store` whose time is `at`, kept after its run: it reads what the store held when it was run. */
 export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
 
 export async function storeHavingSeen(...versions: readonly SignedIdentityObject[]): Promise<Store> {
@@ -22,7 +21,7 @@ export async function storeHavingSeen(...versions: readonly SignedIdentityObject
 export const peopleHavingSeen = async (...versions: readonly SignedIdentityObject[]): Promise<People> =>
   peopleIn(await taskOf(await storeHavingSeen(...versions)));
 
-/** The rows come in no order that says anything, so the links of the counting ones are sorted. */
+/** why: the rows come in no order that says anything, so the links of the counting ones are sorted. */
 export async function countingVersionsIn(store: Store, { identity }: SignedIdentityObject) {
   const ofIdentifier = countingIdentityVersions.rowsWhere("identifier", new LinkValue(identity.identifier));
   const counting: Link<unknown>[] = [];

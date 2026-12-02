@@ -2,7 +2,6 @@ import type { Schema, ValueMap } from "@estoc/object";
 import type { Collection, FieldNames, Store, UniformCollection } from "@estoc/store";
 import type { Page } from "./calls.ts";
 
-/** It is bound to no store: whoever reads a page gives the store, and the snapshot of it that the page is of. */
 export interface List {
   readonly name: string;
   readonly rowSchema: Schema;
@@ -10,7 +9,6 @@ export interface List {
   page(store: Store, snapshot: Collection, start: number, limit: number): Promise<Page>;
 }
 
-/** Where a page asked from `start` begins among `count` of something: a start below zero counts from their end. */
 export function stretchIn(count: number, start: number, limit: number): { start: number; count: number } {
   const first = start < 0 ? Math.max(count + start, 0) : Math.min(start, count);
   return { start: first, count: Math.max(limit, 0) };

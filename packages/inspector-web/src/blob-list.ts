@@ -7,8 +7,8 @@ export interface ListedBlob {
   readonly inspection: Inspection;
   readonly isRoot: boolean;
   /**
-   * A blob that is not reached may still be in the closure of the root: a bundle can leave out a
-   * blob of that closure, and what the blob left out links to is not known.
+   * must: a blob that is not reached may still be in the closure of the root, as a bundle can leave out
+   * a blob of that closure, and what the blob left out links to is not known; show it as not reached.
    */
   readonly isReachedFromRoot: boolean;
 }

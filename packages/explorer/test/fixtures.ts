@@ -15,7 +15,6 @@ export const noteSchema = schema("Note", { text: string(), image: optional(link(
 export const image = new TextEncoder().encode("not an object");
 export const note = encodeObject(noteSchema, { text: "with an image", image: new LinkValue(linkOf(image)) });
 
-/** What a store holds once `note` is written to it, in the order a store writes them. */
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
 export async function storeOfNote(backend = new SqliteBackend(nodeDatabases())): Promise<Store> {

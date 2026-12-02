@@ -23,7 +23,7 @@ function valueView(value: Value, partCount: number): HTMLElement {
   return mono(String(value));
 }
 
-// The problems of an array or a map come before what it holds, so that they are not read as those of its last part.
+// why: the problems of an array or a map come before what it holds, so they are not read as those of its last part.
 function slotView({ value, meaning, problems, parts }: Slot, key?: string): HTMLElement {
   const content = value === undefined ? problems.length === 0 && muted("left out") : valueView(value, parts.length);
   return h(
@@ -69,7 +69,7 @@ function fieldTableView({ rows }: FieldTable, isTyped: boolean): HTMLElement {
   );
 }
 
-// A title is the one the schema gave itself, so it is shown beside the link of the schema, which
+// why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
 // is what tells one schema from another of the same title.
 function schemaView(schema: NamedSchema, object: InspectedObject, { unplacedProblems }: FieldTable): Child[] {
   const link = linkView(schema.link);
@@ -94,7 +94,7 @@ function schemaView(schema: NamedSchema, object: InspectedObject, { unplacedProb
   ];
 }
 
-// A bundle can leave out a blob that its reader already holds, so a blob the reading lacks is not
+// why: a bundle can leave out a blob that its reader already holds, so a blob the reading lacks is not
 // shown as a fault of the file.
 function unreadView(error: unknown): HTMLElement {
   return error instanceof AbsentBlob
@@ -102,7 +102,7 @@ function unreadView(error: unknown): HTMLElement {
     : h("p", { class: "problem" }, messageOf(error));
 }
 
-// What the page reads the object as stands above its fields and does not take their place: the
+// why: what the page reads the object as stands above its fields and does not take their place, as the
 // fields are what the blob says of itself.
 function readingView(reading: Reading): HTMLElement {
   const { name } = reading.as;

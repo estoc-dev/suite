@@ -107,7 +107,8 @@ export class SqliteMailboxes implements Mailboxes {
 
   async *queue(sendId: string, since: number): AsyncIterable<Uint8Array> {
     this.#removeExpired(sendId, since);
-    // Read whole, so that no statement holds a read lock on the file while the caller goes through the ciphertexts.
+    // why: read whole, so that no statement holds a read lock on the file while the caller goes
+    // through the ciphertexts.
     const rows = this.#sql.all`SELECT ciphertext FROM messages WHERE send_id = ${sendId} ORDER BY rowid`;
     for (const { ciphertext } of rows) yield ciphertext as Uint8Array;
   }
@@ -127,7 +128,7 @@ export class SqliteMailboxes implements Mailboxes {
       this.#database.exec("COMMIT");
       return value;
     } catch (error) {
-      // SQLite rolls back by itself on some errors, such as a full disk.
+      // why: SQLite rolls back by itself on some errors, such as a full disk.
       if (this.#database.isTransaction) this.#database.exec("ROLLBACK");
       throw error;
     }
@@ -164,10 +165,10 @@ const mailboxOf = ({
 });
 
 function openDatabase(path: string, schema: string): DatabaseSync {
-  // Given a bare name SQLite reads one that starts with `file:` as a URI, and `:memory:` as no file.
+  // why: given a bare name SQLite reads one that starts with `file:` as a URI, and `:memory:` as no file.
   const database = new DatabaseSync(path.startsWith("/") ? path : `./${path}`);
-  // FULL, the default, leaves the journal's removal unsynced, so a write
-  // followed closely by a power loss can be rolled back.
+  // why: FULL, the default, leaves the journal's removal unsynced, so a write followed closely by a
+  // power loss can be rolled back.
   database.exec(`PRAGMA synchronous = EXTRA; ${schema}`);
   return database;
 }

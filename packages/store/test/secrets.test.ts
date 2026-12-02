@@ -6,7 +6,6 @@ import { receiveBundle, recordedStatements, SqliteBackend, Store, sendableBlobs 
 import { memoryDatabases } from "./databases.ts";
 import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn, taskOf } from "./objects.ts";
 
-// What names a Secret without being one, as a key that links to its secret bytes.
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
 const keyTo = (secret: { readonly link: Link<unknown> }, name: string) =>

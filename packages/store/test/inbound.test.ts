@@ -14,7 +14,7 @@ import {
 import { memoryDatabases } from "./databases.ts";
 import { functionsMade, indexOverObjects, recordedStatementsIn, taskOf } from "./objects.ts";
 
-// Every field these tests write, each optional, so that one schema takes all their objects.
+// why: every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
   text: optional(string()),
   name: optional(string()),

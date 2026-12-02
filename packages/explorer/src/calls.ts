@@ -1,7 +1,7 @@
 import type { Schema, ValueMap } from "@estoc/object";
 import { any, array, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 
-/** `id` is one that no call still waiting on the same channel has. */
+/** must: a caller gives each call an `id` that no call still waiting on the same channel has. */
 export const callSchema = schema("Call", { id: integer(), name: string(), parameters: any() });
 
 export const replySchema = schema("Reply", { id: integer(), result: optional(any()), error: optional(string()) });
@@ -18,7 +18,6 @@ export const blobCall = {
   result: schema("Blob Result", { bytes: optional(bytes()) }),
 };
 
-/** Each of `lists` is the bytes of a List. */
 export const listsCall = {
   name: "lists",
   parameters: schema("Lists Parameters", {}),
@@ -33,14 +32,6 @@ export const listSchema = schema("List", {
 
 export type ListData = DataOf<typeof listSchema>;
 
-/**
- * - `blobCount` of the result is how many blobs the page is of: the first so many that the store
- *   holds, in the order they were written.
- * - Where the parameters give a count the page is of the first so many blobs, whatever was written
- *   since, so a page asked again at the `blobCount` of its result is the same page. Where they give
- *   none it is of the snapshot that the call takes of the store.
- * - A `start` below zero counts from the end of the list.
- */
 export const pageCall = {
   name: "page",
   parameters: schema("Page Parameters", {
@@ -54,10 +45,6 @@ export const pageCall = {
 
 export type Page = DataOf<typeof pageCall.result>;
 
-/**
- * A page of links, sorted as links are. `start` and `blobCount` are as those of a page of a list,
- * in the parameters and in the result, and `linkCount` is how many links the page is of.
- */
 const linkPageSchema = schema("Link Page", {
   start: integer(),
   linkCount: integer(),
@@ -78,7 +65,6 @@ export const objectsCall = {
   result: linkPageSchema,
 };
 
-/** The page is of what the store holds that links to `target`. */
 export const sourcesCall = {
   name: "sources",
   parameters: schema("Sources Parameters", {
@@ -90,7 +76,6 @@ export const sourcesCall = {
   result: linkPageSchema,
 };
 
-/** Each of `actions` is the bytes of an Action. */
 export const actionsCall = {
   name: "actions",
   parameters: schema("Actions Parameters", {}),
@@ -98,9 +83,8 @@ export const actionsCall = {
 };
 
 /**
- * `targetSchemas` is a map. Under the name of a field of the request it holds a link to the schema
- * that each link of that field is to an object of. Where the map leaves out a field of links, the
- * schema of what those links are to is unspecified.
+ * must: write `targetSchemas` as a map from the name of a field of the request to a link to the schema
+ * of the objects that the links of that field are to; no reader checks its shape.
  */
 export const actionSchema = schema("Action", {
   request: link<Schema>(),

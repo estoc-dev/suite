@@ -2,11 +2,8 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, namedSchemaAt }
 import { type DataOf, link, schema } from "@estoc/schema";
 
 /**
- * A Record says that the programs that share the store said the statement it links to. What the
- * statement means, and when it was said, are for the schema of the statement to say.
- *
- * Anyone can encode an object of this schema, so a Record counts for where it is: a store writes
- * the Records it encodes itself and refuses every other.
+ * must: anyone can encode an object of this schema, so a Record counts only for where it is: a store
+ * writes the Records it encodes itself and refuses every other.
  */
 export const recordSchema = schema("Record", { object: link<EncodedObject>() });
 

@@ -14,16 +14,9 @@ import { mailboxBundle } from "./mailbox-bundle.ts";
 
 export interface Faults {
   readonly twice?: boolean;
-  /** `take` and a pickup hand out the latest arrival first. */
-  readonly reversed?: boolean;
-  /** Whether the nth delivery on the network, counting from 0, is lost without a word. */
-  readonly lost?: (n: number) => boolean;
-  /**
-   * Whether the nth arrival that a receiver is done with on the network,
-   * counting from 0, is cut off before the queue hears of it, so that it
-   * still waits there.
-   */
-  readonly cut?: (n: number) => boolean;
+  readonly isLatestFirst?: boolean;
+  readonly lost?: (deliveryIndex: number) => boolean;
+  readonly cut?: (droppedArrivalIndex: number) => boolean;
 }
 
 export interface Queue {
@@ -45,12 +38,6 @@ interface QueueState {
 
 const transportSchema = schema("Memory transport", { name: string() });
 
-/**
- * A post office in one process: senders and receivers that share it reach
- * one another through its transport. A queue's name is 128 random bits, so
- * a mailbox taken to another network names no queue there, rather than
- * someone else's.
- */
 export class MemoryNetwork {
   readonly transport: Transport<DataOf<typeof transportSchema>>;
   readonly #faults: Faults;
@@ -64,6 +51,8 @@ export class MemoryNetwork {
   }
 
   queue(): Queue {
+    // why: a random name, so that a mailbox taken to another network names no queue there rather
+    // than someone else's.
     const name = hex.encode(crypto.getRandomValues(new Uint8Array(16)));
     const state: QueueState = { waiting: [] };
     const { waiting } = state;
@@ -71,7 +60,7 @@ export class MemoryNetwork {
     this.#queues.set(name, state);
     const take = () => {
       const takenCiphertexts = waiting.splice(0).map(({ ciphertext }) => ciphertext);
-      return this.#faults.reversed ? takenCiphertexts.reverse() : takenCiphertexts;
+      return this.#faults.isLatestFirst ? takenCiphertexts.reverse() : takenCiphertexts;
     };
     return {
       name,
@@ -92,14 +81,13 @@ export class MemoryNetwork {
     };
   }
 
-  // Finds the next that waits each time, so what arrives meanwhile is
-  // handed out too.
+  // why: finds the next that waits each time, so what arrives meanwhile is handed out too.
   async *#arrivals(waiting: QueuedMessage[], signal?: AbortSignal): AsyncGenerator<Arrival> {
     const handedArrivals = new Set<QueuedMessage>();
     for (;;) {
       if (signal?.aborted) return;
       const left = waiting.filter((each) => !handedArrivals.has(each));
-      const next = this.#faults.reversed ? left.at(-1) : left[0];
+      const next = this.#faults.isLatestFirst ? left.at(-1) : left[0];
       if (next === undefined) return;
       handedArrivals.add(next);
       yield { ciphertext: next.ciphertext, drop: async () => this.#drop(waiting, next) };

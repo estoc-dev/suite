@@ -5,7 +5,6 @@ import { blobListOf, type ListedBlob } from "./blob-list.ts";
 import { type FileReading, fileReadingsOf, type Reading, readingOf } from "./reading.ts";
 import { readings } from "./readings.ts";
 
-/** A file that gave no bytes, as one does that is removed after it is chosen. */
 export interface ReadFailure {
   readonly kind: "unread";
   readonly name: string;
@@ -32,7 +31,7 @@ export type ShownFile = OpenFile & { readonly inspection: Inspection; readonly r
 export type Page = { readonly kind: "closed" } | ReadFailure | Refusal | ShownFile;
 
 /**
- * What stops the reading is given and not thrown, so that it is the page of that file as an open
+ * why: what stops the reading is given and not thrown, so that it is the page of that file as an open
  * bundle is, and takes the place of the file before it.
  */
 export async function readFile(file: Pick<File, "name" | "arrayBuffer">): Promise<OpenFile | Refusal | ReadFailure> {

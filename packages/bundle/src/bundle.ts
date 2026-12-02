@@ -2,11 +2,11 @@ import { type Bytes, type Link, linkOf, schemaOf } from "@estoc/object";
 import { encode, Tokenizer, Type } from "cborg";
 
 /**
- * Reading one checks that the root is an object and that each blob is held by the link of its
- * bytes, and nothing more, signatures included.
+ * must: reading one checks that the root is an object and that each blob is held by the link of its
+ * bytes, and nothing more; signatures and the rest are for the reader to check.
  */
 export class Bundle {
-  /** Any object, a signature included, so neither its bytes nor its link name a type. */
+  /** why: any object, a signature included, so neither its bytes nor its link name a type. */
   readonly root: Uint8Array;
   readonly link: Link<never>;
   readonly #blobs: Map<string, Uint8Array>;
@@ -36,8 +36,8 @@ function checkRoot(bytes: Uint8Array): void {
   }
 }
 
-// Whether the value is an object is the object format's to say, once its bytes
-// are set apart from the blobs after it.
+// why: whether the value is an object is the object format's to say, once its bytes are set apart
+// from the blobs after it.
 function passValue(tokens: Tokenizer): void {
   const token = tokens.next();
   if (token.type.terminal) return;
@@ -59,7 +59,7 @@ function joined(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** The file takes the extension `.eof`. */
+/** must: the file takes the extension `.eof`. */
 export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>>): Uint8Array<ArrayBuffer> {
   const givenLinks = new Set<Link<unknown>>();
   const otherBlobs: Uint8Array[] = [];
@@ -77,8 +77,8 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>
 }
 
 /**
- * Nothing in the file is compressed, so its length bounds what reading it takes, and there is no
- * other limit.
+ * why: there is no limit but the length of the file, as nothing in it is compressed and its length
+ * bounds what reading it takes.
  */
 export function decodeBundle(file: Uint8Array): Bundle {
   const tokens = new Tokenizer(file, { strict: true, allowIndefinite: false });

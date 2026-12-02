@@ -2,8 +2,8 @@ import type { Link } from "@estoc/object";
 
 export interface Accounts {
   /**
-   * Keeps `acknowledgement` as the account of `identifier` unless it has one,
-   * in one step. Resolves to whether it was kept.
+   * must: an implementation keeps `acknowledgement` as the account of `identifier` unless it has
+   * one in one step, so that of two requests at once only one is kept.
    */
   add(identifier: Link<unknown>, acknowledgement: Link<unknown>): Promise<boolean>;
   has(identifier: Link<unknown>): Promise<boolean>;

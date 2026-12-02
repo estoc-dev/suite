@@ -17,14 +17,13 @@ import { typeNameOf } from "./text.ts";
 
 export type ActionSource = Pick<Client, "get" | "objectsOf" | "actions" | "perform">;
 
-/** `target` is the schema that each link of the field is to an object of, where the action says one. */
 export interface FormField {
   readonly name: string;
   readonly field: Field;
   readonly target?: Schema;
 }
 
-/** An action has no name but the title that its request schema gave itself. */
+/** why: a form has no name, as an action has none but the title that its request schema gave itself. */
 export interface ActionForm {
   readonly request: Schema;
   readonly result: Schema;
@@ -93,12 +92,8 @@ function valueIn(text: string, { name, field }: FormField): Value | undefined {
         .map((part) => linkIn(part, name));
 }
 
-/**
- * `texts` holds what was typed for a field under its name. An optional field is left out of the
- * request where nothing is typed for it, and where the page has no input for its type.
- */
 export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>): Uint8Array {
-  // Assigning each member to an object would leave out a field named `__proto__`.
+  // why: assigning each member to an object would leave out a field named `__proto__`.
   const data = Object.fromEntries(
     form.fields.flatMap((field): [string, Value][] => {
       const value = valueIn(texts.get(field.name) ?? "", field);
@@ -109,9 +104,8 @@ export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>):
 }
 
 /**
- * A result is written to the result schema of its action, which the form holds, so what the result
- * holds is shown from the bytes of the reply with no read of the source. What the page reads the
- * result as beyond that may read other blobs from the source.
+ * why: the result and its schema are held here, as the form holds the result schema, so what the result
+ * holds is shown from the bytes of the reply with no read of the source.
  */
 export function readResultPage(
   source: Pick<ActionSource, "get">,

@@ -12,9 +12,9 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   console.error("Usage: main.ts <database> <folder of the pages> [port]");
   process.exitCode = 1;
 } else {
-  // What the lists read of the store is kept from one run to the next. Whoever runs this deletes the
-  // file of the kept outcomes, while nothing has it open, when the packages come to give other rows
-  // of the same blobs.
+  // must: what the lists read of the store is kept from one run to the next, so when the packages come
+  // to give other rows of the same blobs, whoever runs this deletes the file of the kept outcomes while
+  // nothing has it open.
   const store = new Store(
     new SqliteBackend(
       nodeDatabases({ blobsFile: { path: database }, keptOutcomesFile: { path: `${database}-outcomes` } }),
@@ -23,10 +23,9 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   );
   const runtime = new Runtime(store, suiteLists, suiteActions({ transports: [httpTransport] }));
   const server = await serve(runtime, pages, Number(port));
-  // The database is left open: an action that is still being performed writes to it after the
+  // why: the database is left open, as an action that is still being performed writes to it after the
   // server has closed, and the process ends once none is.
   const stop = () => server.close();
   process.once("SIGTERM", stop).once("SIGINT", stop);
-  // Whoever waits for this line can open the page from then on.
   console.log(`${database} is shown at ${server.origin}`);
 }

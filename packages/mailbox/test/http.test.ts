@@ -10,11 +10,6 @@ import { MailboxKey, mailboxAt, Post, UndeliveredMessage } from "../src/index.ts
 import { mailboxBundle } from "./mailbox-bundle.ts";
 import { recordedIn } from "./recorded.ts";
 
-// The receiving side is a server of the test's own, as a receiver would run
-// one: what is posted to it is what goes to MailboxKey.open. A POST to
-// /answer/<status> is answered with that status, and one to /late-once 408
-// the first time in a test, as when the body came too slowly, and 202 after.
-
 interface Request {
   readonly method: string | undefined;
   readonly path: string | undefined;

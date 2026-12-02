@@ -31,8 +31,8 @@ export class SecretKeys {
   }
 
   encode(scheme: CurveScheme, secretKey: Uint8Array): SecretKeyObject {
-    // `read` refuses a Secret Key in a scheme `curveScheme` did not make, and the type of an argument
-    // does not say what made it.
+    // why: `read` refuses a Secret Key in a scheme `curveScheme` did not make, and the type of an
+    // argument does not say what made it.
     refuseUnlessCurveScheme(scheme);
     const signer = SoftwareSigner.fromSecretKey(scheme, secretKey);
     const key = this.#keys.encode(signer.key);

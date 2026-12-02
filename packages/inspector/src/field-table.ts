@@ -4,11 +4,6 @@ import { meaningOf } from "./meaning.ts";
 
 export type InspectedObject = Extract<Inspection, { readonly kind: "object" }>;
 
-/**
- * - `value` is none for a field that the data leaves out, and `parts` are the items of an array or
- *   the members of a map.
- * - `meaning` is what the format of its field, or of the items of its array, says the value is.
- */
 export interface Slot {
   readonly value: Value | undefined;
   readonly meaning: string | undefined;
@@ -33,7 +28,7 @@ export interface FieldTable {
 }
 
 /**
- * A problem names its slot as text, and a name that holds `/` or `: ` can spell the slot of
+ * why: a problem names its slot as text, and a name that holds `/` or `: ` can spell the slot of
  * another value as well as its own, so a problem that reads as that of more than one slot is held
  * at none of them.
  */

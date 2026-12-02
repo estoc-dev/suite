@@ -37,9 +37,8 @@ const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(s
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 const written = (data: ValueMap) => objectFormat.encode(new ObjectValue(identities.schema.link, data));
 const writtenSigned = (data: ValueMap) => objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data));
-// A signed identity's identity is read before its root's signature is
-// verified, so one that names an identity that does not read is refused for
-// the identity, whatever its signature.
+// why: a signed identity's identity is read before its root's signature is verified, so one that
+// names an identity that does not read is refused for the identity, whatever its signature.
 const unsignedOf = (identity: Link<unknown>) =>
   writtenSigned({ identity: new LinkValue(identity), signature: new Uint8Array() });
 const readFrom = (bytes: Uint8Array, ...blobs: Uint8Array[]) => {

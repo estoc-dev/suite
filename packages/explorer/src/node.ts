@@ -13,7 +13,7 @@ const mediaTypes: Readonly<Record<string, string>> = {
   ".svg": "image/svg+xml",
 };
 
-// The folder holds other pages too: those are for a server that lets a page keep a store of its own.
+// why: the folder holds other pages too, such as `index.html`; those keep a store of their own in a worker.
 const pageOfChannel = "socket.html";
 
 export interface ExplorerServer {
@@ -22,15 +22,12 @@ export interface ExplorerServer {
 }
 
 /**
- * Gives the files of the folder `pages` over HTTP, and a channel to `runtime` over each WebSocket
- * a page of that origin opens.
- *
- * - It listens on the loopback address alone. Another user of the same machine reaches it there,
- *   and is given the store, and has actions performed on it, like any page.
- * - A browser lets a page of any site open a WebSocket to this port, and says in `Origin` which
- *   site the page is of, which the page cannot set. A page that reached this port under another
- *   name, as one whose name was made to resolve here, is of that name's origin and is refused too.
- * - The files hold nothing of the store, so they go to whoever asks.
+ * - must: another user of the same machine reaches the loopback address too, and is given the store
+ *   and has actions performed on it like any page, so run this only where every user is trusted with it.
+ * - why: a WebSocket is refused unless its `Origin` is this server's, as a browser lets a page of any
+ *   site open one to this port and says in `Origin`, which the page cannot set, which site it is of.
+ *   A page that reached this port under a name made to resolve here is of that name's origin.
+ * - why: the files hold nothing of the store, so they go to whoever asks.
  */
 export async function serve(runtime: Runtime, pages: string, port: number): Promise<ExplorerServer> {
   const folder = resolve(pages);
@@ -39,7 +36,7 @@ export async function serve(runtime: Runtime, pages: string, port: number): Prom
       const { pathname } = new URL(incoming.url ?? "/", origin);
       const path = resolve(folder, `.${decodeURIComponent(pathname)}`);
       const file = pathname.endsWith("/") ? join(path, pageOfChannel) : path;
-      // The path names a file of the folder once what it encodes is decoded, as `..%2f` shows.
+      // why: the check is on the decoded path, as `..%2f` steps out of the folder once decoded.
       if (!file.startsWith(folder + sep)) throw new Error(`${file} is outside ${folder}`);
       const body = await readFile(file);
       outgoing.writeHead(200, { "content-type": mediaTypes[extname(file)] ?? "application/octet-stream" }).end(body);

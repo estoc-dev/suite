@@ -12,10 +12,7 @@ export type Reading<T = unknown> =
   | { readonly kind: "read"; readonly as: ReadingAs<T>; readonly value: T }
   | { readonly kind: "unread"; readonly as: ReadingAs<T>; readonly error: unknown };
 
-/**
- * A schema is matched by its link and not by its title. The page holds the schema, so the object is
- * read whether or not the reader gives the blob of its schema.
- */
+/** why: the object is decoded with the schema the page holds, so it is read whether or not the reader gives it. */
 export async function readingOf(
   object: InspectedObject,
   reader: Reader,

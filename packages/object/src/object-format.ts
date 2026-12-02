@@ -2,16 +2,16 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { decode, encode, rfc8949EncodeOptions, Tagged } from "cborg";
 import { digestOf, isLink, type Link } from "./link.ts";
 
-// "eof?" in ASCII, so that the bytes of every object start with the name of the format.
+// why: "eof?" in ASCII, so that the bytes of every object start with the name of the format.
 const objectTag = 0x656f663f;
-// Registered with IANA as a SHA-256 hash value.
+// why: the tag IANA registers for a SHA-256 hash value.
 const linkTag = 18540;
 const itselfText = "self";
 
 declare const marksLink: unique symbol;
 
 class UntypedLinkValue {
-  // Keeps a map with a `link` member from passing as a link where the types are checked.
+  // why: keeps a map with a `link` member from passing as a link where the types are checked.
   declare readonly [marksLink]: true;
   readonly link: Link<unknown>;
 
@@ -22,17 +22,17 @@ class UntypedLinkValue {
 }
 
 /**
- * CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes are
- * what they are whatever they hold.
+ * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
+ *   are what they are whatever they hold.
+ * - why: `T` is kept out of the class, which TypeScript would resolve when it checks that data
+ *   holding the link is data of the format: two schemas whose objects link to each other would then
+ *   refer to themselves.
  */
-// `T` is kept out of the class, which TypeScript would resolve when it checks that data holding
-// the link is data of the format: two schemas whose objects link to each other would then refer to
-// themselves.
 export type LinkValue<T> = UntypedLinkValue & { readonly link: Link<T> };
 
 export const LinkValue = UntypedLinkValue as new <T>(link: Link<T>) => LinkValue<T>;
 
-/** A blob cannot hold its own hash, so the object format writes `"self"` in place of the link. */
+/** why: a blob cannot hold its own hash, so the object format writes `"self"` in place of the link. */
 export const itself: unique symbol = Symbol("itself");
 export type Itself = typeof itself;
 
@@ -61,14 +61,14 @@ export function isValueMap(value: Value): value is ValueMap {
   return typeof value === "object" && isMap(value);
 }
 
-/** A map holds a member under a name of its own alone, and not what every object inherits, such as `constructor`. */
+/** why: a map holds a member under a name of its own alone, and not what every object inherits, such as `constructor`. */
 export function memberOf(map: ValueMap, name: string): Value | undefined {
   return Object.hasOwn(map, name) ? map[name] : undefined;
 }
 
 /**
- * The bound is that of this implementation, and not one the format sets: an integer is held in a
- * number, and beyond 2^53 - 1 either way a number does not tell an integer from the one next to it.
+ * why: the bound is that of this implementation, and not one the format sets: an integer is held in
+ * a number, and beyond 2^53 - 1 either way a number does not tell an integer from the one next to it.
  */
 function integerOf(value: number | bigint): number {
   if (!Number.isSafeInteger(value)) throw new Error("a number is an integer of magnitude up to 2^53 - 1");
@@ -149,16 +149,15 @@ function isSame(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * The Estoc Object Format: objects written in deterministic CBOR
- * ([RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1)). Bytes that are
- * anything but what `encode` writes for the object they hold are refused, not normalized, so that an
- * object has one encoding and one link.
+ * why: bytes that are anything but what `encode` writes in deterministic CBOR
+ * ([RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1)) are refused,
+ * not normalized, so that an object has one encoding and one link.
  */
 export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
     const schema = object.schema === itself ? itselfText : cborValueOf(new LinkValue(object.schema));
     const bytes = encode(new Tagged(objectTag, [schema, cborMapOf(object.data)]), rfc8949EncodeOptions);
-    // In Node cborg gives some values as a Buffer, whose `slice` shares memory where that of bytes copies.
+    // why: in Node cborg gives some values as a Buffer, whose `slice` shares memory where that of bytes copies.
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   },
   decode(bytes: Uint8Array): ObjectValue {
@@ -177,8 +176,8 @@ export const objectFormat = {
     return value;
   },
   /**
-   * It may give more than the readers of the object follow, but leaves none out: a reader checks
-   * each blob it follows, and a blob left out would be missing when it is followed.
+   * why: it gives every link, more than the readers of the object may follow, as a reader checks each
+   * blob it follows and a blob left out would be missing when it is followed.
    */
   *links(object: ObjectValue): Iterable<Link<unknown>> {
     if (object.schema !== itself) yield object.schema;

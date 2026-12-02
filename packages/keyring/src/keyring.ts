@@ -4,8 +4,8 @@ import type { Task } from "@estoc/store";
 import { heldKeys } from "./held-keys.ts";
 
 /**
- * What is given a task reads the bytes of every key, so the signers this hands out are a shape for
- * callers to work with and no boundary.
+ * must: what is given a task reads the bytes of every key, so the signers this hands out are no
+ * boundary: give a keyring only to code trusted with every key.
  */
 export class Keyring {
   readonly #secretKeys: SecretKeys;

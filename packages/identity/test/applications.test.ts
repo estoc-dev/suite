@@ -14,10 +14,6 @@ import {
 } from "../src/index.ts";
 import { byLink, freshKit } from "./fixtures.ts";
 
-// Applications built on objects and signatures. What makes a login or a sale
-// hold is each application's own rule, written here against the schemas it
-// pins; the package only reads the blobs.
-
 const { keys, identities, publish, signatures } = identityKit;
 
 const signer = (scheme: CurveScheme, fill: number) =>
@@ -25,17 +21,13 @@ const signer = (scheme: CurveScheme, fill: number) =>
 const sign = async (object: { readonly link: Link<unknown> }, by: Signer) =>
   signatures.sign(object, by, await publish(by, { at: 0 }));
 
-/**
- * What an application holds: blobs by link, the objects of the identities
- * that signed among them, and the signatures it was given. It reads them
- * with a kit that has verified nothing, so who signed is read from the blobs.
- */
 interface ReceivedSignatures {
   readonly blobs: Reader;
   readonly signatures: readonly Link<unknown>[];
 }
 
 async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<IdentityObject[]> {
+  // why: a fresh kit has verified nothing, so who signed is read from the blobs received.
   const read = receivedSignatures.signatures.map((signature) =>
     freshKit().signatures.read(signature, receivedSignatures.blobs),
   );
@@ -46,8 +38,8 @@ async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignat
 
 const login = schema("Login", { audience: string(), nonce: string() });
 
-// The server knows its audience and the nonce it handed out, so it builds the
-// object itself and needs back only the signature, with its blobs.
+// why: the server knows its audience and the nonce it handed out, so it builds the object itself
+// and takes back only the signature, with its blobs.
 async function loggedInIdentity(
   audience: string,
   nonce: string,
@@ -90,8 +82,6 @@ describe("a login", () => {
   });
 });
 
-// A sale names its parties by their identifiers, and a signature its signer
-// by a signed identity whose closure holds one.
 const sale = schema("Sale", {
   buyer: link(),
   seller: link(),
@@ -102,7 +92,6 @@ type Sale = DataOf<typeof sale>;
 
 const delivery = schema("Delivery", { sale: link<EncodedObject<Sale>>() });
 
-// A sale is in force once its buyer and its seller have both signed it.
 async function saleInForce(
   link: Link<EncodedObject<Sale>>,
   receivedSignatures: ReceivedSignatures,
@@ -115,7 +104,6 @@ async function saleInForce(
   return hasSigned(terms.buyer) && hasSigned(terms.seller) ? terms : undefined;
 }
 
-// A delivery is confirmed once the buyer of a sale in force signs for it.
 async function isDeliveryConfirmed(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<boolean> {
   const bytes = await receivedSignatures.blobs.get(link);
   if (bytes === undefined) return false;

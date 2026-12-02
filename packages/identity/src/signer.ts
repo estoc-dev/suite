@@ -2,10 +2,7 @@ import type { CurveScheme } from "./key/curves.ts";
 import type { Key } from "./key/interface.ts";
 import { signingText } from "./signing-text.ts";
 
-/**
- * A wallet stands behind a signer the same way a key in memory does, which is why signing is
- * asynchronous.
- */
+/** why: signing is asynchronous because a wallet stands behind a signer as a key in memory does. */
 export interface Signer {
   readonly key: Key;
   sign(digest: Uint8Array, signedIdentity?: Uint8Array): Promise<Uint8Array>;

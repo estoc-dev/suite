@@ -30,8 +30,8 @@ export interface Lineage {
 }
 
 /**
- * Anyone builds a lineage, of their own items or anyone's, and nothing in it says who may append to
- * it or which head is current: which head to take is the program's to choose.
+ * must: anyone builds a lineage, of their own items or anyone's, and nothing in it says who may
+ * append to it or which head is current: the program chooses which head to take.
  */
 export class Lineages {
   readonly schema = lineageNodeSchema;
@@ -54,7 +54,7 @@ export class Lineages {
   }
 
   async #readLineageEndingIn(head: LineageNodeObject, reader: Reader): Promise<Lineage> {
-    // A node names the one before it by its hash, so the nodes do not loop back.
+    // why: a node names the one before it by its hash, so the nodes do not loop back.
     const before: LineageNodeObject[] = [];
     for (let node = head; node.data.previous !== undefined; ) {
       node = await readObject(reader, node.data.previous.link, this.schema);

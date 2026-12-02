@@ -43,10 +43,6 @@ async function person(): Promise<{ readonly store: Store; readonly signedIdentit
   return { store, signedIdentity };
 }
 
-/**
- * A service running, and someone whose store holds its Service. `service` is the Signed Identity of
- * the service, which the store holds and records no Secret Key of.
- */
 async function clientAtService() {
   let postCount = 0;
   const run = await startService({}, (service, request) => {

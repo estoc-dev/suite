@@ -12,10 +12,10 @@ export const blobsByLinkOf = (objects: readonly EncodedObject[]): ReadonlyMap<Li
   new Map(objects.flatMap(blobsOf).map((bytes) => [linkOf(bytes), bytes]));
 
 /**
- * - An outcome with no rows is kept as any other: a blob with no outcome is taken as one the
- *   mapping has not read.
- * - What the fields of a row link to is in the closure of `blob`, and the blobs of its schema are
- *   kept beside it, so its closure is read wherever that of `blob` is.
+ * - why: an outcome with no rows is kept as any other, since a blob with no outcome is taken as one
+ *   the mapping has not read.
+ * - why: the blobs of the schema of each row are kept beside it, and what its fields link to is in
+ *   the closure of `blob`, so its closure is read wherever that of `blob` is.
  */
 export async function takeStep<F extends ValueMap>(
   backend: SqliteBackend,

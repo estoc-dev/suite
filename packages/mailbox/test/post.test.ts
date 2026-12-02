@@ -29,8 +29,8 @@ import { recordedIn } from "./recorded.ts";
 import { taskOf } from "./task.ts";
 
 const { signatures, publish } = identityKit;
-// Of a kit that has verified nothing, as whoever a bundle comes to has: who signed is read from the
-// blobs that came.
+// why: a kit of its own has verified nothing, as whoever a bundle comes to has, so who signed is
+// read from the blobs that came.
 const receiverSignatures = () => loadIdentity([ed25519]).signatures;
 const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
@@ -56,7 +56,6 @@ async function prepareSender(network: MemoryNetwork, backend = new SqliteBackend
   return { ...at, queue, mailbox };
 }
 
-// The record of its mailbox is at 1000, so the clock reads 1001 next.
 async function openReceiver(network: MemoryNetwork, backend = new SqliteBackend(nodeDatabases())) {
   const at = await postAt(network, new Store(backend));
   const queue = network.queue();
@@ -82,7 +81,6 @@ describe("an outbox", () => {
     const outbox = await post.outbox(mailbox.link);
     expect(outbox.mailbox).toBe(mailbox.link);
     const delivery = await outbox.send(signature.link);
-    // The tasks that read the mailbox and the closure are at 1000 and 1001, and the one that records comes after.
     expect(delivery).toEqual({
       direction: "outbound",
       bundle: signature.link,

@@ -105,7 +105,7 @@ describe("an object read by its link", () => {
 });
 
 describe("what a blob decodes to", () => {
-  // Written out by hand, so that nothing has decoded them before the test does.
+  // why: encoded by the format alone, not by `encodeObject`, so that nothing has decoded them before the test does.
   const written = (nonce: string) => objectFormat.encode(new ObjectValue(login.link, { ...greeting, nonce }));
 
   afterEach(() => vi.restoreAllMocks());

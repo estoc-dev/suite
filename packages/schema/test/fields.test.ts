@@ -12,7 +12,6 @@ const note = schema("Note", {
   more: optional(any()),
 });
 
-// Two schemas whose objects link to each other, each read as the data of its own.
 interface Identity extends EncodedObject<DataOf<typeof identity>> {}
 interface SignedIdentity extends EncodedObject<DataOf<typeof signedIdentity>> {}
 const identity = schema("Identity", { at: integer(), prior: optional(link<SignedIdentity>()) });
@@ -31,7 +30,7 @@ describe("DataOf", () => {
     }>();
   });
 
-  it("reads a link as one to what the schema's program says it names", () => {
+  it("reads a link as one to what the schema's program says it names, though two schemas link to each other", () => {
     expectTypeOf<DataOf<typeof identity>>().toEqualTypeOf<{
       readonly at: number;
       readonly prior?: LinkValue<SignedIdentity>;

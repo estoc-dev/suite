@@ -4,8 +4,8 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 export const successSchema = schema("Success", { input: link(), output: link() });
 
 /**
- * `error` is the message of what was thrown, so where a runtime words an error itself, the same
- * failure is another row in another runtime.
+ * must: `error` is the message of what was thrown, so where a runtime words an error itself, take
+ * the same failure in another runtime as another row.
  */
 export const failureSchema = schema("Failure", { input: link(), error: string() });
 
@@ -17,7 +17,7 @@ export function successOf(input: Link<unknown>, output: Link<unknown>): EncodedO
   return encodeObject(successSchema, { input: new LinkValue(input), output: new LinkValue(output) });
 }
 
-// A string of an object holds no lone surrogate, and a message may.
+// why: a string of an object holds no lone surrogate, and a message may.
 const loneSurrogates = /\p{Surrogate}/gu;
 
 export function errorOf(thrown: unknown): string {

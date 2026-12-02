@@ -3,16 +3,12 @@ import type { Link } from "@estoc/object";
 
 export interface SeenIdentityVersions {
   /**
-   * A root signs a crisis when it no longer relies on what it signed before, so the signatures by
-   * an identity version before it are not honored, the root's own among them. Nor is a signature
-   * that carries an identity version the reader does not hold: a device a wallet has just listed
-   * signs by one the reader has not seen yet, so a reader receives the identity version a
-   * signature carries before it asks.
+   * must: receive the identity version a signature carries before asking, as one the reader does not
+   * hold is not honored, and a device a wallet has just listed signs by one the reader has not seen yet.
    */
   honors(signature: Signature): Promise<boolean>;
 }
 
-/** Goes by the identity versions the reader holds, so one that their root signed later may be missing. */
 export interface Person {
   readonly identifier: Link<unknown>;
   current(): Promise<SignedIdentityObject>;
@@ -20,7 +16,6 @@ export interface Person {
 }
 
 export interface People extends SeenIdentityVersions {
-  /** Undefined where the reader holds no identity version of `identifier`. */
   personIdentifiedBy(identifier: Link<unknown>): Promise<Person | undefined>;
   currentIdentityVersionOf(identifier: Link<unknown>): Promise<SignedIdentityObject>;
 }

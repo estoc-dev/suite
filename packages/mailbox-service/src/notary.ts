@@ -1,13 +1,15 @@
 import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
 import { type Bytes, blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
-import { type Actor, actorSigningWith, peopleIn } from "@estoc/people";
-import type { DataOf } from "@estoc/schema";
-import { type Task, type Tasks, type View, writtenObjectsOf } from "@estoc/store";
+import { type Actor, actorSigningWith, honoredSignaturesAmong, peopleIn, verifiedSignaturesOver } from "@estoc/people";
+import { recordedWrittenObjects, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
-import { recordedSignatures } from "./recorded-signatures.ts";
 
-const { publish, signatures, signedIdentities } = identityKit;
+const { publish, signatures } = identityKit;
+
+const honoredRecordedSignatures = honoredSignaturesAmong(
+  verifiedSignaturesOver(recordedWrittenObjects.linksAt("object")),
+);
 
 /**
  * It records what it signs, which is how a service tells its own signatures from ones that only
@@ -32,16 +34,15 @@ class Notary {
   }
 
   async renew(link: Link<unknown>, task: Task): Promise<Link<unknown>> {
-    const signature = await signatures.read(link, task);
-    const people = peopleIn(task);
-    if (await people.honors(signature)) return link;
-    const recordedLinks = await (await task.view(recordedSignaturesView)).signaturesOver(signature.object);
-    for (const recordedLink of recordedLinks) {
-      if (recordedLink === link) continue;
-      const recordedSignature = await signatures.read(recordedLink, task);
-      if (await people.honors(recordedSignature)) return recordedLink;
-    }
-    const renewedSignature = await this.#actor.sign({ link: signature.object }, task);
+    const { object } = await signatures.read(link, task);
+    const honoredOverObject = honoredRecordedSignatures.rowsWhere("object", new LinkValue(object));
+    const honoredLinks: Link<unknown>[] = [];
+    for await (const { data } of honoredOverObject.boundTo(task.snapshot).orderedBy("signature"))
+      honoredLinks.push(data.signature.link);
+    if (honoredLinks.includes(link)) return link;
+    const [honoredLink] = honoredLinks;
+    if (honoredLink !== undefined) return honoredLink;
+    const renewedSignature = await this.#actor.sign({ link: object }, task);
     await write(renewedSignature, task);
     return renewedSignature.link;
   }
@@ -74,9 +75,12 @@ export function setUpNotary(
 }
 
 export async function loadNotary(keyring: Pick<Keyring, "signerFor">, task: Task): Promise<Notary> {
-  const recorded = await (await task.view(recordedIdentityView)).signedIdentity();
-  const { identifier, root } = recorded.identity;
-  return new Notary(actorSigningWith(await rootSigner(keyring, root.link, task), identifier));
+  const identifiers = new Set<Link<unknown>>();
+  for await (const { data } of recordedIdentityVersions.boundTo(task.snapshot)) identifiers.add(data.identifier.link);
+  const [identifier] = identifiers;
+  if (identifier === undefined || identifiers.size > 1)
+    throw new Error(`the store records identity versions of ${identifiers.size} identities, where a service takes one`);
+  return new Notary(actorSigningWith(await rootSigner(keyring, identifier, task), identifier));
 }
 
 /**
@@ -88,40 +92,3 @@ async function rootSigner(keyring: Pick<Keyring, "signerFor">, root: Link<unknow
   if (signer === undefined) throw new Error(`the keyring does not hold the Secret Key of ${root}`);
   return signer;
 }
-
-const recordedIdentityView: View<
-  DataOf<typeof recordedIdentityVersions.rowSchema>,
-  { signedIdentity(): Promise<SignedIdentityObject> }
-> = {
-  index: recordedIdentityVersions,
-  read: (rows, reader) => ({
-    async signedIdentity() {
-      const identifiers = new Set<Link<unknown>>();
-      let recorded: Link<unknown> | undefined;
-      for await (const { data } of rows.orderedBy("identifier", "signedIdentity")) {
-        identifiers.add(data.identifier.link);
-        recorded = data.signedIdentity.link;
-      }
-      if (recorded === undefined || identifiers.size > 1)
-        throw new Error(
-          `the store records identity versions of ${identifiers.size} identities, where a service takes one`,
-        );
-      return signedIdentities.read(recorded, reader);
-    },
-  }),
-};
-
-const recordedSignaturesView: View<
-  DataOf<typeof recordedSignatures.rowSchema>,
-  { signaturesOver(object: Link<unknown>): Promise<Link<unknown>[]> }
-> = {
-  index: recordedSignatures,
-  read: (rows) => ({
-    async signaturesOver(object) {
-      const links: Link<unknown>[] = [];
-      const recorded = rows.rowsWhere("object", new LinkValue(object));
-      for await (const { data } of recorded.orderedBy("signature")) links.push(data.signature.link);
-      return links;
-    },
-  }),
-};

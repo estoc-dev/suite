@@ -83,8 +83,8 @@ async function setUp(): Promise<void> {
     );
     const tasks = new Tasks(store, Date.now);
     const keyring = new Keyring(identityKit.secretKeys);
-    const root = await tasks.run((task) => keyring.generate(ed25519, task));
-    const signedIdentity = await setUpNotary(keyring, root.link, tasks);
+    const root = await tasks.run(keyring.generate, ed25519);
+    const signedIdentity = await tasks.run(setUpNotary, { keyring, root: root.link });
     console.log(signedIdentity.identity.identifier);
   } finally {
     backend.close();

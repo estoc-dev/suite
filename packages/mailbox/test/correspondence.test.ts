@@ -82,11 +82,11 @@ async function openInbox({ post }: Person, on = network): Promise<OpenedInbox> {
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
-  await to.tasks.run((task) => receiveBundle(bundle, task));
+  await to.tasks.run(receiveBundle, { bundle: bundle });
 }
 
 const seeIdentityVersion = ({ tasks }: Person, identityVersion: SignedIdentityObject) =>
-  tasks.run((task) => receiveIdentityVersion(identityVersion, task));
+  tasks.run(receiveIdentityVersion, identityVersion);
 
 async function grantMailboxes(from: Person, to: Person, mailboxes: readonly OpenedInbox[]) {
   await seeIdentityVersion(from, to.signedIdentity);
@@ -277,7 +277,7 @@ describe("sending to someone", () => {
     const [alice, bob] = await Promise.all([person(1), person(2)]);
     const placeSchema = schema("Other transport", { place: string() });
     const other = mailboxBundle(new Uint8Array(32), encodeObject(placeSchema, { place: "elsewhere" }));
-    await bob.tasks.run((task) => receiveBundle(other, task));
+    await bob.tasks.run(receiveBundle, { bundle: other });
     const { inbox, pickup } = await openInbox(bob);
     await seeIdentityVersion(bob, alice.signedIdentity);
     const givenGrant = await bob.correspondence.grant(alice.signedIdentity, [other.link, inbox.mailbox]);

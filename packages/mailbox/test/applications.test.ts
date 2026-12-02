@@ -236,9 +236,9 @@ describe("two people who meet", () => {
       const tasks = new Tasks(store, clock);
       const options = { transports: [network.transport] };
       const post = new Post(tasks, options);
-      const receive = (bundle: ReceivedBundle) => tasks.run((task) => receiveBundle(bundle, task));
+      const receive = (bundle: ReceivedBundle) => tasks.run(receiveBundle, { bundle: bundle });
       const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
-        tasks.run((task) => receiveIdentityVersion(identityVersion, task));
+        tasks.run(receiveIdentityVersion, identityVersion);
       const correspondence = post.correspondenceAs(actor);
       const openInbox = async () => {
         const queue = network.queue();

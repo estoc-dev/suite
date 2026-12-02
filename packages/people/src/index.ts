@@ -1,6 +1,6 @@
 import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
-import { type NamedFunction, type Reading, receiveBundle, type Task } from "@estoc/store";
+import { type NamedFunction, type Proposal, type Reading, receiveBundle } from "@estoc/store";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
@@ -38,16 +38,21 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
  * elsewhere in a task before the reading that asks the people for what goes by it, such as whether
  * a signature that carries it is honored.
  */
-export async function receiveIdentityVersion(signedIdentity: SignedIdentityObject, task: Task): Promise<void> {
-  await receiveBundle({ link: signedIdentity.link as Link<never>, blobs: () => signedIdentity.blobs }, task);
+export async function receiveIdentityVersion(
+  signedIdentity: SignedIdentityObject,
+  reading: Reading,
+): Promise<Proposal<void>> {
+  const bundle = { link: signedIdentity.link as Link<never>, blobs: () => signedIdentity.blobs };
+  const { batch } = await receiveBundle({ bundle }, reading);
+  return { output: undefined, batch };
 }
 
 export interface Actor {
   readonly identifier: Link<unknown>;
   /**
    * why: a function property and not a method, because TypeScript compares the parameters of a
-   * method both ways. As a property, an actor that asks for more than a reading, such as a task to
-   * commit in, is refused where it is assigned.
+   * method both ways. As a property, an actor that asks for more than a reading is refused where it
+   * is assigned.
    */
   readonly sign: (object: { readonly link: Link<unknown> }, reading: Reading) => Promise<Signature>;
 }

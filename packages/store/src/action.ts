@@ -1,5 +1,4 @@
 import {
-  type Bytes,
   type EncodedObject,
   encodeObject,
   type Link,
@@ -9,8 +8,6 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import type { Batch } from "./batch.ts";
-import type { Collection } from "./collection.ts";
 import type { Reading, Task, Tasks } from "./task.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
@@ -96,14 +93,14 @@ export async function perform<Q extends ValueMap, R extends ValueMap>(
     if (schema === undefined) continue;
     for (const link of linksAt(validRequest[field])) await readObject(reading, link, schema);
   }
-  const commitNotes = new CommitNotes();
+  const notingTasks = new NotingTasks(tasks);
   let data: R;
   try {
-    data = await runOf(action)(validRequest, new NotingTasks(tasks, commitNotes), environment);
+    data = await runOf(action)(validRequest, notingTasks, environment);
   } finally {
-    commitNotes.close();
+    notingTasks.close();
   }
-  return { result: encodeObject(action.resultSchema, data), commits: await commitNotes.settledLinks() };
+  return { result: encodeObject(action.resultSchema, data), commits: await notingTasks.settledLinks() };
 }
 
 function linksAt(value: Value | undefined): Link<unknown>[] {
@@ -111,19 +108,46 @@ function linksAt(value: Value | undefined): Link<unknown>[] {
   return values.filter((each) => each instanceof LinkValue).map(({ link }) => link);
 }
 
-class CommitNotes {
+class NotingTasks implements Tasks {
+  readonly #tasks: Tasks;
   readonly #links: Link<unknown>[] = [];
-  readonly #notedBatches: Promise<void>[] = [];
+  readonly #runs: Promise<void>[] = [];
   #isClosed = false;
 
-  note(links: readonly Link<unknown>[], putThrough: () => Promise<void>): Promise<void> {
-    if (this.#isClosed) throw new Error("a task given to an action takes no batch after the action answered");
-    const notedBatch = putThrough().then(() => {
-      // why: one at a time, since a batch may give more links than a call takes arguments.
-      for (const link of links) this.#links.push(link);
-    });
-    this.#notedBatches.push(notedBatch);
-    return notedBatch;
+  constructor(tasks: Tasks) {
+    this.#tasks = tasks;
+  }
+
+  reading(): Promise<Reading> {
+    return this.#tasks.reading();
+  }
+
+  run<I, O>(task: Task<I, O>, input: I): Promise<O> {
+    // why: the answer waits for each run begun before it, so what such a run proposes late is still
+    // among the commits of the answer.
+    const isBegunAfterAnswer = this.#isClosed;
+    let proposedLinks: readonly Link<unknown>[] = [];
+    const output = this.#tasks.run(async (given: I, reading) => {
+      const proposal = await task(given, reading);
+      if (proposal.batch === undefined) return proposal;
+      if (isBegunAfterAnswer) throw new Error("a task run after the action answered proposes no batch");
+      // why: read once, since an iterable may give its links only the first time.
+      const roots = [...(proposal.batch.roots ?? [])];
+      const statements = [...(proposal.batch.statements ?? [])];
+      proposedLinks = [...roots, ...statements];
+      return { output: proposal.output, batch: { roots, statements, blobs: proposal.batch.blobs } };
+    }, input);
+    this.#runs.push(
+      output.then(
+        () => {
+          // why: one at a time, since a batch may give more links than a call takes arguments.
+          for (const link of proposedLinks) this.#links.push(link);
+        },
+        // why: a run that fails notes nothing, and what ran it is given the failure.
+        () => undefined,
+      ),
+    );
+    return output;
   }
 
   close(): void {
@@ -131,62 +155,7 @@ class CommitNotes {
   }
 
   async settledLinks(): Promise<readonly Link<unknown>[]> {
-    await Promise.allSettled(this.#notedBatches);
+    await Promise.all(this.#runs);
     return this.#links;
-  }
-}
-
-class NotingTasks implements Tasks {
-  readonly #tasks: Tasks;
-  readonly #commitNotes: CommitNotes;
-
-  constructor(tasks: Tasks, commitNotes: CommitNotes) {
-    this.#tasks = tasks;
-    this.#commitNotes = commitNotes;
-  }
-
-  reading(): Promise<Reading> {
-    return this.#tasks.reading();
-  }
-
-  run<T>(content: (task: Task) => Promise<T>): Promise<T> {
-    return this.#tasks.run((task) => content(new NotingTask(task, this.#commitNotes)));
-  }
-}
-
-class NotingTask implements Task {
-  readonly #task: Task;
-  readonly #commitNotes: CommitNotes;
-
-  constructor(task: Task, commitNotes: CommitNotes) {
-    this.#task = task;
-    this.#commitNotes = commitNotes;
-  }
-
-  get at(): number {
-    return this.#task.at;
-  }
-
-  get snapshot(): Collection {
-    return this.#task.snapshot;
-  }
-
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return this.#task.get(link);
-  }
-
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
-    return this.#task.closure(link);
-  }
-
-  async commit({ roots = [], statements = [], blobs }: Batch): Promise<void> {
-    // why: read once, since an iterable may give its links only the first time.
-    const rootLinks = [...roots];
-    const statementLinks = [...statements];
-    await this.#commitNotes.note([...rootLinks, ...statementLinks], () =>
-      this.#task.commit({ roots: rootLinks, statements: statementLinks, blobs }),
-    );
   }
 }

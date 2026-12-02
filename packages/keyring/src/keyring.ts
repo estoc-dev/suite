@@ -14,11 +14,10 @@ export class Keyring {
     this.#secretKeys = secretKeys;
   }
 
-  async generate(scheme: CurveScheme, task: Task): Promise<KeyObject> {
+  readonly generate: Task<CurveScheme, KeyObject> = async (scheme) => {
     const { link, key, blobs } = this.#secretKeys.encode(scheme, scheme.curve.randomSecretKey());
-    await task.commit({ statements: [link], blobs });
-    return key;
-  }
+    return { output: key, batch: { statements: [link], blobs } };
+  };
 
   async signerFor(key: Link<unknown>, reading: Reading): Promise<Signer | undefined> {
     const rows = heldKeys.rowsWhere("key", new LinkValue(key)).boundTo(reading.snapshot);

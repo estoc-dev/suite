@@ -12,7 +12,7 @@ export const generateKey = actionOver(
   async ({ scheme: name }, tasks) => {
     const scheme = secretKeys.schemeNamed(name);
     if (scheme === undefined) throw new Error(`${name} is not the name of a scheme a curve signs in`);
-    const key = await tasks.run((task) => new Keyring(secretKeys).generate(scheme, task));
+    const key = await tasks.run(new Keyring(secretKeys).generate, scheme);
     return { key: new LinkValue(key.link) };
   },
 );

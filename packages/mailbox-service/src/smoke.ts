@@ -1,11 +1,13 @@
-import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { mailboxSchema } from "@estoc/mailbox";
-import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
+import { ed25519, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
+import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
+import { blobsOf, type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
 import { actorSigningWith, peopleFunctions } from "@estoc/people";
 import {
   arrivalFunctions,
   FunctionTable,
   joinedBatch,
+  type Proposal,
+  type Reading,
   SqliteBackend,
   Store,
   Tasks,
@@ -20,6 +22,20 @@ import { Services } from "./client.ts";
 // for it.
 const IDENTITY_KEY = new Uint8Array(32).fill(1);
 const MAILBOX_KEY = new Uint8Array(32).fill(2);
+
+async function writeIdentityVersion(signedIdentity: SignedIdentityObject, { at }: Reading): Promise<Proposal<void>> {
+  return {
+    output: undefined,
+    batch: joinedBatch(
+      { roots: [signedIdentity.link], blobs: signedIdentity.blobs },
+      writtenObjectsOf([signedIdentity.link], at),
+    ),
+  };
+}
+
+async function keepMailbox(mailbox: EncodedObject<MailboxData>): Promise<Proposal<void>> {
+  return { output: undefined, batch: { roots: [mailbox.link], blobs: blobsOf(mailbox) } };
+}
 
 export interface TestMailbox {
   readonly url: string;
@@ -39,14 +55,7 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   );
   const tasks = new Tasks(store, Date.now);
   const signedIdentity = await identityKit.publish(signer, { at: 0 });
-  await tasks.run((task) =>
-    task.commit(
-      joinedBatch(
-        { roots: [signedIdentity.link], blobs: signedIdentity.blobs },
-        writtenObjectsOf([signedIdentity.link], task.at),
-      ),
-    ),
-  );
+  await tasks.run(writeIdentityVersion, signedIdentity);
   const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
   const services = new Services(tasks);
   const { account, mailbox: offer } = await services.fetch(origin);
@@ -54,7 +63,7 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   await account.accept(actor);
   const transport = await offer.open(actor, MAILBOX_KEY);
   const mailbox = encodeObject(mailboxSchema, { key: MAILBOX_KEY, transport: new LinkValue(transport.link) });
-  await tasks.run((task) => task.commit({ roots: [mailbox.link], blobs: blobsOf(mailbox) }));
+  await tasks.run(keepMailbox, mailbox);
   return {
     url: transport.data.url,
     async pickUp() {

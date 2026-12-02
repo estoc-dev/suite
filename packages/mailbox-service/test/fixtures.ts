@@ -21,7 +21,6 @@ import {
   recordedStatements,
   SqliteBackend,
   Store,
-  type Task,
   Tasks,
   writtenObjectSchema,
 } from "@estoc/store";
@@ -77,7 +76,7 @@ export const keyringOf = (by: Signer): Pick<Keyring, "signerFor"> => ({
   signerFor: async (key) => (key === keys.encode(by.key).link ? by : undefined),
 });
 
-export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
+export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
 
 export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
 
@@ -117,7 +116,7 @@ export async function setUpService({
   readonly by?: Signer;
   readonly store: Store;
 }) {
-  return setUpNotary(keyringOf(by), keys.encode(by.key).link, new Tasks(store, () => start));
+  return new Tasks(store, () => start).run(setUpNotary, { keyring: keyringOf(by), root: keys.encode(by.key).link });
 }
 
 async function recordsIdentityVersion(store: Store): Promise<boolean> {

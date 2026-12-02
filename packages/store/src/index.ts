@@ -56,7 +56,7 @@ export {
   type Stretch,
 } from "./sqlite-backend.ts";
 export { Store } from "./store.ts";
-export { type Reading, type Task, Tasks } from "./task.ts";
+export { type Proposal, type Reading, type Task, Tasks } from "./task.ts";
 export {
   recordedWrittenObjects,
   type WrittenObject,

@@ -118,9 +118,9 @@ async function chat(faults: Faults = {}) {
     const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
     const tasks = new Tasks(store, clock);
     const post = new Post(tasks, { transports });
-    const receive = (bundle: ReceivedBundle) => tasks.run((task) => receiveBundle(bundle, task));
+    const receive = (bundle: ReceivedBundle) => tasks.run(receiveBundle, { bundle: bundle });
     const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
-      tasks.run((task) => receiveIdentityVersion(identityVersion, task));
+      tasks.run(receiveIdentityVersion, identityVersion);
     const correspondence = post.correspondenceAs(actor);
     return { name, actor, signedIdentity, store, tasks, post, receive, seeIdentityVersion, correspondence };
   };

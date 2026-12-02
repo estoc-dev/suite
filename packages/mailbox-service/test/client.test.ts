@@ -39,7 +39,7 @@ import {
   signer,
   startServer,
   startService,
-  taskOf,
+  tasksAt,
   terms,
 } from "./fixtures.ts";
 
@@ -103,7 +103,7 @@ async function writeMailbox(store: Store, url: string) {
 
 async function receiveAtMailbox(store: Store, bundle: Bundle) {
   const mailbox = await writeMailbox(store, `https://elsewhere.example/${"1".repeat(32)}`);
-  await receiveBundle(bundle, await taskOf(store), mailbox);
+  await tasksAt(store).run(receiveBundle, { bundle: bundle, via: mailbox });
 }
 
 async function removeAgent(store: Store) {
@@ -356,7 +356,7 @@ describe("an offer found by its link", () => {
     const listedTerms = [terms, { ...terms, messageLimitBytes: 2048 }];
     const mailboxOffers = listedTerms.map((each) => encodeObject(mailboxOfferSchema, { identity, ...each }));
     const service = await signedService(run.origin, [offer, ...mailboxOffers], await serviceActor(1_000), 5_000);
-    await receiveBundle(decodeBundle(service), await taskOf(run.store));
+    await tasksAt(run.store).run(receiveBundle, { bundle: decodeBundle(service) });
     await services.fetch(run.origin);
 
     for (const [position, listedOffer] of mailboxOffers.entries()) {
@@ -870,7 +870,7 @@ describe("a mailbox acknowledgement that came in at a mailbox", () => {
     const { store, services } = client();
     await services.fetch(origin);
     const mailbox = await writeMailbox(store, `${origin}/${sendId}`);
-    await receiveBundle(acknowledgement, await taskOf(store), mailbox);
+    await tasksAt(store).run(receiveBundle, { bundle: acknowledgement, via: mailbox });
     return { services, mailbox };
   }
 

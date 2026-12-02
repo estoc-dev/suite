@@ -12,7 +12,7 @@ import {
   Store,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { functionsMade, indexOverObjects, recordedStatementsIn, taskOf } from "./objects.ts";
+import { functionsMade, indexOverObjects, recordedStatementsIn, tasksAt } from "./objects.ts";
 
 // why: every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
@@ -32,7 +32,7 @@ function sides() {
   return {
     store,
     receive: async (bundle: ReceivedBundle, at: number, via?: EncodedObject) =>
-      receiveBundle(bundle, await taskOf(store, at), via),
+      tasksAt(store, at).run(receiveBundle, { bundle: bundle, via: via }),
   };
 }
 

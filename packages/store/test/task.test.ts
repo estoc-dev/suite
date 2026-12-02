@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   joinedBatch,
   type Reading,
+  RefusedBatch,
   recordedWrittenObjects,
   SqliteBackend,
   Store,
@@ -11,7 +12,7 @@ import {
   writtenObjectsOf,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { functionsMade, indexOverObjects } from "./objects.ts";
+import { functionsMade, heldLinksIn, indexOverObjects } from "./objects.ts";
 
 const noteSchema = schema("Note", { text: string() });
 
@@ -40,6 +41,17 @@ const ticking = (start: number) => {
 };
 
 const note = (text: string) => encodeObject(noteSchema, { text });
+
+async function writeNote(text: string, { at }: Reading) {
+  const written = note(text);
+  return {
+    output: written,
+    batch: joinedBatch(
+      { roots: [written.link], blobs: [written.bytes, ...noteSchema.blobs] },
+      writtenObjectsOf([written.link], at),
+    ),
+  };
+}
 
 async function record(store: Store, text: string, at: number): Promise<void> {
   const { link, bytes } = note(text);
@@ -89,19 +101,11 @@ describe("a reading", () => {
     );
   });
 
-  it("is followed by one at a later time, which reads what a task committed between them", async () => {
+  it("is followed by one at a later time, which reads what a task proposed between them", async () => {
     const store = newStore();
     const tasks = new Tasks(store, ticking(1000));
-    const soup = note("soup");
     const earlier = await tasks.reading();
-    await tasks.run((task) =>
-      task.commit(
-        joinedBatch(
-          { roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] },
-          writtenObjectsOf([soup.link], task.at),
-        ),
-      ),
-    );
+    await tasks.run(writeNote, "soup");
     const later = await tasks.reading();
     expect([earlier.at, later.at]).toEqual([1000, 1002]);
     expect(await textsOfNotesListedIn(earlier)).toEqual([]);
@@ -110,57 +114,72 @@ describe("a reading", () => {
 });
 
 describe("a task", () => {
-  it("reads what the store held when it began, at one reading of the clock", async () => {
+  it("is given its input, and reads what the store held when it began, at one reading of the clock", async () => {
     const store = newStore();
     await record(store, "soup", 1);
     const clock = ticking(1000);
-    await new Tasks(store, clock).run(async (task) => {
-      await record(store, "salad", task.at);
-      expect([task.at, task.at]).toEqual([1000, 1000]);
-      expect(await textsOfNotesListedIn(task)).toEqual(["soup"]);
-    });
+    const output = await new Tasks(store, clock).run(async (text: string, reading) => {
+      await record(store, text, reading.at);
+      return { output: { at: [reading.at, reading.at], texts: await textsOfNotesListedIn(reading) } };
+    }, "salad");
+    expect(output).toEqual({ at: [1000, 1000], texts: ["soup"] });
     expect(clock()).toBe(1001);
   });
 
-  it("commits to the store, and reads none of it", async () => {
+  it("has its batch put once it has answered, and gives its output to what ran it", async () => {
     const store = newStore();
-    const soup = note("soup");
-    await new Tasks(store, ticking(1000)).run(async (task) => {
-      await task.commit(
-        joinedBatch(
-          { roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] },
-          writtenObjectsOf([soup.link], task.at),
-        ),
-      );
-      expect(await store.get(soup.link)).toEqual(soup.bytes);
-      expect(await task.get(soup.link)).toBeUndefined();
-      expect(await textsOfNotesListedIn(task)).toEqual([]);
-    });
+    const heldWhileRunning: (Uint8Array | undefined)[] = [];
+    const output = await new Tasks(store, ticking(1000)).run(async (text: string, reading) => {
+      const proposal = await writeNote(text, reading);
+      heldWhileRunning.push(await store.get(proposal.output.link));
+      return proposal;
+    }, "soup");
+    expect(heldWhileRunning).toEqual([undefined]);
+    expect(await store.get(output.link)).toEqual(note("soup").bytes);
+    expect(await textsOfNotesListedIn(await new Tasks(store, ticking(2000)).reading())).toEqual(["soup"]);
   });
 
-  it("is followed by one that reads what was written during it, at a later time", async () => {
+  it("has nothing put when it gives no batch", async () => {
     const store = newStore();
-    const tasks = new Tasks(store, ticking(1000));
-    const soup = note("soup");
-    await tasks.run(async (task) => {
-      await task.commit({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
-      await task.commit(writtenObjectsOf([soup.link], task.at));
-    });
-    await tasks.run(async (next) => {
-      expect(await textsOfNotesListedIn(next)).toEqual(["soup"]);
-      expect(await next.get(soup.link)).toEqual(soup.bytes);
-      expect(next.at).toBe(1001);
-    });
+    const output = await new Tasks(store, ticking(1000)).run(async (text: string) => ({ output: text }), "soup");
+    expect(output).toBe("soup");
+    expect(await heldLinksIn(store)).toEqual([]);
   });
 
-  it("is another than the one it is run inside", async () => {
+  it("fails as the store refuses its batch, which leaves the store as it was", async () => {
+    const store = newStore();
+    const run = new Tasks(store, ticking(1000)).run(
+      async (text: string) => ({ output: text, batch: { roots: [note(text).link], blobs: [] } }),
+      "soup",
+    );
+    await expect(run).rejects.toThrow(RefusedBatch);
+    expect(await heldLinksIn(store)).toEqual([]);
+  });
+
+  it("is followed by one that reads what it proposed, at a later time", async () => {
     const store = newStore();
     const tasks = new Tasks(store, ticking(1000));
-    await tasks.run(async (task) => {
-      await record(store, "soup", task.at);
-      const inner = await tasks.run(async (inner) => ({ at: inner.at, texts: await textsOfNotesListedIn(inner) }));
-      expect(inner).toEqual({ at: 1001, texts: ["soup"] });
-      expect(await textsOfNotesListedIn(task)).toEqual([]);
-    });
+    const soup = await tasks.run(writeNote, "soup");
+    const next = await tasks.run(
+      async (_: undefined, reading) => ({
+        output: { at: reading.at, texts: await textsOfNotesListedIn(reading), bytes: await reading.get(soup.link) },
+      }),
+      undefined,
+    );
+    expect(next).toEqual({ at: 1001, texts: ["soup"], bytes: soup.bytes });
+  });
+
+  it("proposes with what another gives it, when it calls that one with its own reading", async () => {
+    const store = newStore();
+    const tasks = new Tasks(store, ticking(1000));
+    const texts = await tasks.run(
+      async (texts: readonly string[], reading) => {
+        const proposals = await Promise.all(texts.map((text) => writeNote(text, reading)));
+        return { output: texts, batch: joinedBatch(...proposals.map(({ batch }) => batch)) };
+      },
+      ["soup", "salad"],
+    );
+    expect(texts).toEqual(["soup", "salad"]);
+    expect(await textsOfNotesListedIn(await tasks.reading())).toEqual(["salad", "soup"]);
   });
 });

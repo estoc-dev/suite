@@ -4,7 +4,7 @@ import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { receiveBundle, recordedStatements, SqliteBackend, Store, sendableBlobs } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn, taskOf } from "./objects.ts";
+import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn, tasksAt } from "./objects.ts";
 
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
@@ -54,7 +54,7 @@ describe("receiveBundle", () => {
     const bundle = decodeBundle(
       encodeBundle(key.link, [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs]),
     );
-    await receiveBundle(bundle, await taskOf(store));
+    await tasksAt(store).run(receiveBundle, { bundle: bundle });
     expect(await store.get(secret.link)).toEqual(secret.bytes);
     expect(await listOf(recordedKeys.boundTo(await store.snapshot()))).toEqual([]);
   });

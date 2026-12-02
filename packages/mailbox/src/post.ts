@@ -2,7 +2,15 @@ import type { Bundle } from "@estoc/bundle";
 import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
-import { joinedBatch, RefusedBatch, receiveBundle, type Tasks, writtenObjectsOf } from "@estoc/store";
+import {
+  joinedBatch,
+  type Proposal,
+  type Reading,
+  RefusedBatch,
+  receiveBundle,
+  type Tasks,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { Correspondence } from "./correspondence.ts";
 import { heldMailboxKeys } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
@@ -19,6 +27,53 @@ export interface Delivery {
 }
 
 type TransportBytes = { readonly bytes: Bytes<EncodedObject> };
+
+async function recordMailboxKey(
+  {
+    key,
+    mailbox,
+    parts,
+  }: {
+    readonly key: EncodedObject<MailboxKeyData>;
+    readonly mailbox: EncodedObject<MailboxData>;
+    readonly parts: readonly EncodedObject[];
+  },
+  { at }: Reading,
+): Promise<Proposal<void>> {
+  return {
+    output: undefined,
+    batch: joinedBatch(
+      { statements: [key.link], blobs: [key, mailbox, ...parts].flatMap((each) => blobsOf(each)) },
+      writtenObjectsOf([mailbox.link], at),
+    ),
+  };
+}
+
+async function recordOutbound(
+  { bundle, mailbox }: { readonly bundle: Link<never>; readonly mailbox: Link<EncodedObject<MailboxData>> },
+  { at }: Reading,
+): Promise<Proposal<Delivery>> {
+  const outbound = encodeObject(outboundSchema, {
+    bundle: new LinkValue(bundle),
+    mailbox: new LinkValue(mailbox),
+    at,
+  });
+  return {
+    output: { direction: "outbound", bundle, mailbox, at, link: outbound.link },
+    batch: { statements: [outbound.link], blobs: blobsOf(outbound) },
+  };
+}
+
+async function receiveAt(
+  { mailbox, bundle }: { readonly mailbox: EncodedObject<MailboxData>; readonly bundle: Bundle },
+  reading: Reading,
+): Promise<Proposal<Delivery>> {
+  const { output: inbound, batch } = await receiveBundle({ bundle, via: mailbox }, reading);
+  return {
+    output: { direction: "inbound", bundle: bundle.link, mailbox: mailbox.link, at: reading.at, link: inbound.link },
+    batch,
+  };
+}
 
 export class Post {
   readonly #tasks: Tasks;
@@ -54,14 +109,7 @@ export class Post {
       mailbox: new LinkValue(mailbox.link),
       secret: new LinkValue(secret.link),
     });
-    await this.#tasks.run(async (task) => {
-      await task.commit(
-        joinedBatch(
-          { statements: [object.link], blobs: [object, secret, mailbox, transport].flatMap((each) => blobsOf(each)) },
-          writtenObjectsOf([mailbox.link], task.at),
-        ),
-      );
-    });
+    await this.#tasks.run(recordMailboxKey, { key: object, mailbox, parts: [secret, transport] });
     return this.#inbox(mailbox, object.link, key);
   }
 
@@ -100,18 +148,7 @@ export class Outbox {
   async send(root: Link<unknown>): Promise<Delivery> {
     const closure = await (await this.#tasks.reading()).closure(root);
     await this.#mailbox.send(root, closure.values());
-    const { mailbox } = this;
-    const bundle = root as Link<never>;
-    return this.#tasks.run(async (task) => {
-      const { at } = task;
-      const outbound = encodeObject(outboundSchema, {
-        bundle: new LinkValue(bundle),
-        mailbox: new LinkValue(mailbox),
-        at,
-      });
-      await task.commit({ statements: [outbound.link], blobs: blobsOf(outbound) });
-      return { direction: "outbound", bundle, mailbox, at, link: outbound.link };
-    });
+    return this.#tasks.run(recordOutbound, { bundle: root as Link<never>, mailbox: this.mailbox });
   }
 }
 
@@ -172,10 +209,7 @@ export class Inbox {
     }
   }
 
-  async #keep(bundle: Bundle): Promise<Delivery> {
-    return this.#tasks.run(async (task) => {
-      const { link } = await receiveBundle(bundle, task, this.#mailbox);
-      return { direction: "inbound", bundle: bundle.link, mailbox: this.mailbox, at: task.at, link };
-    });
+  #keep(bundle: Bundle): Promise<Delivery> {
+    return this.#tasks.run(receiveAt, { mailbox: this.#mailbox, bundle });
   }
 }

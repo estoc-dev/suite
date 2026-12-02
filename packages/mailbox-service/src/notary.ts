@@ -3,11 +3,12 @@ import type { Keyring } from "@estoc/keyring";
 import { type Bytes, blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
 import { type Actor, actorSigningWith, honoredSignaturesAmong, peopleIn, verifiedSignaturesOver } from "@estoc/people";
 import {
+  type Batch,
   joinedBatch,
+  type Proposal,
   type Reading,
   recordedWrittenObjects,
   type Task,
-  type Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
@@ -33,57 +34,51 @@ class Notary {
     return this.#actor.identifier;
   }
 
-  async sign(object: EncodedObject, task: Task, blobs: readonly Bytes<unknown>[] = []): Promise<Signature> {
-    const signature = await this.#actor.sign(object, task);
-    await write(signature, task, [...blobsOf(object), ...blobs]);
-    return signature;
-  }
+  readonly sign: Task<
+    { readonly object: EncodedObject; readonly blobs?: readonly Bytes<unknown>[] | undefined },
+    Signature
+  > = async ({ object, blobs = [] }, reading) => {
+    const signature = await this.#actor.sign(object, reading);
+    return { output: signature, batch: batchWriting(signature, reading, [...blobsOf(object), ...blobs]) };
+  };
 
-  async renew(link: Link<unknown>, task: Task): Promise<Link<unknown>> {
-    const { object } = await signatures.read(link, task);
+  readonly renew: Task<Link<unknown>, Link<unknown>> = async (link, reading) => {
+    const { object } = await signatures.read(link, reading);
     const honoredOverObject = honoredRecordedSignatures.rowsWhere("object", new LinkValue(object));
     const honoredLinks: Link<unknown>[] = [];
-    for await (const { data } of honoredOverObject.boundTo(task.snapshot).orderedBy("signature"))
+    for await (const { data } of honoredOverObject.boundTo(reading.snapshot).orderedBy("signature"))
       honoredLinks.push(data.signature.link);
-    if (honoredLinks.includes(link)) return link;
+    if (honoredLinks.includes(link)) return { output: link };
     const [honoredLink] = honoredLinks;
-    if (honoredLink !== undefined) return honoredLink;
-    const renewedSignature = await this.#actor.sign({ link: object }, task);
-    await write(renewedSignature, task);
-    return renewedSignature.link;
-  }
+    if (honoredLink !== undefined) return { output: honoredLink };
+    const renewedSignature = await this.#actor.sign({ link: object }, reading);
+    return { output: renewedSignature.link, batch: batchWriting(renewedSignature, reading) };
+  };
 }
 
 export type { Notary };
 
-async function write(signature: Signature, task: Task, blobs: readonly Bytes<unknown>[] = []): Promise<void> {
-  await task.commit(
-    joinedBatch(
-      { roots: [signature.link], blobs: [...signature.blobs, ...blobs] },
-      writtenObjectsOf([signature.link], task.at),
-    ),
+function batchWriting(
+  written: { readonly link: Link<unknown>; readonly blobs: readonly Bytes<unknown>[] },
+  { at }: Reading,
+  blobs: readonly Bytes<unknown>[] = [],
+): Batch {
+  return joinedBatch(
+    { roots: [written.link], blobs: [...written.blobs, ...blobs] },
+    writtenObjectsOf([written.link], at),
   );
 }
 
-export function setUpNotary(
-  keyring: Pick<Keyring, "signerFor">,
-  root: Link<unknown>,
-  tasks: Tasks,
-): Promise<SignedIdentityObject> {
-  return tasks.run(async (task) => {
-    const person = await peopleIn(task).personIdentifiedBy(root);
-    const signedIdentity =
-      (await person?.current()) ?? (await publish(await rootSigner(keyring, root, task), { at: task.at }));
-    // why: the current identity version is recorded even when the store holds it, so that a notary
-    // loaded later signs as that identity.
-    await task.commit(
-      joinedBatch(
-        { roots: [signedIdentity.link], blobs: signedIdentity.blobs },
-        writtenObjectsOf([signedIdentity.link], task.at),
-      ),
-    );
-    return signedIdentity;
-  });
+export async function setUpNotary(
+  { keyring, root }: { readonly keyring: Pick<Keyring, "signerFor">; readonly root: Link<unknown> },
+  reading: Reading,
+): Promise<Proposal<SignedIdentityObject>> {
+  const person = await peopleIn(reading).personIdentifiedBy(root);
+  const signedIdentity =
+    (await person?.current()) ?? (await publish(await rootSigner(keyring, root, reading), { at: reading.at }));
+  // why: the current identity version is recorded even when the store holds it, so that a notary
+  // loaded later signs as that identity.
+  return { output: signedIdentity, batch: batchWriting(signedIdentity, reading) };
 }
 
 export async function loadNotary(keyring: Pick<Keyring, "signerFor">, reading: Reading): Promise<Notary> {

@@ -12,17 +12,20 @@ export interface Reading {
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
 }
 
-export interface Task extends Reading {
-  commit(batch: Batch): Promise<void>;
+export interface Proposal<O> {
+  readonly output: O;
+  readonly batch?: Batch | undefined;
 }
 
 /**
- * must: what is run is given a task and nothing else, and still reads what it holds besides, as what
- * holds a store reads that store; a task is no boundary on what it reads.
+ * must: a task is given its input and a reading and nothing else, and still reads what it holds
+ * besides, as what holds a store reads that store; a task is no boundary on what it reads.
  */
+export type Task<I, O> = (input: I, reading: Reading) => Promise<Proposal<O>>;
+
 export interface Tasks {
   reading(): Promise<Reading>;
-  run<T>(content: (task: Task) => Promise<T>): Promise<T>;
+  run<I, O>(task: Task<I, O>, input: I): Promise<O>;
 }
 
 class StoreReading implements Reading {
@@ -45,19 +48,6 @@ class StoreReading implements Reading {
   }
 }
 
-class StoreTask extends StoreReading implements Task {
-  readonly #store: Store;
-
-  constructor(at: UnixMilliseconds, snapshot: Collection, store: Store) {
-    super(at, snapshot);
-    this.#store = store;
-  }
-
-  commit(batch: Batch): Promise<void> {
-    return this.#store.commit(batch);
-  }
-}
-
 class StoreTasks implements Tasks {
   readonly #store: Store;
   readonly #clock: () => UnixMilliseconds;
@@ -69,17 +59,18 @@ class StoreTasks implements Tasks {
 
   async reading(): Promise<Reading> {
     /**
-     * why: the clock is read once the snapshot is taken. So where each run stamps what it writes with
-     * the `at` of its task, and the clock does not go back, nothing in the snapshot is stamped later
-     * than `at`.
+     * why: the clock is read once the snapshot is taken. So where each task stamps what it proposes
+     * with the `at` of its reading, and the clock does not go back, nothing in the snapshot is stamped
+     * later than `at`.
      */
     const snapshot = await this.#store.snapshot();
     return new StoreReading(this.#clock(), snapshot);
   }
 
-  async run<T>(content: (task: Task) => Promise<T>): Promise<T> {
-    const { at, snapshot } = await this.reading();
-    return content(new StoreTask(at, snapshot, this.#store));
+  async run<I, O>(task: Task<I, O>, input: I): Promise<O> {
+    const { output, batch } = await task(input, await this.reading());
+    if (batch !== undefined) await this.#store.commit(batch);
+    return output;
   }
 }
 

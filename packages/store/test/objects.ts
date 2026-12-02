@@ -17,12 +17,11 @@ import {
   type Reading,
   recordedStatements,
   type Store,
-  type Task,
   Tasks,
   type UniformCollection,
 } from "../src/index.ts";
 
-export const taskOf = (store: Store, at = 0): Promise<Task> => new Tasks(store, () => at).run(async (task) => task);
+export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
 
 export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
 

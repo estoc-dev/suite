@@ -12,7 +12,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { actionOver, SqliteBackend, Store } from "@estoc/store";
+import { actionOver, type Batch, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { listedAction } from "../src/action.ts";
@@ -23,12 +23,14 @@ const { secretKeys } = identityKit;
 
 const annotatedSchema = schema("Annotated", { annotation: link() });
 
+const propose = async (batch: Batch) => ({ output: undefined, batch });
+
 const annotate = actionOver(
   schema("Annotate", { note: link<EncodedObject<DataOf<typeof noteSchema>>>(), text: string() }),
   annotatedSchema,
   async ({ note: annotated, text }, tasks) => {
     const annotation = encodeObject(noteSchema, { text, image: new LinkValue(annotated.link) });
-    await tasks.run((task) => task.commit({ roots: [annotation.link], blobs: [annotation.bytes] }));
+    await tasks.run(propose, { roots: [annotation.link], blobs: [annotation.bytes] });
     return { annotation: new LinkValue(annotation.link) };
   },
 ).taking("note", noteSchema);
@@ -36,7 +38,7 @@ const annotate = actionOver(
 const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
 
 const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
-  await tasks.run((task) => task.commit({ roots: [lateNote.link], blobs: [lateNote.bytes, ...noteSchema.blobs] }));
+  await tasks.run(propose, { roots: [lateNote.link], blobs: [lateNote.bytes, ...noteSchema.blobs] });
   throw new Error("the action failed after it wrote");
 });
 

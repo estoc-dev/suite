@@ -44,7 +44,7 @@ export class Source {
   async groupsOf<F extends ValueMap>(rows: RowsExpression<F>, field: string): Promise<MemberQuery> {
     const groups = groupsOfRows(await this.objectsInOrder(rows, [field]), field);
     await this.#backend.keepObjects(blobsByLinkOf(groups.flatMap(({ group, members }) => [group, members])));
-    return { of: "listed", links: groups.map(({ group }) => group.link) };
+    return { of: "listed", links: new Set(groups.map(({ group }) => group.link)) };
   }
 
   async objectsOf<F extends ValueMap>(rows: RowsExpression<F>): Promise<EncodedObject<F>[]> {
@@ -129,9 +129,9 @@ export class KeptRows {
     return this.#sourceOfFirst(blobCount);
   }
 
-  /** must: `members` lists each of them once, and the store holds their closures. */
-  sourceOfMembers(members: readonly Link<unknown>[]): Source {
-    return this.#sourceOf({ of: "listed", links: members }, members.length);
+  /** must: the store holds the closures of `members`. */
+  sourceOfMembers(members: ReadonlySet<Link<unknown>>): Source {
+    return this.#sourceOf({ of: "listed", links: members }, members.size);
   }
 
   /**

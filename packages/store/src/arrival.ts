@@ -7,7 +7,6 @@ import { inboundSchema } from "./inbound.ts";
 import { NamedFunction } from "./mapping.ts";
 import { writtenObjectSchema } from "./written-object.ts";
 
-/** must: read `at` as by the clock of the device that recorded the Inbound or Written Object. */
 export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
 
 export type ArrivalData = DataOf<typeof arrivalSchema>;

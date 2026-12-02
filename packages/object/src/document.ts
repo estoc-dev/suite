@@ -3,7 +3,7 @@ import { isValueMap, LinkValue, memberOf, type Value, type ValueMap } from "./ob
 const types = ["array", "link", "bytes", "integer", "string", "boolean", "any"] as const;
 
 /** why: a format says what the values of a field mean and checks nothing; which values fit is left to the type. */
-const formats = { integer: ["unix-milliseconds"] } as const;
+const formats = { integer: ["unix-milliseconds"], string: ["date"] } as const;
 
 type Formats = typeof formats;
 

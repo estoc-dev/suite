@@ -29,8 +29,6 @@ import { recordedIn } from "./recorded.ts";
 import { taskOf } from "./task.ts";
 
 const { signatures, publish } = identityKit;
-// why: a kit of its own has verified nothing, as whoever a bundle comes to has, so who signed is
-// read from the blobs that came.
 const receiverSignatures = () => loadIdentity([ed25519]).signatures;
 const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));

@@ -1,5 +1,14 @@
 import { type EncodedObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
-import { array, boolean, type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
+import {
+  array,
+  boolean,
+  type DataOf,
+  link,
+  optional,
+  schema,
+  type UnixMilliseconds,
+  unixMilliseconds,
+} from "@estoc/schema";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { distinctBlobsOf } from "./blobs.ts";
 import { isSameKey, type Key, type KeyObject, verify } from "./key/interface.ts";
@@ -24,7 +33,7 @@ export interface IdentityObject {
   readonly prior: SignedIdentityObject | undefined;
   readonly root: KeyObject;
   readonly agents: readonly KeyObject[];
-  readonly at: number;
+  readonly at: UnixMilliseconds;
   readonly isCrisis: boolean;
   readonly blobs: readonly Uint8Array[];
 }
@@ -33,7 +42,7 @@ export interface IdentityContent {
   readonly prior?: SignedIdentityObject;
   readonly agents?: readonly Key[];
   readonly isCrisis?: boolean;
-  readonly at?: number;
+  readonly at?: UnixMilliseconds;
 }
 
 export type SigningFunction = (object: Uint8Array, signedIdentity: Uint8Array) => Promise<Uint8Array>;

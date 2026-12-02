@@ -26,9 +26,9 @@ async function start(): Promise<void> {
   const database = settingNamed("MAILBOX_DATABASE");
   const port = Number(settingNamed("MAILBOX_PORT"));
   const terms = {
-    retention: Number(process.env.MAILBOX_RETENTION ?? 30 * DAY),
-    quota: Number(process.env.MAILBOX_QUOTA ?? 64 * MIB),
-    size: Number(process.env.MAILBOX_SIZE ?? MIB),
+    retentionMilliseconds: Number(process.env.MAILBOX_RETENTION_MILLISECONDS ?? 30 * DAY),
+    quotaBytes: Number(process.env.MAILBOX_QUOTA_BYTES ?? 64 * MIB),
+    messageLimitBytes: Number(process.env.MAILBOX_MESSAGE_LIMIT_BYTES ?? MIB),
   };
   // why: SQLite makes a file that is missing, which would be a service that is not set up.
   await access(database);

@@ -1,6 +1,6 @@
 import { objectFormat, rootSchema, schemaOf } from "@estoc/object";
 import { expect, test } from "vitest";
-import { any, array, integer, link, optional, schema, string, unixMilliseconds } from "../src/index.ts";
+import { any, array, date, integer, link, optional, schema, string, unixMilliseconds } from "../src/index.ts";
 
 test("a schema is the object of its title and its fields, written to the root schema", () => {
   const note = schema("Note", {
@@ -8,6 +8,7 @@ test("a schema is the object of its title and its fields, written to the root sc
     parents: array(link()),
     at: optional(unixMilliseconds()),
     edits: array(unixMilliseconds()),
+    day: date(),
     size: integer(),
     more: any(),
   });
@@ -19,6 +20,7 @@ test("a schema is the object of its title and its fields, written to the root sc
       parents: { type: "array", items: { type: "link" } },
       at: { type: "integer", format: "unix-milliseconds", optional: true },
       edits: { type: "array", items: { type: "integer", format: "unix-milliseconds" } },
+      day: { type: "string", format: "date" },
       size: { type: "integer" },
       more: { type: "any" },
     },

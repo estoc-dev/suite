@@ -2,10 +2,7 @@ import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkV
 import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import type { Task } from "./task.ts";
 
-/**
- * - must: read `at` as by the clock of the device that wrote the object.
- * - must: leave `via` out only for what was handed over out of band.
- */
+/** must: leave `via` out only for what was handed over out of band. */
 export const inboundSchema = schema("Inbound", {
   bundle: link<never>(),
   at: unixMilliseconds(),

@@ -44,7 +44,6 @@ import { MemoryNetwork } from "./memory-network.ts";
 const { signatures, signedIdentities, publish } = identityKit;
 const network = new MemoryNetwork();
 
-// why: one clock for everyone, so that what comes in later is recorded with the greater `at`.
 let now = 0;
 const clock = () => ++now;
 

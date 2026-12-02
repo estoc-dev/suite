@@ -4,6 +4,7 @@ export {
   boolean,
   bytes,
   type DataOf,
+  date,
   type ItemOf,
   integer,
   link,
@@ -11,6 +12,7 @@ export {
   optional,
   schema,
   string,
+  type UnixMilliseconds,
   unixMilliseconds,
 } from "./fields.ts";
 export { type SecretData, secretSchema } from "./secret.ts";

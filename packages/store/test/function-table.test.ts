@@ -39,15 +39,15 @@ const textsOf = async (rows: UniformCollection<Text>) => (await rowsOf(rows)).ma
 
 describe("a named function", () => {
   it("is refused by the compiler where it gives a row that leaves out a field of its rows", () => {
-    // @ts-expect-error A row of Text holds a text.
+    // @ts-expect-error: a row of Text holds a text.
     new NamedFunction(crypto.randomUUID(), "texts", textSchema, () => [{}]);
   });
 
   it("is, to the compiler, no object that holds a name, a label, the rows and a function", () => {
     const texts = { name: crypto.randomUUID(), label: "texts", rows: textSchema, rowsOf: () => [{ text: "read" }] };
-    // @ts-expect-error An index is over what `NamedFunction` made.
+    // @ts-expect-error: an index is over what `NamedFunction` made.
     indexOver(heldBlobs, texts);
-    // @ts-expect-error A table holds what `NamedFunction` made.
+    // @ts-expect-error: a table holds what `NamedFunction` made.
     new FunctionTable([texts]);
   });
 });

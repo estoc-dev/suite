@@ -13,7 +13,7 @@ export function collectionOf(members: Iterable<Link<unknown>>): CollectionObject
   });
 }
 
-export async function readMembers(reader: Reader, link: Link<unknown>): Promise<readonly Link<unknown>[]> {
+export async function readMembers(reader: Reader, link: Link<unknown>): Promise<ReadonlySet<Link<unknown>>> {
   const { data } = await readObject(reader, link, collectionSchema);
   const members = data.members.map((member) => member.link);
   for (const [at, member] of members.entries()) {
@@ -25,5 +25,5 @@ export async function readMembers(reader: Reader, link: Link<unknown>): Promise<
         : `${link} lists ${member} after ${previous}, and a collection lists its members in the order of their links`,
     );
   }
-  return members;
+  return new Set(members);
 }

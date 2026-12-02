@@ -6,7 +6,7 @@ import { makeTemporaryPath, terms } from "./fixtures.ts";
 
 const linkNamed = (name: string) => linkOf(new TextEncoder().encode(name)) as Link<never>;
 const ciphertextOf = (fill: number, length = 4) => new Uint8Array(length).fill(fill);
-const limits = { at: 1, since: 0, quota: 100 };
+const limits = { at: 1, since: 0, quotaBytes: 100 };
 
 const mailboxRequested = (name: string): OpenMailbox => ({
   request: linkNamed(`request ${name}`),
@@ -48,7 +48,7 @@ describe.each([
   it("keeps a ciphertext that waits already once, and takes none that would bring what waits over the quota", async () => {
     const mailboxes = await open();
     const { sendId } = await mailboxes.open(mailboxRequested("one"));
-    const limitsOfEightBytes = { ...limits, quota: 8 };
+    const limitsOfEightBytes = { ...limits, quotaBytes: 8 };
     const [a, b] = [ciphertextOf(1), ciphertextOf(2)];
     for (const ciphertext of [a, a, b]) expect(await mailboxes.put(sendId, ciphertext, limitsOfEightBytes)).toBe(true);
     expect(await mailboxes.put(sendId, ciphertextOf(3, 1), limitsOfEightBytes)).toBe(false);
@@ -69,9 +69,9 @@ describe.each([
     const mailboxes = await open();
     const { sendId } = await mailboxes.open(mailboxRequested("one"));
     const [a, b] = [ciphertextOf(1, 8), ciphertextOf(2, 8)];
-    expect(await mailboxes.put(sendId, a, { at: 1, since: 0, quota: 8 })).toBe(true);
-    expect(await mailboxes.put(sendId, b, { at: 2, since: 1, quota: 8 })).toBe(false);
-    expect(await mailboxes.put(sendId, b, { at: 2, since: 2, quota: 8 })).toBe(true);
+    expect(await mailboxes.put(sendId, a, { at: 1, since: 0, quotaBytes: 8 })).toBe(true);
+    expect(await mailboxes.put(sendId, b, { at: 2, since: 1, quotaBytes: 8 })).toBe(false);
+    expect(await mailboxes.put(sendId, b, { at: 2, since: 2, quotaBytes: 8 })).toBe(true);
     expect(await readQueue(mailboxes, sendId)).toEqual([b]);
   });
 

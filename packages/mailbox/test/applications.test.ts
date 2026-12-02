@@ -39,8 +39,6 @@ import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
 const identity = identityKit;
 const { keys, identities, signatures, publish } = identity;
-// why: a kit of its own has verified nothing, as whoever a bundle comes to has, so who signed is
-// read from the blobs that came.
 const receiverKit = () => loadIdentity([ed25519, eip191, solanaOffchain]);
 
 const signer = (scheme: CurveScheme, fill: number) =>
@@ -225,7 +223,6 @@ describe("a sale sent to a registry", () => {
 describe("two people who meet", () => {
   const twoPeople = async () => {
     const network = new MemoryNetwork();
-    // why: one clock for both, so that what one does reads as before what the other does next.
     let now = 0;
     const clock = () => ++now;
     const person = async (fill: number) => {

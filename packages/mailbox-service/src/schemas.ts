@@ -7,7 +7,6 @@ import { array, bytes, type DataOf, integer, link, schema, string, unixMilliseco
  */
 export const ID = /^sha256:[0-9a-f]{64}$/;
 
-/** must: a writer gives `at` by the service's clock. */
 export const serviceSchema = schema("Service", {
   origin: string(),
   at: unixMilliseconds(),
@@ -32,10 +31,6 @@ export const accountOfferSchema = schema("Account offer", { identity: link() });
 
 export type AccountOfferData = DataOf<typeof accountOfferSchema>;
 
-/**
- * must: a writer gives as `at` the time the service acknowledged the acceptance, by the service's
- * clock.
- */
 export const acknowledgementSchema = schema("Acknowledgement", {
   acceptance: link(),
   at: unixMilliseconds(),
@@ -50,16 +45,14 @@ export type AcknowledgementData = DataOf<typeof acknowledgementSchema>;
 export const MAILBOX_ID = /^[0-9a-f]{32}$/;
 
 /**
- * - must: a writer gives `retention` in milliseconds, how long what waits is kept; `quota` as the
- *   most bytes a mailbox holds waiting; and `size` as the most bytes of one message.
- * - why: it names the service by its identifier, as the offer of an account does, so a request for
- *   it asks this service alone.
+ * why: it names the service by its identifier, as the offer of an account does, so a request for it
+ * asks this service alone.
  */
 export const mailboxOfferSchema = schema("Mailbox offer", {
   identity: link(),
-  retention: integer(),
-  quota: integer(),
-  size: integer(),
+  retentionMilliseconds: integer(),
+  quotaBytes: integer(),
+  messageLimitBytes: integer(),
 });
 
 export type MailboxOfferData = DataOf<typeof mailboxOfferSchema>;
@@ -77,10 +70,6 @@ export const mailboxRequestSchema = schema("Mailbox request", {
 
 export type MailboxRequestData = DataOf<typeof mailboxRequestSchema>;
 
-/**
- * must: a writer gives as `at` the time the service acknowledged the request, by the service's
- * clock.
- */
 export const mailboxAcknowledgementSchema = schema("Mailbox acknowledgement", {
   request: link(),
   at: unixMilliseconds(),

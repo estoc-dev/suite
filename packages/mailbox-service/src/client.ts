@@ -18,7 +18,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type Actor, checkHonors, peopleIn } from "@estoc/people";
-import type { DataOf } from "@estoc/schema";
+import type { DataOf, UnixMilliseconds } from "@estoc/schema";
 import { receiveBundle, type Task, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { acknowledgementOpening } from "./acknowledgements.ts";
@@ -71,14 +71,14 @@ type Posting = {
 export interface Account {
   readonly signedIdentity: SignedIdentityObject;
   readonly service: SignedIdentityObject;
-  readonly at: number;
+  readonly at: UnixMilliseconds;
   readonly link: Link<unknown>;
 }
 
 export interface Service {
   readonly signedIdentity: SignedIdentityObject;
   readonly origin: string;
-  readonly at: number;
+  readonly at: UnixMilliseconds;
   readonly link: Link<unknown>;
   readonly account: AccountOffer | undefined;
   readonly mailbox: MailboxOffer | undefined;
@@ -228,7 +228,7 @@ class ServicePickup implements Pickup {
       readonly mailbox: Link<EncodedObject<MailboxData>>;
       readonly request: Link<unknown>;
       readonly url: URL;
-      readonly size: number;
+      readonly messageLimitBytes: number;
     },
     actor: Actor,
     tasks: Tasks,
@@ -239,7 +239,7 @@ class ServicePickup implements Pickup {
     this.#actor = actor;
     this.#tasks = tasks;
     // why: room for the Pickup answer at the root, and for the head of the byte string around each ciphertext.
-    this.#limit = Math.max(PICKUP.bytes, target.size) + 64 * 1024;
+    this.#limit = Math.max(PICKUP.bytes, target.messageLimitBytes) + 64 * 1024;
   }
 
   async *arrivals(signal?: AbortSignal): AsyncGenerator<Arrival> {
@@ -333,12 +333,12 @@ export class Services {
       const { offer, key: requestedKey } = (await readObject(task, requestObject.link, mailboxRequestSchema)).data;
       if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at]))
         throw new Error(`${mailbox} names another key than the one its transport was opened for`);
-      const { size } = (await readObject(task, offer.link, mailboxOfferSchema)).data;
+      const { messageLimitBytes } = (await readObject(task, offer.link, mailboxOfferSchema)).data;
       const { identifier } = signedIdentity.identity;
       const listing = await this.#latestOf(identifier, task);
       if (listing === undefined) throw new Error(`the store holds no Service of ${identifier}`);
       const url = new URL(`/${hex.encode(pickupId)}`, listing.service.origin);
-      const target = { mailbox, request: request.link, url, size };
+      const target = { mailbox, request: request.link, url, messageLimitBytes };
       return new ServicePickup(target, actor, this.#tasks);
     });
   }

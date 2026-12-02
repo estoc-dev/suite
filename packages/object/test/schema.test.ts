@@ -106,8 +106,8 @@ describe("decodeSchema", () => {
     ],
     [
       "with a format on a type that has none",
-      { title: "Note", fields: { text: { type: "string", format: "unix-milliseconds" } } },
-      /the field text is of a type with no format/,
+      { title: "Note", fields: { nonce: { type: "bytes", format: "unix-milliseconds" } } },
+      /the field nonce is of a type with no format/,
     ],
     [
       "with a field marked optional with false",
@@ -135,7 +135,7 @@ describe("decodeSchema", () => {
 
   it("refuses at compile time the bytes of an object of another schema", () => {
     const object = encodeObject(other, { title: "Login", fields: {} });
-    // @ts-expect-error: the bytes are those of an object, not of a schema
+    // @ts-expect-error: the bytes are those of an object, not of a schema.
     expect(() => decodeSchema(object.bytes)).toThrow(/is written to/);
   });
 });

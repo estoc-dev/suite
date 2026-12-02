@@ -312,7 +312,7 @@ describe("an action performed in the tasks of a store", () => {
     const tasks = tasksOver(newStore());
     const { commits } = await perform(tasks, stampCard, { name: "ace" }, { nameOf: (name) => `${name} of spades` });
     expect(commits).toEqual([card("ace of spades").link]);
-    // @ts-expect-error the action is given what names a card
+    // @ts-expect-error: the action is given what names a card.
     await expect(perform(tasks, stampCard, { name: "ace" })).rejects.toThrow(TypeError);
   });
 
@@ -428,18 +428,18 @@ describe("an action taking objects of one schema in a field of its request", () 
   });
 
   test("`taking` is given, for a field, no other schema than the one its links are typed to", () => {
-    // @ts-expect-error The links of `top` are typed to a Card.
+    // @ts-expect-error: the links of `top` are typed to a Card.
     deal.taking("top", writtenObjectSchema);
-    // @ts-expect-error The link of `to` is typed to anything, so no one schema is said for it.
+    // @ts-expect-error: the link of `to` is typed to anything, so no one schema is said for it.
     deal.taking("to", cardSchema);
   });
 
   test("`taking` is given no field that the request does not have", () => {
-    // @ts-expect-error The request of `listCards` has no field.
+    // @ts-expect-error: the request of `listCards` has no field.
     listCards.taking("top", cardSchema);
-    // @ts-expect-error The request of `deal` has no `hand`.
+    // @ts-expect-error: the request of `deal` has no `hand`.
     deal.taking("hand", cardSchema);
-    // @ts-expect-error One of the two is not a field of the request of `deal`.
+    // @ts-expect-error: one of the two is not a field of the request of `deal`.
     (field: "top" | "hand") => deal.taking(field, cardSchema);
   });
 });

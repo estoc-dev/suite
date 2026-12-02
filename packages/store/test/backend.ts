@@ -59,7 +59,7 @@ export const keep = (
 ) => backend.keep(ofMapping, ofInput, outcome, objects);
 
 export const stepsOf = (ofMapping: Link<unknown>, ...inputs: Link<unknown>[]): Steps => ({
-  inputs: { of: "listed", links: inputs },
+  inputs: { of: "listed", links: new Set(inputs) },
   mapping: ofMapping,
 });
 
@@ -248,7 +248,7 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
       const blobs = blobsOf("one");
       await backend.put(blobs);
       expect(await backend.linksOf({ of: "blobs", blobCount: 1 })).toEqual([...blobs.keys()]);
-      // @ts-expect-error The blobs of the store are kept apart from what the outcomes gave.
+      // @ts-expect-error: the blobs of the store are kept apart from what the outcomes gave.
       await expect(backend.objectsOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();
     });
 
@@ -400,7 +400,7 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
       await keep(backend, otherMapping, input, thrown);
       await keep(backend, mapping, otherInput, rowsGiven("one"));
       const neitherInput = linkOf(utf8("neither input"));
-      const inputs = { of: "listed", links: [neitherInput, input, otherInput] } as const;
+      const inputs = { of: "listed", links: new Set([neitherInput, input, otherInput]) } as const;
       expect(await backend.inputsLackingOutcome({ inputs, mapping })).toEqual([neitherInput]);
       expect(await backend.inputsLackingOutcome({ inputs, mapping: otherMapping })).toEqual([neitherInput, otherInput]);
     });

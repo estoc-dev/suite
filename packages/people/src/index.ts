@@ -44,7 +44,12 @@ export async function receiveIdentityVersion(signedIdentity: SignedIdentityObjec
 
 export interface Actor {
   readonly identifier: Link<unknown>;
-  sign(object: { readonly link: Link<unknown> }, reading: Reading): Promise<Signature>;
+  /**
+   * why: a function property and not a method, because TypeScript compares the parameters of a
+   * method both ways. As a property, an actor that asks for more than a reading, such as a task to
+   * commit in, is refused where it is assigned.
+   */
+  readonly sign: (object: { readonly link: Link<unknown> }, reading: Reading) => Promise<Signature>;
 }
 
 export function actorSigningWith(signer: Signer, identifier: Link<unknown>): Actor {

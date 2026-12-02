@@ -81,7 +81,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(await recordedStatementsIn(store)).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
-  it("gives no commits when it only reads, and reads the snapshot of a task of those it is performed in", async () => {
+  it("gives no commits when it only reads, and reads the snapshot of a reading of those it is performed in", async () => {
     const store = newStore();
     await perform(tasksOver(store), addCard, { name: "king" });
     await perform(tasksOver(store), addCard, { name: "ace" });

@@ -489,10 +489,10 @@ describe("what came in at a mailbox", () => {
     const root = actorSigningWith(wallet, listingIdentityVersion.identity.identifier);
     const heldRoot: Actor = {
       identifier: root.identifier,
-      sign: async (object, task) => {
+      sign: async (object, reading) => {
         isAsked = true;
         await released;
-        return root.sign(object, task);
+        return root.sign(object, reading);
       },
     };
     const [formerBob, rootBob, alice] = await Promise.all([

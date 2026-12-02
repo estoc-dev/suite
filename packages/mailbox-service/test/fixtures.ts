@@ -30,8 +30,8 @@ import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { type MailboxTerms, mailboxServiceFunctions, type ServiceData, serviceSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
 import { serve } from "../src/node.ts";
-import { setUpNotary } from "../src/notary.ts";
 import { loadMailboxService, type MailboxService } from "../src/server.ts";
+import { SetUpNotaryTask } from "../src/set-up-notary-task.ts";
 
 export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
 export const signer = (scheme: CurveScheme, fill: number) =>
@@ -116,7 +116,7 @@ export async function setUpService({
   readonly by?: Signer;
   readonly store: Store;
 }) {
-  return new Tasks(store, () => start).run(setUpNotary, { keyring: keyringOf(by), root: keys.encode(by.key).link });
+  return new Tasks(store, () => start).run(new SetUpNotaryTask(keyringOf(by), keys.encode(by.key).link));
 }
 
 async function recordsIdentityVersion(store: Store): Promise<boolean> {

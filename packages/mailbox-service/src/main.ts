@@ -6,8 +6,8 @@ import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@e
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serve } from "./node.ts";
-import { setUpNotary } from "./notary.ts";
 import { loadMailboxService } from "./server.ts";
+import { SetUpNotaryTask } from "./set-up-notary-task.ts";
 import { SqliteAccounts, SqliteMailboxes } from "./sqlite.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -83,8 +83,8 @@ async function setUp(): Promise<void> {
     );
     const tasks = new Tasks(store, Date.now);
     const keyring = new Keyring(identityKit.secretKeys);
-    const root = await tasks.run(keyring.generate, ed25519);
-    const signedIdentity = await tasks.run(setUpNotary, { keyring, root: root.link });
+    const root = await tasks.run(keyring.generateKeyTask(ed25519));
+    const signedIdentity = await tasks.run(new SetUpNotaryTask(keyring, root.link));
     console.log(signedIdentity.identity.identifier);
   } finally {
     backend.close();

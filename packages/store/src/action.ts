@@ -122,21 +122,23 @@ class NotingTasks implements Tasks {
     return this.#tasks.reading();
   }
 
-  run<I, O>(task: Task<I, O>, input: I): Promise<O> {
+  run<O>(task: Task<O>): Promise<O> {
     // why: the answer waits for each run begun before it, so what such a run proposes late is still
     // among the commits of the answer.
     const isBegunAfterAnswer = this.#isClosed;
     let proposedLinks: readonly Link<unknown>[] = [];
-    const output = this.#tasks.run(async (given: I, reading) => {
-      const outcome = await task(given, reading);
-      if (outcome.batch === undefined) return outcome;
-      if (isBegunAfterAnswer) throw new Error("a task run after the action answered proposes no batch");
-      // why: read once, since an iterable may give its links only the first time.
-      const roots = [...(outcome.batch.roots ?? [])];
-      const statements = [...(outcome.batch.statements ?? [])];
-      proposedLinks = [...roots, ...statements];
-      return { output: outcome.output, batch: { roots, statements, blobs: outcome.batch.blobs } };
-    }, input);
+    const output = this.#tasks.run({
+      async outcomeAt(reading) {
+        const outcome = await task.outcomeAt(reading);
+        if (outcome.batch === undefined) return outcome;
+        if (isBegunAfterAnswer) throw new Error("a task run after the action answered proposes no batch");
+        // why: read once, since an iterable may give its links only the first time.
+        const roots = [...(outcome.batch.roots ?? [])];
+        const statements = [...(outcome.batch.statements ?? [])];
+        proposedLinks = [...roots, ...statements];
+        return { output: outcome.output, batch: { roots, statements, blobs: outcome.batch.blobs } };
+      },
+    });
     this.#runs.push(
       output.then(
         () => {

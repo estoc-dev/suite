@@ -5,7 +5,6 @@ import { httpTransport } from "@estoc/mailbox/http";
 import {
   AbsentBlob,
   type Bytes,
-  blobsOf,
   decodeObject,
   type EncodedObject,
   encodeObject,
@@ -19,11 +18,12 @@ import {
 } from "@estoc/object";
 import { type Actor, checkHonors, peopleIn } from "@estoc/people";
 import type { DataOf, UnixMilliseconds } from "@estoc/schema";
-import { type Reading, receiveBundle, type TaskOutcome, type Tasks } from "@estoc/store";
+import { type Reading, ReceiveBundleTask, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { acknowledgementOpening } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
 import { servicesOf } from "./locations.ts";
+import { RecordOpenedMailboxTask } from "./record-opened-mailbox-task.ts";
 import {
   type AccountOfferData,
   accountOfferSchema,
@@ -34,7 +34,6 @@ import {
   mailboxOfferSchema,
   mailboxRequestSchema,
   type OriginData,
-  openedMailboxSchema,
   originSchema,
   pickupAnswerSchema,
   pickupRequestSchema,
@@ -172,26 +171,9 @@ export class MailboxOffer {
     const transport = encodeObject(httpTransport.schema, {
       url: new URL(`/${hex.encode(data.sendId)}`, this.#url.origin).href,
     });
-    await this.#posting.tasks.run(recordOpenedMailbox, { transport, acknowledgement: acknowledgement.link });
+    await this.#posting.tasks.run(new RecordOpenedMailboxTask(transport, acknowledgement.link));
     return transport;
   }
-}
-
-async function recordOpenedMailbox({
-  transport,
-  acknowledgement,
-}: {
-  readonly transport: EncodedObject<HttpTransportData>;
-  readonly acknowledgement: Link<unknown>;
-}): Promise<TaskOutcome<void>> {
-  const openedMailbox = encodeObject(openedMailboxSchema, {
-    transport: new LinkValue(transport.link),
-    acknowledgement: new LinkValue(acknowledgement),
-  });
-  return {
-    output: undefined,
-    batch: { statements: [openedMailbox.link], blobs: [...blobsOf(openedMailbox), ...blobsOf(transport)] },
-  };
 }
 
 async function post<K extends string, F extends Readonly<Record<K, LinkValue<unknown>>> & ValueMap>(
@@ -206,7 +188,7 @@ async function post<K extends string, F extends Readonly<Record<K, LinkValue<unk
   { tasks, origin }: Posting,
 ): Promise<{ readonly signature: Signature; readonly data: F }> {
   const answer = await postSigned(to.url, signature, blobs, { statuses: [200, 201] });
-  await tasks.run(receiveBundle, { bundle: answer, via: origin });
+  await tasks.run(new ReceiveBundleTask(answer, origin));
   const reading = await tasks.reading();
   const people = peopleIn(reading);
   const acknowledgement = await signatures.read(answer.link, reading);
@@ -308,7 +290,7 @@ export class Services {
   async fetch(origin: string): Promise<Service> {
     checkOrigin(origin);
     const bundle = await bundleIn(await fetch(new URL("/", origin), REQUEST), [200]);
-    await this.#tasks.run(receiveBundle, { bundle, via: originObjectOf(origin) });
+    await this.#tasks.run(new ReceiveBundleTask(bundle, originObjectOf(origin)));
     const { service } = await this.#read(bundle.link, await this.#tasks.reading());
     if (service.origin !== origin) throw new Error(`the Service at ${origin} names ${service.origin}`);
     return service;

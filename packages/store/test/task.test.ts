@@ -8,6 +8,7 @@ import {
   recordedWrittenObjects,
   SqliteBackend,
   Store,
+  type Task,
   Tasks,
   writtenObjectsOf,
 } from "../src/index.ts";
@@ -42,16 +43,18 @@ const ticking = (start: number) => {
 
 const note = (text: string) => encodeObject(noteSchema, { text });
 
-async function writeNote(text: string, { at }: Reading) {
-  const written = note(text);
-  return {
-    output: written,
-    batch: joinedBatch(
-      { roots: [written.link], blobs: [written.bytes, ...noteSchema.blobs] },
-      writtenObjectsOf([written.link], at),
-    ),
-  };
-}
+const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
+  async outcomeAt({ at }) {
+    const written = note(text);
+    return {
+      output: written,
+      batch: joinedBatch(
+        { roots: [written.link], blobs: [written.bytes, ...noteSchema.blobs] },
+        writtenObjectsOf([written.link], at),
+      ),
+    };
+  },
+});
 
 async function record(store: Store, text: string, at: number): Promise<void> {
   const { link, bytes } = note(text);
@@ -105,7 +108,7 @@ describe("a reading", () => {
     const store = newStore();
     const tasks = new Tasks(store, ticking(1000));
     const earlier = await tasks.reading();
-    await tasks.run(writeNote, "soup");
+    await tasks.run(taskWritingNote("soup"));
     const later = await tasks.reading();
     expect([earlier.at, later.at]).toEqual([1000, 1002]);
     expect(await textsOfNotesListedIn(earlier)).toEqual([]);
@@ -114,14 +117,16 @@ describe("a reading", () => {
 });
 
 describe("a task", () => {
-  it("is given its input, and reads what the store held when it began, at one reading of the clock", async () => {
+  it("reads what the store held when it began, at one reading of the clock", async () => {
     const store = newStore();
     await record(store, "soup", 1);
     const clock = ticking(1000);
-    const output = await new Tasks(store, clock).run(async (text: string, reading) => {
-      await record(store, text, reading.at);
-      return { output: { at: [reading.at, reading.at], texts: await textsOfNotesListedIn(reading) } };
-    }, "salad");
+    const output = await new Tasks(store, clock).run({
+      async outcomeAt(reading) {
+        await record(store, "salad", reading.at);
+        return { output: { at: [reading.at, reading.at], texts: await textsOfNotesListedIn(reading) } };
+      },
+    });
     expect(output).toEqual({ at: [1000, 1000], texts: ["soup"] });
     expect(clock()).toBe(1001);
   });
@@ -129,11 +134,13 @@ describe("a task", () => {
   it("has its batch put once it has answered, and gives its output to what ran it", async () => {
     const store = newStore();
     const heldWhileRunning: (Uint8Array | undefined)[] = [];
-    const output = await new Tasks(store, ticking(1000)).run(async (text: string, reading) => {
-      const outcome = await writeNote(text, reading);
-      heldWhileRunning.push(await store.get(outcome.output.link));
-      return outcome;
-    }, "soup");
+    const output = await new Tasks(store, ticking(1000)).run({
+      async outcomeAt(reading) {
+        const outcome = await taskWritingNote("soup").outcomeAt(reading);
+        heldWhileRunning.push(await store.get(outcome.output.link));
+        return outcome;
+      },
+    });
     expect(heldWhileRunning).toEqual([undefined]);
     expect(await store.get(output.link)).toEqual(note("soup").bytes);
     expect(await textsOfNotesListedIn(await new Tasks(store, ticking(2000)).reading())).toEqual(["soup"]);
@@ -141,17 +148,16 @@ describe("a task", () => {
 
   it("has nothing put when it gives no batch", async () => {
     const store = newStore();
-    const output = await new Tasks(store, ticking(1000)).run(async (text: string) => ({ output: text }), "soup");
+    const output = await new Tasks(store, ticking(1000)).run({ outcomeAt: async () => ({ output: "soup" }) });
     expect(output).toBe("soup");
     expect(await heldLinksIn(store)).toEqual([]);
   });
 
   it("fails as the store refuses its batch, which leaves the store as it was", async () => {
     const store = newStore();
-    const run = new Tasks(store, ticking(1000)).run(
-      async (text: string) => ({ output: text, batch: { roots: [note(text).link], blobs: [] } }),
-      "soup",
-    );
+    const run = new Tasks(store, ticking(1000)).run({
+      outcomeAt: async () => ({ output: "soup", batch: { roots: [note("soup").link], blobs: [] } }),
+    });
     await expect(run).rejects.toThrow(RefusedBatch);
     expect(await heldLinksIn(store)).toEqual([]);
   });
@@ -159,27 +165,29 @@ describe("a task", () => {
   it("is followed by one that reads what it proposed, at a later time", async () => {
     const store = newStore();
     const tasks = new Tasks(store, ticking(1000));
-    const soup = await tasks.run(writeNote, "soup");
-    const next = await tasks.run(
-      async (_: undefined, reading) => ({
+    const soup = await tasks.run(taskWritingNote("soup"));
+    const next = await tasks.run({
+      outcomeAt: async (reading) => ({
         output: { at: reading.at, texts: await textsOfNotesListedIn(reading), bytes: await reading.get(soup.link) },
       }),
-      undefined,
-    );
+    });
     expect(next).toEqual({ at: 1001, texts: ["soup"], bytes: soup.bytes });
   });
 
-  it("proposes with what another gives it, when it calls that one with its own reading", async () => {
+  it("proposes with what another gives it, when it asks that one for its outcome at its own reading", async () => {
     const store = newStore();
     const tasks = new Tasks(store, ticking(1000));
-    const texts = await tasks.run(
-      async (texts: readonly string[], reading) => {
-        const outcomes = await Promise.all(texts.map((text) => writeNote(text, reading)));
-        return { output: texts, batch: joinedBatch(...outcomes.map(({ batch }) => batch)) };
+    const texts = ["soup", "salad"];
+    const output = await tasks.run({
+      async outcomeAt(reading) {
+        const outcomes = await Promise.all(texts.map((text) => taskWritingNote(text).outcomeAt(reading)));
+        return {
+          output: texts,
+          batch: joinedBatch(...outcomes.flatMap(({ batch }) => (batch === undefined ? [] : [batch]))),
+        };
       },
-      ["soup", "salad"],
-    );
-    expect(texts).toEqual(["soup", "salad"]);
+    });
+    expect(output).toEqual(["soup", "salad"]);
     expect(await textsOfNotesListedIn(await tasks.reading())).toEqual(["salad", "soup"]);
   });
 });

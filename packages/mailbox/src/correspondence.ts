@@ -1,11 +1,12 @@
 import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
-import { blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
-import { type Actor, peopleIn, signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOver } from "@estoc/people";
-import { heldBlobs, joinedBatch, type Reading, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
-import { latestMailboxGrantFrom, mailboxGrantsFrom, mailboxGrantTo } from "./grant.ts";
+import { type EncodedObject, type Link, LinkValue } from "@estoc/object";
+import { type Actor, signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOver } from "@estoc/people";
+import { heldBlobs, type Reading, type Tasks } from "@estoc/store";
+import { latestMailboxGrantFrom, mailboxGrantsFrom } from "./grant.ts";
 import { UndeliveredMessage } from "./mailbox.ts";
 import type { Delivery, Post } from "./post.ts";
 import type { MailboxData } from "./schema.ts";
+import { SignGrantTask } from "./sign-grant-task.ts";
 import { signedIdentityArrivals } from "./signed-identity-arrivals.ts";
 
 const signaturesHonoredAsOfArrival = signaturesHonoredAsOfArrivalAmong(
@@ -24,24 +25,8 @@ export class Correspondence {
     this.#tasks = tasks;
   }
 
-  readonly #signGrant: Task<
-    { readonly to: SignedIdentityObject; readonly mailboxes: readonly Link<EncodedObject<MailboxData>>[] },
-    Signature
-  > = async ({ to, mailboxes }, reading) => {
-    const current = await peopleIn(reading).currentIdentityVersionOf(to.identity.identifier);
-    const grant = mailboxGrantTo(current, mailboxes, reading.at);
-    const signature = await this.#actor.sign(grant, reading);
-    return {
-      output: signature,
-      batch: joinedBatch(
-        { roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(grant), ...current.blobs] },
-        writtenObjectsOf([signature.link], reading.at),
-      ),
-    };
-  };
-
   grant(to: SignedIdentityObject, mailboxes: readonly Link<EncodedObject<MailboxData>>[]): Promise<Signature> {
-    return this.#tasks.run(this.#signGrant, { to, mailboxes });
+    return this.#tasks.run(new SignGrantTask(this.#actor, to, mailboxes));
   }
 
   async send(to: SignedIdentityObject, root: Link<unknown>): Promise<Delivery[]> {

@@ -18,14 +18,16 @@ export interface TaskOutcome<O> {
 }
 
 /**
- * must: a task is given its input and a reading and nothing else, and still reads what it holds
- * besides, as what holds a store reads that store; a task is no boundary on what it reads.
+ * must: a task is given a reading and nothing else, and still reads what it was made with, as what
+ * holds a store reads that store; a task is no boundary on what it reads.
  */
-export type Task<I, O> = (input: I, reading: Reading) => Promise<TaskOutcome<O>>;
+export interface Task<O> {
+  outcomeAt(reading: Reading): Promise<TaskOutcome<O>>;
+}
 
 export interface Tasks {
   reading(): Promise<Reading>;
-  run<I, O>(task: Task<I, O>, input: I): Promise<O>;
+  run<O>(task: Task<O>): Promise<O>;
 }
 
 class StoreReading implements Reading {
@@ -67,8 +69,8 @@ class StoreTasks implements Tasks {
     return new StoreReading(this.#clock(), snapshot);
   }
 
-  async run<I, O>(task: Task<I, O>, input: I): Promise<O> {
-    const { output, batch } = await task(input, await this.reading());
+  async run<O>(task: Task<O>): Promise<O> {
+    const { output, batch } = await task.outcomeAt(await this.reading());
     if (batch !== undefined) await this.#store.commit(batch);
     return output;
   }

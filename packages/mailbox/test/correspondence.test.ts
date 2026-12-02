@@ -1,13 +1,13 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { type Actor, actorSigningWith, peopleFunctions, receiveIdentityVersion } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleFunctions, ReceiveIdentityVersionTask } from "@estoc/people";
 import { link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   FunctionTable,
+  ReceiveBundleTask,
   RefusedBatch,
-  receiveBundle,
   SqliteBackend,
   Store,
   Tasks,
@@ -82,11 +82,11 @@ async function openInbox({ post }: Person, on = network): Promise<OpenedInbox> {
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
-  await to.tasks.run(receiveBundle, { bundle: bundle });
+  await to.tasks.run(new ReceiveBundleTask(bundle));
 }
 
 const seeIdentityVersion = ({ tasks }: Person, identityVersion: SignedIdentityObject) =>
-  tasks.run(receiveIdentityVersion, identityVersion);
+  tasks.run(new ReceiveIdentityVersionTask(identityVersion));
 
 async function grantMailboxes(from: Person, to: Person, mailboxes: readonly OpenedInbox[]) {
   await seeIdentityVersion(from, to.signedIdentity);
@@ -277,7 +277,7 @@ describe("sending to someone", () => {
     const [alice, bob] = await Promise.all([person(1), person(2)]);
     const placeSchema = schema("Other transport", { place: string() });
     const other = mailboxBundle(new Uint8Array(32), encodeObject(placeSchema, { place: "elsewhere" }));
-    await bob.tasks.run(receiveBundle, { bundle: other });
+    await bob.tasks.run(new ReceiveBundleTask(other));
     const { inbox, pickup } = await openInbox(bob);
     await seeIdentityVersion(bob, alice.signedIdentity);
     const givenGrant = await bob.correspondence.grant(alice.signedIdentity, [other.link, inbox.mailbox]);

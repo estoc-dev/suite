@@ -5,7 +5,7 @@ import { link, schema, secretSchema, string } from "@estoc/schema";
 import {
   inboundSchema,
   memberObjectOf,
-  receiveBundle,
+  ReceiveBundleTask,
   recordedStatements,
   recordSchema,
   SqliteBackend,
@@ -43,7 +43,7 @@ async function postAt(network: MemoryNetwork, store = new Store(new SqliteBacken
 }
 
 async function handOver({ store }: { readonly store: Store }, mailbox: Bundle) {
-  await tasksAt(store).run(receiveBundle, { bundle: mailbox });
+  await tasksAt(store).run(new ReceiveBundleTask(mailbox));
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new SqliteBackend(nodeDatabases())) {

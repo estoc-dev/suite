@@ -1,7 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, type Signature, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { type Actor, actorSigningWith, peopleFunctions, receiveIdentityVersion } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleFunctions, ReceiveIdentityVersionTask } from "@estoc/people";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
@@ -10,8 +10,8 @@ import {
   indexOver,
   NamedFunction,
   type Reading,
+  ReceiveBundleTask,
   type ReceivedBundle,
-  receiveBundle,
   recordedStatements,
   recordSchema,
   SqliteBackend,
@@ -118,9 +118,9 @@ async function chat(faults: Faults = {}) {
     const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
     const tasks = new Tasks(store, clock);
     const post = new Post(tasks, { transports });
-    const receive = (bundle: ReceivedBundle) => tasks.run(receiveBundle, { bundle: bundle });
+    const receive = (bundle: ReceivedBundle) => tasks.run(new ReceiveBundleTask(bundle));
     const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
-      tasks.run(receiveIdentityVersion, identityVersion);
+      tasks.run(new ReceiveIdentityVersionTask(identityVersion));
     const correspondence = post.correspondenceAs(actor);
     return { name, actor, signedIdentity, store, tasks, post, receive, seeIdentityVersion, correspondence };
   };

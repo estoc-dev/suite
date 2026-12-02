@@ -28,7 +28,7 @@ const readingOf = (store: Store): Promise<Reading> => tasksOf(store).reading();
 
 const hold = (store: Store, { link, blobs }: SignedIdentityObject) => store.commit({ roots: [link], blobs });
 
-const generateKey = (store: Store) => tasksOf(store).run(new Keyring(secretKeys).generate, ed25519);
+const generateKey = (store: Store) => tasksOf(store).run(new Keyring(secretKeys).generateKeyTask(ed25519));
 
 async function generateSigner(store: Store) {
   const keyring = new Keyring(secretKeys);

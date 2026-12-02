@@ -15,7 +15,7 @@ import {
   arrivalFunctions,
   earliestArrivalsOf,
   FunctionTable,
-  receiveBundle,
+  ReceiveBundleTask,
   SqliteBackend,
   Store,
   type UniformCollection,
@@ -62,7 +62,7 @@ function sides() {
     arrivals: () => arrivalsOf(store),
     async receive(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)]));
-      await tasksAt(store, at).run(receiveBundle, { bundle: bundle });
+      await tasksAt(store, at).run(new ReceiveBundleTask(bundle));
     },
     async record(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
       await store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });

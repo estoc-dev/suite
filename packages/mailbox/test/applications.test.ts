@@ -20,13 +20,13 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { actorSigningWith, peopleFunctions, receiveIdentityVersion } from "@estoc/people";
+import { actorSigningWith, peopleFunctions, ReceiveIdentityVersionTask } from "@estoc/people";
 import { link, optional, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   FunctionTable,
+  ReceiveBundleTask,
   type ReceivedBundle,
-  receiveBundle,
   SqliteBackend,
   Store,
   Tasks,
@@ -236,9 +236,9 @@ describe("two people who meet", () => {
       const tasks = new Tasks(store, clock);
       const options = { transports: [network.transport] };
       const post = new Post(tasks, options);
-      const receive = (bundle: ReceivedBundle) => tasks.run(receiveBundle, { bundle: bundle });
+      const receive = (bundle: ReceivedBundle) => tasks.run(new ReceiveBundleTask(bundle));
       const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
-        tasks.run(receiveIdentityVersion, identityVersion);
+        tasks.run(new ReceiveIdentityVersionTask(identityVersion));
       const correspondence = post.correspondenceAs(actor);
       const openInbox = async () => {
         const queue = network.queue();

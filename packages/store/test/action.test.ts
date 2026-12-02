@@ -9,10 +9,10 @@ import {
   heldObjectsOf,
   joinedBatch,
   perform,
-  type Reading,
   RefusedBatch,
   SqliteBackend,
   Store,
+  type Task,
   Tasks,
   writtenObjectSchema,
   writtenObjectsOf,
@@ -40,29 +40,30 @@ const OtherRealmPromise = runInNewContext("Promise") as PromiseConstructor;
 
 const noBatchAfterAnswer = "a task run after the action answered proposes no batch";
 
-const propose = async (batch: Batch) => ({ output: undefined, batch });
+const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
 
 const addingBatch = (name: string): Batch => ({
   roots: [card(name).link],
   blobs: [card(name).bytes, ...cardSchema.blobs],
 });
 
-async function writeCard(name: string, { at }: Reading) {
-  const addedCard = card(name);
-  return {
-    output: { card: new LinkValue(addedCard.link) },
-    batch: joinedBatch(addingBatch(name), writtenObjectsOf([addedCard.link], at)),
-  };
-}
+const addedCardNamed = (name: string) => ({ card: new LinkValue(card(name).link) });
 
-async function addCardNamed(name: string) {
-  return { output: { card: new LinkValue(card(name).link) }, batch: addingBatch(name) };
-}
+const taskWritingCard = (name: string): Task<ReturnType<typeof addedCardNamed>> => ({
+  outcomeAt: async ({ at }) => ({
+    output: addedCardNamed(name),
+    batch: joinedBatch(addingBatch(name), writtenObjectsOf([card(name).link], at)),
+  }),
+});
+
+const taskAddingCard = (name: string): Task<ReturnType<typeof addedCardNamed>> => ({
+  outcomeAt: async () => ({ output: addedCardNamed(name), batch: addingBatch(name) }),
+});
 
 const addCard = actionOver(
   schema("Add Card", { name: string() }),
   schema("Added Card", { card: link() }),
-  ({ name }, tasks) => tasks.run(writeCard, name),
+  ({ name }, tasks) => tasks.run(taskWritingCard(name)),
 );
 
 const listCards = actionOver(
@@ -113,9 +114,11 @@ describe("an action performed in the tasks of a store", () => {
 
   it("gives no commit of a batch the store refused", async () => {
     const addAfterRefusal = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
-      await expect(tasks.run(propose, { roots: [card("absent").link], blobs: [] })).rejects.toThrow(RefusedBatch);
-      await expect(tasks.run(propose, { statements: [card("absent").link], blobs: [] })).rejects.toThrow(RefusedBatch);
-      return tasks.run(addCardNamed, name);
+      await expect(tasks.run(taskProposing({ roots: [card("absent").link], blobs: [] }))).rejects.toThrow(RefusedBatch);
+      await expect(tasks.run(taskProposing({ statements: [card("absent").link], blobs: [] }))).rejects.toThrow(
+        RefusedBatch,
+      );
+      return tasks.run(taskAddingCard(name));
     });
     const { commits } = await perform(tasksOver(newStore()), addAfterRefusal, { name: "ace" });
     expect(commits).toEqual([card("ace").link]);
@@ -123,7 +126,7 @@ describe("an action performed in the tasks of a store", () => {
 
   it("gives no commit of a task that proposed no batch", async () => {
     const readCard = actionOver(addCard.requestSchema, addCard.resultSchema, ({ name }, tasks) =>
-      tasks.run(async (given: string) => ({ output: { card: new LinkValue(card(given).link) } }), name),
+      tasks.run({ outcomeAt: async () => ({ output: addedCardNamed(name) }) }),
     );
     const store = newStore();
     const { commits } = await perform(tasksOver(store), readCard, { name: "ace" });
@@ -138,11 +141,13 @@ describe("an action performed in the tasks of a store", () => {
         yield* links;
       };
       const { statements = [], blobs } = writtenObjectsOf([card("ace").link], 0);
-      await tasks.run(propose, {
-        roots: once(cards.map(({ link }) => link)),
-        statements: once([...statements]),
-        blobs: [...cards.map(({ bytes }) => bytes), ...cardSchema.blobs, ...blobs],
-      });
+      await tasks.run(
+        taskProposing({
+          roots: once(cards.map(({ link }) => link)),
+          statements: once([...statements]),
+          blobs: [...cards.map(({ bytes }) => bytes), ...cardSchema.blobs, ...blobs],
+        }),
+      );
       return {};
     });
     const store = newStore();
@@ -155,7 +160,7 @@ describe("an action performed in the tasks of a store", () => {
   it("gives every root of a batch with more roots than a call takes arguments", async () => {
     const roots = new Array<Link<unknown>>(150_000).fill(card("ace").link);
     const addMany = actionOver(schema("Add Many Cards", {}), schema("Added Many Cards", {}), async (_, tasks) => {
-      await tasks.run(propose, { roots, blobs: [card("ace").bytes, ...cardSchema.blobs] });
+      await tasks.run(taskProposing({ roots, blobs: [card("ace").bytes, ...cardSchema.blobs] }));
       return {};
     });
     const { commits } = await perform(tasksOver(newStore()), addMany, {});
@@ -166,8 +171,8 @@ describe("an action performed in the tasks of a store", () => {
     const addBoth = actionOver(schema("Add Both Cards", {}), schema("Added Both Cards", {}), async (_, tasks) => {
       const { statements = [], blobs } = writtenObjectsOf([card("ace").link], 0);
       await Promise.all([
-        tasks.run(propose, { statements, blobs: [...blobs, card("ace").bytes, ...cardSchema.blobs] }),
-        tasks.run(addCardNamed, "king"),
+        tasks.run(taskProposing({ statements, blobs: [...blobs, card("ace").bytes, ...cardSchema.blobs] })),
+        tasks.run(taskAddingCard("king")),
       ]);
       return {};
     });
@@ -179,7 +184,7 @@ describe("an action performed in the tasks of a store", () => {
   it("gives the commits of a task it ran and did not wait for", async () => {
     const tasksUnderWay: Promise<unknown>[] = [];
     const addWithoutWaiting = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
-      tasksUnderWay.push(tasks.run(addCardNamed, name));
+      tasksUnderWay.push(tasks.run(taskAddingCard(name)));
       return { card: new LinkValue(card(name).link) };
     });
     const store = newStore();
@@ -194,8 +199,8 @@ describe("an action performed in the tasks of a store", () => {
     const addThenRecord = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
       followUps.push(
         tasks
-          .run(addCardNamed, name)
-          .then(() => tasks.run(propose, writtenObjectsOf([card(name).link], 0)))
+          .run(taskAddingCard(name))
+          .then(() => tasks.run(taskProposing(writtenObjectsOf([card(name).link], 0))))
           .catch((error: unknown) => error),
       );
       return { card: new LinkValue(card(name).link) };
@@ -212,7 +217,7 @@ describe("an action performed in the tasks of a store", () => {
     const tasksUnderWay: Promise<unknown>[] = [];
     const addOnceAnswered = actionOver(schema("Add Once Answered", {}), schema("Answered", {}), async (_, tasks) => {
       // why: it runs once this has answered, and before `perform` takes the answer.
-      queueMicrotask(() => tasksUnderWay.push(tasks.run(addCardNamed, "ace")));
+      queueMicrotask(() => tasksUnderWay.push(tasks.run(taskAddingCard("ace"))));
       return {};
     });
     const store = newStore();
@@ -224,7 +229,7 @@ describe("an action performed in the tasks of a store", () => {
 
   it("answers as the promise it returned is fulfilled, when the promise is of another realm", async () => {
     const addInOtherRealm = actionOver(addCard.requestSchema, addCard.resultSchema, ({ name }, tasks) =>
-      OtherRealmPromise.resolve().then(() => tasks.run(addCardNamed, name)),
+      OtherRealmPromise.resolve().then(() => tasks.run(taskAddingCard(name))),
     );
     const store = newStore();
     const { result, commits } = await perform(tasksOver(store), addInOtherRealm, { name: "ace" });
@@ -251,9 +256,9 @@ describe("an action performed in the tasks of a store", () => {
     const { commits } = await perform(tasksOver(store), keepTasks, {});
     const [given] = tasksGiven;
     assert.exists(given);
-    await expect(given.run(propose, { statements: [], blobs: [] })).rejects.toThrow(noBatchAfterAnswer);
-    await expect(given.run(addCardNamed, "ace")).rejects.toThrow(noBatchAfterAnswer);
-    expect(await given.run(async (name: string) => ({ output: name }), "ace")).toBe("ace");
+    await expect(given.run(taskProposing({ statements: [], blobs: [] }))).rejects.toThrow(noBatchAfterAnswer);
+    await expect(given.run(taskAddingCard("ace"))).rejects.toThrow(noBatchAfterAnswer);
+    expect(await given.run({ outcomeAt: async () => ({ output: "ace" }) })).toBe("ace");
     expect(await cardNamesIn((await given.reading()).snapshot)).toEqual([]);
     expect(commits).toEqual([]);
     expect(await heldLinksIn(store)).toEqual([]);
@@ -273,7 +278,7 @@ describe("an action performed in the tasks of a store", () => {
       async ({ first, second }, tasks) => {
         const firstOutcome = await perform(tasks, addCard, { name: first });
         const firstCard = firstOutcome.result.data.card;
-        await tasks.run(propose, writtenObjectsOf([firstCard.link], 1));
+        await tasks.run(taskProposing(writtenObjectsOf([firstCard.link], 1)));
         const secondOutcome = await perform(tasks, addCard, { name: second });
         return { cards: [firstCard, secondOutcome.result.data.card] };
       },
@@ -293,7 +298,7 @@ describe("an action performed in the tasks of a store", () => {
       addCard.requestSchema,
       addCard.resultSchema,
       ({ name }, tasks, { nameOf }: { readonly nameOf: (name: string) => string }) =>
-        tasks.run(addCardNamed, nameOf(name)),
+        tasks.run(taskAddingCard(nameOf(name))),
     );
     const tasks = tasksOver(newStore());
     const { commits } = await perform(tasks, stampCard, { name: "ace" }, { nameOf: (name) => `${name} of spades` });
@@ -324,7 +329,7 @@ describe("an action performed in the tasks of a store", () => {
     await expect(perform(tasksOver(store), keepTasksAndFail, {})).rejects.toBe(failure);
     const [given] = tasksGiven;
     assert.exists(given);
-    await expect(given.run(addCardNamed, "ace")).rejects.toThrow(noBatchAfterAnswer);
+    await expect(given.run(taskAddingCard("ace"))).rejects.toThrow(noBatchAfterAnswer);
     expect(await heldLinksIn(store)).toEqual([]);
   });
 });
@@ -335,7 +340,7 @@ const dealOfAnything = actionOver(
   schema("Deal", { top: link<Card>(), rest: array(link<Card>()), to: link() }),
   schema("Dealt Hand", { size: integer() }),
   async ({ top, rest }, tasks) => {
-    await tasks.run(propose, writtenObjectsOf([top.link], 0));
+    await tasks.run(taskProposing(writtenObjectsOf([top.link], 0)));
     return { size: 1 + rest.length };
   },
 );

@@ -8,7 +8,7 @@ import {
   arrivalFunctions,
   FunctionTable,
   perform,
-  receiveBundle,
+  ReceiveBundleTask,
   SqliteBackend,
   Store,
   Tasks,
@@ -49,7 +49,7 @@ async function person(): Promise<Person> {
   );
   const tasks = new Tasks(store, clock);
   const keyring = new Keyring(secretKeys);
-  const key = await tasks.run(keyring.generate, ed25519);
+  const key = await tasks.run(keyring.generateKeyTask(ed25519));
   const root = await keyring.signerFor(key.link, await tasks.reading());
   if (root === undefined) throw new Error("a keyring signs with a key it generated");
   const signedIdentity = await publish(root, { at: 0 });
@@ -59,7 +59,7 @@ async function person(): Promise<Person> {
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
-  await to.tasks.run(receiveBundle, { bundle: bundle });
+  await to.tasks.run(new ReceiveBundleTask(bundle));
 }
 
 async function acquaintances(): Promise<[Person, Person]> {

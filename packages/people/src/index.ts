@@ -1,6 +1,6 @@
-import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
+import { identityKit, type Signature, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
-import { type NamedFunction, type Reading, receiveBundle, type TaskOutcome } from "@estoc/store";
+import type { NamedFunction, Reading } from "@estoc/store";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
@@ -20,6 +20,7 @@ export {
   peopleIn,
 } from "./identity-versions.ts";
 export type { People, Person, SeenIdentityVersions } from "./person.ts";
+export { ReceiveIdentityVersionTask } from "./receive-identity-version-task.ts";
 export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
@@ -32,20 +33,6 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
   rowsWithArrivalOfObject,
   signaturesHonoredAsOfArrivalOfIdentifier,
 ];
-
-/**
- * must: people answer by the identity versions a reading holds, so receive one that comes from
- * elsewhere in a task before the reading that asks the people for what goes by it, such as whether
- * a signature that carries it is honored.
- */
-export async function receiveIdentityVersion(
-  signedIdentity: SignedIdentityObject,
-  reading: Reading,
-): Promise<TaskOutcome<void>> {
-  const bundle = { link: signedIdentity.link as Link<never>, blobs: () => signedIdentity.blobs };
-  const { batch } = await receiveBundle({ bundle }, reading);
-  return { output: undefined, batch };
-}
 
 export interface Actor {
   readonly identifier: Link<unknown>;

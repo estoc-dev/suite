@@ -4,9 +4,9 @@ import { type DataOf, integer, link, optional, schema, string } from "@estoc/sch
 import { describe, expect, it } from "vitest";
 import {
   inboundSchema,
+  ReceiveBundleTask,
   type ReceivedBundle,
   RefusedBatch,
-  receiveBundle,
   recordedStatements,
   SqliteBackend,
   Store,
@@ -32,7 +32,7 @@ function sides() {
   return {
     store,
     receive: async (bundle: ReceivedBundle, at: number, via?: EncodedObject) =>
-      tasksAt(store, at).run(receiveBundle, { bundle: bundle, via: via }),
+      tasksAt(store, at).run(new ReceiveBundleTask(bundle, via)),
   };
 }
 
@@ -64,7 +64,7 @@ describe("inboundSchema", () => {
   });
 });
 
-describe("receiveBundle", () => {
+describe("ReceiveBundleTask", () => {
   it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
     const { store, receive } = sides();
     const image = utf8("an image");
@@ -151,7 +151,7 @@ describe("receiveBundle", () => {
   });
 });
 
-describe("what receiveBundle records", () => {
+describe("what ReceiveBundleTask records", () => {
   const arrivalSchema = schema("Arrival", { bundle: link<never>(), at: integer() });
   const cameIn = indexOverObjects(recordedStatements, inboundSchema, arrivalSchema, ({ data }) => [
     { bundle: data.bundle, at: data.at },

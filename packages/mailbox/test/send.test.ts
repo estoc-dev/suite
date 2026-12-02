@@ -1,6 +1,6 @@
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { perform, receiveBundle, SqliteBackend, Store, Tasks } from "@estoc/store";
+import { perform, ReceiveBundleTask, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxSchema, outboundSchema, send, UndeliveredMessage } from "../src/index.ts";
@@ -17,7 +17,7 @@ async function prepareSender() {
   const store = new Store(new SqliteBackend(nodeDatabases()));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
-  await tasksAt(store).run(receiveBundle, { bundle: mailbox });
+  await tasksAt(store).run(new ReceiveBundleTask(mailbox));
   await store.commit({ roots: [hello.link], blobs: [hello.bytes, ...note.blobs] });
   const environment = { transports: [network.transport] };
   return { store, tasks: new Tasks(store, () => 1000), queue, mailbox, environment };

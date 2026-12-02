@@ -10,7 +10,7 @@ import {
   identityVersions,
   peopleFunctions,
   peopleIn,
-  receiveIdentityVersion,
+  ReceiveIdentityVersionTask,
 } from "../src/index.ts";
 import { countingVersionsIn, readingOf, sortedLinksOf, tasksAt } from "./fixtures.ts";
 
@@ -157,7 +157,7 @@ describe("an identity version received from elsewhere", () => {
     const first = await publish(root, { at: 1_000 });
     const listing = await publish(root, { prior: first, agents: [agent.key], at: 2_000 });
     const store = emptyStore();
-    await tasksAt(store, 5).run(receiveIdentityVersion, listing);
+    await tasksAt(store, 5).run(new ReceiveIdentityVersionTask(listing));
 
     const person = await peopleIn(await readingOf(store)).personIdentifiedBy(first.identity.identifier);
     expect((await countingVersionsIn(store, first)).counting).toEqual(sortedLinksOf([first, listing]));
@@ -169,7 +169,7 @@ describe("an identity version received from elsewhere", () => {
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const store = emptyStore();
     expect(await peopleIn(await readingOf(store)).honors(byAgent)).toBe(false);
-    await tasksAt(store, 5).run(receiveIdentityVersion, listing);
+    await tasksAt(store, 5).run(new ReceiveIdentityVersionTask(listing));
     expect(await peopleIn(await readingOf(store)).honors(byAgent)).toBe(true);
   });
 
@@ -177,7 +177,7 @@ describe("an identity version received from elsewhere", () => {
     const first = await publish(root, { at: 1_000 });
     const later = await publish(root, { prior: first, at: 2_000 });
     const store = emptyStore();
-    await tasksAt(store, 5).run(receiveIdentityVersion, later);
+    await tasksAt(store, 5).run(new ReceiveIdentityVersionTask(later));
 
     const arrivals = earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot());
     for (const { link } of [later, first]) {

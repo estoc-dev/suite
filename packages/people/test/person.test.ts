@@ -3,7 +3,7 @@ import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import type { People, Person } from "../src/index.ts";
-import { actorCarrying, key, peopleHavingSeen, publish, signer } from "./fixtures.ts";
+import { key, peopleHavingSeen, publish, signatures, signer } from "./fixtures.ts";
 
 const linksOf = (versions: readonly SignedIdentityObject[]) => versions.map(({ link }) => link);
 
@@ -71,8 +71,8 @@ describe("a person", () => {
     const published = await publish(wallet, { at: 1_000 });
     const identityVersion = await publish(wallet, { prior: published, agents: [laptop.key], at: 2_000 });
     const person = await personIn(peopleHavingSeen(published), published);
-    expect(person.hasSigned(await actorCarrying(wallet, published).sign(hello))).toBe(true);
-    expect(person.hasSigned(await actorCarrying(laptop, identityVersion).sign(hello))).toBe(true);
-    expect(person.hasSigned(await actorCarrying(laptop, await publish(laptop, { at: 1_000 })).sign(hello))).toBe(false);
+    expect(person.hasSigned(await signatures.sign(hello, wallet, published))).toBe(true);
+    expect(person.hasSigned(await signatures.sign(hello, laptop, identityVersion))).toBe(true);
+    expect(person.hasSigned(await signatures.sign(hello, laptop, await publish(laptop, { at: 1_000 })))).toBe(false);
   });
 });

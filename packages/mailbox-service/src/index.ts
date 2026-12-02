@@ -2,10 +2,9 @@ export { acknowledgements, mailboxServiceFunctions } from "./acknowledgements.ts
 export {
   type Account,
   type AccountOffer,
-  loadServices,
   type MailboxOffer,
   type Service,
-  type Services,
+  Services,
 } from "./client.ts";
 export { acceptAccountOffer, collect, fetchService, openInbox } from "./client-actions.ts";
 export { locations } from "./locations.ts";

@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { SqliteBackend, Store } from "@estoc/store";
+import { SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { afterAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { httpTransport as http } from "../src/http.ts";
@@ -131,7 +131,7 @@ describe("an HTTP outbox", () => {
   it("records nothing of a send that the server timed out on, and records the same root once sent again", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const store = new Store(backend);
-    const post = new Post(store, options);
+    const post = new Post(new Tasks(store, Date.now), options);
     const mailbox = mailboxBundleAt(`http://127.0.0.1:${port}/late-once`);
     await store.write({ roots: [mailbox.link, hello.link], blobs: [...mailbox.blobs(), hello.bytes, ...note.blobs] });
     const outbox = await post.outbox(mailbox.link);

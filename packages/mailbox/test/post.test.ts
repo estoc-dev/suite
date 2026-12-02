@@ -1,22 +1,16 @@
 import type { Bundle } from "@estoc/bundle";
-import {
-  ed25519,
-  identityKit,
-  loadIdentity,
-  type SignedIdentityObject,
-  type Signer,
-  SoftwareSigner,
-} from "@estoc/identity";
+import { ed25519, identityKit, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import {
-  Intake,
   inboundSchema,
   memberObjectOf,
+  receiveBundle,
   recordedStatements,
   recordSchema,
   SqliteBackend,
   Store,
+  Tasks,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
@@ -32,27 +26,26 @@ import {
 } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
+import { taskOf } from "./task.ts";
 
 const { signatures, publish } = identityKit;
 // Of a kit that has verified nothing, as whoever a bundle comes to has: who signed is read from the
 // blobs that came.
 const receiverSignatures = () => loadIdentity([ed25519]).signatures;
-const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
-  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });
-const signature = await actorCarrying(alice, await publish(alice, { at: 0 })).sign(hello);
+const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
 const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(network: MemoryNetwork, store = new Store(new SqliteBackend(nodeDatabases()))) {
   let now = 1000;
-  return { store, post: new Post(store, { transports: [network.transport], clock: () => now++ }) };
+  return { store, post: new Post(new Tasks(store, () => now++), { transports: [network.transport] }) };
 }
 
 async function handOver({ store }: { readonly store: Store }, mailbox: Bundle) {
-  await new Intake(store).receive(mailbox, 0);
+  await receiveBundle(mailbox, await taskOf(store));
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new SqliteBackend(nodeDatabases())) {
@@ -89,18 +82,19 @@ describe("an outbox", () => {
     const outbox = await post.outbox(mailbox.link);
     expect(outbox.mailbox).toBe(mailbox.link);
     const delivery = await outbox.send(signature.link);
+    // The tasks that read the mailbox and the closure are at 1000 and 1001, and the one that records comes after.
     expect(delivery).toEqual({
       direction: "outbound",
       bundle: signature.link,
       mailbox: mailbox.link,
-      at: 1000,
+      at: 1002,
       link: delivery.link,
     });
     expect(await recordedIn(store)).toContain(delivery.link);
     expect((await readObject(store, delivery.link, outboundSchema)).data).toEqual({
       bundle: new LinkValue(signature.link),
       mailbox: new LinkValue(mailbox.link),
-      at: 1000,
+      at: 1002,
     });
 
     const bundle = await bob.open(queue.takeOne());
@@ -152,7 +146,7 @@ describe("an outbox", () => {
     const network = new MemoryNetwork();
     const { post, queue, mailbox } = await prepareSender(network);
     await expect((await post.outbox(mailbox.link)).send(signature.link)).rejects.toThrow(
-      `the store does not hold ${signature.link}`,
+      `the snapshot of the task does not hold ${signature.link}`,
     );
     expect(queue.take()).toEqual([]);
   });
@@ -171,7 +165,7 @@ describe("an outbox", () => {
     const before = await recordedIn(store);
 
     lostLink = hello.link;
-    await expect(outbox.send(signature.link)).rejects.toThrow(`the store does not hold ${hello.link}`);
+    await expect(outbox.send(signature.link)).rejects.toThrow(`the snapshot of the task does not hold ${hello.link}`);
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(store)).toEqual(before);
   });

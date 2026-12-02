@@ -170,9 +170,7 @@ describe("the view of a blob", () => {
     const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
     const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
     const signed = encodeObject(noteSchema, { text: "signed", tags: [] });
-    const signature = await signatures
-      .actor(agent, signedIdentity.identity.identifier, async () => signedIdentity)
-      .sign(signed);
+    const signature = await signatures.sign(signed, agent, signedIdentity);
     const view = await viewAt(signature.link, ...signature.blobs);
     expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as a signature"]);
     expect(textsOf(view, ".reading dt")).toEqual(["Identifier", "Key", "Object"]);

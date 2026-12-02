@@ -7,10 +7,11 @@ import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   FunctionTable,
-  Intake,
   perform,
+  receiveBundle,
   SqliteBackend,
   Store,
+  Tasks,
   writtenObjectSchema,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -19,9 +20,9 @@ import {
   grant,
   mailboxGrantSchema,
   mailboxSchema,
+  type Options,
   outboundSchema,
   Post,
-  type PostOptions,
   sendTo,
   UndeliveredMessage,
 } from "../src/index.ts";
@@ -36,8 +37,9 @@ const clock = () => 1000;
 
 interface Person {
   readonly store: Store;
+  readonly tasks: Tasks;
   readonly signedIdentity: SignedIdentityObject;
-  readonly environment: PostOptions;
+  readonly environment: Options;
 }
 
 async function person(): Promise<Person> {
@@ -45,17 +47,19 @@ async function person(): Promise<Person> {
     new SqliteBackend(nodeDatabases()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
-  const keyring = new Keyring(store, secretKeys);
-  const root = await keyring.signerFor((await keyring.generate(ed25519)).link);
+  const tasks = new Tasks(store, clock);
+  const keyring = new Keyring(secretKeys);
+  const key = await tasks.run((task) => keyring.generate(ed25519, task));
+  const root = await tasks.run((task) => keyring.signerFor(key.link, task));
   if (root === undefined) throw new Error("a keyring signs with a key it generated");
   const signedIdentity = await publish(root, { at: 0 });
   await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-  return { store, signedIdentity, environment: { transports: [network.transport], clock } };
+  return { store, tasks, signedIdentity, environment: { transports: [network.transport] } };
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
-  await new Intake(to.store).receive(bundle, clock());
+  await to.tasks.run((task) => receiveBundle(bundle, task));
 }
 
 async function acquaintances(): Promise<[Person, Person]> {
@@ -65,9 +69,9 @@ async function acquaintances(): Promise<[Person, Person]> {
   return [alice, bob];
 }
 
-async function openInbox({ store, environment }: Person) {
+async function openInbox({ tasks, environment }: Person) {
   const queue = network.queue();
-  const inbox = await new Post(store, environment).openInbox(() => queue.transport);
+  const inbox = await new Post(tasks, environment).openInbox(() => queue.transport);
   return { queue, inbox, pickup: queue.pickup(inbox.mailbox) };
 }
 
@@ -78,13 +82,13 @@ async function grantInbox(from: Person, to: Person) {
     to: new LinkValue(to.signedIdentity.link),
     mailboxes: [new LinkValue(openedInbox.inbox.mailbox)],
   };
-  const { result } = await perform(from.store, grant, request, { clock });
+  const { result } = await perform(from.tasks, grant, request);
   await handOver(from, to, result.data.signature.link);
   return openedInbox;
 }
 
 describe("Grant", () => {
-  it("gives a signature by the actor over a grant of the mailboxes to the identity, at the time of the clock given", async () => {
+  it("gives a signature by the actor over a grant of the mailboxes to the identity, at the time of its task", async () => {
     const [alice, bob] = await acquaintances();
     const { inbox } = await openInbox(alice);
     const request = {
@@ -93,7 +97,7 @@ describe("Grant", () => {
       mailboxes: [new LinkValue(inbox.mailbox)],
     };
 
-    const { result } = await perform(alice.store, grant, request, { clock });
+    const { result } = await perform(alice.tasks, grant, request);
     const signature = await signatures.read(result.data.signature.link, alice.store);
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
     expect((await readObject(alice.store, signature.object, mailboxGrantSchema)).data).toEqual({
@@ -103,35 +107,16 @@ describe("Grant", () => {
     });
   });
 
-  it("signs at the time of a clock that its environment inherits", async () => {
-    const [alice, bob] = await acquaintances();
-    const request = {
-      actor: new LinkValue(alice.signedIdentity.link),
-      to: new LinkValue(bob.signedIdentity.link),
-      mailboxes: [],
-    };
-    const environment: Pick<PostOptions, "clock"> = Object.create({ clock: () => 2000 });
-
-    const { result } = await perform(alice.store, grant, request, environment);
-    const signature = await signatures.read(result.data.signature.link, alice.store);
-    expect((await readObject(alice.store, signature.object, mailboxGrantSchema)).data.at).toBe(2000);
-  });
-
   it("commits the signature it gives and the Written Object of it, and nothing else", async () => {
     const [alice, bob] = await acquaintances();
     const { inbox } = await openInbox(alice);
     const recordedBefore = await recordedIn(alice.store);
 
-    const { result, commits } = await perform(
-      alice.store,
-      grant,
-      {
-        actor: new LinkValue(alice.signedIdentity.link),
-        to: new LinkValue(bob.signedIdentity.link),
-        mailboxes: [new LinkValue(inbox.mailbox)],
-      },
-      { clock },
-    );
+    const { result, commits } = await perform(alice.tasks, grant, {
+      actor: new LinkValue(alice.signedIdentity.link),
+      to: new LinkValue(bob.signedIdentity.link),
+      mailboxes: [new LinkValue(inbox.mailbox)],
+    });
     const signature = result.data.signature.link;
     expect(commits).toHaveLength(2);
     expect(commits[0]).toBe(signature);
@@ -158,7 +143,7 @@ describe("Grant", () => {
       to: new LinkValue(alice.signedIdentity.link),
       mailboxes: [new LinkValue(inbox.mailbox)],
     };
-    await expect(perform(alice.store, grant, request, { clock })).rejects.toThrow(/no Secret Key/);
+    await expect(perform(alice.tasks, grant, request)).rejects.toThrow(/no Secret Key/);
     expect(await recordedIn(alice.store)).toEqual(recordedBefore);
   });
 
@@ -172,7 +157,7 @@ describe("Grant", () => {
       to: new LinkValue(bob.signedIdentity.link),
       mailboxes: [new LinkValue(hello.link)],
     });
-    await expect(perform(alice.store, grant, request, { clock })).rejects.toThrow(mailboxSchema.link);
+    await expect(perform(alice.tasks, grant, request)).rejects.toThrow(mailboxSchema.link);
     expect(await recordedIn(alice.store)).toEqual(recordedBefore);
   });
 });
@@ -193,7 +178,7 @@ describe("Send To", () => {
     const { alice, bob, request } = await prepareSender();
     const { inbox, pickup } = await grantInbox(bob, alice);
 
-    const { result } = await perform(alice.store, sendTo, request, alice.environment);
+    const { result } = await perform(alice.tasks, sendTo, request, alice.environment);
     expect(result.data.outbounds).toHaveLength(1);
     const [outbound] = result.data.outbounds;
     assert.exists(outbound);
@@ -212,7 +197,7 @@ describe("Send To", () => {
     await grantInbox(bob, alice);
     const recordedBefore = await recordedIn(alice.store);
 
-    const { result, commits } = await perform(alice.store, sendTo, request, alice.environment);
+    const { result, commits } = await perform(alice.tasks, sendTo, request, alice.environment);
     expect(commits).toEqual(result.data.outbounds.map(({ link }) => link));
     expect(await recordedIn(alice.store)).toEqual([...recordedBefore, ...commits]);
   });
@@ -221,7 +206,7 @@ describe("Send To", () => {
     const { alice, request } = await prepareSender();
     const recordedBefore = await recordedIn(alice.store);
 
-    const sending = perform(alice.store, sendTo, request, alice.environment);
+    const sending = perform(alice.tasks, sendTo, request, alice.environment);
     await expect(sending).rejects.toThrow(UndeliveredMessage);
     await expect(sending).rejects.toMatchObject({ kind: "gone" });
     expect(await recordedIn(alice.store)).toEqual(recordedBefore);
@@ -234,7 +219,7 @@ describe("Send To", () => {
     await handOver(carol, alice, carol.signedIdentity.link);
 
     const asCarol = { ...request, actor: new LinkValue(carol.signedIdentity.link) };
-    await expect(perform(alice.store, sendTo, asCarol, alice.environment)).rejects.toThrow(/no Secret Key/);
+    await expect(perform(alice.tasks, sendTo, asCarol, alice.environment)).rejects.toThrow(/no Secret Key/);
     expect(queue.take()).toEqual([]);
   });
 

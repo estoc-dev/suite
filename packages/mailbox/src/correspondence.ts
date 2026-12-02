@@ -1,7 +1,7 @@
-import { type Actor, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
+import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, type EncodedObject, type Link } from "@estoc/object";
-import { peopleView, type SeenIdentityVersions } from "@estoc/people";
-import { arrivalsIn, type Store, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
+import { type Actor, peopleView, type SeenIdentityVersions } from "@estoc/people";
+import { arrivalsIn, type Task, type Tasks, writtenObjectsOf } from "@estoc/store";
 import { grantSeriesView, mailboxGrantTo } from "./grant.ts";
 import { UndeliveredMessage } from "./mailbox.ts";
 import type { Delivery, Post } from "./post.ts";
@@ -9,13 +9,11 @@ import type { MailboxData } from "./schema.ts";
 import { signedIdentityArrivals } from "./signed-identity-arrivals.ts";
 
 export class Correspondence {
-  readonly #store: Store;
   readonly #post: Pick<Post, "outbox">;
   readonly #actor: Actor;
   readonly #tasks: Tasks;
 
-  constructor(store: Store, post: Pick<Post, "outbox">, actor: Actor, tasks: Tasks) {
-    this.#store = store;
+  constructor(post: Pick<Post, "outbox">, actor: Actor, tasks: Tasks) {
     this.#post = post;
     this.#actor = actor;
     this.#tasks = tasks;
@@ -25,12 +23,12 @@ export class Correspondence {
     return this.#tasks.run(async (task) => {
       const current = await (await task.view(peopleView)).currentIdentityVersionOf(to.identity.identifier);
       const grant = mailboxGrantTo(current, mailboxes, task.at);
-      const signature = await this.#actor.sign(grant);
-      await this.#store.write({
+      const signature = await this.#actor.sign(grant, task);
+      await task.write({
         roots: [signature.link],
         blobs: [...signature.blobs, ...blobsOf(grant), ...current.blobs],
       });
-      await this.#store.record(writtenObjectsOf([signature.link], task.at));
+      await task.record(writtenObjectsOf([signature.link], task.at));
       return signature;
     });
   }
@@ -62,10 +60,10 @@ export class Correspondence {
    * A message counts when its mailbox is in any grant of the actor to the signer that is honored,
    * not only the latest, so what came in before a move still reads as theirs.
    */
-  async messageAt(mailbox: Link<EncodedObject>, bundle: Link<never>): Promise<Signature | undefined> {
-    const signature = await this.#signatureAtRootOf(bundle);
-    if (signature === undefined) return undefined;
+  messageAt(mailbox: Link<EncodedObject>, bundle: Link<never>): Promise<Signature | undefined> {
     return this.#tasks.run(async (task) => {
+      const signature = await signatureAtRootOf(bundle, task);
+      if (signature === undefined) return undefined;
       const peopleAsOfArrival = await peopleAsOfArrivalIn(task);
       if (!(await peopleAsOfArrival.honors(signature))) return undefined;
       const series = await task.view(grantSeriesView);
@@ -76,15 +74,15 @@ export class Correspondence {
       return undefined;
     });
   }
+}
 
-  // The closure is read first, so that a store that fails is told apart from a bundle that does not read.
-  async #signatureAtRootOf(bundle: Link<never>): Promise<Signature | undefined> {
-    const closure = await this.#store.closure(bundle);
-    try {
-      return await identityKit.signatures.read(bundle, { get: (link) => closure.get(link) });
-    } catch {
-      return undefined;
-    }
+// The closure is read first, so that a store that fails is told apart from a bundle that does not read.
+async function signatureAtRootOf(bundle: Link<never>, task: Task): Promise<Signature | undefined> {
+  const closure = await task.closure(bundle);
+  try {
+    return await identityKit.signatures.read(bundle, { get: (link) => closure.get(link) });
+  } catch {
+    return undefined;
   }
 }
 

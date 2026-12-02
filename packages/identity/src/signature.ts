@@ -42,11 +42,6 @@ export interface Signature {
   readonly blobs: readonly Uint8Array[];
 }
 
-export interface Actor {
-  readonly identifier: Link<unknown>;
-  sign(object: { readonly link: Link<unknown> }): Promise<Signature>;
-}
-
 /**
  * A signature is verified by the identity version it carries alone, so what is read depends on the
  * signature and its closure, and an index can read by it. A signature that has read is kept by its
@@ -83,29 +78,19 @@ export class Signatures {
     return this.#cache.get(link) ?? this.verify(await readObject(reader, link, this.schema), reader);
   }
 
-  /**
-   * `currentIdentityVersion` is asked at each signature, since a reader takes in identity versions
-   * after the actor is made, and a signature carries the one that is current then.
-   */
-  actor(signer: Signer, identifier: Link<unknown>, currentIdentityVersion: () => Promise<SignedIdentityObject>): Actor {
-    return {
-      identifier,
-      sign: async (object) => {
-        const current = await currentIdentityVersion();
-        if (current.identity.identifier !== identifier)
-          throw new Error(
-            `${current.link} is an identity version of ${current.identity.identifier}, and the actor signs for ${identifier}`,
-          );
-        const sign = signingFunction(current.identity, signer);
-        if (sign === undefined) throw new Error(`the signer's key does not sign for ${current.identity.link}`);
-        const data = {
-          signedIdentity: new LinkValue(current.link),
-          object: new LinkValue(object.link as Link<never>),
-          signature: await sign(digestOf(object.link), digestOf(current.link)),
-        };
-        return this.#signatureOf(encodeObject(this.schema, data), current);
-      },
+  async sign(
+    object: { readonly link: Link<unknown> },
+    signer: Signer,
+    signedIdentity: SignedIdentityObject,
+  ): Promise<Signature> {
+    const sign = signingFunction(signedIdentity.identity, signer);
+    if (sign === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
+    const data = {
+      signedIdentity: new LinkValue(signedIdentity.link),
+      object: new LinkValue(object.link as Link<never>),
+      signature: await sign(digestOf(object.link), digestOf(signedIdentity.link)),
     };
+    return this.#signatureOf(encodeObject(this.schema, data), signedIdentity);
   }
 
   #signatureOf(signature: EncodedObject<SignatureData>, signedIdentity: SignedIdentityObject): Signature {

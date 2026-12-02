@@ -337,6 +337,10 @@ export class SqliteBackend {
     return this.#run(sql`SELECT 1 FROM store.blobs WHERE link = ${link}`).length > 0;
   }
 
+  async hasAmong(link: Link<unknown>, members: MemberQuery): Promise<boolean> {
+    return this.#run(sql`SELECT 1 FROM (${membersOf(members)}) WHERE link = ${link}`).length > 0;
+  }
+
   /**
    * Puts the blobs one after another in the order given, or none of them. What calls this gives
    * each after the blobs it links to, but for those the file holds already, as the store does. A

@@ -33,9 +33,9 @@ export { type GroupData, type GroupObject, type GroupOfRows, groupSchema, readGr
 export {
   type InboundData,
   type InboundObject,
-  Intake,
   inboundSchema,
   type ReceivedBundle,
+  receiveBundle,
 } from "./inbound.ts";
 export { type FunctionName, FunctionTable, type HeldBlob, NamedFunction } from "./mapping.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
@@ -59,7 +59,7 @@ export {
 } from "./sqlite-backend.ts";
 export { Store } from "./store.ts";
 export { type Task, Tasks } from "./task.ts";
-export { type View, view } from "./view.ts";
+export type { View } from "./view.ts";
 export {
   recordedWrittenObjects,
   type WrittenObject,

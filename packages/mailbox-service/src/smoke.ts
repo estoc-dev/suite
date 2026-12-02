@@ -1,11 +1,11 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
-import { peopleFunctions, peopleView } from "@estoc/people";
-import { arrivalFunctions, FunctionTable, SqliteBackend, Store, view, writtenObjectsOf } from "@estoc/store";
+import { actorSigningWith, peopleFunctions } from "@estoc/people";
+import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
-import { loadServices } from "./client.ts";
+import { Services } from "./client.ts";
 
 // Anyone who reads this can sign as the test identity, which is all right
 // for an account that only tests a service. Nothing here opens what is sealed
@@ -24,26 +24,25 @@ export interface TestMailbox {
  * too, and reaches the same mailbox.
  */
 export async function openTestMailbox(origin: string): Promise<TestMailbox> {
-  const { signatures, publish } = identityKit;
   const signer = SoftwareSigner.fromSecretKey(ed25519, IDENTITY_KEY);
   const store = new Store(
     new SqliteBackend(nodeDatabases()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
-  const signedIdentity = await publish(signer, { at: 0 });
-  await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-  await store.record(writtenObjectsOf([signedIdentity.link], Date.now()));
-  const { identifier } = signedIdentity.identity;
-  const actor = signatures.actor(signer, identifier, async () =>
-    (await view(store, peopleView)).currentIdentityVersionOf(identifier),
-  );
-  const services = loadServices(store);
+  const tasks = new Tasks(store, Date.now);
+  const signedIdentity = await identityKit.publish(signer, { at: 0 });
+  await tasks.run(async (task) => {
+    await task.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+    await task.record(writtenObjectsOf([signedIdentity.link], task.at));
+  });
+  const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
+  const services = new Services(tasks);
   const { account, mailbox: offer } = await services.fetch(origin);
   if (account === undefined || offer === undefined) throw new Error(`${origin} offers no account or no mailboxes`);
   await account.accept(actor);
   const transport = await offer.open(actor, MAILBOX_KEY);
   const mailbox = encodeObject(mailboxSchema, { key: MAILBOX_KEY, transport: new LinkValue(transport.link) });
-  await store.write({ roots: [mailbox.link], blobs: blobsOf(mailbox) });
+  await tasks.run((task) => task.write({ roots: [mailbox.link], blobs: blobsOf(mailbox) }));
   return {
     url: transport.data.url,
     async pickUp() {

@@ -22,6 +22,7 @@ import {
   heldObjects,
   recordedStatements,
   type Store,
+  Tasks,
   type UniformCollection,
 } from "@estoc/store";
 import type { ListedAction } from "./action.ts";
@@ -210,6 +211,7 @@ export class Runtime {
     );
     const snapshotOf = (blobCount: number | undefined) =>
       blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount);
+    const tasks = new Tasks(store, Date.now);
     this.#answers = new Map([
       answerTo(blobCall, async ({ link: { link } }) => {
         const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
@@ -235,7 +237,7 @@ export class Runtime {
         const requestSchema = schema === itself ? linkOf(request) : schema;
         const action = actionsByRequestSchema.get(requestSchema);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestSchema}`);
-        const { result, commits } = await action.perform(store, data);
+        const { result, commits } = await action.perform(tasks, data);
         return { result: result.bytes, commits: commits.map((link) => new LinkValue(link)) };
       }),
     ]);

@@ -131,9 +131,7 @@ describe("a scheme given as a Scheme alone", () => {
     const { signatures, publish } = loadIdentity([ed25519, p256Der]);
     const note = schema("Note", { text: string() });
     const signedIdentity = await publish(p256Signer);
-    const signature = await signatures
-      .actor(p256Signer, signedIdentity.identity.identifier, async () => signedIdentity)
-      .sign(encodeObject(note, { text: "hello" }));
+    const signature = await signatures.sign(encodeObject(note, { text: "hello" }), p256Signer, signedIdentity);
     // A kit keeps what it signed, so another one reads the signature from its blobs.
     const read = await loadIdentity([ed25519, p256Der]).signatures.read(signature.link, byLink(signature.blobs));
     expect(isSameKey(read.key, p256Signer.key)).toBe(true);

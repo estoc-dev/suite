@@ -9,7 +9,7 @@ import {
   NamedFunction,
   readGroupOfRows,
   recordedWrittenObjects,
-  type Store,
+  type Task,
 } from "@estoc/store";
 import { openedMailboxes } from "./opened-mailboxes.ts";
 import { acknowledgementSchema } from "./schemas.ts";
@@ -84,11 +84,11 @@ const acknowledgementOfEachTransport = indexOver(
  * the store goes by the one of the least link, so they answer alike.
  */
 export async function acknowledgementOfAcceptance(
-  store: Store,
   acceptance: Link<unknown>,
+  task: Task,
 ): Promise<Link<unknown> | undefined> {
   const ofAcceptance = acknowledgementOfEachAcceptance.rowsWhere("acceptance", new LinkValue(acceptance));
-  for await (const { data } of ofAcceptance.boundTo(await store.snapshot())) return data.acknowledgement.link;
+  for await (const { data } of ofAcceptance.boundTo(task.snapshot)) return data.acknowledgement.link;
   return undefined;
 }
 
@@ -99,10 +99,10 @@ export async function acknowledgementOfAcceptance(
  * listed from one sent after.
  */
 export async function acknowledgementOpening(
-  store: Store,
   transport: Link<EncodedObject>,
+  task: Task,
 ): Promise<Link<unknown> | undefined> {
   const ofTransport = acknowledgementOfEachTransport.rowsWhere("transport", new LinkValue(transport));
-  for await (const { data } of ofTransport.boundTo(await store.snapshot())) return data.acknowledgement.link;
+  for await (const { data } of ofTransport.boundTo(task.snapshot)) return data.acknowledgement.link;
   return undefined;
 }

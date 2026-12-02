@@ -1,24 +1,23 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Actor, ed25519, eip191, type Signer, solanaOffchain } from "@estoc/identity";
+import { ed25519, eip191, type Signer, solanaOffchain } from "@estoc/identity";
 import { mailboxAt, mailboxSchema, type Pickup, Post } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { Intake, inboundSchema, recordedStatements, type Store } from "@estoc/store";
+import { inboundSchema, receiveBundle, recordedStatements, type Store, Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it } from "vitest";
 import {
   accountOfferSchema,
   acknowledgementSchema,
   acknowledgements,
-  loadServices,
   type MailboxOffer,
   mailboxAcknowledgementSchema,
   mailboxOfferSchema,
   mailboxRequestSchema,
   openedMailboxSchema,
   originSchema,
-  type Services,
+  Services,
   serviceSchema,
 } from "../src/index.ts";
 import type { MailboxService } from "../src/server.ts";
@@ -26,6 +25,7 @@ import {
   actorOf,
   actorSigningBy,
   dataOf,
+  type FixedActor,
   keys,
   memoryService,
   memoryStore,
@@ -39,6 +39,7 @@ import {
   signer,
   startServer,
   startService,
+  taskOf,
   terms,
 } from "./fixtures.ts";
 
@@ -68,7 +69,7 @@ async function inboundRowsOf(store: Store) {
 
 function client() {
   const store = memoryStore();
-  return { store, services: loadServices(store) };
+  return { store, services: new Services(new Tasks(store, Date.now)) };
 }
 
 async function accountAt(services: Services, origin: string) {
@@ -77,7 +78,7 @@ async function accountAt(services: Services, origin: string) {
   return account;
 }
 
-async function signedService(origin: string, offers: readonly EncodedObject[], by: Actor, at = 1) {
+async function signedService(origin: string, offers: readonly EncodedObject[], by: FixedActor, at = 1) {
   const listedOffers = offers.map(({ link }) => new LinkValue(link));
   const service = encodeObject(serviceSchema, { origin, at, offers: listedOffers });
   const signature = await by.sign(service);
@@ -102,7 +103,7 @@ async function writeMailbox(store: Store, url: string) {
 
 async function receiveAtMailbox(store: Store, bundle: Bundle) {
   const mailbox = await writeMailbox(store, `https://elsewhere.example/${"1".repeat(32)}`);
-  await new Intake(store).receive(bundle, 0, mailbox);
+  await receiveBundle(bundle, await taskOf(store), mailbox);
 }
 
 async function removeAgent(store: Store) {
@@ -113,7 +114,7 @@ async function removeAgent(store: Store) {
   return actorSigningBy(agent, earlier);
 }
 
-async function acknowledgementBy(by: Actor, request: Request) {
+async function acknowledgementBy(by: FixedActor, request: Request) {
   const acceptance = decodeBundle(new Uint8Array(await request.arrayBuffer()));
   const acknowledgement = encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: 1 });
   const signature = await by.sign(acknowledgement);
@@ -355,7 +356,7 @@ describe("an offer found by its link", () => {
     const listedTerms = [terms, { ...terms, size: 2048 }];
     const mailboxOffers = listedTerms.map((each) => encodeObject(mailboxOfferSchema, { identity, ...each }));
     const service = await signedService(run.origin, [offer, ...mailboxOffers], await serviceActor(1_000), 5_000);
-    await new Intake(run.store).receive(decodeBundle(service), 0);
+    await receiveBundle(decodeBundle(service), await taskOf(run.store));
     await services.fetch(run.origin);
 
     for (const [position, listedOffer] of mailboxOffers.entries()) {
@@ -517,7 +518,7 @@ const postTo = (url: string, ciphertext: Uint8Array<ArrayBuffer>) => fetch(url, 
  * A service running at an origin of 127.0.0.1, and a client whose store
  * holds its Service, at which whoever `actor` signs for opened an account.
  */
-async function withAccount(actor: Actor, options: Parameters<typeof startService>[0] = {}) {
+async function withAccount(actor: FixedActor, options: Parameters<typeof startService>[0] = {}) {
   const run = await startService(options);
   const { store, services } = client();
   const { account, mailbox } = await services.fetch(run.origin);
@@ -531,7 +532,7 @@ async function withAccount(actor: Actor, options: Parameters<typeof startService
  * A mailbox for `key` at the HTTP transport object that `actor` opens by `offer`, both of which
  * `store` holds.
  */
-async function openMailbox(store: Store, offer: MailboxOffer, actor: Actor, key = keyOf(7)) {
+async function openMailbox(store: Store, offer: MailboxOffer, actor: FixedActor, key = keyOf(7)) {
   const transport = await offer.open(actor, key);
   const mailbox = encodeObject(mailboxSchema, { key, transport: new LinkValue(transport.link) });
   await store.write({ roots: [mailbox.link], blobs: [mailbox.bytes, ...mailboxSchema.blobs] });
@@ -595,7 +596,7 @@ describe("a mailbox that a service opened", () => {
     const actor = await actorOf(alice);
     const { store, services, offer } = await withAccount(actor);
     const options = { transports: [http] };
-    const post = new Post(store, options);
+    const post = new Post(new Tasks(store, Date.now), options);
     const inbox = await post.openInbox((publicKey) => offer.open(actor, publicKey));
     const sender = memoryStore();
     const noteSchema = schema("Note", { text: string() });
@@ -604,7 +605,7 @@ describe("a mailbox that a service opened", () => {
       roots: [inbox.mailbox, note.link],
       blobs: [...(await store.closure(inbox.mailbox)).values(), note.bytes, ...noteSchema.blobs],
     });
-    const senderPost = new Post(sender, options);
+    const senderPost = new Post(new Tasks(sender, Date.now), options);
     const outbox = await senderPost.outbox(inbox.mailbox);
     await outbox.send(note.link);
     const [delivery, ...more] = await inbox.collect(await services.pickup(inbox.mailbox, actor));
@@ -618,7 +619,7 @@ describe("a mailbox that a service opened", () => {
     const actor = await actorOf(alice);
     const { store, services, offer } = await withAccount(actor);
     const options = { transports: [http] };
-    const post = new Post(store, options);
+    const post = new Post(new Tasks(store, Date.now), options);
     const inbox = await post.openInbox((publicKey) => offer.open(actor, publicKey));
     const { transport } = (await readObject(store, inbox.mailbox, mailboxSchema)).data;
     const other = await post.openInbox(() => readObject(store, transport.link, http.schema));
@@ -703,7 +704,7 @@ describe("a mailbox that a service opened", () => {
     expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
-  it.each<[string, () => Promise<Actor>]>([
+  it.each<[string, () => Promise<FixedActor>]>([
     ["by an identity", () => actorOf(alice)],
     [
       "by an agent of a root that lists so many that a request for a mailbox comes near 64 KiB",
@@ -840,7 +841,13 @@ describe("a mailbox that a service opened", () => {
  * `sendId`, of `requester`'s request for a mailbox for `keyOf(7)` by an offer
  * that names `offerer` by its identifier, with its closure.
  */
-async function mailboxAcknowledgementBy(by: Actor, requester: Actor, offerer: Signer, sendId: string, at = 1) {
+async function mailboxAcknowledgementBy(
+  by: FixedActor,
+  requester: FixedActor,
+  offerer: Signer,
+  sendId: string,
+  at = 1,
+) {
   const root = keys.encode(offerer.key);
   const mailboxOffer = encodeObject(mailboxOfferSchema, { identity: new LinkValue(root.link), ...terms });
   const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(mailboxOffer.link), key: keyOf(7) });
@@ -878,20 +885,26 @@ describe("a mailbox acknowledgement that came in at a mailbox", () => {
     const { store, services } = client();
     await services.fetch(origin);
     const mailbox = await writeMailbox(store, `${origin}/${sendId}`);
-    await new Intake(store).receive(acknowledgement, 0, mailbox);
+    await receiveBundle(acknowledgement, await taskOf(store), mailbox);
     return { services, mailbox };
   }
 
-  it.each<[string, (account: Actor, other: Actor) => Promise<readonly [by: Actor, requester: Actor, offerer: Signer]>]>(
+  it.each<
     [
-      [
-        "the service signed it of the account's request",
-        async (account) => [await serviceActor(1_000), account, serviceSigner],
-      ],
-      ["someone else signed it of their own request, for their own offer", async (_, other) => [other, other, mallory]],
-      ["someone else signed it of the account's request", async (account, other) => [other, account, serviceSigner]],
+      string,
+      (
+        account: FixedActor,
+        other: FixedActor,
+      ) => Promise<readonly [by: FixedActor, requester: FixedActor, offerer: Signer]>,
+    ]
+  >([
+    [
+      "the service signed it of the account's request",
+      async (account) => [await serviceActor(1_000), account, serviceSigner],
     ],
-  )("does not open the mailbox for the account to pick up, though %s", async (_, partiesOf) => {
+    ["someone else signed it of their own request, for their own offer", async (_, other) => [other, other, mallory]],
+    ["someone else signed it of the account's request", async (account, other) => [other, account, serviceSigner]],
+  ])("does not open the mailbox for the account to pick up, though %s", async (_, partiesOf) => {
     const account = await actorOf(alice);
     const [by, requester, offerer] = await partiesOf(account, await actorOf(mallory));
     const { services, mailbox } = await clientHolding(await mailboxAcknowledgementBy(by, requester, offerer, sendId));

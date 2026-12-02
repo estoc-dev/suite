@@ -1,5 +1,5 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Actor, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
+import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Arrival, type MailboxData, mailboxSchema, type Pickup } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import {
@@ -17,9 +17,9 @@ import {
   schemaOf,
   type ValueMap,
 } from "@estoc/object";
-import { checkHonors, peopleView } from "@estoc/people";
+import { type Actor, checkHonors, peopleView } from "@estoc/people";
 import type { DataOf } from "@estoc/schema";
-import { Intake, type Store, type Task, Tasks } from "@estoc/store";
+import { receiveBundle, type Task, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { acknowledgementOpening } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
@@ -64,7 +64,6 @@ type HttpTransportData = DataOf<typeof httpTransport.schema>;
  * origin does not change.
  */
 type Posting = {
-  readonly store: Store;
   readonly tasks: Tasks;
   readonly origin: EncodedObject<OriginData>;
 };
@@ -117,7 +116,7 @@ export class AccountOffer {
 
   async accept(actor: Actor): Promise<Account> {
     // The service holds the offer, so it is left out.
-    const acceptance = await actor.sign({ link: this.link });
+    const acceptance = await this.#posting.tasks.run((task) => actor.sign({ link: this.link }, task));
     const { signature, data } = await post(
       { url: this.#url, service: this.service, schema: acknowledgementSchema, field: "acceptance" },
       acceptance,
@@ -163,7 +162,7 @@ export class MailboxOffer {
   async open(actor: Actor, key: Uint8Array): Promise<EncodedObject<HttpTransportData>> {
     const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(this.link), key });
     // The service holds the offer and the schemas, so they are left out.
-    const signature = await actor.sign(request);
+    const signature = await this.#posting.tasks.run((task) => actor.sign(request, task));
     const { signature: acknowledgement, data } = await post(
       { url: this.#url, service: this.service, schema: mailboxAcknowledgementSchema, field: "request" },
       signature,
@@ -177,10 +176,12 @@ export class MailboxOffer {
       transport: new LinkValue(transport.link),
       acknowledgement: new LinkValue(acknowledgement.link),
     });
-    await this.#posting.store.record({
-      statements: [openedMailbox.link],
-      blobs: [...blobsOf(openedMailbox), ...blobsOf(transport)],
-    });
+    await this.#posting.tasks.run((task) =>
+      task.record({
+        statements: [openedMailbox.link],
+        blobs: [...blobsOf(openedMailbox), ...blobsOf(transport)],
+      }),
+    );
     return transport;
   }
 }
@@ -194,19 +195,19 @@ async function post<K extends string, F extends Readonly<Record<K, LinkValue<unk
   },
   signature: Signature,
   blobs: readonly Bytes<unknown>[],
-  { store, tasks, origin }: Posting,
+  { tasks, origin }: Posting,
 ): Promise<{ readonly signature: Signature; readonly data: F }> {
   const answer = await postSigned(to.url, signature, blobs, { statuses: [200, 201] });
-  await tasks.run(({ at }) => new Intake(store).receive(answer, at, origin));
+  await tasks.run((task) => receiveBundle(answer, task, origin));
   return tasks.run(async (task) => {
     const people = await task.view(peopleView);
-    const acknowledgement = await signatures.read(answer.link, store);
+    const acknowledgement = await signatures.read(answer.link, task);
     await checkHonors(people, acknowledgement);
     const service = await people.personIdentifiedBy(to.service.identity.identifier);
     if (service?.hasSigned(acknowledgement) !== true) {
       throw new Error("the acknowledgement is signed for another identifier than the service's");
     }
-    const { data } = await readObject(store, acknowledgement.object, to.schema);
+    const { data } = await readObject(task, acknowledgement.object, to.schema);
     const acknowledgedSignature = data[to.field].link;
     if (acknowledgedSignature !== signature.link)
       throw new Error(`the acknowledgement is of ${acknowledgedSignature}, not the one sent`);
@@ -219,6 +220,7 @@ class ServicePickup implements Pickup {
   readonly #request: Link<unknown>;
   readonly #url: URL;
   readonly #actor: Actor;
+  readonly #tasks: Tasks;
   readonly #limit: number;
 
   constructor(
@@ -229,11 +231,13 @@ class ServicePickup implements Pickup {
       readonly size: number;
     },
     actor: Actor,
+    tasks: Tasks,
   ) {
     this.mailbox = target.mailbox;
     this.#request = target.request;
     this.#url = target.url;
     this.#actor = actor;
+    this.#tasks = tasks;
     // Room for the Pickup answer at the root, and for the head of the byte string around each ciphertext.
     this.#limit = Math.max(PICKUP.bytes, target.size) + 64 * 1024;
   }
@@ -266,7 +270,7 @@ class ServicePickup implements Pickup {
       mailbox: new LinkValue(this.#request),
       receipts: receipts.map((receipt) => new LinkValue(receipt)),
     });
-    const signature = await this.#actor.sign(request);
+    const signature = await this.#tasks.run((task) => this.#actor.sign(request, task));
     const answer = await postSigned(this.#url, signature, [request.bytes], {
       statuses: [200],
       limit: this.#limit,
@@ -282,11 +286,9 @@ class ServicePickup implements Pickup {
 }
 
 export class Services {
-  readonly #store: Store;
   readonly #tasks: Tasks;
 
-  constructor(store: Store, tasks: Tasks) {
-    this.#store = store;
+  constructor(tasks: Tasks) {
     this.#tasks = tasks;
   }
 
@@ -300,7 +302,7 @@ export class Services {
   async fetch(origin: string): Promise<Service> {
     checkOrigin(origin);
     const bundle = await bundleIn(await fetch(new URL("/", origin), REQUEST), [200]);
-    await this.#tasks.run(({ at }) => new Intake(this.#store).receive(bundle, at, this.#originOf(origin)));
+    await this.#tasks.run((task) => receiveBundle(bundle, task, originObjectOf(origin)));
     const { service } = await this.#tasks.run((task) => this.#read(bundle.link, task));
     if (service.origin !== origin) throw new Error(`the Service at ${origin} names ${service.origin}`);
     return service;
@@ -312,7 +314,8 @@ export class Services {
    * its `at`.
    */
   async latestOf(signedIdentity: SignedIdentityObject): Promise<Service | undefined> {
-    return (await this.#latestOf(signedIdentity.identity.identifier))?.service;
+    const listing = await this.#tasks.run((task) => this.#latestOf(signedIdentity.identity.identifier, task));
+    return listing?.service;
   }
 
   /**
@@ -331,64 +334,64 @@ export class Services {
    * A later identity version of the account that takes out the key that signed the request does not
    * change it, so the mailbox stays the account's.
    */
-  async pickup(mailbox: Link<EncodedObject<MailboxData>>, actor: Actor): Promise<Pickup> {
-    const { key, transport } = (await readObject(this.#store, mailbox, mailboxSchema)).data;
-    const link = await acknowledgementOpening(this.#store, transport.link);
-    if (link === undefined) throw new Error(`the store has no record of opening a mailbox at ${transport.link}`);
-    // It says only where to pick up, which a later identity version of the
-    // service that does not list the key that signed it does not change.
-    const { signedIdentity, object } = await signatures.read(link, this.#store);
-    const { request, pickupId } = (await readObject(this.#store, object, mailboxAcknowledgementSchema)).data;
-    const { object: requestObject } = (await readObject(this.#store, request.link, signatures.schema)).data;
-    const { offer, key: requestedKey } = (await readObject(this.#store, requestObject.link, mailboxRequestSchema)).data;
-    if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at]))
-      throw new Error(`${mailbox} names another key than the one its transport was opened for`);
-    const { size } = (await readObject(this.#store, offer.link, mailboxOfferSchema)).data;
-    const service = await this.latestOf(signedIdentity);
-    if (service === undefined) throw new Error(`the store holds no Service of ${signedIdentity.identity.identifier}`);
-    const url = new URL(`/${hex.encode(pickupId)}`, service.origin);
-    const target = { mailbox, request: request.link, url, size };
-    return new ServicePickup(target, actor);
-  }
-
-  async #latestOf(identifier: Link<unknown>): Promise<ServiceListing | undefined> {
+  pickup(mailbox: Link<EncodedObject<MailboxData>>, actor: Actor): Promise<Pickup> {
     return this.#tasks.run(async (task) => {
-      const locations = await task.view(locationsView);
-      const [latest] = await locations.servicesOf(identifier, await task.view(peopleView));
-      return latest === undefined ? undefined : this.#read(latest.link, task);
+      const { key, transport } = (await readObject(task, mailbox, mailboxSchema)).data;
+      const link = await acknowledgementOpening(transport.link, task);
+      if (link === undefined) throw new Error(`the store has no record of opening a mailbox at ${transport.link}`);
+      // It says only where to pick up, which a later identity version of the
+      // service that does not list the key that signed it does not change.
+      const { signedIdentity, object } = await signatures.read(link, task);
+      const { request, pickupId } = (await readObject(task, object, mailboxAcknowledgementSchema)).data;
+      const { object: requestObject } = (await readObject(task, request.link, signatures.schema)).data;
+      const { offer, key: requestedKey } = (await readObject(task, requestObject.link, mailboxRequestSchema)).data;
+      if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at]))
+        throw new Error(`${mailbox} names another key than the one its transport was opened for`);
+      const { size } = (await readObject(task, offer.link, mailboxOfferSchema)).data;
+      const { identifier } = signedIdentity.identity;
+      const listing = await this.#latestOf(identifier, task);
+      if (listing === undefined) throw new Error(`the store holds no Service of ${identifier}`);
+      const url = new URL(`/${hex.encode(pickupId)}`, listing.service.origin);
+      const target = { mailbox, request: request.link, url, size };
+      return new ServicePickup(target, actor, this.#tasks);
     });
   }
 
-  async #listedOffer<
-    F extends ValueMap & { readonly identity: LinkValue<unknown> },
-    O extends AccountOffer | MailboxOffer,
-  >(link: Link<EncodedObject<F>>, schema: Schema<F>, offersOf: (listing: ServiceListing) => readonly O[]): Promise<O> {
-    const identifier = (await readObject(this.#store, link, schema)).data.identity.link;
-    const listing = await this.#latestOf(identifier);
-    if (listing === undefined) throw new Error(`the store holds no Service of ${identifier}`);
-    const offer = offersOf(listing).find((listed) => listed.link === link);
-    if (offer === undefined)
-      throw new Error(`the latest Service of ${identifier} that the store holds does not offer ${link}`);
-    return offer;
+  async #latestOf(identifier: Link<unknown>, task: Task): Promise<ServiceListing | undefined> {
+    const locations = await task.view(locationsView);
+    const [latest] = await locations.servicesOf(identifier, await task.view(peopleView));
+    return latest === undefined ? undefined : this.#read(latest.link, task);
+  }
+
+  #listedOffer<F extends ValueMap & { readonly identity: LinkValue<unknown> }, O extends AccountOffer | MailboxOffer>(
+    link: Link<EncodedObject<F>>,
+    schema: Schema<F>,
+    offersOf: (listing: ServiceListing) => readonly O[],
+  ): Promise<O> {
+    return this.#tasks.run(async (task) => {
+      const identifier = (await readObject(task, link, schema)).data.identity.link;
+      const listing = await this.#latestOf(identifier, task);
+      if (listing === undefined) throw new Error(`the store holds no Service of ${identifier}`);
+      const offer = offersOf(listing).find((listed) => listed.link === link);
+      if (offer === undefined)
+        throw new Error(`the latest Service of ${identifier} that the store holds does not offer ${link}`);
+      return offer;
+    });
   }
 
   async #read(link: Link<unknown>, task: Task): Promise<ServiceListing> {
     const people = await task.view(peopleView);
-    const serviceSignature = await signatures.read(link, this.#store);
+    const serviceSignature = await signatures.read(link, task);
     await checkHonors(people, serviceSignature);
     const { signedIdentity, object } = serviceSignature;
     const { identifier } = signedIdentity.identity;
-    const { origin, at, offers } = (await readObject(this.#store, object, serviceSchema)).data;
+    const { origin, at, offers } = (await readObject(task, object, serviceSchema)).data;
     checkOrigin(origin);
-    const posting = {
-      store: this.#store,
-      tasks: this.#tasks,
-      origin: this.#originOf(origin),
-    };
+    const posting = { tasks: this.#tasks, origin: originObjectOf(origin) };
     const accountOffers: AccountOffer[] = [];
     const mailboxOffers: MailboxOffer[] = [];
     for (const { link: listed } of offers) {
-      const bytes: Uint8Array | undefined = await this.#store.get(listed);
+      const bytes: Uint8Array | undefined = await task.get(listed);
       if (bytes === undefined) throw new AbsentBlob(listed);
       const schema = schemaOf(bytes);
       const url = new URL(`/${listed}`, origin);
@@ -409,11 +412,9 @@ export class Services {
     const service = { signedIdentity, origin, at, link, account: accountOffers[0], mailbox: mailboxOffers[0] };
     return { service, accountOffers, mailboxOffers };
   }
-
-  #originOf(origin: string): EncodedObject<OriginData> {
-    return encodeObject(originSchema, { origin });
-  }
 }
+
+const originObjectOf = (origin: string): EncodedObject<OriginData> => encodeObject(originSchema, { origin });
 
 // Plain http is for the client's own machine alone, as in development: on
 // first contact the origin is what makes a Service the service's, and only
@@ -449,8 +450,4 @@ async function bundleIn(response: Response, statuses: readonly number[], limit =
   const file = await readBody(response.body, limit);
   if (file === undefined) throw new Error(`the service answered more than ${limit} bytes`);
   return decodeBundle(file);
-}
-
-export function loadServices(store: Store, { clock = Date.now }: { readonly clock?: () => number } = {}): Services {
-  return new Services(store, new Tasks(store, clock));
 }

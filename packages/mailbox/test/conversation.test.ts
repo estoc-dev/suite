@@ -1,28 +1,21 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  type Actor,
-  ed25519,
-  identityKit,
-  type Signature,
-  type SignedIdentityObject,
-  SoftwareSigner,
-} from "@estoc/identity";
+import { ed25519, identityKit, type Signature, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { peopleFunctions, peopleView, receiveIdentityVersion } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleFunctions, receiveIdentityVersion } from "@estoc/people";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   FunctionTable,
-  Intake,
   inboundSchema,
   indexOver,
   NamedFunction,
   type ReceivedBundle,
+  receiveBundle,
   recordedStatements,
   recordSchema,
   SqliteBackend,
   Store,
-  view,
+  Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -109,6 +102,7 @@ interface Person {
   readonly actor: Actor;
   readonly signedIdentity: SignedIdentityObject;
   readonly store: Store;
+  readonly tasks: Tasks;
   readonly post: Post;
   receive(bundle: ReceivedBundle): Promise<unknown>;
   seeIdentityVersion(identityVersion: SignedIdentityObject): Promise<void>;
@@ -131,16 +125,14 @@ async function chat(faults: Faults = {}) {
     const store = newStore();
     await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
     await store.record(writtenObjectsOf([signedIdentity.link], 0));
-    const actor = signatures.actor(signer, signedIdentity.identity.identifier, async () =>
-      (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
-    );
-    const post = new Post(store, { transports, clock });
-    const intake = new Intake(store);
-    const receive = (bundle: ReceivedBundle) => intake.receive(bundle, clock());
+    const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
+    const tasks = new Tasks(store, clock);
+    const post = new Post(tasks, { transports });
+    const receive = (bundle: ReceivedBundle) => tasks.run((task) => receiveBundle(bundle, task));
     const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
-      receiveIdentityVersion(identityVersion, intake, clock());
+      tasks.run((task) => receiveIdentityVersion(identityVersion, task));
     const correspondence = post.correspondenceAs(actor);
-    return { name, actor, signedIdentity, store, post, receive, seeIdentityVersion, correspondence };
+    return { name, actor, signedIdentity, store, tasks, post, receive, seeIdentityVersion, correspondence };
   };
   const alice = await person("Alice", 1);
   const bob = await person("Bob", 2);
@@ -160,9 +152,9 @@ async function chat(faults: Faults = {}) {
   const atAlice = await mailboxFor(alice, bob);
   const atBob = await mailboxFor(bob, alice);
 
-  const writeLine = async ({ actor, store }: Person, text: string) => {
+  const writeLine = async ({ actor, store, tasks }: Person, text: string) => {
     const object = encodeObject(line, { text });
-    const signature = await actor.sign(object);
+    const signature = await tasks.run((task) => actor.sign(object, task));
     await store.write({
       roots: [signature.link],
       blobs: [...signature.blobs, object.bytes, ...schemas],

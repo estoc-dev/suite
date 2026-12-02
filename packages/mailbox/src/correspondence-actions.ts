@@ -2,16 +2,17 @@ import { identityKit, type SignedIdentityData, signedIdentitySchema } from "@est
 import { actorFor } from "@estoc/keyring";
 import { type EncodedObject, type Link, LinkValue } from "@estoc/object";
 import { array, link, schema } from "@estoc/schema";
-import { actionOver, type Store } from "@estoc/store";
+import { actionOver, type Tasks } from "@estoc/store";
 import type { Correspondence } from "./correspondence.ts";
-import { Post, type PostOptions } from "./post.ts";
+import type { Options } from "./mailbox.ts";
+import { Post } from "./post.ts";
 import { type MailboxData, mailboxSchema } from "./schema.ts";
 
 const { signedIdentities } = identityKit;
 const signedIdentityLink = () => link<EncodedObject<SignedIdentityData>>();
 
-async function correspondenceAs(actor: Link<unknown>, store: Store, options: PostOptions): Promise<Correspondence> {
-  return new Post(store, options).correspondenceAs(await actorFor(actor, store));
+async function correspondenceAs(actor: Link<unknown>, tasks: Tasks, options: Options): Promise<Correspondence> {
+  return new Post(tasks, options).correspondenceAs(await tasks.run((task) => actorFor(actor, task)));
 }
 
 export const grant = actionOver(
@@ -21,11 +22,11 @@ export const grant = actionOver(
     mailboxes: array(link<EncodedObject<MailboxData>>()),
   }),
   schema("Signed Grant", { signature: link() }),
-  async ({ actor, to, mailboxes }, store, { clock = Date.now }: Pick<PostOptions, "clock">) => {
+  async ({ actor, to, mailboxes }, tasks) => {
     // A grant is signed and recorded, and goes out by no transport.
-    const correspondence = await correspondenceAs(actor.link, store, { transports: [], clock });
+    const correspondence = await correspondenceAs(actor.link, tasks, { transports: [] });
     const signature = await correspondence.grant(
-      await signedIdentities.read(to.link, store),
+      await tasks.run((task) => signedIdentities.read(to.link, task)),
       mailboxes.map((mailbox) => mailbox.link),
     );
     return { signature: new LinkValue(signature.link) };
@@ -38,9 +39,10 @@ export const grant = actionOver(
 export const sendTo = actionOver(
   schema("Send To", { actor: signedIdentityLink(), to: signedIdentityLink(), root: link() }),
   schema("Delivered Bundle", { outbounds: array(link<EncodedObject>()) }),
-  async ({ actor, to, root }, store, environment: PostOptions) => {
-    const correspondence = await correspondenceAs(actor.link, store, environment);
-    const deliveries = await correspondence.send(await signedIdentities.read(to.link, store), root.link);
+  async ({ actor, to, root }, tasks, environment: Options) => {
+    const correspondence = await correspondenceAs(actor.link, tasks, environment);
+    const recipient = await tasks.run((task) => signedIdentities.read(to.link, task));
+    const deliveries = await correspondence.send(recipient, root.link);
     return { outbounds: deliveries.map((delivery) => new LinkValue(delivery.link)) };
   },
 )

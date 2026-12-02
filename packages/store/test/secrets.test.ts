@@ -2,9 +2,9 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { Intake, recordedStatements, SqliteBackend, Store, sendableBlobs } from "../src/index.ts";
+import { receiveBundle, recordedStatements, SqliteBackend, Store, sendableBlobs } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
-import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
+import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn, taskOf } from "./objects.ts";
 
 // What names a Secret without being one, as a key that links to its secret bytes.
 const keySchema = schema("Key", { name: string(), secret: link() });
@@ -47,7 +47,7 @@ describe("a store", () => {
   });
 });
 
-describe("an intake", () => {
+describe("receiveBundle", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
     const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
     const secret = secretOf(7);
@@ -55,7 +55,7 @@ describe("an intake", () => {
     const bundle = decodeBundle(
       encodeBundle(key.link, [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs]),
     );
-    await new Intake(store).receive(bundle, 0);
+    await receiveBundle(bundle, await taskOf(store));
     expect(await store.get(secret.link)).toEqual(secret.bytes);
     expect(await listOf(recordedKeys.boundTo(await store.snapshot()))).toEqual([]);
   });

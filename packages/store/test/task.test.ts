@@ -1,4 +1,4 @@
-import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { recordedWrittenObjects, SqliteBackend, Store, Tasks, type View, writtenObjectsOf } from "../src/index.ts";
@@ -35,10 +35,12 @@ const ticking = (start: number) => {
   return () => at++;
 };
 
+const note = (text: string) => encodeObject(noteSchema, { text });
+
 async function record(store: Store, text: string, at: number): Promise<void> {
-  const note = encodeObject(noteSchema, { text });
-  await store.write({ roots: [note.link], blobs: [note.bytes, ...noteSchema.blobs] });
-  await store.record(writtenObjectsOf([note.link], at));
+  const { link, bytes } = note(text);
+  await store.write({ roots: [link], blobs: [bytes, ...noteSchema.blobs] });
+  await store.record(writtenObjectsOf([link], at));
 }
 
 describe("a task", () => {
@@ -59,12 +61,54 @@ describe("a task", () => {
     });
   });
 
-  it("is followed by one whose views take in what was written during it, at a later time", async () => {
+  it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {
+    const store = newStore();
+    const [soup, salad] = [note("soup"), note("salad")];
+    await store.write({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+    await new Tasks(store, ticking(1000)).run(async (task) => {
+      await store.write({ roots: [salad.link], blobs: [salad.bytes] });
+      expect(await task.get(soup.link)).toEqual(soup.bytes);
+      expect(await task.get(salad.link)).toBeUndefined();
+      expect(await store.get(salad.link)).toEqual(salad.bytes);
+    });
+  });
+
+  it("gives the closure of what the store held when it began, and none of what the store came to hold since", async () => {
+    const store = newStore();
+    const [soup, salad] = [note("soup"), note("salad")];
+    await store.write({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+    await new Tasks(store, ticking(1000)).run(async (task) => {
+      await store.write({ roots: [salad.link], blobs: [salad.bytes] });
+      expect([...(await task.closure(soup.link)).keys()].sort()).toEqual(
+        [soup.link, ...noteSchema.blobs.map((bytes) => linkOf(bytes))].sort(),
+      );
+      await expect(task.closure(salad.link)).rejects.toThrow(`the snapshot of the task does not hold ${salad.link}`);
+    });
+  });
+
+  it("writes and records to the store, and reads none of it", async () => {
+    const store = newStore();
+    const soup = note("soup");
+    await new Tasks(store, ticking(1000)).run(async (task) => {
+      await task.write({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+      await task.record(writtenObjectsOf([soup.link], task.at));
+      expect(await store.get(soup.link)).toEqual(soup.bytes);
+      expect(await task.get(soup.link)).toBeUndefined();
+      expect(await (await task.view(texts)).all()).toEqual([]);
+    });
+  });
+
+  it("is followed by one that reads what was written during it, at a later time", async () => {
     const store = newStore();
     const tasks = new Tasks(store, ticking(1000));
-    await tasks.run((task) => record(store, "soup", task.at));
+    const soup = note("soup");
+    await tasks.run(async (task) => {
+      await task.write({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+      await task.record(writtenObjectsOf([soup.link], task.at));
+    });
     await tasks.run(async (next) => {
       expect(await (await next.view(texts)).all()).toEqual(["soup"]);
+      expect(await next.get(soup.link)).toEqual(soup.bytes);
       expect(next.at).toBe(1001);
     });
   });

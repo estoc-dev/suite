@@ -11,7 +11,7 @@ import { SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { openTestMailbox } from "../src/smoke.ts";
-import { makeTemporaryPath, signedIdentities, writtenObjectsIn } from "./fixtures.ts";
+import { makeTemporaryPath, signedIdentities, taskOf, writtenObjectsIn } from "./fixtures.ts";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const smoke = fileURLToPath(new URL("../src/smoke.ts", import.meta.url));
@@ -77,7 +77,7 @@ function openStores(path: string) {
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
   onTestFinished(() => backend.close());
   const store = new Store(backend);
-  return { store, keyring: new Keyring(store, identityKit.secretKeys) };
+  return { store, keyring: new Keyring(identityKit.secretKeys) };
 }
 
 describe("main.ts", { timeout: 20_000 }, () => {
@@ -173,7 +173,7 @@ describe("main.ts setup", { timeout: 20_000 }, () => {
     expect(others).toEqual([]);
     const { identity } = await signedIdentities.read(recorded, store);
     expect(stdout).toBe(`${identity.identifier}\n`);
-    const signer = await keyring.signerFor(identity.root.link);
+    const signer = await keyring.signerFor(identity.root.link, await taskOf(store));
     assert.exists(signer);
     expect(isSameKey(signer.key, identity.root)).toBe(true);
   });

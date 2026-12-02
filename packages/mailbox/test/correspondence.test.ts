@@ -1,28 +1,21 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  type Actor,
-  ed25519,
-  identityKit,
-  type SignedIdentityObject,
-  type Signer,
-  SoftwareSigner,
-} from "@estoc/identity";
+import { ed25519, identityKit, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { peopleFunctions, peopleView, receiveIdentityVersion } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleFunctions, receiveIdentityVersion } from "@estoc/people";
 import { link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   FunctionTable,
-  Intake,
   RefusedBatch,
+  receiveBundle,
   SqliteBackend,
   Store,
-  view,
+  Tasks,
   writtenObjectSchema,
   writtenObjectsOf,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import {
   type Correspondence,
   type Inbox,
@@ -31,6 +24,7 @@ import {
   Post,
   UndeliveredMessage,
 } from "../src/index.ts";
+import { actorCarrying } from "./actors.ts";
 import { mailboxBundle } from "./mailbox-bundle.ts";
 import { MemoryNetwork, type Queue } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
@@ -40,8 +34,6 @@ import { recordedIn } from "./recorded.ts";
 // what came in by the grants they gave.
 
 const { signatures, publish } = identityKit;
-const actorCarrying = (by: Signer, signedIdentity: SignedIdentityObject) =>
-  signatures.actor(by, signedIdentity.identity.identifier, async () => signedIdentity);
 const note = schema("Note", { text: string() });
 const network = new MemoryNetwork();
 
@@ -53,8 +45,8 @@ interface Person {
   readonly actor: Actor;
   readonly signedIdentity: SignedIdentityObject;
   readonly store: Store;
+  readonly tasks: Tasks;
   readonly post: Post;
-  readonly intake: Intake;
   readonly correspondence: Correspondence;
 }
 
@@ -65,20 +57,16 @@ async function personActingAs(
   signedIdentity: SignedIdentityObject,
   // Those given the same backend are one person's devices as one: they share the blobs and the records.
   backend = new SqliteBackend(nodeDatabases()),
-  actorOver = (store: Store) =>
-    signatures.actor(signer, signedIdentity.identity.identifier, async () =>
-      (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
-    ),
+  actor = actorSigningWith(signer, signedIdentity.identity.identifier),
 ): Promise<Person> {
   const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
   // A person keeps an identity version that their own root signed, as one they wrote.
   await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
   await store.record(writtenObjectsOf([signedIdentity.link], clock()));
-  const post = new Post(store, { transports: [network.transport], clock });
-  const intake = new Intake(store);
-  const actor = actorOver(store);
+  const tasks = new Tasks(store, clock);
+  const post = new Post(tasks, { transports: [network.transport] });
   const correspondence = post.correspondenceAs(actor);
-  return { actor, signedIdentity, store, post, intake, correspondence };
+  return { actor, signedIdentity, store, tasks, post, correspondence };
 }
 
 async function person(fill: number): Promise<Person> {
@@ -99,11 +87,12 @@ async function openInbox({ post }: Person, on = network): Promise<OpenedInbox> {
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())), clock());
+  const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
+  await to.tasks.run((task) => receiveBundle(bundle, task));
 }
 
-const seeIdentityVersion = ({ intake }: Person, identityVersion: SignedIdentityObject) =>
-  receiveIdentityVersion(identityVersion, intake, clock());
+const seeIdentityVersion = ({ tasks }: Person, identityVersion: SignedIdentityObject) =>
+  tasks.run((task) => receiveIdentityVersion(identityVersion, task));
 
 async function grantMailboxes(from: Person, to: Person, mailboxes: readonly OpenedInbox[]) {
   await seeIdentityVersion(from, to.signedIdentity);
@@ -120,9 +109,9 @@ async function grantInbox(from: Person, to: Person): Promise<OpenedInbox> {
   return openedInbox;
 }
 
-async function writeNote({ actor, store }: Person, text: string) {
+async function writeNote({ actor, store, tasks }: Person, text: string) {
   const object = encodeObject(note, { text });
-  const signature = await actor.sign(object);
+  const signature = await tasks.run((task) => actor.sign(object, task));
   await store.write({
     roots: [signature.link],
     blobs: [...signature.blobs, object.bytes, ...note.blobs],
@@ -141,7 +130,7 @@ const removalIdentityVersion = await publish(wallet, {
 });
 
 describe("a grant", () => {
-  it("is a signature by the actor, of the mailboxes, at the post's clock, which the store records", async () => {
+  it("is a signature by the actor, of the mailboxes, at the time of its task, which the store records", async () => {
     const [alice, bob] = await Promise.all([person(1), person(2)]);
     const { inbox } = await openInbox(alice);
     await seeIdentityVersion(alice, bob.signedIdentity);
@@ -295,7 +284,7 @@ describe("sending to someone", () => {
     const [alice, bob] = await Promise.all([person(1), person(2)]);
     const placeSchema = schema("Other transport", { place: string() });
     const other = mailboxBundle(new Uint8Array(32), encodeObject(placeSchema, { place: "elsewhere" }));
-    await bob.intake.receive(other, clock());
+    await bob.tasks.run((task) => receiveBundle(other, task));
     const { inbox, pickup } = await openInbox(bob);
     await seeIdentityVersion(bob, alice.signedIdentity);
     const givenGrant = await bob.correspondence.grant(alice.signedIdentity, [other.link, inbox.mailbox]);
@@ -451,7 +440,7 @@ describe("what came in at a mailbox", () => {
     const { alice, bob, inbox, receive } = await twoPeople();
     const object = encodeObject(note, { text: "hi Bob" });
     const writtenObject = encodeObject(writtenObjectSchema, { object: new LinkValue(object.link), at: 5 });
-    const signature = await alice.actor.sign(writtenObject);
+    const signature = await alice.tasks.run((task) => alice.actor.sign(writtenObject, task));
     await alice.store.write({
       roots: [signature.link],
       blobs: [...signature.blobs, writtenObject.bytes, ...writtenObjectSchema.blobs, object.bytes, ...note.blobs],
@@ -482,13 +471,53 @@ describe("what came in at a mailbox", () => {
     expect((await again.correspondence.messageAt(inbox.mailbox, delivery.bundle))?.link).toBe(signature.link);
   });
 
+  it("is still a message by a grant its key signed while another grant was under way, though the store took in the removal of that key before that other grant was signed", async () => {
+    const backend = new SqliteBackend(nodeDatabases());
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let isAsked = false;
+    // The root signs by every identity version. It is held once its grant is to be signed, which is
+    // after the task of that grant has begun.
+    const root = actorSigningWith(wallet, listingIdentityVersion.identity.identifier);
+    const heldRoot: Actor = {
+      identifier: root.identifier,
+      sign: async (object, task) => {
+        isAsked = true;
+        await released;
+        return root.sign(object, task);
+      },
+    };
+    const [formerBob, rootBob, alice] = await Promise.all([
+      personActingAs(formerAgent, listingIdentityVersion, backend),
+      personActingAs(wallet, listingIdentityVersion, backend, heldRoot),
+      person(1),
+    ]);
+    const { inbox, pickup } = await openInbox(formerBob);
+    await seeIdentityVersion(formerBob, alice.signedIdentity);
+
+    const underWay = rootBob.correspondence.grant(alice.signedIdentity, []);
+    await vi.waitFor(() => expect(isAsked).toBe(true));
+    const byFormerAgent = await formerBob.correspondence.grant(alice.signedIdentity, [inbox.mailbox]);
+    await handOver(formerBob, alice, byFormerAgent.link);
+    await seeIdentityVersion(formerBob, removalIdentityVersion);
+    release();
+    expect((await underWay).signedIdentity.link).toBe(listingIdentityVersion.link);
+
+    const signature = await writeNote(alice, "hi Bob");
+    await alice.correspondence.send(formerBob.signedIdentity, signature.link);
+    const [delivery] = await inbox.collect(pickup);
+    assert.exists(delivery);
+    const currentBob = await personActingAs(currentAgent, removalIdentityVersion, backend);
+    expect((await currentBob.correspondence.messageAt(inbox.mailbox, delivery.bundle))?.link).toBe(signature.link);
+  });
+
   it("is no message by a grant recorded after the removal of the key that signed it was, until a listed key signs one", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const [formerBob, currentBob, alice] = await Promise.all([
       // A device that takes in no identity version signs by the one it has, whatever the store it shares holds.
-      personActingAs(formerAgent, listingIdentityVersion, backend, () =>
-        actorCarrying(formerAgent, listingIdentityVersion),
-      ),
+      personActingAs(formerAgent, listingIdentityVersion, backend, actorCarrying(formerAgent, listingIdentityVersion)),
       personActingAs(currentAgent, removalIdentityVersion, backend),
       person(1),
     ]);
@@ -537,7 +566,7 @@ describe("what came in at a mailbox", () => {
     for (const link of [signature.link, signature.signedIdentity.link]) {
       lostLink = link;
       await expect(bob.correspondence.messageAt(inbox.mailbox, delivery.bundle)).rejects.toThrow(
-        `the store does not hold ${link}`,
+        `the snapshot of the task does not hold ${link}`,
       );
     }
     lostLink = undefined;

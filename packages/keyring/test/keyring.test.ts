@@ -1,4 +1,5 @@
 import {
+  type CurveScheme,
   curveScheme,
   ed25519,
   ed25519Curve,
@@ -11,7 +12,7 @@ import {
   verify,
 } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { recordedStatements, SqliteBackend, Store } from "@estoc/store";
+import { recordedStatements, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { Keyring } from "../src/index.ts";
@@ -20,8 +21,14 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-function keyringOver(backend = new SqliteBackend(nodeDatabases()), kit = secretKeys): Keyring {
-  return new Keyring(new Store(backend), kit);
+/** A keyring whose every call is a task of a store over `backend`. */
+function keyringOver(backend = new SqliteBackend(nodeDatabases()), kit = secretKeys) {
+  const tasks = new Tasks(new Store(backend), () => 0);
+  const keyring = new Keyring(kit);
+  return {
+    generate: (scheme: CurveScheme) => tasks.run((task) => keyring.generate(scheme, task)),
+    signerFor: (key: Link<unknown>) => tasks.run((task) => keyring.signerFor(key, task)),
+  };
 }
 
 describe("a keyring", () => {
@@ -72,7 +79,7 @@ describe("a keyring", () => {
     expect(await keyring.signerFor(other.link)).toBeUndefined();
   });
 
-  it("holds its keys in the backend it is given, so a keyring made again over it signs with each", async () => {
+  it("holds its keys in the store it records them in, so a keyring made again signs with each", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const keyring = keyringOver(backend);
     const held = [await keyring.generate(ed25519), await keyring.generate(ed25519)];

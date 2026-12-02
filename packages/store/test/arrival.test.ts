@@ -7,12 +7,13 @@ import {
   arrivalsIn,
   earliestArrivalsOf,
   FunctionTable,
-  Intake,
+  receiveBundle,
   SqliteBackend,
   Store,
   writtenObjectsOf,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
+import { taskOf } from "./objects.ts";
 
 // A letter names the card of whoever wrote it and may enclose a note, so the closure of a letter
 // holds an object of the schema whose arrivals are asked for and one of another.
@@ -43,12 +44,12 @@ const arrivalsOf = async (store: Store) => arrivalsIn(arrivalsOfCards.boundTo(aw
 function sides() {
   const backend = new SqliteBackend(memoryDatabases());
   const store = new Store(backend, functions);
-  const intake = new Intake(store);
   return {
     store,
     arrivals: () => arrivalsOf(store),
     async receive(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
-      await intake.receive(decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)])), at);
+      const bundle = decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)]));
+      await receiveBundle(bundle, await taskOf(store, at));
     },
     async record(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
       await store.write({ roots: [root.link], blobs: blobsWith(root, ...others) });

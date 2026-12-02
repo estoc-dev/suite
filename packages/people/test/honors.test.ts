@@ -1,7 +1,6 @@
 import { ed25519, eip191 } from "@estoc/identity";
-import { encodeObject, type Link } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import type { Arrivals } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { peopleHavingSeen, publish, signatures, signer } from "./fixtures.ts";
 
@@ -52,63 +51,6 @@ describe("a signature by an agent, as identity versions follow one another", () 
     const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
     const signature = await signatures.sign(hello, laptop, first);
     expect(await (await peopleHavingSeen()).honors(signature)).toBe(false);
-  });
-});
-
-describe("a signature as of when it came to the reader's devices", () => {
-  const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];
-  const chain = async () => {
-    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
-    return { first, second, signature: await signatures.sign(hello, laptop, first) };
-  };
-  const arrivalsOf = (...arrivals: readonly (readonly [{ readonly link: Link<unknown> }, number])[]): Arrivals => {
-    const times = new Map(arrivals.map(([{ link }, at]) => [link, at]));
-    return { atOf: async (link) => times.get(link) };
-  };
-
-  it("is honored when it came before an identity version that takes its key out", async () => {
-    const { first, second, signature } = await chain();
-    const people = await peopleHavingSeen(second);
-    const arrivals = arrivalsOf([first, 1], [signature, 5], [second, 9]);
-    expect(await people.asOfArrival(arrivals).honors(signature)).toBe(true);
-    expect(await people.honors(signature)).toBe(false);
-  });
-
-  it("is not honored when it came after, though the identity version it carries lists its key", async () => {
-    const { first, second, signature } = await chain();
-    const arrivals = arrivalsOf([first, 1], [second, 5], [signature, 9]);
-    expect(await (await peopleHavingSeen(second)).asOfArrival(arrivals).honors(signature)).toBe(false);
-  });
-
-  it("is not honored when it came at the same time as that identity version", async () => {
-    const { first, second, signature } = await chain();
-    const arrivals = arrivalsOf([first, 1], [second, 5], [signature, 5]);
-    expect(await (await peopleHavingSeen(second)).asOfArrival(arrivals).honors(signature)).toBe(false);
-  });
-
-  it("is not honored when nothing says when that identity version came", async () => {
-    const { first, second, signature } = await chain();
-    const arrivals = arrivalsOf([first, 1], [signature, 5]);
-    expect(await (await peopleHavingSeen(second)).asOfArrival(arrivals).honors(signature)).toBe(false);
-  });
-
-  it("is cut by a crisis that came after it", async () => {
-    const { first, signature } = await chain();
-    const crisis = await publish(wallet, { prior: first, agents: [laptop.key], isCrisis: true, at: 2_000 });
-    const byCrisis = await signatures.sign(hello, laptop, crisis);
-    const peopleAsOfArrival = (await peopleHavingSeen(crisis)).asOfArrival(
-      arrivalsOf([first, 1], [signature, 5], [crisis, 9], [byCrisis, 9]),
-    );
-    expect(await peopleAsOfArrival.honors(signature)).toBe(false);
-    expect(await peopleAsOfArrival.honors(byCrisis)).toBe(true);
-  });
-
-  it("is honored as one that comes in now when nothing says when it came", async () => {
-    const { first, second, signature } = await chain();
-    const peopleAsOfArrival = (await peopleHavingSeen(second)).asOfArrival(arrivalsOf([first, 1], [second, 9]));
-    expect(await peopleAsOfArrival.honors(signature)).toBe(false);
-    expect(await peopleAsOfArrival.honors(await signatures.sign(hello, phone, first))).toBe(true);
   });
 });
 

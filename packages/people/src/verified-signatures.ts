@@ -9,6 +9,7 @@ import {
   linkedBlob,
   memberObjectOf,
   NamedFunction,
+  type UniformCollection,
 } from "@estoc/store";
 
 const { signatures } = identityKit;
@@ -43,6 +44,19 @@ export const verifiedSignaturesOfBlob = new NamedFunction(
  */
 export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
   return indexOver(collection, verifiedSignaturesOfBlob);
+}
+
+/**
+ * What reads a group tells the rows of one index from those of another by the schema of each, and
+ * rows that hold more than a verified signature, as joined ones do, are of another schema.
+ */
+export function verifiedSignatureRowsOf(rows: UniformCollection<VerifiedSignatureData>): Index<VerifiedSignatureData> {
+  const row = memberObjectOf(rows.rowSchema);
+  return rows.rowsTaking(verifiedSignatureSchema, {
+    identifier: row.field("identifier"),
+    signature: row.field("signature"),
+    object: row.field("object"),
+  });
 }
 
 const signature = memberObjectOf(signatures.schema);

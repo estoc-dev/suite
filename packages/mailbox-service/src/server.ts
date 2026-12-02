@@ -19,7 +19,7 @@ import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
 import { acknowledgementOfAcceptance } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
-import { locationsView } from "./locations.ts";
+import { servicesOf } from "./locations.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { loadNotary, type Notary } from "./notary.ts";
 import {
@@ -89,9 +89,8 @@ class MailboxService {
   async fetch(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
     const [latest, ...earlier] = await this.#tasks.run(async (task) => {
-      const locations = await task.view(locationsView);
       const listings: { readonly link: Link<unknown>; readonly offers: readonly Link<unknown>[] }[] = [];
-      for (const { link, object } of await locations.servicesOf(this.#notary.identifier, peopleIn(task))) {
+      for (const { link, object } of await servicesOf(this.#notary.identifier, task)) {
         const { offers } = (await readObject(task, object, serviceSchema)).data;
         listings.push({ link, offers: offers.map((offer) => offer.link) });
       }
@@ -346,8 +345,7 @@ export async function loadMailboxService(
       encodeObject(accountOfferSchema, { identity }),
       encodeObject(mailboxOfferSchema, { identity, retention, quota, size }),
     ];
-    const locations = await task.view(locationsView);
-    const [latest] = await locations.servicesOf(loaded.identifier, peopleIn(task));
+    const [latest] = await servicesOf(loaded.identifier, task);
     const previous = latest === undefined ? undefined : (await readObject(task, latest.object, serviceSchema)).data;
     const next: ServiceData = { origin, at: task.at, offers: offers.map(({ link }) => new LinkValue(link)) };
     if (previous === undefined || formOf(previous) !== formOf(next))

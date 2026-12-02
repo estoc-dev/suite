@@ -91,6 +91,22 @@ export const countingIdentityVersions: Index<CountingIdentityVersionData> = inde
   countingIdentityVersionsOfRoot,
 );
 
+export function currentAmong(countingVersions: readonly CountingIdentityVersionData[]): Link<unknown> | undefined {
+  return countingVersions.find(({ isCurrent }) => isCurrent)?.signedIdentity.link;
+}
+
+/** The signature carries one of `countingVersions`, and `current` lists the key that signed it. */
+export function isHonored(
+  { signedIdentity, key }: Signature,
+  countingVersions: readonly CountingIdentityVersionData[],
+  current: SignedIdentityObject,
+): boolean {
+  const carriesCountingVersion = countingVersions.some(
+    (version) => version.signedIdentity.link === signedIdentity.link,
+  );
+  return carriesCountingVersion && hasSigner(current.identity, key);
+}
+
 export function peopleIn(task: Task): People {
   const read = (link: Link<unknown>) => signedIdentities.read(link, task);
   const countingVersionsOf = async (identifier: Link<unknown>) => {
@@ -99,8 +115,6 @@ export function peopleIn(task: Task): People {
     for await (const { data } of ofIdentifier.boundTo(task.snapshot)) countingVersions.push(data);
     return countingVersions;
   };
-  const currentAmong = (countingVersions: readonly CountingIdentityVersionData[]) =>
-    countingVersions.find(({ isCurrent }) => isCurrent)?.signedIdentity.link;
   /**
    * The counting identity versions of now do not tell which was current then: a crisis that came
    * since cuts ones that counted then.
@@ -124,16 +138,14 @@ export function peopleIn(task: Task): People {
     };
   };
   const honors = async (signature: Signature, arrivals?: Arrivals) => {
-    const { signedIdentity, key } = signature;
-    const identifier = signedIdentity.identity.identifier;
+    const { identifier } = signature.signedIdentity.identity;
     const countingVersions = await countingVersionsOf(identifier);
-    if (!countingVersions.some((version) => version.signedIdentity.link === signedIdentity.link)) return false;
     const at = await arrivals?.atOf(signature.link);
     const currentThen =
       arrivals === undefined || at === undefined
         ? currentAmong(countingVersions)
         : await currentAmongHeldBy(at, identifier, arrivals);
-    return currentThen !== undefined && hasSigner((await read(currentThen)).identity, key);
+    return currentThen !== undefined && isHonored(signature, countingVersions, await read(currentThen));
   };
   return {
     personIdentifiedBy,

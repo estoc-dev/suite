@@ -13,7 +13,7 @@ import {
 
 const { signatures } = identityKit;
 
-const verifiedSignatureSchema = schema("Verified Signature", {
+export const verifiedSignatureSchema = schema("Verified Signature", {
   identifier: link(),
   signature: link(),
   object: link(),

@@ -1,10 +1,12 @@
 import { identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
 import { type NamedFunction, receiveBundle, type Task } from "@estoc/store";
+import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
 import { verifiedSignaturesOfBlob } from "./verified-signatures.ts";
 
+export { honoredSignaturesAmong } from "./honored-signatures.ts";
 export {
   type CountingIdentityVersionData,
   countingIdentityVersions,
@@ -21,6 +23,7 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
   identityVersionsOfBlob,
   countingIdentityVersionsOfRoot,
   verifiedSignaturesOfBlob,
+  honoredSignaturesOfIdentifier,
 ];
 
 /**

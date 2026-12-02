@@ -23,7 +23,7 @@ import { receiveBundle, type Task, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { acknowledgementOpening } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
-import { locationsView } from "./locations.ts";
+import { servicesOf } from "./locations.ts";
 import {
   type AccountOfferData,
   accountOfferSchema,
@@ -358,8 +358,7 @@ export class Services {
   }
 
   async #latestOf(identifier: Link<unknown>, task: Task): Promise<ServiceListing | undefined> {
-    const locations = await task.view(locationsView);
-    const [latest] = await locations.servicesOf(identifier, peopleIn(task));
+    const [latest] = await servicesOf(identifier, task);
     return latest === undefined ? undefined : this.#read(latest.link, task);
   }
 

@@ -4,7 +4,7 @@ import { schema, string } from "@estoc/schema";
 import type { Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { locations, serviceSchema } from "../src/index.ts";
-import { actorOf, dataOf, memoryStore, signatures, signer, unverifiedSignatureOver } from "./fixtures.ts";
+import { actorOf, dataOf, memoryStore, publish, signatures, signer, unverifiedSignatureOver } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
@@ -42,6 +42,17 @@ describe("the locations", () => {
   it("hold none of a Signature over a Service that does not verify", async () => {
     const unverifiedSignature = await unverifiedSignatureOver(service.link, signer(ed25519, 43));
     const store = await storeHolding([unverifiedSignature.link], unverifiedSignature.blobs);
+    expect(await locationsIn(store)).toEqual([]);
+  });
+
+  it("hold none of a Service once an identity version that takes the key that signed it out comes to the store", async () => {
+    const [root, agent] = [signer(ed25519, 44), signer(ed25519, 45)];
+    const first = await publish(root, { agents: [agent.key], at: 0 });
+    const second = await publish(root, { prior: first, at: 1 });
+    const serviceSignature = await signatures.sign(service, agent, first);
+    const store = await storeHolding([serviceSignature.link], serviceSignature.blobs);
+    expect(await locationsIn(store)).toHaveLength(1);
+    await store.write({ roots: [second.link], blobs: second.blobs });
     expect(await locationsIn(store)).toEqual([]);
   });
 });

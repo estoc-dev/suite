@@ -34,4 +34,4 @@ export async function countingVersionsIn(store: Store, { identity }: SignedIdent
   return { counting: counting.sort(), current };
 }
 
-export const sortedLinksOf = (versions: readonly SignedIdentityObject[]) => versions.map(({ link }) => link).sort();
+export const sortedLinksOf = (held: readonly { readonly link: Link<unknown> }[]) => held.map(({ link }) => link).sort();

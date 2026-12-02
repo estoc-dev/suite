@@ -27,7 +27,7 @@ describe("a bundle", () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root.bytes, hello.bytes]));
     const bytes = bundle.get(hello.link);
     assert.exists(bytes);
-    // @ts-expect-error: a bundle gives bytes of no object type; the test sees the runtime refuse them as an object of another schema.
+    // @ts-expect-error: these bytes are typed for Note, but the schema is Links.
     expect(() => decodeObject(bytes, links)).toThrow();
   });
 });

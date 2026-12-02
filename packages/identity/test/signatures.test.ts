@@ -352,8 +352,8 @@ describe("a signer", () => {
 test("a signature's bytes do not read as an object of another schema, nor an object's as a signature", async () => {
   const signature = await sign(hello, signer(ed25519));
   expect(() => decodeObject(bytesOf(signature), note)).toThrow();
-  // @ts-expect-error: the bytes are typed as those of a note, not of a signature; the test sees the runtime refuse them as well.
+  // @ts-expect-error: the bytes are typed as those of a note, not of a signature.
   expect(() => decodeObject(hello.bytes, signatures.schema)).toThrow();
-  // @ts-expect-error: the bytes are typed as those of a schema, not of a signature; the test sees the runtime refuse them as well.
+  // @ts-expect-error: the bytes are typed as those of a schema, not of a signature.
   expect(() => decodeObject(note.bytes, signatures.schema)).toThrow();
 });

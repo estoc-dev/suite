@@ -66,7 +66,7 @@ describe("a keyring", () => {
     };
     const backend = new SqliteBackend(nodeDatabases());
     const keyring = keyringOver(backend, loadIdentity([handwrittenScheme]).secretKeys);
-    // @ts-expect-error: an object written by hand has no private curve of a `CurveScheme`; the test sees the runtime refuse it as well.
+    // @ts-expect-error: an object written by hand has no private curve of a `CurveScheme`.
     await expect(keyring.generate(handwrittenScheme)).rejects.toThrow(/not one a curve signs in/);
     expect(await recordedStatements.boundTo(await new Store(backend).snapshot()).members()).toEqual([]);
   });

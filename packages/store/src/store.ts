@@ -1,4 +1,4 @@
-import { type Bytes, type Link, linkOf, readObject } from "@estoc/object";
+import { type Bytes, type Link, linkOf } from "@estoc/object";
 import {
   type Batch,
   closureIn,
@@ -9,7 +9,7 @@ import {
   recordsOf,
 } from "./batch.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
-import { collectionSchema, membersOf } from "./collection-object.ts";
+import { readMembers } from "./collection-object.ts";
 import { FunctionTable } from "./mapping.ts";
 import { KeptRows } from "./source.ts";
 import type { SqliteBackend } from "./sqlite-backend.ts";
@@ -72,7 +72,7 @@ export class StoreOf implements Store {
   }
 
   async heldCollection(link: Link<unknown>): Promise<Collection> {
-    const members = membersOf(await readObject(this, link, collectionSchema));
+    const members = await readMembers(this, link);
     return new Collection(expressionOf(heldBlobs), this.#keptRows.sourceOfMembers(members));
   }
 

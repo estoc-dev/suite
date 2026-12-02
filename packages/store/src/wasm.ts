@@ -56,10 +56,8 @@ function originNameOf(path: string): string {
 }
 
 /**
- * - must: open `files` in a dedicated worker of a page that is cross-origin isolated; elsewhere the
- *   `opfs` file system of SQLite is absent, and opening them fails.
- * - must: ask the browser to persist the storage of the origin, which it may otherwise clear with
- *   the files.
+ * must: open `files` in a dedicated worker of a page that is cross-origin isolated; elsewhere the
+ * `opfs` file system of SQLite is absent, and opening them fails.
  */
 export async function wasmDatabases(files?: OriginFiles): Promise<SqliteDatabases> {
   const [keptOutcomesName, blobsName] =

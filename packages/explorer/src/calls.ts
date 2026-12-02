@@ -84,7 +84,7 @@ export const actionsCall = {
 
 /**
  * must: write `targetSchemas` as a map from the name of a field of the request to a link to the schema
- * of the objects that the links of that field are to; no reader checks its shape.
+ * of the objects that the links of that field are to.
  */
 export const actionSchema = schema("Action", {
   request: link<Schema>(),

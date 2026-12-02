@@ -219,10 +219,10 @@ describe("what is made of a collection bound to a snapshot", () => {
     expect(await namesOf(bound.rowsWhere("count", 2))).toEqual(["open"]);
     expect(await citiesOf(bound.linksAt("home").rowsOf(place))).toEqual(["Lisbon", "Porto"]);
     expect(await namesOf(bound.rowsOfEachLinkFrom("home"))).toEqual(["open", "shut"]);
-    const placeAndItsSchemaAndThat = 3;
+    const closureSizeOfPlace = 3;
     expect(await namesOf(bound.rowsOfEachInClosureAt("home"))).toEqual([
-      ...Array(placeAndItsSchemaAndThat).fill("open"),
-      ...Array(placeAndItsSchemaAndThat).fill("shut"),
+      ...Array(closureSizeOfPlace).fill("open"),
+      ...Array(closureSizeOfPlace).fill("shut"),
     ]);
     expect(await citiesOf(bound.rowsJoinedAt("home", linkedCity))).toEqual(["Lisbon", "Porto"]);
     expect(await namesOf(bound.union(shopRows.rowsWhere("count", 3)))).toEqual(["open", "shut"]);

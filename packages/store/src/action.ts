@@ -37,7 +37,6 @@ type TargetSchemas<Q extends ValueMap> = {
 // why: `perform` reads what an action runs, which nothing outside this package can.
 let runOf: <Q extends ValueMap, R extends ValueMap, E extends object>(action: Action<Q, R, E>) => Run<Q, R, E>;
 
-/** must: give each action a request schema of its own, since what offers several actions tells them apart by it. */
 export class Action<Q extends ValueMap, R extends ValueMap, E extends object = object> {
   readonly requestSchema: Schema<Q>;
   readonly resultSchema: Schema<R>;

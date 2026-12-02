@@ -45,10 +45,8 @@ const earliestArrivalOfObject = new NamedFunction(
 export const arrivalFunctions: readonly NamedFunction<ValueMap>[] = [earliestArrivalOfObject];
 
 /**
- * - why: the time comes of the records and not of where a store keeps a blob, so the same bytes sent
- *   by someone else change no time unless they are recorded as coming in.
- * - must: an object that names `schema` and does not fit it has a row as well, as a root has
- *   whatever it is.
+ * why: the time comes of the records and not of where a store keeps a blob, so the same bytes sent
+ * by someone else change no time unless they are recorded as coming in.
  */
 export function earliestArrivalsOf(schema: Schema): Index<ArrivalData> {
   const arrivalsOfSchema = closureArrivals.rowsWhere("schema", new LinkValue(schema.link));

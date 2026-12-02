@@ -26,7 +26,7 @@ export interface Mailboxes {
   /**
    * - must: an implementation keeps `ciphertext` waiting at the mailbox `sendId` unless the bytes that
    *   wait there and it would come to more than `quota`, in one step.
-   * - must: a ciphertext that waits already waits once.
+   * - must: a ciphertext that waits already waits once, and `put` gives true for it.
    */
   put(
     sendId: string,

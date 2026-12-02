@@ -10,7 +10,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { any, type DataOf, link, schema } from "@estoc/schema";
-import { type CollectionObject, collectionOf, collectionSchema, membersOf } from "./collection-object.ts";
+import { type CollectionObject, collectionOf, readMembers } from "./collection-object.ts";
 import { fieldValueOf } from "./field-value.ts";
 import type { FieldValue } from "./sqlite-backend.ts";
 
@@ -60,6 +60,6 @@ export async function readGroupOfRows<F extends ValueMap>(
   rows: Schema<F>,
 ): Promise<GroupOfRows<F>> {
   const { key, members } = (await readObject(reader, link, groupSchema)).data;
-  const links = membersOf(await readObject(reader, members.link, collectionSchema));
+  const links = await readMembers(reader, members.link);
   return { key, rows: await Promise.all(links.map((member) => readObject(reader, member, rows))) };
 }

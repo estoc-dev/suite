@@ -1,11 +1,6 @@
-import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, LinkValue, type Reader, readObject } from "@estoc/object";
 import { array, type DataOf, link, schema } from "@estoc/schema";
 
-/**
- * must: read the members with `membersOf`, which refuses an object that does not list each link
- * once in the order of the links as strings; the schema language cannot say that order, and what
- * decodes the object itself is given the members as they are written.
- */
 export const collectionSchema = schema("Collection", { members: array(link()) });
 
 export type CollectionData = DataOf<typeof collectionSchema>;
@@ -18,7 +13,8 @@ export function collectionOf(members: Iterable<Link<unknown>>): CollectionObject
   });
 }
 
-export function membersOf({ link, data }: CollectionObject): readonly Link<unknown>[] {
+export async function readMembers(reader: Reader, link: Link<unknown>): Promise<readonly Link<unknown>[]> {
+  const { data } = await readObject(reader, link, collectionSchema);
   const members = data.members.map((member) => member.link);
   for (const [at, member] of members.entries()) {
     const previous = members[at - 1];

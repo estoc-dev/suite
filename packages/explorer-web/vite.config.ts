@@ -1,7 +1,6 @@
 import solid from "@solidjs/vite-plugin";
 import { defineConfig } from "vitest/config";
 
-// must: start main.ts of @estoc/explorer on this port while the pages are served from here.
 const runtimeOrigin = "http://127.0.0.1:4750";
 const port = 4751;
 

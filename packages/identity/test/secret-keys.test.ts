@@ -86,7 +86,7 @@ describe("a Secret Key", () => {
 
   it("is not written in a scheme written by hand with the members of one a curve signs in", () => {
     const kit = loadIdentity([handwrittenScheme]);
-    // @ts-expect-error: refused at compile time too
+    // @ts-expect-error: an object written by hand has no private curve of a `CurveScheme`; the test sees the runtime refuse it as well.
     expect(() => kit.secretKeys.encode(handwrittenScheme, secret)).toThrow(/not one a curve signs in/);
   });
 
@@ -112,7 +112,7 @@ describe("the scheme Secret Keys give by a name", () => {
   });
 
   it("is none for a scheme written by hand with the members of one a curve signs in", () => {
-    // @ts-expect-error: refused at compile time too
+    // @ts-expect-error: an object written by hand has no private curve of a `CurveScheme`; the test sees the runtime refuse it as well.
     const scheme: CurveScheme = handwrittenScheme;
     expect(loadIdentity([scheme]).secretKeys.schemeNamed(scheme.name)).toBeUndefined();
   });

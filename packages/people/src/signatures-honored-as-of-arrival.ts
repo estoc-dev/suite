@@ -82,7 +82,7 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
   },
 );
 
-/** must: `earliestArrivals` hold one row of each object, as those of `earliestArrivalsOf` do. */
+/** must: give `earliestArrivals` with at most one row of each object. */
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
   earliestArrivals: UniformCollection<ArrivalData>,

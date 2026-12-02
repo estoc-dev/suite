@@ -5,7 +5,7 @@ export type FieldValue = number | string | Uint8Array;
 export type SqliteValue = FieldValue | null;
 
 export interface SqliteConnection {
-  /** must: finalize the statement before returning, so no read lock stays on a file while the caller goes through the rows. */
+  /** must: leave the statement holding no read lock on a file when returning, as the caller goes through the rows after. */
   run(statement: string, values: readonly SqliteValue[]): Record<string, SqliteValue>[];
   readonly isInTransaction: boolean;
   close(): void;

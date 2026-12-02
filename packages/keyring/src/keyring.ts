@@ -1,7 +1,6 @@
-import type { CurveScheme, KeyObject, SecretKeys, Signer } from "@estoc/identity";
+import type { SecretKeys, Signer } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import type { Reading, Task } from "@estoc/store";
-import { GenerateKeyTask } from "./generate-key-task.ts";
+import type { Reading } from "@estoc/store";
 import { heldKeys } from "./held-keys.ts";
 
 /**
@@ -13,10 +12,6 @@ export class Keyring {
 
   constructor(secretKeys: SecretKeys) {
     this.#secretKeys = secretKeys;
-  }
-
-  generateKeyTask(scheme: CurveScheme): Task<KeyObject> {
-    return new GenerateKeyTask(this.#secretKeys, scheme);
   }
 
   async signerFor(key: Link<unknown>, reading: Reading): Promise<Signer | undefined> {

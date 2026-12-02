@@ -1,5 +1,5 @@
 import { ed25519, identityKit, type SignedIdentityObject, signedIdentitySchema } from "@estoc/identity";
-import { Keyring } from "@estoc/keyring";
+import { GenerateKeyTask, Keyring } from "@estoc/keyring";
 import { type MailboxData, mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
@@ -35,7 +35,7 @@ const tasksOf = (store: Store, tasksClock: () => number = Date.now) => new Tasks
 async function person(): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
   const store = memoryStore();
   const keyring = new Keyring(secretKeys);
-  const key = await tasksOf(store).run(keyring.generateKeyTask(ed25519));
+  const key = await tasksOf(store).run(new GenerateKeyTask(secretKeys, ed25519));
   const root = await keyring.signerFor(key.link, await tasksOf(store).reading());
   if (root === undefined) throw new Error("a keyring signs with a key it generated");
   const signedIdentity = await publish(root, { at: 0 });

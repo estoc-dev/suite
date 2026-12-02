@@ -12,7 +12,7 @@ import { schema, string } from "@estoc/schema";
 import { FunctionTable, type Reading, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
-import { actorFor, Keyring } from "../src/index.ts";
+import { actorFor, GenerateKeyTask, Keyring } from "../src/index.ts";
 
 const { publish, secretKeys } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
@@ -28,7 +28,7 @@ const readingOf = (store: Store): Promise<Reading> => tasksOf(store).reading();
 
 const hold = (store: Store, { link, blobs }: SignedIdentityObject) => store.commit({ roots: [link], blobs });
 
-const generateKey = (store: Store) => tasksOf(store).run(new Keyring(secretKeys).generateKeyTask(ed25519));
+const generateKey = (store: Store) => tasksOf(store).run(new GenerateKeyTask(secretKeys, ed25519));
 
 async function generateSigner(store: Store) {
   const keyring = new Keyring(secretKeys);

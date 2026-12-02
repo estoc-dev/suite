@@ -1,6 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, type SignedIdentityObject, signedIdentitySchema } from "@estoc/identity";
-import { Keyring } from "@estoc/keyring";
+import { GenerateKeyTask, Keyring } from "@estoc/keyring";
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
@@ -49,7 +49,7 @@ async function person(): Promise<Person> {
   );
   const tasks = new Tasks(store, clock);
   const keyring = new Keyring(secretKeys);
-  const key = await tasks.run(keyring.generateKeyTask(ed25519));
+  const key = await tasks.run(new GenerateKeyTask(secretKeys, ed25519));
   const root = await keyring.signerFor(key.link, await tasks.reading());
   if (root === undefined) throw new Error("a keyring signs with a key it generated");
   const signedIdentity = await publish(root, { at: 0 });

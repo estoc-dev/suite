@@ -48,7 +48,6 @@ async function write(store: Store, ...held: readonly Held[]): Promise<void> {
   });
 }
 
-/** Each is written and recorded as written at the time it is given with, in the order given. */
 async function storeHolding(...arrivals: readonly (readonly [Held, number])[]): Promise<Store> {
   const store = emptyStore();
   for (const [held, at] of arrivals) {

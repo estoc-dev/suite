@@ -153,6 +153,25 @@ describe("a task", () => {
     expect(await heldLinksIn(store)).toEqual([]);
   });
 
+  it("gives what a promise it gives as its output is fulfilled with", async () => {
+    const tasks = new Tasks(newStore(), ticking(1000));
+    const output: string = await tasks.run({ outcomeAt: async () => ({ output: Promise.resolve("soup") }) });
+    expect(output).toBe("soup");
+  });
+
+  it("fails as a promise it gives as its output is rejected, which leaves the store as it was", async () => {
+    const store = newStore();
+    const failure = new Error("the soup is not read");
+    const run = new Tasks(store, ticking(1000)).run({
+      async outcomeAt(reading) {
+        const { batch } = await taskWritingNote("soup").outcomeAt(reading);
+        return { output: Promise.reject(failure), batch };
+      },
+    });
+    await expect(run).rejects.toBe(failure);
+    expect(await heldLinksIn(store)).toEqual([]);
+  });
+
   it("fails as the store refuses its batch, which leaves the store as it was", async () => {
     const store = newStore();
     const run = new Tasks(store, ticking(1000)).run({

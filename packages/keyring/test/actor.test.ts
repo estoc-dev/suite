@@ -34,7 +34,7 @@ async function generateSigner(store: Store) {
   const keyring = new Keyring(secretKeys);
   const key = await generateKey(store);
   const signer = await keyring.signerFor(key.link, await readingOf(store));
-  if (signer === undefined) throw new Error("a keyring signs with a key it generated");
+  if (signer === undefined) throw new Error(`the keyring gives no signer for ${key.link}, which was just generated`);
   return signer;
 }
 

@@ -95,12 +95,16 @@ export async function perform<Q extends ValueMap, R extends ValueMap>(
   }
   const notingTasks = new NotingTasks(tasks);
   let data: R;
+  let commits: readonly Link<unknown>[];
   try {
     data = await runOf(action)(validRequest, notingTasks, environment);
   } finally {
     notingTasks.close();
+    // why: an action that throws waits as one that answers does, so once either is given back, no
+    // run begun before it still has a batch to put.
+    commits = await notingTasks.settledLinks();
   }
-  return { result: encodeObject(action.resultSchema, data), commits: await notingTasks.settledLinks() };
+  return { result: encodeObject(action.resultSchema, data), commits };
 }
 
 function linksAt(value: Value | undefined): Link<unknown>[] {
@@ -122,7 +126,7 @@ class NotingTasks implements Tasks {
     return this.#tasks.reading();
   }
 
-  run<O>(task: Task<O>): Promise<O> {
+  run<O>(task: Task<O>): Promise<Awaited<O>> {
     // why: the answer waits for each run begun before it, so what such a run proposes late is still
     // among the commits of the answer.
     const isBegunAfterAnswer = this.#isClosed;

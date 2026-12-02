@@ -167,6 +167,21 @@ describe("an action performed in the tasks of a store", () => {
     expect(commits).toEqual(roots);
   });
 
+  it("gives no commit of a task whose output is a promise that is rejected, of which the store holds nothing", async () => {
+    const addAfterFailure = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
+      const failure = new Error("the card is not read");
+      const run = tasks.run({
+        outcomeAt: async () => ({ output: Promise.reject(failure), batch: addingBatch("king") }),
+      });
+      await expect(run).rejects.toBe(failure);
+      return tasks.run(taskAddingCard(name));
+    });
+    const store = newStore();
+    const { commits } = await perform(tasksOver(store), addAfterFailure, { name: "ace" });
+    expect(commits).toEqual([card("ace").link]);
+    expect(await cardNamesIn(await store.snapshot())).toEqual(["ace"]);
+  });
+
   it("gives the commits of tasks under way at once, in either order", async () => {
     const addBoth = actionOver(schema("Add Both Cards", {}), schema("Added Both Cards", {}), async (_, tasks) => {
       const { statements = [], blobs } = writtenObjectsOf([card("ace").link], 0);
@@ -316,6 +331,38 @@ describe("an action performed in the tasks of a store", () => {
     const store = newStore();
     await expect(perform(tasksOver(store), addThenFail, { name: "ace" })).rejects.toBe(failure);
     expect(await cardNamesIn(await store.snapshot())).toEqual(["ace"]);
+  });
+
+  it("fails once the task under way when it threw has ended, with what that task proposed in the store", async () => {
+    const failure = new Error("the card is not waited for");
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tasksUnderWay: Promise<unknown>[] = [];
+    const addAndFail = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
+      tasksUnderWay.push(
+        tasks.run({
+          async outcomeAt(reading) {
+            await released;
+            return taskAddingCard(name).outcomeAt(reading);
+          },
+        }),
+      );
+      throw failure;
+    });
+    const store = newStore();
+    let hasFailed = false;
+    const performed = perform(tasksOver(store), addAndFail, { name: "ace" }).catch((error: unknown) => {
+      hasFailed = true;
+      return error;
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(hasFailed).toBe(false);
+    release();
+    expect(await performed).toBe(failure);
+    expect(await cardNamesIn(await store.snapshot())).toEqual(["ace"]);
+    await Promise.all(tasksUnderWay);
   });
 
   it("refuses the batch of a task run after it threw", async () => {

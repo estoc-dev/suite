@@ -22,12 +22,17 @@ export interface TaskOutcome<O> {
  * holds a store reads that store; a task is no boundary on what it reads.
  */
 export interface Task<O> {
-  outcomeAt(reading: Reading): Promise<TaskOutcome<O>>;
+  /**
+   * why: a function property and not a method, because TypeScript compares the parameters of a
+   * method both ways. As a property, a task that asks for more than a reading is refused where it
+   * is assigned.
+   */
+  readonly outcomeAt: (reading: Reading) => Promise<TaskOutcome<O>>;
 }
 
 export interface Tasks {
   reading(): Promise<Reading>;
-  run<O>(task: Task<O>): Promise<O>;
+  run<O>(task: Task<O>): Promise<Awaited<O>>;
 }
 
 class StoreReading implements Reading {
@@ -69,9 +74,12 @@ class StoreTasks implements Tasks {
     return new StoreReading(this.#clock(), snapshot);
   }
 
-  async run<O>(task: Task<O>): Promise<O> {
-    const { output, batch } = await task.outcomeAt(await this.reading());
-    if (batch !== undefined) await this.#store.commit(batch);
+  async run<O>(task: Task<O>): Promise<Awaited<O>> {
+    const outcome = await task.outcomeAt(await this.reading());
+    // why: a task whose output is a promise has answered once that is fulfilled, so where it is
+    // rejected the run fails with nothing put.
+    const output = await outcome.output;
+    if (outcome.batch !== undefined) await this.#store.commit(outcome.batch);
     return output;
   }
 }

@@ -26,6 +26,7 @@ import {
   arrivalsIn,
   earliestArrivalsOf,
   FunctionTable,
+  recordedWrittenObjects,
   recordSchema,
   SqliteBackend,
   Store,
@@ -610,12 +611,25 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     expect(rows).toEqual([{ identifier, signedIdentity: new LinkValue(signedIdentity.link) }]);
   });
 
-  it("has the identity version that the acceptance carried as come at the at of the acknowledgement", async () => {
+  // The clock of the service counts up a millisecond a reading.
+  it("has the identity version that the acceptance carried as come a reading of the clock before the at of the acknowledgement", async () => {
     const { store, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
     const { object } = await signatureIn(acknowledgement, acknowledgement.link);
     const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
     const arrivals = arrivalsIn(earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot()));
-    expect(await arrivals.atOf(acceptance.signature.signedIdentity.link)).toBe(at);
+    expect(await arrivals.atOf(acceptance.signature.signedIdentity.link)).toBe(at - 1);
+  });
+
+  it("has each signature of the service as written at the at of what it signs", async () => {
+    const { store, service, at, acknowledgement } = await setUpAcknowledgedAcceptance();
+    const { object } = await signatureIn(acknowledgement, acknowledgement.link);
+    const acknowledged = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
+    const writtenAt = async (link: Link<unknown>) =>
+      (
+        await dataOf(recordedWrittenObjects.rowsWhere("object", new LinkValue(link)).boundTo(await store.snapshot()))
+      ).map((data) => data.at);
+    expect(await writtenAt(service.link)).toEqual([at]);
+    expect(await writtenAt(acknowledgement.link)).toEqual([acknowledged.at]);
   });
 });
 
@@ -693,7 +707,8 @@ describe("a mailbox service started again", () => {
     const startedElsewhere = await memoryService({ store: elsewhere, origin: "https://post.example", start: 500 });
     const signedElsewhere = await bundleOf(await getRoot(startedElsewhere.service));
 
-    // A start reads the store once for each of the two views it selects by, and the second is held.
+    // A start reads the store to load its notary, then takes the snapshot it selects a Service by.
+    // That second reading is held until the other Service is written.
     let release = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -709,11 +724,18 @@ describe("a mailbox service started again", () => {
     await store.write({ roots: [first.link], blobs: first.blobs });
     await memoryService({ store, start: 1_000 });
     heldCounts = 0;
-    const starting = memoryService({ store, start: 2_000 });
+    const starting = loadMailboxService(keyringOf(serviceSigner), {
+      origin: "https://mail.example",
+      store,
+      accounts: new MemoryAccounts(),
+      mailboxes: new MemoryMailboxes(),
+      terms,
+      clock: () => 2_000,
+    });
     await vi.waitFor(() => expect(heldCounts).toBe(2));
     await store.write({ roots: [signedElsewhere.link], blobs: [...signedElsewhere.blobs()] });
     release();
-    const { service } = await starting;
+    const service = await starting;
 
     const { signature, data } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(crisis.link);
@@ -1039,7 +1061,7 @@ describe("a mailbox service whose store holds a later identity version than a re
     return { service, actor, postHoldingLaterVersion, root: await rootOf(service) };
   }
 
-  it("signs an acknowledgement at when the request came in, however long reading that version takes", async () => {
+  it("signs an acknowledgement at the at of the task that answers, however long reading that version takes", async () => {
     const clock = { now: 1_000 };
     const { actor, postHoldingLaterVersion, root } = await serviceHoldingLaterVersion({ clock });
     const acceptance = await actor.sign(root.offer);

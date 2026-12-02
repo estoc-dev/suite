@@ -55,7 +55,7 @@ async function person(): Promise<Person> {
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
-  await new Intake(to.store, to.environment.clock).receive(bundle);
+  await new Intake(to.store).receive(bundle, clock());
 }
 
 async function acquaintances(): Promise<[Person, Person]> {

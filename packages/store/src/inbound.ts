@@ -30,15 +30,13 @@ export interface ReceivedBundle {
  */
 export class Intake {
   readonly #store: Store;
-  readonly #clock: () => number;
 
-  constructor(store: Store, clock: () => number = Date.now) {
+  constructor(store: Store) {
     this.#store = store;
-    this.#clock = clock;
   }
 
-  async receive(bundle: ReceivedBundle, via?: EncodedObject): Promise<InboundObject> {
-    const data: InboundData = { bundle: new LinkValue(bundle.link), at: this.#clock() };
+  async receive(bundle: ReceivedBundle, at: number, via?: EncodedObject): Promise<InboundObject> {
+    const data: InboundData = { bundle: new LinkValue(bundle.link), at };
     const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: new LinkValue(via.link) });
     const viaBlobs = via === undefined ? [] : blobsOf(via);
     await this.#store.write({ roots: [bundle.link], blobs: bundle.blobs() });

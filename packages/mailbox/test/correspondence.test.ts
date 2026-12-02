@@ -75,7 +75,7 @@ async function personActingAs(
   await store.write({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
   await store.record(writtenObjectsOf([signedIdentity.link], clock()));
   const post = new Post(store, { transports: [network.transport], clock });
-  const intake = new Intake(store, clock);
+  const intake = new Intake(store);
   const actor = actorOver(store);
   const correspondence = post.correspondenceAs(actor);
   return { actor, signedIdentity, store, post, intake, correspondence };
@@ -99,11 +99,11 @@ async function openInbox({ post }: Person, on = network): Promise<OpenedInbox> {
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())));
+  await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())), clock());
 }
 
 const seeIdentityVersion = ({ intake }: Person, identityVersion: SignedIdentityObject) =>
-  receiveIdentityVersion(identityVersion, intake);
+  receiveIdentityVersion(identityVersion, intake, clock());
 
 async function grantMailboxes(from: Person, to: Person, mailboxes: readonly OpenedInbox[]) {
   await seeIdentityVersion(from, to.signedIdentity);
@@ -295,7 +295,7 @@ describe("sending to someone", () => {
     const [alice, bob] = await Promise.all([person(1), person(2)]);
     const placeSchema = schema("Other transport", { place: string() });
     const other = mailboxBundle(new Uint8Array(32), encodeObject(placeSchema, { place: "elsewhere" }));
-    await bob.intake.receive(other);
+    await bob.intake.receive(other, clock());
     const { inbox, pickup } = await openInbox(bob);
     await seeIdentityVersion(bob, alice.signedIdentity);
     const givenGrant = await bob.correspondence.grant(alice.signedIdentity, [other.link, inbox.mailbox]);

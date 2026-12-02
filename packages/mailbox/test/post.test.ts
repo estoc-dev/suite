@@ -52,7 +52,7 @@ async function postAt(network: MemoryNetwork, store = new Store(new SqliteBacken
 }
 
 async function handOver({ store }: { readonly store: Store }, mailbox: Bundle) {
-  await new Intake(store).receive(mailbox);
+  await new Intake(store).receive(mailbox, 0);
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new SqliteBackend(nodeDatabases())) {

@@ -155,7 +155,7 @@ describe("an identity version received from elsewhere", () => {
     const first = await publish(root, { at: 1_000 });
     const listing = await publish(root, { prior: first, agents: [agent.key], at: 2_000 });
     const store = emptyStore();
-    await receiveIdentityVersion(listing, new Intake(store, () => 5));
+    await receiveIdentityVersion(listing, new Intake(store), 5);
 
     const person = await (await view(store, peopleView)).personIdentifiedBy(first.identity.identifier);
     expect((await person?.identityVersions())?.map(({ link }) => link)).toEqual([first.link, listing.link]);
@@ -167,7 +167,7 @@ describe("an identity version received from elsewhere", () => {
     const byAgent = await actorCarrying(agent, listing).sign(encodeObject(note, { text: "hello" }));
     const store = emptyStore();
     expect(await (await view(store, peopleView)).honors(byAgent)).toBe(false);
-    await receiveIdentityVersion(listing, new Intake(store, () => 5));
+    await receiveIdentityVersion(listing, new Intake(store), 5);
     expect(await (await view(store, peopleView)).honors(byAgent)).toBe(true);
   });
 
@@ -175,7 +175,7 @@ describe("an identity version received from elsewhere", () => {
     const first = await publish(root, { at: 1_000 });
     const later = await publish(root, { prior: first, at: 2_000 });
     const store = emptyStore();
-    await receiveIdentityVersion(later, new Intake(store, () => 5));
+    await receiveIdentityVersion(later, new Intake(store), 5);
 
     const arrivals = arrivalsIn(earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot()));
     expect(await arrivals.atOf(later.link)).toBe(5);

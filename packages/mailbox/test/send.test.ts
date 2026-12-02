@@ -16,7 +16,7 @@ async function prepareSender() {
   const store = new Store(new SqliteBackend(nodeDatabases()));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
-  await new Intake(store).receive(mailbox);
+  await new Intake(store).receive(mailbox, 0);
   await store.write({ roots: [hello.link], blobs: [hello.bytes, ...note.blobs] });
   const environment = { transports: [network.transport], clock: () => 1000 };
   return { store, queue, mailbox, environment };

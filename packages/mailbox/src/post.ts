@@ -2,7 +2,7 @@ import type { Bundle } from "@estoc/bundle";
 import type { Actor } from "@estoc/identity";
 import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
-import { Intake, RefusedBatch, type Store, writtenObjectsOf } from "@estoc/store";
+import { Intake, RefusedBatch, type Store, Tasks, writtenObjectsOf } from "@estoc/store";
 import { Correspondence } from "./correspondence.ts";
 import { heldMailboxKeys } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
@@ -27,23 +27,21 @@ type TransportBytes = { readonly bytes: Bytes<EncodedObject> };
 export class Post {
   readonly #store: Store;
   readonly #transports: readonly Transport[];
-  readonly #clock: () => number;
-  readonly #intake: Intake;
+  readonly #tasks: Tasks;
 
   constructor(store: Store, { transports, clock = Date.now }: PostOptions) {
     this.#store = store;
     this.#transports = transports;
-    this.#clock = clock;
-    this.#intake = new Intake(store, clock);
+    this.#tasks = new Tasks(store, clock);
   }
 
   correspondenceAs(actor: Actor): Correspondence {
-    return new Correspondence(this.#store, this, actor, this.#clock);
+    return new Correspondence(this.#store, this, actor, this.#tasks);
   }
 
   async outbox(mailbox: Link<EncodedObject<MailboxData>>): Promise<Outbox> {
     const boundMailbox = await mailboxAt(mailbox, this.#store, { transports: this.#transports });
-    return new Outbox(boundMailbox, this.#store, this.#clock);
+    return new Outbox(boundMailbox, this.#store, this.#tasks);
   }
 
   async openInbox(makeTransport: (publicKey: Uint8Array) => TransportBytes | Promise<TransportBytes>): Promise<Inbox> {
@@ -62,13 +60,15 @@ export class Post {
       mailbox: new LinkValue(mailbox.link),
       secret: new LinkValue(secret.link),
     });
-    // The key is recorded first, so that a recorded mailbox has its key recorded wherever the
-    // writes are cut short.
-    await this.#store.record({
-      statements: [object.link],
-      blobs: [object, secret, mailbox, transport].flatMap((each) => blobsOf(each)),
+    await this.#tasks.run(async ({ at }) => {
+      // The key is recorded first, so that a recorded mailbox has its key recorded wherever the
+      // writes are cut short.
+      await this.#store.record({
+        statements: [object.link],
+        blobs: [object, secret, mailbox, transport].flatMap((each) => blobsOf(each)),
+      });
+      await this.#store.record(writtenObjectsOf([mailbox.link], at));
     });
-    await this.#store.record(writtenObjectsOf([mailbox.link], this.#clock()));
     return this.#inbox(mailbox, object.link, key);
   }
 
@@ -86,19 +86,19 @@ export class Post {
   }
 
   #inbox(mailbox: EncodedObject<MailboxData>, key: Link<EncodedObject<MailboxKeyData>>, opener: MailboxKey) {
-    return new Inbox(mailbox, key, opener, this.#intake);
+    return new Inbox(mailbox, key, opener, this.#store, this.#tasks);
   }
 }
 
 export class Outbox {
   readonly #mailbox: Mailbox;
   readonly #store: Store;
-  readonly #clock: () => number;
+  readonly #tasks: Tasks;
 
-  constructor(mailbox: Mailbox, store: Store, clock: () => number) {
+  constructor(mailbox: Mailbox, store: Store, tasks: Tasks) {
     this.#mailbox = mailbox;
     this.#store = store;
-    this.#clock = clock;
+    this.#tasks = tasks;
   }
 
   get mailbox(): Link<EncodedObject<MailboxData>> {
@@ -109,14 +109,15 @@ export class Outbox {
     await this.#mailbox.send(root, (await this.#store.closure(root)).values());
     const { mailbox } = this;
     const bundle = root as Link<never>;
-    const at = this.#clock();
-    const outbound = encodeObject(outboundSchema, {
-      bundle: new LinkValue(bundle),
-      mailbox: new LinkValue(mailbox),
-      at,
+    return this.#tasks.run(async ({ at }) => {
+      const outbound = encodeObject(outboundSchema, {
+        bundle: new LinkValue(bundle),
+        mailbox: new LinkValue(mailbox),
+        at,
+      });
+      await this.#store.record({ statements: [outbound.link], blobs: blobsOf(outbound) });
+      return { direction: "outbound", bundle, mailbox, at, link: outbound.link };
     });
-    await this.#store.record({ statements: [outbound.link], blobs: blobsOf(outbound) });
-    return { direction: "outbound", bundle, mailbox, at, link: outbound.link };
   }
 }
 
@@ -124,18 +125,21 @@ export class Inbox {
   readonly key: Link<EncodedObject<MailboxKeyData>>;
   readonly #mailbox: EncodedObject<MailboxData>;
   readonly #opener: MailboxKey;
-  readonly #intake: Intake;
+  readonly #store: Store;
+  readonly #tasks: Tasks;
 
   constructor(
     mailbox: EncodedObject<MailboxData>,
     key: Link<EncodedObject<MailboxKeyData>>,
     opener: MailboxKey,
-    intake: Intake,
+    store: Store,
+    tasks: Tasks,
   ) {
     this.#mailbox = mailbox;
     this.key = key;
     this.#opener = opener;
-    this.#intake = intake;
+    this.#store = store;
+    this.#tasks = tasks;
   }
 
   get mailbox(): Link<EncodedObject<MailboxData>> {
@@ -178,7 +182,9 @@ export class Inbox {
   }
 
   async #keep(bundle: Bundle): Promise<Delivery> {
-    const { link, data } = await this.#intake.receive(bundle, this.#mailbox);
-    return { direction: "inbound", bundle: bundle.link, mailbox: this.mailbox, at: data.at, link };
+    return this.#tasks.run(async ({ at }) => {
+      const { link } = await new Intake(this.#store).receive(bundle, at, this.#mailbox);
+      return { direction: "inbound", bundle: bundle.link, mailbox: this.mailbox, at, link };
+    });
   }
 }

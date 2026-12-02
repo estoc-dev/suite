@@ -13,7 +13,7 @@ import {
   schemaOf,
   type ValueMap,
 } from "@estoc/object";
-import { peopleView, receiveIdentityVersion } from "@estoc/people";
+import { peopleIn, receiveIdentityVersion } from "@estoc/people";
 import { sendableBlobs, type Task, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
@@ -91,7 +91,7 @@ class MailboxService {
     const [latest, ...earlier] = await this.#tasks.run(async (task) => {
       const locations = await task.view(locationsView);
       const listings: { readonly link: Link<unknown>; readonly offers: readonly Link<unknown>[] }[] = [];
-      for (const { link, object } of await locations.servicesOf(this.#notary.identifier, await task.view(peopleView))) {
+      for (const { link, object } of await locations.servicesOf(this.#notary.identifier, peopleIn(task))) {
         const { offers } = (await readObject(task, object, serviceSchema)).data;
         listings.push({ link, offers: offers.map((offer) => offer.link) });
       }
@@ -150,7 +150,7 @@ class MailboxService {
     const { key, signedIdentity } = signature;
     await this.#tasks.run((task) => receiveIdentityVersion(signedIdentity, task));
     return this.#tasks.run(async (task) => {
-      if (await (await task.view(peopleView)).honors(signature)) return answerIn({ signature, bundle }, task);
+      if (await peopleIn(task).honors(signature)) return answerIn({ signature, bundle }, task);
       return answer(
         403,
         `the signature by ${key.link} is not honored by the identity versions of ${signedIdentity.identity.identifier}`,
@@ -347,7 +347,7 @@ export async function loadMailboxService(
       encodeObject(mailboxOfferSchema, { identity, retention, quota, size }),
     ];
     const locations = await task.view(locationsView);
-    const [latest] = await locations.servicesOf(loaded.identifier, await task.view(peopleView));
+    const [latest] = await locations.servicesOf(loaded.identifier, peopleIn(task));
     const previous = latest === undefined ? undefined : (await readObject(task, latest.object, serviceSchema)).data;
     const next: ServiceData = { origin, at: task.at, offers: offers.map(({ link }) => new LinkValue(link)) };
     if (previous === undefined || formOf(previous) !== formOf(next))

@@ -17,7 +17,7 @@ import {
   ObjectValue,
   objectFormat,
 } from "@estoc/object";
-import { type Actor, actorSigningWith, peopleFunctions, peopleView } from "@estoc/people";
+import { type Actor, actorSigningWith, peopleFunctions, peopleIn } from "@estoc/people";
 import {
   arrivalFunctions,
   arrivalsIn,
@@ -134,12 +134,12 @@ async function send(from: Person, to: Person, root: Link<unknown>) {
   await to.collect();
 }
 
-const peopleAsOfArrivalIn = async (task: Task) =>
-  (await task.view(peopleView)).asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(task.snapshot)));
+const peopleAsOfArrivalIn = (task: Task) =>
+  peopleIn(task).asOfArrival(arrivalsIn(signedIdentityArrivals.boundTo(task.snapshot)));
 
 const grantFrom = ({ tasks }: Person, from: Person, to: Person) =>
   tasks.run(async (task) =>
-    (await task.view(grantSeriesView)).grantFrom(from.identifier, to.identifier, await peopleAsOfArrivalIn(task)),
+    (await task.view(grantSeriesView)).grantFrom(from.identifier, to.identifier, peopleAsOfArrivalIn(task)),
   );
 
 describe("the index of mailbox grants", () => {

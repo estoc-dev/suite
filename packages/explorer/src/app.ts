@@ -27,6 +27,11 @@ import { arrivalFunctions } from "@estoc/store";
 
 const environment: Options = { transports: [httpTransport] };
 
+/**
+ * must: a page has any of these actions performed on any request, so it signs and sends as any Signed
+ * Identity that the store holds, where the store records a Secret Key of the root or of an agent of
+ * its current version.
+ */
 export const explorerApp: App = {
   lists: [
     ...storeLists,

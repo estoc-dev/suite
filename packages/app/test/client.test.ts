@@ -12,7 +12,6 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
-  FunctionTable,
   heldObjectSchema,
   indexOver,
   memberObjectOf,
@@ -35,7 +34,17 @@ import {
   Runtime,
   recordedStatementSchema,
 } from "../src/index.ts";
-import { appListing, channelEnds, clientOf, image, note, noteBlobs, noteSchema, storeOfNote } from "./fixtures.ts";
+import {
+  appListing,
+  channelEnds,
+  clientOf,
+  image,
+  note,
+  noteBlobs,
+  noteSchema,
+  storeOfApp,
+  storeOfNote,
+} from "./fixtures.ts";
 
 const heldBlobsIn = (rows: readonly Uint8Array[]) => rows.map((bytes) => decodeObject(bytes, heldBlobSchema).data);
 
@@ -436,9 +445,6 @@ const functionOverNotes = <F extends ValueMap>(
     if (note !== undefined) yield* rows(note);
   });
 
-const storeRunning = (...functions: readonly NamedFunction<ValueMap>[]) =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(functions));
-
 describe("a client of a runtime that is given the list of an index", () => {
   const notedTextSchema = schema("Noted Text", { text: string(), note: link() });
   const notedTextsOfNote = functionOverNotes(notedTextSchema, "noted texts", ({ link, data }) => {
@@ -447,9 +453,10 @@ describe("a client of a runtime that is given the list of an index", () => {
   });
   const notedTexts = indexOver(recordedStatements, notedTextsOfNote);
   const notesList = listOf(notedTexts, "Notes by text", ["text"]);
+  const notesApp = appListing([notesList], [], [notedTextsOfNote]);
 
   async function storeRecording(...texts: readonly string[]): Promise<Store> {
-    const store = storeRunning(notedTextsOfNote);
+    const store = storeOfApp(notesApp);
     await recordNotes(store, ...texts);
     return store;
   }
@@ -467,7 +474,7 @@ describe("a client of a runtime that is given the list of an index", () => {
   const textsIn = (rows: readonly Uint8Array[]) => rows.map((bytes) => decodeObject(bytes, notedTextSchema).data.text);
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {
-    const lists = await clientOf(await storeRecording(), [notesList]).lists();
+    const lists = await clientOf(await storeRecording(), notesApp).lists();
     expect(lists.map(({ data }) => data.name)).toEqual(["Records", "Blobs", "Schemas", "Links", "Notes by text"]);
     expect(lists.at(-1)?.data).toEqual({
       name: "Notes by text",
@@ -479,12 +486,12 @@ describe("a client of a runtime that is given the list of an index", () => {
   it("reads the schema that the rows of the index are written to, though the store does not hold it", async () => {
     const store = await storeRecording("a");
     expect(await store.get(notedTextSchema.link)).toBeUndefined();
-    expect(await clientOf(store, [notesList]).get(notedTextSchema.link)).toEqual(notedTextSchema.bytes);
+    expect(await clientOf(store, notesApp).get(notedTextSchema.link)).toEqual(notedTextSchema.bytes);
   });
 
   it("reads a page of it as the rows of the index, in the order of the list", async () => {
     const store = await storeRecording("b", "c", "a");
-    const client = clientOf(store, [notesList]);
+    const client = clientOf(store, notesApp);
     const blobCount = await blobCountOf(store);
     const page = await client.page("Notes by text", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 3, blobCount });
@@ -496,7 +503,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   it("reads the rows of the list it is given as objects of the schema of the list, with the counts of their page", async () => {
     const store = await storeRecording("b", "c", "a");
-    const client = clientOf(store, [notesList]);
+    const client = clientOf(store, notesApp);
     const page = await client.rowsOf(notesList, -2, 2);
     expect(page).toMatchObject({ start: 1, rowCount: 3, blobCount: await blobCountOf(store) });
     expect(page.rows.map(({ schema, data }) => [schema.link, data.text])).toEqual([
@@ -508,7 +515,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   it("reads a page of it with the rows of what was recorded since the one before", async () => {
     const store = await storeRecording("b");
-    const client = clientOf(store, [notesList]);
+    const client = clientOf(store, notesApp);
     expect(textsIn((await client.page("Notes by text", 0, 10)).rows)).toEqual(["b"]);
     await recordNotes(store, "a");
     const page = await client.page("Notes by text", 0, 10);
@@ -519,7 +526,7 @@ describe("a client of a runtime that is given the list of an index", () => {
   it("reads a page of it as the store is, whatever the index of the list is bound to", async () => {
     const store = await storeRecording("b");
     const boundList = listOf(notedTexts.boundTo(await store.snapshot()), "Notes by text", ["text"]);
-    const client = clientOf(store, [boundList]);
+    const client = clientOf(store, appListing([boundList], [], notesApp.functions));
     await recordNotes(store, "a");
     const page = await client.page("Notes by text", 0, 10);
     expect(page).toMatchObject({ rowCount: 2, blobCount: await blobCountOf(store) });
@@ -528,7 +535,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   it("reads a page of it at the count of blobs of an earlier one as that page, though a row was recorded before its rows since", async () => {
     const store = await storeRecording("b", "c");
-    const client = clientOf(store, [notesList]);
+    const client = clientOf(store, notesApp);
     const earlier = await client.page("Notes by text", 1, 1);
     expect(textsIn(earlier.rows)).toEqual(["c"]);
     await recordNotes(store, "a");
@@ -537,7 +544,7 @@ describe("a client of a runtime that is given the list of an index", () => {
   });
 
   it("reads a page of it without the rows of what the index fails on", async () => {
-    const client = clientOf(await storeRecording("b", "unreadable", "a"), [notesList]);
+    const client = clientOf(await storeRecording("b", "unreadable", "a"), notesApp);
     const page = await client.page("Notes by text", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 2 });
     expect(textsIn(page.rows)).toEqual(["a", "b"]);
@@ -550,12 +557,13 @@ describe("a client of a runtime that is given the list of an index", () => {
       return [{ text: data.text, note: new LinkValue(link) }];
     });
     const countedTexts = indexOver(recordedStatements, countedTextsOfNote);
-    const store = storeRunning(countedTextsOfNote);
+    const countedTextsApp = appListing([listOf(countedTexts, "Counted texts", ["text"])], [], [countedTextsOfNote]);
+    const store = storeOfApp(countedTextsApp);
     await recordNotes(store, "a");
     const texts: string[] = [];
     for await (const { data } of countedTexts.boundTo(await store.snapshot())) texts.push(data.text);
     expect(texts).toEqual(["a"]);
-    const page = await clientOf(store, [listOf(countedTexts, "Counted texts", ["text"])]).page("Counted texts", 0, 1);
+    const page = await clientOf(store, countedTextsApp).page("Counted texts", 0, 1);
     expect(textsIn(page.rows)).toEqual(["a"]);
     expect(readCount).toBe(1);
   });

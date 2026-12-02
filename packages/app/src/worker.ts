@@ -10,6 +10,8 @@ async function openRuntime(app: App, files: OriginFiles): Promise<Runtime> {
 }
 
 /**
+ * - must: call this in a dedicated worker of a page that is cross-origin isolated; elsewhere the files
+ *   are not opened, and each port that a page sends is closed.
  * - must: call this as the worker starts and before it awaits anything, so the listener is in place for
  *   a port that a page sends as soon as the worker is made.
  * - must: the files are of the origin and are not encrypted, so any page of the origin reads the

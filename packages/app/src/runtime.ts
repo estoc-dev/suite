@@ -67,11 +67,8 @@ function answerTo<P extends ValueMap, R extends ValueMap>(
 }
 
 /**
- * - must: a page is given the whole of the store, Secrets as well, so serve only pages whose user is
- *   inside the boundary that the store is in.
- * - must: a page has any of the actions performed on any request, so it signs and sends as any Signed
- *   Identity that the store holds, where the store records a Secret Key of the root or of an agent
- *   of its current version.
+ * must: a page is given the whole of the store, Secrets as well, and has any of the actions of the app
+ * performed on any request, so serve only pages whose user is inside the boundary that the store is in.
  */
 export class Runtime {
   readonly #answers: ReadonlyMap<string, Answer>;

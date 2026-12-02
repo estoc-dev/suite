@@ -2,7 +2,7 @@ import { Client, portChannel, Runtime } from "@estoc/app";
 import { LinkValue } from "@estoc/object";
 import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { notesApp, notesList } from "../src/app.ts";
 import { reviseNote, writeNote } from "../src/index.ts";
 
@@ -25,9 +25,13 @@ describe("a client of the notes app", () => {
   });
 
   it("reads each note it wrote as a row of Notes that holds its latest text, the one revised last at the end", async () => {
+    vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     const client = clientOfNotes();
     const milk = (await client.perform(writeNote, { text: "milk" })).result.data.note;
+    vi.setSystemTime(2_000);
     const eggs = (await client.perform(writeNote, { text: "eggs" })).result.data.note;
+    vi.setSystemTime(3_000);
     await client.perform(reviseNote, { note: milk, text: "milk, bread" });
 
     const { rows, rowCount } = await client.rowsOf(notesList, -20, 20);

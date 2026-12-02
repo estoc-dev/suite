@@ -51,7 +51,7 @@ const emptyStore = () => new Store(new SqliteBackend(nodeDatabases()));
 
 describe("a client of a runtime that is given actions", () => {
   it("lists them in the order given, each by the schemas of its request and its result and of what its fields take", async () => {
-    const client = clientOf(emptyStore(), [], [listedAction(annotate), listedAction(generateKey)]);
+    const client = clientOf(emptyStore(), appListing([], [listedAction(annotate), listedAction(generateKey)]));
     expect((await client.actions()).map(({ data }) => data)).toEqual([
       {
         request: new LinkValue(annotate.requestSchema.link),
@@ -72,7 +72,7 @@ describe("a client of a runtime that is given actions", () => {
 
   it("reads the schemas of their requests and results and of what their fields take, though the store does not hold them", async () => {
     const store = emptyStore();
-    const client = clientOf(store, [], [listedAction(annotate)]);
+    const client = clientOf(store, appListing([], [listedAction(annotate)]));
     for (const shownSchema of [annotate.requestSchema, annotatedSchema, noteSchema]) {
       expect(await store.get(shownSchema.link)).toBeUndefined();
       expect(await client.get(shownSchema.link)).toEqual(shownSchema.bytes);
@@ -81,7 +81,7 @@ describe("a client of a runtime that is given actions", () => {
 
   it("performs the action that the schema of a request names, and reads its result and what it committed", async () => {
     const store = emptyStore();
-    const client = clientOf(store, [], [listedAction(annotate), listedAction(generateKey)]);
+    const client = clientOf(store, appListing([], [listedAction(annotate), listedAction(generateKey)]));
     const request = encodeObject(generateKey.requestSchema, { scheme: ed25519.name });
 
     const { result, commits } = await client.performEncoded(request.bytes);
@@ -99,7 +99,7 @@ describe("a client of a runtime that is given actions", () => {
   });
 
   it("performs an action on the objects that the links of its request are to", async () => {
-    const client = clientOf(await storeOfNote(), [], [listedAction(annotate)]);
+    const client = clientOf(await storeOfNote(), appListing([], [listedAction(annotate)]));
     const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
 
     const { result, commits } = await client.performEncoded(request.bytes);
@@ -112,7 +112,7 @@ describe("a client of a runtime that is given actions", () => {
   });
 
   it("performs the action it is given on a request of that action, and reads its result as an object", async () => {
-    const client = clientOf(await storeOfNote(), [], [listedAction(annotate)]);
+    const client = clientOf(await storeOfNote(), appListing([], [listedAction(annotate)]));
     const { result, commits } = await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     expect(result.schema.link).toBe(annotatedSchema.link);
     expect(commits).toEqual([result.data.annotation.link]);
@@ -120,21 +120,21 @@ describe("a client of a runtime that is given actions", () => {
   });
 
   it("is refused an action that the runtime was not given", async () => {
-    const client = clientOf(emptyStore(), [], [listedAction(annotate)]);
+    const client = clientOf(emptyStore(), appListing([], [listedAction(annotate)]));
     await expect(client.perform(generateKey, { scheme: ed25519.name })).rejects.toThrow(
       `no action takes a request written to ${generateKey.requestSchema.link}`,
     );
   });
 
   it("performs an action in the environment it was listed with", async () => {
-    const client = clientOf(emptyStore(), [], [listedAction(tellTime, { clock: () => 9_000 })]);
+    const client = clientOf(emptyStore(), appListing([], [listedAction(tellTime, { clock: () => 9_000 })]));
     const { result, commits } = await client.performEncoded(encodeObject(tellTime.requestSchema, {}).bytes);
     expect(decodeObject(result, tellTime.resultSchema).data).toEqual({ at: 9_000 });
     expect(commits).toEqual([]);
   });
 
   it("is told why an action failed, and reads what the action wrote before it did", async () => {
-    const client = clientOf(emptyStore(), [], [listedAction(writeThenFail)]);
+    const client = clientOf(emptyStore(), appListing([], [listedAction(writeThenFail)]));
     const request = encodeObject(writeThenFail.requestSchema, {});
     await expect(client.performEncoded(request.bytes)).rejects.toThrow("the action failed after it wrote");
     expect(await client.get(lateNote.link)).toEqual(lateNote.bytes);
@@ -142,7 +142,7 @@ describe("a client of a runtime that is given actions", () => {
 
   it("is refused a request whose link is to an object of another schema than its field takes, and nothing is written", async () => {
     const store = await storeOfNote();
-    const client = clientOf(store, [], [listedAction(annotate)]);
+    const client = clientOf(store, appListing([], [listedAction(annotate)]));
     // why: a page writes a request with no types in hand, so a link of it can be to anything.
     const request = encodeObject<ValueMap>(annotate.requestSchema, {
       note: new LinkValue(noteSchema.link),
@@ -153,21 +153,21 @@ describe("a client of a runtime that is given actions", () => {
   });
 
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {
-    const client = clientOf(emptyStore(), [], [listedAction(generateKey)]);
+    const client = clientOf(emptyStore(), appListing([], [listedAction(generateKey)]));
     const request = objectFormat.encode(new ObjectValue(generateKey.requestSchema.link, { scheme: 25519 }));
     await expect(client.performEncoded(request)).rejects.toThrow();
     expect((await client.page("Records", 0, 10)).rowCount).toBe(0);
   });
 
   it("is refused a request written to a schema that no action takes", async () => {
-    const client = clientOf(await storeOfNote(), [], [listedAction(annotate)]);
+    const client = clientOf(await storeOfNote(), appListing([], [listedAction(annotate)]));
     await expect(client.performEncoded(note.bytes)).rejects.toThrow(
       `no action takes a request written to ${noteSchema.link}`,
     );
   });
 
   it("is refused a request that is not an object, and is answered after it", async () => {
-    const client = clientOf(emptyStore(), [], [listedAction(annotate)]);
+    const client = clientOf(emptyStore(), appListing([], [listedAction(annotate)]));
     await expect(client.performEncoded(image)).rejects.toThrow();
     expect(await client.actions()).toHaveLength(1);
   });

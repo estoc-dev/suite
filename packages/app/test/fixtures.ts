@@ -1,6 +1,6 @@
-import { encodeObject, LinkValue, linkOf, rootSchema } from "@estoc/object";
+import { encodeObject, LinkValue, linkOf, rootSchema, type ValueMap } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
-import { SqliteBackend, Store } from "@estoc/store";
+import { FunctionTable, type NamedFunction, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { onTestFinished } from "vitest";
 import {
@@ -32,14 +32,17 @@ export function channelEnds(): [Channel, Channel] {
   return [portChannel(port1), portChannel(port2)];
 }
 
-export const appListing = (lists: readonly List[] = [], actions: readonly ListedAction[] = []): App => ({
-  lists: [...storeLists, ...lists],
-  actions,
-  functions: [],
-});
+export const appListing = (
+  lists: readonly List[] = [],
+  actions: readonly ListedAction[] = [],
+  functions: readonly NamedFunction<ValueMap>[] = [],
+): App => ({ lists: [...storeLists, ...lists], actions, functions });
 
-export function clientOf(store: Store, lists: readonly List[] = [], actions: readonly ListedAction[] = []): Client {
+export const storeOfApp = ({ functions }: App): Store =>
+  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(functions));
+
+export function clientOf(store: Store, app: App = appListing()): Client {
   const [near, far] = channelEnds();
-  new Runtime(store, appListing(lists, actions)).serve(far);
+  new Runtime(store, app).serve(far);
   return new Client(near);
 }

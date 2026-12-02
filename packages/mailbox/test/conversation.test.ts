@@ -17,6 +17,7 @@ import {
   inboundSchema,
   indexOver,
   NamedFunction,
+  type ReceivedBundle,
   recordedStatements,
   recordSchema,
   SqliteBackend,
@@ -109,12 +110,13 @@ interface Person {
   readonly signedIdentity: SignedIdentityObject;
   readonly store: Store;
   readonly post: Post;
-  readonly intake: Intake;
+  receive(bundle: ReceivedBundle): Promise<unknown>;
+  seeIdentityVersion(identityVersion: SignedIdentityObject): Promise<void>;
   readonly correspondence: Correspondence;
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())));
+  await to.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())));
 }
 
 async function chat(faults: Faults = {}) {
@@ -133,9 +135,12 @@ async function chat(faults: Faults = {}) {
       (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
     );
     const post = new Post(store, { transports, clock });
-    const intake = new Intake(store, clock);
+    const intake = new Intake(store);
+    const receive = (bundle: ReceivedBundle) => intake.receive(bundle, clock());
+    const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
+      receiveIdentityVersion(identityVersion, intake, clock());
     const correspondence = post.correspondenceAs(actor);
-    return { name, actor, signedIdentity, store, post, intake, correspondence };
+    return { name, actor, signedIdentity, store, post, receive, seeIdentityVersion, correspondence };
   };
   const alice = await person("Alice", 1);
   const bob = await person("Bob", 2);
@@ -147,7 +152,7 @@ async function chat(faults: Faults = {}) {
   const mailboxFor = async (owner: Person, peer: Person) => {
     const queue = network.queue();
     const inbox = await owner.post.openInbox(() => queue.transport);
-    await receiveIdentityVersion(peer.signedIdentity, owner.intake);
+    await owner.seeIdentityVersion(peer.signedIdentity);
     const grant = await owner.correspondence.grant(peer.signedIdentity, [inbox.mailbox]);
     await handOver(owner, peer, grant.link);
     return { mailbox: inbox.mailbox, inbox, pickup: queue.pickup(inbox.mailbox) };

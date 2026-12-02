@@ -28,8 +28,12 @@ export const peopleView: View<IdentityVersionData, People> = {
  * received before the people are viewed for what goes by it, such as whether a signature that
  * carries it is honored.
  */
-export async function receiveIdentityVersion(signedIdentity: SignedIdentityObject, intake: Intake): Promise<void> {
-  await intake.receive({ link: signedIdentity.link as Link<never>, blobs: () => signedIdentity.blobs });
+export async function receiveIdentityVersion(
+  signedIdentity: SignedIdentityObject,
+  intake: Intake,
+  at: number,
+): Promise<void> {
+  await intake.receive({ link: signedIdentity.link as Link<never>, blobs: () => signedIdentity.blobs }, at);
 }
 
 export async function checkHonors(seenIdentityVersions: SeenIdentityVersions, signature: Signature): Promise<void> {

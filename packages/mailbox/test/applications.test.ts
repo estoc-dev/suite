@@ -23,7 +23,16 @@ import {
 } from "@estoc/object";
 import { peopleFunctions, peopleView, receiveIdentityVersion } from "@estoc/people";
 import { link, optional, schema, string } from "@estoc/schema";
-import { arrivalFunctions, FunctionTable, Intake, SqliteBackend, Store, view, writtenObjectsOf } from "@estoc/store";
+import {
+  arrivalFunctions,
+  FunctionTable,
+  Intake,
+  type ReceivedBundle,
+  SqliteBackend,
+  Store,
+  view,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { type Delivery, type Mailbox, type MailboxData, MailboxKey, mailboxAt, Post } from "../src/index.ts";
@@ -256,7 +265,10 @@ describe("two people who meet", () => {
       );
       const options = { transports: [network.transport], clock };
       const post = new Post(store, options);
-      const intake = new Intake(store, clock);
+      const intake = new Intake(store);
+      const receive = (bundle: ReceivedBundle) => intake.receive(bundle, clock());
+      const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
+        receiveIdentityVersion(identityVersion, intake, clock());
       const correspondence = post.correspondenceAs(actor);
       const openInbox = async () => {
         const queue = network.queue();
@@ -285,7 +297,17 @@ describe("two people who meet", () => {
         return shownLines;
       };
       const { identifier } = signedIdentity.identity;
-      return { identifier, signedIdentity, store, intake, correspondence, openInbox, say, read };
+      return {
+        identifier,
+        signedIdentity,
+        store,
+        receive,
+        seeIdentityVersion,
+        correspondence,
+        openInbox,
+        say,
+        read,
+      };
     };
     return { grace: await person(8), heidi: await person(9) };
   };
@@ -299,11 +321,11 @@ describe("two people who meet", () => {
 
     // Heidi hands over a signed identity, and Grace hands back a grant of a mailbox.
     const handedIdentity = decodeBundle(encodeBundle(heidi.signedIdentity.link, heidi.signedIdentity.blobs));
-    await grace.intake.receive(handedIdentity);
+    await grace.receive(handedIdentity);
     const heidiAsSeen = await receiverKit().signedIdentities.read(heidi.signedIdentity.link, handedIdentity);
     const atGrace = await grace.openInbox();
     const handedGrant = await bundleIn(grace, (await grace.correspondence.grant(heidiAsSeen, [atGrace.mailbox])).link);
-    await heidi.intake.receive(handedGrant);
+    await heidi.receive(handedGrant);
 
     // That grant says who Grace is, and Heidi's own grant goes to the mailbox it names.
     const graceAsSeen = (await receiverKit().signatures.read(handedGrant.link, handedGrant)).signedIdentity;
@@ -323,16 +345,16 @@ describe("two people who meet", () => {
 
   it("move a mailbox with nothing lost, and what came in at the old one still reads as a message", async () => {
     const { grace, heidi } = await twoPeople();
-    await receiveIdentityVersion(heidi.signedIdentity, grace.intake);
-    await receiveIdentityVersion(grace.signedIdentity, heidi.intake);
+    await grace.seeIdentityVersion(heidi.signedIdentity);
+    await heidi.seeIdentityVersion(grace.signedIdentity);
     const give = async (mailboxes: readonly Link<EncodedObject<MailboxData>>[]) =>
       grace.correspondence.grant(heidi.signedIdentity, mailboxes);
 
     const oldInbox = await grace.openInbox();
-    await heidi.intake.receive(await bundleIn(grace, (await give([oldInbox.mailbox])).link));
+    await heidi.receive(await bundleIn(grace, (await give([oldInbox.mailbox])).link));
     const atHeidi = await heidi.openInbox();
     const heidisGrant = await heidi.correspondence.grant(grace.signedIdentity, [atHeidi.mailbox]);
-    await grace.intake.receive(await bundleIn(heidi, heidisGrant.link));
+    await grace.receive(await bundleIn(heidi, heidisGrant.link));
     await heidi.say(grace.signedIdentity, "before the move");
     const beforeMove = await oldInbox.collect();
 

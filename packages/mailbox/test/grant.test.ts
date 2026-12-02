@@ -81,7 +81,7 @@ async function person(fill: number, backend = new SqliteBackend(nodeDatabases())
     (await view(store, peopleView)).currentIdentityVersionOf(signedIdentity.identity.identifier),
   );
   const post = new Post(store, { transports: [network.transport], clock });
-  const intake = new Intake(store, clock);
+  const intake = new Intake(store);
   const queue = network.queue();
   const inbox = await post.openInbox(() => queue.transport);
   const collect = () => inbox.collect(queue.pickup(inbox.mailbox));
@@ -119,11 +119,11 @@ async function give(from: Person, to: Person, mailboxes: Link<EncodedObject<Mail
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())));
+  await to.intake.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())), clock());
 }
 
 const seeIdentityVersion = (someone: Person, identityVersion: SignedIdentityObject) =>
-  someone.intake.receive(decodeBundle(encodeBundle(identityVersion.link, identityVersion.blobs)));
+  someone.intake.receive(decodeBundle(encodeBundle(identityVersion.link, identityVersion.blobs)), clock());
 
 async function send(from: Person, to: Person, root: Link<unknown>) {
   await handOver(to, from, to.inbox.mailbox);
@@ -174,7 +174,7 @@ describe("the index of mailbox grants", () => {
     );
     const misfitSignature = await mallory.actor.sign({ link: linkOf(misfit) });
     const blobs = [...misfitSignature.blobs, misfit, ...mailboxGrantSchema.blobs, ...bob.signedIdentity.blobs];
-    await bob.intake.receive(decodeBundle(encodeBundle(misfitSignature.link, blobs)));
+    await bob.intake.receive(decodeBundle(encodeBundle(misfitSignature.link, blobs)), clock());
 
     const data = await grantsIn(bob.store);
     expect(data.map((row) => row.signature.link)).toEqual([signature.link]);
@@ -406,6 +406,7 @@ describe("a grant by an agent that a later identity version does not list", () =
     const blobs = removalIdentityVersion.blobs.filter((blob) => linkOf(blob) !== removalIdentityVersion.link);
     await bob.intake.receive(
       decodeBundle(encodeBundle(forgedIdentityVersion.link, [forgedIdentityVersion.bytes, ...blobs])),
+      clock(),
     );
     expect(await bob.store.get(forgedIdentityVersion.link)).toEqual(forgedIdentityVersion.bytes);
 

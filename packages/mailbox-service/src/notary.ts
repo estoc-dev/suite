@@ -1,9 +1,9 @@
 import { type Actor, identityKit, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
 import { type Bytes, blobsOf, type EncodedObject, type Link, LinkValue } from "@estoc/object";
-import { type People, peopleView } from "@estoc/people";
+import { peopleView } from "@estoc/people";
 import type { DataOf } from "@estoc/schema";
-import { type Store, type View, view, writtenObjectsOf } from "@estoc/store";
+import { type Store, type Task, type View, view, writtenObjectsOf } from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
 import { recordedSignatures } from "./recorded-signatures.ts";
 
@@ -16,12 +16,10 @@ const { publish, signatures, signedIdentities } = identityKit;
 class Notary {
   readonly #actor: Actor;
   readonly #store: Store;
-  readonly #clock: () => number;
 
-  constructor(actor: Actor, store: Store, clock: () => number) {
+  constructor(actor: Actor, store: Store) {
     this.#actor = actor;
     this.#store = store;
-    this.#clock = clock;
   }
 
   get identifier(): Link<unknown> {
@@ -29,29 +27,30 @@ class Notary {
   }
 
   /** `blobs` hold what the closure of `object` takes besides the object and its schema. */
-  async sign(object: EncodedObject, blobs: readonly Bytes<unknown>[] = []): Promise<Signature> {
+  async sign(object: EncodedObject, task: Task, blobs: readonly Bytes<unknown>[] = []): Promise<Signature> {
     const signature = await this.#actor.sign(object);
-    await this.#write(signature, [...blobsOf(object), ...blobs]);
+    await this.#write(signature, task.at, [...blobsOf(object), ...blobs]);
     return signature;
   }
 
-  async renew(link: Link<unknown>, people: People): Promise<Link<unknown>> {
+  async renew(link: Link<unknown>, task: Task): Promise<Link<unknown>> {
     const signature = await signatures.read(link, this.#store);
+    const people = await task.view(peopleView);
     if (await people.honors(signature)) return link;
-    const recordedLinks = await (await view(this.#store, recordedSignaturesView)).signaturesOver(signature.object);
+    const recordedLinks = await (await task.view(recordedSignaturesView)).signaturesOver(signature.object);
     for (const recordedLink of recordedLinks) {
       if (recordedLink === link) continue;
       const recordedSignature = await signatures.read(recordedLink, this.#store);
       if (await people.honors(recordedSignature)) return recordedLink;
     }
     const renewedSignature = await this.#actor.sign({ link: signature.object });
-    await this.#write(renewedSignature);
+    await this.#write(renewedSignature, task.at);
     return renewedSignature.link;
   }
 
-  async #write(signature: Signature, blobs: readonly Bytes<unknown>[] = []): Promise<void> {
+  async #write(signature: Signature, at: number, blobs: readonly Bytes<unknown>[] = []): Promise<void> {
     await this.#store.write({ roots: [signature.link], blobs: [...signature.blobs, ...blobs] });
-    await this.#store.record(writtenObjectsOf([signature.link], this.#clock()));
+    await this.#store.record(writtenObjectsOf([signature.link], at));
   }
 }
 
@@ -73,14 +72,11 @@ export async function setUpNotary(
   return signedIdentity;
 }
 
-export async function loadNotary(
-  keyring: Pick<Keyring, "signerFor">,
-  { store, clock }: { readonly store: Store; readonly clock: () => number },
-): Promise<Notary> {
+export async function loadNotary(keyring: Pick<Keyring, "signerFor">, store: Store): Promise<Notary> {
   const recorded = await (await view(store, recordedIdentityView)).signedIdentity();
   const { identifier, root } = recorded.identity;
   const current = async () => (await view(store, peopleView)).currentIdentityVersionOf(identifier);
-  return new Notary(signatures.actor(await rootSigner(keyring, root.link), identifier, current), store, clock);
+  return new Notary(signatures.actor(await rootSigner(keyring, root.link), identifier, current), store);
 }
 
 /**

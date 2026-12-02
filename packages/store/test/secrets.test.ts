@@ -55,7 +55,7 @@ describe("an intake", () => {
     const bundle = decodeBundle(
       encodeBundle(key.link, [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs]),
     );
-    await new Intake(store).receive(bundle);
+    await new Intake(store).receive(bundle, 0);
     expect(await store.get(secret.link)).toEqual(secret.bytes);
     expect(await listOf(recordedKeys.boundTo(await store.snapshot()))).toEqual([]);
   });

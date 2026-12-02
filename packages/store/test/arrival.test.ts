@@ -43,14 +43,12 @@ const arrivalsOf = async (store: Store) => arrivalsIn(arrivalsOfCards.boundTo(aw
 function sides() {
   const backend = new SqliteBackend(memoryDatabases());
   const store = new Store(backend, functions);
-  let now = 0;
-  const intake = new Intake(store, () => now);
+  const intake = new Intake(store);
   return {
     store,
     arrivals: () => arrivalsOf(store),
     async receive(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
-      now = at;
-      await intake.receive(decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)])));
+      await intake.receive(decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)])), at);
     },
     async record(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
       await store.write({ roots: [root.link], blobs: blobsWith(root, ...others) });

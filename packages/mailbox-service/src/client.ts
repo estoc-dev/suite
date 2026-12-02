@@ -19,7 +19,7 @@ import {
 } from "@estoc/object";
 import { checkHonors, peopleView } from "@estoc/people";
 import type { DataOf } from "@estoc/schema";
-import { Intake, type Store, view } from "@estoc/store";
+import { Intake, type Store, Task } from "@estoc/store";
 import { hex } from "@scure/base";
 import { acknowledgementOpening } from "./acknowledgements.ts";
 import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
@@ -65,7 +65,7 @@ type HttpTransportData = DataOf<typeof httpTransport.schema>;
  */
 type Posting = {
   readonly store: Store;
-  readonly intake: Intake;
+  readonly clock: () => number;
   readonly origin: EncodedObject<OriginData>;
 };
 
@@ -194,11 +194,12 @@ async function post<K extends string, F extends Readonly<Record<K, LinkValue<unk
   },
   signature: Signature,
   blobs: readonly Bytes<unknown>[],
-  { store, intake, origin }: Posting,
+  { store, clock, origin }: Posting,
 ): Promise<{ readonly signature: Signature; readonly data: F }> {
   const answer = await postSigned(to.url, signature, blobs, { statuses: [200, 201] });
-  await intake.receive(answer, origin);
-  const people = await view(store, peopleView);
+  const { at } = await Task.begin(store, clock);
+  await new Intake(store).receive(answer, at, origin);
+  const people = await (await Task.begin(store, clock)).view(peopleView);
   const acknowledgement = await signatures.read(answer.link, store);
   await checkHonors(people, acknowledgement);
   const service = await people.personIdentifiedBy(to.service.identity.identifier);
@@ -281,11 +282,11 @@ class ServicePickup implements Pickup {
 
 export class Services {
   readonly #store: Store;
-  readonly #intake: Intake;
+  readonly #clock: () => number;
 
-  constructor(store: Store, intake: Intake) {
+  constructor(store: Store, clock: () => number) {
     this.#store = store;
-    this.#intake = intake;
+    this.#clock = clock;
   }
 
   /**
@@ -298,8 +299,9 @@ export class Services {
   async fetch(origin: string): Promise<Service> {
     checkOrigin(origin);
     const bundle = await bundleIn(await fetch(new URL("/", origin), REQUEST), [200]);
-    await this.#intake.receive(bundle, this.#originOf(origin));
-    const { service } = await this.#read(bundle.link);
+    const { at } = await this.#beginTask();
+    await new Intake(this.#store).receive(bundle, at, this.#originOf(origin));
+    const { service } = await this.#read(bundle.link, await this.#beginTask());
     if (service.origin !== origin) throw new Error(`the Service at ${origin} names ${service.origin}`);
     return service;
   }
@@ -350,10 +352,10 @@ export class Services {
   }
 
   async #latestOf(identifier: Link<unknown>): Promise<ServiceListing | undefined> {
-    const locations = await view(this.#store, locationsView);
-    const people = await view(this.#store, peopleView);
-    const [latest] = await locations.servicesOf(identifier, people);
-    return latest === undefined ? undefined : this.#read(latest.link);
+    const task = await this.#beginTask();
+    const locations = await task.view(locationsView);
+    const [latest] = await locations.servicesOf(identifier, await task.view(peopleView));
+    return latest === undefined ? undefined : this.#read(latest.link, task);
   }
 
   async #listedOffer<
@@ -369,8 +371,8 @@ export class Services {
     return offer;
   }
 
-  async #read(link: Link<unknown>): Promise<ServiceListing> {
-    const people = await view(this.#store, peopleView);
+  async #read(link: Link<unknown>, task: Task): Promise<ServiceListing> {
+    const people = await task.view(peopleView);
     const serviceSignature = await signatures.read(link, this.#store);
     await checkHonors(people, serviceSignature);
     const { signedIdentity, object } = serviceSignature;
@@ -379,7 +381,7 @@ export class Services {
     checkOrigin(origin);
     const posting = {
       store: this.#store,
-      intake: this.#intake,
+      clock: this.#clock,
       origin: this.#originOf(origin),
     };
     const accountOffers: AccountOffer[] = [];
@@ -405,6 +407,10 @@ export class Services {
     }
     const service = { signedIdentity, origin, at, link, account: accountOffers[0], mailbox: mailboxOffers[0] };
     return { service, accountOffers, mailboxOffers };
+  }
+
+  #beginTask(): Promise<Task> {
+    return Task.begin(this.#store, this.#clock);
   }
 
   #originOf(origin: string): EncodedObject<OriginData> {
@@ -449,5 +455,5 @@ async function bundleIn(response: Response, statuses: readonly number[], limit =
 }
 
 export function loadServices(store: Store, { clock = Date.now }: { readonly clock?: () => number } = {}): Services {
-  return new Services(store, new Intake(store, clock));
+  return new Services(store, clock);
 }

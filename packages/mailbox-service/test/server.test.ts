@@ -26,6 +26,7 @@ import {
   arrivalsIn,
   earliestArrivalsOf,
   FunctionTable,
+  recordedWrittenObjects,
   recordSchema,
   SqliteBackend,
   Store,
@@ -610,12 +611,25 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     expect(rows).toEqual([{ identifier, signedIdentity: new LinkValue(signedIdentity.link) }]);
   });
 
-  it("has the identity version that the acceptance carried as come at the at of the acknowledgement", async () => {
+  // The clock of the service counts up a millisecond a reading.
+  it("has the identity version that the acceptance carried as come a reading of the clock before the at of the acknowledgement", async () => {
     const { store, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
     const { object } = await signatureIn(acknowledgement, acknowledgement.link);
     const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
     const arrivals = arrivalsIn(earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot()));
-    expect(await arrivals.atOf(acceptance.signature.signedIdentity.link)).toBe(at);
+    expect(await arrivals.atOf(acceptance.signature.signedIdentity.link)).toBe(at - 1);
+  });
+
+  it("has each signature of the service as written at the at of what it signs", async () => {
+    const { store, service, at, acknowledgement } = await setUpAcknowledgedAcceptance();
+    const { object } = await signatureIn(acknowledgement, acknowledgement.link);
+    const acknowledged = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
+    const writtenAt = async (link: Link<unknown>) =>
+      (
+        await dataOf(recordedWrittenObjects.rowsWhere("object", new LinkValue(link)).boundTo(await store.snapshot()))
+      ).map((data) => data.at);
+    expect(await writtenAt(service.link)).toEqual([at]);
+    expect(await writtenAt(acknowledgement.link)).toEqual([acknowledged.at]);
   });
 });
 

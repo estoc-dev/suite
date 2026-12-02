@@ -1,8 +1,7 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
+import { identityKit, type Signature } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
 import {
-  type Bytes,
   blobsOf,
   type EncodedObject,
   encodeObject,
@@ -72,7 +71,6 @@ type SignedRequest = {
 class MailboxService {
   readonly #notary: Notary;
   readonly #store: Store;
-  readonly #intake: Intake;
   readonly #accounts: Accounts;
   readonly #mailboxes: Mailboxes;
   readonly #clock: () => number;
@@ -83,7 +81,6 @@ class MailboxService {
   ) {
     this.#notary = notary;
     this.#store = store;
-    this.#intake = new Intake(store, clock);
     this.#accounts = accounts;
     this.#mailboxes = mailboxes;
     this.#clock = clock;
@@ -148,7 +145,7 @@ class MailboxService {
     } catch (error) {
       return answer(400, reasonOf(error));
     }
-    await receiveIdentityVersion(signature.signedIdentity, this.#intake);
+    await receiveIdentityVersion(signature.signedIdentity, new Intake(this.#store, () => receivedAt));
     const people = await view(this.#store, peopleView);
     if (!(await people.honors(signature))) {
       const { key, signedIdentity } = signature;
@@ -186,10 +183,9 @@ class MailboxService {
     const acknowledgement =
       heldAcknowledgement === undefined
         ? (
-            await this.#acknowledge(
+            await this.#notary.sign(
               encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at }),
-              bundle,
-              acceptance.signedIdentity,
+              [...bundle.blobs()],
             )
           ).link
         : await this.#notary.renew(heldAcknowledgement, people);
@@ -209,16 +205,14 @@ class MailboxService {
     if (existingMailbox !== undefined)
       return this.#answerWith(await this.#notary.renew(existingMailbox.acknowledgement, people), 200);
     const [sendId, pickupId] = [newId(), newId()];
-    const acknowledgement = await this.#acknowledge(
+    const acknowledgement = await this.#notary.sign(
       encodeObject(mailboxAcknowledgementSchema, {
         request: new LinkValue(signature.link),
         at,
         sendId: hex.decode(sendId),
         pickupId: hex.decode(pickupId),
       }),
-      bundle,
-      signature.signedIdentity,
-      mailboxRequestSchema.blobs,
+      [...mailboxRequestSchema.blobs, ...bundle.blobs()],
     );
     const { identity: _, ...terms } = offer.data;
     const mailbox = {
@@ -234,18 +228,6 @@ class MailboxService {
     const keptMailbox = await this.#mailboxes.open(mailbox);
     if (keptMailbox.acknowledgement === acknowledgement.link) return this.#answerWith(acknowledgement.link, 201);
     return this.#answerWith(await this.#notary.renew(keptMailbox.acknowledgement, people), 200);
-  }
-
-  async #acknowledge(
-    acknowledgement: EncodedObject,
-    bundle: Bundle,
-    signedIdentity: SignedIdentityObject,
-    blobs: readonly Bytes<unknown>[] = [],
-  ): Promise<Signature> {
-    // Reading what is acknowledged takes none of the schemas in its signed
-    // identity's closure, so the bundle need not hold them, and the store
-    // takes a blob in only with its whole closure.
-    return this.#notary.sign(acknowledgement, [...signedIdentity.blobs, ...blobs, ...bundle.blobs()]);
   }
 
   async #receive(request: Request, { sendId, terms }: OpenMailbox): Promise<Response> {

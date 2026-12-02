@@ -22,7 +22,7 @@ import {
   signingText,
   solanaOffchain,
 } from "../src/index.ts";
-import { actorCarrying, byLink, schemaLinkOf } from "./fixtures.ts";
+import { byLink, schemaLinkOf } from "./fixtures.ts";
 
 const secretKey = new Uint8Array(32).fill(1);
 
@@ -130,10 +130,12 @@ describe("a scheme given as a Scheme alone", () => {
   it("signs for an identity, with signatures of its own length", async () => {
     const { signatures, publish } = loadIdentity([ed25519, p256Der]);
     const note = schema("Note", { text: string() });
-    const signature = await actorCarrying(p256Signer, await publish(p256Signer)).sign(
-      encodeObject(note, { text: "hello" }),
-    );
-    const read = await signatures.read(signature.link, byLink(signature.blobs));
+    const signedIdentity = await publish(p256Signer);
+    const signature = await signatures
+      .actor(p256Signer, signedIdentity.identity.identifier, async () => signedIdentity)
+      .sign(encodeObject(note, { text: "hello" }));
+    // A kit keeps what it signed, so another one reads the signature from its blobs.
+    const read = await loadIdentity([ed25519, p256Der]).signatures.read(signature.link, byLink(signature.blobs));
     expect(isSameKey(read.key, p256Signer.key)).toBe(true);
     expect(read.signature.length).not.toBe(64);
   });

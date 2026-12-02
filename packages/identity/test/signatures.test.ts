@@ -359,10 +359,13 @@ describe("an identity actor", () => {
     expect(sign).not.toHaveBeenCalled();
   });
 
-  it("signs once a later identity version lists its key, when the one it is made with does not", async () => {
+  it("signs once the current identity version lists its key, and not while it does not", async () => {
     const first = await publish(root, { at: 1_000 });
     const listing = await publish(root, { prior: first, agents: [agent.key], at: 2_000 });
-    const actor = signatures.actor(agent, first.identity.identifier, async () => listing);
+    let current = first;
+    const actor = signatures.actor(agent, first.identity.identifier, async () => current);
+    await expect(actor.sign(hello)).rejects.toThrow(`the signer's key does not sign for ${first.identity.link}`);
+    current = listing;
     expect(isSameKey((await actor.sign(hello)).key, agent.key)).toBe(true);
   });
 });

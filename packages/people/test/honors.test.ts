@@ -11,7 +11,7 @@ const hello = encodeObject(note, { text: "hello" });
 describe("a signature by an agent, as identity versions follow one another", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];
 
-  it("is honored when the latest identity version the reader has seen lists its agent, whichever identity version it carries", async () => {
+  it("is honored when the latest identity version the reader has seen lists its agent, though it carries an earlier one that the reader holds", async () => {
     const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
     const second = await publish(wallet, { prior: first, agents: [phone.key, laptop.key], at: 2_000 });
     const signature = await actorCarrying(laptop, first).sign(hello);

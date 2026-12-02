@@ -21,7 +21,17 @@ import {
 } from "@estoc/object";
 import { peopleFunctions, peopleView } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import { arrivalFunctions, FunctionTable, recordSchema, SqliteBackend, Store, view } from "@estoc/store";
+import {
+  arrivalFunctions,
+  arrivalsIn,
+  earliestArrivalsOf,
+  FunctionTable,
+  recordSchema,
+  SqliteBackend,
+  Store,
+  view,
+  writtenObjectSchema,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -64,6 +74,7 @@ import {
   setUpService,
   signatures,
   signedAtOrigins,
+  signedIdentities,
   signer,
   terms,
   writtenObjectsIn,
@@ -598,6 +609,14 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     const rows = await dataOf(recordedIdentityVersions.boundTo(await store.snapshot()));
     expect(rows).toEqual([{ identifier, signedIdentity: new LinkValue(signedIdentity.link) }]);
   });
+
+  it("has the identity version that the acceptance carried as come at the at of the acknowledgement", async () => {
+    const { store, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
+    const { object } = await signatureIn(acknowledgement, acknowledgement.link);
+    const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
+    const arrivals = arrivalsIn(earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot()));
+    expect(await arrivals.atOf(acceptance.signature.signedIdentity.link)).toBe(at);
+  });
 });
 
 describe("a mailbox service first started on a store that holds identity versions of its root", () => {
@@ -923,7 +942,7 @@ class InterruptedBackend extends SqliteBackend {
   isInterrupted = false;
 
   override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    if (this.isInterrupted && [...blobs.values()].some(isRecord)) {
+    if (this.isInterrupted && recordsWrittenObject(blobs)) {
       this.isInterrupted = false;
       throw new Error("the write was interrupted");
     }
@@ -931,9 +950,17 @@ class InterruptedBackend extends SqliteBackend {
   }
 }
 
-function isRecord(bytes: Uint8Array): boolean {
+function recordsWrittenObject(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): boolean {
+  return [...blobs.values()].some((bytes) => {
+    if (!isWrittenTo(recordSchema.link, bytes)) return false;
+    const statement = blobs.get(decodeObject(bytes, recordSchema).data.object.link);
+    return statement !== undefined && isWrittenTo(writtenObjectSchema.link, statement);
+  });
+}
+
+function isWrittenTo(schema: Link<unknown>, bytes: Uint8Array): boolean {
   try {
-    return schemaOf(bytes) === recordSchema.link;
+    return schemaOf(bytes) === schema;
   } catch {
     return false;
   }
@@ -955,8 +982,12 @@ describe("a mailbox service that failed to record an acknowledgement signed agai
 
     backend.isInterrupted = true;
     await expect(postMailboxRequest(again, file)).rejects.toThrow("the write was interrupted");
+    const heldAtInterruption = await (await store.snapshot()).members();
+    const recordedAtInterruption = await writtenObjectsIn(store);
     const renewal = await mailboxAcknowledgementIn(await postMailboxRequest(again, file));
     expect(renewal.signature.link).not.toBe(first.signature.link);
+    expect(heldAtInterruption).toContain(renewal.signature.link);
+    expect(recordedAtInterruption).not.toContain(renewal.signature.link);
     const records = await writtenObjectsIn(store);
     expect(records).toContain(renewal.signature.link);
     expect((await mailboxAcknowledgementIn(await postMailboxRequest(again, file))).signature.link).toBe(

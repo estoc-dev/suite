@@ -169,7 +169,7 @@ describe("the rows of an index joined to those of the blob that a field links to
   });
 
   it("are refused where the field is not a link", () => {
-    // @ts-expect-error A string links to nothing.
+    // @ts-expect-error: a string links to nothing.
     expect(() => trips.rowsJoinedAt("name", routeEnds)).toThrow("a row of Trip Row may hold no link under name");
   });
 
@@ -181,10 +181,10 @@ describe("the rows of an index joined to those of the blob that a field links to
 
   it("are refused where what they are joined to is no index", () => {
     const selection = routeEnds.rowsWhere("to", new LinkValue(faro.link));
-    // @ts-expect-error A selection of the rows of an index is not an index.
+    // @ts-expect-error: a selection of the rows of an index is not an index.
     expect(() => trips.rowsJoinedAt("route", selection)).toThrow();
     const turned = linkedBlob.rowsTaking(ends, { from: memberRoute.field("to"), to: memberRoute.field("from") });
-    // @ts-expect-error A union of indexes is not an index.
+    // @ts-expect-error: a union of indexes is not an index.
     expect(() => trips.rowsJoinedAt("route", routeEnds.union(turned))).toThrow();
   });
 

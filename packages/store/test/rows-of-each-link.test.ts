@@ -215,14 +215,14 @@ describe("the rows of an index of each link from what a field links to", () => {
   });
 
   it("are refused where the field is not a link", () => {
-    // @ts-expect-error A string links to nothing.
+    // @ts-expect-error: a string links to nothing.
     expect(() => trips.rowsOfEachLinkFrom("name")).toThrow("a row of Trip Row may hold no link under name");
   });
 
   it("are refused where a row may leave the field out", () => {
     const noted = schema("Noted", { name: string(), stop: optional(link()) });
     const notedTrips = indexOverRows(trips, noted, ({ data: { name } }) => [{ name }]);
-    // @ts-expect-error A row that leaves the field out links to nothing.
+    // @ts-expect-error: a row that leaves the field out links to nothing.
     expect(() => notedTrips.rowsOfEachLinkFrom("stop")).toThrow("a row of Noted may hold no link under stop");
   });
 });
@@ -285,7 +285,7 @@ describe("the rows of an index of each blob in the closure of what a field links
   });
 
   it("are refused where the field is not a link", () => {
-    // @ts-expect-error A string links to nothing.
+    // @ts-expect-error: a string links to nothing.
     expect(() => trips.rowsOfEachInClosureAt("name")).toThrow("a row of Trip Row may hold no link under name");
   });
 });

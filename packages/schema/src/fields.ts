@@ -11,8 +11,11 @@ export type OptionalOf<T> = Field & { readonly optional: true } & Read<T>;
 export const link = <T = unknown>(): ItemOf<LinkValue<T>> => ({ type: "link" });
 export const bytes = (): ItemOf<Uint8Array> => ({ type: "bytes" });
 export const integer = (): ItemOf<number> => ({ type: "integer" });
-export const unixMilliseconds = (): ItemOf<number> => ({ type: "integer", format: "unix-milliseconds" });
+export type UnixMilliseconds = number;
+export const unixMilliseconds = (): ItemOf<UnixMilliseconds> => ({ type: "integer", format: "unix-milliseconds" });
 export const string = (): ItemOf<string> => ({ type: "string" });
+/** must: a writer gives a day as RFC 3339 writes a full-date, such as `2026-10-20`. */
+export const date = (): ItemOf<string> => ({ type: "string", format: "date" });
 export const boolean = (): ItemOf<boolean> => ({ type: "boolean" });
 export const array = <T>(items: ItemOf<T>): ItemOf<readonly T[]> => ({ type: "array", items });
 export const any = (): ItemOf<Value> => ({ type: "any" });

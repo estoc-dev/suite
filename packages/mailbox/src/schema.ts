@@ -15,7 +15,6 @@ export const mailboxKeySchema = schema("Mailbox Key", {
 
 export type MailboxKeyData = DataOf<typeof mailboxKeySchema>;
 
-/** must: a writer gives `at` by the clock of the device that records it. */
 export const outboundSchema = schema("Outbound", {
   bundle: link<never>(),
   mailbox: link<EncodedObject<MailboxData>>(),
@@ -24,7 +23,6 @@ export const outboundSchema = schema("Outbound", {
 
 export type OutboundData = DataOf<typeof outboundSchema>;
 
-/** must: a writer gives `at` by the signer's clock. */
 export const mailboxGrantSchema = schema("Mailbox Grant", {
   to: link(),
   mailboxes: array(link<EncodedObject<MailboxData>>()),

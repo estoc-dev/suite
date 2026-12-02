@@ -36,9 +36,9 @@ service: keep each where its owner alone reads it.
 | `MAILBOX_DATABASE` | the path of the SQLite file that holds the store, with the key of the service in it, the accounts and the mailboxes |
 | `MAILBOX_PORT` | the port it listens at |
 | `MAILBOX_HOST` | the address it listens at; 127.0.0.1 unless set |
-| `MAILBOX_RETENTION` | the retention that the offer of mailboxes names, in milliseconds; 30 days unless set |
-| `MAILBOX_QUOTA` | its quota, in bytes; 64 MiB unless set |
-| `MAILBOX_SIZE` | its size, in bytes; 1 MiB unless set |
+| `MAILBOX_RETENTION_MILLISECONDS` | how long the offer of mailboxes keeps what waits; 30 days unless set |
+| `MAILBOX_QUOTA_BYTES` | the most bytes it lets wait at a mailbox; 64 MiB unless set |
+| `MAILBOX_MESSAGE_LIMIT_BYTES` | the most bytes it takes in one message; 1 MiB unless set |
 
 It signs as the identity whose versions its database records, by its root,
 which each version lists. It refuses to start without its database, when
@@ -112,7 +112,8 @@ It opens a mailbox there under the account of a test identity, sends it a
 message, and picks the message up. The identity and the mailbox's key are
 fixed, so each run reaches the same account. While the service offers
 mailboxes on the same terms, each run reaches the same mailbox too. A change
-to `MAILBOX_RETENTION`, `MAILBOX_QUOTA` or `MAILBOX_SIZE` makes another offer,
+to `MAILBOX_RETENTION_MILLISECONDS`, `MAILBOX_QUOTA_BYTES` or
+`MAILBOX_MESSAGE_LIMIT_BYTES` makes another offer,
 under which the next run opens another mailbox. Anyone who reads `smoke.ts`
 can sign as that identity, which is all right for an account that only tests
 a service.

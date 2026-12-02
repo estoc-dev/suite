@@ -1,7 +1,7 @@
 import type { Bundle } from "@estoc/bundle";
 import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
-import { secretSchema } from "@estoc/schema";
+import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
 import { RefusedBatch, receiveBundle, type Tasks, writtenObjectsOf } from "@estoc/store";
 import { Correspondence } from "./correspondence.ts";
 import { heldMailboxKeys } from "./held-mailbox-keys.ts";
@@ -14,7 +14,7 @@ export interface Delivery {
   readonly direction: "inbound" | "outbound";
   readonly bundle: Link<never>;
   readonly mailbox: Link<EncodedObject<MailboxData>>;
-  readonly at: number;
+  readonly at: UnixMilliseconds;
   readonly link: Link<EncodedObject>;
 }
 

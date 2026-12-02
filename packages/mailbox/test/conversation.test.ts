@@ -108,7 +108,6 @@ async function handOver(from: Person, to: Person, root: Link<unknown>) {
 async function chat(faults: Faults = {}) {
   const network = new MemoryNetwork(faults);
   const transports = [network.transport];
-  // why: one clock for both, so that what one does reads as before what the other does next.
   let now = 0;
   const clock = () => ++now;
   const person = async (name: string, fill: number): Promise<Person> => {

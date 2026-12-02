@@ -353,7 +353,7 @@ describe("an offer found by its link", () => {
     const actor = await actorOf(alice);
     const { run, store, services } = await withAccount(actor);
     const identity = new LinkValue(serviceRoot.link);
-    const listedTerms = [terms, { ...terms, size: 2048 }];
+    const listedTerms = [terms, { ...terms, messageLimitBytes: 2048 }];
     const mailboxOffers = listedTerms.map((each) => encodeObject(mailboxOfferSchema, { identity, ...each }));
     const service = await signedService(run.origin, [offer, ...mailboxOffers], await serviceActor(1_000), 5_000);
     await receiveBundle(decodeBundle(service), await taskOf(run.store));
@@ -373,7 +373,7 @@ describe("an offer found by its link", () => {
     const { services } = client();
     const { mailbox: former } = await services.fetch(first.origin);
     assert.exists(former);
-    const laterTerms = { ...terms, size: 2048 };
+    const laterTerms = { ...terms, messageLimitBytes: 2048 };
     const later = await startService({ store: first.store, clock: { now: 5_000 }, offeredTerms: laterTerms });
     const { mailbox: latter } = await services.fetch(later.origin);
     assert.exists(latter);

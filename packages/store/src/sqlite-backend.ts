@@ -86,8 +86,7 @@ export interface ResultsQuery {
 
 export type MemberQuery =
   | { readonly of: "blobs"; readonly blobCount: number }
-  /** must: `links` holds each link once. */
-  | { readonly of: "listed"; readonly links: readonly Link<unknown>[] }
+  | { readonly of: "listed"; readonly links: ReadonlySet<Link<unknown>> }
   | RowsQuery
   | ResultsQuery
   | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
@@ -140,23 +139,24 @@ function stepsOf(query: RowsQuery): readonly Steps[] {
   }
 }
 
-/** must: the select this is written in names the row `row`. */
-const valueHeldUnder = (field: string): Sql =>
-  sql`(SELECT held.value FROM row_values held WHERE held.row = row.link AND held.field = ${field})`;
+const rowLink = verbatim("row.link");
+
+const valueHeldUnder = (row: Sql, field: string): Sql =>
+  sql`(SELECT held.value FROM row_values held WHERE held.row = ${row} AND held.field = ${field})`;
 
 function membersOf(query: MemberQuery): Sql {
   switch (query.of) {
     case "blobs":
       return firstBlobs(query.blobCount);
     case "listed":
-      return sql`SELECT value AS link, key AS place FROM json_each(${JSON.stringify(query.links)})`;
+      return sql`SELECT value AS link, key AS place FROM json_each(${JSON.stringify([...query.links])})`;
     case "outcomeRows":
       return firstGivenAmong([rowsGivenBy(query.steps, 0, "row")]);
     case "rowsWhere":
       return sql`
         SELECT row.link AS link, row.place AS place
         FROM (${membersOf(query.rows)}) row
-        WHERE ${valueHeldUnder(query.field)} = ${query.value}`;
+        WHERE ${valueHeldUnder(rowLink, query.field)} = ${query.value}`;
     case "rowsUnion":
       return firstAmong(
         query.rows.map((rows, at) => sql`SELECT link, ${at} AS branch, place AS branchPlace FROM (${membersOf(rows)})`),
@@ -180,7 +180,7 @@ const stretchOf = (stretch: Stretch | undefined): Sql =>
 
 function membersInOrder({ rows, by }: RowOrder): Sql {
   // why: rows that hold the same under every field of `by` go by their links, so no two are at one place.
-  const order = joined([...by.map(valueHeldUnder), verbatim("row.link")], ", ");
+  const order = joined([...by.map((field) => valueHeldUnder(rowLink, field)), rowLink], ", ");
   return sql`
     SELECT row.link AS link, row_number() OVER (ORDER BY ${order}) AS place
     FROM (${membersOf(rows)}) row`;

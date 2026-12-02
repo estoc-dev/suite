@@ -35,7 +35,6 @@ import {
   recordedStatementsIn,
 } from "./objects.ts";
 
-// why: every field these tests write, each optional, so that a note or a tag holds any of them.
 const fields = {
   names: optional(array(string())),
   name: optional(string()),
@@ -231,7 +230,7 @@ describe("an index over records", () => {
       };
       const rows = await rowsOf(entries);
       expect(await linksOf(rows.orderedBy())).toEqual(links);
-      // @ts-expect-error: the rows have no field of that name
+      // @ts-expect-error: the rows have no field of that name.
       rows.orderedBy("title");
     });
   });
@@ -1183,9 +1182,9 @@ describe("an index over the blobs that the rows of another index link to", () =>
 
   it("is refused where a row may hold no link under the field", () => {
     const optionalCards = indexOverObjects(recordedStatements, note, note, ({ data }) => [data]);
-    // @ts-expect-error: a row holds text under `by`
+    // @ts-expect-error: a row holds text under `by`.
     expect(() => noteCards.linksAt("by")).toThrow("a row of Card Link may hold no link under by");
-    // @ts-expect-error: a row may leave `card` out
+    // @ts-expect-error: a row may leave `card` out.
     expect(() => optionalCards.linksAt("card")).toThrow("a row of Note may hold no link under card");
     const cardLinks = indexOverObjects(recordedStatements, note, schema("Card Only", { card: link() }), () => []);
     // why: the compiler takes a name typed as a string where every field of the rows is a link.

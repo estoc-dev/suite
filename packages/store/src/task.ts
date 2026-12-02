@@ -1,11 +1,11 @@
 import type { Bytes, Link } from "@estoc/object";
+import type { UnixMilliseconds } from "@estoc/schema";
 import { type Batch, closureIn, type RecordBatch } from "./batch.ts";
 import { boundSourceOf, type Collection } from "./collection.ts";
 import type { Store } from "./store.ts";
 
 export interface Task {
-  /** must: give milliseconds since the Unix epoch. */
-  readonly at: number;
+  readonly at: UnixMilliseconds;
   readonly snapshot: Collection;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
@@ -23,11 +23,11 @@ export interface Tasks {
 }
 
 class StoreTask implements Task {
-  readonly at: number;
+  readonly at: UnixMilliseconds;
   readonly snapshot: Collection;
   readonly #store: Store;
 
-  constructor(at: number, snapshot: Collection, store: Store) {
+  constructor(at: UnixMilliseconds, snapshot: Collection, store: Store) {
     this.at = at;
     this.snapshot = snapshot;
     this.#store = store;
@@ -54,9 +54,9 @@ class StoreTask implements Task {
 
 class StoreTasks implements Tasks {
   readonly #store: Store;
-  readonly #clock: () => number;
+  readonly #clock: () => UnixMilliseconds;
 
-  constructor(store: Store, clock: () => number) {
+  constructor(store: Store, clock: () => UnixMilliseconds) {
     this.#store = store;
     this.#clock = clock;
   }
@@ -72,4 +72,4 @@ class StoreTasks implements Tasks {
   }
 }
 
-export const Tasks: new (store: Store, clock: () => number) => Tasks = StoreTasks;
+export const Tasks: new (store: Store, clock: () => UnixMilliseconds) => Tasks = StoreTasks;

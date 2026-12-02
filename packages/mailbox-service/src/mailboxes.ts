@@ -1,4 +1,5 @@
 import { type Link, linkOf } from "@estoc/object";
+import type { UnixMilliseconds } from "@estoc/schema";
 import type { MailboxTerms } from "./schemas.ts";
 
 export interface OpenMailbox {
@@ -25,19 +26,19 @@ export interface Mailboxes {
   mailboxNamed(id: string): Promise<OpenMailbox | undefined>;
   /**
    * - must: an implementation keeps `ciphertext` waiting at the mailbox `sendId` unless the bytes that
-   *   wait there and it would come to more than `quota`, in one step.
+   *   wait there and it would come to more than `quotaBytes`, in one step.
    * - must: a ciphertext that waits already waits once, and `put` gives true for it.
    */
   put(
     sendId: string,
     ciphertext: Uint8Array,
-    limits: { readonly at: number; readonly since: number; readonly quota: number },
+    limits: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean>;
   drop(sendId: string, receipts: readonly Link<Uint8Array>[]): Promise<void>;
-  queue(sendId: string, since: number): AsyncIterable<Uint8Array>;
+  queue(sendId: string, since: UnixMilliseconds): AsyncIterable<Uint8Array>;
 }
 
-type HeldMessage = { readonly ciphertext: Uint8Array; readonly at: number };
+type HeldMessage = { readonly ciphertext: Uint8Array; readonly at: UnixMilliseconds };
 
 export class MemoryMailboxes implements Mailboxes {
   readonly #byRequest = new Map<Link<unknown>, OpenMailbox>();
@@ -64,14 +65,18 @@ export class MemoryMailboxes implements Mailboxes {
   async put(
     sendId: string,
     ciphertext: Uint8Array,
-    { at, since, quota }: { readonly at: number; readonly since: number; readonly quota: number },
+    {
+      at,
+      since,
+      quotaBytes,
+    }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
     const queue = this.#removeExpired(sendId, since);
     const link = linkOf(ciphertext);
     if (queue.has(link)) return true;
     let bytes = ciphertext.length;
     for (const held of queue.values()) bytes += held.ciphertext.length;
-    if (bytes > quota) return false;
+    if (bytes > quotaBytes) return false;
     queue.set(link, { ciphertext, at });
     return true;
   }
@@ -81,11 +86,11 @@ export class MemoryMailboxes implements Mailboxes {
     for (const link of receipts) queue?.delete(link);
   }
 
-  async *queue(sendId: string, since: number): AsyncIterable<Uint8Array> {
+  async *queue(sendId: string, since: UnixMilliseconds): AsyncIterable<Uint8Array> {
     for (const { ciphertext } of [...this.#removeExpired(sendId, since).values()]) yield ciphertext;
   }
 
-  #removeExpired(sendId: string, since: number): Map<Link<Uint8Array>, HeldMessage> {
+  #removeExpired(sendId: string, since: UnixMilliseconds): Map<Link<Uint8Array>, HeldMessage> {
     const queue = this.#queues.get(sendId);
     if (queue === undefined) throw new Error(`no mailbox is opened at ${sendId}`);
     for (const [link, { at }] of queue) if (at < since) queue.delete(link);

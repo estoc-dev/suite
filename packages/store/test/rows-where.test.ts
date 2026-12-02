@@ -181,14 +181,14 @@ describe("the rows of an index where a field holds a value given", () => {
   });
 
   it("are refused where the field is not a link, a string, an integer or a boolean", () => {
-    // @ts-expect-error An array is not compared.
+    // @ts-expect-error: an array is not compared.
     expect(() => shopRows.rowsWhere("tags", [])).toThrow(
       "a row of Shop Row holds array of string under tags, and what is compared is a link, a string, an integer or a boolean",
     );
   });
 
   it("are refused where the value is of another type than the field", () => {
-    // @ts-expect-error An integer is not the string that the rows hold.
+    // @ts-expect-error: an integer is not the string that the rows hold.
     expect(() => shopRows.rowsWhere("name", 2)).toThrow(
       "a row of Shop Row holds string under name, and the value given is not one",
     );

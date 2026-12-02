@@ -1,17 +1,16 @@
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
+import { type DataOf, link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { RecordBatch } from "./batch.ts";
 import { type Index, recordedStatements } from "./collection.ts";
 import { memberObjectOf } from "./definition.ts";
 
-/** must: read `at` as when `object` was written, by the clock of the device that wrote it. */
 export const writtenObjectSchema = schema("Written Object", { object: link(), at: unixMilliseconds() });
 
 export type WrittenObjectData = DataOf<typeof writtenObjectSchema>;
 
 export type WrittenObject = EncodedObject<WrittenObjectData>;
 
-export function writtenObjectsOf(objects: Iterable<Link<unknown>>, at: number): RecordBatch {
+export function writtenObjectsOf(objects: Iterable<Link<unknown>>, at: UnixMilliseconds): RecordBatch {
   const statements = Array.from(objects, (object) =>
     encodeObject(writtenObjectSchema, { object: new LinkValue(object), at }),
   );

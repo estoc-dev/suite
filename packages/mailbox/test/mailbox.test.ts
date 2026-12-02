@@ -28,8 +28,6 @@ describe("a mailbox", () => {
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
     expect(bundle.get(hello.link)).toEqual(hello.bytes);
-    // why: Bob reads with a kit of his own, which has verified nothing that Alice signed, so who
-    // signed is read from the blobs that the mailbox carried.
     const bobsSignatures = loadIdentity([ed25519]).signatures;
     expect((await bobsSignatures.read(bundle.link, bundle)).signedIdentity.identity).toEqual(
       identities.encode(alice.key, { at: 0 }),

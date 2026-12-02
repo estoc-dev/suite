@@ -1,5 +1,6 @@
 import { DatabaseSync, type SQLTagStore } from "node:sqlite";
 import { type Link, linkOf } from "@estoc/object";
+import type { UnixMilliseconds } from "@estoc/schema";
 import type { Accounts } from "./accounts.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 
@@ -42,9 +43,9 @@ export class SqliteMailboxes implements Mailboxes {
         identifier TEXT NOT NULL,
         send_id TEXT NOT NULL UNIQUE,
         pickup_id TEXT NOT NULL UNIQUE,
-        retention INTEGER NOT NULL,
-        quota INTEGER NOT NULL,
-        size INTEGER NOT NULL
+        retention_milliseconds INTEGER NOT NULL,
+        quota_bytes INTEGER NOT NULL,
+        message_limit_bytes INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS messages (
         send_id TEXT NOT NULL,
@@ -63,7 +64,7 @@ export class SqliteMailboxes implements Mailboxes {
     const { changes } = this.#sql.run`
       INSERT OR IGNORE INTO mailboxes
       VALUES (${request}, ${acknowledgement}, ${identifier}, ${sendId}, ${pickupId},
-        ${terms.retention}, ${terms.quota}, ${terms.size})
+        ${terms.retentionMilliseconds}, ${terms.quotaBytes}, ${terms.messageLimitBytes})
     `;
     if (changes === 1) return mailbox;
     return mailboxOf(this.#sql.get`SELECT * FROM mailboxes WHERE request = ${request}` as MailboxRow);
@@ -84,7 +85,11 @@ export class SqliteMailboxes implements Mailboxes {
   async put(
     sendId: string,
     ciphertext: Uint8Array,
-    { at, since, quota }: { readonly at: number; readonly since: number; readonly quota: number },
+    {
+      at,
+      since,
+      quotaBytes,
+    }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
     const link = linkOf(ciphertext);
     return this.#transaction(() => {
@@ -93,7 +98,7 @@ export class SqliteMailboxes implements Mailboxes {
       const { bytes } = this.#sql.get`
         SELECT total(length(ciphertext)) AS bytes FROM messages WHERE send_id = ${sendId}
       ` as { bytes: number };
-      if (bytes + ciphertext.length > quota) return false;
+      if (bytes + ciphertext.length > quotaBytes) return false;
       this.#sql.run`INSERT INTO messages VALUES (${sendId}, ${link}, ${ciphertext}, ${at})`;
       return true;
     });
@@ -105,7 +110,7 @@ export class SqliteMailboxes implements Mailboxes {
     });
   }
 
-  async *queue(sendId: string, since: number): AsyncIterable<Uint8Array> {
+  async *queue(sendId: string, since: UnixMilliseconds): AsyncIterable<Uint8Array> {
     this.#removeExpired(sendId, since);
     // why: read whole, so that no statement holds a read lock on the file while the caller goes
     // through the ciphertexts.
@@ -117,7 +122,7 @@ export class SqliteMailboxes implements Mailboxes {
     this.#database.close();
   }
 
-  #removeExpired(sendId: string, since: number): void {
+  #removeExpired(sendId: string, since: UnixMilliseconds): void {
     this.#sql.run`DELETE FROM messages WHERE send_id = ${sendId} AND at < ${since}`;
   }
 
@@ -141,9 +146,9 @@ type MailboxRow = {
   readonly identifier: Link<unknown>;
   readonly send_id: string;
   readonly pickup_id: string;
-  readonly retention: number;
-  readonly quota: number;
-  readonly size: number;
+  readonly retention_milliseconds: number;
+  readonly quota_bytes: number;
+  readonly message_limit_bytes: number;
 };
 
 const mailboxOf = ({
@@ -152,16 +157,20 @@ const mailboxOf = ({
   identifier,
   send_id,
   pickup_id,
-  retention,
-  quota,
-  size,
+  retention_milliseconds,
+  quota_bytes,
+  message_limit_bytes,
 }: MailboxRow): OpenMailbox => ({
   request,
   acknowledgement,
   identifier,
   sendId: send_id,
   pickupId: pickup_id,
-  terms: { retention, quota, size },
+  terms: {
+    retentionMilliseconds: retention_milliseconds,
+    quotaBytes: quota_bytes,
+    messageLimitBytes: message_limit_bytes,
+  },
 });
 
 function openDatabase(path: string, schema: string): DatabaseSync {

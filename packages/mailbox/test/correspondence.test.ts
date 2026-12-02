@@ -33,7 +33,6 @@ const { signatures, publish } = identityKit;
 const note = schema("Note", { text: string() });
 const network = new MemoryNetwork();
 
-// why: one clock for everyone, so that what is done later has the greater `at`.
 let now = 0;
 const clock = () => ++now;
 

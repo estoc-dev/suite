@@ -27,7 +27,6 @@ interface ReceivedSignatures {
 }
 
 async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<IdentityObject[]> {
-  // why: a fresh kit has verified nothing, so who signed is read from the blobs received.
   const read = receivedSignatures.signatures.map((signature) =>
     freshKit().signatures.read(signature, receivedSignatures.blobs),
   );

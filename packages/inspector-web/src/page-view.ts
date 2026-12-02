@@ -1,3 +1,4 @@
+import { bundleExtension } from "@estoc/bundle";
 import { blobListView } from "./blob-list-view.ts";
 import { type Child, h, mono, muted } from "./dom.ts";
 import { inspectionView } from "./inspection-view.ts";
@@ -39,7 +40,7 @@ function openView(open: Open, above: Child): HTMLElement {
     h(
       "section",
       { class: "drop" },
-      h("p", null, "Drop an ", mono(".eof"), " file anywhere on the page, or choose one."),
+      h("p", null, "Drop an ", mono(bundleExtension), " file anywhere on the page, or choose one."),
       filePicker("Choose a file…", open),
       h("p", { class: "note" }, "The file is read in this page, and is sent nowhere."),
     ),

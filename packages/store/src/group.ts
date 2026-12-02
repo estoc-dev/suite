@@ -61,5 +61,5 @@ export async function readGroupOfRows<F extends ValueMap>(
 ): Promise<GroupOfRows<F>> {
   const { key, members } = (await readObject(reader, link, groupSchema)).data;
   const links = await readMembers(reader, members.link);
-  return { key, rows: await Promise.all(links.map((member) => readObject(reader, member, rows))) };
+  return { key, rows: await Promise.all([...links].map((member) => readObject(reader, member, rows))) };
 }

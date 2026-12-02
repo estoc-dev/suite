@@ -1,10 +1,7 @@
 import { type Bytes, type Link, linkOf, schemaOf } from "@estoc/object";
 import { encode, Tokenizer, Type } from "cborg";
 
-/**
- * must: reading one checks that the root is an object and that each blob is held by the link of its
- * bytes, and nothing more; signatures and the rest are for the reader to check.
- */
+/** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
   /** why: any object, a signature included, so neither its bytes nor its link name a type. */
   readonly root: Uint8Array;
@@ -59,7 +56,8 @@ function joined(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** must: the file takes the extension `.eof`. */
+export const bundleExtension = ".eof";
+
 export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>>): Uint8Array<ArrayBuffer> {
   const givenLinks = new Set<Link<unknown>>();
   const otherBlobs: Uint8Array[] = [];

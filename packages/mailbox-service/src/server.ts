@@ -250,15 +250,16 @@ class MailboxService {
   }
 
   async #receive(request: Request, { sendId, terms }: OpenMailbox): Promise<Response> {
-    const ciphertext = await readBody(request.body, terms.size);
-    if (ciphertext === undefined) return answer(413, `a message to this mailbox holds at most ${terms.size} bytes`);
+    const ciphertext = await readBody(request.body, terms.messageLimitBytes);
+    if (ciphertext === undefined)
+      return answer(413, `a message to this mailbox holds at most ${terms.messageLimitBytes} bytes`);
     return this.#tasks.run(async ({ at }) => {
       const waits = await this.#mailboxes.put(sendId, ciphertext, {
         at,
-        since: at - terms.retention,
-        quota: terms.quota,
+        since: at - terms.retentionMilliseconds,
+        quotaBytes: terms.quotaBytes,
       });
-      return waits ? answer(204) : answer(429, `this mailbox holds at most ${terms.quota} bytes that wait`);
+      return waits ? answer(204) : answer(429, `this mailbox holds at most ${terms.quotaBytes} bytes that wait`);
     });
   }
 
@@ -270,7 +271,9 @@ class MailboxService {
         return answer(403, "the request is signed for another identifier than the mailbox's account");
       const receipts = object.data.receipts.map(({ link }) => link);
       await this.#mailboxes.drop(mailbox.sendId, receipts);
-      const ciphertexts = await batchOf(this.#mailboxes.queue(mailbox.sendId, task.at - mailbox.terms.retention));
+      const ciphertexts = await batchOf(
+        this.#mailboxes.queue(mailbox.sendId, task.at - mailbox.terms.retentionMilliseconds),
+      );
       const pickupAnswer = encodeObject(pickupAnswerSchema, {
         ciphertexts: ciphertexts.map((bytes) => new LinkValue<Uint8Array>(linkOf(bytes))),
       });
@@ -333,7 +336,13 @@ function bundleAnswer(status: number, file: Uint8Array<ArrayBuffer>): Response {
 
 export async function loadMailboxService(
   keyring: Pick<Keyring, "signerFor">,
-  { origin, terms: { retention, quota, size }, tasks, accounts, mailboxes }: ServiceOptions,
+  {
+    origin,
+    terms: { retentionMilliseconds, quotaBytes, messageLimitBytes },
+    tasks,
+    accounts,
+    mailboxes,
+  }: ServiceOptions,
 ): Promise<MailboxService> {
   if (new URL(origin).origin !== origin)
     throw new Error(`${origin} is not an origin, which is a scheme, a host and a port alone`);
@@ -342,7 +351,7 @@ export async function loadMailboxService(
     const identity = new LinkValue(loaded.identifier);
     const offers = [
       encodeObject(accountOfferSchema, { identity }),
-      encodeObject(mailboxOfferSchema, { identity, retention, quota, size }),
+      encodeObject(mailboxOfferSchema, { identity, retentionMilliseconds, quotaBytes, messageLimitBytes }),
     ];
     const [latest] = await servicesOf(loaded.identifier, task);
     const previous = latest === undefined ? undefined : (await readObject(task, latest.object, serviceSchema)).data;

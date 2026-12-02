@@ -97,7 +97,7 @@ export async function unverifiedSignatureOver(object: Link<unknown>, by: Signer)
   });
   return { link: retargetedSignature.link, blobs: [retargetedSignature.bytes, ...signedIdentity.blobs] };
 }
-export const terms: MailboxTerms = { retention: 60_000, quota: 4096, size: 1024 };
+export const terms: MailboxTerms = { retentionMilliseconds: 60_000, quotaBytes: 4096, messageLimitBytes: 1024 };
 
 export const serviceSigner = signer(ed25519, 9);
 export const serviceRoot = keys.encode(serviceSigner.key);

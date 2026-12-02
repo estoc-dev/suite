@@ -395,10 +395,10 @@ describe("an index of rows taken along paths", () => {
 
   it("takes the paths that the compiler finds to fit the rows and the schema they take the object as", () => {
     const counted = schema("Counted", { count: integer() });
-    // @ts-expect-error A string is not the integer that the field of the rows takes.
+    // @ts-expect-error: a string is not the integer that the field of the rows takes.
     const count: ValuePath<number> = title;
     expect(() => heldBlobs.rowsTaking(counted, { count })).toThrow("gives string, and the row takes integer");
-    // @ts-expect-error A field that an object may leave out is not what a field that every row holds takes.
+    // @ts-expect-error: a field that an object may leave out is not what a field that every row holds takes.
     const nickname: ValuePath<string> = memberObjectOf(person).field("nickname");
     expect(() => heldBlobs.rowsTaking(titled, { title: nickname })).toThrow("may leave out");
     // why: the compiler takes it for a field that a row may leave out.
@@ -406,7 +406,7 @@ describe("an index of rows taken along paths", () => {
     expect(() => heldBlobs.rowsTaking(nicknamed, { nickname: memberObjectOf(person).field("nickname") })).toThrow(
       "the path of nickname in Nicknamed takes the field nickname, which an object of Person may leave out",
     );
-    // @ts-expect-error A path that does not say the schema of an object takes no field of it.
+    // @ts-expect-error: a path that does not say the schema of an object takes no field of it.
     expect(() => anyMemberObject.field("title")).toThrow(
       "a path takes the field title of an object whose schema it does not say",
     );

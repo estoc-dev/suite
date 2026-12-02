@@ -41,9 +41,9 @@ describe("DataOf", () => {
 
 describe("optional", () => {
   it("marks a field, and not the items of an array or a field twice", () => {
-    // @ts-expect-error: the items of an array are not optional
+    // @ts-expect-error: the items of an array are not optional.
     array(optional(string()));
-    // @ts-expect-error: a field is optional once
+    // @ts-expect-error: a field is optional once.
     optional(optional(string()));
   });
 });

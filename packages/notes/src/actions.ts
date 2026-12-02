@@ -1,9 +1,9 @@
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { link, schema, string } from "@estoc/schema";
+import { link, schema, string, type UnixMilliseconds } from "@estoc/schema";
 import { actionOver } from "@estoc/store";
 import { type NoteObject, type NoteVersionObject, noteSchema, noteVersionSchema } from "./schema.ts";
 
-function noteVersionOf(note: Link<NoteObject>, text: string, at: number): NoteVersionObject {
+function noteVersionOf(note: Link<NoteObject>, text: string, at: UnixMilliseconds): NoteVersionObject {
   return encodeObject(noteVersionSchema, { note: new LinkValue(note), text, at });
 }
 

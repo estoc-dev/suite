@@ -212,9 +212,12 @@ describe("a mailbox service", () => {
   it("offers mailboxes on the terms it is loaded with, where they inherit some of their fields", async () => {
     const store = memoryStore();
     await setUpService({ store });
-    const inheritedTerms: MailboxTerms = Object.assign(Object.create({ retention: 60_000, quota: 4096 }), {
-      size: 512,
-    });
+    const inheritedTerms: MailboxTerms = Object.assign(
+      Object.create({ retentionMilliseconds: 60_000, quotaBytes: 4096 }),
+      {
+        messageLimitBytes: 512,
+      },
+    );
     const service = await loadMailboxService(keyringOf(serviceSigner), {
       origin: "https://mail.example",
       tasks: new Tasks(store, () => 2_000),
@@ -224,9 +227,9 @@ describe("a mailbox service", () => {
     });
     expect((await rootOf(service)).mailbox.offer.data).toEqual({
       identity: new LinkValue(serviceRoot.link),
-      retention: 60_000,
-      quota: 4096,
-      size: 512,
+      retentionMilliseconds: 60_000,
+      quotaBytes: 4096,
+      messageLimitBytes: 512,
     });
   });
 
@@ -1268,10 +1271,10 @@ describe("a mailbox service's offer of mailboxes", () => {
     await openAccount(service, actor);
     const before = await rootOf(service);
     const mailbox = await openMailbox(service, actor);
-    const offeredTerms = { ...terms, size: 100 };
+    const offeredTerms = { ...terms, messageLimitBytes: 100 };
     const { service: again } = await memoryService({ store, accounts, mailboxes, offeredTerms, start: 9_000 });
     const after = await rootOf(again);
-    expect(after.mailbox.offer.data.size).toBe(100);
+    expect(after.mailbox.offer.data.messageLimitBytes).toBe(100);
     expect(after.acceptId).toBe(before.acceptId);
     expect((await post(again, mailbox.sendId, ciphertextOf(1, 1_000))).status).toBe(204);
     expect(
@@ -1283,8 +1286,12 @@ describe("a mailbox service's offer of mailboxes", () => {
     const { service, ...shared } = await memoryService();
     const actor = await actorOf(alice);
     await openAccount(service, actor);
-    const { service: newer } = await memoryService({ ...shared, offeredTerms: { ...terms, size: 100 }, start: 9_000 });
-    expect((await rootOf(service)).mailbox.offer.data.size).toBe(100);
+    const { service: newer } = await memoryService({
+      ...shared,
+      offeredTerms: { ...terms, messageLimitBytes: 100 },
+      start: 9_000,
+    });
+    expect((await rootOf(service)).mailbox.offer.data.messageLimitBytes).toBe(100);
     const mailbox = await openMailbox(service, actor);
     expect((await post(newer, mailbox.sendId, ciphertextOf(1, 101))).status).toBe(413);
     expect((await post(service, mailbox.sendId, ciphertextOf(1, 100))).status).toBe(204);
@@ -1296,7 +1303,7 @@ describe("a mailbox service's offer of mailboxes", () => {
     await openAccount(service, actor);
     const { file } = await mailboxRequest(actor, (await rootOf(service)).mailbox.offer);
     const first = new Uint8Array(await (await postMailboxRequest(service, file)).arrayBuffer());
-    const offeredTerms = { ...terms, size: 100 };
+    const offeredTerms = { ...terms, messageLimitBytes: 100 };
     const { service: behind } = await memoryService({ ...shared, offeredTerms, start: 1_000 });
     const again = await postMailboxRequest(behind, file);
     expect(again.status).toBe(200);
@@ -1329,7 +1336,7 @@ describe("a mailbox that a service opened", () => {
 
   it("keeps a ciphertext that arrives twice once, and takes it again when what waits is at its quota", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
-    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quota / 4));
+    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
     for (const ciphertext of [...ciphertextsFillingQuota, ...ciphertextsFillingQuota])
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
     expect(await queueAt(service, mailbox, actor)).toEqual(ciphertextsFillingQuota);
@@ -1337,14 +1344,14 @@ describe("a mailbox that a service opened", () => {
 
   it("answers 413 to a ciphertext over the size its offer names, and keeps nothing of it", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
-    expect((await post(service, mailbox.sendId, ciphertextOf(1, terms.size))).status).toBe(204);
-    expect((await post(service, mailbox.sendId, ciphertextOf(2, terms.size + 1))).status).toBe(413);
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1, terms.size)]);
+    expect((await post(service, mailbox.sendId, ciphertextOf(1, terms.messageLimitBytes))).status).toBe(204);
+    expect((await post(service, mailbox.sendId, ciphertextOf(2, terms.messageLimitBytes + 1))).status).toBe(413);
+    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1, terms.messageLimitBytes)]);
   });
 
   it("answers 429 once what waits would come to more than its quota, and takes ciphertexts again once a pickup has receipts for some", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
-    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quota / 4));
+    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
     for (const ciphertext of ciphertextsFillingQuota)
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
     const over = await post(service, mailbox.sendId, ciphertextOf(5));
@@ -1358,7 +1365,7 @@ describe("a mailbox that a service opened", () => {
     const clock = { now: 1_000 };
     const { service, actor, mailbox } = await serviceWithMailbox({ clock });
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    clock.now += terms.retention;
+    clock.now += terms.retentionMilliseconds;
     expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
     clock.now += 1;
     expect(await queueAt(service, mailbox, actor)).toEqual([]);
@@ -1367,10 +1374,10 @@ describe("a mailbox that a service opened", () => {
   it("does not count what waited longer than the retention its offer names toward its quota", async () => {
     const clock = { now: 1_000 };
     const { service, actor, mailbox } = await serviceWithMailbox({ clock });
-    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quota / 4));
+    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
     for (const ciphertext of ciphertextsFillingQuota)
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
-    clock.now += terms.retention;
+    clock.now += terms.retentionMilliseconds;
     expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(429);
     clock.now += 1;
     expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(204);
@@ -1379,7 +1386,7 @@ describe("a mailbox that a service opened", () => {
 
   it("answers a pickup with 100 ciphertexts at most, the earliest first", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox({
-      offeredTerms: { ...terms, size: 2, quota: 2 * 101 },
+      offeredTerms: { ...terms, messageLimitBytes: 2, quotaBytes: 2 * 101 },
     });
     const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n >> 8, n & 0xff]));
     for (const ciphertext of ciphertexts) expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
@@ -1391,7 +1398,7 @@ describe("a mailbox that a service opened", () => {
   it("answers a pickup with ciphertexts that come to 1 MiB at most, but with the earliest alone when it is larger", async () => {
     const KiB = 1024;
     const { service, actor, mailbox } = await serviceWithMailbox({
-      offeredTerms: { ...terms, size: 1_536 * KiB, quota: 4_096 * KiB },
+      offeredTerms: { ...terms, messageLimitBytes: 1_536 * KiB, quotaBytes: 4_096 * KiB },
     });
     const [a, b, c, d] = [
       ciphertextOf(1, 600 * KiB),

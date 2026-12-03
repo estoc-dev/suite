@@ -129,8 +129,9 @@ export class ServingWorker {
       close,
       listen: (onMessage, onClose) => {
         listen(onMessage, onClose);
-        // why: a worker that ended closes no port, and to the channel that is the other end closing: what
-        // had arrived from it still waits for the receiver.
+        // why: a worker that ended sent no `null` on its ports, which is how an end tells the other of its
+        // close, so the channel is told from here that the other end closed: what had arrived from it
+        // still waits for the receiver.
         void this.#end.promise.then(() => {
           port1.close();
           onClose();

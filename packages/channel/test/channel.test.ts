@@ -213,4 +213,26 @@ describe("a serving worker", () => {
     await openChannel.isToldOfClose;
     await recordEventsOf(worker.channelNamed("halves")).isToldOfClose;
   });
+
+  it("tells the receiver of a channel of its close when it is terminated, though that of one opened before throws as it is told", async () => {
+    const { worker } = workerServing([["halves", waitingService]]);
+    const unhandledRejections: unknown[] = [];
+    const keep = (reason: unknown) => unhandledRejections.push(reason);
+    process.on("unhandledRejection", keep);
+    onTestFinished(() => void process.off("unhandledRejection", keep));
+    const failure = new Error("the receiver failed as it was told");
+    worker.channelNamed("halves").receive(
+      () => {},
+      () => {
+        throw failure;
+      },
+    );
+    const call = expect(new Caller(worker.channelNamed("halves")).call(halfCall, { of: 4 })).rejects.toThrow(
+      "the channel closed before the reply",
+    );
+    worker.terminate();
+    await call;
+    await setImmediate();
+    expect(unhandledRejections).toEqual([failure]);
+  });
 });

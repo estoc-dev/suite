@@ -122,27 +122,11 @@ export class Inbox {
     return this.#mailbox.link;
   }
 
-  async receive(ciphertext: Uint8Array): Promise<Delivery> {
-    return this.#keep(await this.#opener.open(ciphertext));
-  }
-
   /**
    * why: what does not open, and a bundle that the store refuses, are done with and leave no
    * record, rather than wait for the blobs a bundle leaves out to reach the store.
    */
-  async collect(pickup: Pickup, signal?: AbortSignal): Promise<Delivery[]> {
-    if (pickup.mailbox !== this.mailbox)
-      throw new Error(`a pickup of ${pickup.mailbox} is not collected at ${this.mailbox}`);
-    const deliveries: Delivery[] = [];
-    for await (const arrival of pickup.arrivals(signal)) {
-      const delivery = await this.#tryReceive(arrival.ciphertext);
-      if (delivery !== undefined) deliveries.push(delivery);
-      await arrival.drop();
-    }
-    return deliveries;
-  }
-
-  async #tryReceive(ciphertext: Uint8Array): Promise<Delivery | undefined> {
+  async receive(ciphertext: Uint8Array): Promise<Delivery | undefined> {
     let bundle: Bundle;
     try {
       bundle = await this.#opener.open(ciphertext);
@@ -150,14 +134,22 @@ export class Inbox {
       return undefined;
     }
     try {
-      return await this.#keep(bundle);
+      return await this.#tasks.run(new ReceiveAtMailboxTask(this.#mailbox, bundle));
     } catch (error) {
       if (error instanceof RefusedBatch) return undefined;
       throw error;
     }
   }
 
-  #keep(bundle: Bundle): Promise<Delivery> {
-    return this.#tasks.run(new ReceiveAtMailboxTask(this.#mailbox, bundle));
+  async collect(pickup: Pickup, signal?: AbortSignal): Promise<Delivery[]> {
+    if (pickup.mailbox !== this.mailbox)
+      throw new Error(`a pickup of ${pickup.mailbox} is not collected at ${this.mailbox}`);
+    const deliveries: Delivery[] = [];
+    for await (const arrival of pickup.arrivals(signal)) {
+      const delivery = await this.receive(arrival.ciphertext);
+      if (delivery !== undefined) deliveries.push(delivery);
+      await arrival.drop();
+    }
+    return deliveries;
   }
 }

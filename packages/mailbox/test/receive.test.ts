@@ -1,0 +1,88 @@
+import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
+import { encodeObject, LinkValue, readObject } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
+import { inboundSchema, perform, SqliteBackend, Store, Tasks } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
+import { assert, describe, expect, it } from "vitest";
+import { mailboxAt, mailboxKeySchema, Post, receive } from "../src/index.ts";
+import { MemoryNetwork } from "./memory-network.ts";
+import { recordedIn } from "./recorded.ts";
+
+const { signatures, publish } = identityKit;
+const note = schema("Note", { text: string() });
+const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+const hello = encodeObject(note, { text: "hello, Bob" });
+const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
+const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
+
+async function openReceiver(network = new MemoryNetwork()) {
+  const store = new Store(new SqliteBackend(nodeDatabases()));
+  const tasks = new Tasks(store, () => 1000);
+  const queue = network.queue();
+  const inbox = await new Post(tasks, { transports: [network.transport] }).openInbox(() => queue.transport);
+  const sendToIt = async (blobs: Uint8Array[]) => {
+    await (await mailboxAt(inbox.mailbox, store, { transports: [network.transport] })).send(signature.link, blobs);
+    return queue.takeOne();
+  };
+  return { network, store, tasks, inbox, mailboxKey: new LinkValue(inbox.key), sendToIt };
+}
+
+describe("Receive", () => {
+  it("keeps the bundle that the ciphertext opens to with the Mailbox Key, and gives the Inbound of it at the time of its task", async () => {
+    const { store, tasks, inbox, mailboxKey, sendToIt } = await openReceiver();
+    const ciphertext = await sendToIt(signatureBlobs);
+
+    const { result } = await perform(tasks, receive, { mailboxKey, ciphertext });
+    assert.exists(result.data.inbound);
+    expect((await readObject(store, result.data.inbound.link, inboundSchema)).data).toEqual({
+      bundle: new LinkValue(signature.link),
+      at: 1000,
+      via: new LinkValue(inbox.mailbox),
+    });
+    expect(await store.get(hello.link)).toEqual(hello.bytes);
+  });
+
+  it("commits the bundle it took and the Inbound of it, and nothing else", async () => {
+    const { store, tasks, mailboxKey, sendToIt } = await openReceiver();
+    const ciphertext = await sendToIt(signatureBlobs);
+    const recordedBefore = await recordedIn(store);
+
+    const { result, commits } = await perform(tasks, receive, { mailboxKey, ciphertext });
+    expect(commits).toEqual([signature.link, result.data.inbound?.link]);
+    expect(await recordedIn(store)).toEqual([...recordedBefore, commits[1]]);
+  });
+
+  it("gives no Inbound of what does not open with the Mailbox Key, and commits nothing", async () => {
+    const { network, tasks, mailboxKey } = await openReceiver();
+    const other = await openReceiver(network);
+    const ciphertext = await other.sendToIt(signatureBlobs);
+
+    const { result, commits } = await perform(tasks, receive, { mailboxKey, ciphertext });
+    expect(result.data).toEqual({});
+    expect(commits).toEqual([]);
+  });
+
+  it("gives no Inbound of a bundle that leaves out a blob that its root links to, and commits nothing", async () => {
+    const { store, tasks, mailboxKey, sendToIt } = await openReceiver();
+    const ciphertext = await sendToIt([...signature.blobs, ...note.blobs]);
+
+    const { result, commits } = await perform(tasks, receive, { mailboxKey, ciphertext });
+    expect(result.data).toEqual({});
+    expect(commits).toEqual([]);
+    expect(await store.get(signature.link)).toBeUndefined();
+  });
+
+  it("says that its mailbox key takes a Mailbox Key", () => {
+    expect(receive.targetSchemas).toEqual({ mailboxKey: mailboxKeySchema });
+  });
+
+  it("fails for a request whose mailbox key is not a Mailbox Key, and records nothing", async () => {
+    const { store, tasks, inbox, sendToIt } = await openReceiver();
+    const ciphertext = await sendToIt(signatureBlobs);
+    const recordedBefore = await recordedIn(store);
+
+    const request = receive.requestSchema.validate({ mailboxKey: new LinkValue(inbox.mailbox), ciphertext });
+    await expect(perform(tasks, receive, request)).rejects.toThrow(mailboxKeySchema.link);
+    expect(await recordedIn(store)).toEqual(recordedBefore);
+  });
+});

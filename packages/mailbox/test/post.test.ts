@@ -13,7 +13,7 @@ import {
   Tasks,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import {
   type MailboxData,
   MailboxKey,
@@ -280,6 +280,7 @@ describe("an inbox", () => {
     await sendTo(network, store, inbox.mailbox, signatureBlobs);
 
     const delivery = await inbox.receive(queue.takeOne());
+    assert.exists(delivery);
     expect((await readObject(store, delivery.link, inboundSchema)).data).toEqual({
       bundle: new LinkValue(signature.link),
       at: 1001,
@@ -348,7 +349,7 @@ describe("an inbox", () => {
     const { store, queue, inbox } = await openReceiver(network);
     await sendTo(network, store, inbox.mailbox, [...signature.blobs, ...note.blobs]);
 
-    await expect(inbox.receive(queue.takeOne())).rejects.toThrow(`links to ${hello.link}`);
+    expect(await inbox.receive(queue.takeOne())).toBeUndefined();
     expect(await recordedIn(store)).toEqual([inbox.key, inbox.mailbox]);
     expect(await store.get(signature.link)).toBeUndefined();
   });
@@ -359,7 +360,7 @@ describe("an inbox", () => {
     const other = await openReceiver(network);
     await sendTo(network, other.store, other.inbox.mailbox, signatureBlobs);
 
-    await expect(inbox.receive(other.queue.takeOne())).rejects.toThrow(/does not open/);
+    expect(await inbox.receive(other.queue.takeOne())).toBeUndefined();
     expect(await recordedIn(store)).toEqual([inbox.key, inbox.mailbox]);
   });
 

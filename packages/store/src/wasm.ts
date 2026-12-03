@@ -37,33 +37,94 @@ class WasmConnection implements SqliteConnection {
 }
 
 export interface OriginFiles {
-  readonly blobsPath: string;
-  readonly keptOutcomesPath: string;
-}
-
-function originNameOf(path: string): string {
-  /**
-   * why: SQLite reads the name as a URI, and the file system then reads what is left as a URL and by
-   * the names between each `/`. A path of these characters alone names the same file to all three.
-   */
-  if (!/^(\/[A-Za-z0-9_-]+)+$/.test(path))
-    throw new Error(`${JSON.stringify(path)} is not a path of names of letters, digits, "-" and "_"`);
-  /**
-   * why: not `opfs-wl`, since in SQLite 3.54.1 it lets go of its lock on a file between reading it
-   * and writing it, and two pages that wrote the same file lost rows and left it malformed.
-   */
-  return `file:${path}?vfs=opfs`;
+  readonly directory: string;
+  readonly blobsName: string;
+  readonly keptOutcomesName: string;
 }
 
 /**
- * must: open `files` in a dedicated worker of a page that is cross-origin isolated; elsewhere the
- * `opfs` file system of SQLite is absent, and opening them fails.
+ * why: SQLite reads the name of a file as a URI, and the file system of the origin reads a directory by the
+ * names between each `/`. Names of these characters alone are the same names to both.
+ */
+const namePattern = "[A-Za-z0-9_-]+";
+const directoryPattern = new RegExp(`^(/${namePattern})+$`);
+const fileNamePattern = new RegExp(`^${namePattern}$`);
+
+function checkedDirectory(directory: string): string {
+  if (!directoryPattern.test(directory))
+    throw new Error(`${JSON.stringify(directory)} is not a path of names of letters, digits, "-" and "_"`);
+  return directory;
+}
+
+function checkedFileName(fileName: string): string {
+  if (!fileNamePattern.test(fileName))
+    throw new Error(`${JSON.stringify(fileName)} is not a name of letters, digits, "-" and "_"`);
+  return fileName;
+}
+
+/**
+ * why: SQLite opens each file of the directory apart from the others, so two workers that opened them at once
+ * would each be left with some, or, where the directory has none yet, each with files of its own. A lock is
+ * given whole to one of them.
+ */
+function hold(directory: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    navigator.locks
+      .request(`the files under ${directory}`, { ifAvailable: true }, (lock) => {
+        if (lock === null)
+          throw new Error(
+            `the files under ${directory} are open elsewhere, as in another tab of this site: close it, then load this page again`,
+          );
+        resolve();
+        // why: SQLite keeps the files open until the worker ends, so the lock is kept as long.
+        return new Promise<never>(() => {});
+      })
+      .catch(reject);
+  });
+}
+
+// why: each database, the journal of each and the journal over both.
+const fileCountOfAStore = 5;
+
+async function openPool(sqlite3: Sqlite3Static, directory: string): Promise<void> {
+  await hold(directory);
+  const pool = await sqlite3.installOpfsSAHPoolVfs({
+    // why: SQLite keeps one pool under a name, and the name is what a file names its pool by.
+    name: directory,
+    directory,
+    // why: left at its default, a pool that fails to open its files deletes the directory.
+    preserveOnInitFailure: true,
+  });
+  // why: SQLite takes a file from those the pool holds and cannot wait for another to be made, so the pool
+  // holds, beside every file it has a name for, as many as a store comes to name.
+  await pool.reserveMinimumCapacity(pool.getFileNames().length + fileCountOfAStore);
+}
+
+/**
+ * - must: open `files` in a dedicated worker; elsewhere a browser gives no file of the origin that is read
+ *   and written without waiting, and opening them fails.
+ * - must: the files stay open, and closed to every other worker, until the worker that opened them ends.
  */
 export async function wasmDatabases(files?: OriginFiles): Promise<SqliteDatabases> {
-  const [keptOutcomesName, blobsName] =
+  const names =
     files === undefined
-      ? [":memory:", ":memory:"]
-      : [originNameOf(files.keptOutcomesPath), originNameOf(files.blobsPath)];
+      ? undefined
+      : {
+          directory: checkedDirectory(files.directory),
+          keptOutcomes: checkedFileName(files.keptOutcomesName),
+          blobs: checkedFileName(files.blobsName),
+        };
+  // why: as it loads, SQLite also sets up two file systems of the origin that a store does not open, each of
+  // which starts a worker or warns that it cannot. It reads this where the function that loads it takes nothing.
+  Object.assign(globalThis, { sqlite3ApiConfig: { disable: { vfs: { opfs: true, "opfs-wl": true } } } });
   const sqlite3 = await sqlite3InitModule();
-  return { open: () => new WasmConnection(sqlite3, keptOutcomesName), blobsName, isBlobsReadOnly: false };
+  if (names === undefined)
+    return { open: () => new WasmConnection(sqlite3, ":memory:"), blobsName: ":memory:", isBlobsReadOnly: false };
+  await openPool(sqlite3, names.directory);
+  const sqliteNameOf = (fileName: string) => `file:/${fileName}?vfs=${names.directory}`;
+  return {
+    open: () => new WasmConnection(sqlite3, sqliteNameOf(names.keptOutcomes)),
+    blobsName: sqliteNameOf(names.blobs),
+    isBlobsReadOnly: false,
+  };
 }

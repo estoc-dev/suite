@@ -66,6 +66,33 @@ function answerTo<P extends ValueMap, R extends ValueMap>(
   ];
 }
 
+type Call = DataOf<typeof callSchema>;
+type Outcome = { result: ValueMap } | { error: string };
+
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** why: each call is answered as it is done and not in turn, so a long one holds up none after it. */
+function answerCalls(channel: Channel, outcomeOf: (call: Call) => Promise<Outcome>): void {
+  channel.receive(
+    async (message) => {
+      let call: Call;
+      try {
+        call = decodeObject(message, callSchema).data;
+      } catch {
+        // why: what is not a call has no id to answer under, so the channel is closed.
+        channel.close();
+        return;
+      }
+      channel.send(encodeObject(replySchema, { id: call.id, ...(await outcomeOf(call)) }).bytes);
+    },
+    () => {},
+  );
+}
+
+export function refuseCalls(channel: Channel, error: unknown): void {
+  answerCalls(channel, async () => ({ error: reasonOf(error) }));
+}
+
 /**
  * must: a page is given the whole of the store, Secrets as well, and has any of the actions of the app
  * performed on any request, so serve only pages whose user is inside the boundary that the store is in.
@@ -150,31 +177,17 @@ export class Runtime {
     ]);
   }
 
-  /** why: each call is answered as it is done and not in turn, so a long one holds up none after it. */
   serve(channel: Channel): void {
-    channel.receive(
-      async (message) => {
-        let call: DataOf<typeof callSchema>;
-        try {
-          call = decodeObject(message, callSchema).data;
-        } catch {
-          // why: what is not a call has no id to answer under, so the channel is closed.
-          channel.close();
-          return;
-        }
-        channel.send(encodeObject(replySchema, { id: call.id, ...(await this.#outcomeOf(call)) }).bytes);
-      },
-      () => {},
-    );
+    answerCalls(channel, (call) => this.#outcomeOf(call));
   }
 
-  async #outcomeOf({ name, parameters }: DataOf<typeof callSchema>): Promise<{ result: ValueMap } | { error: string }> {
+  async #outcomeOf({ name, parameters }: Call): Promise<Outcome> {
     try {
       const answer = this.#answers.get(name);
       if (answer === undefined) throw new Error(`there is no call named ${name}`);
       return { result: await answer(parameters) };
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: reasonOf(error) };
     }
   }
 }

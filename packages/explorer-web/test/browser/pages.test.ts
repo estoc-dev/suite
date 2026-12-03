@@ -33,12 +33,12 @@ async function openPage(address: string): Promise<Page> {
   return page;
 }
 
-async function servePages(headers: Readonly<Record<string, string>> = {}): Promise<string> {
+async function servePages(): Promise<string> {
   const server = await preview({
     root,
     logLevel: "error",
     build: { outDir: builtPages },
-    preview: { host: "127.0.0.1", port: 0, headers },
+    preview: { host: "127.0.0.1", port: 0 },
   });
   onTestFinished(() => server.close());
   const [origin] = server.resolvedUrls?.local ?? [];
@@ -76,48 +76,22 @@ describe("the page of the store that a browser keeps", () => {
     await expect.poll(() => rows.allTextContents()).toEqual(keys);
   });
 
-  it("shows the keys that it and another page generated at the same time", async () => {
+  it("says on a second page that the files are open elsewhere, and shows the key of the first there once that is closed and it is loaded again", async () => {
     const origin = await servePages();
     const context = await browser.newContext();
     onTestFinished(() => context.close());
-    const pages = await Promise.all(
-      [0, 1].map(async () => {
-        const page = await context.newPage();
-        await page.goto(origin);
-        return page;
-      }),
-    );
-    const keyCountOfEach = 12;
-    await Promise.all(
-      pages.map(async (page) => {
-        for (let generated = 0; generated < keyCountOfEach; generated++) {
-          await generateKey(page);
-          // why: reading the list between two keys has both pages keep what the list is made of at once.
-          const rows = await showHeldKeys(page);
-          await expect.poll(() => rows.count()).toBeGreaterThan(generated);
-        }
-      }),
-    );
+    const first = await context.newPage();
+    await first.goto(origin);
+    await generateKey(first);
 
-    const [first, second] = await Promise.all(
-      pages.map(async (page) => {
-        // why: a page reads a list again when it is loaded, and not when another page writes.
-        await page.reload();
-        const rows = await showHeldKeys(page);
-        await expect.poll(() => rows.count()).toBe(2 * keyCountOfEach);
-        return rows.allTextContents();
-      }),
-    );
-    expect(second).toEqual(first);
-  });
+    const second = await context.newPage();
+    await second.goto(origin);
+    await expect.poll(() => alertsOf(second)).toContainEqual(expect.stringContaining("are open elsewhere"));
 
-  it("says that the channel to the store is closed where the server leaves the page with no memory to share", async () => {
-    const origin = await servePages({
-      "Cross-Origin-Opener-Policy": "unsafe-none",
-      "Cross-Origin-Embedder-Policy": "unsafe-none",
-    });
-    const page = await openPage(origin);
-    await expect.poll(() => alertsOf(page)).toContainEqual(expect.stringContaining(storeIsClosed));
+    await first.close();
+    await second.reload();
+    const rows = await showHeldKeys(second);
+    await expect.poll(() => rows.count()).toBe(1);
   });
 
   it("says that the channel to the store is closed where the worker does not load", async () => {

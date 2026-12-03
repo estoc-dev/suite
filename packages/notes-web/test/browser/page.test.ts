@@ -21,12 +21,12 @@ beforeAll(async () => {
   };
 });
 
-async function servePages(headers: Readonly<Record<string, string>> = {}): Promise<string> {
+async function servePages(): Promise<string> {
   const server = await preview({
     root,
     logLevel: "error",
     build: { outDir: builtPages },
-    preview: { host: "127.0.0.1", port: 0, headers },
+    preview: { host: "127.0.0.1", port: 0 },
   });
   onTestFinished(() => server.close());
   const [origin] = server.resolvedUrls?.local ?? [];
@@ -64,12 +64,24 @@ describe("the page of the notes that a browser keeps", () => {
     await expect.poll(() => textsOf(page)).toEqual(["milk, bread", "call Bob"]);
   });
 
-  it("says that the channel closed where the server leaves the page with no memory to share", async () => {
-    const origin = await servePages({
-      "Cross-Origin-Opener-Policy": "unsafe-none",
-      "Cross-Origin-Embedder-Policy": "unsafe-none",
-    });
-    const page = await openPage(origin);
-    await expect.poll(() => page.getByRole("alert").allTextContents()).toEqual(["the channel closed before the reply"]);
+  it("says on a second page that the files are open elsewhere, and shows the notes there once the first is closed and it is loaded again", async () => {
+    const origin = await servePages();
+    const context = await browser.newContext();
+    onTestFinished(() => context.close());
+    const first = await context.newPage();
+    await first.goto(origin);
+    await first.getByRole("textbox", { name: "New note" }).fill("milk");
+    await first.getByRole("button", { name: "Write" }).click();
+    await expect.poll(() => textsOf(first)).toEqual(["milk"]);
+
+    const second = await context.newPage();
+    await second.goto(origin);
+    await expect
+      .poll(() => second.getByRole("alert").allTextContents())
+      .toEqual([expect.stringContaining("are open elsewhere")]);
+
+    await first.close();
+    await second.reload();
+    await expect.poll(() => textsOf(second)).toEqual(["milk"]);
   });
 });

@@ -6,6 +6,7 @@ import { type Browser, type BrowserContext, chromium, type Page } from "playwrig
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import type { OriginFileSystem } from "../../src/wasm.ts";
+import type { Put } from "./page/calls.ts";
 
 const root = fileURLToPath(new URL("./page", import.meta.url));
 
@@ -54,16 +55,16 @@ async function openPagesFor(fileSystem: OriginFileSystem, pageCount: number): Pr
   );
 }
 
-const heldTextsAfterPutting = (page: Page, fileSystem: OriginFileSystem, ...texts: string[]) =>
-  page.evaluate((call) => globalThis.heldTextsAfterPutting(call), { fileSystem, texts });
+const putAndReadHeldTexts = (page: Page, ...puts: Put[]) =>
+  page.evaluate((puts) => globalThis.putAndReadHeldTexts(puts), puts);
 
-describe.each(["opfs", "opfs-sahpool"] as const)("a backend in the files of an origin that %s keeps", (fileSystem) => {
+describe.each(["opfs", "opfs-sahpool"] as const)("a backend in the files of an origin that %s keeps", (medium) => {
   it("holds what was put before the page was loaded again", async () => {
-    const [page] = await openPagesFor(fileSystem, 1);
+    const [page] = await openPagesFor(medium, 1);
     assert.exists(page);
-    expect(await heldTextsAfterPutting(page, fileSystem, "one", "two")).toEqual(["one", "two"]);
+    expect(await putAndReadHeldTexts(page, { medium, texts: ["one", "two"] })).toEqual([["one", "two"]]);
     await page.reload();
-    expect(await heldTextsAfterPutting(page, fileSystem, "three")).toEqual(["one", "two", "three"]);
+    expect(await putAndReadHeldTexts(page, { medium, texts: ["three"] })).toEqual([["one", "two", "three"]]);
   });
 });
 
@@ -71,9 +72,21 @@ describe("a backend in the files of an origin that opfs keeps", () => {
   it("holds what it and that of another page put at the same time", async () => {
     const pages = await openPagesFor("opfs", 2);
     const textsOfEach = pages.map((_, page) => Array.from({ length: 12 }, (_, text) => `${text} of page ${page}`));
-    await Promise.all(pages.map((page, at) => heldTextsAfterPutting(page, "opfs", ...(textsOfEach[at] ?? []))));
-    for (const page of pages)
-      expect(new Set(await heldTextsAfterPutting(page, "opfs"))).toEqual(new Set(textsOfEach.flat()));
+    await Promise.all(
+      pages.map((page, at) => putAndReadHeldTexts(page, { medium: "opfs", texts: textsOfEach[at] ?? [] })),
+    );
+    for (const page of pages) {
+      const [heldTexts] = await putAndReadHeldTexts(page, { medium: "opfs", texts: [] });
+      expect(new Set(heldTexts)).toEqual(new Set(textsOfEach.flat()));
+    }
+  });
+
+  it("holds what was put in it as the worker opened it and one in memory at the same time", async () => {
+    const [page] = await openPagesFor("opfs", 1);
+    assert.exists(page);
+    expect(
+      await putAndReadHeldTexts(page, { medium: "opfs", texts: ["kept"] }, { medium: "memory", texts: ["passing"] }),
+    ).toEqual([["kept"], ["passing"]]);
   });
 });
 
@@ -82,10 +95,24 @@ describe("a backend in the files of an origin that opfs-sahpool keeps", () => {
     const [first, second] = await openPagesFor("opfs-sahpool", 2);
     assert.exists(first);
     assert.exists(second);
-    expect(await heldTextsAfterPutting(first, "opfs-sahpool", "one")).toEqual(["one"]);
-    await expect(heldTextsAfterPutting(second, "opfs-sahpool")).rejects.toThrow("are open elsewhere");
+    expect(await putAndReadHeldTexts(first, { medium: "opfs-sahpool", texts: ["one"] })).toEqual([["one"]]);
+    await expect(putAndReadHeldTexts(second, { medium: "opfs-sahpool", texts: [] })).rejects.toThrow(
+      "are open elsewhere",
+    );
     await first.close();
     await second.reload();
-    expect(await heldTextsAfterPutting(second, "opfs-sahpool")).toEqual(["one"]);
+    expect(await putAndReadHeldTexts(second, { medium: "opfs-sahpool", texts: [] })).toEqual([["one"]]);
+  });
+
+  it("is opened in a second page while the first, where the origin had no room to open it, stays", async () => {
+    const [first, second] = await openPagesFor("opfs-sahpool", 2);
+    assert.exists(first);
+    assert.exists(second);
+    const browserSession = await first.context().newCDPSession(first);
+    const { origin } = new URL(first.url());
+    await browserSession.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 1 });
+    await expect(putAndReadHeldTexts(first, { medium: "opfs-sahpool", texts: [] })).rejects.toThrow("quota");
+    await browserSession.send("Storage.overrideQuotaForOrigin", { origin });
+    expect(await putAndReadHeldTexts(second, { medium: "opfs-sahpool", texts: ["one"] })).toEqual([["one"]]);
   });
 });

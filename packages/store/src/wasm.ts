@@ -37,15 +37,16 @@ class WasmConnection implements SqliteConnection {
 }
 
 /**
- * - why: `opfs` lets every worker of the origin open the files, yet opens and closes each file for every
- *   statement and transaction, which Firefox 160 takes seconds of a write for. `opfs-sahpool` keeps the files
- *   open, to one worker. Which of the two suits depends on the browsers of the day, so both are given.
+ * - why: `opfs` gives each file back as a transaction ends and takes it again for the next, so every worker of
+ *   the origin opens the files, and a browser that is slow to give a file slows every transaction.
+ *   `opfs-sahpool` takes the files once, for one worker. Which of the two suits depends on the browsers of
+ *   the day, so both are given.
  * - why: not `opfs-wl`, since in SQLite 3.54.1 it lets go of its lock on a file between reading it and
  *   writing it, and two pages that wrote the same file lost rows and left it malformed.
  * - must: with `opfs`, serve the page of the worker with the headers that make it cross-origin isolated;
  *   elsewhere SQLite has no such file system, and opening the files fails.
- * - must: with `opfs-sahpool`, the files stay open, and closed to every other worker, until the worker that
- *   opened them ends.
+ * - must: choose `opfs` where more than one worker is to have the files of a directory open at once; with
+ *   `opfs-sahpool` they are closed to every other worker until the worker that opened them ends.
  * - must: keep to one of them for a directory whose files are to be read again; each keeps them in a way
  *   the other does not read.
  */
@@ -83,16 +84,17 @@ function checkedFileName(fileName: string): string {
  * would each be left with some, or, where the directory has none yet, each with files of its own. A lock is
  * given whole to one of them.
  */
-function hold(directory: string): Promise<void> {
+function openHolding<T>(directory: string, open: () => Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     navigator.locks
-      .request(`the files under ${directory}`, { ifAvailable: true }, (lock) => {
+      .request(`the files under ${directory}`, { ifAvailable: true }, async (lock) => {
         if (lock === null)
           throw new Error(
             `the files under ${directory} are open elsewhere, as in another tab of this site: close it, then load this page again`,
           );
-        resolve();
-        // why: SQLite keeps the files open until the worker ends, so the lock is kept as long.
+        resolve(await open());
+        // why: what SQLite opened it keeps open until the worker ends, so the lock is kept as long. What it
+        // failed to open it has closed, and the lock goes with the failure.
         return new Promise<never>(() => {});
       })
       .catch(reject);
@@ -105,14 +107,15 @@ const fileCountOfAStore = 5;
 type SqliteNameOf = (fileName: string) => string;
 
 async function openPool(sqlite3: Sqlite3Static, directory: string): Promise<SqliteNameOf> {
-  await hold(directory);
-  const pool = await sqlite3.installOpfsSAHPoolVfs({
-    // why: SQLite keeps one pool under a name, and the name is what a file names its pool by.
-    name: directory,
-    directory,
-    // why: left at its default, a pool that fails to open its files deletes the directory.
-    preserveOnInitFailure: true,
-  });
+  const pool = await openHolding(directory, () =>
+    sqlite3.installOpfsSAHPoolVfs({
+      // why: SQLite keeps one pool under a name, and the name is what a file names its pool by.
+      name: directory,
+      directory,
+      // why: left at its default, a pool that fails to open its files deletes the directory.
+      preserveOnInitFailure: true,
+    }),
+  );
   // why: SQLite takes a file from those the pool holds and cannot wait for another to be made, so the pool
   // holds, beside every file it has a name for, as many as a store comes to name.
   await pool.reserveMinimumCapacity(pool.getFileNames().length + fileCountOfAStore);
@@ -140,12 +143,6 @@ export async function wasmDatabases(files?: OriginFiles): Promise<SqliteDatabase
           keptOutcomes: checkedFileName(files.keptOutcomesName),
           blobs: checkedFileName(files.blobsName),
         };
-  // why: as it loads, SQLite sets up each file system of the origin that it is not told to leave, and each of
-  // `opfs` and `opfs-wl` starts a worker or warns that it cannot. It reads this where the function that loads
-  // it takes nothing.
-  Object.assign(globalThis, {
-    sqlite3ApiConfig: { disable: { vfs: { opfs: names?.fileSystem !== "opfs", "opfs-wl": true } } },
-  });
   const sqlite3 = await sqlite3InitModule();
   if (names === undefined)
     return { open: () => new WasmConnection(sqlite3, ":memory:"), blobsName: ":memory:", isBlobsReadOnly: false };

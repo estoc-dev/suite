@@ -1,8 +1,10 @@
 import type { OriginFileSystem } from "../../../src/wasm.ts";
 
-export interface Call {
-  readonly fileSystem: OriginFileSystem;
+export type Medium = OriginFileSystem | "memory";
+
+export interface Put {
+  readonly medium: Medium;
   readonly texts: readonly string[];
 }
 
-export type Reply = { readonly heldTexts: readonly string[] } | { readonly error: string };
+export type Reply = { readonly heldTextsOfEach: readonly (readonly string[])[] } | { readonly error: string };

@@ -21,12 +21,12 @@ async function batchOf(queue: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> 
 }
 
 /**
- * why: each call carries a signature of its own, read by a reading that begins once the call has come
- * in, so the service keeps nothing for a channel and an agent that its root removes is refused on a
- * channel that it opened before.
+ * why: each call carries a signature of its own, and whether it is honored is told by a reading that
+ * begins once the call has come in, so the service keeps nothing for a channel, and a channel that an
+ * agent opened lets in no call of that agent once the service has seen the version that removes it.
  */
 export function pickupServiceOf(mailbox: OpenMailbox, tasks: Tasks, mailboxes: Mailboxes): ChannelService {
-  async function signedObjectIn<F extends ValueMap & { readonly mailbox: LinkValue<unknown> }>(
+  async function receiveSignedObject<F extends ValueMap & { readonly mailbox: LinkValue<unknown> }>(
     file: Uint8Array,
     schema: Schema<F>,
   ) {
@@ -42,12 +42,12 @@ export function pickupServiceOf(mailbox: OpenMailbox, tasks: Tasks, mailboxes: M
   return (channel) =>
     answerCalls(channel, [
       answerTo(pickUpCall, async ({ request }) => {
-        const { reading } = await signedObjectIn(request, pickupRequestSchema);
+        const { reading } = await receiveSignedObject(request, pickupRequestSchema);
         const since = reading.at - mailbox.terms.retentionMilliseconds;
         return { ciphertexts: await batchOf(mailboxes.queue(mailbox.sendId, since)) };
       }),
       answerTo(dropCall, async ({ receipt }) => {
-        const { object } = await signedObjectIn(receipt, receiptSchema);
+        const { object } = await receiveSignedObject(receipt, receiptSchema);
         await mailboxes.drop(mailbox.sendId, [object.data.ciphertext.link]);
         return {};
       }),

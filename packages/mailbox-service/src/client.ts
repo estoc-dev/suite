@@ -240,11 +240,11 @@ class ServicePickup implements Pickup {
     const channel = socketChannel(new WebSocket(this.#url));
     const caller = new Caller(channel);
     const close = () => channel.close();
-    signal?.addEventListener("abort", close);
+    signal?.addEventListener("abort", close, { once: true });
     try {
       for (;;) {
         const request = encodeObject(pickupRequestSchema, { mailbox: new LinkValue(this.#request) });
-        const { ciphertexts } = await caller.call(pickUpCall, { request: await this.#signedFileOf(request) });
+        const { ciphertexts } = await caller.call(pickUpCall, { request: await this.#signAsFile(request) });
         if (ciphertexts.length === 0) return;
         for (const ciphertext of ciphertexts) {
           if (signal?.aborted) return;
@@ -264,10 +264,10 @@ class ServicePickup implements Pickup {
       mailbox: new LinkValue(this.#request),
       ciphertext: new LinkValue(linkOf(ciphertext)),
     });
-    await caller.call(dropCall, { receipt: await this.#signedFileOf(receipt) });
+    await caller.call(dropCall, { receipt: await this.#signAsFile(receipt) });
   }
 
-  async #signedFileOf(object: EncodedObject): Promise<Uint8Array<ArrayBuffer>> {
+  async #signAsFile(object: EncodedObject): Promise<Uint8Array<ArrayBuffer>> {
     const signature = await this.#actor.sign(object, await this.#tasks.reading());
     return encodeBundle(signature.link, [...signature.blobs, object.bytes]);
   }

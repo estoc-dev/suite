@@ -12,7 +12,15 @@ export class Caller {
     this.#channel = channel;
     channel.receive(
       (message) => {
-        const reply = decodeObject(message, replySchema).data;
+        let reply: Reply;
+        try {
+          reply = decodeObject(message, replySchema).data;
+        } catch {
+          // why: there is no telling which call a message that is not a reply would answer, so the
+          // channel is closed, which fails every call that waits.
+          channel.close();
+          return;
+        }
         this.#waitingCalls.get(reply.id)?.resolve(reply);
         this.#waitingCalls.delete(reply.id);
       },

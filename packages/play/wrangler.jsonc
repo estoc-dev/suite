@@ -1,0 +1,13 @@
+// must: the stores of the pages here are files of one origin and are not encrypted, so each page reads the Secrets
+// of the others. Give this host only pages that are trusted with the stores of all of them.
+{
+  "name": "estoc-play",
+  "compatibility_date": "2026-11-01",
+  "build": {
+    "command": "pnpm run build"
+  },
+  "assets": {
+    "directory": "./dist"
+  },
+  "routes": [{ "pattern": "play.estoc.dev", "custom_domain": true }]
+}

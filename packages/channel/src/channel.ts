@@ -89,14 +89,44 @@ export function portChannel(port: MessagePort): Channel {
 }
 
 /**
- * - must: the worker receives on each port that it is sent, as the other end, through `portChannel`.
+ * - must: its promise ends only once it is done with the channel and with what it began for it.
+ * - must: its promise does not reject.
+ */
+export type ChannelService = (channel: Channel) => Promise<void>;
+
+interface NamedPort {
+  readonly name: string;
+  readonly port: MessagePort;
+}
+
+/**
+ * - must: the worker serves its channels with `serveWorkerChannels`.
  * - must: whoever terminates the worker closes the channel too.
  */
-export function workerChannel(worker: Pick<Worker, "postMessage" | "addEventListener">): Channel {
+export function workerChannel(worker: Pick<Worker, "postMessage" | "addEventListener">, name: string): Channel {
   const { port1, port2 } = new MessageChannel();
-  worker.postMessage(port2, [port2]);
+  worker.postMessage({ name, port: port2 } satisfies NamedPort, [port2]);
   const channel = portChannel(port1);
   // why: a worker that did not load, or that threw what nothing in it caught, closes no port.
   worker.addEventListener("error", () => channel.close());
   return channel;
+}
+
+/**
+ * - must: call this as the worker starts and before it awaits anything, so the listener is in place for
+ *   a channel that a page opens as soon as the worker is made.
+ * - must: the worker is sent nothing but by `workerChannel`.
+ */
+export function serveWorkerChannels(
+  scope: Pick<EventTarget, "addEventListener">,
+  services: Iterable<readonly [name: string, service: ChannelService]>,
+): void {
+  const servicesByName = new Map(services);
+  scope.addEventListener("message", (event) => {
+    const { name, port } = (event as MessageEvent<NamedPort>).data;
+    const channel = portChannel(port);
+    // why: a channel whose service ended, or whose name has none, is left with no receiver at this end,
+    // and closing it tells the page so.
+    void Promise.resolve(servicesByName.get(name)?.(channel)).finally(() => channel.close());
+  });
 }

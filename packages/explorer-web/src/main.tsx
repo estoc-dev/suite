@@ -1,7 +1,7 @@
-import { workerChannel } from "@estoc/channel";
+import { callsChannel } from "@estoc/app";
 import { showExplorer } from "./page.tsx";
 
 // why: Vite resolves the name as it does that of an import, and bundles the worker it finds there.
 const worker = new Worker(new URL("@estoc/explorer/worker", import.meta.url), { type: "module" });
 // why: the page does not wait for the worker to open the store, as what is sent before that waits in the port.
-showExplorer(workerChannel(worker));
+showExplorer(callsChannel(worker));

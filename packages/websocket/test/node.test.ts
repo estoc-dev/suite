@@ -2,12 +2,12 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { setImmediate } from "node:timers/promises";
-import type { Channel } from "@estoc/channel";
+import type { Channel, ChannelService } from "@estoc/channel";
 import { recordEventsOf } from "@estoc/channel/conformance";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { socketChannel } from "../src/index.ts";
-import { type ChannelService, serveChannels } from "../src/node.ts";
+import { serveChannels } from "../src/node.ts";
 
 async function startChannels(serviceOf: Parameters<typeof serveChannels>[1]) {
   const server = createServer((_, outgoing) => outgoing.writeHead(404).end());

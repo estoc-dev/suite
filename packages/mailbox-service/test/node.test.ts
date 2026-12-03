@@ -1,7 +1,7 @@
 import { Agent, request } from "node:http";
+import type { ChannelService } from "@estoc/channel";
 import { recordEventsOf } from "@estoc/channel/conformance";
 import { socketChannel } from "@estoc/websocket";
-import type { ChannelService } from "@estoc/websocket/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { readBody } from "../src/http.ts";
 import { serve } from "../src/node.ts";

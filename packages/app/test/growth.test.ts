@@ -76,22 +76,26 @@ describe("the growth a page is told of", () => {
 });
 
 function pageOf(runtime: Runtime): { client: Client; growth: Growth; isDoneTelling: Promise<void> } {
-  const [calls, served] = channelEnds();
-  const [told, telling] = channelEnds();
-  runtime.serve(served);
-  return { client: new Client(calls), growth: new Growth(told), isDoneTelling: runtime.tellOfGrowth(telling) };
+  const [callsPageEnd, callsRuntimeEnd] = channelEnds();
+  const [growthPageEnd, growthRuntimeEnd] = channelEnds();
+  runtime.serve(callsRuntimeEnd);
+  return {
+    client: new Client(callsPageEnd),
+    growth: new Growth(growthPageEnd),
+    isDoneTelling: runtime.tellOfGrowth(growthRuntimeEnd),
+  };
 }
 
 function countsToldBy(runtime: Runtime): readonly number[] {
-  const [told, telling] = channelEnds();
+  const [pageEnd, runtimeEnd] = channelEnds();
   const blobCounts: number[] = [];
-  answerCalls(told, [
+  answerCalls(pageEnd, [
     answerTo(growthCall, async ({ blobCount }) => {
       blobCounts.push(blobCount);
       return {};
     }),
   ]);
-  runtime.tellOfGrowth(telling);
+  runtime.tellOfGrowth(runtimeEnd);
   return blobCounts;
 }
 
@@ -155,11 +159,11 @@ describe("a runtime", () => {
 
   it("is done telling a page once the channel to it closes, and performs for the others", async () => {
     const runtime = new Runtime(await storeOfNote(), appListing([], [listedAction(annotate)]));
-    const [told, telling] = channelEnds();
-    const isDoneTelling = runtime.tellOfGrowth(telling);
-    const growth = new Growth(told);
+    const [pageEnd, runtimeEnd] = channelEnds();
+    const isDoneTelling = runtime.tellOfGrowth(runtimeEnd);
+    const growth = new Growth(pageEnd);
     const readCount = await growth.blobCountPast(0);
-    told.close();
+    pageEnd.close();
     await isDoneTelling;
 
     const page = pageOf(runtime);

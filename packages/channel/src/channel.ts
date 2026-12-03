@@ -6,8 +6,8 @@ export interface Channel {
   send(message: Uint8Array<ArrayBuffer>): void;
   /**
    * - must: call this once; a channel has one receiver.
-   * - must: an implementation keeps for the receiver what arrives before this is called, and drops it
-   *   when this end closes first.
+   * - must: an implementation keeps for the receiver what arrives before this is called, and once this
+   *   end closes, drops what the receiver has not yet been given.
    * - must: an implementation calls `onClose` once, after either end closes, and `onMessage` not after it.
    */
   receive(onMessage: (message: Uint8Array) => void, onClose: () => void): void;
@@ -64,14 +64,8 @@ export function channelOver(carrier: Carrier): Channel {
   };
 }
 
-/**
- * - why: a browser gives a port no event when either end closes, so the end that closes sends `null`
- *   first, which is not a message.
- * - must: an end that is ended without closing, as by terminating its worker, sends nothing, so
- *   whoever ends it closes the other end too.
- */
-export function portChannel(port: MessagePort): Channel {
-  return channelOver({
+function portCarrier(port: MessagePort): Carrier {
+  return {
     send: (message) => port.postMessage(message),
     close() {
       port.postMessage(null);
@@ -85,18 +79,88 @@ export function portChannel(port: MessagePort): Channel {
       });
       port.start();
     },
-  });
+  };
 }
 
 /**
- * - must: the worker receives on each port that it is sent, as the other end, through `portChannel`.
- * - must: whoever terminates the worker closes the channel too.
+ * - why: a browser gives a port no event when either end closes, so the end that closes sends `null`
+ *   first, which is not a message.
+ * - must: an end that is ended without closing, as by terminating its worker, sends nothing, so
+ *   whoever ends it closes the other end too.
  */
-export function workerChannel(worker: Pick<Worker, "postMessage" | "addEventListener">): Channel {
-  const { port1, port2 } = new MessageChannel();
-  worker.postMessage(port2, [port2]);
-  const channel = portChannel(port1);
-  // why: a worker that did not load, or that threw what nothing in it caught, closes no port.
-  worker.addEventListener("error", () => channel.close());
-  return channel;
+export function portChannel(port: MessagePort): Channel {
+  return channelOver(portCarrier(port));
+}
+
+/**
+ * - must: its promise ends only once it is done with the channel and with what it began for it.
+ * - must: its promise does not reject.
+ */
+export type ChannelService = (channel: Channel) => Promise<void>;
+
+interface NamedPort {
+  readonly name: string;
+  readonly port: MessagePort;
+}
+
+/**
+ * - must: make this in the step that makes the worker, as a worker that did not load gives its error once.
+ * - must: the worker serves its channels with `serveWorkerChannels`.
+ * - must: whoever ends the worker does it with `terminate` here.
+ */
+export class ServingWorker {
+  readonly #worker: Pick<Worker, "postMessage" | "addEventListener" | "terminate">;
+  readonly #end = Promise.withResolvers<void>();
+
+  constructor(worker: Pick<Worker, "postMessage" | "addEventListener" | "terminate">) {
+    this.#worker = worker;
+    // why: a worker gives an error where it did not load and where it threw what nothing in it caught, and
+    // one that threw runs on. Each is taken to have failed and is terminated, so that no service in it
+    // waits on a channel that the page was told is closed.
+    worker.addEventListener("error", () => this.terminate());
+  }
+
+  channelNamed(name: string): Channel {
+    const { port1, port2 } = new MessageChannel();
+    this.#worker.postMessage({ name, port: port2 } satisfies NamedPort, [port2]);
+    const { send, close, listen } = portCarrier(port1);
+    return channelOver({
+      send,
+      close,
+      listen: (onMessage, onClose) => {
+        listen(onMessage, onClose);
+        // why: a worker that ended sent no `null` on its ports, which is how an end tells the other of its
+        // close, so the channel is told from here that the other end closed: what had arrived from it
+        // still waits for the receiver.
+        void this.#end.promise.then(() => {
+          port1.close();
+          onClose();
+        });
+      },
+    });
+  }
+
+  terminate(): void {
+    this.#worker.terminate();
+    this.#end.resolve();
+  }
+}
+
+/**
+ * - must: call this as the worker starts and before it awaits anything, so the listener is in place for
+ *   a channel that a page opens as soon as the worker is made.
+ * - must: the worker is sent nothing but by a `ServingWorker`.
+ */
+export function serveWorkerChannels(
+  scope: Pick<EventTarget, "addEventListener">,
+  services: Iterable<readonly [name: string, service: ChannelService]>,
+): void {
+  const servicesByName = new Map(services);
+  scope.addEventListener("message", (event) => {
+    const { name, port } = (event as MessageEvent<NamedPort>).data;
+    const channel = portChannel(port);
+    // why: a channel whose service ended, or whose name has none, is left with no receiver at this end,
+    // and closing it tells the page so.
+    void Promise.resolve(servicesByName.get(name)?.(channel)).finally(() => channel.close());
+  });
 }

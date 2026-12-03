@@ -1,13 +1,7 @@
 import { type IncomingMessage, type Server, STATUS_CODES } from "node:http";
-import type { Channel } from "@estoc/channel";
+import type { Channel, ChannelService } from "@estoc/channel";
 import { WebSocketServer } from "ws";
 import { socketChannel } from "./socket.ts";
-
-/**
- * - must: its promise ends only once it is done with the channel and with what it began for it.
- * - must: its promise does not reject.
- */
-export type ChannelService = (channel: Channel) => Promise<void>;
 
 export type RefusalStatus = number;
 

@@ -111,18 +111,12 @@ importers:
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
-      '@types/ws':
-        specifier: ^8.18.2
-        version: 8.18.2
       typescript:
         specifier: ~7.0.0
         version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
-      ws:
-        specifier: ^8.23.0
-        version: 8.23.0
 
   packages/explorer:
     dependencies:
@@ -132,9 +126,6 @@ importers:
       '@estoc/blog':
         specifier: workspace:*
         version: link:../blog
-      '@estoc/channel':
-        specifier: workspace:*
-        version: link:../channel
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -159,9 +150,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      ws:
-        specifier: ^8.23.0
-        version: 8.23.0
+      '@estoc/websocket':
+        specifier: workspace:*
+        version: link:../websocket
     devDependencies:
       '@types/node':
         specifier: ^26.6.2
@@ -175,6 +166,9 @@ importers:
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+      ws:
+        specifier: ^8.23.0
+        version: 8.23.0
 
   packages/explorer-web:
     dependencies:
@@ -199,6 +193,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/websocket':
+        specifier: workspace:*
+        version: link:../websocket
       '@solidjs/web':
         specifier: 2.0.3
         version: 2.0.3(solid-js@2.0.3)
@@ -612,6 +609,28 @@ importers:
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@26.6.5)
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+
+  packages/websocket:
+    dependencies:
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
+      ws:
+        specifier: ^8.23.0
+        version: 8.23.0
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.5
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
+      typescript:
+        specifier: ~7.0.0
+        version: 7.0.2
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))

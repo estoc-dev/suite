@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./conformance": "./src/conformance.ts"
   },
   "scripts": {
     "typecheck": "tsc",
@@ -15,9 +16,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.2",
-    "@types/ws": "^8.18.2",
     "typescript": "~7.0.0",
-    "vitest": "^5.1.1",
-    "ws": "^8.23.0"
+    "vitest": "^5.1.1"
   }
 }

@@ -15,39 +15,51 @@ export interface Channel {
 }
 
 /**
- * why: a socket keeps a message for no listener that comes later, and a port keeps one only until it is
- * started, so a carrier listens from when it is made and this keeps what arrives for the receiver.
+ * - must: `send` gives the other end each message whole, in the order sent, and drops what it is given
+ *   once either end closed.
+ * - must: from when `listen` is called, it gives `onMessage` each message that arrives, in order, and
+ *   calls `onClose` when the other end closes.
  */
-class ReceivingEnd {
-  readonly #waitingMessages: Uint8Array[] = [];
-  #receiver: { onMessage(message: Uint8Array): void; onClose(): void } | undefined;
-  #isClosed = false;
+export interface Carrier {
+  send(message: Uint8Array<ArrayBuffer>): void;
+  close(): void;
+  listen(onMessage: (message: Uint8Array) => void, onClose: () => void): void;
+}
 
-  deliver(message: Uint8Array): void {
-    if (this.#isClosed) return;
-    if (this.#receiver === undefined) this.#waitingMessages.push(message);
-    else this.#receiver.onMessage(message);
-  }
-
-  deliverClose(): void {
-    if (this.#isClosed) return;
-    this.#isClosed = true;
-    this.#receiver?.onClose();
-  }
-
-  close(): void {
-    this.#waitingMessages.length = 0;
-    this.deliverClose();
-  }
-
-  receive(onMessage: (message: Uint8Array) => void, onClose: () => void): void {
-    // why: the receiver is noted only once it has what waited for it, so that one that closes this end
-    // while it is given them is told of the close after them, once.
-    for (let message = this.#waitingMessages.shift(); message !== undefined; message = this.#waitingMessages.shift())
-      onMessage(message);
-    this.#receiver = { onMessage, onClose };
-    if (this.#isClosed) onClose();
-  }
+/**
+ * why: a socket keeps a message for no listener that comes later, and a port keeps one only until it is
+ * started, so the carrier is listened to from here on and what arrives is kept for the receiver.
+ */
+export function channelOver(carrier: Carrier): Channel {
+  const waitingMessages: Uint8Array[] = [];
+  let receiver: { onMessage(message: Uint8Array): void; onClose(): void } | undefined;
+  let isClosed = false;
+  const tellOfClose = () => {
+    if (isClosed) return;
+    isClosed = true;
+    receiver?.onClose();
+  };
+  carrier.listen((message) => {
+    if (isClosed) return;
+    if (receiver === undefined) waitingMessages.push(message);
+    else receiver.onMessage(message);
+  }, tellOfClose);
+  return {
+    send: (message) => carrier.send(message),
+    receive(onMessage, onClose) {
+      // why: the receiver is noted only once it has what waited for it, so that one that closes this end
+      // while it is given them is told of the close after them, once.
+      for (let message = waitingMessages.shift(); message !== undefined; message = waitingMessages.shift())
+        onMessage(message);
+      receiver = { onMessage, onClose };
+      if (isClosed) onClose();
+    },
+    close() {
+      carrier.close();
+      waitingMessages.length = 0;
+      tellOfClose();
+    },
+  };
 }
 
 /**
@@ -57,22 +69,21 @@ class ReceivingEnd {
  *   whoever ends it closes the other end too.
  */
 export function portChannel(port: MessagePort): Channel {
-  const receivingEnd = new ReceivingEnd();
-  port.addEventListener("message", ({ data }) => {
-    if (data !== null) return receivingEnd.deliver(data as Uint8Array);
-    port.close();
-    receivingEnd.deliverClose();
-  });
-  port.start();
-  return {
+  return channelOver({
     send: (message) => port.postMessage(message),
-    receive: (onMessage, onClose) => receivingEnd.receive(onMessage, onClose),
     close() {
       port.postMessage(null);
       port.close();
-      receivingEnd.close();
     },
-  };
+    listen(onMessage, onClose) {
+      port.addEventListener("message", ({ data }) => {
+        if (data !== null) return onMessage(data as Uint8Array);
+        port.close();
+        onClose();
+      });
+      port.start();
+    },
+  });
 }
 
 /**
@@ -86,45 +97,4 @@ export function workerChannel(worker: Pick<Worker, "postMessage" | "addEventList
   // why: a worker that did not load, or that threw what nothing in it caught, closes no port.
   worker.addEventListener("error", () => channel.close());
   return channel;
-}
-
-/** why: a structural type, so that a `WebSocket` of a browser and one of `ws` both fit. */
-interface Socket {
-  binaryType: string;
-  readonly readyState: number;
-  readonly CONNECTING: number;
-  readonly CLOSED: number;
-  send(data: Uint8Array<ArrayBuffer>): void;
-  close(): void;
-  addEventListener(type: "open" | "error", listener: () => void): void;
-  addEventListener(type: "message", listener: (event: { readonly data: unknown }) => void): void;
-  addEventListener(type: "close", listener: () => void): void;
-}
-
-export function socketChannel(socket: Socket): Channel {
-  socket.binaryType = "arraybuffer";
-  // why: a socket of `ws` throws an error that no one listens for; it closes next, which the receiver is told.
-  socket.addEventListener("error", () => {});
-  // why: an earlier `open` listener can send while this channel still has waiting messages, so `send`
-  // checks for waiting messages and not for `readyState`.
-  let waitingMessages: Uint8Array<ArrayBuffer>[] | undefined = socket.readyState === socket.CONNECTING ? [] : undefined;
-  socket.addEventListener("open", () => {
-    for (const message of waitingMessages ?? []) socket.send(message);
-    waitingMessages = undefined;
-  });
-  const receivingEnd = new ReceivingEnd();
-  socket.addEventListener("message", ({ data }) => receivingEnd.deliver(new Uint8Array(data as ArrayBuffer)));
-  socket.addEventListener("close", () => receivingEnd.deliverClose());
-  if (socket.readyState === socket.CLOSED) receivingEnd.deliverClose();
-  return {
-    send(message) {
-      if (waitingMessages === undefined) socket.send(message);
-      else waitingMessages.push(message);
-    },
-    receive: (onMessage, onClose) => receivingEnd.receive(onMessage, onClose),
-    close() {
-      socket.close();
-      receivingEnd.close();
-    },
-  };
 }

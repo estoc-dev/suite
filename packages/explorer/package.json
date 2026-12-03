@@ -12,7 +12,6 @@
   "dependencies": {
     "@estoc/app": "workspace:*",
     "@estoc/blog": "workspace:*",
-    "@estoc/channel": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@estoc/mailbox": "workspace:*",
@@ -21,12 +20,13 @@
     "@estoc/people": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
-    "ws": "^8.23.0"
+    "@estoc/websocket": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",
     "@types/ws": "^8.18.2",
     "typescript": "~7.0.0",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.1",
+    "ws": "^8.23.0"
   }
 }

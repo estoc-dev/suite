@@ -54,9 +54,13 @@ gives no meaning and no reader an advantage.
 - `@estoc/inspector-web`: a page that opens a bundle and shows what the
   inspector reads of its blobs, from the root along the links.
 - `@estoc/channel`: a channel that carries whole messages between two
-  ends, over a port, to a worker or over a WebSocket, and the calls made
-  over one: one end makes a call of a kind, and the other answers it with
-  a result or with why it failed.
+  ends, over a port or to a worker, and the calls made over one: one end
+  makes a call of a kind, and the other answers it with a result or with
+  why it failed. What a channel is carried over gives its messages as
+  they come, and the channel keeps them for its receiver.
+- `@estoc/websocket`: a channel over a WebSocket, in a page or under
+  Node, and under Node the channels that an HTTP server serves, one for
+  each WebSocket it is asked to open.
 - `@estoc/app`: what an application gives of itself, as its lists, its
   actions and the functions its indexes name, and a runtime that holds a
   store and answers the calls of the pages of the application over a

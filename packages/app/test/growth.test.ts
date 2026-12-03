@@ -1,5 +1,5 @@
 import { setImmediate } from "node:timers/promises";
-import { Caller } from "@estoc/channel";
+import { answerCalls, answerTo, Caller } from "@estoc/channel";
 import { LinkValue, readObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { growthCall } from "../src/calls.ts";
@@ -8,7 +8,6 @@ import {
   annotate,
   appListing,
   channelEnds,
-  clientOf,
   emptyStore,
   lateNote,
   note,
@@ -83,6 +82,19 @@ function pageOf(runtime: Runtime): { client: Client; growth: Growth; isDoneTelli
   return { client: new Client(calls), growth: new Growth(told), isDoneTelling: runtime.tellOfGrowth(telling) };
 }
 
+function countsToldBy(runtime: Runtime): readonly number[] {
+  const [told, telling] = channelEnds();
+  const blobCounts: number[] = [];
+  answerCalls(told, [
+    answerTo(growthCall, async ({ blobCount }) => {
+      blobCounts.push(blobCount);
+      return {};
+    }),
+  ]);
+  runtime.tellOfGrowth(telling);
+  return blobCounts;
+}
+
 const blobCountOf = async (client: Client) => (await client.page("Blobs", 0, 0)).blobCount;
 
 describe("a runtime", () => {
@@ -115,44 +127,15 @@ describe("a runtime", () => {
     expect(await client.get(lateNote.link)).toEqual(lateNote.bytes);
   });
 
-  it("tells a page no higher count once an action wrote nothing", async () => {
+  it("tells a page as it joins and as an action writes, and not as one that wrote nothing answers", async () => {
     const actions = [listedAction(tellTime, { clock: () => 9_000 }), listedAction(annotate)];
     const runtime = new Runtime(await storeOfNote(), appListing([], actions));
-    const { client, growth } = pageOf(runtime);
+    const { client } = pageOf(runtime);
     const readCount = await blobCountOf(client);
-    const growthPastRead = growth.blobCountPast(readCount);
+    const toldCounts = countsToldBy(runtime);
     await client.perform(tellTime, {});
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    expect(await growthPastRead).toBe(readCount + 1);
-  });
-
-  it("gives one that performs what its action gave, where the count of blobs is not read once it wrote", async () => {
-    const { store, failSnapshotsOnceWritten } = storeWithFailingSnapshots(await storeOfNote());
-    const client = clientOf(store, appListing([], [listedAction(annotate)]));
-    failSnapshotsOnceWritten();
-    const { result } = await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    expect((await readObject(client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
-  });
-
-  it("closes the channel to a page where the count of blobs is not read once an action wrote", async () => {
-    const { store, failSnapshotsOnceWritten } = storeWithFailingSnapshots(await storeOfNote());
-    const runtime = new Runtime(store, appListing([], [listedAction(annotate)]));
-    const { client, growth, isDoneTelling } = pageOf(runtime);
-    const readCount = await growth.blobCountPast(0);
-    const isGrowthFailing = expect(growth.blobCountPast(readCount)).rejects.toThrow(
-      "the channel closed before the store grew",
-    );
-    failSnapshotsOnceWritten();
-    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    await isGrowthFailing;
-    await isDoneTelling;
-  });
-
-  it("gives one that performs the failure of its action, where the count of blobs is not read after it", async () => {
-    const { store, failSnapshotsOnceWritten } = storeWithFailingSnapshots(emptyStore());
-    const client = clientOf(store, appListing([], [listedAction(writeThenFail)]));
-    failSnapshotsOnceWritten();
-    await expect(client.perform(writeThenFail, {})).rejects.toThrow("the action failed after it wrote");
+    await expect.poll(() => toldCounts).toEqual([readCount, readCount + 1]);
   });
 
   it("closes the channel to a page that joins where the count of blobs is not read, and tells the others once it is", async () => {

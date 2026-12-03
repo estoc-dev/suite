@@ -23,7 +23,7 @@ import type { SqliteBackend } from "./sqlite-backend.ts";
 export interface Store {
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  commit(batch: Batch): Promise<void>;
+  commit(batch: Batch): Promise<number>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
   heldCollection(link: Link<unknown>): Promise<Collection>;
   snapshot(): Promise<Collection>;
@@ -47,11 +47,11 @@ export class StoreOf implements Store {
     return bytes;
   }
 
-  async commit({ roots = [], statements = [], blobs }: Batch): Promise<void> {
+  async commit({ roots = [], statements = [], blobs }: Batch): Promise<number> {
     const givenBlobs = hashedBlobs(blobs);
     const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
     // why: each Record goes after the closure of its statement, so the blobs listed up to a Record hold its statement whole.
-    await this.#backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend));
+    return this.#backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend));
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {

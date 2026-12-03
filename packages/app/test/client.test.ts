@@ -180,7 +180,7 @@ describe("a client of a runtime", () => {
   });
 
   it("reads a page of Records as they were at the blobs it counts, though a statement is recorded while it is read", async () => {
-    let recordAfterCounting: (() => Promise<void>) | undefined;
+    let recordAfterCounting: (() => Promise<unknown>) | undefined;
     const backend = new (class extends SqliteBackend {
       override async blobCount() {
         const blobCount = await super.blobCount();

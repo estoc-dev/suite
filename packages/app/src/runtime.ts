@@ -37,9 +37,10 @@ async function linkPageOf<N extends string>(
   };
 }
 
-interface ToldPage {
-  readonly growthCaller: Caller;
-  readonly channel: Channel;
+// why: a call fails where the page refuses it or its channel closed, and neither leaves the runtime
+// anything to do.
+function tellBlobCount(growthCaller: Caller, blobCount: number): void {
+  growthCaller.call(growthCall, { blobCount }).catch(() => {});
 }
 
 /**
@@ -48,11 +49,12 @@ interface ToldPage {
  */
 export class Runtime {
   readonly #answers: readonly Answer[];
-  readonly #toldPages = new Set<ToldPage>();
-  readonly #tellBlobCount: (pages: readonly ToldPage[]) => void;
+  readonly #growthCallers = new Set<Caller>();
+  readonly #store: Store;
 
   /** must: `store` was made with a table of the functions of `app`. */
   constructor(store: Store, { lists, actions }: App) {
+    this.#store = store;
     const listsByName = new Map<string, List>();
     for (const list of lists) {
       if (listsByName.has(list.name)) throw new Error(`two lists are named ${list.name}`);
@@ -96,21 +98,11 @@ export class Runtime {
     );
     const snapshotOf = (blobCount: number | undefined) =>
       blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount);
-    const tasks = new Tasks(store, Date.now);
-    this.#tellBlobCount = (pages) => {
-      store.snapshot().then(
-        ({ blobCount }) => {
-          // why: a call fails where the page refuses it or its channel closed, and neither leaves the
-          // runtime anything to do.
-          for (const { growthCaller } of pages) growthCaller.call(growthCall, { blobCount }).catch(() => {});
-        },
-        () => {
-          // why: a page whose channel is open takes it that it was told of each growth, so the channel
-          // to one that cannot be told of this one closes.
-          for (const { channel } of pages) channel.close();
-        },
-      );
-    };
+    // why: told as each batch is put and not as an action answers, since an action that fails may
+    // have written before it did.
+    const tasks = new Tasks(store, Date.now, (blobCount) => {
+      for (const growthCaller of this.#growthCallers) tellBlobCount(growthCaller, blobCount);
+    });
     this.#answers = [
       answerTo(blobCall, async ({ link: { link } }) => {
         const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
@@ -136,14 +128,8 @@ export class Runtime {
         const requestSchema = schema === itself ? linkOf(request) : schema;
         const action = actionsByRequestSchema.get(requestSchema);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestSchema}`);
-        try {
-          const { result, commits } = await action.perform(tasks, data);
-          return { result: result.bytes, commits: commits.map((link) => new LinkValue(link)) };
-        } finally {
-          // why: an action that fails may have written before it did, and its commits are not given then,
-          // so the pages are told how many blobs the store holds after each, whatever came of it.
-          this.#tellBlobCount([...this.#toldPages]);
-        }
+        const { result, commits } = await action.perform(tasks, data);
+        return { result: result.bytes, commits: commits.map((link) => new LinkValue(link)) };
       }),
     ];
   }
@@ -157,10 +143,16 @@ export class Runtime {
    * and after it last read is not left untold.
    */
   async tellOfGrowth(channel: Channel): Promise<void> {
-    const page = { growthCaller: new Caller(channel), channel };
-    this.#toldPages.add(page);
-    this.#tellBlobCount([page]);
-    await page.growthCaller.isToldOfClose;
-    this.#toldPages.delete(page);
+    const growthCaller = new Caller(channel);
+    this.#growthCallers.add(growthCaller);
+    try {
+      tellBlobCount(growthCaller, (await this.#store.snapshot()).blobCount);
+    } catch {
+      // why: a page whose channel is open takes it that it was told what the store held as it joined,
+      // so the channel to one that cannot be told closes.
+      channel.close();
+    }
+    await growthCaller.isToldOfClose;
+    this.#growthCallers.delete(growthCaller);
   }
 }

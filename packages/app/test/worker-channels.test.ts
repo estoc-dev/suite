@@ -14,11 +14,13 @@ function pageOfWorker(runtime: Promise<Runtime>): { client: Client; growth: Grow
       terminate() {},
     }),
   );
-  const channels = [callsChannel(worker), growthChannel(worker)] as const;
+  const calls = callsChannel(worker);
+  const growth = growthChannel(worker);
   onTestFinished(() => {
-    for (const channel of channels) channel.close();
+    calls.close();
+    growth.close();
   });
-  return { client: new Client(channels[0]), growth: new Growth(channels[1]) };
+  return { client: new Client(calls), growth: new Growth(growth) };
 }
 
 describe("a page of a worker that serves a runtime", () => {

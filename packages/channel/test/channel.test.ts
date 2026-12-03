@@ -104,6 +104,22 @@ function channelTo(worker: ServingWorker, name: string): Channel {
 
 const waitingService = () => Promise.withResolvers<void>().promise;
 
+/** why: a channel with no receiver tells nobody what has arrived at it, and its port does. */
+function pagePortsOfChannelsOpenedFromHere(): MessagePort[] {
+  const pagePorts: MessagePort[] = [];
+  vi.stubGlobal(
+    "MessageChannel",
+    class extends MessageChannel {
+      constructor() {
+        super();
+        pagePorts.push(this.port1);
+      }
+    },
+  );
+  onTestFinished(() => void vi.unstubAllGlobals());
+  return pagePorts;
+}
+
 describe("the channel to a worker", () => {
   it("carries the calls of a caller to the service that the worker has for its name", async () => {
     const { worker } = workerServing([
@@ -143,19 +159,22 @@ describe("the channel to a worker", () => {
     const { worker, giveError } = workerServing([["halves", waitingService]]);
     const channel = worker.channelNamed("halves");
     giveError();
+    await setImmediate();
     await expect(new Caller(channel).call(halfCall, { of: 4 })).rejects.toThrow("the channel is closed");
   });
 
-  it("is closed from the first where it is opened after the worker gave an error", async () => {
+  it("closes by itself where it is opened after the worker gave an error", async () => {
     const { worker, giveError } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
     const firstCall = new Caller(worker.channelNamed("halves")).call(halfCall, { of: 4 });
     giveError();
     await expect(firstCall).rejects.toThrow("the channel closed before the reply");
-    const { events } = recordEventsOf(worker.channelNamed("halves"));
+    const { events, isToldOfClose } = recordEventsOf(worker.channelNamed("halves"));
+    await isToldOfClose;
     expect(events).toEqual(["closed"]);
   });
 
-  it("gives a receiver that comes after the worker gave an error what its service sent before, whether or not the service had ended, and then tells it", async () => {
+  it("gives a receiver that comes after the worker gave an error what had arrived from its service, whether or not the service had ended, and then tells it", async () => {
+    const pagePorts = pagePortsOfChannelsOpenedFromHere();
     const { worker, giveError } = workerServing([
       ["sevens that end", async (channel) => channel.send(Uint8Array.of(7))],
       [
@@ -170,11 +189,9 @@ describe("the channel to a worker", () => {
       worker.channelNamed("sevens that end"),
       worker.channelNamed("sevens that wait"),
     ];
-    // why: neither channel has a receiver that could say what has arrived, so one that was opened after
-    // them and is told of its close stands for it.
-    await recordEventsOf(worker.channelNamed("sevens that end")).isToldOfClose;
-    await setImmediate();
+    await Promise.all(pagePorts.map((port) => once(port, "message")));
     giveError();
+    await setImmediate();
     expect(recordEventsOf(ofEndedService).events).toEqual([7, "closed"]);
     expect(recordEventsOf(ofWaitingService).events).toEqual([7, "closed"]);
   });
@@ -188,12 +205,12 @@ describe("a serving worker", () => {
     expect(terminate).toHaveBeenCalledOnce();
   });
 
-  it("tells the receiver of each channel of its close at once when it is terminated, and that of one opened after", () => {
+  it("tells the receiver of each channel of its close when it is terminated, and that of one opened after", async () => {
     const { worker, terminate } = workerServing([["halves", waitingService]]);
-    const { events } = recordEventsOf(worker.channelNamed("halves"));
+    const openChannel = recordEventsOf(worker.channelNamed("halves"));
     worker.terminate();
     expect(terminate).toHaveBeenCalledOnce();
-    expect(events).toEqual(["closed"]);
-    expect(recordEventsOf(worker.channelNamed("halves")).events).toEqual(["closed"]);
+    await openChannel.isToldOfClose;
+    await recordEventsOf(worker.channelNamed("halves")).isToldOfClose;
   });
 });

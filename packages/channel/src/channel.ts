@@ -6,8 +6,8 @@ export interface Channel {
   send(message: Uint8Array<ArrayBuffer>): void;
   /**
    * - must: call this once; a channel has one receiver.
-   * - must: an implementation keeps for the receiver what arrives before this is called, and drops it
-   *   when this end closes first.
+   * - must: an implementation keeps for the receiver what arrives before this is called, and once this
+   *   end closes, drops what the receiver has not yet been given.
    * - must: an implementation calls `onClose` once, after either end closes, and `onMessage` not after it.
    */
   receive(onMessage: (message: Uint8Array) => void, onClose: () => void): void;
@@ -57,7 +57,6 @@ export function channelOver(carrier: Carrier): Channel {
       if (isClosed) onClose();
     },
     close() {
-      if (isClosed) return;
       carrier.close();
       waitingMessages.length = 0;
       tellOfClose();
@@ -111,8 +110,7 @@ interface NamedPort {
  */
 export class ServingWorker {
   readonly #worker: Pick<Worker, "postMessage" | "addEventListener" | "terminate">;
-  readonly #tellersOfEnd = new Set<() => void>();
-  #hasEnded = false;
+  readonly #end = Promise.withResolvers<void>();
 
   constructor(worker: Pick<Worker, "postMessage" | "addEventListener" | "terminate">) {
     this.#worker = worker;
@@ -132,22 +130,18 @@ export class ServingWorker {
       listen: (onMessage, onClose) => {
         listen(onMessage, onClose);
         // why: a worker that ended closes no port, and to the channel that is the other end closing: what
-        // it sent before still waits for the receiver.
-        const tellOfEnd = () => {
+        // had arrived from it still waits for the receiver.
+        void this.#end.promise.then(() => {
           port1.close();
           onClose();
-        };
-        if (this.#hasEnded) tellOfEnd();
-        else this.#tellersOfEnd.add(tellOfEnd);
+        });
       },
     });
   }
 
   terminate(): void {
     this.#worker.terminate();
-    this.#hasEnded = true;
-    for (const tellOfEnd of this.#tellersOfEnd) tellOfEnd();
-    this.#tellersOfEnd.clear();
+    this.#end.resolve();
   }
 }
 

@@ -61,42 +61,39 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
       expect(recordEventsOf(far).events).toEqual([1, 2, "closed"]);
     });
 
-    it("gives a receiver what waited for it, though its end closed after the other end had", async () => {
-      const { near, far, nextCloseAtFar } = await ends();
-      const close = nextCloseAtFar();
-      near.send(Uint8Array.of(1));
-      near.close();
-      await close;
-      far.close();
-      expect(recordEventsOf(far).events).toEqual([1, "closed"]);
-    });
+    describe.each([
+      ["is open", false],
+      ["closed first", true],
+    ] as const)("where the other end %s", (_, isOtherEndClosed) => {
+      it("gives a receiver that comes after its end closed none of what waited for it", async () => {
+        const { near, far, nextMessageAtFar, nextCloseAtFar } = await ends();
+        const arrival = isOtherEndClosed ? nextCloseAtFar() : nextMessageAtFar();
+        near.send(Uint8Array.of(1));
+        if (isOtherEndClosed) near.close();
+        await arrival;
+        far.close();
+        expect(recordEventsOf(far).events).toEqual(["closed"]);
+      });
 
-    it("gives a receiver that comes after its end closed none of what waited for it", async () => {
-      const { near, far, nextMessageAtFar } = await ends();
-      const arrival = nextMessageAtFar();
-      near.send(Uint8Array.of(1));
-      await arrival;
-      far.close();
-      expect(recordEventsOf(far).events).toEqual(["closed"]);
-    });
-
-    it("gives a receiver that closes its end no more of what waited for it", async () => {
-      const { near, far, nextMessageAtFar } = await ends();
-      const firstArrival = nextMessageAtFar();
-      near.send(Uint8Array.of(1));
-      await firstArrival;
-      const secondArrival = nextMessageAtFar();
-      near.send(Uint8Array.of(2));
-      await secondArrival;
-      const events: (number | "closed")[] = [];
-      far.receive(
-        (message) => {
-          events.push(...message);
-          far.close();
-        },
-        () => events.push("closed"),
-      );
-      expect(events).toEqual([1, "closed"]);
+      it("gives a receiver that closes its end no more of what waited for it", async () => {
+        const { near, far, nextMessageAtFar, nextCloseAtFar } = await ends();
+        const firstArrival = nextMessageAtFar();
+        near.send(Uint8Array.of(1));
+        await firstArrival;
+        const secondArrival = isOtherEndClosed ? nextCloseAtFar() : nextMessageAtFar();
+        near.send(Uint8Array.of(2));
+        if (isOtherEndClosed) near.close();
+        await secondArrival;
+        const events: (number | "closed")[] = [];
+        far.receive(
+          (message) => {
+            events.push(...message);
+            far.close();
+          },
+          () => events.push("closed"),
+        );
+        expect(events).toEqual([1, "closed"]);
+      });
     });
 
     it.each(["near", "far"] as const)("tells the receiver of each end once when the %s end closes", async (closing) => {

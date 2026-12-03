@@ -243,7 +243,7 @@ class ServicePickup implements Pickup {
     const mailbox = new LinkValue(this.#request);
     try {
       while (!signal?.aborted) {
-        await connection.send(this.#signed(encodeObject(pickupRequestSchema, { mailbox })));
+        await this.#send(encodeObject(pickupRequestSchema, { mailbox }), connection);
         const answer = await nextAnswerOn(connection);
         if (answer === undefined) return;
         const { ciphertexts } = decodeObject(answer.root, pickupAnswerSchema).data;
@@ -253,7 +253,7 @@ class ServicePickup implements Pickup {
           if (ciphertext === undefined) throw new Error(`the service's answer lists ${link} and does not hold it`);
           if (signal?.aborted) return;
           const receipt = encodeObject(receiptSchema, { mailbox, ciphertext: new LinkValue(link) });
-          yield { ciphertext, drop: () => connection.send(this.#signed(receipt)) };
+          yield { ciphertext, drop: () => this.#send(receipt, connection) };
         }
       }
     } catch (error) {
@@ -264,9 +264,17 @@ class ServicePickup implements Pickup {
     }
   }
 
-  async #signed(object: EncodedObject & { readonly bytes: Uint8Array }): Promise<Uint8Array<ArrayBuffer>> {
-    const signature = await this.#actor.sign(object, await this.#tasks.reading());
-    return encodeBundle(signature.link, [...signature.blobs, object.bytes]);
+  /**
+   * why: the connection begins each of what the message waits for, rather than the actor signing over
+   * a reading awaited here: an actor may ask a person to sign, and what is signed once the connection
+   * closed goes to no one.
+   */
+  async #send(object: EncodedObject & { readonly bytes: Uint8Array }, connection: Connection): Promise<void> {
+    const reading = await connection.beginWhileOpen(() => this.#tasks.reading());
+    if (reading === undefined) return;
+    const signature = await connection.beginWhileOpen(() => this.#actor.sign(object, reading));
+    if (signature === undefined) return;
+    await connection.send(encodeBundle(signature.link, [...signature.blobs, object.bytes]));
   }
 }
 
@@ -283,8 +291,10 @@ const NORMAL_CLOSE_CODE = 1000;
 
 /**
  * - why: a socket gives its messages to a listener, and a pickup asks for one at a time.
- * - why: this end closing, as on an abort, is no failure: from then on it sends nothing and, once the
- *   messages that came in are given, gives undefined. The service closing throws from both.
+ * - why: a receiver that is keeping an arrival when its signal aborts drops it once kept, and the
+ *   pickup ended as it asked, so this end closing is no failure: from then on it begins and sends
+ *   nothing and gives undefined. The service closing is thrown, which tells whoever drops then that
+ *   no receipt went.
  */
 class Connection {
   readonly #socket: WebSocket;
@@ -292,8 +302,7 @@ class Connection {
   #isClosed = false;
   #failure: Error | undefined;
   #notify = () => {};
-  #notifyOfClose = () => {};
-  readonly #closed = new Promise<void>((resolve) => (this.#notifyOfClose = resolve));
+  readonly #stepEnds = new Set<() => void>();
 
   constructor(url: URL) {
     this.#socket = new WebSocket(url);
@@ -308,15 +317,29 @@ class Connection {
     );
   }
 
-  /**
-   * why: it takes the message while whoever sends it is yet to have it, so that the wait for it
-   * ends once the connection closes, as the wait for the socket to open does.
-   */
-  async send(pendingMessage: Promise<Uint8Array<ArrayBuffer>>): Promise<void> {
-    const message = await Promise.race([pendingMessage, this.#closed]);
+  async beginWhileOpen<T>(step: () => Promise<T>): Promise<T | undefined> {
+    await this.#until(() => this.#socket.readyState === WebSocket.OPEN);
+    if (!this.#isClosed) {
+      // why: the step waits for the close through a promise of its own, which goes with it, rather
+      // than one of the connection, which would keep each step that ended until the close.
+      let end = () => {};
+      const closed = new Promise<undefined>((resolve) => (end = () => resolve(undefined)));
+      this.#stepEnds.add(end);
+      try {
+        const result = await Promise.race([step(), closed]);
+        if (!this.#isClosed) return result;
+      } finally {
+        this.#stepEnds.delete(end);
+      }
+    }
+    if (this.#failure !== undefined) throw this.#failure;
+    return undefined;
+  }
+
+  async send(message: Uint8Array<ArrayBuffer>): Promise<void> {
     await this.#until(() => this.#socket.readyState === WebSocket.OPEN);
     if (this.#failure !== undefined) throw this.#failure;
-    if (message !== undefined && !this.#isClosed) this.#socket.send(message);
+    if (!this.#isClosed) this.#socket.send(message);
   }
 
   async nextMessage(): Promise<Uint8Array | undefined> {
@@ -336,7 +359,7 @@ class Connection {
     this.#isClosed = true;
     this.#failure = failure;
     this.#notify();
-    this.#notifyOfClose();
+    for (const end of this.#stepEnds) end();
   }
 
   async #until(isReady: () => boolean): Promise<void> {

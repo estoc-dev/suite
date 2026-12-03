@@ -17,6 +17,7 @@ export interface Handler {
 }
 
 const GOING_AWAY_CODE = 1001;
+const FAILURE_CODE = 1011;
 
 /**
  * why: a request's body comes in as the handler reads it rather than whole, so a handler that stops
@@ -37,7 +38,7 @@ export async function serve(handler: Handler, port: number, host = "127.0.0.1"):
     else await pipeline(Readable.from(response.body), outgoing).catch(() => {});
   });
   const sockets = new WebSocketServer({ noServer: true });
-  const takenSockets: Promise<void>[] = [];
+  const unfinishedSockets = new Set<Promise<void>>();
   server.on("upgrade", async (incoming, duplex, head) => {
     let taken: Response | ((socket: Socket) => Promise<void>);
     try {
@@ -51,7 +52,15 @@ export async function serve(handler: Handler, port: number, host = "127.0.0.1"):
       return;
     }
     const take = taken;
-    sockets.handleUpgrade(incoming, duplex, head, (webSocket) => takenSockets.push(take(socketOf(webSocket))));
+    sockets.handleUpgrade(incoming, duplex, head, (webSocket) => {
+      const unfinishedSocket = take(socketOf(webSocket))
+        .catch((error) => {
+          console.error(error);
+          webSocket.close(FAILURE_CODE);
+        })
+        .finally(() => unfinishedSockets.delete(unfinishedSocket));
+      unfinishedSockets.add(unfinishedSocket);
+    });
   });
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
   const address = server.address() as AddressInfo;
@@ -64,7 +73,7 @@ export async function serve(handler: Handler, port: number, host = "127.0.0.1"):
       sockets.close();
       for (const webSocket of sockets.clients) webSocket.close(GOING_AWAY_CODE);
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      await Promise.all(takenSockets);
+      await Promise.all(unfinishedSockets);
     },
   };
 }

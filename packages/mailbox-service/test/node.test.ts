@@ -84,9 +84,14 @@ describe("serve", () => {
 
   it("gives a socket to what its handler answers an upgrade with, which is sent each message whole and told when the other end closes", async () => {
     const onClose = vi.fn();
-    const { origin } = await startServer(async (request) => async (socket) => {
+    const { origin } = await startServer(async (request) => (socket) => {
       socket.send(new TextEncoder().encode(new URL(request.url).pathname));
-      socket.receive((message) => socket.send(Uint8Array.from(message).reverse()), onClose);
+      return new Promise((resolve) =>
+        socket.receive(
+          (message) => socket.send(Uint8Array.from(message).reverse()),
+          () => resolve(onClose()),
+        ),
+      );
     });
     const socket = openSocket(origin, "/pickup");
     expect(new Uint8Array((await eventOf<MessageEvent>(socket, "message")).data)).toEqual(
@@ -149,6 +154,17 @@ describe("serve", () => {
     expect(closed).not.toHaveBeenCalled();
     finish();
     await closing;
+  });
+
+  it("closes a socket as failed, and closes all the same, once what took the socket fails, which it logs", async () => {
+    const server = await startServer(async () => async () => {
+      throw new Error("the socket is not taken");
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+    expect(await eventOf<CloseEvent>(openSocket(server.origin), "close")).toMatchObject({ code: 1011 });
+    expect(error).toHaveBeenCalledWith(new Error("the socket is not taken"));
+    await server.close();
   });
 
   it("closes while its handler looks at an upgrade, which opens no socket though the handler takes it then", async () => {

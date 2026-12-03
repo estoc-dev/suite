@@ -802,19 +802,21 @@ describe("a mailbox that a service opened", () => {
     await vi.waitFor(async () => expect(await ciphertextsWaitingAt(run, transport)).toEqual([new Uint8Array([2])]));
   });
 
-  it("is picked up until the signal aborts, and keeps waiting what the receiver drops from then on", async () => {
+  it("is picked up until the signal aborts, and keeps waiting what the receiver drops from then on, for which the actor is asked to sign nothing", async () => {
     const actor = await actorOf(alice);
     const { run, store, services, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
     const controller = new AbortController();
+    const sign = vi.fn(actor.sign);
     const ciphertexts: Uint8Array[] = [];
-    for await (const arrival of (await services.pickup(mailbox, actor)).arrivals(controller.signal)) {
+    for await (const arrival of (await services.pickup(mailbox, { ...actor, sign })).arrivals(controller.signal)) {
       ciphertexts.push(arrival.ciphertext);
       controller.abort();
       await arrival.drop();
     }
     expect(ciphertexts).toEqual([new Uint8Array([1])]);
+    expect(sign).toHaveBeenCalledOnce();
     expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual(
       [1, 2].map((fill) => new Uint8Array([fill])),
     );
@@ -849,6 +851,44 @@ describe("a mailbox that a service opened", () => {
     controller.abort();
     expect(await next).toMatchObject({ done: true });
     fail();
+  });
+
+  it("is picked up until the signal aborts, and asks the actor to sign no request whose reading comes only then", async () => {
+    const actor = await actorOf(alice);
+    const run = await startService();
+    const store = memoryStore();
+    const tasks = new Tasks(store, Date.now);
+    let isHeld = false;
+    let enter = () => {};
+    const entered = new Promise<void>((resolve) => (enter = resolve));
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const services = new Services({
+      run: (task) => tasks.run(task),
+      async reading() {
+        const reading = await tasks.reading();
+        if (!isHeld) return reading;
+        enter();
+        await released;
+        return reading;
+      },
+    });
+    const { account, mailbox: offer } = await services.fetch(run.origin);
+    assert.exists(account);
+    assert.exists(offer);
+    await account.accept(actor);
+    const { mailbox } = await openMailbox(store, offer, actor);
+    const sign = vi.fn(actor.sign);
+    const pickup = await services.pickup(mailbox, { ...actor, sign });
+    const controller = new AbortController();
+    isHeld = true;
+    const next = pickup.arrivals(controller.signal)[Symbol.asyncIterator]().next();
+    await entered;
+    controller.abort();
+    expect(await next).toMatchObject({ done: true });
+    release();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(sign).not.toHaveBeenCalled();
   });
 
   it("leaves nothing listening to a signal that aborts while the receiver holds an arrival, before it asks for the next", async () => {
@@ -912,13 +952,15 @@ describe("a mailbox that a service opened", () => {
     );
   });
 
-  it("whose service is not reached throws that the pickup closed", async () => {
+  it("whose service is not reached throws that the pickup closed, and asks the actor to sign nothing", async () => {
     const actor = await actorOf(alice);
     const { run, store, services, offer } = await withAccount(actor);
     const { mailbox } = await openMailbox(store, offer, actor);
-    const pickup = await services.pickup(mailbox, actor);
+    const sign = vi.fn(actor.sign);
+    const pickup = await services.pickup(mailbox, { ...actor, sign });
     await run.close();
     await expect(pickUpAll(pickup)).rejects.toThrow(/closed the pickup with 1006/);
+    expect(sign).not.toHaveBeenCalled();
   });
 
   it("whose service goes away while it is picked up throws that the pickup closed", async () => {

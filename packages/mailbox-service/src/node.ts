@@ -1,26 +1,31 @@
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, STATUS_CODES } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { type WebSocket, WebSocketServer } from "ws";
+import type { Socket } from "./socket.ts";
 
 export interface HttpServer {
   readonly origin: string;
   close(): Promise<void>;
 }
 
+export interface Handler {
+  fetch(request: Request): Promise<Response>;
+  connect(request: Request): Promise<Response | ((socket: Socket) => void)>;
+}
+
+const GOING_AWAY_CODE = 1001;
+
 /**
  * why: a request's body comes in as the handler reads it rather than whole, so a handler that stops
  * reading at a limit holds none of the rest of a large body.
  */
-export async function serve(
-  handle: (request: Request) => Promise<Response>,
-  port: number,
-  host = "127.0.0.1",
-): Promise<HttpServer> {
+export async function serve(handler: Handler, port: number, host = "127.0.0.1"): Promise<HttpServer> {
   const server = createServer(async (incoming, outgoing) => {
     let response: Response;
     try {
-      response = await handle(requestOf(incoming, origin));
+      response = await handler.fetch(requestOf(incoming, origin));
     } catch (error) {
       console.error(error);
       response = new Response(null, { status: 500 });
@@ -30,10 +35,46 @@ export async function serve(
     // why: a client that went away takes no answer.
     else await pipeline(Readable.from(response.body), outgoing).catch(() => {});
   });
+  const sockets = new WebSocketServer({ noServer: true });
+  server.on("upgrade", async (incoming, duplex, head) => {
+    let taken: Response | ((socket: Socket) => void);
+    try {
+      taken = await handler.connect(requestOf(incoming, origin));
+    } catch (error) {
+      console.error(error);
+      taken = new Response(null, { status: 500 });
+    }
+    if (taken instanceof Response) {
+      duplex.end(`HTTP/1.1 ${taken.status} ${STATUS_CODES[taken.status]}\r\nconnection: close\r\n\r\n`);
+      return;
+    }
+    const take = taken;
+    sockets.handleUpgrade(incoming, duplex, head, (webSocket) => take(socketOf(webSocket)));
+  });
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
   const address = server.address() as AddressInfo;
   const origin = `http://${address.family === "IPv6" ? `[${address.address}]` : address.address}:${address.port}`;
-  return { origin, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return {
+    origin,
+    close() {
+      for (const webSocket of sockets.clients) webSocket.close(GOING_AWAY_CODE);
+      return new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+function socketOf(webSocket: WebSocket): Socket {
+  webSocket.binaryType = "arraybuffer";
+  // why: a socket throws an error that no one listens for; it closes next, which the receiver is told.
+  webSocket.on("error", () => {});
+  return {
+    send: (message) => webSocket.send(message),
+    receive(onMessage, onClose) {
+      webSocket.on("message", (data) => onMessage(new Uint8Array(data as ArrayBuffer)));
+      webSocket.on("close", onClose);
+    },
+    close: (code, reason) => webSocket.close(code, reason),
+  };
 }
 
 function requestOf(incoming: IncomingMessage, origin: string): Request {

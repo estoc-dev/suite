@@ -20,10 +20,12 @@
     "@estoc/people": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
-    "@scure/base": "^2.4.0"
+    "@scure/base": "^2.4.0",
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",
+    "@types/ws": "^8.18.2",
     "typescript": "~7.0.0",
     "vitest": "^5.1.1"
   }

@@ -10,7 +10,6 @@ import {
   encodeObject,
   type Link,
   LinkValue,
-  linkOf,
   readObject,
   type Schema,
   schemaOf,
@@ -21,7 +20,7 @@ import type { DataOf, UnixMilliseconds } from "@estoc/schema";
 import { type Reading, ReceiveBundleTask, type Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { acknowledgementOpening } from "./acknowledgements.ts";
-import { BUNDLE_TYPE, PICKUP, readBody } from "./http.ts";
+import { BUNDLE_TYPE, readBody } from "./http.ts";
 import { servicesOf } from "./locations.ts";
 import { RecordOpenedMailboxTask } from "./record-opened-mailbox-task.ts";
 import {
@@ -187,7 +186,7 @@ async function post<K extends string, F extends Readonly<Record<K, LinkValue<unk
   blobs: readonly Bytes<unknown>[],
   { tasks, origin }: Posting,
 ): Promise<{ readonly signature: Signature; readonly data: F }> {
-  const answer = await postSigned(to.url, signature, blobs, { statuses: [200, 201] });
+  const answer = await postSigned(to.url, signature, blobs, [200, 201]);
   await tasks.run(new ReceiveBundleTask(answer, origin));
   const reading = await tasks.reading();
   const people = peopleIn(reading);
@@ -210,14 +209,12 @@ class ServicePickup implements Pickup {
   readonly #url: URL;
   readonly #actor: Actor;
   readonly #tasks: Tasks;
-  readonly #limit: number;
 
   constructor(
     target: {
       readonly mailbox: Link<EncodedObject<MailboxData>>;
       readonly request: Link<unknown>;
       readonly url: URL;
-      readonly messageLimitBytes: number;
     },
     actor: Actor,
     tasks: Tasks,
@@ -227,49 +224,99 @@ class ServicePickup implements Pickup {
     this.#url = target.url;
     this.#actor = actor;
     this.#tasks = tasks;
-    // why: room for the Pickup answer at the root, and for the head of the byte string around each ciphertext.
-    this.#limit = Math.max(PICKUP.bytes, target.messageLimitBytes) + 64 * 1024;
   }
 
+  /**
+   * why: the receipts go with the request after an answer is gone through, and a request is sent
+   * only to give some, since the service answers again by itself when more comes in.
+   */
   async *arrivals(signal?: AbortSignal): AsyncGenerator<Arrival> {
-    const handedLinks = new Set<Link<Uint8Array>>();
-    const receipts: Link<Uint8Array>[] = [];
-    while (signal?.aborted !== true) {
-      let queue: Uint8Array[];
-      try {
-        queue = await this.#pickUp(receipts.splice(0), signal);
-      } catch (error) {
-        if (signal?.aborted) return;
-        throw error;
+    if (signal?.aborted) return;
+    const connection = new Connection(this.#url, signal);
+    try {
+      const handedLinks = new Set<Link<Uint8Array>>();
+      const receipts: Link<Uint8Array>[] = [];
+      await connection.send(await this.#requestWith(receipts));
+      for (;;) {
+        const message = await connection.nextMessage();
+        if (message === undefined) return;
+        const answer = decodeBundle(message);
+        const { ciphertexts } = decodeObject(answer.root, pickupAnswerSchema).data;
+        if (ciphertexts.length === 0) return;
+        for (const { link } of ciphertexts) {
+          if (handedLinks.has(link)) continue;
+          const ciphertext = answer.get(link);
+          if (ciphertext === undefined) throw new Error(`the service's answer lists ${link} and does not hold it`);
+          if (signal?.aborted) return;
+          handedLinks.add(link);
+          yield { ciphertext, drop: async () => void receipts.push(link) };
+        }
+        if (receipts.length > 0) await connection.send(await this.#requestWith(receipts.splice(0)));
       }
-      const newCiphertexts = queue.filter((ciphertext) => !handedLinks.has(linkOf(ciphertext)));
-      if (newCiphertexts.length === 0) return;
-      for (const ciphertext of newCiphertexts) {
-        if (signal?.aborted) return;
-        const link = linkOf(ciphertext);
-        handedLinks.add(link);
-        yield { ciphertext, drop: async () => void receipts.push(link) };
-      }
+    } finally {
+      connection.close();
     }
   }
 
-  async #pickUp(receipts: readonly Link<Uint8Array>[], signal: AbortSignal | undefined): Promise<Uint8Array[]> {
+  async #requestWith(receipts: readonly Link<Uint8Array>[]): Promise<Uint8Array<ArrayBuffer>> {
     const request = encodeObject(pickupRequestSchema, {
       mailbox: new LinkValue(this.#request),
       receipts: receipts.map((receipt) => new LinkValue(receipt)),
     });
     const signature = await this.#actor.sign(request, await this.#tasks.reading());
-    const answer = await postSigned(this.#url, signature, [request.bytes], {
-      statuses: [200],
-      limit: this.#limit,
-      signal,
+    return encodeBundle(signature.link, [...signature.blobs, request.bytes]);
+  }
+}
+
+const NORMAL_CLOSE_CODE = 1000;
+
+/** why: a socket gives its messages to a listener, and a pickup asks for one at a time. */
+class Connection {
+  readonly #socket: WebSocket;
+  readonly #messages: Uint8Array[] = [];
+  #isClosed = false;
+  #failure: Error | undefined;
+  #notify = () => {};
+
+  constructor(url: URL, signal: AbortSignal | undefined) {
+    this.#socket = new WebSocket(url);
+    this.#socket.binaryType = "arraybuffer";
+    this.#socket.addEventListener("open", () => this.#notify());
+    this.#socket.addEventListener("message", ({ data }) => {
+      this.#messages.push(new Uint8Array(data as ArrayBuffer));
+      this.#notify();
     });
-    const { ciphertexts } = decodeObject(answer.root, pickupAnswerSchema).data;
-    return ciphertexts.map(({ link }) => {
-      const bytes = answer.get(link);
-      if (bytes === undefined) throw new Error(`the service's answer lists ${link} and does not hold it`);
-      return bytes;
+    this.#socket.addEventListener("close", ({ code, reason }) => {
+      if (!this.#isClosed)
+        this.#failure = new Error(`the service closed the pickup with ${code}${reason === "" ? "" : `: ${reason}`}`);
+      this.#isClosed = true;
+      this.#notify();
     });
+    signal?.addEventListener("abort", () => this.close(), { once: true });
+  }
+
+  /** why: what is sent once the socket closed is dropped, and the message asked for next says why it closed. */
+  async send(message: Uint8Array<ArrayBuffer>): Promise<void> {
+    await this.#until(() => this.#socket.readyState === WebSocket.OPEN);
+    if (!this.#isClosed) this.#socket.send(message);
+  }
+
+  /** why: undefined once this end closed, as on an abort, which is no failure. */
+  async nextMessage(): Promise<Uint8Array | undefined> {
+    await this.#until(() => this.#messages.length > 0);
+    const message = this.#messages.shift();
+    if (message === undefined && this.#failure !== undefined) throw this.#failure;
+    return message;
+  }
+
+  close(): void {
+    this.#isClosed = true;
+    this.#notify();
+    this.#socket.close(NORMAL_CLOSE_CODE);
+  }
+
+  async #until(isReady: () => boolean): Promise<void> {
+    while (!isReady() && !this.#isClosed) await new Promise<void>((resolve) => (this.#notify = resolve));
   }
 }
 
@@ -319,16 +366,15 @@ export class Services {
     const { signedIdentity, object } = await signatures.read(link, reading);
     const { request, pickupId } = (await readObject(reading, object, mailboxAcknowledgementSchema)).data;
     const { object: requestObject } = (await readObject(reading, request.link, signatures.schema)).data;
-    const { offer, key: requestedKey } = (await readObject(reading, requestObject.link, mailboxRequestSchema)).data;
+    const { key: requestedKey } = (await readObject(reading, requestObject.link, mailboxRequestSchema)).data;
     if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at]))
       throw new Error(`${mailbox} names another key than the one its transport was opened for`);
-    const { messageLimitBytes } = (await readObject(reading, offer.link, mailboxOfferSchema)).data;
     const { identifier } = signedIdentity.identity;
     const listing = await this.#latestOf(identifier, reading);
     if (listing === undefined) throw new Error(`the store holds no Service of ${identifier}`);
     const url = new URL(`/${hex.encode(pickupId)}`, listing.service.origin);
-    const target = { mailbox, request: request.link, url, messageLimitBytes };
-    return new ServicePickup(target, actor, this.#tasks);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    return new ServicePickup({ mailbox, request: request.link, url }, actor, this.#tasks);
   }
 
   async #latestOf(identifier: Link<unknown>, reading: Reading): Promise<ServiceListing | undefined> {
@@ -401,23 +447,19 @@ async function postSigned(
   url: URL,
   signature: Signature,
   blobs: readonly Bytes<unknown>[],
-  {
-    statuses,
-    limit,
-    signal,
-  }: { readonly statuses: readonly number[]; readonly limit?: number; readonly signal?: AbortSignal | undefined },
+  statuses: readonly number[],
 ): Promise<Bundle> {
   const body = encodeBundle(signature.link, [...signature.blobs, ...blobs]);
-  const init = { ...REQUEST, method: "POST", headers: { "content-type": BUNDLE_TYPE }, body, signal: signal ?? null };
-  return bundleIn(await fetch(url, init), statuses, limit);
+  const init = { ...REQUEST, method: "POST", headers: { "content-type": BUNDLE_TYPE }, body };
+  return bundleIn(await fetch(url, init), statuses);
 }
 
-async function bundleIn(response: Response, statuses: readonly number[], limit = ANSWER_LIMIT): Promise<Bundle> {
+async function bundleIn(response: Response, statuses: readonly number[]): Promise<Bundle> {
   if (!statuses.includes(response.status)) {
     const reason = await response.text();
     throw new Error(`the service answered ${response.status}${reason === "" ? "" : `: ${reason}`}`);
   }
-  const file = await readBody(response.body, limit);
-  if (file === undefined) throw new Error(`the service answered more than ${limit} bytes`);
+  const file = await readBody(response.body, ANSWER_LIMIT);
+  if (file === undefined) throw new Error(`the service answered more than ${ANSWER_LIMIT} bytes`);
   return decodeBundle(file);
 }

@@ -1,19 +1,37 @@
+import { once } from "node:events";
 import { Agent, request } from "node:http";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { readBody } from "../src/http.ts";
-import { serve } from "../src/node.ts";
+import { type Handler, serve } from "../src/node.ts";
 
-async function startServer() {
-  const server = await serve(async (request) => {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/throw") throw new Error("the handler throws");
-    if (pathname === "/unread") return new Response(null, { status: 404 });
-    const body = await readBody(request.body, 1024);
-    return new Response(body === undefined ? null : `${body.length}`, { status: body === undefined ? 413 : 200 });
-  }, 0);
+const refuse: Handler["connect"] = async () => new Response(null, { status: 404 });
+
+async function startServer(connect = refuse) {
+  const server = await serve(
+    {
+      async fetch(request) {
+        const { pathname } = new URL(request.url);
+        if (pathname === "/throw") throw new Error("the handler throws");
+        if (pathname === "/unread") return new Response(null, { status: 404 });
+        const body = await readBody(request.body, 1024);
+        return new Response(body === undefined ? null : `${body.length}`, { status: body === undefined ? 413 : 200 });
+      },
+      connect,
+    },
+    0,
+  );
   onTestFinished(() => server.close());
   return server;
 }
+
+function openSocket(origin: string, path = "/") {
+  const socket = new WebSocket(new URL(path, origin.replace("http", "ws")));
+  socket.binaryType = "arraybuffer";
+  onTestFinished(() => socket.close());
+  return socket;
+}
+
+const eventOf = async <E extends Event>(socket: WebSocket, type: string) => (await once(socket, type))[0] as E;
 
 function oneAtATime() {
   const agent = new Agent({ keepAlive: true, maxSockets: 1 });
@@ -46,7 +64,11 @@ describe("serve", () => {
   );
 
   it("serves at the address it is given", async () => {
-    const server = await serve(async (request) => new Response(new URL(request.url).host), 0, "::1");
+    const server = await serve(
+      { fetch: async (request) => new Response(new URL(request.url).host), connect: refuse },
+      0,
+      "::1",
+    );
     onTestFinished(() => server.close());
     expect(server.origin).toMatch(/^http:\/\/\[::1\]:\d+$/);
     expect(await (await fetch(server.origin)).text()).toBe(new URL(server.origin).host);
@@ -58,5 +80,59 @@ describe("serve", () => {
     onTestFinished(() => error.mockRestore());
     expect(await oneAtATime().post(`${origin}/throw`, new Uint8Array(3))).toMatchObject({ status: 500 });
     expect(error).toHaveBeenCalledWith(new Error("the handler throws"));
+  });
+
+  it("gives a socket to what its handler answers an upgrade with, which is sent each message whole and told when the other end closes", async () => {
+    const onClose = vi.fn();
+    const { origin } = await startServer(async (request) => (socket) => {
+      socket.send(new TextEncoder().encode(new URL(request.url).pathname));
+      socket.receive((message) => socket.send(Uint8Array.from(message).reverse()), onClose);
+    });
+    const socket = openSocket(origin, "/pickup");
+    expect(new Uint8Array((await eventOf<MessageEvent>(socket, "message")).data)).toEqual(
+      new TextEncoder().encode("/pickup"),
+    );
+    const message = new Uint8Array(256 * 1024).map((_, at) => at % 251);
+    socket.send(message);
+    expect(new Uint8Array((await eventOf<MessageEvent>(socket, "message")).data)).toEqual(message.reverse());
+    socket.close();
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("closes a socket with the code and the reason that what took it gives", async () => {
+    const { origin } = await startServer(async () => (socket) => socket.close(4403, "the request is refused"));
+    expect(await eventOf<CloseEvent>(openSocket(origin), "close")).toMatchObject({
+      code: 4403,
+      reason: "the request is refused",
+    });
+  });
+
+  it.each([
+    ["answers with a refusal", refuse],
+    [
+      "throws",
+      async () => {
+        throw new Error("the handler throws");
+      },
+    ],
+  ])("opens no socket for an upgrade that its handler %s", async (_, connect) => {
+    const { origin } = await startServer(connect);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+    const socket = openSocket(origin);
+    const opened = vi.fn();
+    socket.addEventListener("open", opened);
+    await eventOf(socket, "close");
+    expect(opened).not.toHaveBeenCalled();
+    expect(error.mock.calls).toEqual(connect === refuse ? [] : [[new Error("the handler throws")]]);
+  });
+
+  it("closes the sockets it gave as going away when it closes", async () => {
+    const server = await startServer(async () => () => {});
+    const socket = openSocket(server.origin);
+    await eventOf(socket, "open");
+    const closing = eventOf<CloseEvent>(socket, "close");
+    await server.close();
+    expect(await closing).toMatchObject({ code: 1001 });
   });
 });

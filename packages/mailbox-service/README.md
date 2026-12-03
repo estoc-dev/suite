@@ -46,14 +46,21 @@ the database records versions of no identity or of more than one, or when
 it does not hold the Secret Key of the root. Once it
 serves, it writes a line with its origin, where it listens and the
 identifier of its identity. It speaks plain
-HTTP, for a proxy in front of it that holds the TLS certificate. It writes a line
-for each request, with its method, its status and how long it took. On
-SIGTERM it takes no more requests, answers those it took, and closes the
+HTTP, for a proxy in front of it that holds the TLS certificate. A mailbox is
+picked up over a WebSocket, so the proxy passes upgrades on. It writes a line
+for each request, with its method, its status and how long it took; an
+upgrade it takes has status 101. On SIGTERM it takes no more requests,
+answers those it took, closes the sockets as going away, and closes the
 files.
 
 A body comes in as the service reads it, a chunk at a time. Once a body goes
 past the service's limit for it, the service reads no more chunks of it and
-the rest is dropped, so a large body is not held in memory.
+the rest is dropped, so a large body is not held in memory. A message on a
+socket comes in whole before the service checks its size, and `ws` takes one
+of 100 MiB at most.
+
+Whoever sends to a mailbox wakes the sockets that pick it up in the same
+process. A second process on the same database is not told.
 
 Under systemd, with Caddy in front:
 

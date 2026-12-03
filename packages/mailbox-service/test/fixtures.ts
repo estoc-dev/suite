@@ -29,9 +29,10 @@ import { assert, onTestFinished } from "vitest";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { type MailboxTerms, mailboxServiceFunctions, type ServiceData, serviceSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
-import { serve } from "../src/node.ts";
+import { type Handler, serve } from "../src/node.ts";
 import { loadMailboxService, type MailboxService } from "../src/server.ts";
 import { SetUpNotaryTask } from "../src/set-up-notary-task.ts";
+import type { Socket } from "../src/socket.ts";
 
 export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
 export const signer = (scheme: CurveScheme, fill: number) =>
@@ -156,8 +157,11 @@ export async function memoryService({
   return { service, store, accounts, mailboxes };
 }
 
-export async function startServer(handle: (request: Request, origin: string) => Promise<Response>) {
-  const server = await serve((request) => handle(request, server.origin), 0);
+export async function startServer(
+  handle: (request: Request, origin: string) => Promise<Response>,
+  connect: Handler["connect"] = async () => new Response(null, { status: 404 }),
+) {
+  const server = await serve({ fetch: (request) => handle(request, server.origin), connect }, 0);
   onTestFinished(() => server.close());
   return server;
 }
@@ -167,14 +171,52 @@ export async function startService(
   answer?: (service: MailboxService, request: Request) => Promise<Response>,
 ) {
   let run: Awaited<ReturnType<typeof memoryService>> | undefined;
-  const server = await startServer(async (request) => {
-    assert.exists(run);
-    return answer !== undefined && request.method === "POST"
-      ? answer(run.service, request)
-      : run.service.fetch(request);
-  });
+  const server = await startServer(
+    async (request) => {
+      assert.exists(run);
+      return answer !== undefined && request.method === "POST"
+        ? answer(run.service, request)
+        : run.service.fetch(request);
+    },
+    async (request) => {
+      assert.exists(run);
+      return run.service.connect(request);
+    },
+  );
   run = await memoryService({ ...options, origin: server.origin });
   return { ...run, origin: server.origin, close: () => server.close() };
+}
+
+export type Closing = { readonly code: number; readonly reason: string };
+
+/** why: the other end of a socket held in memory, so a test reads what a service sends with no server. */
+export function socketTakenBy(take: (socket: Socket) => void) {
+  const sent: (Uint8Array | Closing)[] = [];
+  let notify = () => {};
+  let receiver: { onMessage(message: Uint8Array): void; onClose(): void } | undefined;
+  take({
+    send(message) {
+      sent.push(message);
+      notify();
+    },
+    receive: (onMessage, onClose) => {
+      receiver = { onMessage, onClose };
+    },
+    close(code, reason) {
+      sent.push({ code, reason });
+      notify();
+      receiver?.onClose();
+    },
+  });
+  return {
+    sent,
+    send: (message: Uint8Array) => receiver?.onMessage(message),
+    close: () => receiver?.onClose(),
+    async next(): Promise<Uint8Array | Closing> {
+      while (sent.length === 0) await new Promise<void>((resolve) => (notify = resolve));
+      return sent.shift() as Uint8Array | Closing;
+    },
+  };
 }
 
 export async function signedAtOrigins(service: ServiceData, origins: readonly string[]) {

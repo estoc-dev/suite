@@ -47,16 +47,9 @@ async function start(): Promise<void> {
     terms,
   });
   const server = await serve(
-    async (request) => {
-      const since = performance.now();
-      let status = 500;
-      try {
-        const response = await service.fetch(request);
-        status = response.status;
-        return response;
-      } finally {
-        console.log(`${request.method} ${status} ${Math.round(performance.now() - since)} ms`);
-      }
+    {
+      fetch: (request) => logAnswerTo(request, () => service.fetch(request)),
+      connect: (request) => logAnswerTo(request, () => service.connect(request)),
     },
     port,
     process.env.MAILBOX_HOST,
@@ -68,6 +61,18 @@ async function start(): Promise<void> {
   process.once("SIGTERM", stop).once("SIGINT", stop);
   // why: whoever waits for this line can ask it to stop from then on, so it comes once the signals are heard.
   console.log(`${origin} is served at ${server.origin} as ${service.identifier}`);
+}
+
+async function logAnswerTo<A>(request: Request, answer: () => Promise<A>): Promise<A> {
+  const since = performance.now();
+  let status = 500;
+  try {
+    const given = await answer();
+    status = given instanceof Response ? given.status : 101;
+    return given;
+  } finally {
+    console.log(`${request.method} ${status} ${Math.round(performance.now() - since)} ms`);
+  }
 }
 
 async function setUp(): Promise<void> {

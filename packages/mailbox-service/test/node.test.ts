@@ -84,7 +84,7 @@ describe("serve", () => {
 
   it("gives a socket to what its handler answers an upgrade with, which is sent each message whole and told when the other end closes", async () => {
     const onClose = vi.fn();
-    const { origin } = await startServer(async (request) => (socket) => {
+    const { origin } = await startServer(async (request) => async (socket) => {
       socket.send(new TextEncoder().encode(new URL(request.url).pathname));
       socket.receive((message) => socket.send(Uint8Array.from(message).reverse()), onClose);
     });
@@ -100,7 +100,7 @@ describe("serve", () => {
   });
 
   it("closes a socket with the code and the reason that what took it gives", async () => {
-    const { origin } = await startServer(async () => (socket) => socket.close(4403, "the request is refused"));
+    const { origin } = await startServer(async () => async (socket) => socket.close(4403, "the request is refused"));
     expect(await eventOf<CloseEvent>(openSocket(origin), "close")).toMatchObject({
       code: 4403,
       reason: "the request is refused",
@@ -128,12 +128,27 @@ describe("serve", () => {
   });
 
   it("closes the sockets it gave as going away when it closes", async () => {
-    const server = await startServer(async () => () => {});
+    const server = await startServer(async () => async () => {});
     const socket = openSocket(server.origin);
     await eventOf(socket, "open");
     const closing = eventOf<CloseEvent>(socket, "close");
     await server.close();
     expect(await closing).toMatchObject({ code: 1001 });
+  });
+
+  it("closes once what took each socket is done with it, however long after the socket closed", async () => {
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => (finish = resolve));
+    const server = await startServer(async () => () => done);
+    const socket = openSocket(server.origin);
+    await eventOf(socket, "open");
+    const closed = vi.fn();
+    const closing = server.close().then(closed);
+    await eventOf(socket, "close");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(closed).not.toHaveBeenCalled();
+    finish();
+    await closing;
   });
 
   it("closes while its handler looks at an upgrade, which opens no socket though the handler takes it then", async () => {

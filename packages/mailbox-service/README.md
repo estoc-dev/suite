@@ -52,7 +52,7 @@ for each request, with its method, its status and how long it took. An
 upgrade whose path it takes is written as 101 before the handshake is read,
 so one whose handshake is then turned away is written as 101 too. On SIGTERM
 it takes no more requests, answers those it took, closes the sockets as going
-away, and closes the files.
+away, is done with what came in on them, and closes the files.
 
 A body comes in as the service reads it, a chunk at a time. Once a body goes
 past the service's limit for it, the service reads no more chunks of it and

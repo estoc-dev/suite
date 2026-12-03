@@ -12,7 +12,8 @@ export interface HttpServer {
 
 export interface Handler {
   fetch(request: Request): Promise<Response>;
-  connect(request: Request): Promise<Response | ((socket: Socket) => void)>;
+  /** must: what it gives to take a socket ends once it is done with the socket, which `close` waits for. */
+  connect(request: Request): Promise<Response | ((socket: Socket) => Promise<void>)>;
 }
 
 const GOING_AWAY_CODE = 1001;
@@ -36,8 +37,9 @@ export async function serve(handler: Handler, port: number, host = "127.0.0.1"):
     else await pipeline(Readable.from(response.body), outgoing).catch(() => {});
   });
   const sockets = new WebSocketServer({ noServer: true });
+  const takenSockets: Promise<void>[] = [];
   server.on("upgrade", async (incoming, duplex, head) => {
-    let taken: Response | ((socket: Socket) => void);
+    let taken: Response | ((socket: Socket) => Promise<void>);
     try {
       taken = await handler.connect(requestOf(incoming, origin));
     } catch (error) {
@@ -49,19 +51,20 @@ export async function serve(handler: Handler, port: number, host = "127.0.0.1"):
       return;
     }
     const take = taken;
-    sockets.handleUpgrade(incoming, duplex, head, (webSocket) => take(socketOf(webSocket)));
+    sockets.handleUpgrade(incoming, duplex, head, (webSocket) => takenSockets.push(take(socketOf(webSocket))));
   });
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
   const address = server.address() as AddressInfo;
   const origin = `http://${address.family === "IPv6" ? `[${address.address}]` : address.address}:${address.port}`;
   return {
     origin,
-    close() {
+    async close() {
       // why: closing `sockets` closes none of its clients; it turns away each upgrade that a handler
       // answers from then on, which would open a socket once the ones open now were told.
       sockets.close();
       for (const webSocket of sockets.clients) webSocket.close(GOING_AWAY_CODE);
-      return new Promise((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await Promise.all(takenSockets);
     },
   };
 }

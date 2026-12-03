@@ -12,8 +12,9 @@ export interface Pickup {
   /**
    * - must: an implementation ends once `signal` aborts, and, unless the transport waits for more to
    *   come, once nothing more waits.
-   * - must: an arrival handed out stays until it is dropped, so one that the receiver fails to keep
-   *   comes again, on a later call or later in the same one.
+   * - must: handing an arrival out takes nothing from what waits, so one that the receiver fails to
+   *   keep comes again, on a later call or later in the same one, while no one dropped it and the
+   *   transport still keeps it.
    * - must: whoever takes the arrivals drops each one or stops, since an implementation may hand out
    *   what was not dropped again and again in one call.
    */

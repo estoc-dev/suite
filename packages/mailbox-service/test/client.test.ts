@@ -802,9 +802,9 @@ describe("a mailbox that a service opened", () => {
     await vi.waitFor(async () => expect(await ciphertextsWaitingAt(run, transport)).toEqual([new Uint8Array([2])]));
   });
 
-  it("is picked up until the signal aborts", async () => {
+  it("is picked up until the signal aborts, and keeps waiting what the receiver drops from then on", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { run, store, services, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
     const controller = new AbortController();
@@ -812,8 +812,55 @@ describe("a mailbox that a service opened", () => {
     for await (const arrival of (await services.pickup(mailbox, actor)).arrivals(controller.signal)) {
       ciphertexts.push(arrival.ciphertext);
       controller.abort();
+      await arrival.drop();
     }
     expect(ciphertexts).toEqual([new Uint8Array([1])]);
+    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual(
+      [1, 2].map((fill) => new Uint8Array([fill])),
+    );
+    expect(await ciphertextsWaitingAt(run, transport)).toEqual([]);
+  });
+
+  it("is picked up until the signal aborts, though the actor is yet to sign the next request, and whatever the signing fails with then", async () => {
+    const actor = await actorOf(alice);
+    const { store, services, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    const controller = new AbortController();
+    let isHeld = false;
+    let enter = () => {};
+    const entered = new Promise<void>((resolve) => (enter = resolve));
+    let fail = () => {};
+    const pickup = await services.pickup(mailbox, {
+      ...actor,
+      async sign(object) {
+        if (!isHeld) return actor.sign(object);
+        enter();
+        return new Promise((_, reject) => (fail = () => reject(new Error("the actor signs no more"))));
+      },
+    });
+    const arrivals = pickup.arrivals(controller.signal)[Symbol.asyncIterator]();
+    const { value: arrival } = await arrivals.next();
+    assert.exists(arrival);
+    await arrival.drop();
+    isHeld = true;
+    const next = arrivals.next();
+    await entered;
+    controller.abort();
+    expect(await next).toMatchObject({ done: true });
+    fail();
+  });
+
+  it("leaves nothing listening to a signal that aborts while the receiver holds an arrival, before it asks for the next", async () => {
+    const actor = await actorOf(alice);
+    const { store, services, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    const controller = new AbortController();
+    const arrivals = (await services.pickup(mailbox, actor)).arrivals(controller.signal)[Symbol.asyncIterator]();
+    expect((await arrivals.next()).value).toMatchObject({ ciphertext: new Uint8Array([1]) });
+    controller.abort();
+    expect(getEventListeners(controller.signal, "abort")).toEqual([]);
   });
 
   it("is picked up until the signal aborts, whatever fails since, as the signing of the next request does", async () => {
@@ -883,6 +930,20 @@ describe("a mailbox that a service opened", () => {
     expect((await arrivals.next()).value).toMatchObject({ ciphertext: new Uint8Array([1]) });
     await run.close();
     await expect(arrivals.next()).rejects.toThrow(/closed the pickup with 1001/);
+  });
+
+  it("whose service went away throws that the pickup closed from the drop of what it handed, which keeps waiting", async () => {
+    const actor = await actorOf(alice);
+    const { run, store, services, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    const arrivals = (await services.pickup(mailbox, actor)).arrivals()[Symbol.asyncIterator]();
+    const { value: arrival } = await arrivals.next();
+    assert.exists(arrival);
+    await run.close();
+    await vi.waitFor(() => expect(arrival.drop()).rejects.toThrow(/closed the pickup with 1001/));
+    await arrivals.return?.();
+    expect(await ciphertextsWaitingAt(run, transport)).toEqual([new Uint8Array([1])]);
   });
 
   it("is picked up by an agent that the root lists, once a later identity version takes out the key that opened it", async () => {

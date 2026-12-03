@@ -971,7 +971,6 @@ async function nextQueueAt(socket: PickupSocket) {
 const arrivalNotice = encodeObject(arrivalNoticeSchema, {});
 const ARRIVAL_NOTICE_BUNDLE = encodeBundle(arrivalNotice.link, [arrivalNotice.bytes]);
 
-/** why: a socket's messages are done in the order they came, so the answer is of what waits once the receipts are done. */
 async function queueAt(
   service: MailboxService,
   mailbox: OpenedMailbox,
@@ -1608,15 +1607,57 @@ describe("a mailbox that a service opened", () => {
     expect(socket.sent).toEqual([]);
   });
 
-  it("is done with what a receipt names though the socket closed right after the receipt came in", async () => {
+  it("is done with the ciphertext that a receipt names whichever post brought it, one that came in again since the socket that sends the receipt was answered too", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
+    const ciphertext = ciphertextOf(1);
+    expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
+    const sockets = [await openPickup(service, mailbox), await openPickup(service, mailbox)];
+    for (const socket of sockets) {
+      socket.send(await pickupRequest(actor, mailbox));
+      expect(await nextQueueAt(socket)).toEqual([ciphertext]);
+    }
+    const [early, late] = sockets;
+    assert.exists(early);
+    assert.exists(late);
+    early.send(await receiptFor(actor, mailbox, ciphertext));
+    early.send(await pickupRequest(actor, mailbox));
+    expect(await nextQueueAt(early)).toEqual([]);
+    expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
+    for (const socket of sockets) expect(await socket.next()).toEqual(ARRIVAL_NOTICE_BUNDLE);
+    early.send(await pickupRequest(actor, mailbox));
+    expect(await nextQueueAt(early)).toEqual([ciphertext]);
+    late.send(await receiptFor(actor, mailbox, ciphertext));
+    late.send(await pickupRequest(actor, mailbox));
+    expect(await nextQueueAt(late)).toEqual([]);
+    for (const socket of sockets) expect(socket.sent).toEqual([]);
+  });
+
+  it("is done with a socket once it closed and what a receipt that came in on it names waits no more, however long that takes", async () => {
+    let enter = () => {};
+    const entered = new Promise<void>((resolve) => (enter = resolve));
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let isDropped = false;
+    class HeldMailboxes extends MemoryMailboxes {
+      override async drop(...dropped: Parameters<MemoryMailboxes["drop"]>) {
+        enter();
+        await released;
+        await super.drop(...dropped);
+        isDropped = true;
+      }
+    }
+    const { service, actor, mailbox } = await serviceWithMailbox({ mailboxes: new HeldMailboxes() });
     const [first, second] = [ciphertextOf(1), ciphertextOf(2)];
     for (const ciphertext of [first, second])
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
     const socket = await openPickup(service, mailbox);
     socket.send(await receiptFor(actor, mailbox, first));
+    await entered;
     socket.close();
-    await vi.waitFor(async () => expect(await queueAt(service, mailbox, actor)).toEqual([second]));
+    release();
+    await socket.done;
+    expect(isDropped).toBe(true);
+    expect(await queueAt(service, mailbox, actor, [])).toEqual([second]);
     expect(socket.sent).toEqual([]);
   });
 

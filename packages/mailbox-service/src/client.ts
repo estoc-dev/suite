@@ -229,19 +229,21 @@ class ServicePickup implements Pickup {
   }
 
   /**
-   * why: it asks again only once it has gone through an answer, and the service does the messages
-   * of a socket in the order they came, so the next answer lists nothing that was dropped before:
-   * all that an answer lists is handed out, with no telling what was handed before.
+   * why: all that an answer lists is handed out, with no telling what was handed before: it asks
+   * again only once it has gone through an answer, and the service does the messages of a socket in
+   * the order they came, so an answer is of what waits once the receipts sent before are done.
    */
   async *arrivals(signal?: AbortSignal): AsyncGenerator<Arrival> {
     if (signal?.aborted) return;
     const connection = new Connection(this.#url);
     const close = () => connection.close();
-    signal?.addEventListener("abort", close);
+    // why: an abort while the consumer holds an arrival runs nothing here until it asks for the next
+    // one, which it may not, so the listener goes by itself then.
+    signal?.addEventListener("abort", close, { once: true });
     const mailbox = new LinkValue(this.#request);
     try {
       while (!signal?.aborted) {
-        await connection.send(await this.#signed(encodeObject(pickupRequestSchema, { mailbox })));
+        await connection.send(this.#signed(encodeObject(pickupRequestSchema, { mailbox })));
         const answer = await nextAnswerOn(connection);
         if (answer === undefined) return;
         const { ciphertexts } = decodeObject(answer.root, pickupAnswerSchema).data;
@@ -251,7 +253,7 @@ class ServicePickup implements Pickup {
           if (ciphertext === undefined) throw new Error(`the service's answer lists ${link} and does not hold it`);
           if (signal?.aborted) return;
           const receipt = encodeObject(receiptSchema, { mailbox, ciphertext: new LinkValue(link) });
-          yield { ciphertext, drop: async () => connection.send(await this.#signed(receipt)) };
+          yield { ciphertext, drop: () => connection.send(this.#signed(receipt)) };
         }
       }
     } catch (error) {
@@ -279,13 +281,19 @@ async function nextAnswerOn(connection: Connection): Promise<Bundle | undefined>
 
 const NORMAL_CLOSE_CODE = 1000;
 
-/** why: a socket gives its messages to a listener, and a pickup asks for one at a time. */
+/**
+ * - why: a socket gives its messages to a listener, and a pickup asks for one at a time.
+ * - why: this end closing, as on an abort, is no failure: from then on it sends nothing and, once the
+ *   messages that came in are given, gives undefined. The service closing throws from both.
+ */
 class Connection {
   readonly #socket: WebSocket;
   readonly #messages: Uint8Array[] = [];
   #isClosed = false;
   #failure: Error | undefined;
   #notify = () => {};
+  #notifyOfClose = () => {};
+  readonly #closed = new Promise<void>((resolve) => (this.#notifyOfClose = resolve));
 
   constructor(url: URL) {
     this.#socket = new WebSocket(url);
@@ -295,24 +303,22 @@ class Connection {
       this.#messages.push(new Uint8Array(data as ArrayBuffer));
       this.#notify();
     });
-    this.#socket.addEventListener("close", ({ code, reason }) => {
-      if (!this.#isClosed)
-        this.#failure = new Error(`the service closed the pickup with ${code}${reason === "" ? "" : `: ${reason}`}`);
-      this.#isClosed = true;
-      this.#notify();
-    });
-  }
-
-  /** why: what is sent once the socket closed is dropped, and the message asked for next says why it closed. */
-  async send(message: Uint8Array<ArrayBuffer>): Promise<void> {
-    await this.#until(() => this.#socket.readyState === WebSocket.OPEN);
-    if (!this.#isClosed) this.#socket.send(message);
+    this.#socket.addEventListener("close", ({ code, reason }) =>
+      this.#endWaits(new Error(`the service closed the pickup with ${code}${reason === "" ? "" : `: ${reason}`}`)),
+    );
   }
 
   /**
-   * why: this end closing, as on an abort, is no failure: once the messages that came in are given,
-   * it gives undefined rather than throws.
+   * why: it takes the message while whoever sends it is yet to have it, so that the wait for it
+   * ends once the connection closes, as the wait for the socket to open does.
    */
+  async send(pendingMessage: Promise<Uint8Array<ArrayBuffer>>): Promise<void> {
+    const message = await Promise.race([pendingMessage, this.#closed]);
+    await this.#until(() => this.#socket.readyState === WebSocket.OPEN);
+    if (this.#failure !== undefined) throw this.#failure;
+    if (message !== undefined && !this.#isClosed) this.#socket.send(message);
+  }
+
   async nextMessage(): Promise<Uint8Array | undefined> {
     await this.#until(() => this.#messages.length > 0);
     const message = this.#messages.shift();
@@ -321,9 +327,16 @@ class Connection {
   }
 
   close(): void {
-    this.#isClosed = true;
-    this.#notify();
+    this.#endWaits();
     this.#socket.close(NORMAL_CLOSE_CODE);
+  }
+
+  #endWaits(failure?: Error): void {
+    if (this.#isClosed) return;
+    this.#isClosed = true;
+    this.#failure = failure;
+    this.#notify();
+    this.#notifyOfClose();
   }
 
   async #until(isReady: () => boolean): Promise<void> {

@@ -122,7 +122,7 @@ class MailboxService {
    * why: a `Response` holds no socket, so whoever serves the service asks here what an upgrade is
    * answered with: a refusal, or what takes the socket once it is open.
    */
-  async connect(request: Request): Promise<Response | ((socket: Socket) => void)> {
+  async connect(request: Request): Promise<Response | ((socket: Socket) => Promise<void>)> {
     const id = new URL(request.url).pathname.slice(1);
     const mailbox = MAILBOX_ID.test(id) ? await this.#mailboxes.mailboxNamed(id) : undefined;
     if (mailbox === undefined || id !== mailbox.pickupId) return answer(404);
@@ -207,14 +207,14 @@ class MailboxService {
   }
 
   /**
-   * - why: the messages of a socket are done one at a time, in the order they came, so an answer
-   *   lists nothing that a receipt sent before its request names.
+   * - why: the messages of a socket are done one at a time, in the order they came, so an answer is
+   *   of what waits once each receipt that came before its request is done.
    * - why: a message that came in is done though the socket closed since, so what a receipt names
    *   waits no more when whoever sent it closes right after.
    * - why: a notice goes to any socket open here, whatever came in on it: it says only that a
    *   ciphertext came in, and what waits is given to a signed request alone.
    */
-  #servePickup(socket: Socket, mailbox: OpenMailbox): void {
+  #servePickup(socket: Socket, mailbox: OpenMailbox): Promise<void> {
     let isOpen = true;
     let turn = Promise.resolve();
     const close = (code: number, reason: string) => {
@@ -229,24 +229,27 @@ class MailboxService {
       },
     };
     this.#openPickups.add(pickup);
-    socket.receive(
-      (message) => {
-        turn = turn.then(async () => {
-          try {
-            const pickupAnswer = await this.#answerPickupMessage(message, mailbox);
-            if (pickupAnswer instanceof Response)
-              close(closeCodeOf(pickupAnswer.status), closeReasonOf(await pickupAnswer.text()));
-            else if (pickupAnswer !== undefined && isOpen) socket.send(pickupAnswer);
-          } catch (error) {
-            console.error(error);
-            close(FAILURE_CODE, "");
-          }
-        });
-      },
-      () => {
-        isOpen = false;
-        this.#openPickups.delete(pickup);
-      },
+    return new Promise((resolve) =>
+      socket.receive(
+        (message) => {
+          turn = turn.then(async () => {
+            try {
+              const pickupAnswer = await this.#answerPickupMessage(message, mailbox);
+              if (pickupAnswer instanceof Response)
+                close(closeCodeOf(pickupAnswer.status), closeReasonOf(await pickupAnswer.text()));
+              else if (pickupAnswer !== undefined && isOpen) socket.send(pickupAnswer);
+            } catch (error) {
+              console.error(error);
+              close(FAILURE_CODE, "");
+            }
+          });
+        },
+        () => {
+          isOpen = false;
+          this.#openPickups.delete(pickup);
+          resolve(turn);
+        },
+      ),
     );
   }
 

@@ -99,8 +99,10 @@ export const pickupAnswerSchema = schema("Pickup answer", { ciphertexts: array(l
 export type PickupAnswerData = DataOf<typeof pickupAnswerSchema>;
 
 /**
- * why: an object of its own rather than a field of the pickup request, so that asking for what waits
- * says nothing of what the receiver is done with, and the service does each as it comes.
+ * - why: an object of its own rather than a field of the pickup request, so that asking for what waits
+ *   says nothing of what the receiver is done with, and the service does each as it comes.
+ * - why: it names the ciphertext rather than one time it came in: the same bytes that come in again
+ *   are what the receiver is done with, whichever post brought them.
  */
 export const receiptSchema = schema("Receipt", { mailbox: link(), ciphertext: link<Uint8Array>() });
 

@@ -1,14 +1,15 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
+import { setImmediate } from "node:timers/promises";
 import type { Channel } from "@estoc/channel";
-import { receiverOf } from "@estoc/channel/conformance";
+import { recordEventsOf } from "@estoc/channel/conformance";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { socketChannel } from "../src/index.ts";
-import { serveChannels } from "../src/node.ts";
+import { type ChannelService, type RefusalStatus, serveChannels } from "../src/node.ts";
 
-async function startChannels(serviceOf: (request: IncomingMessage) => number | ((channel: Channel) => Promise<void>)) {
+async function startChannels(serviceOf: (request: IncomingMessage) => ChannelService | RefusalStatus) {
   const server = createServer((_, outgoing) => outgoing.writeHead(404).end());
   const channels = serveChannels(server, serviceOf);
   onTestFinished(() => {
@@ -36,7 +37,7 @@ describe("serveChannels", () => {
   it("has what it is given for a request serve the channel that the request opens", async () => {
     const { url } = await startChannels(({ url }) => (url === "/served" ? answerEachWithItsSuccessor : 404));
     const channel = socketChannel(openSocket(`${url}/served`));
-    const { events } = receiverOf(channel);
+    const { events } = recordEventsOf(channel);
     channel.send(Uint8Array.of(1));
     await expect.poll(() => events).toEqual([2]);
   });
@@ -54,7 +55,7 @@ describe("serveChannels", () => {
       return service.promise;
     });
     const socket = openSocket(url);
-    const receiver = receiverOf(socketChannel(socket));
+    const receiver = recordEventsOf(socketChannel(socket));
     await once(socket, "open");
     let isClosed = false;
     const close = channels.close().then(() => {
@@ -66,9 +67,46 @@ describe("serveChannels", () => {
     await close;
   });
 
-  it("refuses with 503 a request that comes once it closed", async () => {
-    const { channels, url } = await startChannels(() => answerEachWithItsSuccessor);
-    await channels.close();
-    await expect(once(openSocket(url), "open")).rejects.toThrow("Unexpected server response: 503");
+  it("closes the channel that a request opened once what serves it is done with it", async () => {
+    const { url } = await startChannels(() => async (channel) => channel.send(Uint8Array.of(1)));
+    const receiver = recordEventsOf(socketChannel(openSocket(url)));
+    await receiver.isToldOfClose;
+    expect(receiver.events).toEqual([1, "closed"]);
+  });
+
+  it("tells of the close, and waits for, what serves a channel and has it close before it first waits", async () => {
+    const service = Promise.withResolvers<void>();
+    const serviceIsToldOfClose = Promise.withResolvers<void>();
+    let isClosed = false;
+    const started = await startChannels(() => (channel) => {
+      channel.receive(() => {}, serviceIsToldOfClose.resolve);
+      started.channels.close().then(() => {
+        isClosed = true;
+      });
+      return service.promise;
+    });
+    openSocket(started.url);
+    await serviceIsToldOfClose.promise;
+    await setImmediate();
+    expect(isClosed).toBe(false);
+    service.resolve();
+    await expect.poll(() => isClosed).toBe(true);
+  });
+
+  it("refuses with 503 each request that comes from when it closes, and asks for what serves none of them", async () => {
+    const service = Promise.withResolvers<void>();
+    const askedFor: (string | undefined)[] = [];
+    const { channels, url } = await startChannels(({ url }) => {
+      askedFor.push(url);
+      return url === "/served" ? () => service.promise : 404;
+    });
+    await once(openSocket(`${url}/served`), "open");
+    const close = channels.close();
+    await expect(once(openSocket(`${url}/absent`), "open")).rejects.toThrow("Unexpected server response: 503");
+    service.resolve();
+    await close;
+    await expect(once(openSocket(`${url}/absent`), "open")).rejects.toThrow("Unexpected server response: 503");
+    await expect(once(openSocket(`${url}/served`), "open")).rejects.toThrow("Unexpected server response: 503");
+    expect(askedFor).toEqual(["/served"]);
   });
 });

@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { type ChannelEnds, describeChannel, receiverOf } from "@estoc/channel/conformance";
+import { type ChannelEnds, describeChannel, recordEventsOf } from "@estoc/channel/conformance";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { socketChannel } from "../src/index.ts";
@@ -43,13 +43,13 @@ describe("a channel over a socket", () => {
     const connection = once(sockets, "connection");
     socketChannel(openSocket(url)).send(Uint8Array.of(1));
     const [peer] = (await connection) as [WebSocket];
-    const { events } = receiverOf(socketChannel(peer));
+    const { events } = recordEventsOf(socketChannel(peer));
     await expect.poll(() => events).toEqual([1]);
   });
 
   it("tells its receiver that it closed when the socket is refused", async () => {
     const { url } = await startSockets(false);
-    const receiver = receiverOf(socketChannel(openSocket(url)));
+    const receiver = recordEventsOf(socketChannel(openSocket(url)));
     await receiver.isToldOfClose;
     expect(receiver.events).toEqual(["closed"]);
   });
@@ -60,7 +60,7 @@ describe("a channel over a socket", () => {
     await once(socket, "open");
     socket.close();
     await once(socket, "close");
-    expect(receiverOf(socketChannel(socket)).events).toEqual(["closed"]);
+    expect(recordEventsOf(socketChannel(socket)).events).toEqual(["closed"]);
   });
 
   it("delivers queued messages before messages sent by an earlier open listener", async () => {

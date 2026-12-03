@@ -11,7 +11,7 @@ export interface ChannelEnds {
   nextCloseAtFar(): Promise<unknown>;
 }
 
-export function receiverOf(channel: Channel) {
+export function recordEventsOf(channel: Channel) {
   const events: (number | "closed")[] = [];
   const close = Promise.withResolvers<void>();
   channel.receive(
@@ -47,7 +47,7 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
       near.send(Uint8Array.of(1));
       await arrival;
       near.send(Uint8Array.of(2));
-      const { events } = receiverOf(far);
+      const { events } = recordEventsOf(far);
       await expect.poll(() => events).toEqual([1, 2]);
     });
 
@@ -58,7 +58,7 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
       near.send(Uint8Array.of(2));
       near.close();
       await close;
-      expect(receiverOf(far).events).toEqual([1, 2, "closed"]);
+      expect(recordEventsOf(far).events).toEqual([1, 2, "closed"]);
     });
 
     it("gives a receiver that comes after its end closed none of what waited for it", async () => {
@@ -67,7 +67,7 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
       near.send(Uint8Array.of(1));
       await arrival;
       far.close();
-      expect(receiverOf(far).events).toEqual(["closed"]);
+      expect(recordEventsOf(far).events).toEqual(["closed"]);
     });
 
     it("gives a receiver that closes its end no more of what waited for it", async () => {
@@ -91,8 +91,8 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
 
     it.each(["near", "far"] as const)("tells the receiver of each end once when the %s end closes", async (closing) => {
       const { near, far } = await ends();
-      const nearReceiver = receiverOf(near);
-      const farReceiver = receiverOf(far);
+      const nearReceiver = recordEventsOf(near);
+      const farReceiver = recordEventsOf(far);
       ({ near, far })[closing].close();
       await Promise.all([nearReceiver.isToldOfClose, farReceiver.isToldOfClose]);
       await setImmediate();
@@ -102,8 +102,8 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
 
     it("tells its receiver at once when its end closes, and gives it nothing that arrives later", async () => {
       const { near, far } = await ends();
-      const nearReceiver = receiverOf(near);
-      const farReceiver = receiverOf(far);
+      const nearReceiver = recordEventsOf(near);
+      const farReceiver = recordEventsOf(far);
       far.close();
       expect(farReceiver.events).toEqual(["closed"]);
       near.send(Uint8Array.of(1));
@@ -114,7 +114,7 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
 
     it("gives its receiver no message after telling it that the channel closed", async () => {
       const { near, far } = await ends();
-      const nearReceiver = receiverOf(near);
+      const nearReceiver = recordEventsOf(near);
       const events: (number | "closed")[] = [];
       const farClose = Promise.withResolvers<void>();
       far.receive(
@@ -136,8 +136,8 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
 
     it("drops what it is given to send once it is closed", async () => {
       const { near, far } = await ends();
-      const nearReceiver = receiverOf(near);
-      const farReceiver = receiverOf(far);
+      const nearReceiver = recordEventsOf(near);
+      const farReceiver = recordEventsOf(far);
       near.close();
       near.send(Uint8Array.of(1));
       await Promise.all([nearReceiver.isToldOfClose, farReceiver.isToldOfClose]);

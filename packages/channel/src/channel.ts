@@ -16,7 +16,7 @@ export interface Channel {
 
 /**
  * - must: `send` gives the other end each message whole, in the order sent, and drops what it is given
- *   once either end closed.
+ *   once the other end closed.
  * - must: from when `listen` is called, it gives `onMessage` each message that arrives, in order, and
  *   calls `onClose` when the other end closes.
  */
@@ -45,7 +45,9 @@ export function channelOver(carrier: Carrier): Channel {
     else receiver.onMessage(message);
   }, tellOfClose);
   return {
-    send: (message) => carrier.send(message),
+    send(message) {
+      if (!isClosed) carrier.send(message);
+    },
     receive(onMessage, onClose) {
       // why: the receiver is noted only once it has what waited for it, so that one that closes this end
       // while it is given them is told of the close after them, once.

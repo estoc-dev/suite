@@ -661,10 +661,16 @@ describe("a mailbox that a service opened", () => {
 
   it("is opened again by the same request, and picked up, once the root of its service signed a crisis and the service started again", async () => {
     let current: MailboxService | undefined;
-    const server = await startServer(async (request) => {
-      assert.exists(current);
-      return current.fetch(request);
-    });
+    const server = await startServer(
+      async (request) => {
+        assert.exists(current);
+        return current.fetch(request);
+      },
+      async (pathname) => {
+        assert.exists(current);
+        return current.channelServiceAt(pathname);
+      },
+    );
     const run = await memoryService({ origin: server.origin });
     current = run.service;
     const actor = await actorOf(alice);
@@ -723,20 +729,21 @@ describe("a mailbox that a service opened", () => {
     expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
   });
 
-  it("hands out what waits once in one pickup, though the receiver is not done with it", async () => {
+  it("hands out again, in the same pickup, what the receiver did not drop", async () => {
     const actor = await actorOf(alice);
     const { store, services, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
-    const ciphertexts: Uint8Array[] = [];
+    const fills: (number | undefined)[] = [];
     for await (const arrival of (await services.pickup(mailbox, actor)).arrivals()) {
-      ciphertexts.push(arrival.ciphertext);
-      if (ciphertexts.length > 2) break;
+      fills.push(arrival.ciphertext[0]);
+      if (fills.length === 2) await arrival.drop();
+      if (fills.length === 4) break;
     }
-    expect(ciphertexts).toEqual([new Uint8Array([1]), new Uint8Array([2])]);
+    expect(fills).toEqual([1, 2, 1, 1]);
   });
 
-  it("keeps waiting what was done once the last request of a pickup was sent", async () => {
+  it("no longer holds what a receiver dropped, though the pickup ends with that drop", async () => {
     const actor = await actorOf(alice);
     const { store, services, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
@@ -745,7 +752,30 @@ describe("a mailbox that a service opened", () => {
       await arrival.drop();
       break;
     }
+    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
+  });
+
+  it("keeps what a receiver drops after its signal aborted, and has that drop throw", async () => {
+    const actor = await actorOf(alice);
+    const { store, services, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    const controller = new AbortController();
+    for await (const arrival of (await services.pickup(mailbox, actor)).arrivals(controller.signal)) {
+      controller.abort();
+      await expect(arrival.drop()).rejects.toThrow("the channel is closed");
+    }
     expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([new Uint8Array([1])]);
+  });
+
+  it("is not picked up while its service serves no channel, which throws that the channel closed", async () => {
+    const actor = await actorOf(alice);
+    const { run, store, services, offer } = await withAccount(actor);
+    const { mailbox } = await openMailbox(store, offer, actor);
+    await run.close();
+    await expect(pickUpAll(await services.pickup(mailbox, actor))).rejects.toThrow(
+      "the channel closed before the reply",
+    );
   });
 
   it("is picked up until the signal aborts", async () => {
@@ -769,7 +799,7 @@ describe("a mailbox that a service opened", () => {
     const later = await publish(wallet, { prior: earlier, agents: [laptop.key], at: 2_000 });
     await openMailbox(store, offer, actorSigningBy(laptop, later), keyOf(8));
     await expect(pickUpAll(await services.pickup(mailbox, actorSigningBy(phone, earlier)))).rejects.toThrow(
-      /answered 403: .+is not honored/,
+      /is not honored/,
     );
   });
 
@@ -818,7 +848,7 @@ describe("a mailbox that a service opened", () => {
     const { store, services, offer } = await withAccount(actor);
     const { mailbox } = await openMailbox(store, offer, actor);
     await expect(pickUpAll(await services.pickup(mailbox, await actorOf(bob)))).rejects.toThrow(
-      /answered 403: the request is signed for another identifier/,
+      /the request is signed for another identifier/,
     );
   });
 

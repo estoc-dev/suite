@@ -19,5 +19,3 @@ export async function readBody(
   }
   return new Uint8Array(await new Blob(chunks).arrayBuffer());
 }
-
-export const PICKUP = { count: 100, bytes: 1024 * 1024 } as const;

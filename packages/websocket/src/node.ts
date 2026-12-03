@@ -15,15 +15,19 @@ export interface ServedChannels {
   close(): Promise<void>;
 }
 
+/** must: `serviceOf` neither throws nor gives a promise that rejects. */
 export function serveChannels(
   server: Server,
-  serviceOf: (request: IncomingMessage) => ChannelService | RefusalStatus,
+  serviceOf: (request: IncomingMessage) => ChannelService | RefusalStatus | Promise<ChannelService | RefusalStatus>,
 ): ServedChannels {
   const sockets = new WebSocketServer({ noServer: true });
   const unfinishedServices = new Map<Channel, Promise<void>>();
   let isClosed = false;
-  server.on("upgrade", (request, duplex, head) => {
-    const service = isClosed ? 503 : serviceOf(request);
+  server.on("upgrade", async (request, duplex, head) => {
+    // why: Node listens for no error of the connection of a request it hands over, so one that resets
+    // while `serviceOf` is waited for would throw where nothing catches it.
+    duplex.on("error", () => {});
+    const service = isClosed ? 503 : await serviceOf(request);
     if (typeof service === "number") {
       duplex.end(`HTTP/1.1 ${service} ${STATUS_CODES[service]}\r\nconnection: close\r\n\r\n`);
       return;

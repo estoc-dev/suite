@@ -156,8 +156,11 @@ export async function memoryService({
   return { service, store, accounts, mailboxes };
 }
 
-export async function startServer(handle: (request: Request, origin: string) => Promise<Response>) {
-  const server = await serve((request) => handle(request, server.origin), 0);
+export async function startServer(
+  handle: (request: Request, origin: string) => Promise<Response>,
+  channelServiceAt: MailboxService["channelServiceAt"] = async () => undefined,
+) {
+  const server = await serve({ fetch: (request) => handle(request, server.origin), channelServiceAt }, 0);
   onTestFinished(() => server.close());
   return server;
 }
@@ -167,12 +170,18 @@ export async function startService(
   answer?: (service: MailboxService, request: Request) => Promise<Response>,
 ) {
   let run: Awaited<ReturnType<typeof memoryService>> | undefined;
-  const server = await startServer(async (request) => {
-    assert.exists(run);
-    return answer !== undefined && request.method === "POST"
-      ? answer(run.service, request)
-      : run.service.fetch(request);
-  });
+  const server = await startServer(
+    async (request) => {
+      assert.exists(run);
+      return answer !== undefined && request.method === "POST"
+        ? answer(run.service, request)
+        : run.service.fetch(request);
+    },
+    async (pathname) => {
+      assert.exists(run);
+      return run.service.channelServiceAt(pathname);
+    },
+  );
   run = await memoryService({ ...options, origin: server.origin });
   return { ...run, origin: server.origin, close: () => server.close() };
 }

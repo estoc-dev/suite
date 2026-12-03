@@ -65,6 +65,15 @@ describe("a caller", () => {
     );
   });
 
+  it("closes a channel that brings what is not a reply, and fails the calls that wait", async () => {
+    const [near, far] = channelEnds();
+    const isFarClosed = new Promise<void>((resolve) => far.receive(() => far.send(Uint8Array.of(1)), resolve));
+    const caller = new Caller(near);
+    await expect(caller.call(halfCall, { of: 4 })).rejects.toThrow("the channel closed before the reply");
+    await isFarClosed;
+    await expect(caller.call(halfCall, { of: 4 })).rejects.toThrow("the channel is closed");
+  });
+
   it.each([
     ["its own end", 0],
     ["the far end", 1],

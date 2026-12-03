@@ -5,7 +5,7 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { inboundSchema, perform, recordedStatements, type Store, Tasks, writtenObjectSchema } from "@estoc/store";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import {
   acceptAccountOffer,
   accountOfferSchema,
@@ -49,6 +49,7 @@ async function clientAtService() {
     postCount += 1;
     return service.fetch(request);
   });
+  const channelServiceAt = vi.spyOn(run.service, "channelServiceAt");
   const { store, signedIdentity } = await person();
   const { result } = await perform(tasksOf(store), fetchService, { origin: run.origin });
   const service = (await signatures.read(result.data.service.link, store)).signedIdentity;
@@ -59,6 +60,7 @@ async function clientAtService() {
     actor: new LinkValue(signedIdentity.link),
     service: new LinkValue(service.link),
     postCount: () => postCount,
+    channelCount: () => channelServiceAt.mock.calls.length,
   };
 }
 
@@ -252,12 +254,11 @@ describe("Collect", () => {
     expect(collect.targetSchemas).toEqual({ actor: signedIdentitySchema, mailboxKey: mailboxKeySchema });
   });
 
-  it("fails for an actor whose keys the store records no Secret Key of, and posts nothing to the service", async () => {
-    const { store, service, mailbox, mailboxKey, postCount } = await clientWithInbox();
+  it("fails for an actor whose keys the store records no Secret Key of, and asks the service for no channel", async () => {
+    const { store, service, mailbox, mailboxKey, channelCount } = await clientWithInbox();
     await sendNote(store, mailbox.link);
-    const postCountBefore = postCount();
 
     await expect(perform(tasksOf(store), collect, { actor: service, mailboxKey })).rejects.toThrow(/no Secret Key/);
-    expect(postCount()).toBe(postCountBefore);
+    expect(channelCount()).toBe(0);
   });
 });

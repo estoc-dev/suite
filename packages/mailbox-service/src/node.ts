@@ -2,6 +2,8 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { serveChannels } from "@estoc/websocket/node";
+import type { MailboxService } from "./server.ts";
 
 export interface HttpServer {
   readonly origin: string;
@@ -13,14 +15,14 @@ export interface HttpServer {
  * reading at a limit holds none of the rest of a large body.
  */
 export async function serve(
-  handle: (request: Request) => Promise<Response>,
+  service: Pick<MailboxService, "fetch" | "channelServiceAt">,
   port: number,
   host = "127.0.0.1",
 ): Promise<HttpServer> {
   const server = createServer(async (incoming, outgoing) => {
     let response: Response;
     try {
-      response = await handle(requestOf(incoming, origin));
+      response = await service.fetch(requestOf(incoming, origin));
     } catch (error) {
       console.error(error);
       response = new Response(null, { status: 500 });
@@ -30,10 +32,25 @@ export async function serve(
     // why: a client that went away takes no answer.
     else await pipeline(Readable.from(response.body), outgoing).catch(() => {});
   });
+  const channels = serveChannels(server, async ({ url = "/" }) => {
+    try {
+      return (await service.channelServiceAt(new URL(url, origin).pathname)) ?? 404;
+    } catch (error) {
+      console.error(error);
+      return 500;
+    }
+  });
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
   const address = server.address() as AddressInfo;
   const origin = `http://${address.family === "IPv6" ? `[${address.address}]` : address.address}:${address.port}`;
-  return { origin, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return {
+    origin,
+    async close() {
+      const serverClose = new Promise<void>((resolve) => server.close(() => resolve()));
+      await channels.close();
+      await serverClose;
+    },
+  };
 }
 
 function requestOf(incoming: IncomingMessage, origin: string): Request {

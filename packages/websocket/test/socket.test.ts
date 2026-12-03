@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
+import { runInNewContext } from "node:vm";
 import { type ChannelEnds, describeChannel, recordEventsOf } from "@estoc/channel/conformance";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
@@ -61,6 +62,39 @@ describe("a channel over a socket", () => {
     socket.close();
     await once(socket, "close");
     expect(recordEventsOf(socketChannel(socket)).events).toEqual(["closed"]);
+  });
+
+  it.each(["text", "12", "-1"])(
+    "closes when the socket brings the text %j, which its receiver is not given",
+    async (text) => {
+      const { sockets, url } = await startSockets();
+      const connection = once(sockets, "connection");
+      const receiver = recordEventsOf(socketChannel(openSocket(url)));
+      const [peer] = (await connection) as [WebSocket];
+      const isPeerClosed = once(peer, "close");
+      peer.send(text);
+      await receiver.isToldOfClose;
+      await isPeerClosed;
+      expect(receiver.events).toEqual(["closed"]);
+    },
+  );
+
+  it("gives its receiver the bytes of an array buffer that another realm made", () => {
+    let bring = (_event: { readonly data: unknown }) => {};
+    const channel = socketChannel({
+      binaryType: "",
+      readyState: 1,
+      CONNECTING: 0,
+      CLOSED: 3,
+      send() {},
+      close() {},
+      addEventListener(type: string, listener: (event: { readonly data: unknown }) => void) {
+        if (type === "message") bring = listener;
+      },
+    });
+    const { events } = recordEventsOf(channel);
+    bring({ data: runInNewContext("Uint8Array.of(42).buffer") });
+    expect(events).toEqual([42]);
   });
 
   it("delivers queued messages before messages sent by an earlier open listener", async () => {

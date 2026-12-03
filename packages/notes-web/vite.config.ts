@@ -18,6 +18,9 @@ export default defineConfig({
           include: ["test/browser/*.test.ts"],
           testTimeout: 60_000,
           hookTimeout: 60_000,
+          // why: the first note is shown once the worker has loaded SQLite and opened the files of the origin,
+          // which a busy machine takes more than the second of the default for.
+          expect: { poll: { timeout: 20_000 } },
         },
       },
     ],

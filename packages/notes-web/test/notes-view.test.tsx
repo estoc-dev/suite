@@ -170,6 +170,33 @@ describe("the page of notes", () => {
     expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["milk, bread"]);
   });
 
+  it("keeps the notes it read, and the text that one is being revised to, when it fails to read them again", async () => {
+    const client = clientOfNotes();
+    let isReadingFailing = false;
+    const root = show({
+      rowsOf: async (list, start) => {
+        if (isReadingFailing) throw new Error("the store reads nothing");
+        return client.rowsOf(list, start);
+      },
+      perform: (action, request) => client.perform(action, request),
+    });
+    await write(root, "milk");
+    await revise(root, "milk, bread");
+
+    isReadingFailing = true;
+    vi.setSystemTime(2_000);
+    newTextOf(root).value = "call Bob";
+    buttonNamed(root, "Write")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store reads nothing"]);
+    expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["milk, bread"]);
+
+    isReadingFailing = false;
+    vi.setSystemTime(3_000);
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["milk, bread", "call Bob"]);
+    expect(alertsOf(root)).toEqual([]);
+  });
+
   it("says why the notes are not read", async () => {
     const client = clientOfNotes();
     const root = show({

@@ -2,9 +2,14 @@ import type { Client } from "@estoc/app";
 import { type NoteVersionObject, reviseNote, writeNote } from "@estoc/notes";
 import { notesList } from "@estoc/notes/app";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Errored, For, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, For, Loading, Match, refresh, Show, Switch } from "solid-js";
 
 export type NotesSource = Pick<Client, "rowsOf" | "perform">;
+
+interface NotesReading {
+  readonly rows?: readonly NoteVersionObject[];
+  readonly failure?: { readonly error: unknown };
+}
 
 const failureView = (error: unknown): JSX.Element => (
   <p class="problem" role="alert">
@@ -91,14 +96,20 @@ function NoteView(props: { version: NoteVersionObject; onRevise: (text: string) 
 
 export function NotesView(props: { source: NotesSource }) {
   // why: the whole list is read, so a note stays on the page, with what is being typed for it, as others are written.
-  const notes = createMemo(() => props.source.rowsOf(notesList, 0));
-  const lastEditedFirst = createMemo(() => [...notes().rows].reverse());
+  // A reading that fails is kept beside the rows read before it, as an error that is thrown would take those
+  // rows off the page.
+  const reading = createMemo<NotesReading>((earlier) =>
+    props.source.rowsOf(notesList, 0).then(
+      ({ rows }) => ({ rows }),
+      (error: unknown) => ({ ...earlier, failure: { error } }),
+    ),
+  );
+  const lastEditedFirst = createMemo(() => [...(reading().rows ?? [])].reverse());
 
   // why: a form that closed before the notes are read again would show the note as it was before the action.
-  // The action is done by then, so a reading that fails is said where the notes are shown, and not in the form.
   async function readAfter(action: Promise<unknown>): Promise<void> {
     await action;
-    await refresh(notes).catch(() => {});
+    await refresh(reading);
   }
 
   return (
@@ -112,9 +123,10 @@ export function NotesView(props: { source: NotesSource }) {
           onSubmit={(text) => readAfter(props.source.perform(writeNote, { text }))}
         />
       </section>
-      <Errored fallback={(error) => failureView(error())}>
-        <Loading fallback={<p class="note">Reading the notes.</p>}>
-          <Show when={notes().rowCount > 0} fallback={<p class="note">The store has no notes.</p>}>
+      <Loading fallback={<p class="note">Reading the notes.</p>}>
+        <Show when={reading().failure}>{(failure) => failureView(failure().error)}</Show>
+        <Switch>
+          <Match when={lastEditedFirst().length > 0}>
             <ul class="notes">
               <For each={lastEditedFirst()} keyed={(version) => version.data.note.link}>
                 {(version) => (
@@ -129,9 +141,12 @@ export function NotesView(props: { source: NotesSource }) {
                 )}
               </For>
             </ul>
-          </Show>
-        </Loading>
-      </Errored>
+          </Match>
+          <Match when={reading().rows !== undefined}>
+            <p class="note">The store has no notes.</p>
+          </Match>
+        </Switch>
+      </Loading>
     </main>
   );
 }

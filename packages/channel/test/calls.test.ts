@@ -215,16 +215,16 @@ describe("answerCalls", () => {
     expect(startedAnswerCount).toBe(1);
   });
 
-  it("answers a call with a reason that the platform cut inside a surrogate pair, and the calls after it", async () => {
+  it("answers a call with a reason that holds half of a surrogate pair, and the calls after it", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [
       answerTo(halfCall, async ({ of }) => {
-        if (of === 0) JSON.parse("📄");
+        if (of === 0) throw new Error("no half of \ud83d");
         return { half: of / 2 };
       }),
     ]);
     const caller = new Caller(near);
-    await expect(caller.call(halfCall, { of: 0 })).rejects.toThrow("is not valid JSON");
+    await expect(caller.call(halfCall, { of: 0 })).rejects.toThrow(new Error("no half of \ufffd"));
     expect(await caller.call(halfCall, { of: 4 })).toEqual({ half: 2 });
   });
 });

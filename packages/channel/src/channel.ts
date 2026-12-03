@@ -6,12 +6,48 @@ export interface Channel {
   send(message: Uint8Array<ArrayBuffer>): void;
   /**
    * - must: call this once; a channel has one receiver.
-   * - must: an implementation keeps for the receiver what arrives before this is called, unless this end
-   *   is closed first.
-   * - must: an implementation calls `onClose` once, when either end closes, and `onMessage` not after it.
+   * - must: an implementation keeps for the receiver what arrives before this is called, and drops it
+   *   when this end closes first.
+   * - must: an implementation calls `onClose` once, after either end closes, and `onMessage` not after it.
    */
   receive(onMessage: (message: Uint8Array) => void, onClose: () => void): void;
   close(): void;
+}
+
+/**
+ * why: a socket keeps a message for no listener that comes later, and a port keeps one only until it is
+ * started, so a carrier listens from when it is made and this keeps what arrives for the receiver.
+ */
+class ReceivingEnd {
+  readonly #waitingMessages: Uint8Array[] = [];
+  #receiver: { onMessage(message: Uint8Array): void; onClose(): void } | undefined;
+  #isClosed = false;
+
+  deliver(message: Uint8Array): void {
+    if (this.#isClosed) return;
+    if (this.#receiver === undefined) this.#waitingMessages.push(message);
+    else this.#receiver.onMessage(message);
+  }
+
+  deliverClose(): void {
+    if (this.#isClosed) return;
+    this.#isClosed = true;
+    this.#receiver?.onClose();
+  }
+
+  close(): void {
+    this.#waitingMessages.length = 0;
+    this.deliverClose();
+  }
+
+  receive(onMessage: (message: Uint8Array) => void, onClose: () => void): void {
+    // why: the receiver is noted only once it has what waited for it, so that one that closes this end
+    // while it is given them is told of the close after them, once.
+    for (let message = this.#waitingMessages.shift(); message !== undefined; message = this.#waitingMessages.shift())
+      onMessage(message);
+    this.#receiver = { onMessage, onClose };
+    if (this.#isClosed) onClose();
+  }
 }
 
 /**
@@ -21,30 +57,20 @@ export interface Channel {
  *   whoever ends it closes the other end too.
  */
 export function portChannel(port: MessagePort): Channel {
-  let isClosed = false;
-  let notifyReceiver = () => {};
-  function finish() {
-    if (isClosed) return;
-    isClosed = true;
+  const receivingEnd = new ReceivingEnd();
+  port.addEventListener("message", ({ data }) => {
+    if (data !== null) return receivingEnd.deliver(data as Uint8Array);
     port.close();
-    notifyReceiver();
-  }
+    receivingEnd.deliverClose();
+  });
+  port.start();
   return {
     send: (message) => port.postMessage(message),
-    receive(onMessage, onClose) {
-      if (isClosed) return onClose();
-      notifyReceiver = onClose;
-      port.addEventListener("message", ({ data }) => {
-        // why: Node gives a port that is closed the messages that already waited on it.
-        if (isClosed) return;
-        if (data === null) finish();
-        else onMessage(data as Uint8Array);
-      });
-      port.start();
-    },
+    receive: (onMessage, onClose) => receivingEnd.receive(onMessage, onClose),
     close() {
-      if (!isClosed) port.postMessage(null);
-      finish();
+      port.postMessage(null);
+      port.close();
+      receivingEnd.close();
     },
   };
 }
@@ -86,21 +112,19 @@ export function socketChannel(socket: Socket): Channel {
     for (const message of waitingMessages ?? []) socket.send(message);
     waitingMessages = undefined;
   });
-  // why: a socket gives a message to the listeners it has then and keeps it for none that come later.
-  const earlyMessages: Uint8Array[] = [];
-  let deliver: (message: Uint8Array) => void = (message) => earlyMessages.push(message);
-  socket.addEventListener("message", ({ data }) => deliver(new Uint8Array(data as ArrayBuffer)));
+  const receivingEnd = new ReceivingEnd();
+  socket.addEventListener("message", ({ data }) => receivingEnd.deliver(new Uint8Array(data as ArrayBuffer)));
+  socket.addEventListener("close", () => receivingEnd.deliverClose());
+  if (socket.readyState === socket.CLOSED) receivingEnd.deliverClose();
   return {
     send(message) {
       if (waitingMessages === undefined) socket.send(message);
       else waitingMessages.push(message);
     },
-    receive(onMessage, onClose) {
-      for (const message of earlyMessages) onMessage(message);
-      deliver = onMessage;
-      if (socket.readyState === socket.CLOSED) return onClose();
-      socket.addEventListener("close", onClose);
+    receive: (onMessage, onClose) => receivingEnd.receive(onMessage, onClose),
+    close() {
+      socket.close();
+      receivingEnd.close();
     },
-    close: () => socket.close(),
   };
 }

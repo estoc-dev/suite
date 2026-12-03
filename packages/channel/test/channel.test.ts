@@ -12,7 +12,7 @@ import {
   socketChannel,
   workerChannel,
 } from "../src/index.ts";
-import { channelEnds, halfCall } from "./fixtures.ts";
+import { halfCall } from "./fixtures.ts";
 
 const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
 
@@ -35,20 +35,39 @@ function openSocket(url: string): WebSocket {
 interface Ends {
   readonly near: Channel;
   readonly far: Channel;
-  nextArrivalAtFar(): Promise<unknown>;
+  nextMessageAtFar(): Promise<unknown>;
+  nextCloseAtFar(): Promise<unknown>;
+}
+
+function ports(): [MessagePort, MessagePort] {
+  const { port1, port2 } = new MessageChannel();
+  onTestFinished(() => port1.close());
+  return [port1, port2];
 }
 
 function portEnds(): Ends {
-  const [near, far] = channelEnds();
-  return { near, far, nextArrivalAtFar: () => setImmediate() };
+  const [nearPort, farPort] = ports();
+  const far = portChannel(farPort);
+  return {
+    near: portChannel(nearPort),
+    far,
+    nextMessageAtFar: () => once(farPort, "message"),
+    nextCloseAtFar: () => once(farPort, "close"),
+  };
 }
 
 async function socketEnds(): Promise<Ends> {
   const { sockets, url } = await startSockets();
   const connection = once(sockets, "connection");
-  const near = socketChannel(openSocket(url));
-  const [peer] = (await connection) as [WebSocket];
-  return { near, far: socketChannel(peer), nextArrivalAtFar: () => once(peer, "message") };
+  const socket = openSocket(url);
+  const near = socketChannel(socket);
+  const [[peer]] = (await Promise.all([connection, once(socket, "open")])) as [[WebSocket], unknown];
+  return {
+    near,
+    far: socketChannel(peer),
+    nextMessageAtFar: () => once(peer, "message"),
+    nextCloseAtFar: () => once(peer, "close"),
+  };
 }
 
 function receiverOf(channel: Channel) {
@@ -83,14 +102,51 @@ describe.each([
   });
 
   it("keeps for its receiver what arrives before it is given one", async () => {
-    const { near, far, nextArrivalAtFar } = await ends();
-    const arrival = nextArrivalAtFar();
+    const { near, far, nextMessageAtFar } = await ends();
+    const arrival = nextMessageAtFar();
     near.send(Uint8Array.of(1));
     await arrival;
-    await setImmediate();
     near.send(Uint8Array.of(2));
     const { events } = receiverOf(far);
     await expect.poll(() => events).toEqual([1, 2]);
+  });
+
+  it("gives a receiver that comes after the other end closed what waited for it, and then tells it", async () => {
+    const { near, far, nextCloseAtFar } = await ends();
+    const close = nextCloseAtFar();
+    near.send(Uint8Array.of(1));
+    near.send(Uint8Array.of(2));
+    near.close();
+    await close;
+    expect(receiverOf(far).events).toEqual([1, 2, "closed"]);
+  });
+
+  it("gives a receiver that comes after its end closed none of what waited for it", async () => {
+    const { near, far, nextMessageAtFar } = await ends();
+    const arrival = nextMessageAtFar();
+    near.send(Uint8Array.of(1));
+    await arrival;
+    far.close();
+    expect(receiverOf(far).events).toEqual(["closed"]);
+  });
+
+  it("gives a receiver that closes its end no more of what waited for it", async () => {
+    const { near, far, nextMessageAtFar } = await ends();
+    const firstArrival = nextMessageAtFar();
+    near.send(Uint8Array.of(1));
+    await firstArrival;
+    const secondArrival = nextMessageAtFar();
+    near.send(Uint8Array.of(2));
+    await secondArrival;
+    const events: (number | "closed")[] = [];
+    far.receive(
+      (message) => {
+        events.push(...message);
+        far.close();
+      },
+      () => events.push("closed"),
+    );
+    expect(events).toEqual([1, "closed"]);
   });
 
   it.each(["near", "far"] as const)("tells the receiver of each end once when the %s end closes", async (closing) => {
@@ -101,6 +157,18 @@ describe.each([
     await Promise.all([nearReceiver.isToldOfClose, farReceiver.isToldOfClose]);
     await setImmediate();
     expect(nearReceiver.events).toEqual(["closed"]);
+    expect(farReceiver.events).toEqual(["closed"]);
+  });
+
+  it("tells its receiver at once when its end closes, and gives it nothing that arrives later", async () => {
+    const { near, far } = await ends();
+    const nearReceiver = receiverOf(near);
+    const farReceiver = receiverOf(far);
+    far.close();
+    expect(farReceiver.events).toEqual(["closed"]);
+    near.send(Uint8Array.of(1));
+    await nearReceiver.isToldOfClose;
+    await setImmediate();
     expect(farReceiver.events).toEqual(["closed"]);
   });
 
@@ -136,6 +204,18 @@ describe.each([
     near.send(Uint8Array.of(2));
     await setImmediate();
     expect(farReceiver.events).toEqual(["closed"]);
+  });
+});
+
+describe("a channel over a port", () => {
+  it("keeps for its receiver what arrives on a port that was started before the channel was made", async () => {
+    const [nearPort, farPort] = ports();
+    farPort.start();
+    const far = portChannel(farPort);
+    const arrival = once(farPort, "message");
+    portChannel(nearPort).send(Uint8Array.of(1));
+    await arrival;
+    expect(receiverOf(far).events).toEqual([1]);
   });
 });
 

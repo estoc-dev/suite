@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, eip191, type Signer, solanaOffchain } from "@estoc/identity";
 import { mailboxAt, mailboxSchema, type Pickup, Post } from "@estoc/mailbox";
@@ -813,6 +814,20 @@ describe("a mailbox that a service opened", () => {
       controller.abort();
     }
     expect(ciphertexts).toEqual([new Uint8Array([1])]);
+  });
+
+  it("is picked up again and again with one signal, which nothing listens to once each pickup ended", async () => {
+    const actor = await actorOf(alice);
+    const { store, services, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    const { signal } = new AbortController();
+    const pickup = await services.pickup(mailbox, actor);
+    expect(await pickUpAll(pickup, signal)).toEqual([]);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    expect(await pickUpAll(pickup, signal)).toEqual([new Uint8Array([1])]);
+    expect((await postTo(transport.data.url, new Uint8Array([2]))).status).toBe(204);
+    for await (const _ of pickup.arrivals(signal)) break;
+    expect(getEventListeners(signal, "abort")).toEqual([]);
   });
 
   it("whose service refuses a pickup throws what the service said", async () => {

@@ -235,7 +235,9 @@ class ServicePickup implements Pickup {
    */
   async *arrivals(signal?: AbortSignal): AsyncGenerator<Arrival> {
     if (signal?.aborted) return;
-    const connection = new Connection(this.#url, signal);
+    const connection = new Connection(this.#url);
+    const close = () => connection.close();
+    signal?.addEventListener("abort", close);
     const mailbox = new LinkValue(this.#request);
     try {
       while (!signal?.aborted) {
@@ -253,6 +255,7 @@ class ServicePickup implements Pickup {
         }
       }
     } finally {
+      signal?.removeEventListener("abort", close);
       connection.close();
     }
   }
@@ -282,7 +285,7 @@ class Connection {
   #failure: Error | undefined;
   #notify = () => {};
 
-  constructor(url: URL, signal: AbortSignal | undefined) {
+  constructor(url: URL) {
     this.#socket = new WebSocket(url);
     this.#socket.binaryType = "arraybuffer";
     this.#socket.addEventListener("open", () => this.#notify());
@@ -296,7 +299,6 @@ class Connection {
       this.#isClosed = true;
       this.#notify();
     });
-    signal?.addEventListener("abort", () => this.close(), { once: true });
   }
 
   /** why: what is sent once the socket closed is dropped, and the message asked for next says why it closed. */

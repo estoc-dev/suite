@@ -46,8 +46,8 @@ class WasmConnection implements SqliteConnection {
  *   elsewhere SQLite has no such file system, and opening the files fails.
  * - must: with `opfs-sahpool`, the files stay open, and closed to every other worker, until the worker that
  *   opened them ends.
- * - must: each keeps the files of a directory in a way the other does not read, so give a directory to the
- *   one it was first opened with.
+ * - must: keep to one of them for a directory whose files are to be read again; each keeps them in a way
+ *   the other does not read.
  */
 export type OriginFileSystem = "opfs" | "opfs-sahpool";
 

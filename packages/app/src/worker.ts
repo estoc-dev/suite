@@ -1,11 +1,11 @@
-import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
-import { type OriginFiles, wasmDatabases } from "@estoc/store/wasm";
+import { FunctionTable, Store } from "@estoc/store";
+import { type OriginFiles, wasmBackend } from "@estoc/store/wasm";
 import type { App } from "./app.ts";
 import { type Channel, portChannel } from "./channel.ts";
 import { Runtime, refuseCalls } from "./runtime.ts";
 
 async function openRuntime(app: App, files: OriginFiles): Promise<Runtime> {
-  const store = new Store(new SqliteBackend(await wasmDatabases(files)), new FunctionTable(app.functions));
+  const store = new Store(await wasmBackend(files), new FunctionTable(app.functions));
   return new Runtime(store, app);
 }
 

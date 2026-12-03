@@ -1,27 +1,23 @@
 import { linkOf } from "@estoc/object";
 import { SqliteBackend } from "../../../src/index.ts";
-import { wasmDatabases } from "../../../src/wasm.ts";
+import { wasmBackend, wasmMemoryDatabases } from "../../../src/wasm.ts";
 import type { Medium, Put, Reply } from "./calls.ts";
 
 const backends = new Map<Medium, Promise<SqliteBackend>>();
 
 const open = async (medium: Medium) =>
-  new SqliteBackend(
-    await wasmDatabases(
-      medium === "memory"
-        ? undefined
-        : { fileSystem: medium, directory: "/store", blobsName: "blobs", keptOutcomesName: "kept-outcomes" },
-    ),
-  );
+  medium === "memory"
+    ? new SqliteBackend(await wasmMemoryDatabases())
+    : wasmBackend({ fileSystem: medium, directory: "/store", blobsName: "blobs", keptOutcomesName: "kept-outcomes" });
 
-function backendIn(medium: Medium): Promise<SqliteBackend> {
+function openBackendIn(medium: Medium): Promise<SqliteBackend> {
   const backend = backends.get(medium) ?? open(medium);
   backends.set(medium, backend);
   return backend;
 }
 
 async function putAndReadHeldTexts({ medium, texts }: Put): Promise<string[]> {
-  const backend = await backendIn(medium);
+  const backend = await openBackendIn(medium);
   for (const text of texts) {
     const bytes = new TextEncoder().encode(text);
     await backend.put(new Map([[linkOf(bytes), bytes]]));

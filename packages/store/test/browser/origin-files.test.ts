@@ -104,15 +104,33 @@ describe("a backend in the files of an origin that opfs-sahpool keeps", () => {
     expect(await putAndReadHeldTexts(second, { medium: "opfs-sahpool", texts: [] })).toEqual([["one"]]);
   });
 
-  it("is opened in a second page while the first, where the origin had no room to open it, stays", async () => {
-    const [first, second] = await openPagesFor("opfs-sahpool", 2);
-    assert.exists(first);
-    assert.exists(second);
-    const browserSession = await first.context().newCDPSession(first);
-    const { origin } = new URL(first.url());
-    await browserSession.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 1 });
-    await expect(putAndReadHeldTexts(first, { medium: "opfs-sahpool", texts: [] })).rejects.toThrow("quota");
-    await browserSession.send("Storage.overrideQuotaForOrigin", { origin });
-    expect(await putAndReadHeldTexts(second, { medium: "opfs-sahpool", texts: ["one"] })).toEqual([["one"]]);
-  });
+  it.each([
+    { neededRoom: "the files of its pool", keptTexts: [], spareByteCount: 1, failure: "quota" },
+    {
+      neededRoom: "as many files as a store names beside those it kept",
+      keptTexts: ["kept"],
+      spareByteCount: 512,
+      failure: "No space available",
+    },
+    { neededRoom: "its tables", keptTexts: [], spareByteCount: 32 * 1024, failure: "SQLITE_IOERR" },
+  ])(
+    "is opened in a second page while the first, where the origin had no room for $neededRoom, stays",
+    async ({ keptTexts, spareByteCount, failure }) => {
+      const medium = "opfs-sahpool";
+      const [earlier, first, second] = await openPagesFor(medium, 3);
+      assert.exists(earlier);
+      assert.exists(first);
+      assert.exists(second);
+      if (keptTexts.length > 0) await putAndReadHeldTexts(earlier, { medium, texts: keptTexts });
+      await earlier.close();
+      await first.waitForFunction(async () => (await navigator.locks.query()).held?.length === 0);
+      const browserSession = await first.context().newCDPSession(first);
+      const { origin } = new URL(first.url());
+      const { usage } = await browserSession.send("Storage.getUsageAndQuota", { origin });
+      await browserSession.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: usage + spareByteCount });
+      await expect(putAndReadHeldTexts(first, { medium, texts: [] })).rejects.toThrow(failure);
+      await browserSession.send("Storage.overrideQuotaForOrigin", { origin });
+      expect(await putAndReadHeldTexts(second, { medium, texts: ["one"] })).toEqual([[...keptTexts, "one"]]);
+    },
+  );
 });

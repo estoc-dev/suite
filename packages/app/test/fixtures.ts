@@ -28,6 +28,39 @@ export async function storeOfNote(backend = new SqliteBackend(nodeDatabases())):
   return store;
 }
 
+export function storeWithFailingSnapshots(store: Store): {
+  store: Store;
+  failSnapshots(): void;
+  failSnapshotsOnceWritten(): void;
+  mendSnapshots(): void;
+} {
+  let isFailing = false;
+  let isFailingOnceWritten = false;
+  return {
+    store: {
+      get: store.get.bind(store),
+      async commit(batch) {
+        await store.commit(batch);
+        isFailing ||= isFailingOnceWritten;
+      },
+      closure: store.closure.bind(store),
+      heldCollection: store.heldCollection.bind(store),
+      snapshot: () => (isFailing ? Promise.reject(new Error("the store gave no snapshot")) : store.snapshot()),
+      snapshotAt: store.snapshotAt.bind(store),
+    },
+    failSnapshots() {
+      isFailing = true;
+    },
+    failSnapshotsOnceWritten() {
+      isFailingOnceWritten = true;
+    },
+    mendSnapshots() {
+      isFailing = false;
+      isFailingOnceWritten = false;
+    },
+  };
+}
+
 const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
 
 export const annotatedSchema = schema("Annotated", { annotation: link() });

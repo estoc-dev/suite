@@ -11,7 +11,7 @@ export class Growth {
   #isClosed = false;
 
   constructor(channel: Channel) {
-    const told = answerTo(growthCall, async ({ blobCount }) => {
+    const growthAnswer = answerTo(growthCall, async ({ blobCount }) => {
       // why: each telling reads the count on its own and nothing puts the tellings in order, so a lower
       // count can come after a higher one.
       this.#toldBlobCount = Math.max(this.#toldBlobCount, blobCount);
@@ -22,7 +22,7 @@ export class Growth {
       }
       return {};
     });
-    void answerCalls(channel, [told]).then(() => {
+    void answerCalls(channel, [growthAnswer]).then(() => {
       this.#isClosed = true;
       for (const { reject } of this.#waits) reject(new Error("the channel closed before the store grew"));
       this.#waits.clear();

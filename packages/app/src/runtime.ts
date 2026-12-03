@@ -37,14 +37,19 @@ async function linkPageOf<N extends string>(
   };
 }
 
+interface ToldPage {
+  readonly growthCaller: Caller;
+  readonly channel: Channel;
+}
+
 /**
  * must: a page is given the whole of the store, Secrets as well, and has any of the actions of the app
  * performed on any request, so serve only pages whose user is inside the boundary that the store is in.
  */
 export class Runtime {
   readonly #answers: readonly Answer[];
-  readonly #toldPages = new Set<Caller>();
-  readonly #tellBlobCount: (pages: Iterable<Caller>) => Promise<void>;
+  readonly #toldPages = new Set<ToldPage>();
+  readonly #tellBlobCount: (pages: readonly ToldPage[]) => void;
 
   /** must: `store` was made with a table of the functions of `app`. */
   constructor(store: Store, { lists, actions }: App) {
@@ -92,11 +97,19 @@ export class Runtime {
     const snapshotOf = (blobCount: number | undefined) =>
       blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount);
     const tasks = new Tasks(store, Date.now);
-    this.#tellBlobCount = async (pages) => {
-      const { blobCount } = await store.snapshot();
-      // why: nothing here waits for the answer of a page, and a page whose channel closed is dropped
-      // where that close is told.
-      for (const page of pages) page.call(growthCall, { blobCount }).catch(() => {});
+    this.#tellBlobCount = (pages) => {
+      store.snapshot().then(
+        ({ blobCount }) => {
+          // why: a call fails where the page refuses it or its channel closed, and neither leaves the
+          // runtime anything to do.
+          for (const { growthCaller } of pages) growthCaller.call(growthCall, { blobCount }).catch(() => {});
+        },
+        () => {
+          // why: a page whose channel is open takes it that it was told of each growth, so the channel
+          // to one that cannot be told of this one closes.
+          for (const { channel } of pages) channel.close();
+        },
+      );
     };
     this.#answers = [
       answerTo(blobCall, async ({ link: { link } }) => {
@@ -129,7 +142,7 @@ export class Runtime {
         } finally {
           // why: an action that fails may have written before it did, and its commits are not given then,
           // so the pages are told how many blobs the store holds after each, whatever came of it.
-          await this.#tellBlobCount(this.#toldPages);
+          this.#tellBlobCount([...this.#toldPages]);
         }
       }),
     ];
@@ -144,10 +157,10 @@ export class Runtime {
    * and after it last read is not left untold.
    */
   async tellOfGrowth(channel: Channel): Promise<void> {
-    const page = new Caller(channel);
+    const page = { growthCaller: new Caller(channel), channel };
     this.#toldPages.add(page);
-    await this.#tellBlobCount([page]);
-    await page.isToldOfClose;
+    this.#tellBlobCount([page]);
+    await page.growthCaller.isToldOfClose;
     this.#toldPages.delete(page);
   }
 }

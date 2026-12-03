@@ -8,11 +8,13 @@ import {
   annotate,
   appListing,
   channelEnds,
+  clientOf,
   emptyStore,
   lateNote,
   note,
   noteSchema,
   storeOfNote,
+  storeWithFailingSnapshots,
   tellTime,
   writeThenFail,
 } from "./fixtures.ts";
@@ -52,8 +54,8 @@ describe("the growth a page is told of", () => {
   it("has one that asks before it was told anything wait, whatever count it asks past", async () => {
     const { growth, tell } = toldGrowth();
     const wait = growth.blobCountPast(-1);
-    await tell(0);
-    expect(await wait).toBe(0);
+    await tell(4);
+    expect(await wait).toBe(4);
   });
 
   it("gives the highest count it was told, though it was told a lower one since", async () => {
@@ -74,12 +76,11 @@ describe("the growth a page is told of", () => {
   });
 });
 
-function pageOf(runtime: Runtime): { client: Client; growth: Growth } {
+function pageOf(runtime: Runtime): { client: Client; growth: Growth; isDoneTelling: Promise<void> } {
   const [calls, served] = channelEnds();
   const [told, telling] = channelEnds();
   runtime.serve(served);
-  runtime.tellOfGrowth(telling);
-  return { client: new Client(calls), growth: new Growth(told) };
+  return { client: new Client(calls), growth: new Growth(told), isDoneTelling: runtime.tellOfGrowth(telling) };
 }
 
 const blobCountOf = async (client: Client) => (await client.page("Blobs", 0, 0)).blobCount;
@@ -123,6 +124,50 @@ describe("a runtime", () => {
     await client.perform(tellTime, {});
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     expect(await growthPastRead).toBe(readCount + 1);
+  });
+
+  it("gives one that performs what its action gave, where the count of blobs is not read once it wrote", async () => {
+    const { store, failSnapshotsOnceWritten } = storeWithFailingSnapshots(await storeOfNote());
+    const client = clientOf(store, appListing([], [listedAction(annotate)]));
+    failSnapshotsOnceWritten();
+    const { result } = await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    expect((await readObject(client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
+  });
+
+  it("closes the channel to a page where the count of blobs is not read once an action wrote", async () => {
+    const { store, failSnapshotsOnceWritten } = storeWithFailingSnapshots(await storeOfNote());
+    const runtime = new Runtime(store, appListing([], [listedAction(annotate)]));
+    const { client, growth, isDoneTelling } = pageOf(runtime);
+    const readCount = await growth.blobCountPast(0);
+    const isGrowthFailing = expect(growth.blobCountPast(readCount)).rejects.toThrow(
+      "the channel closed before the store grew",
+    );
+    failSnapshotsOnceWritten();
+    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    await isGrowthFailing;
+    await isDoneTelling;
+  });
+
+  it("gives one that performs the failure of its action, where the count of blobs is not read after it", async () => {
+    const { store, failSnapshotsOnceWritten } = storeWithFailingSnapshots(emptyStore());
+    const client = clientOf(store, appListing([], [listedAction(writeThenFail)]));
+    failSnapshotsOnceWritten();
+    await expect(client.perform(writeThenFail, {})).rejects.toThrow("the action failed after it wrote");
+  });
+
+  it("closes the channel to a page that joins where the count of blobs is not read, and tells the others once it is", async () => {
+    const { store, failSnapshots, mendSnapshots } = storeWithFailingSnapshots(await storeOfNote());
+    const runtime = new Runtime(store, appListing([], [listedAction(annotate)]));
+    failSnapshots();
+    const untold = pageOf(runtime);
+    await expect(untold.growth.blobCountPast(0)).rejects.toThrow("the channel closed before the store grew");
+    await untold.isDoneTelling;
+    mendSnapshots();
+
+    const { client, growth } = pageOf(runtime);
+    const readCount = await growth.blobCountPast(0);
+    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    expect(await growth.blobCountPast(readCount)).toBe(readCount + 1);
   });
 
   it("is done telling a page once the channel to it closes, and performs for the others", async () => {

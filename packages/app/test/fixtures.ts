@@ -1,7 +1,15 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { encodeObject, LinkValue, linkOf, rootSchema, type ValueMap } from "@estoc/object";
-import { link, optional, schema, string } from "@estoc/schema";
-import { FunctionTable, type NamedFunction, SqliteBackend, Store } from "@estoc/store";
+import { type EncodedObject, encodeObject, LinkValue, linkOf, rootSchema, type ValueMap } from "@estoc/object";
+import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import {
+  actionOver,
+  type Batch,
+  FunctionTable,
+  type NamedFunction,
+  SqliteBackend,
+  Store,
+  type Task,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { onTestFinished } from "vitest";
 import { type App, Client, type List, type ListedAction, Runtime, storeLists } from "../src/index.ts";
@@ -12,11 +20,40 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
+export const emptyStore = () => new Store(new SqliteBackend(nodeDatabases()));
+
 export async function storeOfNote(backend = new SqliteBackend(nodeDatabases())): Promise<Store> {
   const store = new Store(backend);
   await store.commit({ roots: [note.link], blobs: noteBlobs });
   return store;
 }
+
+const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
+
+export const annotatedSchema = schema("Annotated", { annotation: link() });
+
+export const annotate = actionOver(
+  schema("Annotate", { note: link<EncodedObject<DataOf<typeof noteSchema>>>(), text: string() }),
+  annotatedSchema,
+  async ({ note: annotated, text }, tasks) => {
+    const annotation = encodeObject(noteSchema, { text, image: new LinkValue(annotated.link) });
+    await tasks.run(taskProposing({ roots: [annotation.link], blobs: [annotation.bytes] }));
+    return { annotation: new LinkValue(annotation.link) };
+  },
+).taking("note", noteSchema);
+
+export const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
+
+export const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
+  await tasks.run(taskProposing({ roots: [lateNote.link], blobs: [lateNote.bytes, ...noteSchema.blobs] }));
+  throw new Error("the action failed after it wrote");
+});
+
+export const tellTime = actionOver(
+  schema("Tell Time", {}),
+  schema("Time", { at: integer() }),
+  (_, __, { clock }: { readonly clock: () => number }) => ({ at: clock() }),
+);
 
 export function channelEnds(): [Channel, Channel] {
   const { port1, port2 } = new MessageChannel();

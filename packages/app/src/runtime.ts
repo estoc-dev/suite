@@ -1,4 +1,4 @@
-import { type Answer, answerCalls, answerTo, type Channel } from "@estoc/channel";
+import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
 import { heldObjects, type Store, Tasks, type UniformCollection } from "@estoc/store";
 import type { ListedAction } from "./action.ts";
@@ -7,6 +7,7 @@ import {
   actionSchema,
   actionsCall,
   blobCall,
+  growthCall,
   type LinkPageData,
   listSchema,
   listsCall,
@@ -42,6 +43,8 @@ async function linkPageOf<N extends string>(
  */
 export class Runtime {
   readonly #answers: readonly Answer[];
+  readonly #toldPages = new Set<Caller>();
+  readonly #tellBlobCount: (pages: Iterable<Caller>) => Promise<void>;
 
   /** must: `store` was made with a table of the functions of `app`. */
   constructor(store: Store, { lists, actions }: App) {
@@ -89,6 +92,12 @@ export class Runtime {
     const snapshotOf = (blobCount: number | undefined) =>
       blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount);
     const tasks = new Tasks(store, Date.now);
+    this.#tellBlobCount = async (pages) => {
+      const { blobCount } = await store.snapshot();
+      // why: nothing here waits for the answer of a page, and a page whose channel closed is dropped
+      // where that close is told.
+      for (const page of pages) page.call(growthCall, { blobCount }).catch(() => {});
+    };
     this.#answers = [
       answerTo(blobCall, async ({ link: { link } }) => {
         const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
@@ -114,13 +123,31 @@ export class Runtime {
         const requestSchema = schema === itself ? linkOf(request) : schema;
         const action = actionsByRequestSchema.get(requestSchema);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestSchema}`);
-        const { result, commits } = await action.perform(tasks, data);
-        return { result: result.bytes, commits: commits.map((link) => new LinkValue(link)) };
+        try {
+          const { result, commits } = await action.perform(tasks, data);
+          return { result: result.bytes, commits: commits.map((link) => new LinkValue(link)) };
+        } finally {
+          // why: an action that fails may have written before it did, and its commits are not given then,
+          // so the pages are told how many blobs the store holds after each, whatever came of it.
+          await this.#tellBlobCount(this.#toldPages);
+        }
       }),
     ];
   }
 
   serve(channel: Channel): Promise<void> {
     return answerCalls(channel, this.#answers);
+  }
+
+  /**
+   * why: the page is told the count as it joins as well, so that what was written before it joined
+   * and after it last read is not left untold.
+   */
+  async tellOfGrowth(channel: Channel): Promise<void> {
+    const page = new Caller(channel);
+    this.#toldPages.add(page);
+    await this.#tellBlobCount([page]);
+    await page.isToldOfClose;
+    this.#toldPages.delete(page);
   }
 }

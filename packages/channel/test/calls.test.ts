@@ -86,6 +86,22 @@ describe("a caller", () => {
     await expect(caller.call(halfCall, { of: 4 })).rejects.toThrow("the channel is closed");
   });
 
+  it.each([
+    ["its own end", 0],
+    ["the far end", 1],
+  ])("is told of the close once %s of the channel closes, and not before", async (_, closing) => {
+    const ends = channelEnds();
+    const caller = new Caller(ends[0]);
+    let isTold = false;
+    void caller.isToldOfClose.then(() => {
+      isTold = true;
+    });
+    await setImmediate();
+    expect(isTold).toBe(false);
+    ends[closing]?.close();
+    await caller.isToldOfClose;
+  });
+
   it("fails a call that cannot be written, and leaves nothing of it to fail when the channel closes", async () => {
     const [near, far] = channelEnds();
     const caller = new Caller(near);

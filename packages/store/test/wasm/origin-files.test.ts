@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { wasmDatabases } from "../../src/wasm.ts";
 
-const files = { directory: "/files", blobsName: "blobs", keptOutcomesName: "kept-outcomes" };
+const files = {
+  fileSystem: "opfs-sahpool",
+  directory: "/files",
+  blobsName: "blobs",
+  keptOutcomesName: "kept-outcomes",
+} as const;
 
 describe("wasmDatabases", () => {
   it.each([

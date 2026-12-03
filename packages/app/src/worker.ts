@@ -13,8 +13,8 @@ async function openRuntime(app: App, files: OriginFiles): Promise<Runtime> {
  * - must: call this in a dedicated worker; elsewhere the files are not opened.
  * - must: call this as the worker starts and before it awaits anything, so the listener is in place for
  *   a port that a page sends as soon as the worker is made.
- * - must: one worker at a time has the files of a directory open, so give each app whose pages are open
- *   at once a directory of its own.
+ * - must: `opfs-sahpool` gives the files of a directory to one worker at a time, so with it give each app
+ *   whose pages are open at once a directory of its own.
  * - must: the files are of the origin and are not encrypted, so any page of the origin reads the
  *   Secrets in them: give the pages that start this worker an origin to themselves.
  * - must: what the lists read of the store is kept from one load of a page to the next, so when the

@@ -36,7 +36,23 @@ class WasmConnection implements SqliteConnection {
   }
 }
 
+/**
+ * - why: `opfs` lets every worker of the origin open the files, yet opens and closes each file for every
+ *   statement and transaction, which Firefox 160 takes seconds of a write for. `opfs-sahpool` keeps the files
+ *   open, to one worker. Which of the two suits depends on the browsers of the day, so both are given.
+ * - why: not `opfs-wl`, since in SQLite 3.54.1 it lets go of its lock on a file between reading it and
+ *   writing it, and two pages that wrote the same file lost rows and left it malformed.
+ * - must: with `opfs`, serve the page of the worker with the headers that make it cross-origin isolated;
+ *   elsewhere SQLite has no such file system, and opening the files fails.
+ * - must: with `opfs-sahpool`, the files stay open, and closed to every other worker, until the worker that
+ *   opened them ends.
+ * - must: each keeps the files of a directory in a way the other does not read, so give a directory to the
+ *   one it was first opened with.
+ */
+export type OriginFileSystem = "opfs" | "opfs-sahpool";
+
 export interface OriginFiles {
+  readonly fileSystem: OriginFileSystem;
   readonly directory: string;
   readonly blobsName: string;
   readonly keptOutcomesName: string;
@@ -86,7 +102,9 @@ function hold(directory: string): Promise<void> {
 // why: each database, the journal of each and the journal over both.
 const fileCountOfAStore = 5;
 
-async function openPool(sqlite3: Sqlite3Static, directory: string): Promise<void> {
+type SqliteNameOf = (fileName: string) => string;
+
+async function openPool(sqlite3: Sqlite3Static, directory: string): Promise<SqliteNameOf> {
   await hold(directory);
   const pool = await sqlite3.installOpfsSAHPoolVfs({
     // why: SQLite keeps one pool under a name, and the name is what a file names its pool by.
@@ -98,30 +116,40 @@ async function openPool(sqlite3: Sqlite3Static, directory: string): Promise<void
   // why: SQLite takes a file from those the pool holds and cannot wait for another to be made, so the pool
   // holds, beside every file it has a name for, as many as a store comes to name.
   await pool.reserveMinimumCapacity(pool.getFileNames().length + fileCountOfAStore);
+  return (fileName) => `file:/${fileName}?vfs=${directory}`;
 }
 
+const sqliteNamesUnder: Readonly<
+  Record<OriginFileSystem, (sqlite3: Sqlite3Static, directory: string) => Promise<SqliteNameOf>>
+> = {
+  opfs: async (_, directory) => (fileName) => `file:${directory}/${fileName}?vfs=opfs`,
+  "opfs-sahpool": openPool,
+};
+
 /**
- * - must: open `files` in a dedicated worker; elsewhere a browser gives no file of the origin that is read
- *   and written without waiting, and opening them fails.
- * - must: the files stay open, and closed to every other worker, until the worker that opened them ends.
+ * must: open `files` in a dedicated worker; elsewhere a browser gives no file of the origin that is read
+ * and written without waiting, and opening them fails.
  */
 export async function wasmDatabases(files?: OriginFiles): Promise<SqliteDatabases> {
   const names =
     files === undefined
       ? undefined
       : {
+          fileSystem: files.fileSystem,
           directory: checkedDirectory(files.directory),
           keptOutcomes: checkedFileName(files.keptOutcomesName),
           blobs: checkedFileName(files.blobsName),
         };
-  // why: as it loads, SQLite also sets up two file systems of the origin that a store does not open, each of
-  // which starts a worker or warns that it cannot. It reads this where the function that loads it takes nothing.
-  Object.assign(globalThis, { sqlite3ApiConfig: { disable: { vfs: { opfs: true, "opfs-wl": true } } } });
+  // why: as it loads, SQLite sets up each file system of the origin that it is not told to leave, and each of
+  // `opfs` and `opfs-wl` starts a worker or warns that it cannot. It reads this where the function that loads
+  // it takes nothing.
+  Object.assign(globalThis, {
+    sqlite3ApiConfig: { disable: { vfs: { opfs: names?.fileSystem !== "opfs", "opfs-wl": true } } },
+  });
   const sqlite3 = await sqlite3InitModule();
   if (names === undefined)
     return { open: () => new WasmConnection(sqlite3, ":memory:"), blobsName: ":memory:", isBlobsReadOnly: false };
-  await openPool(sqlite3, names.directory);
-  const sqliteNameOf = (fileName: string) => `file:/${fileName}?vfs=${names.directory}`;
+  const sqliteNameOf = await sqliteNamesUnder[names.fileSystem](sqlite3, names.directory);
   return {
     open: () => new WasmConnection(sqlite3, sqliteNameOf(names.keptOutcomes)),
     blobsName: sqliteNameOf(names.blobs),

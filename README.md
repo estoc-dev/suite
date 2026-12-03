@@ -107,7 +107,7 @@ pnpm --filter @estoc/explorer-web exec playwright install --only-shell chromium
 pnpm check && pnpm typecheck && pnpm test
 ```
 
-The tests of the explorer's pages open them in Chromium, which the second
+The tests of the pages open them in Chromium, which the second
 line installs once.
 
 Biome formats and lints the code; `pnpm fix` applies what it can.

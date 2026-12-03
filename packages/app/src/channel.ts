@@ -42,6 +42,19 @@ export function portChannel(port: MessagePort): Channel {
   };
 }
 
+/**
+ * - must: the worker serves each port that it is sent, as one that calls `serveInWorker` does.
+ * - must: whoever terminates the worker closes the channel too.
+ */
+export function workerChannel(worker: Pick<Worker, "postMessage" | "addEventListener">): Channel {
+  const { port1, port2 } = new MessageChannel();
+  worker.postMessage(port2, [port2]);
+  const channel = portChannel(port1);
+  // why: a worker that did not load, or that threw what nothing in it caught, closes no port.
+  worker.addEventListener("error", () => channel.close());
+  return channel;
+}
+
 /** why: a structural type, so that a `WebSocket` of a browser and one of `ws` both fit. */
 interface Socket {
   binaryType: string;

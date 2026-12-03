@@ -31,7 +31,13 @@ export function socketChannel(socket: Socket): Channel {
     },
     close: () => socket.close(),
     listen(onMessage, onClose) {
-      socket.addEventListener("message", ({ data }) => onMessage(new Uint8Array(data as ArrayBuffer)));
+      socket.addEventListener("message", ({ data }) => {
+        if (data instanceof ArrayBuffer) return onMessage(new Uint8Array(data));
+        // why: text is no message of a channel, and one passed over would leave whoever waits for what
+        // the other end meant by it waiting, so the channel closes.
+        socket.close();
+        onClose();
+      });
       socket.addEventListener("close", onClose);
       if (socket.readyState === socket.CLOSED) onClose();
     },

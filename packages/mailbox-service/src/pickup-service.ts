@@ -22,8 +22,7 @@ async function batchOf(queue: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> 
 
 /**
  * why: each call carries a signature of its own, and whether it is honored is told by a reading that
- * begins once the call has come in, so the service keeps nothing for a channel, and a channel that an
- * agent opened lets in no call of that agent once the service has seen the version that removes it.
+ * begins once the call has come in, so the service keeps nothing for a channel.
  */
 export function pickupServiceOf(mailbox: OpenMailbox, tasks: Tasks, mailboxes: Mailboxes): ChannelService {
   async function receiveSignedObject<F extends ValueMap & { readonly mailbox: LinkValue<unknown> }>(

@@ -63,6 +63,21 @@ describe("a channel over a socket", () => {
     expect(recordEventsOf(socketChannel(socket)).events).toEqual(["closed"]);
   });
 
+  it.each(["text", "12", "-1"])(
+    "closes when the socket brings the text %j, which its receiver is not given",
+    async (text) => {
+      const { sockets, url } = await startSockets();
+      const connection = once(sockets, "connection");
+      const receiver = recordEventsOf(socketChannel(openSocket(url)));
+      const [peer] = (await connection) as [WebSocket];
+      const isPeerClosed = once(peer, "close");
+      peer.send(text);
+      await receiver.isToldOfClose;
+      await isPeerClosed;
+      expect(receiver.events).toEqual(["closed"]);
+    },
+  );
+
   it("delivers queued messages before messages sent by an earlier open listener", async () => {
     const { sockets, url } = await startSockets();
     const receivedBytes: number[] = [];

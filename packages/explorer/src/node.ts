@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
-import { type Runtime, socketChannel } from "@estoc/app";
+import type { Runtime } from "@estoc/app";
+import { socketChannel } from "@estoc/channel";
 import { WebSocketServer } from "ws";
 
 const mediaTypes: Readonly<Record<string, string>> = {

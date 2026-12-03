@@ -1,8 +1,8 @@
+import { type Channel, portChannel, refuseCalls } from "@estoc/channel";
 import { FunctionTable, Store } from "@estoc/store";
 import { type OriginFiles, wasmBackend } from "@estoc/store/wasm";
 import type { App } from "./app.ts";
-import { type Channel, portChannel } from "./channel.ts";
-import { Runtime, refuseCalls } from "./runtime.ts";
+import { Runtime } from "./runtime.ts";
 
 async function openRuntime(app: App, files: OriginFiles): Promise<Runtime> {
   const store = new Store(await wasmBackend(files), new FunctionTable(app.functions));

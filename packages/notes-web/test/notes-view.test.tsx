@@ -1,4 +1,5 @@
-import { Client, portChannel, Runtime } from "@estoc/app";
+import { Client, Runtime } from "@estoc/app";
+import { portChannel } from "@estoc/channel";
 import { writeNote } from "@estoc/notes";
 import { notesApp } from "@estoc/notes/app";
 import { FunctionTable, SqliteBackend, Store } from "@estoc/store";

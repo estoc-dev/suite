@@ -1,16 +1,5 @@
-import {
-  decodeObject,
-  encodeObject,
-  isValueMap,
-  itself,
-  type Link,
-  LinkValue,
-  linkOf,
-  objectFormat,
-  type Value,
-  type ValueMap,
-} from "@estoc/object";
-import type { DataOf } from "@estoc/schema";
+import { type Answer, answerCalls, answerTo, type Channel } from "@estoc/channel";
+import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
 import { heldObjects, type Store, Tasks, type UniformCollection } from "@estoc/store";
 import type { ListedAction } from "./action.ts";
 import type { App } from "./app.ts";
@@ -18,18 +7,14 @@ import {
   actionSchema,
   actionsCall,
   blobCall,
-  type CallKind,
-  callSchema,
   type LinkPageData,
   listSchema,
   listsCall,
   objectsCall,
   pageCall,
   performCall,
-  replySchema,
   sourcesCall,
 } from "./calls.ts";
-import type { Channel } from "./channel.ts";
 import { type List, stretchIn } from "./list.ts";
 import { heldLinks } from "./store-lists.ts";
 
@@ -51,54 +36,12 @@ async function linkPageOf<N extends string>(
   };
 }
 
-type Answer = (parameters: Value) => Promise<ValueMap>;
-
-function answerTo<P extends ValueMap, R extends ValueMap>(
-  kind: CallKind<P, R>,
-  answer: (parameters: P) => Promise<R>,
-): [string, Answer] {
-  return [
-    kind.name,
-    (parameters) => {
-      if (!isValueMap(parameters)) throw new Error("the parameters of a call are a map");
-      return answer(kind.parameters.validate(parameters));
-    },
-  ];
-}
-
-type Call = DataOf<typeof callSchema>;
-type Outcome = { result: ValueMap } | { error: string };
-
-const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-/** why: each call is answered as it is done and not in turn, so a long one holds up none after it. */
-function answerCalls(channel: Channel, outcomeOf: (call: Call) => Promise<Outcome>): void {
-  channel.receive(
-    async (message) => {
-      let call: Call;
-      try {
-        call = decodeObject(message, callSchema).data;
-      } catch {
-        // why: what is not a call has no id to answer under, so the channel is closed.
-        channel.close();
-        return;
-      }
-      channel.send(encodeObject(replySchema, { id: call.id, ...(await outcomeOf(call)) }).bytes);
-    },
-    () => {},
-  );
-}
-
-export function refuseCalls(channel: Channel, error: unknown): void {
-  answerCalls(channel, async () => ({ error: reasonOf(error) }));
-}
-
 /**
  * must: a page is given the whole of the store, Secrets as well, and has any of the actions of the app
  * performed on any request, so serve only pages whose user is inside the boundary that the store is in.
  */
 export class Runtime {
-  readonly #answers: ReadonlyMap<string, Answer>;
+  readonly #answers: readonly Answer[];
 
   /** must: `store` was made with a table of the functions of `app`. */
   constructor(store: Store, { lists, actions }: App) {
@@ -146,7 +89,7 @@ export class Runtime {
     const snapshotOf = (blobCount: number | undefined) =>
       blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount);
     const tasks = new Tasks(store, Date.now);
-    this.#answers = new Map([
+    this.#answers = [
       answerTo(blobCall, async ({ link: { link } }) => {
         const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
         return bytes === undefined ? {} : { bytes };
@@ -174,20 +117,10 @@ export class Runtime {
         const { result, commits } = await action.perform(tasks, data);
         return { result: result.bytes, commits: commits.map((link) => new LinkValue(link)) };
       }),
-    ]);
+    ];
   }
 
   serve(channel: Channel): void {
-    answerCalls(channel, (call) => this.#outcomeOf(call));
-  }
-
-  async #outcomeOf({ name, parameters }: Call): Promise<Outcome> {
-    try {
-      const answer = this.#answers.get(name);
-      if (answer === undefined) throw new Error(`there is no call named ${name}`);
-      return { result: await answer(parameters) };
-    } catch (error) {
-      return { error: reasonOf(error) };
-    }
+    answerCalls(channel, this.#answers);
   }
 }

@@ -1,4 +1,4 @@
-import { socketChannel } from "@estoc/app";
+import { socketChannel } from "@estoc/channel";
 import { showExplorer } from "./page.tsx";
 
 // why: the page does not wait for the socket to open, as a navigation made before that is its to show

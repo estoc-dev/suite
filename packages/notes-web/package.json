@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@estoc/app": "workspace:*",
+    "@estoc/channel": "workspace:*",
     "@estoc/notes": "workspace:*",
     "@solidjs/web": "2.0.3",
     "solid-js": "2.0.3"

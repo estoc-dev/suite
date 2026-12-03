@@ -15,6 +15,16 @@ function clientOfNotes(): Client {
   return new Client(portChannel(port1));
 }
 
+function sourceOf(client: Client, reading: { isFailing: boolean }): NotesSource {
+  return {
+    rowsOf: async (list, start) => {
+      if (reading.isFailing) throw new Error("the store reads nothing");
+      return client.rowsOf(list, start);
+    },
+    perform: (action, request) => client.perform(action, request),
+  };
+}
+
 function show(source: NotesSource): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
@@ -171,30 +181,64 @@ describe("the page of notes", () => {
   });
 
   it("keeps the notes it read, and the text that one is being revised to, when it fails to read them again", async () => {
-    const client = clientOfNotes();
-    let isReadingFailing = false;
-    const root = show({
-      rowsOf: async (list, start) => {
-        if (isReadingFailing) throw new Error("the store reads nothing");
-        return client.rowsOf(list, start);
-      },
-      perform: (action, request) => client.perform(action, request),
-    });
+    const reading = { isFailing: false };
+    const root = show(sourceOf(clientOfNotes(), reading));
     await write(root, "milk");
     await revise(root, "milk, bread");
 
-    isReadingFailing = true;
+    reading.isFailing = true;
     vi.setSystemTime(2_000);
     newTextOf(root).value = "call Bob";
     buttonNamed(root, "Write")?.click();
     await expect.poll(() => alertsOf(root)).toEqual(["the store reads nothing"]);
     expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["milk, bread"]);
 
-    isReadingFailing = false;
+    reading.isFailing = false;
     vi.setSystemTime(3_000);
     buttonNamed(root, "Save")?.click();
     await expect.poll(() => textsOf(root)).toEqual(["milk, bread", "call Bob"]);
     expect(alertsOf(root)).toEqual([]);
+  });
+
+  it("does not say that the store has no notes when it fails to read them after the first is written, and shows that note once it reads them again", async () => {
+    const reading = { isFailing: false };
+    const root = show(sourceOf(clientOfNotes(), reading));
+    await expect.poll(() => root.textContent).toContain("The store has no notes.");
+
+    reading.isFailing = true;
+    newTextOf(root).value = "milk";
+    buttonNamed(root, "Write")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store reads nothing"]);
+    expect(root.textContent).not.toContain("The store has no notes.");
+
+    reading.isFailing = false;
+    buttonNamed(root, "Read again")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["milk"]);
+    expect(alertsOf(root)).toEqual([]);
+  });
+
+  it("gives no note to revise while it shows the notes as they were read before a failure, and gives the text that was saved once it reads them again", async () => {
+    const reading = { isFailing: false };
+    const root = show(sourceOf(clientOfNotes(), reading));
+    await write(root, "bread");
+    await revise(root, "bread, milk");
+
+    reading.isFailing = true;
+    vi.setSystemTime(2_000);
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store reads nothing"]);
+    await expect.poll(() => textsOf(root)).toEqual(["bread"]);
+    expect(buttonNamed(root, "Revise")).toBeUndefined();
+
+    reading.isFailing = false;
+    buttonNamed(root, "Read again")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["bread, milk"]);
+    buttonNamed(root, "Revise")?.click();
+    await expect.poll(() => revisedTextsOf(root).map(({ value }) => value)).toEqual(["bread, milk"]);
+    for (const revisedText of revisedTextsOf(root)) revisedText.value += ", eggs";
+    vi.setSystemTime(3_000);
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["bread, milk, eggs"]);
   });
 
   it("says why the notes are not read", async () => {

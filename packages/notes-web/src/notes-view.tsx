@@ -6,10 +6,14 @@ import { createMemo, createSignal, For, Loading, Match, refresh, Show, Switch } 
 
 export type NotesSource = Pick<Client, "rowsOf" | "perform">;
 
-interface NotesReading {
-  readonly rows?: readonly NoteVersionObject[];
-  readonly failure?: { readonly error: unknown };
-}
+// why: the rows that were read before a reading failed are named apart from the rows of a reading, as the page may have
+// stored a text since, and a revision that started from the earlier text would put that text back.
+type NotesReading =
+  | { readonly rows: readonly NoteVersionObject[] }
+  | { readonly failure: { readonly error: unknown }; readonly earlierRows: readonly NoteVersionObject[] };
+
+const shownRowsOf = (reading: NotesReading): readonly NoteVersionObject[] =>
+  "rows" in reading ? reading.rows : reading.earlierRows;
 
 const failureView = (error: unknown): JSX.Element => (
   <p class="problem" role="alert">
@@ -59,7 +63,11 @@ function TextForm(props: {
   );
 }
 
-function NoteView(props: { version: NoteVersionObject; onRevise: (text: string) => Promise<void> }) {
+function NoteView(props: {
+  version: NoteVersionObject;
+  isRevisable: boolean;
+  onRevise: (text: string) => Promise<void>;
+}) {
   const [isRevising, setIsRevising] = createSignal(false);
   const editedAt = () => new Date(props.version.data.at);
   return (
@@ -72,9 +80,11 @@ function NoteView(props: { version: NoteVersionObject; onRevise: (text: string) 
             <time class="muted" datetime={editedAt().toISOString()}>
               {editedAt().toLocaleString()}
             </time>
-            <button type="button" class="quiet" onClick={() => setIsRevising(true)}>
-              Revise
-            </button>
+            <Show when={props.isRevisable}>
+              <button type="button" class="quiet" onClick={() => setIsRevising(true)}>
+                Revise
+              </button>
+            </Show>
           </p>
         </>
       }
@@ -96,15 +106,19 @@ function NoteView(props: { version: NoteVersionObject; onRevise: (text: string) 
 
 export function NotesView(props: { source: NotesSource }) {
   // why: the whole list is read, so a note stays on the page, with what is being typed for it, as others are written.
-  // A reading that fails is kept beside the rows read before it, as an error that is thrown would take those
-  // rows off the page.
+  // why: a reading that fails keeps the rows that were read before it, as an error that is thrown would take those
+  // rows, and the forms that are open in them, off the page.
   const reading = createMemo<NotesReading>((earlier) =>
     props.source.rowsOf(notesList, 0).then(
       ({ rows }) => ({ rows }),
-      (error: unknown) => ({ ...earlier, failure: { error } }),
+      (error: unknown) => ({ failure: { error }, earlierRows: earlier === undefined ? [] : shownRowsOf(earlier) }),
     ),
   );
-  const lastEditedFirst = createMemo(() => [...(reading().rows ?? [])].reverse());
+  const failure = createMemo(() => {
+    const current = reading();
+    return "failure" in current ? current.failure : undefined;
+  });
+  const lastEditedFirst = createMemo(() => [...shownRowsOf(reading())].reverse());
 
   // why: a form that closed before the notes are read again would show the note as it was before the action.
   async function readAfter(action: Promise<unknown>): Promise<void> {
@@ -124,7 +138,18 @@ export function NotesView(props: { source: NotesSource }) {
         />
       </section>
       <Loading fallback={<p class="note">Reading the notes.</p>}>
-        <Show when={reading().failure}>{(failure) => failureView(failure().error)}</Show>
+        <Show when={failure()}>
+          {(shownFailure) => (
+            <>
+              {failureView(shownFailure().error)}
+              <p class="foot">
+                <button type="button" class="quiet" onClick={() => refresh(reading)}>
+                  Read again
+                </button>
+              </p>
+            </>
+          )}
+        </Show>
         <Switch>
           <Match when={lastEditedFirst().length > 0}>
             <ul class="notes">
@@ -133,6 +158,7 @@ export function NotesView(props: { source: NotesSource }) {
                   <li class="card">
                     <NoteView
                       version={version()}
+                      isRevisable={failure() === undefined}
                       onRevise={(text) =>
                         readAfter(props.source.perform(reviseNote, { note: version().data.note, text }))
                       }
@@ -142,7 +168,7 @@ export function NotesView(props: { source: NotesSource }) {
               </For>
             </ul>
           </Match>
-          <Match when={reading().rows !== undefined}>
+          <Match when={failure() === undefined}>
             <p class="note">The store has no notes.</p>
           </Match>
         </Switch>

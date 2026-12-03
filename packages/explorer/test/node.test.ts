@@ -1,12 +1,12 @@
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { Client, Runtime, socketChannel } from "@estoc/app";
+import { Client, Runtime } from "@estoc/app";
+import { socketChannel } from "@estoc/channel";
 import { SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { WebSocket, WebSocketServer } from "ws";
+import { WebSocket } from "ws";
 import { serve } from "../src/node.ts";
 import { makeTemporaryFolder, note, noteBlobs } from "./fixtures.ts";
 
@@ -80,57 +80,5 @@ describe("serve", () => {
     const client = new Client(socketChannel(socket));
     await Promise.all([once(socket, "close"), server.close()]);
     await expect(client.lists()).rejects.toThrow("the channel is closed");
-  });
-});
-
-describe("a channel over a socket", () => {
-  it("sends what it is given before the socket opens once it opens", async () => {
-    const { origin } = await startServer();
-    const client = new Client(socketChannel(openSocket(origin, origin)));
-    expect(await client.get(note.link)).toEqual(note.bytes);
-  });
-
-  it("closes when the socket is refused, which fails the calls made before", async () => {
-    const { origin } = await startServer();
-    const client = new Client(socketChannel(openSocket(origin, "http://example.com")));
-    await expect(client.lists()).rejects.toThrow("the channel closed before the reply");
-  });
-
-  it("tells a client that is made after the socket closed that it is closed", async () => {
-    const { origin } = await startServer();
-    const socket = openSocket(origin, origin);
-    await once(socket, "open");
-    socket.close();
-    await once(socket, "close");
-    await expect(new Client(socketChannel(socket)).lists()).rejects.toThrow("the channel is closed");
-  });
-
-  it("delivers queued messages before messages sent by an earlier open listener", async () => {
-    const sockets = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-    onTestFinished(() => sockets.close());
-    await once(sockets, "listening");
-    const receivedBytes: number[] = [];
-    sockets.on("connection", (peer) => peer.on("message", (data: Buffer) => receivedBytes.push(...data)));
-    const socket = openSocket(`http://127.0.0.1:${(sockets.address() as AddressInfo).port}`, undefined);
-    socket.addEventListener("open", () => channel.send(Uint8Array.of(2)));
-    const channel = socketChannel(socket);
-    channel.send(Uint8Array.of(1));
-    await expect.poll(() => receivedBytes).toEqual([1, 2]);
-  });
-
-  it("gives the socket the array it is given to send", () => {
-    const sentMessages: Uint8Array[] = [];
-    const channel = socketChannel({
-      binaryType: "",
-      readyState: 1,
-      CONNECTING: 0,
-      CLOSED: 3,
-      send: (data) => sentMessages.push(data),
-      close() {},
-      addEventListener() {},
-    });
-    const message = Uint8Array.of(1);
-    channel.send(message);
-    expect(sentMessages[0]).toBe(message);
   });
 });

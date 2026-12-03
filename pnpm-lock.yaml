@@ -26,6 +26,9 @@ importers:
 
   packages/app:
     dependencies:
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
@@ -96,6 +99,31 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
 
+  packages/channel:
+    dependencies:
+      '@estoc/object':
+        specifier: workspace:*
+        version: link:../object
+      '@estoc/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.5
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
+      typescript:
+        specifier: ~7.0.0
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+      ws:
+        specifier: ^8.23.0
+        version: 8.23.0
+
   packages/explorer:
     dependencies:
       '@estoc/app':
@@ -104,6 +132,9 @@ importers:
       '@estoc/blog':
         specifier: workspace:*
         version: link:../blog
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -153,6 +184,9 @@ importers:
       '@estoc/blog':
         specifier: workspace:*
         version: link:../blog
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
       '@estoc/explorer':
         specifier: workspace:*
         version: link:../explorer
@@ -426,6 +460,9 @@ importers:
         specifier: workspace:*
         version: link:../store
     devDependencies:
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -441,6 +478,9 @@ importers:
       '@estoc/app':
         specifier: workspace:*
         version: link:../app
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
       '@estoc/notes':
         specifier: workspace:*
         version: link:../notes

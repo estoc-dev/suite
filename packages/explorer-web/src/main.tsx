@@ -1,4 +1,4 @@
-import { workerChannel } from "@estoc/app";
+import { workerChannel } from "@estoc/channel";
 import { showExplorer } from "./page.tsx";
 
 // why: Vite resolves the name as it does that of an import, and bundles the worker it finds there.

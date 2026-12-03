@@ -1,3 +1,4 @@
+import { answerCalls, answerTo } from "@estoc/channel";
 import {
   decodeObject,
   type EncodedObject,
@@ -23,18 +24,9 @@ import {
   writtenObjectsOf,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
-import { describe, expect, it, onTestFinished } from "vitest";
-import { callSchema, replySchema } from "../src/calls.ts";
-import {
-  type Channel,
-  Client,
-  heldBlobSchema,
-  heldLinkSchema,
-  listOf,
-  Runtime,
-  recordedStatementSchema,
-} from "../src/index.ts";
-import { refuseCalls } from "../src/runtime.ts";
+import { describe, expect, it } from "vitest";
+import { blobCall } from "../src/calls.ts";
+import { Client, heldBlobSchema, heldLinkSchema, listOf, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
   appListing,
   channelEnds,
@@ -66,16 +58,6 @@ function backendNoting(requestedLinks: Link<unknown>[]): SqliteBackend {
       return super.get(link);
     }
   })(nodeDatabases());
-}
-
-function answerEach(far: Channel, resultOf: (name: string) => ValueMap): void {
-  far.receive(
-    (message) => {
-      const { id, name } = decodeObject(message, callSchema).data;
-      far.send(encodeObject(replySchema, { id, result: resultOf(name) }).bytes);
-    },
-    () => {},
-  );
 }
 
 describe("a client of a runtime", () => {
@@ -379,61 +361,10 @@ describe("a client of a runtime", () => {
     await expect(client.page("Nothing", 0, 1)).rejects.toThrow("there is no list named Nothing");
   });
 
-  it("receives a later reply while the first call is still pending", async () => {
-    let giveNote = () => {};
-    const noteIsGiven = new Promise<void>((resolve) => {
-      giveNote = resolve;
-    });
-    const slowBackend = new (class extends SqliteBackend {
-      override async get(link: Link<unknown>) {
-        if (link === note.link) await noteIsGiven;
-        return super.get(link);
-      }
-    })(nodeDatabases());
-    const client = clientOf(await storeOfNote(slowBackend));
-    const slowRead = client.get(note.link);
-    expect(await client.get(linkOf(image))).toEqual(image);
-    giveNote();
-    expect(await slowRead).toEqual(note.bytes);
-  });
-
   it("refuses a blob that is not the one the link names", async () => {
     const [near, far] = channelEnds();
-    answerEach(far, () => ({ bytes: image }));
+    answerCalls(far, [answerTo(blobCall, async () => ({ bytes: image }))]);
     await expect(new Client(near).get(note.link)).rejects.toThrow(`the blob given for ${note.link} is another blob`);
-  });
-
-  it("refuses a result that does not fit its call", async () => {
-    const [near, far] = channelEnds();
-    answerEach(far, () => ({ rows: [] }));
-    await expect(new Client(near).page("Blobs", 0, 1)).rejects.toThrow("#/start: left out");
-  });
-
-  it.each([
-    ["its own end", 0],
-    ["the far end", 1],
-  ])("fails the calls that wait when %s of the channel closes, and those made after", async (_, closing) => {
-    const ends = channelEnds();
-    const client = new Client(ends[0]);
-    const read = client.get(note.link);
-    ends[closing]?.close();
-    await expect(read).rejects.toThrow("the channel closed before the reply");
-    await expect(client.lists()).rejects.toThrow("the channel is closed");
-  });
-
-  it("fails a call that cannot be written, and leaves nothing of it to fail when the channel closes", async () => {
-    const [near, far] = channelEnds();
-    const client = new Client(near);
-    const unhandledRejections: unknown[] = [];
-    const keep = (reason: unknown) => unhandledRejections.push(reason);
-    process.on("unhandledRejection", keep);
-    onTestFinished(() => void process.off("unhandledRejection", keep));
-    await expect(client.page("Blobs", 0.5, 1)).rejects.toThrow("a number is an integer");
-    const read = client.get(note.link);
-    far.close();
-    await expect(read).rejects.toThrow("the channel closed before the reply");
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(unhandledRejections).toEqual([]);
   });
 });
 
@@ -572,26 +503,6 @@ describe("a client of a runtime that is given the list of an index", () => {
 });
 
 describe("a runtime", () => {
-  async function replyTo(call: ValueMap) {
-    const [near, far] = channelEnds();
-    new Runtime(await storeOfNote(), appListing()).serve(far);
-    return new Promise<ValueMap>((resolve) => {
-      near.receive(
-        (message) => resolve(decodeObject(message, replySchema).data),
-        () => {},
-      );
-      near.send(encodeObject(callSchema, call).bytes);
-    });
-  }
-
-  it.each([
-    ["of a name it does not answer", { id: 7, name: "nothing", parameters: {} }, "there is no call named nothing"],
-    ["whose parameters are not a map", { id: 7, name: "lists", parameters: 1 }, "the parameters of a call are a map"],
-    ["whose parameters do not fit it", { id: 7, name: "blob", parameters: {} }, "#/link: left out"],
-  ])("answers a call %s with why it failed", async (_, call, reason) => {
-    expect(await replyTo(call)).toEqual({ id: 7, error: expect.stringContaining(reason) });
-  });
-
   it("is not made with two lists of one name", async () => {
     const texts = recordedStatements.rowsTaking(schema("Text", { text: string() }), {
       text: memberObjectOf(noteSchema).field("text"),
@@ -599,23 +510,5 @@ describe("a runtime", () => {
     const store = await storeOfNote();
     const lists = [listOf(texts, "Notes", ["text"]), listOf(texts, "Notes", ["text"])];
     expect(() => new Runtime(store, appListing(lists))).toThrow("two lists are named Notes");
-  });
-
-  it("closes a channel that brings what is not a call", async () => {
-    const [near, far] = channelEnds();
-    new Runtime(await storeOfNote(), appListing()).serve(far);
-    const isClosed = new Promise<void>((resolve) => near.receive(() => {}, resolve));
-    near.send(note.bytes);
-    await isClosed;
-  });
-});
-
-describe("a client of a channel whose calls are refused", () => {
-  it("fails each call with the reason they are refused for", async () => {
-    const [near, far] = channelEnds();
-    refuseCalls(far, new Error("the store is not open"));
-    const client = new Client(near);
-    await expect(client.lists()).rejects.toThrow("the store is not open");
-    await expect(client.page("Blobs", 0, 1)).rejects.toThrow("the store is not open");
   });
 });

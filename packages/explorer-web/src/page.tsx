@@ -1,4 +1,5 @@
-import { type Channel, Client } from "@estoc/app";
+import { Client } from "@estoc/app";
+import type { Channel } from "@estoc/channel";
 import { render } from "@solidjs/web";
 import { App } from "./app.tsx";
 

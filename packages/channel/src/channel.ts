@@ -1,7 +1,6 @@
 /**
  * - must: an implementation delivers each message whole at the other end, in the order sent.
- * - must: nothing that crosses is kept from either end, so connect both ends only inside the boundary
- *   of the user that the store is in.
+ * - must: an implementation drops what it is given to send once it is closed.
  */
 export interface Channel {
   send(message: Uint8Array<ArrayBuffer>): void;
@@ -44,7 +43,7 @@ export function portChannel(port: MessagePort): Channel {
 }
 
 /**
- * - must: the worker serves each port that it is sent, as one that calls `serveInWorker` does.
+ * - must: the worker receives on each port that it is sent, as the other end, through `portChannel`.
  * - must: whoever terminates the worker closes the channel too.
  */
 export function workerChannel(worker: Pick<Worker, "postMessage" | "addEventListener">): Channel {

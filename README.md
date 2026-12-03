@@ -53,12 +53,15 @@ gives no meaning and no reader an advantage.
   links in its data.
 - `@estoc/inspector-web`: a page that opens a bundle and shows what the
   inspector reads of its blobs, from the root along the links.
+- `@estoc/channel`: a channel that carries whole messages between two
+  ends, over a port, to a worker or over a WebSocket, and the calls made
+  over one: one end makes a call of a kind, and the other answers it with
+  a result or with why it failed.
 - `@estoc/app`: what an application gives of itself, as its lists, its
   actions and the functions its indexes name, and a runtime that holds a
-  store and answers the pages of the application over a channel that
-  carries calls one way and replies the other: the lists it has, a page
-  of one, a blob by its link, the actions it performs, and one of them
-  performed on a request. A page asks with the list or the action that
+  store and answers the calls of the pages of the application over a
+  channel: the lists it has, a page of one, a blob by its link, the
+  actions it performs, and one of them performed on a request. A page asks with the list or the action that
   the application gave. A worker of the page opens the runtime on a store
   that the browser keeps for the site.
 - `@estoc/explorer`: the application that lists what a store holds, with

@@ -1,4 +1,5 @@
-import { Client, workerChannel } from "@estoc/app";
+import { Client } from "@estoc/app";
+import { workerChannel } from "@estoc/channel";
 import { render } from "@solidjs/web";
 import { NotesView } from "./notes-view.tsx";
 

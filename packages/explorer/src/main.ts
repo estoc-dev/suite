@@ -19,8 +19,6 @@ if (database === undefined || pages === undefined || rest.length > 0) {
     new FunctionTable(explorerApp.functions),
   );
   const server = await serve(new Runtime(store, explorerApp), pages, Number(port));
-  // why: the database is left open, as an action that is still being performed writes to it after the
-  // server has closed, and the process ends once none is.
   const stop = () => server.close();
   process.once("SIGTERM", stop).once("SIGINT", stop);
   console.log(`${database} is shown at ${server.origin}`);

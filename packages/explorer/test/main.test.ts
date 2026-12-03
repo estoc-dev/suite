@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, heldBlobSchema } from "@estoc/app";
-import { socketChannel } from "@estoc/channel";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { generateKey, heldKeys } from "@estoc/keyring";
 import { grant, MailboxKey, mailboxSchema, outboundSchema, send, sendTo, signedIdentityArrivals } from "@estoc/mailbox";
@@ -17,6 +16,7 @@ import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNa
 import { identityVersions } from "@estoc/people";
 import { recordedStatements, SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
+import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";

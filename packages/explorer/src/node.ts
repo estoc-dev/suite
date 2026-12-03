@@ -3,8 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
 import type { Runtime } from "@estoc/app";
-import { socketChannel } from "@estoc/channel";
-import { WebSocketServer } from "ws";
+import { serveChannels } from "@estoc/websocket/node";
 
 const mediaTypes: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -44,22 +43,18 @@ export async function serve(runtime: Runtime, pages: string, port: number): Prom
       outgoing.writeHead(404).end();
     }
   });
-  const sockets = new WebSocketServer({ noServer: true });
-  server.on("upgrade", (request, socket, head) => {
-    if (request.headers.origin !== origin) {
-      socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
-      return;
-    }
-    sockets.handleUpgrade(request, socket, head, (webSocket) => runtime.serve(socketChannel(webSocket)));
-  });
+  const channels = serveChannels(server, (request) =>
+    request.headers.origin === origin ? (channel) => runtime.serve(channel) : 403,
+  );
   await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     origin,
-    close() {
-      for (const webSocket of sockets.clients) webSocket.terminate();
+    async close() {
+      const serverClose = new Promise<void>((resolve) => server.close(() => resolve()));
       server.closeAllConnections();
-      return new Promise((resolve) => server.close(() => resolve()));
+      await channels.close();
+      await serverClose;
     },
   };
 }

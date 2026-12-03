@@ -120,7 +120,7 @@ export class Runtime {
     ];
   }
 
-  serve(channel: Channel): void {
-    answerCalls(channel, this.#answers);
+  serve(channel: Channel): Promise<void> {
+    return answerCalls(channel, this.#answers);
   }
 }

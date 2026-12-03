@@ -6,7 +6,9 @@ export interface Channel {
   send(message: Uint8Array<ArrayBuffer>): void;
   /**
    * - must: call this once; a channel has one receiver.
-   * - must: an implementation calls `onClose` once, when either end closes.
+   * - must: an implementation keeps for the receiver what arrives before this is called, unless this end
+   *   is closed first.
+   * - must: an implementation calls `onClose` once, when either end closes, and `onMessage` not after it.
    */
   receive(onMessage: (message: Uint8Array) => void, onClose: () => void): void;
   close(): void;
@@ -32,7 +34,12 @@ export function portChannel(port: MessagePort): Channel {
     receive(onMessage, onClose) {
       if (isClosed) return onClose();
       notifyReceiver = onClose;
-      port.addEventListener("message", ({ data }) => (data === null ? finish() : onMessage(data as Uint8Array)));
+      port.addEventListener("message", ({ data }) => {
+        // why: Node gives a port that is closed the messages that already waited on it.
+        if (isClosed) return;
+        if (data === null) finish();
+        else onMessage(data as Uint8Array);
+      });
       port.start();
     },
     close() {
@@ -79,14 +86,19 @@ export function socketChannel(socket: Socket): Channel {
     for (const message of waitingMessages ?? []) socket.send(message);
     waitingMessages = undefined;
   });
+  // why: a socket gives a message to the listeners it has then and keeps it for none that come later.
+  const earlyMessages: Uint8Array[] = [];
+  let deliver: (message: Uint8Array) => void = (message) => earlyMessages.push(message);
+  socket.addEventListener("message", ({ data }) => deliver(new Uint8Array(data as ArrayBuffer)));
   return {
     send(message) {
       if (waitingMessages === undefined) socket.send(message);
       else waitingMessages.push(message);
     },
     receive(onMessage, onClose) {
+      for (const message of earlyMessages) onMessage(message);
+      deliver = onMessage;
       if (socket.readyState === socket.CLOSED) return onClose();
-      socket.addEventListener("message", ({ data }) => onMessage(new Uint8Array(data as ArrayBuffer)));
       socket.addEventListener("close", onClose);
     },
     close: () => socket.close(),

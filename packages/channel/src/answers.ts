@@ -6,7 +6,7 @@ export type Answer = readonly [name: string, answer: (parameters: Value) => Prom
 
 export function answerTo<P extends ValueMap, R extends ValueMap>(
   kind: CallKind<P, R>,
-  answer: (parameters: P) => Promise<R>,
+  answer: (parameters: NoInfer<P>) => Promise<NoInfer<R>>,
 ): Answer {
   return [
     kind.name,
@@ -17,7 +17,8 @@ export function answerTo<P extends ValueMap, R extends ValueMap>(
   ];
 }
 
-const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+/** why: the platform can cut the text of an error inside a surrogate pair, and an object holds no half of one. */
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).toWellFormed();
 
 /** why: the result is written inside the `try`, as one that cannot be written fails its call like any other. */
 async function replyTo(call: Call, resultOf: (call: Call) => Promise<ValueMap>): Promise<Uint8Array<ArrayBuffer>> {
@@ -38,11 +39,15 @@ function answerEach(channel: Channel, resultOf: (call: Call) => Promise<ValueMap
         try {
           call = decodeObject(message, callSchema).data;
         } catch {
-          // why: what is not a call has no id to answer under, so the channel is closed.
+          // why: there is no telling which call a message that is not one would be answered as, so the
+          // channel is closed.
           channel.close();
           return;
         }
-        const answering = replyTo(call, resultOf)
+        // why: the answer runs after the call is among the unfinished, so that one that closes the
+        // channel before it first waits is still waited for.
+        const answering = Promise.resolve()
+          .then(() => replyTo(call, resultOf))
           .then((reply) => channel.send(reply))
           .finally(() => unfinishedCalls.delete(answering));
         unfinishedCalls.add(answering);

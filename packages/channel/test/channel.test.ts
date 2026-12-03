@@ -1,23 +1,147 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
-import { answerCalls, answerTo, Caller, portChannel, socketChannel, workerChannel } from "../src/index.ts";
+import {
+  answerCalls,
+  answerTo,
+  Caller,
+  type Channel,
+  portChannel,
+  socketChannel,
+  workerChannel,
+} from "../src/index.ts";
 import { channelEnds, halfCall } from "./fixtures.ts";
 
 const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
 
+async function startSockets(isTaking = true): Promise<{ sockets: WebSocketServer; url: string }> {
+  const sockets = new WebSocketServer({ host: "127.0.0.1", port: 0, verifyClient: () => isTaking });
+  onTestFinished(() => {
+    for (const peer of sockets.clients) peer.terminate();
+    sockets.close();
+  });
+  await once(sockets, "listening");
+  return { sockets, url: `ws://127.0.0.1:${(sockets.address() as AddressInfo).port}` };
+}
+
+function openSocket(url: string): WebSocket {
+  const socket = new WebSocket(url);
+  onTestFinished(() => socket.terminate());
+  return socket;
+}
+
+interface Ends {
+  readonly near: Channel;
+  readonly far: Channel;
+  nextArrivalAtFar(): Promise<unknown>;
+}
+
+function portEnds(): Ends {
+  const [near, far] = channelEnds();
+  return { near, far, nextArrivalAtFar: () => setImmediate() };
+}
+
+async function socketEnds(): Promise<Ends> {
+  const { sockets, url } = await startSockets();
+  const connection = once(sockets, "connection");
+  const near = socketChannel(openSocket(url));
+  const [peer] = (await connection) as [WebSocket];
+  return { near, far: socketChannel(peer), nextArrivalAtFar: () => once(peer, "message") };
+}
+
+function receiverOf(channel: Channel) {
+  const events: (number | "closed")[] = [];
+  const close = Promise.withResolvers<void>();
+  channel.receive(
+    (message) => events.push(...message),
+    () => {
+      events.push("closed");
+      close.resolve();
+    },
+  );
+  return { events, isToldOfClose: close.promise };
+}
+
+describe.each([
+  ["a port", portEnds],
+  ["a socket", socketEnds],
+])("a channel over %s", (_, ends) => {
+  it("gives the receiver of the other end each message whole, in the order sent", async () => {
+    const { near, far } = await ends();
+    const messages: Uint8Array[] = [];
+    far.receive(
+      (message) => messages.push(message),
+      () => {},
+    );
+    near.send(Uint8Array.of(1));
+    near.send(new Uint8Array(100_000).fill(2));
+    near.send(new Uint8Array());
+    await expect.poll(() => messages.length).toBe(3);
+    expect(messages).toEqual([Uint8Array.of(1), new Uint8Array(100_000).fill(2), new Uint8Array()]);
+  });
+
+  it("keeps for its receiver what arrives before it is given one", async () => {
+    const { near, far, nextArrivalAtFar } = await ends();
+    const arrival = nextArrivalAtFar();
+    near.send(Uint8Array.of(1));
+    await arrival;
+    await setImmediate();
+    near.send(Uint8Array.of(2));
+    const { events } = receiverOf(far);
+    await expect.poll(() => events).toEqual([1, 2]);
+  });
+
+  it.each(["near", "far"] as const)("tells the receiver of each end once when the %s end closes", async (closing) => {
+    const { near, far } = await ends();
+    const nearReceiver = receiverOf(near);
+    const farReceiver = receiverOf(far);
+    ({ near, far })[closing].close();
+    await Promise.all([nearReceiver.isToldOfClose, farReceiver.isToldOfClose]);
+    await setImmediate();
+    expect(nearReceiver.events).toEqual(["closed"]);
+    expect(farReceiver.events).toEqual(["closed"]);
+  });
+
+  it("gives its receiver no message after telling it that the channel closed", async () => {
+    const { near, far } = await ends();
+    const nearReceiver = receiverOf(near);
+    const events: (number | "closed")[] = [];
+    const farClose = Promise.withResolvers<void>();
+    far.receive(
+      (message) => {
+        events.push(...message);
+        far.close();
+      },
+      () => {
+        events.push("closed");
+        farClose.resolve();
+      },
+    );
+    near.send(Uint8Array.of(1));
+    near.send(Uint8Array.of(2));
+    await Promise.all([nearReceiver.isToldOfClose, farClose.promise]);
+    await setImmediate();
+    expect(events.at(-1)).toBe("closed");
+  });
+
+  it("drops what it is given to send once it is closed", async () => {
+    const { near, far } = await ends();
+    const nearReceiver = receiverOf(near);
+    const farReceiver = receiverOf(far);
+    near.close();
+    near.send(Uint8Array.of(1));
+    await Promise.all([nearReceiver.isToldOfClose, farReceiver.isToldOfClose]);
+    near.send(Uint8Array.of(2));
+    await setImmediate();
+    expect(farReceiver.events).toEqual(["closed"]);
+  });
+});
+
 function workerTaking(take: (port: MessagePort) => void) {
   return Object.assign(new EventTarget(), { postMessage: (port: MessagePort) => take(port) });
 }
-
-describe("a channel over a port", () => {
-  it("drops what it is given to send once it is closed", () => {
-    const [near] = channelEnds();
-    near.close();
-    near.send(Uint8Array.of(1));
-  });
-});
 
 describe("the channel to a worker", () => {
   it("carries the calls of a caller to what the worker answers them with on the port", async () => {
@@ -42,22 +166,6 @@ describe("the channel to a worker", () => {
   });
 });
 
-async function startSockets(isTaking = true): Promise<{ sockets: WebSocketServer; url: string }> {
-  const sockets = new WebSocketServer({ host: "127.0.0.1", port: 0, verifyClient: () => isTaking });
-  onTestFinished(() => {
-    for (const peer of sockets.clients) peer.terminate();
-    sockets.close();
-  });
-  await once(sockets, "listening");
-  return { sockets, url: `ws://127.0.0.1:${(sockets.address() as AddressInfo).port}` };
-}
-
-function openSocket(url: string): WebSocket {
-  const socket = new WebSocket(url);
-  onTestFinished(() => socket.terminate());
-  return socket;
-}
-
 describe("a channel over a socket", () => {
   it("sends what it is given before the socket opens once it opens", async () => {
     const { sockets, url } = await startSockets();
@@ -79,15 +187,6 @@ describe("a channel over a socket", () => {
     socket.close();
     await once(socket, "close");
     await expect(new Caller(socketChannel(socket)).call(halfCall, { of: 4 })).rejects.toThrow("the channel is closed");
-  });
-
-  it("drops what it is given to send once the socket closed", async () => {
-    const { url } = await startSockets();
-    const socket = openSocket(url);
-    await once(socket, "open");
-    socket.close();
-    await once(socket, "close");
-    socketChannel(socket).send(Uint8Array.of(1));
   });
 
   it("delivers queued messages before messages sent by an earlier open listener", async () => {

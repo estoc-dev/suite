@@ -14,14 +14,6 @@ const pauseCall = {
   result: schema("Pause Result", {}),
 };
 
-function gate() {
-  let open = () => {};
-  const isOpen = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { isOpen, open };
-}
-
 describe("a caller", () => {
   it("is given what the far end answers its call with", async () => {
     const [near, far] = channelEnds();
@@ -41,18 +33,18 @@ describe("a caller", () => {
 
   it("is given a later reply while an earlier call still waits", async () => {
     const [near, far] = channelEnds();
-    const pause = gate();
+    const pause = Promise.withResolvers<void>();
     answerCalls(far, [
       halfAnswer,
       answerTo(pauseCall, async () => {
-        await pause.isOpen;
+        await pause.promise;
         return {};
       }),
     ]);
     const caller = new Caller(near);
     const earlier = caller.call(pauseCall, {});
     expect(await caller.call(halfCall, { of: 4 })).toEqual({ half: 2 });
-    pause.open();
+    pause.resolve();
     expect(await earlier).toEqual({});
   });
 
@@ -151,35 +143,100 @@ describe("answerCalls", () => {
 
   it("is done only once a call that came before the channel closed is done with", async () => {
     const [near, far] = channelEnds();
-    const farClose = gate();
+    const farClose = Promise.withResolvers<void>();
     const notedFar: Channel = {
       ...far,
       receive: (onMessage, onClose) =>
         far.receive(onMessage, () => {
           onClose();
-          farClose.open();
+          farClose.resolve();
         }),
     };
-    const start = gate();
-    const pause = gate();
+    const start = Promise.withResolvers<void>();
+    const pause = Promise.withResolvers<void>();
     const events: string[] = [];
     const isDone = answerCalls(notedFar, [
       answerTo(pauseCall, async () => {
-        start.open();
-        await pause.isOpen;
+        start.resolve();
+        await pause.promise;
         events.push("the call is done with");
         return {};
       }),
     ]).then(() => events.push("the answers are done"));
     new Caller(near).call(pauseCall, {}).catch(() => {});
-    await start.isOpen;
+    await start.promise;
     near.close();
-    await farClose.isOpen;
+    await farClose.promise;
     await setImmediate();
     expect(events).toEqual([]);
-    pause.open();
+    pause.resolve();
     await isDone;
     expect(events).toEqual(["the call is done with", "the answers are done"]);
+  });
+
+  it("is done only once a call whose answer closed the channel is done with, which fails the call", async () => {
+    const [near, far] = channelEnds();
+    const pause = Promise.withResolvers<void>();
+    const events: string[] = [];
+    const isDone = answerCalls(far, [
+      answerTo(pauseCall, async () => {
+        far.close();
+        await pause.promise;
+        events.push("the call is done with");
+        return {};
+      }),
+    ]).then(() => events.push("the answers are done"));
+    await expect(new Caller(near).call(pauseCall, {})).rejects.toThrow("the channel closed before the reply");
+    await setImmediate();
+    expect(events).toEqual([]);
+    pause.resolve();
+    await isDone;
+    expect(events).toEqual(["the call is done with", "the answers are done"]);
+  });
+
+  it("starts no answer to a call that still waited on the channel when its end closed", async () => {
+    const [near, far] = channelEnds();
+    const start = Promise.withResolvers<void>();
+    let startedAnswerCount = 0;
+    const isDone = answerCalls(far, [
+      answerTo(pauseCall, async () => {
+        startedAnswerCount += 1;
+        start.resolve();
+        return {};
+      }),
+    ]);
+    const caller = new Caller(near);
+    const calls = Promise.allSettled([caller.call(pauseCall, {}), caller.call(pauseCall, {})]);
+    await start.promise;
+    far.close();
+    await isDone;
+    await calls;
+    await setImmediate();
+    expect(startedAnswerCount).toBe(1);
+  });
+
+  it("answers a call with a reason that the platform cut inside a surrogate pair, and the calls after it", async () => {
+    const [near, far] = channelEnds();
+    answerCalls(far, [
+      answerTo(halfCall, async ({ of }) => {
+        if (of === 0) JSON.parse("📄");
+        return { half: of / 2 };
+      }),
+    ]);
+    const caller = new Caller(near);
+    await expect(caller.call(halfCall, { of: 0 })).rejects.toThrow("is not valid JSON");
+    expect(await caller.call(halfCall, { of: 4 })).toEqual({ half: 2 });
+  });
+});
+
+describe("answerTo", () => {
+  it("takes no answer that leaves out part of the result of its call, which the compiler checks", () => {
+    answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
+    // @ts-expect-error: the result of the call holds `half`, which this answer leaves out.
+    answerTo(halfCall, async () => ({}));
+    const answerWithoutHalf = async () => ({});
+    // @ts-expect-error: the result of the call holds `half`, which this answer leaves out.
+    answerTo(halfCall, answerWithoutHalf);
   });
 });
 

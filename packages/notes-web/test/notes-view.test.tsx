@@ -1,0 +1,254 @@
+import { Client, portChannel, Runtime } from "@estoc/app";
+import { writeNote } from "@estoc/notes";
+import { notesApp } from "@estoc/notes/app";
+import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
+import { render } from "@solidjs/web";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { type NotesSource, NotesView } from "../src/notes-view.tsx";
+
+function clientOfNotes(): Client {
+  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(notesApp.functions));
+  const { port1, port2 } = new MessageChannel();
+  onTestFinished(() => port1.close());
+  new Runtime(store, notesApp).serve(portChannel(port2));
+  return new Client(portChannel(port1));
+}
+
+function sourceOf(client: Client, reading: { isFailing: boolean }): NotesSource {
+  return {
+    rowsOf: async (list, start) => {
+      if (reading.isFailing) throw new Error("the store reads nothing");
+      return client.rowsOf(list, start);
+    },
+    perform: (action, request) => client.perform(action, request),
+  };
+}
+
+function show(source: NotesSource): HTMLElement {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(() => <NotesView source={source} />, root);
+  onTestFinished(() => {
+    dispose();
+    root.remove();
+  });
+  return root;
+}
+
+const textsOf = (root: HTMLElement) => Array.from(root.querySelectorAll(".notes .text"), (text) => text.textContent);
+const alertsOf = (root: HTMLElement) => Array.from(root.querySelectorAll("[role=alert]"), (alert) => alert.textContent);
+const buttonNamed = (within: Element, name: string) =>
+  Array.from(within.querySelectorAll("button")).find((button) => button.textContent === name);
+const newTextOf = (root: HTMLElement) => root.querySelector("[aria-label='New note']") as HTMLTextAreaElement;
+const revisedTextsOf = (root: Element) =>
+  Array.from(root.querySelectorAll<HTMLTextAreaElement>("[aria-label='Text of the note']"));
+
+async function revise(note: Element, text: string): Promise<void> {
+  buttonNamed(note, "Revise")?.click();
+  await expect.poll(() => revisedTextsOf(note)).toHaveLength(1);
+  for (const revisedText of revisedTextsOf(note)) revisedText.value = text;
+}
+
+async function write(root: HTMLElement, text: string): Promise<void> {
+  newTextOf(root).value = text;
+  buttonNamed(root, "Write")?.click();
+  await expect.poll(() => textsOf(root)).toContain(text);
+}
+
+function noteShowing(root: HTMLElement, text: string): Element {
+  const note = Array.from(root.querySelectorAll(".notes li")).find(
+    (note) => note.querySelector(".text")?.textContent === text,
+  );
+  if (note === undefined) throw new Error(`the page shows no note of the text ${text}`);
+  return note;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
+  return () => void vi.useRealTimers();
+});
+
+describe("the page of notes", () => {
+  it("says that the store has no notes before one is written", async () => {
+    const root = show(clientOfNotes());
+    await expect.poll(() => root.textContent).toContain("The store has no notes.");
+  });
+
+  it("shows a note once it is written, with the time of that, and empties the text it was written from", async () => {
+    const root = show(clientOfNotes());
+    await write(root, "milk\neggs");
+    expect(newTextOf(root).value).toBe("");
+    expect(root.querySelector(".notes time")?.getAttribute("datetime")).toBe(new Date(1_000).toISOString());
+  });
+
+  it("shows each note at the text it was revised to last, the one that was written or revised last first", async () => {
+    const root = show(clientOfNotes());
+    await write(root, "milk");
+    vi.setSystemTime(2_000);
+    await write(root, "call Bob");
+    expect(textsOf(root)).toEqual(["call Bob", "milk"]);
+
+    vi.setSystemTime(3_000);
+    await revise(noteShowing(root, "milk"), "milk, bread");
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["milk, bread", "call Bob"]);
+  });
+
+  it("gives the text of a note to revise, and shows the note as it was once that is cancelled", async () => {
+    const root = show(clientOfNotes());
+    await write(root, "milk");
+    buttonNamed(root, "Revise")?.click();
+    await expect.poll(() => revisedTextsOf(root).map(({ value }) => value)).toEqual(["milk"]);
+    buttonNamed(root, "Cancel")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["milk"]);
+  });
+
+  it("shows every note of the store, and keeps the text that the first is being revised to while another is written", async () => {
+    const source = clientOfNotes();
+    const texts = Array.from({ length: 20 }, (_, index) => `note ${index}`);
+    for (const [index, text] of texts.entries()) {
+      vi.setSystemTime(1_000 + index);
+      await source.perform(writeNote, { text });
+    }
+    const root = show(source);
+    await expect.poll(() => textsOf(root)).toEqual([...texts].reverse());
+    await revise(noteShowing(root, "note 0"), "note 0, unfinished");
+
+    vi.setSystemTime(2_000);
+    await write(root, "note 20");
+    expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["note 0, unfinished"]);
+
+    vi.setSystemTime(3_000);
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["note 0, unfinished", "note 20", ...texts.slice(1).reverse()]);
+  });
+
+  it("says why a note was not written, and keeps the text it was to be written from", async () => {
+    const client = clientOfNotes();
+    const root = show({
+      rowsOf: (list, start) => client.rowsOf(list, start),
+      perform: async () => {
+        throw new Error("the store is full");
+      },
+    });
+    await expect.poll(() => root.textContent).toContain("The store has no notes.");
+    newTextOf(root).value = "milk";
+    buttonNamed(root, "Write")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store is full"]);
+    expect(newTextOf(root).value).toBe("milk");
+  });
+
+  it("takes no other text of a note while it writes the note", async () => {
+    const client = clientOfNotes();
+    let finish = () => {};
+    const completion = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const root = show({
+      rowsOf: (list, start) => client.rowsOf(list, start),
+      perform: async (action, request) => {
+        await completion;
+        return client.perform(action, request);
+      },
+    });
+    newTextOf(root).value = "milk";
+    buttonNamed(root, "Write")?.click();
+    // why: the fields of a disabled set are disabled in a browser, which the document of the test does not work out.
+    const fields = newTextOf(root).closest("fieldset");
+    await expect.poll(() => fields?.disabled).toBe(true);
+    expect(fields?.contains(buttonNamed(root, "Write") ?? null)).toBe(true);
+    finish();
+    await expect.poll(() => textsOf(root)).toEqual(["milk"]);
+    expect(fields?.disabled).toBe(false);
+    expect(newTextOf(root).value).toBe("");
+  });
+
+  it("says why a note was not revised, and keeps the text it was to be revised to", async () => {
+    const client = clientOfNotes();
+    await client.perform(writeNote, { text: "milk" });
+    const root = show({
+      rowsOf: (list, start) => client.rowsOf(list, start),
+      perform: async () => {
+        throw new Error("the store is full");
+      },
+    });
+    await expect.poll(() => textsOf(root)).toEqual(["milk"]);
+    await revise(root, "milk, bread");
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store is full"]);
+    expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["milk, bread"]);
+  });
+
+  it("keeps the notes it read, and the text that one is being revised to, when it fails to read them again", async () => {
+    const reading = { isFailing: false };
+    const root = show(sourceOf(clientOfNotes(), reading));
+    await write(root, "milk");
+    await revise(root, "milk, bread");
+
+    reading.isFailing = true;
+    vi.setSystemTime(2_000);
+    newTextOf(root).value = "call Bob";
+    buttonNamed(root, "Write")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store reads nothing"]);
+    expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["milk, bread"]);
+
+    reading.isFailing = false;
+    vi.setSystemTime(3_000);
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["milk, bread", "call Bob"]);
+    expect(alertsOf(root)).toEqual([]);
+  });
+
+  it("does not say that the store has no notes when it fails to read them after the first is written, and shows that note once it reads them again", async () => {
+    const reading = { isFailing: false };
+    const root = show(sourceOf(clientOfNotes(), reading));
+    await expect.poll(() => root.textContent).toContain("The store has no notes.");
+
+    reading.isFailing = true;
+    newTextOf(root).value = "milk";
+    buttonNamed(root, "Write")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store reads nothing"]);
+    expect(root.textContent).not.toContain("The store has no notes.");
+
+    reading.isFailing = false;
+    buttonNamed(root, "Read again")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["milk"]);
+    expect(alertsOf(root)).toEqual([]);
+  });
+
+  it("gives no note to revise while it shows the notes as they were read before a failure, and gives the text that was saved once it reads them again", async () => {
+    const reading = { isFailing: false };
+    const root = show(sourceOf(clientOfNotes(), reading));
+    await write(root, "bread");
+    await revise(root, "bread, milk");
+
+    reading.isFailing = true;
+    vi.setSystemTime(2_000);
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store reads nothing"]);
+    await expect.poll(() => textsOf(root)).toEqual(["bread"]);
+    expect(buttonNamed(root, "Revise")).toBeUndefined();
+
+    reading.isFailing = false;
+    buttonNamed(root, "Read again")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["bread, milk"]);
+    buttonNamed(root, "Revise")?.click();
+    await expect.poll(() => revisedTextsOf(root).map(({ value }) => value)).toEqual(["bread, milk"]);
+    for (const revisedText of revisedTextsOf(root)) revisedText.value += ", eggs";
+    vi.setSystemTime(3_000);
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["bread, milk, eggs"]);
+  });
+
+  it("says why the notes are not read", async () => {
+    const client = clientOfNotes();
+    const root = show({
+      rowsOf: async () => {
+        throw new Error("the channel is closed");
+      },
+      perform: (action, request) => client.perform(action, request),
+    });
+    await expect.poll(() => alertsOf(root)).toEqual(["the channel is closed"]);
+  });
+});

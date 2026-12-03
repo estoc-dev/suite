@@ -96,6 +96,15 @@ describe("a channel over a socket", () => {
     await expect(client.lists()).rejects.toThrow("the channel closed before the reply");
   });
 
+  it("tells a client that is made after the socket closed that it is closed", async () => {
+    const { origin } = await startServer();
+    const socket = openSocket(origin, origin);
+    await once(socket, "open");
+    socket.close();
+    await once(socket, "close");
+    await expect(new Client(socketChannel(socket)).lists()).rejects.toThrow("the channel is closed");
+  });
+
   it("delivers queued messages before messages sent by an earlier open listener", async () => {
     const sockets = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     onTestFinished(() => sockets.close());
@@ -115,6 +124,7 @@ describe("a channel over a socket", () => {
       binaryType: "",
       readyState: 1,
       CONNECTING: 0,
+      CLOSED: 3,
       send: (data) => sentMessages.push(data),
       close() {},
       addEventListener() {},

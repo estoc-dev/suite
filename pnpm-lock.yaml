@@ -436,6 +436,46 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
 
+  packages/notes-web:
+    dependencies:
+      '@estoc/app':
+        specifier: workspace:*
+        version: link:../app
+      '@estoc/notes':
+        specifier: workspace:*
+        version: link:../notes
+      '@solidjs/web':
+        specifier: 2.0.3
+        version: 2.0.3(solid-js@2.0.3)
+      solid-js:
+        specifier: 2.0.3
+        version: 2.0.3
+    devDependencies:
+      '@estoc/store':
+        specifier: workspace:*
+        version: link:../store
+      '@solidjs/vite-plugin':
+        specifier: 3.0.1
+        version: 3.0.1(@solidjs/web@2.0.3(solid-js@2.0.3))(solid-js@2.0.3)(vite@8.3.8(@types/node@26.6.5))
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.5
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+      typescript:
+        specifier: ~7.0.0
+        version: 7.0.2
+      vite:
+        specifier: ^8.3.8
+        version: 8.3.8(@types/node@26.6.5)
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+
   packages/object:
     dependencies:
       '@noble/hashes':

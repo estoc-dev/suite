@@ -39,7 +39,7 @@ export function listOf(
   return { description: { name, rows: new LinkValue(rowSchema.link), order }, rowSchema, rows };
 }
 
-function pageIn<T>(items: readonly T[], start: number, limit: number): { start: number; items: T[] } {
+function pageIn<T>(items: readonly T[], start: number, limit = items.length): { start: number; items: T[] } {
   const first = start < 0 ? Math.max(items.length + start, 0) : Math.min(start, items.length);
   return { start: first, items: items.slice(first, first + Math.max(limit, 0)) };
 }

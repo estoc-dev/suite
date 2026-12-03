@@ -1,0 +1,9 @@
+import { Client, workerChannel } from "@estoc/app";
+import { render } from "@solidjs/web";
+import { NotesView } from "./notes-view.tsx";
+
+// why: Vite bundles the worker it finds at an address that is made this way.
+const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+// why: the page does not wait for the worker to open the store, as what is sent before that waits in the port.
+const client = new Client(workerChannel(worker));
+render(() => <NotesView source={client} />, document.querySelector("#app") as HTMLElement);

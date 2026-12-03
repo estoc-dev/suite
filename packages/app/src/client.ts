@@ -93,14 +93,19 @@ export class Client implements Reader {
     return lists.map((bytes) => decodeObject(bytes, listSchema));
   }
 
-  page(list: string, start: number, limit: number, blobCount?: number): Promise<Page> {
-    return this.#call(pageCall, { list, ...spanOf(start, limit, blobCount) });
+  page(list: string, start: number, limit?: number, blobCount?: number): Promise<Page> {
+    return this.#call(pageCall, {
+      list,
+      start,
+      ...(limit !== undefined && { limit }),
+      ...(blobCount !== undefined && { blobCount }),
+    });
   }
 
   async rowsOf<F extends ValueMap>(
     list: List<F>,
     start: number,
-    limit: number,
+    limit?: number,
     blobCount?: number,
   ): Promise<RowPage<F>> {
     const { rows, ...counts } = await this.page(list.name, start, limit, blobCount);

@@ -37,7 +37,7 @@ export const pageCall = {
   parameters: schema("Page Parameters", {
     list: string(),
     start: integer(),
-    limit: integer(),
+    limit: optional(integer()),
     blobCount: optional(integer()),
   }),
   result: schema("Page Result", { start: integer(), rowCount: integer(), blobCount: integer(), rows: array(bytes()) }),

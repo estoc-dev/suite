@@ -1,25 +1,17 @@
-import { type Channel, refuseCalls, serveWorkerChannels, workerChannel } from "@estoc/channel";
+import { type Channel, refuseCalls, type ServingWorker, serveWorkerChannels } from "@estoc/channel";
 import type { Runtime } from "./runtime.ts";
 
 const callsChannelName = "calls";
 const growthChannelName = "growth";
 
-type ServingWorker = Pick<Worker, "postMessage" | "addEventListener">;
-
-/**
- * - must: the worker called `serveInWorker`.
- * - must: whoever terminates the worker closes the channel too.
- */
+/** must: the entry of the worker calls `serveInWorker` as it starts. */
 export function callsChannel(worker: ServingWorker): Channel {
-  return workerChannel(worker, callsChannelName);
+  return worker.channelNamed(callsChannelName);
 }
 
-/**
- * - must: the worker called `serveInWorker`.
- * - must: whoever terminates the worker closes the channel too.
- */
+/** must: the entry of the worker calls `serveInWorker` as it starts. */
 export function growthChannel(worker: ServingWorker): Channel {
-  return workerChannel(worker, growthChannelName);
+  return worker.channelNamed(growthChannelName);
 }
 
 /**

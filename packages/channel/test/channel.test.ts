@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { setImmediate } from "node:timers/promises";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { type ChannelEnds, describeChannel, recordEventsOf } from "../src/conformance.ts";
 import {
   answerCalls,
@@ -10,8 +10,8 @@ import {
   type Channel,
   channelOver,
   portChannel,
+  ServingWorker,
   serveWorkerChannels,
-  workerChannel,
 } from "../src/index.ts";
 import { halfCall, thirdCall } from "./fixtures.ts";
 
@@ -86,20 +86,27 @@ const thirdAnswer = answerTo(thirdCall, async ({ of }) => ({ third: of / 3 }));
 function workerServing(services: Parameters<typeof serveWorkerChannels>[1]) {
   const scope = new EventTarget();
   serveWorkerChannels(scope, services);
-  return Object.assign(new EventTarget(), {
+  const terminate = vi.fn();
+  const madeWorker = Object.assign(new EventTarget(), {
     postMessage: (data: unknown) => scope.dispatchEvent(new MessageEvent("message", { data })),
+    terminate,
   });
+  const worker = new ServingWorker(madeWorker);
+  onTestFinished(() => worker.terminate());
+  return { worker, terminate, giveError: () => madeWorker.dispatchEvent(new Event("error")) };
 }
 
-function channelTo(worker: Parameters<typeof workerChannel>[0], name: string): Channel {
-  const channel = workerChannel(worker, name);
+function channelTo(worker: ServingWorker, name: string): Channel {
+  const channel = worker.channelNamed(name);
   onTestFinished(() => channel.close());
   return channel;
 }
 
+const waitingService = () => Promise.withResolvers<void>().promise;
+
 describe("the channel to a worker", () => {
   it("carries the calls of a caller to the service that the worker has for its name", async () => {
-    const worker = workerServing([
+    const { worker } = workerServing([
       ["halves", (channel) => answerCalls(channel, [halfAnswer])],
       ["thirds", (channel) => answerCalls(channel, [thirdAnswer])],
     ]);
@@ -110,14 +117,14 @@ describe("the channel to a worker", () => {
   });
 
   it("closes where the worker has no service for its name, which fails the calls made before", async () => {
-    const worker = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
+    const { worker } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
     const call = new Caller(channelTo(worker, "thirds")).call(halfCall, { of: 4 });
     await expect(call).rejects.toThrow("the channel closed before the reply");
   });
 
   it("closes once the service that the worker has for its name ends", async () => {
     const service = Promise.withResolvers<void>();
-    const worker = workerServing([["halves", () => service.promise]]);
+    const { worker } = workerServing([["halves", () => service.promise]]);
     const { events } = recordEventsOf(channelTo(worker, "halves"));
     await setImmediate();
     expect(events).toEqual([]);
@@ -126,16 +133,67 @@ describe("the channel to a worker", () => {
   });
 
   it("closes once the worker gives an error, which fails the calls made before", async () => {
-    const worker = workerServing([["halves", () => Promise.withResolvers<void>().promise]]);
-    const call = new Caller(workerChannel(worker, "halves")).call(halfCall, { of: 4 });
-    worker.dispatchEvent(new Event("error"));
+    const { worker, giveError } = workerServing([["halves", waitingService]]);
+    const call = new Caller(worker.channelNamed("halves")).call(halfCall, { of: 4 });
+    giveError();
     await expect(call).rejects.toThrow("the channel closed before the reply");
   });
 
   it("tells a caller that is made after the worker gave an error that it is closed", async () => {
-    const worker = workerServing([["halves", () => Promise.withResolvers<void>().promise]]);
-    const channel = workerChannel(worker, "halves");
-    worker.dispatchEvent(new Event("error"));
+    const { worker, giveError } = workerServing([["halves", waitingService]]);
+    const channel = worker.channelNamed("halves");
+    giveError();
     await expect(new Caller(channel).call(halfCall, { of: 4 })).rejects.toThrow("the channel is closed");
+  });
+
+  it("is closed from the first where it is opened after the worker gave an error", async () => {
+    const { worker, giveError } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
+    const firstCall = new Caller(worker.channelNamed("halves")).call(halfCall, { of: 4 });
+    giveError();
+    await expect(firstCall).rejects.toThrow("the channel closed before the reply");
+    const { events } = recordEventsOf(worker.channelNamed("halves"));
+    expect(events).toEqual(["closed"]);
+  });
+
+  it("gives a receiver that comes after the worker gave an error what its service sent before, whether or not the service had ended, and then tells it", async () => {
+    const { worker, giveError } = workerServing([
+      ["sevens that end", async (channel) => channel.send(Uint8Array.of(7))],
+      [
+        "sevens that wait",
+        (channel) => {
+          channel.send(Uint8Array.of(7));
+          return waitingService();
+        },
+      ],
+    ]);
+    const [ofEndedService, ofWaitingService] = [
+      worker.channelNamed("sevens that end"),
+      worker.channelNamed("sevens that wait"),
+    ];
+    // why: neither channel has a receiver that could say what has arrived, so one that was opened after
+    // them and is told of its close stands for it.
+    await recordEventsOf(worker.channelNamed("sevens that end")).isToldOfClose;
+    await setImmediate();
+    giveError();
+    expect(recordEventsOf(ofEndedService).events).toEqual([7, "closed"]);
+    expect(recordEventsOf(ofWaitingService).events).toEqual([7, "closed"]);
+  });
+});
+
+describe("a serving worker", () => {
+  it("terminates the worker that it was made with once that gives an error", () => {
+    const { terminate, giveError } = workerServing([]);
+    expect(terminate).not.toHaveBeenCalled();
+    giveError();
+    expect(terminate).toHaveBeenCalledOnce();
+  });
+
+  it("tells the receiver of each channel of its close at once when it is terminated, and that of one opened after", () => {
+    const { worker, terminate } = workerServing([["halves", waitingService]]);
+    const { events } = recordEventsOf(worker.channelNamed("halves"));
+    worker.terminate();
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(events).toEqual(["closed"]);
+    expect(recordEventsOf(worker.channelNamed("halves")).events).toEqual(["closed"]);
   });
 });

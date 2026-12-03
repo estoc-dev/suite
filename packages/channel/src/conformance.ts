@@ -61,6 +61,16 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
       expect(recordEventsOf(far).events).toEqual([1, 2, "closed"]);
     });
 
+    it("gives a receiver what waited for it, though its end closed after the other end had", async () => {
+      const { near, far, nextCloseAtFar } = await ends();
+      const close = nextCloseAtFar();
+      near.send(Uint8Array.of(1));
+      near.close();
+      await close;
+      far.close();
+      expect(recordEventsOf(far).events).toEqual([1, "closed"]);
+    });
+
     it("gives a receiver that comes after its end closed none of what waited for it", async () => {
       const { near, far, nextMessageAtFar } = await ends();
       const arrival = nextMessageAtFar();

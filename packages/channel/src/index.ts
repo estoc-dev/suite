@@ -7,6 +7,6 @@ export {
   type ChannelService,
   channelOver,
   portChannel,
+  ServingWorker,
   serveWorkerChannels,
-  workerChannel,
 } from "./channel.ts";

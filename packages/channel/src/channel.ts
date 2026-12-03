@@ -57,6 +57,7 @@ export function channelOver(carrier: Carrier): Channel {
       if (isClosed) onClose();
     },
     close() {
+      if (isClosed) return;
       carrier.close();
       waitingMessages.length = 0;
       tellOfClose();
@@ -64,14 +65,8 @@ export function channelOver(carrier: Carrier): Channel {
   };
 }
 
-/**
- * - why: a browser gives a port no event when either end closes, so the end that closes sends `null`
- *   first, which is not a message.
- * - must: an end that is ended without closing, as by terminating its worker, sends nothing, so
- *   whoever ends it closes the other end too.
- */
-export function portChannel(port: MessagePort): Channel {
-  return channelOver({
+function portCarrier(port: MessagePort): Carrier {
+  return {
     send: (message) => port.postMessage(message),
     close() {
       port.postMessage(null);
@@ -85,7 +80,17 @@ export function portChannel(port: MessagePort): Channel {
       });
       port.start();
     },
-  });
+  };
+}
+
+/**
+ * - why: a browser gives a port no event when either end closes, so the end that closes sends `null`
+ *   first, which is not a message.
+ * - must: an end that is ended without closing, as by terminating its worker, sends nothing, so
+ *   whoever ends it closes the other end too.
+ */
+export function portChannel(port: MessagePort): Channel {
+  return channelOver(portCarrier(port));
 }
 
 /**
@@ -100,22 +105,56 @@ interface NamedPort {
 }
 
 /**
+ * - must: make this in the step that makes the worker, as a worker that did not load gives its error once.
  * - must: the worker serves its channels with `serveWorkerChannels`.
- * - must: whoever terminates the worker closes the channel too.
+ * - must: whoever ends the worker does it with `terminate` here.
  */
-export function workerChannel(worker: Pick<Worker, "postMessage" | "addEventListener">, name: string): Channel {
-  const { port1, port2 } = new MessageChannel();
-  worker.postMessage({ name, port: port2 } satisfies NamedPort, [port2]);
-  const channel = portChannel(port1);
-  // why: a worker that did not load, or that threw what nothing in it caught, closes no port.
-  worker.addEventListener("error", () => channel.close());
-  return channel;
+export class ServingWorker {
+  readonly #worker: Pick<Worker, "postMessage" | "addEventListener" | "terminate">;
+  readonly #tellersOfEnd = new Set<() => void>();
+  #hasEnded = false;
+
+  constructor(worker: Pick<Worker, "postMessage" | "addEventListener" | "terminate">) {
+    this.#worker = worker;
+    // why: a worker gives an error where it did not load and where it threw what nothing in it caught, and
+    // one that threw runs on. Each is taken to have failed and is terminated, so that no service in it
+    // waits on a channel that the page was told is closed.
+    worker.addEventListener("error", () => this.terminate());
+  }
+
+  channelNamed(name: string): Channel {
+    const { port1, port2 } = new MessageChannel();
+    this.#worker.postMessage({ name, port: port2 } satisfies NamedPort, [port2]);
+    const { send, close, listen } = portCarrier(port1);
+    return channelOver({
+      send,
+      close,
+      listen: (onMessage, onClose) => {
+        listen(onMessage, onClose);
+        // why: a worker that ended closes no port, and to the channel that is the other end closing: what
+        // it sent before still waits for the receiver.
+        const tellOfEnd = () => {
+          port1.close();
+          onClose();
+        };
+        if (this.#hasEnded) tellOfEnd();
+        else this.#tellersOfEnd.add(tellOfEnd);
+      },
+    });
+  }
+
+  terminate(): void {
+    this.#worker.terminate();
+    this.#hasEnded = true;
+    for (const tellOfEnd of this.#tellersOfEnd) tellOfEnd();
+    this.#tellersOfEnd.clear();
+  }
 }
 
 /**
  * - must: call this as the worker starts and before it awaits anything, so the listener is in place for
  *   a channel that a page opens as soon as the worker is made.
- * - must: the worker is sent nothing but by `workerChannel`.
+ * - must: the worker is sent nothing but by a `ServingWorker`.
  */
 export function serveWorkerChannels(
   scope: Pick<EventTarget, "addEventListener">,

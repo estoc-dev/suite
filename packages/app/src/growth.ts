@@ -12,8 +12,8 @@ export class Growth {
 
   constructor(channel: Channel) {
     const growthAnswer = answerTo(growthCall, async ({ blobCount }) => {
-      // why: each telling reads the count on its own and nothing puts the tellings in order, so a lower
-      // count can come after a higher one.
+      // why: the count that is read as the page joins can come after that of a batch that was put since,
+      // which is the higher one.
       this.#toldBlobCount = Math.max(this.#toldBlobCount, blobCount);
       for (const wait of this.#waits) {
         if (wait.blobCount >= this.#toldBlobCount) continue;

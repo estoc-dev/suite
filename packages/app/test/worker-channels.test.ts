@@ -1,3 +1,4 @@
+import { ServingWorker } from "@estoc/channel";
 import { LinkValue } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { Client, callsChannel, Growth, growthChannel, listedAction, Runtime } from "../src/index.ts";
@@ -7,15 +8,17 @@ import { annotate, appListing, note, storeOfNote } from "./fixtures.ts";
 function pageOfWorker(runtime: Promise<Runtime>): { client: Client; growth: Growth } {
   const scope = new EventTarget();
   serveRuntimeChannels(scope, runtime);
-  const worker = Object.assign(new EventTarget(), {
-    postMessage: (data: unknown) => scope.dispatchEvent(new MessageEvent("message", { data })),
-  });
-  const [calls, told] = [callsChannel(worker), growthChannel(worker)];
+  const worker = new ServingWorker(
+    Object.assign(new EventTarget(), {
+      postMessage: (data: unknown) => scope.dispatchEvent(new MessageEvent("message", { data })),
+      terminate() {},
+    }),
+  );
+  const channels = [callsChannel(worker), growthChannel(worker)] as const;
   onTestFinished(() => {
-    calls.close();
-    told.close();
+    for (const channel of channels) channel.close();
   });
-  return { client: new Client(calls), growth: new Growth(told) };
+  return { client: new Client(channels[0]), growth: new Growth(channels[1]) };
 }
 
 describe("a page of a worker that serves a runtime", () => {

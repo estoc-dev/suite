@@ -94,35 +94,30 @@ describe("the page of notes", () => {
     await expect.poll(() => textsOf(root)).toEqual(["milk"]);
   });
 
-  it("keeps the text that a note is being revised to while another note is written", async () => {
-    const root = show(clientOfNotes());
-    await write(root, "milk");
-    await revise(root, "milk, bread");
-
-    vi.setSystemTime(2_000);
-    await write(root, "call Bob");
-    expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["milk, bread"]);
-  });
-
-  it("shows the twenty notes written last, and those before them once it is asked for earlier notes", async () => {
+  it("shows every note of the store, and keeps the text that the first is being revised to while another is written", async () => {
     const source = clientOfNotes();
-    const texts = Array.from({ length: 21 }, (_, index) => `note ${index}`);
+    const texts = Array.from({ length: 20 }, (_, index) => `note ${index}`);
     for (const [index, text] of texts.entries()) {
       vi.setSystemTime(1_000 + index);
       await source.perform(writeNote, { text });
     }
     const root = show(source);
-    await expect.poll(() => textsOf(root)).toEqual(texts.slice(1).reverse());
-
-    buttonNamed(root, "Show earlier notes")?.click();
     await expect.poll(() => textsOf(root)).toEqual([...texts].reverse());
-    expect(buttonNamed(root, "Show earlier notes")).toBeUndefined();
+    await revise(noteShowing(root, "note 0"), "note 0, unfinished");
+
+    vi.setSystemTime(2_000);
+    await write(root, "note 20");
+    expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["note 0, unfinished"]);
+
+    vi.setSystemTime(3_000);
+    buttonNamed(root, "Save")?.click();
+    await expect.poll(() => textsOf(root)).toEqual(["note 0, unfinished", "note 20", ...texts.slice(1).reverse()]);
   });
 
   it("says why a note was not written, and keeps the text it was to be written from", async () => {
     const client = clientOfNotes();
     const root = show({
-      rowsOf: (list, start, limit) => client.rowsOf(list, start, limit),
+      rowsOf: (list, start) => client.rowsOf(list, start),
       perform: async () => {
         throw new Error("the store is full");
       },
@@ -137,13 +132,13 @@ describe("the page of notes", () => {
   it("takes no other text of a note while it writes the note", async () => {
     const client = clientOfNotes();
     let finish = () => {};
-    const isFinished = new Promise<void>((resolve) => {
+    const completion = new Promise<void>((resolve) => {
       finish = resolve;
     });
     const root = show({
-      rowsOf: (list, start, limit) => client.rowsOf(list, start, limit),
+      rowsOf: (list, start) => client.rowsOf(list, start),
       perform: async (action, request) => {
-        await isFinished;
+        await completion;
         return client.perform(action, request);
       },
     });
@@ -163,7 +158,7 @@ describe("the page of notes", () => {
     const client = clientOfNotes();
     await client.perform(writeNote, { text: "milk" });
     const root = show({
-      rowsOf: (list, start, limit) => client.rowsOf(list, start, limit),
+      rowsOf: (list, start) => client.rowsOf(list, start),
       perform: async () => {
         throw new Error("the store is full");
       },

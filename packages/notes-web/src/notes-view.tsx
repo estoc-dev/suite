@@ -6,8 +6,6 @@ import { createMemo, createSignal, Errored, For, Loading, refresh, Show } from "
 
 export type NotesSource = Pick<Client, "rowsOf" | "perform">;
 
-const shownNoteStep = 20;
-
 const failureView = (error: unknown): JSX.Element => (
   <p class="problem" role="alert">
     {error instanceof Error ? error.message : String(error)}
@@ -32,13 +30,13 @@ function TextForm(props: {
         // why: an event names the form only while it is dispatched.
         const form = event.currentTarget;
         setIsSubmitting(true);
-        const failed = await props.onSubmit(field.value).then(
+        const submissionFailure = await props.onSubmit(field.value).then(
           () => undefined,
           (error: unknown) => ({ error }),
         );
-        setFailure(failed);
+        setFailure(submissionFailure);
         setIsSubmitting(false);
-        if (failed !== undefined) return;
+        if (submissionFailure !== undefined) return;
         form.reset();
         props.onDone?.();
       }}
@@ -51,7 +49,7 @@ function TextForm(props: {
           {props.children}
         </p>
       </fieldset>
-      <Show when={failure()}>{(failed) => failureView(failed().error)}</Show>
+      <Show when={failure()}>{(shownFailure) => failureView(shownFailure().error)}</Show>
     </form>
   );
 }
@@ -92,15 +90,15 @@ function NoteView(props: { version: NoteVersionObject; onRevise: (text: string) 
 }
 
 export function NotesView(props: { source: NotesSource }) {
-  const [shownLimit, setShownLimit] = createSignal(shownNoteStep);
-  const page = createMemo(() => props.source.rowsOf(notesList, -shownLimit(), shownLimit()));
-  const lastEditedFirst = createMemo(() => [...page().rows].reverse());
+  // why: the whole list is read, so a note stays on the page, with what is being typed for it, as others are written.
+  const notes = createMemo(() => props.source.rowsOf(notesList, 0));
+  const lastEditedFirst = createMemo(() => [...notes().rows].reverse());
 
-  // why: an action is done for its form once the notes are read again, so the form closes over the notes
-  // as they are after it; a reading that fails is said where the notes are shown, and not as the action failing.
+  // why: a form that closed before the notes are read again would show the note as it was before the action.
+  // The action is done by then, so a reading that fails is said where the notes are shown, and not in the form.
   async function readAfter(action: Promise<unknown>): Promise<void> {
     await action;
-    await refresh(page).catch(() => {});
+    await refresh(notes).catch(() => {});
   }
 
   return (
@@ -116,7 +114,7 @@ export function NotesView(props: { source: NotesSource }) {
       </section>
       <Errored fallback={(error) => failureView(error())}>
         <Loading fallback={<p class="note">Reading the notes.</p>}>
-          <Show when={page().rowCount > 0} fallback={<p class="note">The store has no notes.</p>}>
+          <Show when={notes().rowCount > 0} fallback={<p class="note">The store has no notes.</p>}>
             <ul class="notes">
               <For each={lastEditedFirst()} keyed={(version) => version.data.note.link}>
                 {(version) => (
@@ -131,13 +129,6 @@ export function NotesView(props: { source: NotesSource }) {
                 )}
               </For>
             </ul>
-            <Show when={page().rowCount > page().rows.length}>
-              <p>
-                <button type="button" class="quiet" onClick={() => setShownLimit((limit) => limit + shownNoteStep)}>
-                  Show earlier notes
-                </button>
-              </p>
-            </Show>
           </Show>
         </Loading>
       </Errored>

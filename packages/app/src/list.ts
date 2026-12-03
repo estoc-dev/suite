@@ -6,10 +6,10 @@ export interface List<F extends ValueMap = ValueMap> {
   readonly name: string;
   readonly rowSchema: Schema<F>;
   readonly order: readonly string[];
-  page(store: Store, snapshot: Collection, start: number, limit: number): Promise<Page>;
+  page(store: Store, snapshot: Collection, start: number, limit?: number): Promise<Page>;
 }
 
-export function stretchIn(count: number, start: number, limit: number): { start: number; count: number } {
+export function stretchIn(count: number, start: number, limit = count): { start: number; count: number } {
   const first = start < 0 ? Math.max(count + start, 0) : Math.min(start, count);
   return { start: first, count: Math.max(limit, 0) };
 }

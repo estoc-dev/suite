@@ -119,6 +119,7 @@ describe("a client of a runtime", () => {
   it.each([
     ["from where it starts, up to its limit", 1, 2, 1, [1, 2]],
     ["up to the end of the list where its limit goes past", 3, 10, 3, [3]],
+    ["up to the end of the list where it has no limit", 1, undefined, 1, [1, 2, 3]],
     ["counted from the end where its start is below zero", -2, 10, 2, [2, 3]],
     ["from the front where its start is further below zero than the list is long", -10, 2, 0, [0, 1]],
     ["of no rows at the end of the list where its start is past the end", 9, 2, 4, []],

@@ -31,6 +31,7 @@ export function portChannel(port: MessagePort): Channel {
   return {
     send: (message) => port.postMessage(message),
     receive(onMessage, onClose) {
+      if (isClosed) return onClose();
       notifyReceiver = onClose;
       port.addEventListener("message", ({ data }) => (data === null ? finish() : onMessage(data as Uint8Array)));
       port.start();
@@ -60,6 +61,7 @@ interface Socket {
   binaryType: string;
   readonly readyState: number;
   readonly CONNECTING: number;
+  readonly CLOSED: number;
   send(data: Uint8Array<ArrayBuffer>): void;
   close(): void;
   addEventListener(type: "open" | "error", listener: () => void): void;
@@ -84,6 +86,7 @@ export function socketChannel(socket: Socket): Channel {
       else waitingMessages.push(message);
     },
     receive(onMessage, onClose) {
+      if (socket.readyState === socket.CLOSED) return onClose();
       socket.addEventListener("message", ({ data }) => onMessage(new Uint8Array(data as ArrayBuffer)));
       socket.addEventListener("close", onClose);
     },

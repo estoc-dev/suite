@@ -15,11 +15,17 @@ describe("the channel to a worker", () => {
     channel.close();
   });
 
-  it("closes once the worker gives an error", async () => {
+  it("closes once the worker gives an error, which fails the calls made before", async () => {
+    const worker = workerServing(() => {});
+    const reply = new Client(workerChannel(worker)).lists();
+    worker.dispatchEvent(new Event("error"));
+    await expect(reply).rejects.toThrow("the channel closed before the reply");
+  });
+
+  it("tells a client that is made after the worker gave an error that it is closed", async () => {
     const worker = workerServing(() => {});
     const channel = workerChannel(worker);
-    const isClosed = new Promise<void>((resolve) => channel.receive(() => {}, resolve));
     worker.dispatchEvent(new Event("error"));
-    await isClosed;
+    await expect(new Client(channel).lists()).rejects.toThrow("the channel is closed");
   });
 });

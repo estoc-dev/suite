@@ -135,4 +135,28 @@ describe("serve", () => {
     await server.close();
     expect(await closing).toMatchObject({ code: 1001 });
   });
+
+  it("closes while its handler looks at an upgrade, which opens no socket though the handler takes it then", async () => {
+    let enter = () => {};
+    const entered = new Promise<void>((resolve) => (enter = resolve));
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const take = vi.fn();
+    const server = await startServer(async () => {
+      enter();
+      await answered;
+      return take;
+    });
+    const socket = openSocket(server.origin);
+    const opened = vi.fn();
+    socket.addEventListener("open", opened);
+    const closed = eventOf(socket, "close");
+    await entered;
+    const closing = server.close();
+    answer();
+    await closing;
+    await closed;
+    expect(opened).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+  });
 });

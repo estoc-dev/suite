@@ -57,6 +57,9 @@ export async function serve(handler: Handler, port: number, host = "127.0.0.1"):
   return {
     origin,
     close() {
+      // why: closing `sockets` closes none of its clients; it turns away each upgrade that a handler
+      // answers from then on, which would open a socket once the ones open now were told.
+      sockets.close();
       for (const webSocket of sockets.clients) webSocket.close(GOING_AWAY_CODE);
       return new Promise((resolve) => server.close(() => resolve()));
     },

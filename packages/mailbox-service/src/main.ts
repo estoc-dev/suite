@@ -47,16 +47,19 @@ async function start(): Promise<void> {
     terms,
   });
   const server = await serve(
-    async (request) => {
-      const since = performance.now();
-      let status = 500;
-      try {
-        const response = await service.fetch(request);
-        status = response.status;
-        return response;
-      } finally {
-        console.log(`${request.method} ${status} ${Math.round(performance.now() - since)} ms`);
-      }
+    {
+      async fetch(request) {
+        const since = performance.now();
+        let status = 500;
+        try {
+          const response = await service.fetch(request);
+          status = response.status;
+          return response;
+        } finally {
+          console.log(`${request.method} ${status} ${Math.round(performance.now() - since)} ms`);
+        }
+      },
+      channelServiceAt: (pathname) => service.channelServiceAt(pathname),
     },
     port,
     process.env.MAILBOX_HOST,

@@ -2,7 +2,7 @@ import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/store";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
-import { answer } from "./answer.ts";
+import { Refusal } from "./answer.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import type { Notary } from "./notary.ts";
 import type { ReceivedRequest } from "./received-request.ts";
@@ -12,7 +12,7 @@ type AcknowledgedMailbox = { readonly mailbox: OpenMailbox; readonly isOpen: boo
 
 const newId = () => hex.encode(crypto.getRandomValues(new Uint8Array(16)));
 
-export class AcknowledgeMailboxTask implements Task<Response | AcknowledgedMailbox> {
+export class AcknowledgeMailboxTask implements Task<AcknowledgedMailbox> {
   readonly #notary: Notary;
   readonly #accounts: Pick<Accounts, "has">;
   readonly #mailboxes: Pick<Mailboxes, "mailboxOpenedBy">;
@@ -33,14 +33,12 @@ export class AcknowledgeMailboxTask implements Task<Response | AcknowledgedMailb
     this.#offer = offer;
   }
 
-  async outcomeAt(reading: Reading): Promise<TaskOutcome<Response | AcknowledgedMailbox>> {
-    const signedRequest = await this.#received.signedObjectHonoredIn(reading, mailboxRequestSchema);
-    if (signedRequest instanceof Response) return { output: signedRequest };
-    const { signature, object, bundle } = signedRequest;
+  async outcomeAt(reading: Reading): Promise<TaskOutcome<AcknowledgedMailbox>> {
+    const { signature, object, bundle } = await this.#received.signedObjectHonoredIn(reading, mailboxRequestSchema);
     if (object.data.offer.link !== this.#offer.link)
-      return { output: answer(400, `the request asks for ${object.data.offer.link}, not the offer`) };
+      throw new Refusal(400, `the request asks for ${object.data.offer.link}, not the offer`);
     const { identifier } = signature.signedIdentity.identity;
-    if (!(await this.#accounts.has(identifier))) return { output: answer(403, `${identifier} has no account here`) };
+    if (!(await this.#accounts.has(identifier))) throw new Refusal(403, `${identifier} has no account here`);
     const openMailbox = await this.#mailboxes.mailboxOpenedBy(signature.link);
     if (openMailbox !== undefined) return { output: { mailbox: openMailbox, isOpen: true } };
     const [sendId, pickupId] = [newId(), newId()];

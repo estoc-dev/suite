@@ -13,7 +13,7 @@ export interface Pickup {
    * - must: an implementation ends once `signal` aborts, and, unless the transport waits for more to
    *   come, once nothing more waits.
    * - must: an arrival handed out stays until it is dropped, so one that the receiver fails to keep
-   *   comes again on a later call.
+   *   comes again, on a later call or later in the same one.
    */
   arrivals(signal?: AbortSignal): AsyncIterable<Arrival>;
 }

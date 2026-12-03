@@ -1,4 +1,4 @@
-import { type Answer, answerCalls, answerTo, type Channel } from "@estoc/channel";
+import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
 import { heldObjects, type Store, Tasks, type UniformCollection } from "@estoc/store";
 import type { ListedAction } from "./action.ts";
@@ -7,6 +7,7 @@ import {
   actionSchema,
   actionsCall,
   blobCall,
+  growthCall,
   type LinkPageData,
   listSchema,
   listsCall,
@@ -36,15 +37,24 @@ async function linkPageOf<N extends string>(
   };
 }
 
+// why: a call fails where the page refuses it or its channel closed, and neither leaves the runtime
+// anything to do.
+function tellBlobCount(growthCaller: Caller, blobCount: number): void {
+  growthCaller.call(growthCall, { blobCount }).catch(() => {});
+}
+
 /**
  * must: a page is given the whole of the store, Secrets as well, and has any of the actions of the app
  * performed on any request, so serve only pages whose user is inside the boundary that the store is in.
  */
 export class Runtime {
   readonly #answers: readonly Answer[];
+  readonly #growthCallers = new Set<Caller>();
+  readonly #store: Store;
 
   /** must: `store` was made with a table of the functions of `app`. */
   constructor(store: Store, { lists, actions }: App) {
+    this.#store = store;
     const listsByName = new Map<string, List>();
     for (const list of lists) {
       if (listsByName.has(list.name)) throw new Error(`two lists are named ${list.name}`);
@@ -88,7 +98,11 @@ export class Runtime {
     );
     const snapshotOf = (blobCount: number | undefined) =>
       blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount);
-    const tasks = new Tasks(store, Date.now);
+    // why: told as each batch is put and not as an action answers, since an action that fails may
+    // have written before it did.
+    const tasks = new Tasks(store, Date.now, (blobCount) => {
+      for (const growthCaller of this.#growthCallers) tellBlobCount(growthCaller, blobCount);
+    });
     this.#answers = [
       answerTo(blobCall, async ({ link: { link } }) => {
         const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
@@ -122,5 +136,23 @@ export class Runtime {
 
   serve(channel: Channel): Promise<void> {
     return answerCalls(channel, this.#answers);
+  }
+
+  /**
+   * why: the page is told the count as it joins as well, so that what was written before it joined
+   * and after it last read is not left untold.
+   */
+  async tellOfGrowth(channel: Channel): Promise<void> {
+    const growthCaller = new Caller(channel);
+    this.#growthCallers.add(growthCaller);
+    try {
+      tellBlobCount(growthCaller, (await this.#store.snapshot()).blobCount);
+    } catch {
+      // why: a page whose channel is open takes it that it was told what the store held as it joined,
+      // so the channel to one that cannot be told closes.
+      channel.close();
+    }
+    await growthCaller.isToldOfClose;
+    this.#growthCallers.delete(growthCaller);
   }
 }

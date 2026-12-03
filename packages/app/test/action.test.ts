@@ -2,7 +2,6 @@ import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
 import {
   decodeObject,
-  type EncodedObject,
   encodeObject,
   LinkValue,
   linkOf,
@@ -11,43 +10,24 @@ import {
   readObject,
   type ValueMap,
 } from "@estoc/object";
-import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { actionOver, type Batch, SqliteBackend, Store, type Task } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
-import { appListing, clientOf, image, note, noteSchema, storeOfNote } from "./fixtures.ts";
+import {
+  annotate,
+  annotatedSchema,
+  appListing,
+  clientOf,
+  emptyStore,
+  image,
+  lateNote,
+  note,
+  noteSchema,
+  storeOfNote,
+  tellTime,
+  writeThenFail,
+} from "./fixtures.ts";
 
 const { secretKeys } = identityKit;
-
-const annotatedSchema = schema("Annotated", { annotation: link() });
-
-const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
-
-const annotate = actionOver(
-  schema("Annotate", { note: link<EncodedObject<DataOf<typeof noteSchema>>>(), text: string() }),
-  annotatedSchema,
-  async ({ note: annotated, text }, tasks) => {
-    const annotation = encodeObject(noteSchema, { text, image: new LinkValue(annotated.link) });
-    await tasks.run(taskProposing({ roots: [annotation.link], blobs: [annotation.bytes] }));
-    return { annotation: new LinkValue(annotation.link) };
-  },
-).taking("note", noteSchema);
-
-const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
-
-const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
-  await tasks.run(taskProposing({ roots: [lateNote.link], blobs: [lateNote.bytes, ...noteSchema.blobs] }));
-  throw new Error("the action failed after it wrote");
-});
-
-const tellTime = actionOver(
-  schema("Tell Time", {}),
-  schema("Time", { at: integer() }),
-  (_, __, { clock }: { readonly clock: () => number }) => ({ at: clock() }),
-);
-
-const emptyStore = () => new Store(new SqliteBackend(nodeDatabases()));
 
 describe("a client of a runtime that is given actions", () => {
   it("lists them in the order given, each by the schemas of its request and its result and of what its fields take", async () => {

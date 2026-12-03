@@ -281,15 +281,17 @@ export class SqliteBackend {
    * snapshot takes the blobs listed up to a blob to hold its closure, and nothing here checks that
    * they do.
    */
-  async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    this.#inTransaction(() => {
+  async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
+    return this.#inTransaction(() => {
       for (const [link, bytes] of blobs) this.#run(sql`INSERT OR IGNORE INTO store.blobs VALUES (${link}, ${bytes})`);
+      // why: counted in the transaction that puts them, so the count is of the blobs held once these
+      // were put, with none that another connection put since, and a count that fails leaves none put.
+      return this.#blobCount();
     });
   }
 
   async blobCount(): Promise<number> {
-    const [counted] = this.#run(sql`SELECT count(*) AS blobCount FROM store.blobs`);
-    return counted?.blobCount as number;
+    return this.#blobCount();
   }
 
   async keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
@@ -381,11 +383,17 @@ export class SqliteBackend {
     return this.#connection.run(text, values);
   }
 
-  #inTransaction(write: () => void): void {
+  #blobCount(): number {
+    const [counted] = this.#run(sql`SELECT count(*) AS blobCount FROM store.blobs`);
+    return counted?.blobCount as number;
+  }
+
+  #inTransaction<T>(write: () => T): T {
     this.#run(sql`BEGIN`);
     try {
-      write();
+      const written = write();
       this.#run(sql`COMMIT`);
+      return written;
     } catch (error) {
       // why: SQLite rolls back by itself on some errors, such as a full disk.
       if (this.#connection.isInTransaction) this.#run(sql`ROLLBACK`);

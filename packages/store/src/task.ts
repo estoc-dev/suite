@@ -67,10 +67,12 @@ class StoreReading implements Reading {
 class StoreTasks implements Tasks {
   readonly #store: Store;
   readonly #clock: () => UnixMilliseconds;
+  readonly #tellBlobCount: (blobCount: number) => void;
 
-  constructor(store: Store, clock: () => UnixMilliseconds) {
+  constructor(store: Store, clock: () => UnixMilliseconds, tellBlobCount: (blobCount: number) => void = () => {}) {
     this.#store = store;
     this.#clock = clock;
+    this.#tellBlobCount = tellBlobCount;
   }
 
   async reading(): Promise<Reading> {
@@ -85,9 +87,17 @@ class StoreTasks implements Tasks {
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
     const { output, batch } = await settledOutcomeOf(task, await this.reading());
-    if (batch !== undefined) await this.#store.commit(batch);
+    if (batch !== undefined) this.#tellBlobCount(await this.#store.commit(batch));
     return output;
   }
 }
 
-export const Tasks: new (store: Store, clock: () => UnixMilliseconds) => Tasks = StoreTasks;
+/**
+ * must: `tellBlobCount` does not throw. It is called with the count of blobs the store holds once
+ * the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
+ */
+export const Tasks: new (
+  store: Store,
+  clock: () => UnixMilliseconds,
+  tellBlobCount?: (blobCount: number) => void,
+) => Tasks = StoreTasks;

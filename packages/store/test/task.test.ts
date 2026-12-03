@@ -146,6 +146,26 @@ describe("a task", () => {
     expect(await textsOfNotesListedIn(await new Tasks(store, ticking(2000)).reading())).toEqual(["soup"]);
   });
 
+  it("has the count of blobs the store holds told once its batch is put, and nothing told when it gives no batch", async () => {
+    const store = newStore();
+    const toldCounts: number[] = [];
+    const tasks = new Tasks(store, ticking(1000), (blobCount) => toldCounts.push(blobCount));
+    await tasks.run({ outcomeAt: async () => ({ output: "soup" }) });
+    expect(toldCounts).toEqual([]);
+    await tasks.run(taskWritingNote("soup"));
+    expect(toldCounts).toEqual([(await store.snapshot()).blobCount]);
+  });
+
+  it("tells no count as the store refuses its batch", async () => {
+    const toldCounts: number[] = [];
+    const tasks = new Tasks(newStore(), ticking(1000), (blobCount) => toldCounts.push(blobCount));
+    const run = tasks.run({
+      outcomeAt: async () => ({ output: "soup", batch: { roots: [note("soup").link], blobs: [] } }),
+    });
+    await expect(run).rejects.toThrow(RefusedBatch);
+    expect(toldCounts).toEqual([]);
+  });
+
   it("has nothing put when it gives no batch", async () => {
     const store = newStore();
     const output = await new Tasks(store, ticking(1000)).run({ outcomeAt: async () => ({ output: "soup" }) });

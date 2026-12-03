@@ -973,12 +973,12 @@ async function queueAt(
 class InterruptedBackend extends SqliteBackend {
   isInterrupted = false;
 
-  override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
+  override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
     if (this.isInterrupted && recordsWrittenObject(blobs)) {
       this.isInterrupted = false;
       throw new Error("the write was interrupted");
     }
-    await super.put(blobs);
+    return super.put(blobs);
   }
 }
 

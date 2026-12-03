@@ -7,9 +7,12 @@ export class Caller {
   readonly #waitingCalls = new Map<number, { resolve(reply: Reply): void; reject(error: Error): void }>();
   #lastId = 0;
   #isClosed = false;
+  readonly isToldOfClose: Promise<void>;
 
   constructor(channel: Channel) {
     this.#channel = channel;
+    const close = Promise.withResolvers<void>();
+    this.isToldOfClose = close.promise;
     channel.receive(
       (message) => {
         let reply: Reply;
@@ -28,6 +31,7 @@ export class Caller {
         this.#isClosed = true;
         for (const { reject } of this.#waitingCalls.values()) reject(new Error("the channel closed before the reply"));
         this.#waitingCalls.clear();
+        close.resolve();
       },
     );
   }

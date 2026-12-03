@@ -147,6 +147,15 @@ describe("a store", () => {
     expect(await store.get(second.link)).toEqual(second.bytes);
   });
 
+  it("gives the count of blobs it holds once a batch is put, the same count where it held them all", async () => {
+    const store = newStore();
+    const first = object({ text: "first" });
+    const heldCount = await store.commit(batchOf([first], anything.blobs));
+    expect(heldCount).toBe((await store.snapshot()).blobCount);
+    expect(await store.commit(batchOf([object({ text: "second" })]))).toBe(heldCount + 1);
+    expect(await store.commit(batchOf([first], anything.blobs))).toBe(heldCount + 1);
+  });
+
   it("takes a string that is a link as a whole as a string, and does not ask for the blob it names", async () => {
     const store = newStore();
     const commitment = object({ hash: linkOf(utf8("a secret")) });
@@ -160,9 +169,9 @@ describe("a store", () => {
     let order: Link<unknown>[] = [];
     const store = newStore(
       new (class extends SqliteBackend {
-        override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
+        override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
           order = [...blobs.keys()];
-          await super.put(blobs);
+          return super.put(blobs);
         }
       })(memoryDatabases()),
     );

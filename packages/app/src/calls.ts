@@ -88,3 +88,9 @@ export const performCall = {
   parameters: schema("Perform Parameters", { request: bytes() }),
   result: schema("Perform Result", { result: bytes(), commits: array(link()) }),
 };
+
+export const growthCall = {
+  name: "growth",
+  parameters: schema("Growth Parameters", { blobCount: integer() }),
+  result: schema("Growth Result", {}),
+};

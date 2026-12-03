@@ -187,11 +187,11 @@ export async function startService(
   return { ...run, origin: server.origin, close: () => server.close() };
 }
 
-export type Closing = { readonly code: number; readonly reason: string };
+export type CloseFrame = { readonly code: number; readonly reason: string };
 
 /** why: the other end of a socket held in memory, so a test reads what a service sends with no server. */
 export function socketTakenBy(take: (socket: Socket) => void) {
-  const sent: (Uint8Array | Closing)[] = [];
+  const sent: (Uint8Array | CloseFrame)[] = [];
   let notify = () => {};
   let receiver: { onMessage(message: Uint8Array): void; onClose(): void } | undefined;
   take({
@@ -212,9 +212,9 @@ export function socketTakenBy(take: (socket: Socket) => void) {
     sent,
     send: (message: Uint8Array) => receiver?.onMessage(message),
     close: () => receiver?.onClose(),
-    async next(): Promise<Uint8Array | Closing> {
+    async next(): Promise<Uint8Array | CloseFrame> {
       while (sent.length === 0) await new Promise<void>((resolve) => (notify = resolve));
-      return sent.shift() as Uint8Array | Closing;
+      return sent.shift() as Uint8Array | CloseFrame;
     },
   };
 }

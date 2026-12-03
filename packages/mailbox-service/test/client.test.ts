@@ -816,6 +816,30 @@ describe("a mailbox that a service opened", () => {
     expect(ciphertexts).toEqual([new Uint8Array([1])]);
   });
 
+  it("is picked up until the signal aborts, whatever fails since, as the signing of the next request does", async () => {
+    const actor = await actorOf(alice);
+    const { store, services, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    const controller = new AbortController();
+    let isFailing = false;
+    const pickup = await services.pickup(mailbox, {
+      ...actor,
+      async sign(object) {
+        if (!isFailing) return actor.sign(object);
+        controller.abort();
+        throw new Error("the actor signs no more");
+      },
+    });
+    const ciphertexts: Uint8Array[] = [];
+    for await (const arrival of pickup.arrivals(controller.signal)) {
+      ciphertexts.push(arrival.ciphertext);
+      await arrival.drop();
+      isFailing = true;
+    }
+    expect(ciphertexts).toEqual([new Uint8Array([1])]);
+  });
+
   it("is picked up again and again with one signal, which nothing listens to once each pickup ended", async () => {
     const actor = await actorOf(alice);
     const { store, services, offer } = await withAccount(actor);

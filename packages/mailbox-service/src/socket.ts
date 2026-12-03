@@ -1,4 +1,4 @@
-/** must: an implementation delivers each message whole at the other end, in the order sent. */
+/** must: an implementation gives the receiver each message whole, in the order the other end sent them. */
 export interface Socket {
   send(message: Uint8Array<ArrayBuffer>): void;
   /**

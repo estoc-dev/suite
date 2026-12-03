@@ -254,6 +254,8 @@ class ServicePickup implements Pickup {
           yield { ciphertext, drop: async () => connection.send(await this.#signed(receipt)) };
         }
       }
+    } catch (error) {
+      if (!signal?.aborted) throw error;
     } finally {
       signal?.removeEventListener("abort", close);
       connection.close();
@@ -307,7 +309,10 @@ class Connection {
     if (!this.#isClosed) this.#socket.send(message);
   }
 
-  /** why: undefined once this end closed, as on an abort, which is no failure. */
+  /**
+   * why: this end closing, as on an abort, is no failure: once the messages that came in are given,
+   * it gives undefined rather than throws.
+   */
   async nextMessage(): Promise<Uint8Array | undefined> {
     await this.#until(() => this.#messages.length > 0);
     const message = this.#messages.shift();

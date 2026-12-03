@@ -89,7 +89,10 @@ class MailboxService {
     return this.#notary.identifier;
   }
 
-  /** why: it answers any origin, since no request carries credentials. */
+  /**
+   * why: it answers any origin, since what it grants it grants to a signature in the request, and
+   * nothing that a browser adds to a request counts.
+   */
   async fetch(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
     const reading = await this.#tasks.reading();

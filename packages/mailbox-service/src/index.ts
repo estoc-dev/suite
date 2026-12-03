@@ -14,8 +14,10 @@ export { recordedSignatures } from "./recorded-signatures.ts";
 export {
   type AccountOfferData,
   type AcknowledgementData,
+  type ArrivalNoticeData,
   accountOfferSchema,
   acknowledgementSchema,
+  arrivalNoticeSchema,
   type MailboxAcknowledgementData,
   type MailboxOfferData,
   type MailboxRequestData,
@@ -31,6 +33,8 @@ export {
   type PickupRequestData,
   pickupAnswerSchema,
   pickupRequestSchema,
+  type ReceiptData,
+  receiptSchema,
   type ServiceData,
   serviceSchema,
 } from "./schemas.ts";

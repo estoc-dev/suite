@@ -32,6 +32,7 @@ import {
   accountOfferSchema,
   acknowledgementSchema,
   acknowledgements,
+  arrivalNoticeSchema,
   locations,
   type MailboxTerms,
   mailboxAcknowledgementSchema,
@@ -40,6 +41,7 @@ import {
   mailboxServiceFunctions,
   pickupAnswerSchema,
   pickupRequestSchema,
+  receiptSchema,
   recordedIdentityVersions,
   serviceSchema,
 } from "../src/index.ts";
@@ -928,14 +930,22 @@ function openedMailboxOf({ signature, acknowledgement }: Awaited<ReturnType<type
   return { link: signature.link, ...acknowledgement.data, sendId: hex.encode(sendId), pickupId: hex.encode(pickupId) };
 }
 
-async function pickupRequest(actor: FixedActor, mailbox: OpenedMailbox, receipts: readonly Uint8Array[] = []) {
-  const request = encodeObject(pickupRequestSchema, {
-    mailbox: mailbox.request,
-    receipts: receipts.map((ciphertext) => new LinkValue<Uint8Array>(linkOf(ciphertext))),
-  });
-  const signature = await actor.sign(request);
-  return encodeBundle(signature.link, [...signature.blobs, request.bytes]);
+async function signedBy(actor: FixedActor, object: { readonly link: Link<unknown>; readonly bytes: Uint8Array }) {
+  const signature = await actor.sign(object);
+  return encodeBundle(signature.link, [...signature.blobs, object.bytes]);
 }
+
+const pickupRequest = (actor: FixedActor, mailbox: OpenedMailbox) =>
+  signedBy(actor, encodeObject(pickupRequestSchema, { mailbox: mailbox.request }));
+
+const receiptFor = (actor: FixedActor, mailbox: OpenedMailbox, ciphertext: Uint8Array) =>
+  signedBy(
+    actor,
+    encodeObject(receiptSchema, {
+      mailbox: mailbox.request,
+      ciphertext: new LinkValue<Uint8Array>(linkOf(ciphertext)),
+    }),
+  );
 
 type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
@@ -958,6 +968,10 @@ async function nextQueueAt(socket: PickupSocket) {
   });
 }
 
+const arrivalNotice = encodeObject(arrivalNoticeSchema, {});
+const ARRIVAL_NOTICE_BUNDLE = encodeBundle(arrivalNotice.link, [arrivalNotice.bytes]);
+
+/** why: a socket's messages are done in the order they came, so the answer is of what waits once the receipts are done. */
 async function queueAt(
   service: MailboxService,
   mailbox: OpenedMailbox,
@@ -965,7 +979,8 @@ async function queueAt(
   receipts: readonly Uint8Array[] = [],
 ) {
   const socket = await openPickup(service, mailbox);
-  socket.send(await pickupRequest(actor, mailbox, receipts));
+  for (const ciphertext of receipts) socket.send(await receiptFor(actor, mailbox, ciphertext));
+  socket.send(await pickupRequest(actor, mailbox));
   const queue = await nextQueueAt(socket);
   socket.close();
   return queue;
@@ -1363,7 +1378,7 @@ describe("a mailbox that a service opened", () => {
     return { ...run, actor, mailbox: await openMailbox(run.service, actor) };
   }
 
-  it("keeps a ciphertext posted to its send id, answering 204, which waits until a pickup has a receipt for it", async () => {
+  it("keeps a ciphertext posted to its send id, answering 204, which waits until a receipt names it", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const [first, second] = [ciphertextOf(1), ciphertextOf(2)];
     for (const ciphertext of [first, second])
@@ -1389,7 +1404,7 @@ describe("a mailbox that a service opened", () => {
     expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1, terms.messageLimitBytes)]);
   });
 
-  it("answers 429 once what waits would come to more than its quota, and takes ciphertexts again once a pickup has receipts for some", async () => {
+  it("answers 429 once what waits would come to more than its quota, and takes ciphertexts again once receipts name some", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
     for (const ciphertext of ciphertextsFillingQuota)
@@ -1465,15 +1480,21 @@ describe("a mailbox that a service opened", () => {
     expect(await queueAt(service, mailbox, listedAgent)).toEqual([ciphertextOf(1)]);
   });
 
-  it("closes the socket of a pickup signed for another identifier with 4403, and is done with nothing", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    const other = await actorOf(bob);
-    await openAccount(service, other);
-    const closing = await closingOf(service, mailbox, await pickupRequest(other, mailbox, [ciphertextOf(1)]));
-    expect(closing).toEqual({ code: 4403, reason: expect.stringMatching(/another identifier/) });
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
-  });
+  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox) => Promise<Uint8Array<ArrayBuffer>>]>([
+    ["pickup request", pickupRequest],
+    ["receipt", (actor, mailbox) => receiptFor(actor, mailbox, ciphertextOf(1))],
+  ])(
+    "closes the socket of a pickup with 4403 on a %s signed for another identifier, and is done with nothing",
+    async (_, message) => {
+      const { service, actor, mailbox } = await serviceWithMailbox();
+      expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+      const other = await actorOf(bob);
+      await openAccount(service, other);
+      const closing = await closingOf(service, mailbox, await message(other, mailbox));
+      expect(closing).toEqual({ code: 4403, reason: expect.stringMatching(/another identifier/) });
+      expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
+    },
+  );
 
   it("closes the socket of a pickup by an agent that a later identity version of the root, which it has seen, takes out with 4403", async () => {
     const { service } = await memoryService();
@@ -1510,12 +1531,13 @@ describe("a mailbox that a service opened", () => {
     [string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<Uint8Array<ArrayBuffer>>]
   >([
     ["that names another mailbox", (actor, _, other) => pickupRequest(actor, other)],
+    ["that is a receipt naming another mailbox", (actor, _, other) => receiptFor(actor, other, ciphertextOf(1))],
     [
       "that names the mailbox by its acknowledgement",
       (actor, mailbox) => pickupRequest(actor, { ...mailbox, request: new LinkValue(mailbox.link) }),
     ],
     [
-      "that is not a pickup request",
+      "that is neither a pickup request nor a receipt",
       async (actor, mailbox) => {
         const signature = await actor.sign({ link: mailbox.link });
         return encodeBundle(signature.link, signature.blobs);
@@ -1530,69 +1552,107 @@ describe("a mailbox that a service opened", () => {
     expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
   });
 
-  it("closes the socket of a pickup with 4413 on a message of more than 64 KiB and 100 links", async () => {
+  it("closes the socket of a pickup with 4413 on a message of more than 64 KiB", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
-    const closing = await closingOf(service, mailbox, new Uint8Array(64 * 1024 + 100 * 128 + 1));
-    expect(closing).toEqual({ code: 4413, reason: expect.stringMatching(/holds at most 78336 bytes/) });
+    const closing = await closingOf(service, mailbox, new Uint8Array(64 * 1024 + 1));
+    expect(closing).toEqual({ code: 4413, reason: expect.stringMatching(/holds at most 65536 bytes/) });
     expect(await queueAt(service, mailbox, actor)).toEqual([]);
   });
 
-  it("answers each request of a socket in the order they came, done with the receipts of each before the next", async () => {
+  it("is done with the messages of a socket in the order they came, each receipt before the request after it", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const [first, second] = [ciphertextOf(1), ciphertextOf(2)];
     for (const ciphertext of [first, second])
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
     const socket = await openPickup(service, mailbox);
-    const requests = [[], [first], [second]].map((receipts) => pickupRequest(actor, mailbox, receipts));
-    for (const pickup of await Promise.all(requests)) socket.send(pickup);
+    const messages = [
+      pickupRequest(actor, mailbox),
+      receiptFor(actor, mailbox, first),
+      pickupRequest(actor, mailbox),
+      receiptFor(actor, mailbox, second),
+      pickupRequest(actor, mailbox),
+    ];
+    for (const message of await Promise.all(messages)) socket.send(message);
     expect(await nextQueueAt(socket)).toEqual([first, second]);
     expect(await nextQueueAt(socket)).toEqual([second]);
     expect(await nextQueueAt(socket)).toEqual([]);
+    expect(socket.sent).toEqual([]);
   });
 
-  it("answers the latest request of a socket again once a ciphertext comes in, with what waits then", async () => {
+  it("answers each request of a socket with what waits then, what the socket was answered with before too", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
-    const [first, second, third] = [ciphertextOf(1), ciphertextOf(2), ciphertextOf(3)];
+    const [first, second] = [ciphertextOf(1), ciphertextOf(2)];
     expect((await post(service, mailbox.sendId, first)).status).toBe(204);
     const socket = await openPickup(service, mailbox);
     socket.send(await pickupRequest(actor, mailbox));
     expect(await nextQueueAt(socket)).toEqual([first]);
     expect((await post(service, mailbox.sendId, second)).status).toBe(204);
+    expect(await socket.next()).toEqual(ARRIVAL_NOTICE_BUNDLE);
+    socket.send(await pickupRequest(actor, mailbox));
     expect(await nextQueueAt(socket)).toEqual([first, second]);
-    socket.send(await pickupRequest(actor, mailbox, [first, second]));
-    expect(await nextQueueAt(socket)).toEqual([]);
-    expect((await post(service, mailbox.sendId, third)).status).toBe(204);
-    expect(await nextQueueAt(socket)).toEqual([third]);
   });
 
-  it("answers each socket open at it once a ciphertext comes in, and none open at another mailbox", async () => {
+  it("keeps a ciphertext that comes in again once a receipt named it, while the socket that sent the receipt stays open", async () => {
+    const { service, actor, mailbox } = await serviceWithMailbox();
+    const [first, second] = [ciphertextOf(1), ciphertextOf(2)];
+    expect((await post(service, mailbox.sendId, first)).status).toBe(204);
+    const socket = await openPickup(service, mailbox);
+    socket.send(await receiptFor(actor, mailbox, first));
+    socket.send(await pickupRequest(actor, mailbox));
+    expect(await nextQueueAt(socket)).toEqual([]);
+    for (const ciphertext of [first, second]) {
+      expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
+      expect(await socket.next()).toEqual(ARRIVAL_NOTICE_BUNDLE);
+    }
+    expect(await queueAt(service, mailbox, actor)).toEqual([first, second]);
+    expect(socket.sent).toEqual([]);
+  });
+
+  it("is done with what a receipt names though the socket closed right after the receipt came in", async () => {
+    const { service, actor, mailbox } = await serviceWithMailbox();
+    const [first, second] = [ciphertextOf(1), ciphertextOf(2)];
+    for (const ciphertext of [first, second])
+      expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
+    const socket = await openPickup(service, mailbox);
+    socket.send(await receiptFor(actor, mailbox, first));
+    socket.close();
+    await vi.waitFor(async () => expect(await queueAt(service, mailbox, actor)).toEqual([second]));
+    expect(socket.sent).toEqual([]);
+  });
+
+  it("sends each socket open at it a notice once a ciphertext comes in, whether or not the socket sent a request, and none open at another mailbox", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const other = await openMailbox(service, actor, keyOf(0x22));
     const sockets = [await openPickup(service, mailbox), await openPickup(service, mailbox)];
     const otherSocket = await openPickup(service, other);
-    for (const socket of sockets) socket.send(await pickupRequest(actor, mailbox));
-    otherSocket.send(await pickupRequest(actor, other));
-    for (const socket of [...sockets, otherSocket]) expect(await nextQueueAt(socket)).toEqual([]);
+    const [asking] = sockets;
+    assert.exists(asking);
+    asking.send(await pickupRequest(actor, mailbox));
+    expect(await nextQueueAt(asking)).toEqual([]);
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    for (const socket of sockets) expect(await nextQueueAt(socket)).toEqual([ciphertextOf(1)]);
+    for (const socket of sockets) expect(await socket.next()).toEqual(ARRIVAL_NOTICE_BUNDLE);
     expect((await post(service, other.sendId, ciphertextOf(2))).status).toBe(204);
-    expect(await nextQueueAt(otherSocket)).toEqual([ciphertextOf(2)]);
-    for (const socket of sockets) expect(socket.sent).toEqual([]);
+    expect(await otherSocket.next()).toEqual(ARRIVAL_NOTICE_BUNDLE);
+    for (const socket of [...sockets, otherSocket]) expect(socket.sent).toEqual([]);
   });
 
-  it("sends a socket nothing for a ciphertext that comes in before its first request, or once it closed", async () => {
+  it("sends a socket no notice for a ciphertext that the quota turns away, or once the socket closed", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
+    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
     const socket = await openPickup(service, mailbox);
-    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    socket.send(await pickupRequest(actor, mailbox));
-    expect(await nextQueueAt(socket)).toEqual([ciphertextOf(1)]);
+    for (const ciphertext of ciphertextsFillingQuota) {
+      expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
+      expect(await socket.next()).toEqual(ARRIVAL_NOTICE_BUNDLE);
+    }
+    expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(429);
+    expect(socket.sent).toEqual([]);
     socket.close();
-    expect((await post(service, mailbox.sendId, ciphertextOf(2))).status).toBe(204);
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1), ciphertextOf(2)]);
+    expect(await queueAt(service, mailbox, actor, ciphertextsFillingQuota)).toEqual([]);
+    expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(204);
     expect(socket.sent).toEqual([]);
   });
 
-  it("closes a socket with 4403 once a ciphertext comes in after it saw the root take out the agent who signed the latest request", async () => {
+  it("sends a notice to a socket whose request was by an agent that the root took out since, and closes it with 4403 on its next request", async () => {
     const { service } = await memoryService();
     const removedAgent = actorSigningBy(device, await publish(wallet, { agents: [device.key], at: 1_000 }));
     await openAccount(service, removedAgent);
@@ -1606,6 +1666,8 @@ describe("a mailbox that a service opened", () => {
     );
     expect(await acceptAccount(service, listedAgent)).toBe(200);
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+    expect(await socket.next()).toEqual(ARRIVAL_NOTICE_BUNDLE);
+    socket.send(await pickupRequest(removedAgent, mailbox));
     expect(await socket.next()).toEqual({ code: 4403, reason: expect.stringMatching(/is not honored/) });
     expect(await queueAt(service, mailbox, listedAgent)).toEqual([ciphertextOf(1)]);
   });

@@ -1,7 +1,16 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import { identityKit, type Signature } from "@estoc/identity";
 import type { Keyring } from "@estoc/keyring";
-import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, readObject, schemaOf } from "@estoc/object";
+import {
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  linkOf,
+  readObject,
+  readObjectNaming,
+  schemaOf,
+} from "@estoc/object";
 import { ReceiveIdentityVersionTask } from "@estoc/people";
 import { sendableBlobs, type Tasks } from "@estoc/store";
 import type { Accounts } from "./accounts.ts";
@@ -15,6 +24,7 @@ import type { Notary } from "./notary.ts";
 import { ReceivedRequest } from "./received-request.ts";
 import {
   accountOfferSchema,
+  arrivalNoticeSchema,
   ID,
   MAILBOX_ID,
   type MailboxOfferData,
@@ -22,6 +32,7 @@ import {
   mailboxOfferSchema,
   pickupAnswerSchema,
   pickupRequestSchema,
+  receiptSchema,
   serviceSchema,
 } from "./schemas.ts";
 import { SignCurrentServiceTask } from "./sign-current-service-task.ts";
@@ -30,9 +41,6 @@ import type { Socket } from "./socket.ts";
 // why: anyone can post to a service, and a request is a few small blobs: a signature, its signed
 // identity, and what it signs.
 const REQUEST_LIMIT = 64 * 1024;
-// why: a pickup request also lists, as receipts, what the receiver is done with of the answers
-// before: PICKUP.count ciphertexts at most in each, each by a link of under 128 bytes.
-const PICKUP_LIMIT = REQUEST_LIMIT + PICKUP.count * 128;
 
 // why: a socket has no status, so a refusal closes it with the status that the same refusal has
 // over HTTP, and 4000 more, where the codes that an application gives begin.
@@ -46,7 +54,10 @@ function closeReasonOf(reason: string): string {
   return fittingReason;
 }
 
-type OpenPickup = { readonly sendId: string; answerAgain(): void };
+const arrivalNotice = encodeObject(arrivalNoticeSchema, {});
+const ARRIVAL_NOTICE = encodeBundle(arrivalNotice.link, [arrivalNotice.bytes]);
+
+type OpenPickup = { readonly sendId: string; notify(): void };
 
 export interface ServiceOptions {
   /** why: set here rather than read from a request, whose host is the requester's to choose. */
@@ -188,18 +199,19 @@ class MailboxService {
       quotaBytes: terms.quotaBytes,
     });
     if (!waits) return answer(429, `this mailbox holds at most ${terms.quotaBytes} bytes that wait`);
-    for (const pickup of this.#openPickups) if (pickup.sendId === sendId) pickup.answerAgain();
+    for (const pickup of this.#openPickups) if (pickup.sendId === sendId) pickup.notify();
     return answer(204);
   }
 
   /**
-   * why: the requests of a socket, and what comes in at its mailbox meanwhile, are answered one at
-   * a time, so the answers go out in the order of what they answer: whoever picks up takes an
-   * answer with no ciphertexts to say that nothing waits once the service is done with all that
-   * was sent before it.
+   * - why: the messages of a socket are done one at a time, in the order they came, so an answer
+   *   lists nothing that a receipt sent before its request names.
+   * - why: a message that came in is done though the socket closed since, so what a receipt names
+   *   waits no more when whoever sent it closes right after.
+   * - why: a notice goes to any socket open here, whatever came in on it: it says only that a
+   *   ciphertext came in, and what waits is given to a signed request alone.
    */
   #servePickup(socket: Socket, mailbox: OpenMailbox): void {
-    let latestRequest: ReceivedRequest | undefined;
     let isOpen = true;
     let turn = Promise.resolve();
     const close = (code: number, reason: string) => {
@@ -207,40 +219,27 @@ class MailboxService {
       isOpen = false;
       socket.close(code, reason);
     };
-    const answerInTurn = (answerOf: () => Promise<Uint8Array<ArrayBuffer> | Response | undefined>) => {
-      turn = turn.then(async () => {
-        if (!isOpen) return;
-        try {
-          const pickupAnswer = await answerOf();
-          if (pickupAnswer instanceof Response)
-            close(closeCodeOf(pickupAnswer.status), closeReasonOf(await pickupAnswer.text()));
-          else if (pickupAnswer !== undefined && isOpen) socket.send(pickupAnswer);
-        } catch (error) {
-          console.error(error);
-          close(FAILURE_CODE, "");
-        }
-      });
-    };
     const pickup: OpenPickup = {
       sendId: mailbox.sendId,
-      // why: what comes in is given to whoever signed the latest request, by a reading that begins
-      // then, so an agent that its root removed since is refused as on a request of its own.
-      answerAgain: () =>
-        answerInTurn(async () =>
-          latestRequest === undefined ? undefined : this.#answerPickup(latestRequest, mailbox),
-        ),
+      notify: () => {
+        if (isOpen) socket.send(ARRIVAL_NOTICE);
+      },
     };
     this.#openPickups.add(pickup);
     socket.receive(
-      (message) =>
-        answerInTurn(async () => {
-          if (message.length > PICKUP_LIMIT) return answer(413, `a pickup request holds at most ${PICKUP_LIMIT} bytes`);
-          const received = await this.#receiveSigned(message);
-          if (received instanceof Response) return received;
-          const pickupAnswer = await this.#answerPickup(received, mailbox);
-          if (!(pickupAnswer instanceof Response)) latestRequest = received;
-          return pickupAnswer;
-        }),
+      (message) => {
+        turn = turn.then(async () => {
+          try {
+            const pickupAnswer = await this.#answerPickupMessage(message, mailbox);
+            if (pickupAnswer instanceof Response)
+              close(closeCodeOf(pickupAnswer.status), closeReasonOf(await pickupAnswer.text()));
+            else if (pickupAnswer !== undefined && isOpen) socket.send(pickupAnswer);
+          } catch (error) {
+            console.error(error);
+            close(FAILURE_CODE, "");
+          }
+        });
+      },
       () => {
         isOpen = false;
         this.#openPickups.delete(pickup);
@@ -248,17 +247,31 @@ class MailboxService {
     );
   }
 
-  async #answerPickup(received: ReceivedRequest, mailbox: OpenMailbox): Promise<Uint8Array<ArrayBuffer> | Response> {
+  async #answerPickupMessage(
+    message: Uint8Array,
+    mailbox: OpenMailbox,
+  ): Promise<Uint8Array<ArrayBuffer> | Response | undefined> {
+    if (message.length > REQUEST_LIMIT) return answer(413, `a request holds at most ${REQUEST_LIMIT} bytes`);
+    const received = await this.#receiveSigned(message);
+    if (received instanceof Response) return received;
     const reading = await this.#tasks.reading();
-    const signedRequest = await received.signedObjectHonoredIn(reading, pickupRequestSchema);
+    const signedRequest = await received.signedRequestHonoredIn(reading);
     if (signedRequest instanceof Response) return signedRequest;
-    const { signature, object } = signedRequest;
-    if (object.data.mailbox.link !== mailbox.request)
-      return answer(400, `the request picks up at ${object.data.mailbox.link}, not at this mailbox`);
+    const { signature, bundle } = signedRequest;
+    let pickupMessage: PickupMessage;
+    try {
+      pickupMessage = await pickupMessageAt(signature.object, bundle);
+    } catch (error) {
+      return answer(400, reasonOf(error));
+    }
+    if (pickupMessage.mailbox !== mailbox.request)
+      return answer(400, `the request names the mailbox ${pickupMessage.mailbox}, not this one`);
     if (signature.signedIdentity.identity.identifier !== mailbox.identifier)
       return answer(403, "the request is signed for another identifier than the mailbox's account");
-    const receipts = object.data.receipts.map(({ link }) => link);
-    await this.#mailboxes.drop(mailbox.sendId, receipts);
+    if (pickupMessage.receipt !== undefined) {
+      await this.#mailboxes.drop(mailbox.sendId, [pickupMessage.receipt]);
+      return undefined;
+    }
     const ciphertexts = await batchOf(
       this.#mailboxes.queue(mailbox.sendId, reading.at - mailbox.terms.retentionMilliseconds),
     );
@@ -279,6 +292,15 @@ class MailboxService {
 }
 
 export type { MailboxService };
+
+type PickupMessage = { readonly mailbox: Link<unknown>; readonly receipt: Link<Uint8Array> | undefined };
+
+async function pickupMessageAt(link: Link<unknown>, bundle: Bundle): Promise<PickupMessage> {
+  const receipt = await readObjectNaming(bundle, link, receiptSchema);
+  if (receipt !== undefined) return { mailbox: receipt.data.mailbox.link, receipt: receipt.data.ciphertext.link };
+  const request = await readObject(bundle, link, pickupRequestSchema);
+  return { mailbox: request.data.mailbox.link, receipt: undefined };
+}
 
 async function batchOf(queue: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> {
   const batch: Uint8Array[] = [];

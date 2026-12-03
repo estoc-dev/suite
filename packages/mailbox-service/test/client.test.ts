@@ -6,7 +6,7 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, rea
 import { link, schema, string } from "@estoc/schema";
 import { inboundSchema, ReceiveBundleTask, recordedStatements, type Store, Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import {
   accountOfferSchema,
   acknowledgementSchema,
@@ -534,6 +534,16 @@ async function openMailbox(store: Store, offer: MailboxOffer, actor: FixedActor,
   return { transport, mailbox: mailbox.link };
 }
 
+async function ciphertextsWaitingAt(
+  { mailboxes }: Awaited<ReturnType<typeof startService>>,
+  transport: { readonly data: { readonly url: string } },
+) {
+  const ciphertexts: Uint8Array[] = [];
+  for await (const ciphertext of mailboxes.queue(new URL(transport.data.url).pathname.slice(1), 0))
+    ciphertexts.push(ciphertext);
+  return ciphertexts;
+}
+
 async function pickUpAll(pickup: Pickup, signal?: AbortSignal) {
   const ciphertexts: Uint8Array[] = [];
   for await (const arrival of pickup.arrivals(signal)) {
@@ -715,21 +725,24 @@ describe("a mailbox that a service opened", () => {
         return actorSigningBy(agent, await publish(wallet, { agents: [agent, ...more].map(({ key }) => key) }));
       },
     ],
-  ])("is picked up a batch at a time %s, each request done with the batch before", async (_, actorFor) => {
-    const actor = await actorFor();
-    const { run, store, services, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(store, offer, actor);
-    const send = new URL(transport.data.url).pathname;
-    const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
-    for (const ciphertext of ciphertexts) {
-      const request = new Request(new URL(send, run.origin), { method: "POST", body: ciphertext });
-      expect((await run.service.fetch(request)).status).toBe(204);
-    }
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual(ciphertexts);
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
-  });
+  ])(
+    "is picked up a batch at a time %s, each asked for once a receipt went for each ciphertext of the one before",
+    async (_, actorFor) => {
+      const actor = await actorFor();
+      const { run, store, services, offer } = await withAccount(actor);
+      const { transport, mailbox } = await openMailbox(store, offer, actor);
+      const send = new URL(transport.data.url).pathname;
+      const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
+      for (const ciphertext of ciphertexts) {
+        const request = new Request(new URL(send, run.origin), { method: "POST", body: ciphertext });
+        expect((await run.service.fetch(request)).status).toBe(204);
+      }
+      expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual(ciphertexts);
+      expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
+    },
+  );
 
-  it("hands out what comes in while it is picked up, and what the receiver is not done with once in one pickup", async () => {
+  it("hands out again what the receiver did not drop, with what came in meanwhile, until it is dropped", async () => {
     const actor = await actorOf(alice);
     const { store, services, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
@@ -738,12 +751,30 @@ describe("a mailbox that a service opened", () => {
     for await (const arrival of (await services.pickup(mailbox, actor)).arrivals()) {
       ciphertexts.push(arrival.ciphertext);
       if (ciphertexts.length === 2) expect((await postTo(transport.data.url, new Uint8Array([3]))).status).toBe(204);
-      if (ciphertexts.length === 3) break;
+      if (ciphertexts.length > 2) await arrival.drop();
     }
-    expect(ciphertexts).toEqual([new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])]);
+    expect(ciphertexts).toEqual([1, 2, 1, 2, 3].map((fill) => new Uint8Array([fill])));
+    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
   });
 
-  it("is picked up until the service answers that nothing waits, done with what came in meanwhile too", async () => {
+  it("hands out again, in the same pickup, a ciphertext that comes in again once the service is done with it", async () => {
+    const actor = await actorOf(alice);
+    const { run, store, services, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    const ciphertexts: Uint8Array[] = [];
+    for await (const arrival of (await services.pickup(mailbox, actor)).arrivals()) {
+      ciphertexts.push(arrival.ciphertext);
+      await arrival.drop();
+      if (ciphertexts.length > 1) continue;
+      await vi.waitFor(async () => expect(await ciphertextsWaitingAt(run, transport)).toEqual([]));
+      expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    }
+    expect(ciphertexts).toEqual([new Uint8Array([1]), new Uint8Array([1])]);
+    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
+  });
+
+  it("is picked up until the service answers that nothing waits, what came in meanwhile too", async () => {
     const actor = await actorOf(alice);
     const { store, services, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
@@ -758,16 +789,16 @@ describe("a mailbox that a service opened", () => {
     expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
   });
 
-  it("keeps waiting what was done once the last request of a pickup was sent", async () => {
+  it("keeps waiting no more what the receiver dropped before it stopped", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { run, store, services, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
-    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
     for await (const arrival of (await services.pickup(mailbox, actor)).arrivals()) {
       await arrival.drop();
       break;
     }
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([new Uint8Array([1])]);
+    await vi.waitFor(async () => expect(await ciphertextsWaitingAt(run, transport)).toEqual([new Uint8Array([2])]));
   });
 
   it("is picked up until the signal aborts", async () => {

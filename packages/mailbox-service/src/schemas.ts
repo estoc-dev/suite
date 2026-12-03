@@ -90,13 +90,23 @@ export type OpenedMailboxData = DataOf<typeof openedMailboxSchema>;
  * why: the mailbox goes by its request rather than by the service's signature over its acknowledgement,
  * which the service signs again once a crisis of its root cuts the signature.
  */
-export const pickupRequestSchema = schema("Pickup request", {
-  mailbox: link(),
-  receipts: array(link<Uint8Array>()),
-});
+export const pickupRequestSchema = schema("Pickup request", { mailbox: link() });
 
 export type PickupRequestData = DataOf<typeof pickupRequestSchema>;
 
 export const pickupAnswerSchema = schema("Pickup answer", { ciphertexts: array(link<Uint8Array>()) });
 
 export type PickupAnswerData = DataOf<typeof pickupAnswerSchema>;
+
+/**
+ * why: an object of its own rather than a field of the pickup request, so that asking for what waits
+ * says nothing of what the receiver is done with, and the service does each as it comes.
+ */
+export const receiptSchema = schema("Receipt", { mailbox: link(), ciphertext: link<Uint8Array>() });
+
+export type ReceiptData = DataOf<typeof receiptSchema>;
+
+/** why: it holds nothing, since the socket it comes on is open at one mailbox, and what came in is asked for. */
+export const arrivalNoticeSchema = schema("Arrival notice", {});
+
+export type ArrivalNoticeData = DataOf<typeof arrivalNoticeSchema>;

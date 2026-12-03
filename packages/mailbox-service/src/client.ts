@@ -27,6 +27,7 @@ import {
   type AccountOfferData,
   accountOfferSchema,
   acknowledgementSchema,
+  arrivalNoticeSchema,
   type MailboxOfferData,
   type MailboxTerms,
   mailboxAcknowledgementSchema,
@@ -36,6 +37,7 @@ import {
   originSchema,
   pickupAnswerSchema,
   pickupRequestSchema,
+  receiptSchema,
   serviceSchema,
 } from "./schemas.ts";
 
@@ -227,44 +229,46 @@ class ServicePickup implements Pickup {
   }
 
   /**
-   * why: the receipts go with the request after an answer is gone through, and a request is sent
-   * only to give some, since the service answers again by itself when more comes in.
+   * why: it asks again only once it has gone through an answer, and the service does the messages
+   * of a socket in the order they came, so the next answer lists nothing that was dropped before:
+   * all that an answer lists is handed out, with no telling what was handed before.
    */
   async *arrivals(signal?: AbortSignal): AsyncGenerator<Arrival> {
     if (signal?.aborted) return;
     const connection = new Connection(this.#url, signal);
+    const mailbox = new LinkValue(this.#request);
     try {
-      const handedLinks = new Set<Link<Uint8Array>>();
-      const receipts: Link<Uint8Array>[] = [];
-      await connection.send(await this.#requestWith(receipts));
-      for (;;) {
-        const message = await connection.nextMessage();
-        if (message === undefined) return;
-        const answer = decodeBundle(message);
+      while (!signal?.aborted) {
+        await connection.send(await this.#signed(encodeObject(pickupRequestSchema, { mailbox })));
+        const answer = await nextAnswerOn(connection);
+        if (answer === undefined) return;
         const { ciphertexts } = decodeObject(answer.root, pickupAnswerSchema).data;
         if (ciphertexts.length === 0) return;
         for (const { link } of ciphertexts) {
-          if (handedLinks.has(link)) continue;
           const ciphertext = answer.get(link);
           if (ciphertext === undefined) throw new Error(`the service's answer lists ${link} and does not hold it`);
           if (signal?.aborted) return;
-          handedLinks.add(link);
-          yield { ciphertext, drop: async () => void receipts.push(link) };
+          const receipt = encodeObject(receiptSchema, { mailbox, ciphertext: new LinkValue(link) });
+          yield { ciphertext, drop: async () => connection.send(await this.#signed(receipt)) };
         }
-        if (receipts.length > 0) await connection.send(await this.#requestWith(receipts.splice(0)));
       }
     } finally {
       connection.close();
     }
   }
 
-  async #requestWith(receipts: readonly Link<Uint8Array>[]): Promise<Uint8Array<ArrayBuffer>> {
-    const request = encodeObject(pickupRequestSchema, {
-      mailbox: new LinkValue(this.#request),
-      receipts: receipts.map((receipt) => new LinkValue(receipt)),
-    });
-    const signature = await this.#actor.sign(request, await this.#tasks.reading());
-    return encodeBundle(signature.link, [...signature.blobs, request.bytes]);
+  async #signed(object: EncodedObject & { readonly bytes: Uint8Array }): Promise<Uint8Array<ArrayBuffer>> {
+    const signature = await this.#actor.sign(object, await this.#tasks.reading());
+    return encodeBundle(signature.link, [...signature.blobs, object.bytes]);
+  }
+}
+
+async function nextAnswerOn(connection: Connection): Promise<Bundle | undefined> {
+  for (;;) {
+    const message = await connection.nextMessage();
+    if (message === undefined) return undefined;
+    const bundle = decodeBundle(message);
+    if (schemaOf(bundle.root) !== arrivalNoticeSchema.link) return bundle;
   }
 }
 

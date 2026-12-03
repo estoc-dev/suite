@@ -1,7 +1,7 @@
 import { inject } from "vitest";
 import { nodeDatabases } from "../src/node.ts";
 import type { SqliteDatabases } from "../src/sqlite-backend.ts";
-import { wasmDatabases } from "../src/wasm.ts";
+import { wasmMemoryDatabases } from "../src/wasm.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -9,6 +9,6 @@ declare module "vitest" {
   }
 }
 
-const databases = inject("sqlite") === "node" ? nodeDatabases() : await wasmDatabases();
+const databases = inject("sqlite") === "node" ? nodeDatabases() : await wasmMemoryDatabases();
 
 export const memoryDatabases = (): SqliteDatabases => databases;

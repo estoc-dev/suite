@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { wasmDatabases } from "../../src/wasm.ts";
+import { wasmBackend } from "../../src/wasm.ts";
 
-describe("wasmDatabases", () => {
+const files = {
+  fileSystem: "opfs-sahpool",
+  directory: "/files",
+  blobsName: "blobs",
+  keptOutcomesName: "kept-outcomes",
+} as const;
+
+describe("wasmBackend", () => {
   it.each([
     "",
     "/",
@@ -15,12 +22,23 @@ describe("wasmDatabases", () => {
     "/files/notes#June",
     "/files/notes.db",
     "/files/筆記",
-  ])("rejects %j as the path of a file of the origin", async (path) => {
-    await expect(wasmDatabases({ blobsPath: path, keptOutcomesPath: "/files/outcomes" })).rejects.toThrow(
-      "is not a path of names",
-    );
-    await expect(wasmDatabases({ blobsPath: "/files/blobs", keptOutcomesPath: path })).rejects.toThrow(
-      "is not a path of names",
-    );
+  ])("rejects %j as the directory of the files of a store", async (directory) => {
+    await expect(wasmBackend({ ...files, directory })).rejects.toThrow("is not a path of names");
+  });
+
+  it.each([
+    "",
+    "/notes",
+    "June/notes",
+    "..",
+    "June notes",
+    "June%20notes",
+    "notes?of=June",
+    "notes#June",
+    "notes.db",
+    "筆記",
+  ])("rejects %j as the name of a file of a store", async (name) => {
+    await expect(wasmBackend({ ...files, blobsName: name })).rejects.toThrow("is not a name of");
+    await expect(wasmBackend({ ...files, keptOutcomesName: name })).rejects.toThrow("is not a name of");
   });
 });

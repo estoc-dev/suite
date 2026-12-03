@@ -34,6 +34,7 @@ import {
   Runtime,
   recordedStatementSchema,
 } from "../src/index.ts";
+import { refuseCalls } from "../src/runtime.ts";
 import {
   appListing,
   channelEnds,
@@ -606,5 +607,15 @@ describe("a runtime", () => {
     const isClosed = new Promise<void>((resolve) => near.receive(() => {}, resolve));
     near.send(note.bytes);
     await isClosed;
+  });
+});
+
+describe("a client of a channel whose calls are refused", () => {
+  it("fails each call with the reason they are refused for", async () => {
+    const [near, far] = channelEnds();
+    refuseCalls(far, new Error("the store is not open"));
+    const client = new Client(near);
+    await expect(client.lists()).rejects.toThrow("the store is not open");
+    await expect(client.page("Blobs", 0, 1)).rejects.toThrow("the store is not open");
   });
 });

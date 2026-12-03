@@ -1,4 +1,0 @@
-# why: a store opens the files of the origin only in a page that is cross-origin isolated.
-/*
-  Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: require-corp

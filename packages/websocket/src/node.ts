@@ -44,6 +44,9 @@ export function serveChannels(
   return {
     async close() {
       isClosed = true;
+      // why: a request that was being asked about when this is called is past the refusal above, and
+      // what would open its socket refuses it once closed.
+      sockets.close();
       for (const channel of unfinishedServices.keys()) channel.close();
       await Promise.all(unfinishedServices.values());
     },

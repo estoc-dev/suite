@@ -74,7 +74,7 @@ describe("serveChannels", () => {
     expect(receiver.events).toEqual([1, "closed"]);
   });
 
-  it("tells of the close, and waits for, what serves a channel and has it close before it first waits", async () => {
+  it("waits for a service that closes it before first waiting, and tells that service of the close", async () => {
     const service = Promise.withResolvers<void>();
     const serviceIsToldOfClose = Promise.withResolvers<void>();
     let isClosed = false;
@@ -108,5 +108,17 @@ describe("serveChannels", () => {
     await expect(once(openSocket(`${url}/absent`), "open")).rejects.toThrow("Unexpected server response: 503");
     await expect(once(openSocket(`${url}/served`), "open")).rejects.toThrow("Unexpected server response: 503");
     expect(askedFor).toEqual(["/served"]);
+  });
+
+  it("refuses with 503 a request that it was asking about when it closed, and has what it is given for that request serve no channel", async () => {
+    let hasServedChannel = false;
+    const started = await startChannels(() => {
+      started.channels.close();
+      return async () => {
+        hasServedChannel = true;
+      };
+    });
+    await expect(once(openSocket(started.url), "open")).rejects.toThrow("Unexpected server response: 503");
+    expect(hasServedChannel).toBe(false);
   });
 });

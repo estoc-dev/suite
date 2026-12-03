@@ -344,7 +344,7 @@ describe("an inbox", () => {
     expect(await inbox.collect(pickup)).toHaveLength(1);
   });
 
-  it("keeps nothing of a bundle that leaves out a blob in its root's closure", async () => {
+  it("keeps nothing of a bundle that leaves out a blob in its root's closure that the store does not hold", async () => {
     const network = new MemoryNetwork();
     const { store, queue, inbox } = await openReceiver(network);
     await sendTo(network, store, inbox.mailbox, [...signature.blobs, ...note.blobs]);

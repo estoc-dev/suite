@@ -122,10 +122,6 @@ export class Inbox {
     return this.#mailbox.link;
   }
 
-  /**
-   * why: what does not open, and a bundle that the store refuses, are done with and leave no
-   * record, rather than wait for the blobs a bundle leaves out to reach the store.
-   */
   async receive(ciphertext: Uint8Array): Promise<Delivery | undefined> {
     let bundle: Bundle;
     try {
@@ -148,6 +144,8 @@ export class Inbox {
     for await (const arrival of pickup.arrivals(signal)) {
       const delivery = await this.receive(arrival.ciphertext);
       if (delivery !== undefined) deliveries.push(delivery);
+      // why: an arrival that gave no delivery is dropped as well, rather than wait for the blobs
+      // that its bundle leaves out to reach the store.
       await arrival.drop();
     }
     return deliveries;

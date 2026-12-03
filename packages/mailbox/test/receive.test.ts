@@ -17,26 +17,35 @@ const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 
 async function openReceiver(network = new MemoryNetwork()) {
   const store = new Store(new SqliteBackend(nodeDatabases()));
-  const tasks = new Tasks(store, () => 1000);
+  let latestTime = 1000;
+  const tasks = new Tasks(store, () => ++latestTime);
   const queue = network.queue();
   const inbox = await new Post(tasks, { transports: [network.transport] }).openInbox(() => queue.transport);
   const sendToIt = async (blobs: Uint8Array[]) => {
     await (await mailboxAt(inbox.mailbox, store, { transports: [network.transport] })).send(signature.link, blobs);
     return queue.takeOne();
   };
-  return { network, store, tasks, inbox, mailboxKey: new LinkValue(inbox.key), sendToIt };
+  return {
+    network,
+    store,
+    tasks,
+    inbox,
+    mailboxKey: new LinkValue(inbox.key),
+    sendToIt,
+    latestTime: () => latestTime,
+  };
 }
 
 describe("Receive", () => {
   it("keeps the bundle that the ciphertext opens to with the Mailbox Key, and gives the Inbound of it at the time of its task", async () => {
-    const { store, tasks, inbox, mailboxKey, sendToIt } = await openReceiver();
+    const { store, tasks, inbox, mailboxKey, sendToIt, latestTime } = await openReceiver();
     const ciphertext = await sendToIt(signatureBlobs);
 
     const { result } = await perform(tasks, receive, { mailboxKey, ciphertext });
     assert.exists(result.data.inbound);
     expect((await readObject(store, result.data.inbound.link, inboundSchema)).data).toEqual({
       bundle: new LinkValue(signature.link),
-      at: 1000,
+      at: latestTime(),
       via: new LinkValue(inbox.mailbox),
     });
     expect(await store.get(hello.link)).toEqual(hello.bytes);
@@ -62,7 +71,7 @@ describe("Receive", () => {
     expect(commits).toEqual([]);
   });
 
-  it("gives no Inbound of a bundle that leaves out a blob that its root links to, and commits nothing", async () => {
+  it("gives no Inbound of a bundle that leaves out a blob that its root links to and the store does not hold, and commits nothing", async () => {
     const { store, tasks, mailboxKey, sendToIt } = await openReceiver();
     const ciphertext = await sendToIt([...signature.blobs, ...note.blobs]);
 

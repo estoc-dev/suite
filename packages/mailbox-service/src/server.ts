@@ -85,7 +85,10 @@ class MailboxService {
     return answer(404);
   }
 
-  /** why: it serves a page of any origin, as `fetch` answers one: what lets a call in is its signature. */
+  /**
+   * why: it serves a page of any origin, as `fetch` answers one: what lets a pickup or a receipt in is
+   * its signature, and the channel of arrivals takes no call.
+   */
   async channelServiceAt(pathname: string): Promise<ChannelService | undefined> {
     const path = pathname.slice(1);
     const isForArrivals = path.endsWith(ARRIVALS_SUFFIX);

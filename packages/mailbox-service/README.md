@@ -47,8 +47,12 @@ it does not hold the Secret Key of the root. Once it
 serves, it writes a line with its origin, where it listens and the
 identifier of its identity. It speaks plain
 HTTP, for a proxy in front of it that holds the TLS certificate. A mailbox
-is picked up over a WebSocket at its pickup id, so the proxy has to pass an
-upgrade through, as Caddy's `reverse_proxy` does. It writes a line
+is picked up over a WebSocket at its pickup id, and the service calls a
+WebSocket opened at that id followed by `/arrivals` as ciphertexts arrive, so
+the proxy has to pass an upgrade through, as Caddy's `reverse_proxy` does.
+One process has to take both the posts to a mailbox and the WebSockets of
+its arrivals, as a process calls only the WebSockets that it serves. It
+writes a line
 for each request it answers, with its method, its status and how long it
 took, and none for a WebSocket or for the calls on it. On
 SIGTERM it takes no more requests, answers those it took, closes each

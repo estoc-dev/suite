@@ -19,8 +19,8 @@ export const dropCall = {
 };
 
 /**
- * why: no signature is asked of whoever opens the channel, who is told only that something came to
- * wait: what waits is picked up by a signed request.
+ * why: no signature is asked of whoever opens the channel, who learns only when ciphertexts arrive:
+ * what waits is picked up by a signed request.
  */
 export const arrivalCall = {
   name: "arrival",

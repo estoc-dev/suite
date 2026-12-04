@@ -1,10 +1,34 @@
-import { Caller, type ChannelService } from "@estoc/channel";
+import { Caller, type Channel, type ChannelService } from "@estoc/channel";
 import { arrivalCall } from "./pickup-calls.ts";
 
-// why: a call fails where the receiver refuses it or its channel closed, and neither leaves the service
-// anything to do.
-function tellOfArrival(caller: Caller): void {
-  caller.call(arrivalCall, {}).catch(() => {});
+class ArrivalCaller {
+  readonly sendId: string;
+  readonly #caller: Caller;
+  #arrivalSinceCall = Promise.withResolvers<void>();
+
+  constructor(sendId: string, channel: Channel) {
+    this.sendId = sendId;
+    this.#caller = new Caller(channel);
+  }
+
+  tellOfArrival(): void {
+    this.#arrivalSinceCall.resolve();
+  }
+
+  /**
+   * - why: a channel is called as it opens as well, so that what waits by then is not left untold.
+   * - why: a call is made once the one before was replied to, and not at each arrival, so whoever answers
+   *   can pick up before it replies, and is called once more for what arrived meanwhile.
+   */
+  async callUntilClosed(): Promise<void> {
+    const close = this.#caller.isToldOfClose.then(() => "closed" as const);
+    do {
+      this.#arrivalSinceCall = Promise.withResolvers();
+      // why: a call fails where the receiver refuses it or its channel closed, and neither leaves the
+      // service anything to do.
+      await this.#caller.call(arrivalCall, {}).catch(() => {});
+    } while ((await Promise.race([close, this.#arrivalSinceCall.promise])) !== "closed");
+  }
 }
 
 /**
@@ -12,24 +36,18 @@ function tellOfArrival(caller: Caller): void {
  * service calls only the channels that it serves itself.
  */
 export class ArrivalCallers {
-  readonly #callersBySendId = new Map<string, Set<Caller>>();
+  readonly #callers = new Set<ArrivalCaller>();
 
-  /**
-   * why: a channel is called as it opens as well, so that what came to wait before it opened is not left
-   * untold.
-   */
   serviceAt(sendId: string): ChannelService {
     return async (channel) => {
-      const caller = new Caller(channel);
-      const callers = this.#callersBySendId.get(sendId) ?? new Set();
-      this.#callersBySendId.set(sendId, callers.add(caller));
-      tellOfArrival(caller);
-      await caller.isToldOfClose;
-      callers.delete(caller);
+      const caller = new ArrivalCaller(sendId, channel);
+      this.#callers.add(caller);
+      await caller.callUntilClosed();
+      this.#callers.delete(caller);
     };
   }
 
   tellOfArrivalAt(sendId: string): void {
-    for (const caller of this.#callersBySendId.get(sendId) ?? []) tellOfArrival(caller);
+    for (const caller of this.#callers) if (caller.sendId === sendId) caller.tellOfArrival();
   }
 }

@@ -3,7 +3,7 @@ import { type Link, readObject } from "@estoc/object";
 import { perform, recordedStatements, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
-import { generateKey, Keyring } from "../src/index.ts";
+import { generateKey, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
@@ -17,13 +17,13 @@ const recordsOf = async (store: Store): Promise<Link<unknown>[]> =>
 
 describe("Generate Key", () => {
   it.each(schemes)(
-    "gives a key in the scheme named $name, which a keyring gives a signer for in a later reading",
+    "gives a key in the scheme named $name, whose signer a later reading of the store gives",
     async (scheme) => {
       const store = newStore();
       const { result } = await perform(tasksOver(store), generateKey, { scheme: scheme.name });
       const key = await keys.read(result.data.key.link, store);
       expect(key.scheme).toBe(scheme);
-      const signer = await new Keyring().signerFor(key.link, await tasksOver(store).reading());
+      const signer = await signerFor(key.link, await tasksOver(store).reading());
       assert.exists(signer);
       expect(verify(key, digest, await signer.sign(digest))).toBe(true);
     },

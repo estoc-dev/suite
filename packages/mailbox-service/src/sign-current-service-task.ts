@@ -1,4 +1,3 @@
-import type { Keyring } from "@estoc/keyring";
 import { blobsOf, encodeObject, LinkValue, readObject } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/store";
 import { servicesOf } from "./locations.ts";
@@ -14,18 +13,16 @@ import {
 import type { ServiceOrigin } from "./service-origin.ts";
 
 export class SignCurrentServiceTask implements Task<Notary> {
-  readonly #keyring: Pick<Keyring, "signerFor">;
   readonly #origin: ServiceOrigin;
   readonly #terms: MailboxTerms;
 
-  constructor(keyring: Pick<Keyring, "signerFor">, origin: ServiceOrigin, terms: MailboxTerms) {
-    this.#keyring = keyring;
+  constructor(origin: ServiceOrigin, terms: MailboxTerms) {
     this.#origin = origin;
     this.#terms = terms;
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<Notary>> {
-    const notary = await loadNotary(this.#keyring, reading);
+    const notary = await loadNotary(reading);
     const identity = new LinkValue(notary.identifier);
     const { retentionMilliseconds, quotaBytes, messageLimitBytes } = this.#terms;
     const offers = [

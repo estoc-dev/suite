@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { isSameKey } from "@estoc/identity";
-import { Keyring } from "@estoc/keyring";
+import { signerFor } from "@estoc/keyring";
 import { SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
@@ -73,11 +73,10 @@ async function start(settings: Readonly<Record<string, string>>, workingDirector
   };
 }
 
-function openStores(path: string) {
+function openStore(path: string): Store {
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
   onTestFinished(() => backend.close());
-  const store = new Store(backend);
-  return { store, keyring: new Keyring() };
+  return new Store(backend);
 }
 
 describe("main.ts", { timeout: 20_000 }, () => {
@@ -144,35 +143,35 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(stderr).toContain("the store records identity versions of 0 identities");
   });
 
-  it("refuses to start with a database that does not hold the Secret Key of its root", async () => {
+  it("refuses to start with a database that records no Secret Key of its root", async () => {
     const settings = await settingsAtFreePort();
     const { stdout } = await run(main, ["setup"], settings);
-    const setUp = openStores(settings.MAILBOX_DATABASE);
-    const [recorded] = await writtenObjectsIn(setUp.store);
+    const setUp = openStore(settings.MAILBOX_DATABASE);
+    const [recorded] = await writtenObjectsIn(setUp);
     assert.exists(recorded);
     const withoutKey = { ...settings, MAILBOX_DATABASE: await makeTemporaryPath() };
-    const copy = openStores(withoutKey.MAILBOX_DATABASE);
-    await copy.store.commit({ roots: [recorded], blobs: (await setUp.store.closure(recorded)).values() });
-    await copy.store.commit(writtenObjectsOf([recorded], 0));
+    const copy = openStore(withoutKey.MAILBOX_DATABASE);
+    await copy.commit({ roots: [recorded], blobs: (await setUp.closure(recorded)).values() });
+    await copy.commit(writtenObjectsOf([recorded], 0));
     const { code, stderr } = await run(main, [], withoutKey);
     expect(code).toBe(1);
-    expect(stderr).toContain(`the keyring does not hold the Secret Key of ${stdout.trim()}`);
+    expect(stderr).toContain(`the store records no Secret Key of ${stdout.trim()}`);
   });
 });
 
 describe("main.ts setup", { timeout: 20_000 }, () => {
-  it("makes a database that its owner alone reads, recording an identity version whose root its keyring holds, and prints its identifier", async () => {
+  it("makes a database that its owner alone reads, recording an identity version and the Secret Key of its root, and prints its identifier", async () => {
     const settings = await settingsAtFreePort();
     const { code, stdout } = await run(main, ["setup"], settings);
     expect(code).toBe(0);
     expect((await stat(settings.MAILBOX_DATABASE)).mode & 0o777).toBe(0o600);
-    const { store, keyring } = openStores(settings.MAILBOX_DATABASE);
+    const store = openStore(settings.MAILBOX_DATABASE);
     const [recorded, ...others] = await writtenObjectsIn(store);
     assert.exists(recorded);
     expect(others).toEqual([]);
     const { identity } = await signedIdentities.read(recorded, store);
     expect(stdout).toBe(`${identity.identifier}\n`);
-    const signer = await keyring.signerFor(identity.root.link, await readingOf(store));
+    const signer = await signerFor(identity.root.link, await readingOf(store));
     assert.exists(signer);
     expect(isSameKey(signer.key, identity.root)).toBe(true);
   });

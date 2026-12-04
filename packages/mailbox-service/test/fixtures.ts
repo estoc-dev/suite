@@ -6,12 +6,12 @@ import {
   ed25519,
   eip191,
   loadIdentity,
+  type SecretKeyObject,
   type SignedIdentityObject,
   type Signer,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import type { Keyring } from "@estoc/keyring";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import {
@@ -21,6 +21,7 @@ import {
   recordedStatements,
   SqliteBackend,
   Store,
+  type Task,
   Tasks,
   writtenObjectSchema,
 } from "@estoc/store";
@@ -72,9 +73,8 @@ export async function makeTemporaryPath(): Promise<string> {
 const kit = loadIdentity(schemes);
 export const { keys, identities, signedIdentities, signatures, publish } = kit;
 
-export const keyringOf = (by: Signer): Pick<Keyring, "signerFor"> => ({
-  signerFor: async (key) => (key === keys.encode(by.key).link ? by : undefined),
-});
+export const secretKey = (scheme: CurveScheme, fill: number) =>
+  kit.secretKeys.encode(scheme, new Uint8Array(32).fill(fill));
 
 export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
 
@@ -101,7 +101,8 @@ export async function unverifiedSignatureOver(object: Link<unknown>, by: Signer)
 }
 export const terms: MailboxTerms = { retentionMilliseconds: 60_000, quotaBytes: 4096, messageLimitBytes: 1024 };
 
-export const serviceSigner = signer(ed25519, 9);
+export const serviceSecretKey = secretKey(ed25519, 9);
+export const serviceSigner = serviceSecretKey.signer;
 export const serviceRoot = keys.encode(serviceSigner.key);
 export const serviceIdentity = (start: number) => identities.encode(serviceSigner.key, { at: start });
 export const serviceActor = async (start: number) =>
@@ -109,17 +110,21 @@ export const serviceActor = async (start: number) =>
 
 export async function setUpService({
   start = 1_000,
-  by = serviceSigner,
+  by = serviceSecretKey,
   store,
 }: {
   readonly start?: number;
-  readonly by?: Signer;
+  readonly by?: SecretKeyObject;
   readonly store: Store;
 }) {
-  const signedIdentity = await publish(by, { at: start });
+  await recordSecretKey(store, by);
+  const signedIdentity = await publish(by.signer, { at: start });
   await recordIdentityVersion(store, signedIdentity, start);
   return signedIdentity;
 }
+
+export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
+  store.commit({ statements: [link], blobs });
 
 export const recordIdentityVersion = (store: Store, signedIdentity: SignedIdentityObject, at: number) =>
   tasksAt(store, at).run(new WriteIdentityVersionTask(signedIdentity));
@@ -130,30 +135,65 @@ async function recordsIdentityVersion(store: Store): Promise<boolean> {
   return false;
 }
 
+type TaskConstructor = abstract new (...parameters: never[]) => Task<unknown>;
+
+/**
+ * why: a task held with its reading has read nothing by it yet, so what its store takes in while it
+ * is held shows whether it reads by that reading. A task that also reads what no snapshot holds is
+ * held with its outcome, so tasks held at once have each read what none of the others writes.
+ */
+export function taskHolder(taskType: TaskConstructor, heldWith: "reading" | "outcome") {
+  const pending: (() => void)[] = [];
+  const hold = async (task: Task<unknown>) => {
+    if (holder.isHolding && task instanceof taskType) await new Promise<void>((release) => pending.push(release));
+  };
+  const holder = {
+    isHolding: false,
+    pending,
+    release: () => pending.shift()?.(),
+    tasksOver: (tasks: Tasks): Tasks => ({
+      reading: () => tasks.reading(),
+      run: <O>(task: Task<O>) =>
+        tasks.run<O>({
+          outcomeAt: async (reading) => {
+            if (heldWith === "reading") await hold(task);
+            const outcome = await task.outcomeAt(reading);
+            if (heldWith === "outcome") await hold(task);
+            return outcome;
+          },
+        }),
+    }),
+  };
+  return holder;
+}
+
 export async function memoryService({
   start = 1_000,
-  by = serviceSigner,
+  by = serviceSecretKey,
   origin = "https://mail.example",
   store = memoryStore(),
   offeredTerms = terms,
   clock,
   accounts = new MemoryAccounts(),
   mailboxes = new MemoryMailboxes(),
+  holder,
 }: {
   readonly start?: number;
-  readonly by?: Signer;
+  readonly by?: SecretKeyObject;
   readonly origin?: string;
   readonly store?: Store;
   readonly offeredTerms?: MailboxTerms;
   readonly clock?: { now: number };
   readonly accounts?: Accounts;
   readonly mailboxes?: Mailboxes;
+  readonly holder?: Pick<ReturnType<typeof taskHolder>, "tasksOver">;
 } = {}) {
   if (!(await recordsIdentityVersion(store))) await setUpService({ start, by, store });
   let now = start;
-  const service = await loadMailboxService(keyringOf(by), {
+  const tasks = new Tasks(store, clock === undefined ? () => now++ : () => clock.now);
+  const service = await loadMailboxService({
     origin,
-    tasks: new Tasks(store, clock === undefined ? () => now++ : () => clock.now),
+    tasks: holder === undefined ? tasks : holder.tasksOver(tasks),
     accounts,
     mailboxes,
     terms: offeredTerms,

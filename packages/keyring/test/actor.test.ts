@@ -12,7 +12,7 @@ import { schema, string } from "@estoc/schema";
 import { FunctionTable, type Reading, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
-import { actorFor, GenerateKeyTask, Keyring } from "../src/index.ts";
+import { actorFor, GenerateKeyTask, signerFor } from "../src/index.ts";
 
 const { publish } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
@@ -31,10 +31,9 @@ const hold = (store: Store, { link, blobs }: SignedIdentityObject) => store.comm
 const generateKey = (store: Store) => tasksOf(store).run(new GenerateKeyTask(ed25519));
 
 async function generateSigner(store: Store) {
-  const keyring = new Keyring();
   const key = await generateKey(store);
-  const signer = await keyring.signerFor(key.link, await readingOf(store));
-  if (signer === undefined) throw new Error(`the keyring gives no signer for ${key.link}, which was just generated`);
+  const signer = await signerFor(key.link, await readingOf(store));
+  if (signer === undefined) throw new Error(`the store records no Secret Key of ${key.link}, which was just generated`);
   return signer;
 }
 

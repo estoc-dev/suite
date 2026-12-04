@@ -3,7 +3,6 @@ import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
-  earliestArrivalsOf,
   FunctionTable,
   heldBlobs,
   linkedBlob,
@@ -19,21 +18,21 @@ import {
   honoredSignaturesAmong,
   peopleFunctions,
   signaturesHonoredAsOfArrivalAmong,
+  signedIdentityArrivals,
   type VerifiedSignatureData,
   verifiedSignaturesOf,
   verifiedSignaturesOver,
 } from "../src/index.ts";
-import { publish, signatures, signedIdentities, signer, sortedLinksOf } from "./fixtures.ts";
+import { publish, signatures, signer, sortedLinksOf } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const hello = encodeObject(noteSchema, { text: "hello" });
 const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "hello" });
 
-const earliestArrivals = earliestArrivalsOf(signedIdentities.schema);
 const signaturesHonoredAsOfArrival = signaturesHonoredAsOfArrivalAmong(
   verifiedSignaturesOver(heldBlobs),
-  earliestArrivals,
+  signedIdentityArrivals,
 );
 
 type Held = Signature | SignedIdentityObject;
@@ -145,7 +144,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const store = await storeHolding([overNote, 1], [overCard, 1]);
     const amongNoteSignatures = signaturesHonoredAsOfArrivalAmong(
       verifiedSignaturesOf(noteSchema, heldBlobs),
-      earliestArrivals,
+      signedIdentityArrivals,
     );
     expect(await signaturesIn(store, amongNoteSignatures)).toEqual([overNote.link]);
     expect(await signaturesIn(store)).toEqual(sortedLinksOf([overNote, overCard]));
@@ -159,7 +158,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const notes = linkedBlob.rowsTaking(noteSchema, { text: memberObjectOf(noteSchema).field("text") });
     const amongJoined = signaturesHonoredAsOfArrivalAmong(
       verifiedNoteSignatures.rowsJoinedAt("object", notes),
-      earliestArrivals,
+      signedIdentityArrivals,
     );
     expect(await signaturesIn(store, amongJoined)).toEqual([byPhone.link]);
     expect(await signaturesIn(store)).toEqual([byPhone.link]);

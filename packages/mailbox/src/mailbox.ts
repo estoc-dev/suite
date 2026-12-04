@@ -23,7 +23,7 @@ export interface Transport<F extends ValueMap = ValueMap> {
   readonly schema: Schema<F>;
   /**
    * must: an implementation throws `UndeliveredMessage` when the transport object names a place that
-   * no route reaches, so that a sender turns back that mailbox alone.
+   * no route reaches.
    */
   routeTo(transport: F): Route;
 }
@@ -75,7 +75,7 @@ export class Mailbox {
 
 /**
  * why: a mailbox whose transport is not given is out of reach as much as one that its transport has
- * no route to, so it too is turned back as gone, and a sender goes on to the others it is given.
+ * no route to, so it too is turned back as gone.
  */
 export async function mailboxAt(
   link: Link<EncodedObject<MailboxData>>,

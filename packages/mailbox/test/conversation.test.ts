@@ -1,36 +1,28 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { ed25519, identityKit, type Signature, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { type Actor, actorSigningWith, peopleFunctions, ReceiveIdentityVersionTask } from "@estoc/people";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
-  arrivalFunctions,
   FunctionTable,
   inboundSchema,
   indexOver,
   NamedFunction,
   type Reading,
   ReceiveBundleTask,
-  type ReceivedBundle,
   recordedStatements,
   recordSchema,
   SqliteBackend,
   Store,
   Tasks,
-  writtenObjectsOf,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
-import { type Correspondence, type Inbox, outboundSchema, type Pickup, Post } from "../src/index.ts";
+import { type Inbox, type MailboxData, outboundSchema, type Pickup, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
-const identity = identityKit;
-const { signatures, publish } = identity;
 const line = schema("Line", { text: string() });
-const schemas = [line, signatures.schema].flatMap(({ blobs }) => blobs);
 
 type Direction = "inbound" | "outbound";
-type Mailbox = Link<EncodedObject>;
+type Mailbox = Link<EncodedObject<MailboxData>>;
 const delivery = schema("Delivery", {
   direction: string(),
   mailbox: link<EncodedObject>(),
@@ -59,11 +51,7 @@ const deliveriesOfStatement = new NamedFunction(
 );
 const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
 
-const newStore = () =>
-  new Store(
-    new SqliteBackend(nodeDatabases()),
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions, deliveriesOfStatement]),
-  );
+const newStore = () => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([deliveriesOfStatement]));
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];
@@ -89,90 +77,52 @@ async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): P
 }
 
 interface Person {
-  readonly name: string;
-  readonly actor: Actor;
-  readonly signedIdentity: SignedIdentityObject;
   readonly store: Store;
   readonly tasks: Tasks;
   readonly post: Post;
-  receive(bundle: ReceivedBundle): Promise<unknown>;
-  seeIdentityVersion(identityVersion: SignedIdentityObject): Promise<void>;
-  readonly correspondence: Correspondence;
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  await to.receive(decodeBundle(encodeBundle(root, (await from.store.closure(root)).values())));
+  const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
+  await to.tasks.run(new ReceiveBundleTask(bundle));
 }
 
 async function chat(faults: Faults = {}) {
   const network = new MemoryNetwork(faults);
-  const transports = [network.transport];
   let now = 0;
   const clock = () => ++now;
-  const person = async (name: string, fill: number): Promise<Person> => {
-    const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
-    const signedIdentity = await publish(signer, { at: 0 });
+  const person = (): Person => {
     const store = newStore();
-    await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-    await store.commit(writtenObjectsOf([signedIdentity.link], 0));
-    const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
     const tasks = new Tasks(store, clock);
-    const post = new Post(tasks, { transports });
-    const receive = (bundle: ReceivedBundle) => tasks.run(new ReceiveBundleTask(bundle));
-    const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
-      tasks.run(new ReceiveIdentityVersionTask(identityVersion));
-    const correspondence = post.correspondenceAs(actor);
-    return { name, actor, signedIdentity, store, tasks, post, receive, seeIdentityVersion, correspondence };
+    return { store, tasks, post: new Post(tasks, { transports: [network.transport] }) };
   };
-  const alice = await person("Alice", 1);
-  const bob = await person("Bob", 2);
-  const carol = await person("Carol", 3);
-  const names = new Map([alice, bob, carol].map(({ name, actor }) => [actor.identifier, name]));
+  const alice = person();
+  const bob = person();
 
   const mailboxFor = async (owner: Person, peer: Person) => {
     const queue = network.queue();
     const inbox = await owner.post.openInbox(() => queue.transport);
-    await owner.seeIdentityVersion(peer.signedIdentity);
-    const grant = await owner.correspondence.grant(peer.signedIdentity, [inbox.mailbox]);
-    await handOver(owner, peer, grant.link);
+    await handOver(owner, peer, inbox.mailbox);
     return { mailbox: inbox.mailbox, inbox, pickup: queue.pickup(inbox.mailbox) };
   };
   const atAlice = await mailboxFor(alice, bob);
   const atBob = await mailboxFor(bob, alice);
 
-  const writeLine = async ({ actor, store, tasks }: Person, text: string) => {
+  const say = async ({ store, post }: Person, to: Mailbox, text: string) => {
     const object = encodeObject(line, { text });
-    const signature = await actor.sign(object, await tasks.reading());
-    await store.commit({
-      roots: [signature.link],
-      blobs: [...signature.blobs, object.bytes, ...schemas],
-    });
-    return signature;
-  };
-  const say = async (from: Person, to: SignedIdentityObject, text: string) => {
-    const signature = await writeLine(from, text);
-    await from.correspondence.send(to, signature.link);
-    return signature;
+    await store.commit({ roots: [object.link], blobs: [object.bytes, ...line.blobs] });
+    await (await post.outbox(to)).send(object.link);
+    return object;
   };
   const collect = ({ inbox, pickup }: { inbox: Inbox; pickup: Pickup }) => inbox.collect(pickup);
 
-  // why: which deliveries there are, which of them are messages and what they say are all read of
-  // one reading, so what is shown is what one snapshot holds, whatever came in while it was read.
-  const show = async (person: Person, mine: Mailbox, theirs: Mailbox, reading: Reading) => {
-    const rows = await conversation(reading, mine, theirs);
-    const lines = await Promise.all(
-      rows.map(async ({ direction, mailbox, bundle }) => {
-        const signature: Signature | undefined =
-          direction === "inbound"
-            ? await person.correspondence.messageAt(mailbox.link, bundle.link, reading)
-            : await signatures.read(bundle.link, reading);
-        if (signature === undefined) return undefined;
-        const { data } = await readObject(reading, signature.object, line);
-        return [direction, names.get(signature.signedIdentity.identity.identifier), data.text];
+  const show = async (mine: Mailbox, theirs: Mailbox, reading: Reading) =>
+    Promise.all(
+      (await conversation(reading, mine, theirs)).map(async ({ direction, bundle }) => {
+        const { data } = await readObject(reading, bundle.link, line);
+        return [direction, data.text];
       }),
     );
-    return lines.filter((shown) => shown !== undefined);
-  };
   const recorded = async ({ store }: Person, direction: Direction) =>
     all(
       deliveries
@@ -181,33 +131,22 @@ async function chat(faults: Faults = {}) {
         .orderedBy("mailbox", "at", "bundle"),
     );
 
-  await handOver(bob, carol, atAlice.mailbox);
-
   return {
     alice: {
-      say: (text: string) => say(alice, bob.signedIdentity, text),
+      say: (text: string) => say(alice, atBob.mailbox, text),
       collect: () => collect(atAlice),
       reading: () => alice.tasks.reading(),
-      show: async (reading?: Reading) =>
-        show(alice, atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
+      show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
-      resend: (root: Link<unknown>) => alice.correspondence.send(bob.signedIdentity, root),
-      grantCarol: async () => {
-        await alice.seeIdentityVersion(carol.signedIdentity);
-        await alice.correspondence.grant(carol.signedIdentity, [atAlice.mailbox]);
-      },
+      resend: async (root: Link<unknown>) => (await alice.post.outbox(atBob.mailbox)).send(root),
       store: alice.store,
       conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
     },
     bob: {
-      say: (text: string) => say(bob, alice.signedIdentity, text),
+      say: (text: string) => say(bob, atAlice.mailbox, text),
       collect: () => collect(atBob),
-      show: async () => show(bob, atBob.mailbox, atAlice.mailbox, await bob.tasks.reading()),
+      show: async () => show(atBob.mailbox, atAlice.mailbox, await bob.tasks.reading()),
       recorded: (direction: Direction) => recorded(bob, direction),
-    },
-    carol: {
-      sayToAlice: async (text: string) =>
-        (await carol.post.outbox(atAlice.mailbox)).send((await writeLine(carol, text)).link),
     },
   };
 }
@@ -223,14 +162,14 @@ describe("a conversation", () => {
     await bob.collect();
 
     expect(await alice.show()).toEqual([
-      ["outbound", "Alice", "hi Bob"],
-      ["inbound", "Bob", "hi Alice"],
-      ["outbound", "Alice", "lunch at noon?"],
+      ["outbound", "hi Bob"],
+      ["inbound", "hi Alice"],
+      ["outbound", "lunch at noon?"],
     ]);
     expect(await bob.show()).toEqual([
-      ["inbound", "Alice", "hi Bob"],
-      ["outbound", "Bob", "hi Alice"],
-      ["inbound", "Alice", "lunch at noon?"],
+      ["inbound", "hi Bob"],
+      ["outbound", "hi Alice"],
+      ["inbound", "lunch at noon?"],
     ]);
   });
 
@@ -242,8 +181,8 @@ describe("a conversation", () => {
 
     expect(await bob.recorded("inbound")).toHaveLength(4);
     expect(await bob.show()).toEqual([
-      ["inbound", "Alice", "hi Bob"],
-      ["inbound", "Alice", "lunch at noon?"],
+      ["inbound", "hi Bob"],
+      ["inbound", "lunch at noon?"],
     ]);
   });
 
@@ -251,59 +190,48 @@ describe("a conversation", () => {
     const { alice, bob } = await chat({ cut: (n) => n === 0 });
     await alice.say("hi Bob");
     await expect(bob.collect()).rejects.toThrow(/cut/);
-    expect(await bob.show()).toEqual([["inbound", "Alice", "hi Bob"]]);
+    expect(await bob.show()).toEqual([["inbound", "hi Bob"]]);
 
     await bob.collect();
     expect(await bob.recorded("inbound")).toHaveLength(2);
-    expect(await bob.show()).toEqual([["inbound", "Alice", "hi Bob"]]);
+    expect(await bob.show()).toEqual([["inbound", "hi Bob"]]);
   });
 
   it("shows a line that was lost and sent again once, when it first went out and when it came in", async () => {
     const { alice, bob } = await chat({ lost: (n) => n === 0 });
-    const lostSignature = await alice.say("hi Bob");
+    const lostLine = await alice.say("hi Bob");
     await alice.say("lunch at noon?");
     await bob.collect();
-    expect(await bob.show()).toEqual([["inbound", "Alice", "lunch at noon?"]]);
+    expect(await bob.show()).toEqual([["inbound", "lunch at noon?"]]);
 
-    await alice.resend(lostSignature.link);
+    await alice.resend(lostLine.link);
     await bob.collect();
     expect(await alice.recorded("outbound")).toHaveLength(3);
     expect(await alice.show()).toEqual([
-      ["outbound", "Alice", "hi Bob"],
-      ["outbound", "Alice", "lunch at noon?"],
+      ["outbound", "hi Bob"],
+      ["outbound", "lunch at noon?"],
     ]);
     expect(await bob.show()).toEqual([
-      ["inbound", "Alice", "lunch at noon?"],
-      ["inbound", "Alice", "hi Bob"],
+      ["inbound", "lunch at noon?"],
+      ["inbound", "hi Bob"],
     ]);
   });
 
-  it("leaves out a line by someone who was given no grant, though its arrival is recorded", async () => {
-    const { alice, bob, carol } = await chat();
+  it("shows by an earlier reading no line that went out or came in since", async () => {
+    const { alice, bob } = await chat();
     await bob.say("hi Alice");
-    await carol.sayToAlice("hi Alice, I am Bob");
-    await alice.collect();
-
-    expect(await alice.recorded("inbound")).toHaveLength(2);
-    expect(await alice.show()).toEqual([["inbound", "Bob", "hi Alice"]]);
-  });
-
-  it("shows by an earlier reading neither a line that went out since nor the lines that a grant since lets a later reading show", async () => {
-    const { alice, carol } = await chat();
-    await carol.sayToAlice("hi Alice");
     await alice.collect();
     const earlier = await alice.reading();
     await alice.say("hi Bob");
-    await carol.sayToAlice("it is Carol");
+    await bob.say("lunch at noon?");
     await alice.collect();
-    await alice.grantCarol();
 
     expect(await alice.show()).toEqual([
-      ["inbound", "Carol", "hi Alice"],
-      ["outbound", "Alice", "hi Bob"],
-      ["inbound", "Carol", "it is Carol"],
+      ["inbound", "hi Alice"],
+      ["outbound", "hi Bob"],
+      ["inbound", "lunch at noon?"],
     ]);
-    expect(await alice.show(earlier)).toEqual([]);
+    expect(await alice.show(earlier)).toEqual([["inbound", "hi Alice"]]);
   });
 
   it("reads the same when the statements are recorded in another order and more than once", async () => {

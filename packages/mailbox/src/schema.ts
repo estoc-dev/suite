@@ -1,5 +1,5 @@
 import type { EncodedObject } from "@estoc/object";
-import { array, bytes, type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
+import { bytes, type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 
 export const mailboxSchema = schema("Mailbox", {
   key: bytes(),
@@ -22,11 +22,3 @@ export const outboundSchema = schema("Outbound", {
 });
 
 export type OutboundData = DataOf<typeof outboundSchema>;
-
-export const mailboxGrantSchema = schema("Mailbox Grant", {
-  to: link(),
-  mailboxes: array(link<EncodedObject<MailboxData>>()),
-  at: unixMilliseconds(),
-});
-
-export type MailboxGrantData = DataOf<typeof mailboxGrantSchema>;

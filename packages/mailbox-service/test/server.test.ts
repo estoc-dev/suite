@@ -988,7 +988,7 @@ async function arrivalCallsAt(
     }),
   ]);
   let replyCount = 0;
-  void serve({
+  const isDoneServing = serve({
     send: (message) => callingEnd.send(message),
     receive: (onMessage, onClose) =>
       callingEnd.receive((reply) => {
@@ -998,6 +998,7 @@ async function arrivalCallsAt(
     close: () => callingEnd.close(),
   });
   return {
+    isDoneServing,
     close: () => answeringEnd.close(),
     // why: a test goes on once the service was given a reply, and not once the call of it came, as the
     // service makes its next call by then: a call it makes for a reply is made in the turn that gave it.
@@ -1580,7 +1581,7 @@ describe("a mailbox that a service opened", () => {
     for (const each of [mailbox, other]) expect(await queueAt(service, each, actor)).toEqual([ciphertextOf(1)]);
   });
 
-  it("calls a channel opened at its pickup id followed by /arrivals once as it opens, and once as each ciphertext arrives after", async () => {
+  it("calls a channel opened at its pickup id followed by /arrivals once as it opens, and once as each ciphertext arrives after the call before was replied to", async () => {
     const { service, mailbox } = await serviceWithMailbox();
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
     const calls = await arrivalCallsAt(service, mailbox);
@@ -1680,6 +1681,22 @@ describe("a mailbox that a service opened", () => {
     await open.waitForReplies(2);
     expect(await open.countOnceClosed()).toBe(2);
     expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
+  });
+
+  it("serves a channel of its arrivals until that closes, as it waits for a ciphertext to arrive", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
+    const calls = await arrivalCallsAt(service, mailbox);
+    await calls.waitForReplies(1);
+    calls.close();
+    await expect(calls.isDoneServing).resolves.toBeUndefined();
+  });
+
+  it("serves a channel of its arrivals until that closes, as a call on it waits for its reply after a ciphertext arrived", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
+    const calls = await arrivalCallsAt(service, mailbox, () => new Promise(() => {}));
+    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+    calls.close();
+    await expect(calls.isDoneServing).resolves.toBeUndefined();
   });
 
   it("serves no channel at a send id, nor at an id it did not make up, nor at either followed by /arrivals", async () => {

@@ -63,6 +63,7 @@ import {
   memoryStore,
   publish,
   readingOf,
+  recordIdentityVersion,
   schemes,
   serviceActor,
   serviceIdentity,
@@ -642,12 +643,12 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
   });
 });
 
-describe("a mailbox service first started on a store that holds identity versions of its root", () => {
-  it("signs as the current one, so a signature by an agent it lists is still honored", async () => {
+describe("a mailbox service started on a store that records one identity version of its root", () => {
+  it("signs as it, so a signature by an agent it lists is still honored", async () => {
     const store = memoryStore();
     const agent = signer(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.key], at: 500 });
-    await store.commit({ roots: [listing.link], blobs: listing.blobs });
+    await recordIdentityVersion(store, listing, 500);
     const { service } = await memoryService({ store });
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
@@ -655,22 +656,21 @@ describe("a mailbox service first started on a store that holds identity version
     expect(await people.honors(await actorSigningBy(agent, listing).sign(offer))).toBe(true);
   });
 
-  it("refuses to start when its keyring holds the Secret Key of an agent that the current one lists and not of its root", async () => {
+  it("refuses to start when its keyring holds the Secret Key of an agent that it lists and not of its root", async () => {
     const store = memoryStore();
     const agent = signer(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.key], at: 500 });
-    await store.commit({ roots: [listing.link], blobs: listing.blobs });
-    await setUpService({ store });
+    await recordIdentityVersion(store, listing, 500);
     await expect(memoryService({ store, by: agent })).rejects.toThrow(
       `the keyring does not hold the Secret Key of ${serviceRoot.link}`,
     );
   });
 
-  it("signs as the crisis among them, and answers with the Service it signed", async () => {
+  it("signs as it where it is a crisis, and answers with the Service it signed", async () => {
     const store = memoryStore();
     const first = await publish(serviceSigner, { at: 500 });
     const crisis = await publish(serviceSigner, { prior: first, isCrisis: true, at: 600 });
-    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
+    await recordIdentityVersion(store, crisis, 600);
     const { service } = await memoryService({ store });
     expect((await getRoot(service)).status).toBe(200);
     expect((await rootOf(service)).signature.signedIdentity.link).toBe(crisis.link);
@@ -712,7 +712,7 @@ describe("a mailbox service started again", () => {
     const first = await publish(serviceSigner, { at: 100 });
     const crisis = await publish(serviceSigner, { prior: first, isCrisis: true, at: 200 });
     const store = memoryStore();
-    await store.commit({ roots: [first.link], blobs: first.blobs });
+    await recordIdentityVersion(store, first, 100);
     await memoryService({ store, start: 1_000 });
 
     let release = () => {};

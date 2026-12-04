@@ -1,13 +1,12 @@
 import { access, open } from "node:fs/promises";
 import { ed25519, identityKit } from "@estoc/identity";
-import { GenerateKeyTask, Keyring } from "@estoc/keyring";
+import { CreateIdentityTask, Keyring } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
 import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serve } from "./node.ts";
 import { loadMailboxService } from "./server.ts";
-import { SetUpNotaryTask } from "./set-up-notary-task.ts";
 import { SqliteAccounts, SqliteMailboxes } from "./sqlite.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -85,8 +84,7 @@ async function setUp(): Promise<void> {
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     );
     const tasks = new Tasks(store, Date.now);
-    const root = await tasks.run(new GenerateKeyTask(identityKit.secretKeys, ed25519));
-    const signedIdentity = await tasks.run(new SetUpNotaryTask(new Keyring(identityKit.secretKeys), root.link));
+    const signedIdentity = await tasks.run(new CreateIdentityTask(identityKit, ed25519));
     console.log(signedIdentity.identity.identifier);
   } finally {
     backend.close();

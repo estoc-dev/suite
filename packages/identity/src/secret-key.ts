@@ -30,6 +30,10 @@ export class SecretKeys {
     return scheme !== undefined && isCurveScheme(scheme) ? scheme : undefined;
   }
 
+  generate(scheme: CurveScheme): SecretKeyObject {
+    return this.encode(scheme, scheme.curve.randomSecretKey());
+  }
+
   encode(scheme: CurveScheme, secretKey: Uint8Array): SecretKeyObject {
     // why: `read` refuses a Secret Key in a scheme `curveScheme` did not make, and the type of an
     // argument does not say what made it.

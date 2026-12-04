@@ -23,7 +23,8 @@ const NOW = 1_700_000_000_000;
 
 const newStore = () =>
   new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
-const tasksOver = (store: Store) => new Tasks(store, () => NOW);
+const tasksOver = (store: Store, tellBlobCount?: (blobCount: number) => void) =>
+  new Tasks(store, () => NOW, tellBlobCount);
 
 const recordsOf = async (store: Store): Promise<Link<unknown>[]> =>
   recordedStatements.boundTo(await store.snapshot()).members();
@@ -66,9 +67,12 @@ describe("Create Identity", () => {
     expect(times).toEqual([NOW]);
   });
 
-  it("commits the Signed Identity, the Secret Key of its root and a Written Object of it, and nothing else", async () => {
+  it("commits the Signed Identity, the Secret Key of its root and a Written Object of it at once, and nothing else", async () => {
     const store = newStore();
-    const { result, commits } = await perform(tasksOver(store), createIdentity, { scheme: ed25519.name });
+    const blobCounts: number[] = [];
+    const tasks = tasksOver(store, (blobCount) => blobCounts.push(blobCount));
+    const { result, commits } = await perform(tasks, createIdentity, { scheme: ed25519.name });
+    expect(blobCounts).toHaveLength(1);
     const { link, identity } = await signedIdentities.read(result.data.signedIdentity.link, store);
     const [first, ...statements] = commits;
     expect(first).toBe(link);

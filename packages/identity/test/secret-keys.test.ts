@@ -5,6 +5,7 @@ import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
   type CurveScheme,
+  curveScheme,
   ed25519,
   ed25519Curve,
   eip191,
@@ -58,6 +59,16 @@ describe("a Secret Key", () => {
     expect(blobsByLink.get(linkOf(heldSecret))).toEqual(heldSecret);
   });
 
+  it.each(schemes)("generated in $name is that of the secret key the curve of the scheme draws", (scheme) => {
+    const drawing = curveScheme(
+      scheme.name,
+      { ...scheme.curve, randomSecretKey: () => secret.slice() },
+      scheme.message,
+    );
+    const kit = loadIdentity([drawing]);
+    expect(kit.secretKeys.generate(drawing).link).toBe(kit.secretKeys.encode(drawing, secret).link);
+  });
+
   it("is refused when its secret is not that of its key", async () => {
     const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key);
     const bytes = written(secretKeys.schema.link, {
@@ -88,6 +99,8 @@ describe("a Secret Key", () => {
     const kit = loadIdentity([handwrittenScheme]);
     // @ts-expect-error: an object written by hand has no private curve of a `CurveScheme`.
     expect(() => kit.secretKeys.encode(handwrittenScheme, secret)).toThrow(/not one a curve signs in/);
+    // @ts-expect-error: an object written by hand has no private curve of a `CurveScheme`.
+    expect(() => kit.secretKeys.generate(handwrittenScheme)).toThrow(/not one a curve signs in/);
   });
 
   it("is refused when its key is in a scheme the kit does not read, and not written in one", async () => {

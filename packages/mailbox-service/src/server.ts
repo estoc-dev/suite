@@ -1,6 +1,5 @@
 import { encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
-import type { Keyring } from "@estoc/keyring";
 import { type EncodedObject, type Link, readObject, schemaOf } from "@estoc/object";
 import { sendableBlobs, type Tasks } from "@estoc/store";
 import type { Accounts } from "./accounts.ts";
@@ -185,10 +184,13 @@ async function answerTo(request: Request, method: string, handle: () => Promise<
   }
 }
 
-export async function loadMailboxService(
-  keyring: Pick<Keyring, "signerFor">,
-  { origin, terms, tasks, accounts, mailboxes }: ServiceOptions,
-): Promise<MailboxService> {
-  const notary = await tasks.run(new SignCurrentServiceTask(keyring, new ServiceOrigin(origin), terms));
+export async function loadMailboxService({
+  origin,
+  terms,
+  tasks,
+  accounts,
+  mailboxes,
+}: ServiceOptions): Promise<MailboxService> {
+  const notary = await tasks.run(new SignCurrentServiceTask(new ServiceOrigin(origin), terms));
   return new MailboxService(notary, { tasks, accounts, mailboxes });
 }

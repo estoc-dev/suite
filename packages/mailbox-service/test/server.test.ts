@@ -30,6 +30,8 @@ import { nodeDatabases } from "@estoc/store/node";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryAccounts } from "../src/accounts.ts";
+import { AcknowledgeAccountTask } from "../src/acknowledge-account-task.ts";
+import { AcknowledgeMailboxTask } from "../src/acknowledge-mailbox-task.ts";
 import {
   accountOfferSchema,
   acknowledgementSchema,
@@ -48,6 +50,7 @@ import {
 import { MemoryMailboxes } from "../src/mailboxes.ts";
 import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../src/pickup-calls.ts";
 import { loadMailboxService, type MailboxService, type ServiceOptions } from "../src/server.ts";
+import { SignCurrentServiceTask } from "../src/sign-current-service-task.ts";
 import { SqliteAccounts, SqliteMailboxes } from "../src/sqlite.ts";
 import {
   actorOf,
@@ -56,7 +59,6 @@ import {
   dataOf,
   type FixedActor,
   identities,
-  keyringOf,
   keys,
   makeTemporaryPath,
   memoryService,
@@ -64,7 +66,9 @@ import {
   publish,
   readingOf,
   recordIdentityVersion,
+  recordSecretKey,
   schemes,
+  secretKey,
   serviceActor,
   serviceIdentity,
   serviceRoot,
@@ -74,6 +78,7 @@ import {
   signedAtOrigins,
   signedIdentities,
   signer,
+  taskHolder,
   terms,
   writtenObjectsIn,
 } from "./fixtures.ts";
@@ -82,7 +87,8 @@ const alice = signer(ed25519, 1);
 const wallet = signer(eip191, 2);
 const device = signer(ed25519, 3);
 const phone = signer(ed25519, 5);
-const otherService = signer(ed25519, 4);
+const otherServiceSecretKey = secretKey(ed25519, 4);
+const otherService = otherServiceSecretKey.signer;
 
 const request = (path: string, init?: RequestInit) => new Request(new URL(path, "https://mail.example"), init);
 const getRoot = (service: MailboxService) => service.fetch(request("/"));
@@ -123,7 +129,7 @@ async function rootOf(service: MailboxService) {
 const postAcceptance = async (service: MailboxService, body: Uint8Array<ArrayBuffer>) =>
   post(service, (await rootOf(service)).acceptId, body);
 
-async function directAcceptance(offer: { readonly link: Link<unknown> }, by = alice) {
+async function directAcceptance(offer: { readonly link: Link<unknown> }, by: Signer = alice) {
   const signature = await (await actorOf(by)).sign(offer);
   return { signature, file: encodeBundle(signature.link, signature.blobs) };
 }
@@ -140,23 +146,6 @@ async function acceptanceBy(
 ) {
   const signature = await actorSigningBy(agent, identityVersion).sign(offer);
   return encodeBundle(signature.link, signature.blobs);
-}
-
-function heldSigner(signer: Signer) {
-  const pending: (() => void)[] = [];
-  const holder = {
-    isHolding: false,
-    pending,
-    signer: {
-      key: signer.key,
-      async sign(digest: Uint8Array, signedIdentity?: Uint8Array) {
-        if (holder.isHolding) await new Promise<void>((release) => pending.push(release));
-        return signer.sign(digest, signedIdentity);
-      },
-    },
-    release: () => pending.shift()?.(),
-  };
-  return holder;
 }
 
 async function acknowledgementIn(response: Response) {
@@ -208,7 +197,7 @@ describe("a mailbox service", () => {
       mailboxes: new MemoryMailboxes(),
       terms,
     };
-    const service = await loadMailboxService(keyringOf(serviceSigner), Object.create(options));
+    const service = await loadMailboxService(Object.create(options));
     const { file } = await directAcceptance((await rootOf(service)).offer);
     expect((await postAcceptance(service, file)).status).toBe(201);
   });
@@ -222,7 +211,7 @@ describe("a mailbox service", () => {
         messageLimitBytes: 512,
       },
     );
-    const service = await loadMailboxService(keyringOf(serviceSigner), {
+    const service = await loadMailboxService({
       origin: "https://mail.example",
       tasks: new Tasks(store, () => 2_000),
       accounts: new MemoryAccounts(),
@@ -353,8 +342,8 @@ describe("a mailbox service", () => {
   });
 
   it("answers two acceptances that open one account at once with 201 and 200, each acknowledged, and has seen the identity versions of both", async () => {
-    const holder = heldSigner(serviceSigner);
-    const { service } = await memoryService({ by: holder.signer });
+    const holder = taskHolder(AcknowledgeAccountTask);
+    const { service } = await memoryService({ holder });
     const { offer } = await rootOf(service);
     const listing = await publish(wallet, { agents: [device.key], at: 1_000 });
     const earlier = await acceptanceBy(device, listing, offer);
@@ -381,8 +370,8 @@ describe("a mailbox service", () => {
   });
 
   it("answers one acceptance posted twice at once with 201 and 200, each acknowledging it, and later with the acknowledgement whose signature has the least link", async () => {
-    const holder = heldSigner(serviceSigner);
-    const { service, store } = await memoryService({ by: holder.signer });
+    const holder = taskHolder(AcknowledgeAccountTask);
+    const { service, store } = await memoryService({ holder });
     const { signature: acceptance, file } = await directAcceptance((await rootOf(service)).offer);
     holder.isHolding = true;
     const opener = postAcceptance(service, file);
@@ -425,7 +414,7 @@ describe("a mailbox service", () => {
     [
       "accepting another service's offer",
       async () => {
-        const { service: other } = await memoryService({ by: otherService });
+        const { service: other } = await memoryService({ by: otherServiceSecretKey });
         return (await directAcceptance((await rootOf(other)).offer)).file;
       },
     ],
@@ -543,24 +532,17 @@ describe("a mailbox service", () => {
   });
 
   it("answers alike from two starts at once on one store, at two origins, though both sign the same at", async () => {
-    let release = () => {};
-    const bothRead = new Promise<void>((resolve) => (release = resolve));
-    let startsLeft = 2;
-    const by: Signer = {
-      key: serviceSigner.key,
-      async sign(digest, signedIdentity) {
-        if (--startsLeft === 0) release();
-        await bothRead;
-        return serviceSigner.sign(digest, signedIdentity);
-      },
-    };
+    const holder = taskHolder(SignCurrentServiceTask);
     const store = memoryStore();
     await setUpService({ store, start: 10_000 });
-    const starts = await Promise.all(
-      ["https://one.example", "https://two.example"].map((origin) =>
-        memoryService({ store, by, origin, start: 10_000 }),
-      ),
+    holder.isHolding = true;
+    const starting = ["https://one.example", "https://two.example"].map((origin) =>
+      memoryService({ store, holder, origin, start: 10_000 }),
     );
+    await vi.waitFor(() => expect(holder.pending).toHaveLength(2));
+    holder.release();
+    holder.release();
+    const starts = await Promise.all(starting);
     const serviceSignatures = await Promise.all(
       (await recordedSignaturesOf(store)).map((link) => signatures.read(link, store)),
     );
@@ -649,6 +631,7 @@ describe("a mailbox service started on a store that records one identity version
     const agent = signer(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.key], at: 500 });
     await recordIdentityVersion(store, listing, 500);
+    await recordSecretKey(store);
     const { service } = await memoryService({ store });
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
@@ -656,14 +639,13 @@ describe("a mailbox service started on a store that records one identity version
     expect(await people.honors(await actorSigningBy(agent, listing).sign(offer))).toBe(true);
   });
 
-  it("refuses to start when its keyring holds the Secret Key of an agent that it lists and not of its root", async () => {
+  it("refuses to start when its store records the Secret Key of an agent that it lists and not of its root", async () => {
     const store = memoryStore();
-    const agent = signer(ed25519, 21);
-    const listing = await publish(serviceSigner, { agents: [agent.key], at: 500 });
+    const agent = secretKey(ed25519, 21);
+    const listing = await publish(serviceSigner, { agents: [agent.signer.key], at: 500 });
     await recordIdentityVersion(store, listing, 500);
-    await expect(memoryService({ store, by: agent })).rejects.toThrow(
-      `the keyring does not hold the Secret Key of ${serviceRoot.link}`,
-    );
+    await recordSecretKey(store, agent);
+    await expect(memoryService({ store })).rejects.toThrow(`the store records no Secret Key of ${serviceRoot.link}`);
   });
 
   it("signs as it where it is a crisis, and answers with the Service it signed", async () => {
@@ -671,6 +653,7 @@ describe("a mailbox service started on a store that records one identity version
     const first = await publish(serviceSigner, { at: 500 });
     const crisis = await publish(serviceSigner, { prior: first, isCrisis: true, at: 600 });
     await recordIdentityVersion(store, crisis, 600);
+    await recordSecretKey(store);
     const { service } = await memoryService({ store });
     expect((await getRoot(service)).status).toBe(200);
     expect((await rootOf(service)).signature.signedIdentity.link).toBe(crisis.link);
@@ -696,16 +679,15 @@ describe("a mailbox service started again", () => {
     expect((await post(moved, after.acceptId, (await directAcceptance(after.offer)).file)).status).toBe(201);
   });
 
-  it("signs as the current identity version of its root, which its signer does not sign again", async () => {
+  it("signs as the current identity version of its root, and writes nothing but its signature over the new Service", async () => {
     const { service, store } = await memoryService();
     const before = await rootOf(service);
-    const sign = vi.fn((digest: Uint8Array, signedIdentity?: Uint8Array) => serviceSigner.sign(digest, signedIdentity));
-    const by = { key: serviceSigner.key, sign };
-    const { service: moved } = await memoryService({ store, by, origin: "https://post.example", start: 9_000 });
+    const recordsBefore = await recordedObjectsOf(store);
+    const { service: moved } = await memoryService({ store, origin: "https://post.example", start: 9_000 });
     const after = await rootOf(moved);
     expect(after.data.origin).toBe("https://post.example");
     expect(after.signature.signedIdentity.link).toBe(before.signature.signedIdentity.link);
-    expect(sign).toHaveBeenCalledOnce();
+    expect(await recordedObjectsOf(store)).toEqual([...recordsBefore, after.signature.link].sort());
   });
 
   it("signs a new Service as the identity version its store held when it began to start, and as a crisis of its root that the store takes in while it starts only when started again", async () => {
@@ -713,30 +695,15 @@ describe("a mailbox service started again", () => {
     const crisis = await publish(serviceSigner, { prior: first, isCrisis: true, at: 200 });
     const store = memoryStore();
     await recordIdentityVersion(store, first, 100);
+    await recordSecretKey(store);
     await memoryService({ store, start: 1_000 });
 
-    let release = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let isAsked = false;
-    const heldKeyring: Parameters<typeof loadMailboxService>[0] = {
-      signerFor: async (key, task) => {
-        isAsked = true;
-        await released;
-        return keyringOf(serviceSigner).signerFor(key, task);
-      },
-    };
-    const starting = loadMailboxService(heldKeyring, {
-      origin: "https://post.example",
-      tasks: new Tasks(store, () => 2_000),
-      accounts: new MemoryAccounts(),
-      mailboxes: new MemoryMailboxes(),
-      terms,
-    });
-    await vi.waitFor(() => expect(isAsked).toBe(true));
+    const holder = taskHolder(SignCurrentServiceTask);
+    holder.isHolding = true;
+    const starting = memoryService({ store, holder, origin: "https://post.example", start: 2_000 });
+    await vi.waitFor(() => expect(holder.pending).toHaveLength(1));
     await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
-    release();
+    holder.release();
     await starting;
 
     const signedAtStart = (await writtenObjectsIn(store)).at(-1);
@@ -1230,8 +1197,8 @@ describe("a mailbox service's offer of mailboxes", () => {
   });
 
   it("answers one request posted twice at once with 201 and 200, each with the acknowledgement of the mailbox it opened", async () => {
-    const holder = heldSigner(serviceSigner);
-    const { service } = await memoryService({ by: holder.signer });
+    const holder = taskHolder(AcknowledgeMailboxTask);
+    const { service } = await memoryService({ holder });
     const actor = await actorOf(alice);
     await openAccount(service, actor);
     const { file } = await mailboxRequest(actor, (await rootOf(service)).mailbox.offer);
@@ -1254,8 +1221,8 @@ describe("a mailbox service's offer of mailboxes", () => {
   });
 
   it("answers one request posted again once its root signed a crisis, while the first post still signs, with the acknowledgement of the mailbox the first opened, signed again as the crisis", async () => {
-    const holder = heldSigner(serviceSigner);
-    const { service, store, accounts, mailboxes } = await memoryService({ by: holder.signer });
+    const holder = taskHolder(AcknowledgeMailboxTask);
+    const { service, store, accounts, mailboxes } = await memoryService({ holder });
     const actor = await actorOf(alice);
     await openAccount(service, actor);
     const before = await rootOf(service);
@@ -1318,7 +1285,7 @@ describe("a mailbox service's offer of mailboxes", () => {
     [
       "for another service's offer of mailboxes",
       async (_, actor) => {
-        const { service: other } = await memoryService({ by: otherService });
+        const { service: other } = await memoryService({ by: otherServiceSecretKey });
         return (await mailboxRequest(actor, (await rootOf(other)).mailbox.offer)).file;
       },
     ],

@@ -52,7 +52,8 @@ async function writeSample(store: Store): Promise<void> {
 
   const { publish, secretKeys, signatures } = identityKit;
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-  // why: recorded as a keyring records the key it generates, since a keyring generates another each run.
+  // why: recorded as the Generate Key action records a key, from a secret fixed here since the action
+  // draws another each run.
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
   await store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
   const agent = agentKey.signer;

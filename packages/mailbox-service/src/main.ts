@@ -1,6 +1,6 @@
 import { access, open } from "node:fs/promises";
 import { ed25519 } from "@estoc/identity";
-import { CreateIdentityTask, Keyring } from "@estoc/keyring";
+import { CreateIdentityTask } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
 import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -38,7 +38,7 @@ async function start(): Promise<void> {
     backend,
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
-  const service = await loadMailboxService(new Keyring(), {
+  const service = await loadMailboxService({
     origin,
     tasks: new Tasks(store, Date.now),
     accounts,

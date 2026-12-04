@@ -14,18 +14,17 @@ import { type Link, readObject } from "@estoc/object";
 import { recordedStatements, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
-import { GenerateKeyTask, Keyring } from "../src/index.ts";
+import { GenerateKeyTask, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-function keyringOver(backend = new SqliteBackend(nodeDatabases())) {
+function keysOver(backend = new SqliteBackend(nodeDatabases())) {
   const tasks = new Tasks(new Store(backend), () => 0);
-  const keyring = new Keyring();
   return {
     generate: (scheme: CurveScheme) => tasks.run(new GenerateKeyTask(scheme)),
-    signerFor: async (key: Link<unknown>) => keyring.signerFor(key, await tasks.reading()),
+    signerFor: async (key: Link<unknown>) => signerFor(key, await tasks.reading()),
   };
 }
 
@@ -33,14 +32,14 @@ describe("GenerateKeyTask", () => {
   it("gives no key in a scheme that a curve signs in and the suite does not write, and records nothing", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
-    await expect(keyringOver(backend).generate(elsewhere)).rejects.toThrow(/not one written here/);
+    await expect(keysOver(backend).generate(elsewhere)).rejects.toThrow(/not one written here/);
     expect(await recordedStatements.boundTo(await new Store(backend).snapshot()).members()).toEqual([]);
   });
 
   it("records the Secret Key of the key it gives, and writes the Secret with it", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const store = new Store(backend);
-    const key = await keyringOver(backend).generate(ed25519);
+    const key = await keysOver(backend).generate(ed25519);
     const statements = await recordedStatements.boundTo(await store.snapshot()).members();
     expect(statements).toHaveLength(1);
     const { data } = await readObject(store, statements[0] as Link<unknown>, secretKeys.schema);
@@ -49,39 +48,39 @@ describe("GenerateKeyTask", () => {
   });
 });
 
-describe("a keyring", () => {
-  it.each(schemes)("gives a signer for a generated key in $name, which the key verifies", async (scheme) => {
-    const keyring = keyringOver();
-    const key = await keyring.generate(scheme);
-    const signer = await keyring.signerFor(key.link);
+describe("the signer for a key", () => {
+  it.each(schemes)("is one the key verifies, for a key generated in $name", async (scheme) => {
+    const held = keysOver();
+    const key = await held.generate(scheme);
+    const signer = await held.signerFor(key.link);
     assert.exists(signer);
     expect(isSameKey(signer.key, key)).toBe(true);
     expect(verify(key, digest, await signer.sign(digest))).toBe(true);
   });
 
-  it("gives no signer for a key it does not hold", async () => {
-    const keyring = keyringOver();
-    await keyring.generate(ed25519);
+  it("is undefined where the store records the Secret Key of another key and not of it", async () => {
+    const held = keysOver();
+    await held.generate(ed25519);
     const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1)).key);
-    expect(await keyring.signerFor(other.link)).toBeUndefined();
+    expect(await held.signerFor(other.link)).toBeUndefined();
   });
 
-  it("holds the keys that the store records, so a keyring made again signs with each", async () => {
+  it("is given for each key that the store records the Secret Key of, by a store opened again on its backend", async () => {
     const backend = new SqliteBackend(nodeDatabases());
-    const keyring = keyringOver(backend);
-    const held = [await keyring.generate(ed25519), await keyring.generate(ed25519)];
-    const again = keyringOver(backend);
-    for (const key of held) {
+    const first = keysOver(backend);
+    const generated = [await first.generate(ed25519), await first.generate(ed25519)];
+    const again = keysOver(backend);
+    for (const key of generated) {
       const signer = await again.signerFor(key.link);
       assert.exists(signer);
       expect(verify(key, digest, await signer.sign(digest))).toBe(true);
     }
   });
 
-  it("gives no signer for a Secret Key that only came to the store, with its Secret", async () => {
+  it("is undefined where the Secret Key only came to the store, with its Secret", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const { link, key, blobs } = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
     await new Store(backend).commit({ roots: [link], blobs });
-    expect(await keyringOver(backend).signerFor(key.link)).toBeUndefined();
+    expect(await keysOver(backend).signerFor(key.link)).toBeUndefined();
   });
 });

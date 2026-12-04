@@ -1,5 +1,5 @@
 import type { Signature, Signer } from "@estoc/identity";
-import type { Keyring } from "@estoc/keyring";
+import { signerFor } from "@estoc/keyring";
 import type { Bytes, EncodedObject, Link } from "@estoc/object";
 import { type Actor, actorSigningWith } from "@estoc/people";
 import type { Reading, Task } from "@estoc/store";
@@ -33,22 +33,22 @@ class Notary {
 
 export type { Notary };
 
-export async function loadNotary(keyring: Pick<Keyring, "signerFor">, reading: Reading): Promise<Notary> {
+export async function loadNotary(reading: Reading): Promise<Notary> {
   const identifiers = new Set<Link<unknown>>();
   for await (const { data } of recordedIdentityVersions.boundTo(reading.snapshot))
     identifiers.add(data.identifier.link);
   const [identifier] = identifiers;
   if (identifier === undefined || identifiers.size > 1)
     throw new Error(`the store records identity versions of ${identifiers.size} identities, where a service takes one`);
-  return new Notary(actorSigningWith(await rootSigner(keyring, identifier, reading), identifier));
+  return new Notary(actorSigningWith(await rootSigner(identifier, reading), identifier));
 }
 
 /**
  * why: the root is the one key that each identity version lists, so a version that the store takes in
  * while the service runs still lists the key that a notary signs by.
  */
-async function rootSigner(keyring: Pick<Keyring, "signerFor">, root: Link<unknown>, reading: Reading): Promise<Signer> {
-  const signer = await keyring.signerFor(root, reading);
-  if (signer === undefined) throw new Error(`the keyring does not hold the Secret Key of ${root}`);
+async function rootSigner(root: Link<unknown>, reading: Reading): Promise<Signer> {
+  const signer = await signerFor(root, reading);
+  if (signer === undefined) throw new Error(`the store records no Secret Key of ${root}`);
   return signer;
 }

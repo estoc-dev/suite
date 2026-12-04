@@ -8,17 +8,28 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, heldBlobSchema } from "@estoc/app";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { generateKey, heldKeys } from "@estoc/keyring";
-import { grant, MailboxKey, mailboxSchema, outboundSchema, send, sendTo, signedIdentityArrivals } from "@estoc/mailbox";
+import { actorFor, generateKey, heldKeys } from "@estoc/keyring";
+import {
+  grant,
+  MailboxKey,
+  mailboxSchema,
+  outboundSchema,
+  Post,
+  send,
+  sendTo,
+  signedIdentityArrivals,
+} from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { acceptAccountOffer, collect, fetchService, openInbox, recordedSignatures } from "@estoc/mailbox-service";
+import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import { recordedStatements, SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
+import { FunctionTable, recordedStatements, SqliteBackend, Store, Tasks, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
+import { startService } from "../../mailbox-service/test/fixtures.ts";
+import { explorerApp } from "../src/app.ts";
 import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
@@ -90,6 +101,27 @@ async function writeSignedNote(database: string) {
   return { agentKey, signedIdentity, signature };
 }
 
+async function openInboxAt(origin: string, database: string, signedIdentity: Link<unknown>) {
+  const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
+  try {
+    const store = new Store(backend, new FunctionTable(explorerApp.functions));
+    const tasks = new Tasks(store, Date.now);
+    const {
+      accountOffers: [accountOffer],
+      mailboxOffers: [mailboxOffer],
+    } = await new Services(tasks).fetch(origin);
+    assert.exists(accountOffer);
+    assert.exists(mailboxOffer);
+    const actor = await actorFor(signedIdentity, await tasks.reading());
+    await accountOffer.accept(actor);
+    const post = new Post(tasks, { transports: [httpTransport] });
+    const { mailbox } = await post.openInbox((publicKey) => mailboxOffer.open(actor, publicKey));
+    return { mailbox, blobs: [...(await store.closure(mailbox)).values()] };
+  } finally {
+    backend.close();
+  }
+}
+
 describe("main.ts", { timeout: 20_000 }, () => {
   it("shows the store at its database to a page of the origin it writes, with the pages of its folder", async () => {
     const { database, pages } = await makePaths();
@@ -158,7 +190,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
     expect((await client.actions()).map(({ data }) => data.request.link)).toEqual(
-      [generateKey, send, grant, sendTo, fetchService, acceptAccountOffer, openInbox, collect].map(
+      [generateKey, send, grant, sendTo, fetchService, acceptAccountOffer, openInbox].map(
         ({ requestSchema }) => requestSchema.link,
       ),
     );
@@ -214,6 +246,25 @@ describe("main.ts", { timeout: 20_000 }, () => {
       if (outbound !== undefined) outbounds.push(outbound.data);
     }
     expect(outbounds).toMatchObject([{ bundle: { link: note.link } }]);
+  });
+
+  it("receives what is posted to a mailbox that a service opened for its store, with no page asking for it, and stops while its channels to the service are open", async () => {
+    const { database, pages } = await makePaths();
+    const { signedIdentity } = await writeSignedNote(database);
+    const { mailbox, blobs } = await openInboxAt((await startService()).origin, database, signedIdentity.link);
+    const runtime = await start([database, pages]);
+    const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
+    const sender = new Store(new SqliteBackend(nodeDatabases()));
+    await sender.commit({ roots: [mailbox, posted.link], blobs: [...blobs, ...blobsOf(posted)] });
+    const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
+    await outbox.send(posted.link);
+
+    const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
+    await once(socket, "open");
+    const client = new Client(socketChannel(socket));
+    await expect.poll(() => client.get(posted.link), { timeout: 10_000 }).toEqual(posted.bytes);
+    socket.terminate();
+    expect(await runtime.stop()).toBe(0);
   });
 
   it("keeps what its lists read of the store in a file beside the database, and shows the same from it when run again", async () => {

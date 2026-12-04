@@ -13,12 +13,12 @@ import { httpTransport } from "@estoc/mailbox/http";
 import {
   acceptAccountOffer,
   acknowledgements,
-  collect,
   fetchService,
   locations,
   mailboxServiceFunctions,
   openedMailboxes,
   openInbox,
+  receiveArrivals,
   recordedIdentityVersions,
   recordedSignatures,
 } from "@estoc/mailbox-service";
@@ -54,8 +54,7 @@ export const explorerApp: App = {
     listedAction(fetchService, environment),
     listedAction(acceptAccountOffer, environment),
     listedAction(openInbox, environment),
-    listedAction(collect, environment),
   ],
-  triggers: [],
+  triggers: [receiveArrivals],
   functions: [...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions],
 };

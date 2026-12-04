@@ -18,8 +18,14 @@ if (database === undefined || pages === undefined || rest.length > 0) {
     ),
     new FunctionTable(explorerApp.functions),
   );
-  const server = await serve(new Runtime(store, explorerApp), pages, Number(port));
-  const stop = () => server.close();
+  const runtime = new Runtime(store, explorerApp);
+  const server = await serve(runtime, pages, Number(port));
+  const triggersEnd = new AbortController();
+  void runtime.runTriggers(triggersEnd.signal);
+  const stop = () => {
+    triggersEnd.abort();
+    return server.close();
+  };
   process.once("SIGTERM", stop).once("SIGINT", stop);
   console.log(`${database} is shown at ${server.origin}`);
 }

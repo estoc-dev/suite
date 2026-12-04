@@ -5,7 +5,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { identityKit, isSameKey } from "@estoc/identity";
+import { isSameKey } from "@estoc/identity";
 import { Keyring } from "@estoc/keyring";
 import { SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -77,7 +77,7 @@ function openStores(path: string) {
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
   onTestFinished(() => backend.close());
   const store = new Store(backend);
-  return { store, keyring: new Keyring(identityKit.secretKeys) };
+  return { store, keyring: new Keyring() };
 }
 
 describe("main.ts", { timeout: 20_000 }, () => {

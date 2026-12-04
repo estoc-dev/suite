@@ -1,4 +1,4 @@
-import type { SecretKeys, Signer } from "@estoc/identity";
+import { identityKit, type Signer } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import type { Reading } from "@estoc/store";
 import { heldKeys } from "./held-keys.ts";
@@ -8,16 +8,10 @@ import { heldKeys } from "./held-keys.ts";
  * boundary: give a keyring only to code trusted with every key.
  */
 export class Keyring {
-  readonly #secretKeys: SecretKeys;
-
-  constructor(secretKeys: SecretKeys) {
-    this.#secretKeys = secretKeys;
-  }
-
   async signerFor(key: Link<unknown>, reading: Reading): Promise<Signer | undefined> {
     const rows = heldKeys.rowsWhere("key", new LinkValue(key)).boundTo(reading.snapshot);
     for await (const { data } of rows.orderedBy())
-      return (await this.#secretKeys.read(data.secretKey.link, reading)).signer;
+      return (await identityKit.secretKeys.read(data.secretKey.link, reading)).signer;
     return undefined;
   }
 }

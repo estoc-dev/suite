@@ -1,7 +1,8 @@
 import { setImmediate } from "node:timers/promises";
 import { encodeObject, LinkValue } from "@estoc/object";
+import type { DataOf } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { Client, Growth, type ListedAction, listedAction, Runtime, Trigger } from "../src/index.ts";
+import { Client, Growth, type ListedAction, listedAction, Runtime, Trigger, type TriggerHost } from "../src/index.ts";
 import {
   annotate,
   appListing,
@@ -28,6 +29,8 @@ const unabortedSignal = () => new AbortController().signal;
 
 const annotationOf = (text: string) => encodeObject(noteSchema, { text, image: new LinkValue(note.link) });
 
+const handEmptyRequest = (host: TriggerHost<DataOf<typeof writeThenFail.requestSchema>>) => host.perform({});
+
 describe("a trigger", () => {
   it("is refused by the compiler where, listed by an app, its function hands its host another request than that of its action", () => {
     appListing(
@@ -41,7 +44,19 @@ describe("a trigger", () => {
     );
   });
 
-  it("is, to the compiler, no object that holds an action and a function", () => {
+  it("is refused by the compiler where its function takes the host of another action, whose request leaves out fields that its own action requires", () => {
+    new Trigger(listedAction(writeThenFail), handEmptyRequest);
+    // @ts-expect-error: a request of Annotate holds a note and a text.
+    new Trigger(listedAction(annotate), handEmptyRequest);
+  });
+
+  it("is refused by the compiler where its function hands its host on as the host of another action, whose request leaves out fields that its own action requires", () => {
+    new Trigger(listedAction(writeThenFail), (host) => handEmptyRequest(host));
+    // @ts-expect-error: a request of Annotate holds a note and a text.
+    new Trigger(listedAction(annotate), (host) => handEmptyRequest(host));
+  });
+
+  it("is refused by the compiler where it is a plain object that holds an action and a `run` function, listed by an app", () => {
     const pair = { action: listedAction(annotate), run: async () => {} };
     // @ts-expect-error: an app lists what `Trigger` made.
     appListing([], [], [], [pair]);
@@ -109,16 +124,16 @@ describe("a runtime that runs the triggers of its app", () => {
     const throwingTrigger = new Trigger(listedAction(annotate), () => {
       throw thrown;
     });
-    const annotated = Promise.withResolvers<void>();
+    const annotationEnd = Promise.withResolvers<void>();
     const annotationTrigger = new Trigger(listedAction(annotate), async (host) => {
       await host.perform({ note: new LinkValue(note.link), text: "from a trigger" });
-      annotated.resolve();
+      annotationEnd.resolve();
     });
     const runtime = await runtimeOf([], throwingTrigger, annotationTrigger);
     const { client } = pageOf(runtime);
 
     await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(thrown);
-    await annotated.promise;
+    await annotationEnd.promise;
     expect(await client.get(annotationOf("from a trigger").link)).toBeDefined();
   });
 
@@ -157,7 +172,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
     earlierEnd.resolve();
     await setImmediate();
-    expect(handedSignals.map((handed) => handed === signal)).toEqual([true, true]);
+    expect(handedSignals.map((handedSignal) => handedSignal === signal)).toEqual([true, true]);
     expect(isDone).toBe(false);
     laterEnd.resolve();
     await run;

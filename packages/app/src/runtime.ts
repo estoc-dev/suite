@@ -163,8 +163,10 @@ export class Runtime {
 
   async runTriggers(signal: AbortSignal): Promise<void> {
     await Promise.all(
-      this.#triggers.map((trigger) =>
-        trigger.run(
+      // why: async, so a trigger that throws before it returns a promise fails its own run and the ones listed
+      // after it are started.
+      this.#triggers.map(async (trigger) => {
+        await trigger.run(
           {
             reading: () => this.#tasks.reading(),
             perform: async (request) => {
@@ -172,8 +174,8 @@ export class Runtime {
             },
           },
           signal,
-        ),
-      ),
+        );
+      }),
     );
   }
 }

@@ -1,5 +1,5 @@
 import { type App, listedAction, listOf, storeLists } from "@estoc/app";
-import { generateKey, heldKeys } from "@estoc/keyring";
+import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { heldMailboxKeys, type Options, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import {
@@ -40,6 +40,7 @@ export const explorerApp: App = {
   ],
   actions: [
     listedAction(generateKey, environment),
+    listedAction(createIdentity, environment),
     listedAction(send, environment),
     listedAction(fetchService, environment),
     listedAction(acceptAccountOffer, environment),

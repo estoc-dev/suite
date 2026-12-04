@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, heldBlobSchema } from "@estoc/app";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { actorFor, generateKey, heldKeys } from "@estoc/keyring";
+import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
@@ -179,7 +179,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
     expect((await client.actions()).map(({ data }) => data.request.link)).toEqual(
-      [generateKey, send, fetchService, acceptAccountOffer, openInbox].map(({ requestSchema }) => requestSchema.link),
+      [generateKey, createIdentity, send, fetchService, acceptAccountOffer, openInbox].map(
+        ({ requestSchema }) => requestSchema.link,
+      ),
     );
 
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });

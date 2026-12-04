@@ -116,8 +116,6 @@ async function chat(faults: Faults = {}) {
   };
   const collect = ({ inbox, pickup }: { inbox: Inbox; pickup: Pickup }) => inbox.collect(pickup);
 
-  // why: which deliveries there are and what they say are read of one reading, so what is shown is what
-  // one snapshot holds, whatever came in while it was read.
   const show = async (mine: Mailbox, theirs: Mailbox, reading: Reading) =>
     Promise.all(
       (await conversation(reading, mine, theirs)).map(async ({ direction, bundle }) => {

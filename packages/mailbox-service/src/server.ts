@@ -7,10 +7,12 @@ import type { Accounts } from "./accounts.ts";
 import { AcknowledgeAccountTask } from "./acknowledge-account-task.ts";
 import { AcknowledgeMailboxTask } from "./acknowledge-mailbox-task.ts";
 import { answer, bundleAnswer, Refusal } from "./answer.ts";
+import { ArrivalCallers } from "./arrival-callers.ts";
 import { readBody } from "./http.ts";
 import { servicesOf } from "./locations.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import type { Notary } from "./notary.ts";
+import { ARRIVALS_SUFFIX } from "./pickup-calls.ts";
 import { pickupServiceOf } from "./pickup-service.ts";
 import { type ReceivedRequest, receiveSignedRequest } from "./received-request.ts";
 import {
@@ -42,6 +44,7 @@ class MailboxService {
   readonly #tasks: Tasks;
   readonly #accounts: Accounts;
   readonly #mailboxes: Mailboxes;
+  readonly #arrivalCallers = new ArrivalCallers();
 
   constructor(
     notary: Notary,
@@ -82,11 +85,19 @@ class MailboxService {
     return answer(404);
   }
 
-  /** why: it serves a page of any origin, as `fetch` answers one: what lets a call in is its signature. */
+  /**
+   * why: it serves a page of any origin, as `fetch` answers one: what lets a pickup or a receipt in is
+   * its signature, and the channel of arrivals takes no call.
+   */
   async channelServiceAt(pathname: string): Promise<ChannelService | undefined> {
-    const id = pathname.slice(1);
+    const path = pathname.slice(1);
+    const isForArrivals = path.endsWith(ARRIVALS_SUFFIX);
+    const id = isForArrivals ? path.slice(0, -ARRIVALS_SUFFIX.length) : path;
     const mailbox = await this.#mailboxes.mailboxNamed(id);
-    return mailbox?.pickupId === id ? pickupServiceOf(mailbox, this.#tasks, this.#mailboxes) : undefined;
+    if (mailbox?.pickupId !== id) return undefined;
+    return isForArrivals
+      ? this.#arrivalCallers.serviceAt(mailbox.sendId)
+      : pickupServiceOf(mailbox, this.#tasks, this.#mailboxes);
   }
 
   async #acceptOffer(request: Request, id: string): Promise<Response> {
@@ -139,7 +150,9 @@ class MailboxService {
       since: at - terms.retentionMilliseconds,
       quotaBytes: terms.quotaBytes,
     });
-    return waits ? answer(204) : answer(429, `this mailbox holds at most ${terms.quotaBytes} bytes that wait`);
+    if (!waits) return answer(429, `this mailbox holds at most ${terms.quotaBytes} bytes that wait`);
+    this.#arrivalCallers.tellOfArrivalAt(sendId);
+    return answer(204);
   }
 
   /**

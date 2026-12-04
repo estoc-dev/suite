@@ -4,6 +4,7 @@ import type { ListedAction } from "./action.ts";
 
 export interface TriggerHost<Q extends ValueMap> {
   reading(): Promise<Reading>;
+  blobCountPast(blobCount: number): Promise<number>;
   // why: a property, since the compiler compares the parameters of a method both ways, and would take a host
   // for the host of a request that leaves out fields of its own.
   readonly perform: (request: Q) => Promise<void>;

@@ -9,7 +9,7 @@ import { socketChannel } from "@estoc/websocket";
 import { hex } from "@scure/base";
 import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../pickup-calls.ts";
 import { pickupRequestSchema, receiptSchema } from "../schemas.ts";
-import { type MailboxOpening, openingOf } from "./mailbox-opening.ts";
+import { openingOf } from "./mailbox-opening.ts";
 import { latestServiceOf } from "./service.ts";
 
 class PickupCaller {
@@ -144,8 +144,13 @@ export class ServiceMailbox {
   }
 }
 
-export async function serviceMailboxOf(opening: MailboxOpening, reading: Reading): Promise<ServiceMailbox> {
-  const { mailbox, service: identifier, opener, request, pickupId } = opening;
+export async function serviceMailboxAt(
+  mailbox: Link<EncodedObject<MailboxData>>,
+  reading: Reading,
+): Promise<ServiceMailbox | undefined> {
+  const opening = await openingOf(mailbox, reading);
+  if (opening === undefined) return undefined;
+  const { service: identifier, opener, request, pickupId } = opening;
   const service = await latestServiceOf(identifier, reading);
   if (service === undefined) throw new Error(`the store holds no Service of ${identifier}`);
   const pickupPath = `/${hex.encode(pickupId)}`;
@@ -156,12 +161,4 @@ export async function serviceMailboxOf(opening: MailboxOpening, reading: Reading
     pickupUrl: service.origin.urlAt(pickupPath),
     arrivalsUrl: service.origin.urlAt(`${pickupPath}${ARRIVALS_SUFFIX}`),
   });
-}
-
-export async function serviceMailboxAt(
-  mailbox: Link<EncodedObject<MailboxData>>,
-  reading: Reading,
-): Promise<ServiceMailbox | undefined> {
-  const opening = await openingOf(mailbox, reading);
-  return opening === undefined ? undefined : serviceMailboxOf(opening, reading);
 }

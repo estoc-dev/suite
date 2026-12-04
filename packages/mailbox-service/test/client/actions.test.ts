@@ -17,7 +17,7 @@ import {
   serviceSchema,
 } from "../../src/index.ts";
 import { memoryStore, serviceRoot, startService, terms } from "../fixtures.ts";
-import { person } from "./fixtures.ts";
+import { personWithRootSecretKey } from "./fixtures.ts";
 
 const { signatures } = identityKit;
 const accountOffer = new LinkValue(
@@ -39,7 +39,7 @@ async function clientAtService() {
     return service.fetch(request);
   });
   const channelServiceAt = vi.spyOn(run.service, "channelServiceAt");
-  const { store, signedIdentity } = await person();
+  const { store, signedIdentity } = await personWithRootSecretKey();
   const { result } = await perform(tasksOf(store), fetchService, { origin: run.origin });
   const service = (await signatures.read(result.data.service.link, store)).signedIdentity;
   return {
@@ -94,7 +94,7 @@ async function inboundAt(store: Store, link: Link<unknown> | undefined) {
 describe("Fetch Service", () => {
   it("gives the signature over the Service at the origin", async () => {
     const { origin } = await startService();
-    const { store } = await person();
+    const { store } = await personWithRootSecretKey();
 
     const { result } = await perform(tasksOf(store), fetchService, { origin });
     const signature = await signatures.read(result.data.service.link, store);
@@ -104,7 +104,7 @@ describe("Fetch Service", () => {
 
   it("commits the bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startService();
-    const { store } = await person();
+    const { store } = await personWithRootSecretKey();
     const recordedBefore = await statementsIn(store);
 
     const { result, commits } = await perform(tasksOf(store, clock), fetchService, { origin });

@@ -1,11 +1,11 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
-import { portChannel } from "@estoc/channel";
+import { type Channel, portChannel } from "@estoc/channel";
 import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { arrivalFunctions, recordedStatements, SqliteBackend, type Store, Tasks } from "@estoc/store";
+import { arrivalFunctions, inboundSchema, recordedStatements, SqliteBackend, type Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
@@ -20,7 +20,7 @@ import {
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { ARRIVALS_SUFFIX } from "../../src/pickup-calls.ts";
 import { memoryService, memoryStore, serviceRoot, startServer, terms } from "../fixtures.ts";
-import { person } from "./fixtures.ts";
+import { personWithRootSecretKey } from "./fixtures.ts";
 
 const accountOffer = new LinkValue(
   encodeObject(accountOfferSchema, { identity: new LinkValue(serviceRoot.link) }).link,
@@ -46,6 +46,7 @@ const pastReopening = { timeout: 5000 };
 async function startService({ closedArrivalChannelCount = 0 } = {}) {
   let channelsLeftToClose = closedArrivalChannelCount;
   let arrivalChannelCount = 0;
+  const arrivalChannels = new Set<Channel>();
   let run: Awaited<ReturnType<typeof memoryService>> | undefined;
   const server = await startServer(
     async (request) => {
@@ -60,15 +61,27 @@ async function startService({ closedArrivalChannelCount = 0 } = {}) {
           return async (channel) => channel.close();
         }
       }
-      return run?.service.channelServiceAt(pathname);
+      const service = await run?.service.channelServiceAt(pathname);
+      if (service === undefined || !pathname.endsWith(ARRIVALS_SUFFIX)) return service;
+      return (channel) => {
+        arrivalChannels.add(channel);
+        return service(channel);
+      };
     },
   );
   run = await memoryService({ origin: server.origin });
-  return { mailboxes: run.mailboxes, origin: server.origin, arrivalChannelCount: () => arrivalChannelCount };
+  return {
+    mailboxes: run.mailboxes,
+    origin: server.origin,
+    arrivalChannelCount: () => arrivalChannelCount,
+    closeArrivalChannels() {
+      for (const channel of arrivalChannels) channel.close();
+    },
+  };
 }
 
 async function receiverAt(origin: string, backend = new SqliteBackend(nodeDatabases())) {
-  const { store, signedIdentity } = await person(memoryStore(backend));
+  const { store, signedIdentity } = await personWithRootSecretKey(memoryStore(backend));
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
   const runtime = new Runtime(store, app);
@@ -82,10 +95,10 @@ async function receiverAt(origin: string, backend = new SqliteBackend(nodeDataba
     openInbox: async () => (await client.perform(openInbox, { actor, offer: mailboxOffer })).result.data.mailbox.link,
     runTriggers() {
       const controller = new AbortController();
-      const isDone = runtime.runTriggers(controller.signal);
+      const triggerRun = runtime.runTriggers(controller.signal);
       const stop = async () => {
         controller.abort();
-        await isDone;
+        await triggerRun;
       };
       onTestFinished(stop);
       return { stop };
@@ -115,6 +128,15 @@ async function waitingCountAt(mailboxes: Mailboxes, store: Store, mailbox: Link<
 }
 
 const statementsIn = async (store: Store) => recordedStatements.boundTo(await store.snapshot()).members();
+
+async function inboundCountOf(store: Store, bundle: Link<unknown>): Promise<number> {
+  let count = 0;
+  for (const statement of await statementsIn(store)) {
+    const inbound = await readObjectNaming(store, statement, inboundSchema);
+    if (inbound?.data.bundle.link === bundle) count += 1;
+  }
+  return count;
+}
 
 describe("the trigger that receives the arrivals at the mailboxes that a service opened", () => {
   it("has what waits at a mailbox received as it starts, and leaves none of it at the service", async () => {
@@ -217,6 +239,80 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
   });
 
+  it("keeps receiving at a mailbox while the reads of another fail, and receives at that one once they do not", async () => {
+    let unreadableMailbox: Link<unknown> | undefined;
+    let refusedReadCount = 0;
+    const backend = new (class extends SqliteBackend {
+      override hasAmong(...[link, members]: Parameters<SqliteBackend["hasAmong"]>): Promise<boolean> {
+        if (link !== unreadableMailbox) return super.hasAmong(link, members);
+        refusedReadCount += 1;
+        return Promise.reject(new Error("the disk does not answer"));
+      }
+    })(nodeDatabases());
+    const { origin, mailboxes } = await startService();
+    const { store, openInbox, runTriggers } = await receiverAt(origin, backend);
+    const [first, second] = [await openInbox(), await openInbox()];
+    unreadableMailbox = second;
+    runTriggers();
+
+    await sendNote(store, first);
+    await expect.poll(() => waitingCountAt(mailboxes, store, first)).toBe(0);
+    await expect.poll(() => refusedReadCount).toBeGreaterThan(0);
+    unreadableMailbox = undefined;
+    await sendNote(store, second, laterNote);
+    await expect.poll(() => store.get(laterNote.link), pastReopening).toEqual(laterNote.bytes);
+  });
+
+  it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
+    let readsLeftToRefuse = 0;
+    const backend = new (class extends SqliteBackend {
+      override objectsOf(...[query]: Parameters<SqliteBackend["objectsOf"]>): ReturnType<SqliteBackend["objectsOf"]> {
+        if (readsLeftToRefuse === 0) return super.objectsOf(query);
+        readsLeftToRefuse -= 1;
+        return Promise.reject(new Error("the disk does not answer"));
+      }
+    })(nodeDatabases());
+    const { origin } = await startService();
+    const { store, openInbox, runTriggers } = await receiverAt(origin, backend);
+    const mailbox = await openInbox();
+    await sendNote(store, mailbox);
+
+    readsLeftToRefuse = 1;
+    runTriggers();
+    await expect.poll(() => readsLeftToRefuse).toBe(0);
+    expect(await store.get(note.link)).toBeUndefined();
+    await expect.poll(() => store.get(note.link), pastReopening).toEqual(note.bytes);
+  });
+
+  it("has what it was receiving received and dropped, once, though the channel of the arrivals closed meanwhile", async () => {
+    const taking = Promise.withResolvers<void>();
+    let isHeld = false;
+    let heldPutCount = 0;
+    const backend = new (class extends SqliteBackend {
+      override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
+        if (isHeld) {
+          heldPutCount += 1;
+          await taking.promise;
+        }
+        return super.put(blobs);
+      }
+    })(nodeDatabases());
+    const { origin, mailboxes, arrivalChannelCount, closeArrivalChannels } = await startService();
+    const { store, openInbox, runTriggers } = await receiverAt(origin, backend);
+    const mailbox = await openInbox();
+    await sendNote(store, mailbox);
+
+    isHeld = true;
+    runTriggers();
+    await expect.poll(() => heldPutCount).toBe(1);
+    closeArrivalChannels();
+    taking.resolve();
+    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
+    expect(arrivalChannelCount()).toBe(1);
+    await expect.poll(arrivalChannelCount, pastReopening).toBe(2);
+    expect(await inboundCountOf(store, note.link)).toBe(1);
+  });
+
   it("opens the channel of the arrivals at a mailbox again once it closed, and has what waits received", async () => {
     const { origin, arrivalChannelCount } = await startService({ closedArrivalChannelCount: 1 });
     const { store, openInbox, runTriggers } = await receiverAt(origin);
@@ -235,6 +331,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     const { stop } = runTriggers();
     await sendNote(store, mailbox);
     await expect.poll(() => store.get(note.link)).toEqual(note.bytes);
+    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
 
     await stop();
     await sendNote(store, mailbox, laterNote);

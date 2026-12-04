@@ -1,14 +1,13 @@
 import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
 import { actorFor } from "@estoc/keyring";
-import { heldMailboxKeys, type MailboxKeyData, receive } from "@estoc/mailbox";
+import { heldMailboxKeys, type MailboxData, type MailboxKeyData, receive } from "@estoc/mailbox";
 import { type EncodedObject, type Link, LinkValue } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
-import { type MailboxOpening, openingOf } from "./mailbox-opening.ts";
-import { type ServiceMailbox, serviceMailboxOf } from "./service-mailbox.ts";
+import { type ServiceMailbox, serviceMailboxAt } from "./service-mailbox.ts";
 
 type Host = TriggerHost<DataOf<typeof receive.requestSchema>>;
 
-const REOPEN_DELAY_MILLISECONDS = 1000;
+const RETRY_DELAY_MILLISECONDS = 1000;
 
 // why: a listener that is added once the signal has aborted is not called, so that is asked first.
 function delayUnlessAborted(signal: AbortSignal): Promise<void> {
@@ -19,7 +18,7 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
       signal.removeEventListener("abort", end);
       resolve();
     };
-    const timer = setTimeout(end, REOPEN_DELAY_MILLISECONDS);
+    const timer = setTimeout(end, RETRY_DELAY_MILLISECONDS);
     signal.addEventListener("abort", end);
   });
 }
@@ -41,20 +40,27 @@ async function receiveWhatWaits(
   }
 }
 
+/**
+ * why: whether a service opened the mailbox is asked here and not where the Mailbox Keys are read, so a read
+ * that fails of one mailbox holds up the receiving at no other.
+ */
 async function keepReceivingAt(
-  opening: MailboxOpening,
+  mailbox: Link<EncodedObject<MailboxData>>,
   mailboxKey: Link<EncodedObject<MailboxKeyData>>,
   host: Host,
   signal: AbortSignal,
 ): Promise<void> {
   while (!signal.aborted) {
     try {
-      // why: the opening stays as it was read, and the place is read again each time, as it is that of the
-      // latest Service that the store holds.
-      const serviceMailbox = await serviceMailboxOf(opening, await host.reading());
+      const reading = await host.reading();
+      const serviceMailbox = await serviceMailboxAt(mailbox, reading);
+      if (serviceMailbox === undefined) {
+        await host.blobCountPast(reading.snapshot.blobCount);
+        continue;
+      }
       await serviceMailbox.answerArrivalCalls(() => receiveWhatWaits(serviceMailbox, mailboxKey, host, signal), signal);
     } catch {
-      // why: a failure is thrown no further, as it leaves what a channel that closed does: one to open again.
+      // why: a failure is thrown no further, as it leaves what a channel that closed does: this to do again.
     }
     await delayUnlessAborted(signal);
   }
@@ -66,25 +72,20 @@ async function keepReceivingAt(
  *   a mailbox, as nothing is picked up at that mailbox otherwise, and nothing says so.
  */
 export const receiveArrivals = new Trigger(listedAction(receive), async (host, signal) => {
-  // why: where this fails, it stops what it began at each mailbox, which `signal` alone would leave running.
-  const ending = new AbortController();
-  const endingSignal = AbortSignal.any([signal, ending.signal]);
   const receivers = new Map<Link<unknown>, Promise<void>>();
-  try {
-    for (;;) {
+  while (!signal.aborted) {
+    try {
       const reading = await host.reading();
       for await (const { data } of heldMailboxKeys.boundTo(reading.snapshot)) {
         if (receivers.has(data.key.link)) continue;
-        const opening = await openingOf(data.mailbox.link, reading);
-        if (opening === undefined) continue;
-        receivers.set(data.key.link, keepReceivingAt(opening, data.key.link, host, endingSignal));
+        receivers.set(data.key.link, keepReceivingAt(data.mailbox.link, data.key.link, host, signal));
       }
       await host.blobCountPast(reading.snapshot.blobCount);
+      continue;
+    } catch {
+      // why: a failure is thrown no further, as the receivers that run are no part of it, and it is done again.
     }
-  } catch (error) {
-    if (!signal.aborted) throw error;
-  } finally {
-    ending.abort();
-    await Promise.all(receivers.values());
+    await delayUnlessAborted(signal);
   }
+  await Promise.all(receivers.values());
 });

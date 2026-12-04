@@ -2,7 +2,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { runInNewContext } from "node:vm";
 import { type ChannelEnds, describeChannel, recordEventsOf } from "@estoc/channel/conformance";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { socketChannel } from "../src/index.ts";
 
@@ -37,6 +37,29 @@ async function socketEnds(): Promise<ChannelEnds> {
 }
 
 describeChannel("a socket", socketEnds);
+
+const SIGN_INTERVAL_MILLISECONDS = 10_000;
+
+/** why: the time of the sign requests is advanced by hand, which a socket of `ws` does not wait for. */
+function openFakeSocket() {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const sentData: (Uint8Array | string)[] = [];
+  let closeCount = 0;
+  let bring = (_event: { readonly data: unknown }) => {};
+  const channel = socketChannel({
+    binaryType: "",
+    readyState: 1,
+    CONNECTING: 0,
+    CLOSED: 3,
+    send: (data) => void sentData.push(data),
+    close: () => void closeCount++,
+    addEventListener(type: string, listener: (event: { readonly data: unknown }) => void) {
+      if (type === "message") bring = listener;
+    },
+  });
+  return { channel, sentData, closeCount: () => closeCount, bring: (data: unknown) => bring({ data }) };
+}
 
 describe("a channel over a socket", () => {
   it("sends what it is given before the socket opens once it opens", async () => {
@@ -79,6 +102,70 @@ describe("a channel over a socket", () => {
     },
   );
 
+  it("answers a request for a sign with one, which its receiver is not given", async () => {
+    const { sockets, url } = await startSockets();
+    const connection = once(sockets, "connection");
+    const receiver = recordEventsOf(socketChannel(openSocket(url)));
+    const [peer] = (await connection) as [WebSocket];
+    const answer = once(peer, "message") as Promise<[Buffer, boolean]>;
+    peer.send("ping");
+    const [data, isBinary] = await answer;
+    expect([data.toString(), isBinary]).toEqual(["pong", false]);
+    expect(receiver.events).toEqual([]);
+  });
+
+  it("asks the other end for a sign at each interval", () => {
+    const { sentData, bring } = openFakeSocket();
+    vi.advanceTimersByTime(SIGN_INTERVAL_MILLISECONDS);
+    bring("pong");
+    vi.advanceTimersByTime(SIGN_INTERVAL_MILLISECONDS);
+    expect(sentData).toEqual(["ping", "ping"]);
+  });
+
+  it.each([
+    ["a sign", "pong"],
+    ["a request for a sign", "ping"],
+    ["a message", Uint8Array.of(1).buffer],
+  ])("stays open where %s arrived since it asked for a sign", (_, data) => {
+    const { channel, closeCount, bring } = openFakeSocket();
+    const receiver = recordEventsOf(channel);
+    vi.advanceTimersByTime(SIGN_INTERVAL_MILLISECONDS);
+    bring(data);
+    vi.advanceTimersByTime(SIGN_INTERVAL_MILLISECONDS);
+    expect(receiver.events).not.toContain("closed");
+    expect(closeCount()).toBe(0);
+  });
+
+  it("closes, and asks no more, where nothing arrived since it asked for a sign", () => {
+    const { channel, sentData, closeCount } = openFakeSocket();
+    const receiver = recordEventsOf(channel);
+    vi.advanceTimersByTime(SIGN_INTERVAL_MILLISECONDS * 5);
+    expect(receiver.events).toEqual(["closed"]);
+    expect(closeCount()).toBe(1);
+    expect(sentData).toEqual(["ping"]);
+  });
+
+  it("asks for no sign once it is closed", () => {
+    const { channel, sentData } = openFakeSocket();
+    channel.close();
+    vi.advanceTimersByTime(SIGN_INTERVAL_MILLISECONDS * 5);
+    expect(sentData).toEqual([]);
+  });
+
+  it("asks for a sign only from when the socket opens", async () => {
+    const { sockets, url } = await startSockets();
+    const texts: string[] = [];
+    sockets.on("connection", (peer) => peer.on("message", (data: Buffer) => texts.push(data.toString())));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const socket = openSocket(url);
+    socketChannel(socket);
+    vi.advanceTimersByTime(SIGN_INTERVAL_MILLISECONDS);
+    await once(socket, "open");
+    vi.advanceTimersByTime(SIGN_INTERVAL_MILLISECONDS);
+    await expect.poll(() => texts).toEqual(["ping"]);
+  });
+
   it("gives its receiver the bytes of an array buffer that another realm made", () => {
     let bring = (_event: { readonly data: unknown }) => {};
     const channel = socketChannel({
@@ -109,7 +196,7 @@ describe("a channel over a socket", () => {
   });
 
   it("gives the socket the array it is given to send", () => {
-    const sentMessages: Uint8Array[] = [];
+    const sentMessages: (Uint8Array | string)[] = [];
     const channel = socketChannel({
       binaryType: "",
       readyState: 1,

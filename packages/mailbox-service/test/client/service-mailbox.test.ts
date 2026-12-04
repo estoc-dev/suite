@@ -466,10 +466,10 @@ describe("the calls of the arrivals at a mailbox that a service opened", () => {
     const controller = new AbortController();
     const receiver = vi.fn(async () => {});
 
-    const isDone = (await heldServiceMailbox(store, mailbox)).answerArrivalCalls(receiver, controller.signal);
+    const arrivalCalls = (await heldServiceMailbox(store, mailbox)).answerArrivalCalls(receiver, controller.signal);
     await expect.poll(() => receiver.mock.calls.length).toBe(1);
     controller.abort();
-    await isDone;
+    await arrivalCalls;
     expect(getEventListeners(controller.signal, "abort")).toEqual([]);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
     expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);

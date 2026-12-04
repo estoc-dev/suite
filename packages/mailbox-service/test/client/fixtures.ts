@@ -50,8 +50,7 @@ export async function inboundRowsOf(store: Store) {
   return rows.sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
-/** why: its root key is one that the store records the Secret Key of, as an action that signs for it needs. */
-export async function person(
+export async function personWithRootSecretKey(
   store = memoryStore(),
 ): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
   const tasks = new Tasks(store, Date.now);

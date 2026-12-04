@@ -1,22 +1,20 @@
 import { identityKit, signedIdentitySchema } from "@estoc/identity";
-import { type MailboxData, mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
+import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
-import { schema, string } from "@estoc/schema";
+import { encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
 import { inboundSchema, perform, recordedStatements, type Store, Tasks, writtenObjectSchema } from "@estoc/store";
-import { assert, describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import {
   acceptAccountOffer,
   accountOfferSchema,
   acknowledgementSchema,
-  collect,
   fetchService,
   mailboxOfferSchema,
   openedMailboxSchema,
   openInbox,
   serviceSchema,
 } from "../../src/index.ts";
-import { memoryStore, serviceRoot, startService, terms } from "../fixtures.ts";
+import { serviceRoot, startService, terms } from "../fixtures.ts";
 import { personWithRootSecretKey } from "./fixtures.ts";
 
 const { signatures } = identityKit;
@@ -26,9 +24,6 @@ const accountOffer = new LinkValue(
 const mailboxOffer = new LinkValue(
   encodeObject(mailboxOfferSchema, { identity: new LinkValue(serviceRoot.link), ...terms }).link,
 );
-const noteSchema = schema("Note", { text: string() });
-const note = encodeObject(noteSchema, { text: "hello, Alice" });
-const laterNote = encodeObject(noteSchema, { text: "hello again, Alice" });
 const clock = () => 9_000;
 const tasksOf = (store: Store, tasksClock: () => number = Date.now) => new Tasks(store, tasksClock);
 
@@ -38,7 +33,6 @@ async function clientAtService() {
     postCount += 1;
     return service.fetch(request);
   });
-  const channelServiceAt = vi.spyOn(run.service, "channelServiceAt");
   const { store, signedIdentity } = await personWithRootSecretKey();
   const { result } = await perform(tasksOf(store), fetchService, { origin: run.origin });
   const service = (await signatures.read(result.data.service.link, store)).signedIdentity;
@@ -49,7 +43,6 @@ async function clientAtService() {
     actor: new LinkValue(signedIdentity.link),
     service: new LinkValue(service.link),
     postCount: () => postCount,
-    channelCount: () => channelServiceAt.mock.calls.length,
   };
 }
 
@@ -57,21 +50,6 @@ async function clientWithAccount() {
   const client = await clientAtService();
   await perform(tasksOf(client.store), acceptAccountOffer, { actor: client.actor, offer: accountOffer });
   return client;
-}
-
-async function clientWithInbox() {
-  const client = await clientWithAccount();
-  const { result } = await perform(tasksOf(client.store), openInbox, { actor: client.actor, offer: mailboxOffer });
-  return { ...client, mailbox: result.data.mailbox, mailboxKey: result.data.mailboxKey };
-}
-
-async function sendNote(store: Store, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
-  const sender = memoryStore();
-  await sender.commit({
-    roots: [mailbox, sentNote.link],
-    blobs: [...(await store.closure(mailbox)).values(), sentNote.bytes, ...noteSchema.blobs],
-  });
-  await (await new Post(tasksOf(sender), { transports: [httpTransport] }).outbox(mailbox)).send(sentNote.link);
 }
 
 const statementsIn = async (store: Store) => recordedStatements.boundTo(await store.snapshot()).members();
@@ -207,47 +185,5 @@ describe("Open Inbox", () => {
     await expect(perform(tasksOf(store), openInbox, request)).rejects.toThrow(/no Secret Key/);
     expect(postCount()).toBe(postCountBefore);
     expect(await statementsIn(store)).toEqual(recordedBefore);
-  });
-});
-
-describe("Collect", () => {
-  it("gives the Inbound of each bundle that waits at the mailbox, in the order they came, and none once they are collected", async () => {
-    const { store, actor, mailbox, mailboxKey } = await clientWithInbox();
-    const notes = [note, laterNote];
-    for (const sentNote of notes) await sendNote(store, mailbox.link, sentNote);
-
-    const { result } = await perform(tasksOf(store), collect, { actor, mailboxKey });
-    const inbounds = await Promise.all(result.data.inbounds.map(({ link }) => inboundAt(store, link)));
-    expect(inbounds.map(({ bundle, via }) => [bundle.link, via?.link])).toEqual(
-      notes.map(({ link }) => [link, mailbox.link]),
-    );
-    for (const { link, bytes } of notes) expect(await store.get(link)).toEqual(bytes);
-
-    const again = await perform(tasksOf(store), collect, { actor, mailboxKey });
-    expect(again.result.data.inbounds).toEqual([]);
-    expect(again.commits).toEqual([]);
-  });
-
-  it("commits each bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
-    const { store, actor, mailbox, mailboxKey } = await clientWithInbox();
-    await sendNote(store, mailbox.link);
-    const recordedBefore = await statementsIn(store);
-
-    const { result, commits } = await perform(tasksOf(store, clock), collect, { actor, mailboxKey });
-    expect(commits).toEqual([note.link, result.data.inbounds[0]?.link]);
-    expect((await inboundAt(store, commits[1])).at).toBe(9_000);
-    expect(await statementsIn(store)).toEqual([...recordedBefore, commits[1]]);
-  });
-
-  it("says that its actor takes a Signed Identity, and its mailbox key a Mailbox Key", () => {
-    expect(collect.targetSchemas).toEqual({ actor: signedIdentitySchema, mailboxKey: mailboxKeySchema });
-  });
-
-  it("fails for an actor whose keys the store records no Secret Key of, and asks the service for no channel", async () => {
-    const { store, service, mailbox, mailboxKey, channelCount } = await clientWithInbox();
-    await sendNote(store, mailbox.link);
-
-    await expect(perform(tasksOf(store), collect, { actor: service, mailboxKey })).rejects.toThrow(/no Secret Key/);
-    expect(channelCount()).toBe(0);
   });
 });

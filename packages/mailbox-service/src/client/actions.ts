@@ -1,16 +1,14 @@
 import { type SignedIdentityData, signedIdentitySchema } from "@estoc/identity";
 import { actorFor } from "@estoc/keyring";
-import { type MailboxData, type MailboxKeyData, mailboxKeySchema, Post } from "@estoc/mailbox";
+import { type MailboxData, type MailboxKeyData, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, LinkValue } from "@estoc/object";
-import { array, link, schema, string } from "@estoc/schema";
+import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/store";
 import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
-import { serviceMailboxAt } from "./service-mailbox.ts";
 import { Services } from "./services.ts";
 
 const signedIdentityLink = () => link<EncodedObject<SignedIdentityData>>();
-const mailboxKeyLink = () => link<EncodedObject<MailboxKeyData>>();
 
 export const fetchService = actionOver(
   schema("Fetch Service", { origin: string() }),
@@ -35,7 +33,10 @@ export const acceptAccountOffer = actionOver(
 
 export const openInbox = actionOver(
   schema("Open Inbox", { actor: signedIdentityLink(), offer: link<EncodedObject<MailboxOfferData>>() }),
-  schema("Opened Inbox", { mailbox: link<EncodedObject<MailboxData>>(), mailboxKey: mailboxKeyLink() }),
+  schema("Opened Inbox", {
+    mailbox: link<EncodedObject<MailboxData>>(),
+    mailboxKey: link<EncodedObject<MailboxKeyData>>(),
+  }),
   async ({ actor, offer }, tasks) => {
     const mailboxOffer = await new Services(tasks).mailboxOffer(offer.link);
     const signingActor = await actorFor(actor.link, await tasks.reading());
@@ -47,19 +48,3 @@ export const openInbox = actionOver(
 )
   .taking("actor", signedIdentitySchema)
   .taking("offer", mailboxOfferSchema);
-
-export const collect = actionOver(
-  schema("Collect", { actor: signedIdentityLink(), mailboxKey: mailboxKeyLink() }),
-  schema("Collected Bundles", { inbounds: array(link<EncodedObject>()) }),
-  async ({ actor, mailboxKey }, tasks) => {
-    // why: an inbox is found by its key and collects from a pickup, so the post needs no transport.
-    const inbox = await new Post(tasks, { transports: [] }).inbox(mailboxKey.link);
-    const collectingActor = await actorFor(actor.link, await tasks.reading());
-    const serviceMailbox = await serviceMailboxAt(inbox.mailbox, await tasks.reading());
-    if (serviceMailbox === undefined) throw new Error(`the store has no record of opening ${inbox.mailbox}`);
-    const deliveries = await inbox.collect(serviceMailbox.pickup(collectingActor, () => tasks.reading()));
-    return { inbounds: deliveries.map((delivery) => new LinkValue(delivery.link)) };
-  },
-)
-  .taking("actor", signedIdentitySchema)
-  .taking("mailboxKey", mailboxKeySchema);

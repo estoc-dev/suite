@@ -12,7 +12,7 @@ import {
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { onTestFinished } from "vitest";
-import { type App, Client, type List, type ListedAction, Runtime, storeLists } from "../src/index.ts";
+import { type App, Client, type List, type ListedAction, Runtime, storeLists, type Trigger } from "../src/index.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = new TextEncoder().encode("not an object");
@@ -89,7 +89,8 @@ export const appListing = (
   lists: readonly List[] = [],
   actions: readonly ListedAction[] = [],
   functions: readonly NamedFunction<ValueMap>[] = [],
-): App => ({ lists: [...storeLists, ...lists], actions, functions });
+  triggers: readonly Trigger[] = [],
+): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
 export const storeOfApp = ({ functions }: App): Store =>
   new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(functions));

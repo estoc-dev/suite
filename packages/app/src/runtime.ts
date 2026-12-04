@@ -18,6 +18,7 @@ import {
 } from "./calls.ts";
 import { type List, stretchIn } from "./list.ts";
 import { heldLinks } from "./store-lists.ts";
+import type { Trigger } from "./trigger.ts";
 
 /** why: each row holds another link under `field`, so the count of rows is the count of links. */
 async function linkPageOf<N extends string>(
@@ -51,10 +52,13 @@ export class Runtime {
   readonly #answers: readonly Answer[];
   readonly #growthCallers = new Set<Caller>();
   readonly #store: Store;
+  readonly #tasks: Tasks;
+  readonly #triggers: readonly Trigger[];
 
   /** must: `store` was made with a table of the functions of `app`. */
-  constructor(store: Store, { lists, actions }: App) {
+  constructor(store: Store, { lists, actions, triggers }: App) {
     this.#store = store;
+    this.#triggers = triggers;
     const listsByName = new Map<string, List>();
     for (const list of lists) {
       if (listsByName.has(list.name)) throw new Error(`two lists are named ${list.name}`);
@@ -103,6 +107,7 @@ export class Runtime {
     const tasks = new Tasks(store, Date.now, (blobCount) => {
       for (const growthCaller of this.#growthCallers) tellBlobCount(growthCaller, blobCount);
     });
+    this.#tasks = tasks;
     this.#answers = [
       answerTo(blobCall, async ({ link: { link } }) => {
         const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
@@ -154,5 +159,23 @@ export class Runtime {
     }
     await growthCaller.isToldOfClose;
     this.#growthCallers.delete(growthCaller);
+  }
+
+  async runTriggers(signal: AbortSignal): Promise<void> {
+    await Promise.all(
+      // why: async, so a trigger that throws before it returns a promise fails its own run and the ones listed
+      // after it are started.
+      this.#triggers.map(async (trigger) => {
+        await trigger.run(
+          {
+            reading: () => this.#tasks.reading(),
+            perform: async (request) => {
+              await trigger.action.perform(this.#tasks, request);
+            },
+          },
+          signal,
+        );
+      }),
+    );
   }
 }

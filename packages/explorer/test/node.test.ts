@@ -21,7 +21,7 @@ async function startServer() {
   await writeFile(join(folder, "beside.txt"), "beside the pages");
   const store = new Store(new SqliteBackend(nodeDatabases()));
   await store.commit({ roots: [note.link], blobs: noteBlobs });
-  const server = await serve(new Runtime(store, { lists: [], actions: [], functions: [] }), pages, 0);
+  const server = await serve(new Runtime(store, { lists: [], actions: [], triggers: [], functions: [] }), pages, 0);
   onTestFinished(() => server.close());
   return server;
 }

@@ -1,0 +1,122 @@
+import { type Bundle, encodeBundle } from "@estoc/bundle";
+import { ed25519, eip191, type Signer, solanaOffchain } from "@estoc/identity";
+import { mailboxSchema } from "@estoc/mailbox";
+import { httpTransport as http } from "@estoc/mailbox/http";
+import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import { inboundSchema, ReceiveBundleTask, recordedStatements, type Store, Tasks } from "@estoc/store";
+import { assert } from "vitest";
+import {
+  accountOfferSchema,
+  type MailboxOffer,
+  originSchema,
+  type Service,
+  Services,
+  serviceSchema,
+} from "../../src/index.ts";
+import {
+  actorSigningBy,
+  type FixedActor,
+  memoryStore,
+  publish,
+  serviceRoot,
+  serviceSigner,
+  signer,
+  startService,
+  tasksAt,
+} from "../fixtures.ts";
+
+export const alice = signer(ed25519, 1);
+export const bob = signer(ed25519, 5);
+export const wallet = signer(eip191, 2);
+export const laptop = signer(ed25519, 3);
+export const phone = signer(solanaOffchain, 4);
+export const mallory = signer(ed25519, 6);
+
+export const offer = encodeObject(accountOfferSchema, { identity: new LinkValue(serviceRoot.link) });
+
+export const agentOf = async (agent: Signer, root: Signer) =>
+  actorSigningBy(agent, await publish(root, { agents: [agent.key] }));
+
+export async function inboundRowsOf(store: Store) {
+  const rows: (readonly [Link<never>, string])[] = [];
+  for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
+    const inbound = await readObjectNaming(store, statement, inboundSchema);
+    if (inbound === undefined) continue;
+    const { bundle, via } = inbound.data;
+    assert.exists(via);
+    rows.push([bundle.link, (await readObject(store, via.link, originSchema)).data.origin]);
+  }
+  return rows.sort(([a], [b]) => (a < b ? -1 : 1));
+}
+
+export function client() {
+  const store = memoryStore();
+  return { store, services: new Services(new Tasks(store, Date.now)) };
+}
+
+export async function accountAt(services: Services, origin: string) {
+  const {
+    accountOffers: [accountOffer],
+  } = await services.fetch(origin);
+  assert.exists(accountOffer);
+  return accountOffer;
+}
+
+export async function signedService(origin: string, offers: readonly EncodedObject[], by: FixedActor, at = 1) {
+  const listedOffers = offers.map(({ link }) => new LinkValue(link));
+  const service = encodeObject(serviceSchema, { origin, at, offers: listedOffers });
+  const signature = await by.sign(service);
+  const blobs = [
+    service.bytes,
+    ...serviceSchema.blobs,
+    ...offers.flatMap((object) => [object.bytes, ...object.schema.blobs]),
+    ...serviceRoot.blobs,
+  ];
+  return encodeBundle(signature.link, [...signature.blobs, ...blobs]);
+}
+
+export async function writeMailbox(store: Store, url: string) {
+  const transport = encodeObject(http.schema, { url });
+  const mailbox = encodeObject(mailboxSchema, { key: keyOf(7), transport: new LinkValue(transport.link) });
+  await store.commit({
+    roots: [mailbox.link],
+    blobs: [mailbox.bytes, ...mailboxSchema.blobs, transport.bytes, ...http.schema.blobs],
+  });
+  return mailbox;
+}
+
+export async function receiveAtMailbox(store: Store, bundle: Bundle) {
+  const mailbox = await writeMailbox(store, `https://elsewhere.example/${"1".repeat(32)}`);
+  await tasksAt(store).run(new ReceiveBundleTask(bundle, mailbox));
+}
+
+export async function removeAgent(store: Store) {
+  const agent = signer(ed25519, 7);
+  const earlier = await publish(serviceSigner, { agents: [agent.key], at: 1_500 });
+  const later = await publish(serviceSigner, { prior: earlier, at: 2_000 });
+  await store.commit({ roots: [later.link], blobs: later.blobs });
+  return actorSigningBy(agent, earlier);
+}
+
+export const keyOf = (fill: number) => new Uint8Array(32).fill(fill);
+
+export function firstOffersOf({ accountOffers: [accountOffer], mailboxOffers: [mailboxOffer] }: Service) {
+  assert.exists(accountOffer);
+  assert.exists(mailboxOffer);
+  return { accountOffer, mailboxOffer };
+}
+
+export async function withAccount(actor: FixedActor, options: Parameters<typeof startService>[0] = {}) {
+  const run = await startService(options);
+  const { store, services } = client();
+  const { accountOffer, mailboxOffer } = firstOffersOf(await services.fetch(run.origin));
+  await accountOffer.accept(actor);
+  return { run, store, services, offer: mailboxOffer };
+}
+
+export async function openMailbox(store: Store, offer: MailboxOffer, actor: FixedActor, key = keyOf(7)) {
+  const transport = await offer.open(actor, key);
+  const mailbox = encodeObject(mailboxSchema, { key, transport: new LinkValue(transport.link) });
+  await store.commit({ roots: [mailbox.link], blobs: [mailbox.bytes, ...mailboxSchema.blobs] });
+  return { transport, mailbox: mailbox.link };
+}

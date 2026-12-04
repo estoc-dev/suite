@@ -16,8 +16,8 @@ import {
   openedMailboxSchema,
   openInbox,
   serviceSchema,
-} from "../src/index.ts";
-import { memoryStore, serviceRoot, startService, terms } from "./fixtures.ts";
+} from "../../src/index.ts";
+import { memoryStore, serviceRoot, startService, terms } from "../fixtures.ts";
 
 const { publish, secretKeys, signatures } = identityKit;
 const accountOffer = new LinkValue(

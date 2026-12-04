@@ -1,7 +1,7 @@
 # @estoc/mailbox-service
 
 Running a mailbox service. What it serves, and the client that reaches it,
-are in `src/server.ts` and `src/client.ts`.
+are in `src/server.ts` and `src/client/`.
 
 ## Running with Node
 

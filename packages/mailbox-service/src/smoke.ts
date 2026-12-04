@@ -5,7 +5,8 @@ import { actorSigningWith, peopleFunctions } from "@estoc/people";
 import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
-import { Services, serviceMailboxAt } from "./client.ts";
+import { serviceMailboxAt } from "./client/service-mailbox.ts";
+import { Services } from "./client/services.ts";
 import { KeepMailboxTask } from "./keep-mailbox-task.ts";
 import { WriteIdentityVersionTask } from "./write-identity-version-task.ts";
 
@@ -36,10 +37,14 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   await tasks.run(new WriteIdentityVersionTask(signedIdentity));
   const actor = actorSigningWith(signer, signedIdentity.identity.identifier);
   const services = new Services(tasks);
-  const { account, mailbox: offer } = await services.fetch(origin);
-  if (account === undefined || offer === undefined) throw new Error(`${origin} offers no account or no mailboxes`);
-  await account.accept(actor);
-  const transport = await offer.open(actor, MAILBOX_KEY);
+  const {
+    accountOffers: [accountOffer],
+    mailboxOffers: [mailboxOffer],
+  } = await services.fetch(origin);
+  if (accountOffer === undefined || mailboxOffer === undefined)
+    throw new Error(`${origin} offers no account or no mailboxes`);
+  await accountOffer.accept(actor);
+  const transport = await mailboxOffer.open(actor, MAILBOX_KEY);
   const mailbox = encodeObject(mailboxSchema, { key: MAILBOX_KEY, transport: new LinkValue(transport.link) });
   await tasks.run(new KeepMailboxTask(mailbox));
   return {

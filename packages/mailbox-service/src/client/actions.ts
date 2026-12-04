@@ -5,8 +5,9 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/store";
-import { Services, serviceMailboxAt } from "./client.ts";
-import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "./schemas.ts";
+import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
+import { serviceMailboxAt } from "./service-mailbox.ts";
+import { Services } from "./services.ts";
 
 const signedIdentityLink = () => link<EncodedObject<SignedIdentityData>>();
 const mailboxKeyLink = () => link<EncodedObject<MailboxKeyData>>();

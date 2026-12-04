@@ -1,18 +1,49 @@
 import { encodeBundle } from "@estoc/bundle";
-import { Caller } from "@estoc/channel";
-import { identityKit, type SignedIdentityObject } from "@estoc/identity";
-import { type Arrival, type MailboxData, mailboxSchema, type Pickup } from "@estoc/mailbox";
-import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/object";
+import { Caller, channelClosingOnAbort } from "@estoc/channel";
+import type { SignedIdentityObject } from "@estoc/identity";
+import type { Arrival, MailboxData, Pickup } from "@estoc/mailbox";
+import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import type { Reading } from "@estoc/store";
 import { socketChannel } from "@estoc/websocket";
 import { hex } from "@scure/base";
-import { acknowledgementOpening } from "../acknowledgements.ts";
 import { dropCall, pickUpCall } from "../pickup-calls.ts";
-import { mailboxAcknowledgementSchema, mailboxRequestSchema, pickupRequestSchema, receiptSchema } from "../schemas.ts";
+import { pickupRequestSchema, receiptSchema } from "../schemas.ts";
+import { openingOf } from "./mailbox-opening.ts";
 import { latestServiceOf } from "./service.ts";
 
-const { signatures } = identityKit;
+class PickupCaller {
+  readonly #caller: Caller;
+  readonly #request: Link<unknown>;
+  readonly #actor: Actor;
+  readonly #reading: () => Promise<Reading>;
+
+  constructor(caller: Caller, request: Link<unknown>, actor: Actor, reading: () => Promise<Reading>) {
+    this.#caller = caller;
+    this.#request = request;
+    this.#actor = actor;
+    this.#reading = reading;
+  }
+
+  async pickUp(): Promise<readonly Uint8Array[]> {
+    const request = encodeObject(pickupRequestSchema, { mailbox: new LinkValue(this.#request) });
+    const { ciphertexts } = await this.#caller.call(pickUpCall, { request: await this.#signAsFile(request) });
+    return ciphertexts;
+  }
+
+  async drop(ciphertext: Uint8Array): Promise<void> {
+    const receipt = encodeObject(receiptSchema, {
+      mailbox: new LinkValue(this.#request),
+      ciphertext: new LinkValue(linkOf(ciphertext)),
+    });
+    await this.#caller.call(dropCall, { receipt: await this.#signAsFile(receipt) });
+  }
+
+  async #signAsFile(object: EncodedObject): Promise<Uint8Array<ArrayBuffer>> {
+    const signature = await this.#actor.sign(object, await this.#reading());
+    return encodeBundle(signature.link, [...signature.blobs, object.bytes]);
+  }
+}
 
 class ServicePickup implements Pickup {
   readonly mailbox: Link<EncodedObject<MailboxData>>;
@@ -44,39 +75,23 @@ class ServicePickup implements Pickup {
    */
   async *arrivals(signal?: AbortSignal): AsyncGenerator<Arrival> {
     if (signal?.aborted) return;
-    const channel = socketChannel(new WebSocket(this.#url));
-    const caller = new Caller(channel);
-    const close = () => channel.close();
-    signal?.addEventListener("abort", close, { once: true });
+    const socket = socketChannel(new WebSocket(this.#url));
+    const channel = signal === undefined ? socket : channelClosingOnAbort(socket, signal);
+    const caller = new PickupCaller(new Caller(channel), this.#request, this.#actor, this.#reading);
     try {
       for (;;) {
-        const request = encodeObject(pickupRequestSchema, { mailbox: new LinkValue(this.#request) });
-        const { ciphertexts } = await caller.call(pickUpCall, { request: await this.#signAsFile(request) });
+        const ciphertexts = await caller.pickUp();
         if (ciphertexts.length === 0) return;
         for (const ciphertext of ciphertexts) {
           if (signal?.aborted) return;
-          yield { ciphertext, drop: () => this.#drop(ciphertext, caller) };
+          yield { ciphertext, drop: () => caller.drop(ciphertext) };
         }
       }
     } catch (error) {
       if (signal?.aborted !== true) throw error;
     } finally {
-      signal?.removeEventListener("abort", close);
       channel.close();
     }
-  }
-
-  async #drop(ciphertext: Uint8Array, caller: Caller): Promise<void> {
-    const receipt = encodeObject(receiptSchema, {
-      mailbox: new LinkValue(this.#request),
-      ciphertext: new LinkValue(linkOf(ciphertext)),
-    });
-    await caller.call(dropCall, { receipt: await this.#signAsFile(receipt) });
-  }
-
-  async #signAsFile(object: EncodedObject): Promise<Uint8Array<ArrayBuffer>> {
-    const signature = await this.#actor.sign(object, await this.#reading());
-    return encodeBundle(signature.link, [...signature.blobs, object.bytes]);
   }
 }
 
@@ -103,32 +118,14 @@ export class ServiceMailbox {
   }
 }
 
-/**
- * why: a store holds mailboxes that it did not open at a service, as those of others are, so one with
- * no record of its opening is answered with none rather than thrown.
- */
 export async function serviceMailboxAt(
   mailbox: Link<EncodedObject<MailboxData>>,
   reading: Reading,
 ): Promise<ServiceMailbox | undefined> {
-  const { key, transport } = (await readObject(reading, mailbox, mailboxSchema)).data;
-  const link = await acknowledgementOpening(transport.link, reading);
-  if (link === undefined) return undefined;
-  // why: the signature is verified, and not held to the current identity version of the service: what
-  // the store recorded as opened stays so, though a later version takes out the key that signed it.
-  const { signedIdentity, object } = await signatures.read(link, reading);
-  const { request, pickupId } = (await readObject(reading, object, mailboxAcknowledgementSchema)).data;
-  const requestSignature = await signatures.read(request.link, reading);
-  const { key: requestedKey } = (await readObject(reading, requestSignature.object, mailboxRequestSchema)).data;
-  // why: the record at this transport is of the mailbox of another key, which leaves this one with none.
-  if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at])) return undefined;
-  const { identifier } = signedIdentity.identity;
+  const opening = await openingOf(mailbox, reading);
+  if (opening === undefined) return undefined;
+  const { service: identifier, opener, request, pickupId } = opening;
   const service = await latestServiceOf(identifier, reading);
   if (service === undefined) throw new Error(`the store holds no Service of ${identifier}`);
-  return new ServiceMailbox({
-    mailbox,
-    opener: requestSignature.signedIdentity,
-    request: request.link,
-    pickupUrl: service.origin.urlAt(`/${hex.encode(pickupId)}`),
-  });
+  return new ServiceMailbox({ mailbox, opener, request, pickupUrl: service.origin.urlAt(`/${hex.encode(pickupId)}`) });
 }

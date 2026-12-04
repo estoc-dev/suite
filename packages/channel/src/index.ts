@@ -5,6 +5,7 @@ export {
   type Carrier,
   type Channel,
   type ChannelService,
+  channelClosingOnAbort,
   channelOver,
   portChannel,
   ServingWorker,

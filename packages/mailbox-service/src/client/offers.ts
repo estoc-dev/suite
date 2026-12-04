@@ -22,9 +22,9 @@ import {
   mailboxAcknowledgementSchema,
   mailboxRequestSchema,
 } from "../schemas.ts";
+import type { ServiceOrigin } from "../service-origin.ts";
 import { RecordOpenedMailboxTask } from "./record-opened-mailbox-task.ts";
 import { postSigned } from "./requests.ts";
-import type { ServiceOrigin } from "./service-origin.ts";
 
 const { signatures } = identityKit;
 
@@ -45,7 +45,7 @@ export class OfferingService {
     this.tasks = tasks;
   }
 
-  async acknowledgementOf<K extends string, F extends Readonly<Record<K, LinkValue<unknown>>> & ValueMap>(
+  async requestAcknowledgement<K extends string, F extends Readonly<Record<K, LinkValue<unknown>>> & ValueMap>(
     offer: Link<unknown>,
     request: { readonly signature: Signature; readonly blobs: readonly Bytes<unknown>[] },
     schema: Schema<F>,
@@ -90,7 +90,7 @@ export class AccountOffer {
   async accept(actor: Actor): Promise<Account> {
     // why: the service holds the offer, so it is left out.
     const acceptance = await actor.sign({ link: this.link }, await this.#offeringService.tasks.reading());
-    const { signature, data } = await this.#offeringService.acknowledgementOf(
+    const { signature, data } = await this.#offeringService.requestAcknowledgement(
       this.link,
       { signature: acceptance, blobs: [] },
       acknowledgementSchema,
@@ -124,7 +124,7 @@ export class MailboxOffer {
     const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(this.link), key });
     // why: the service holds the offer and the schemas, so they are left out.
     const signature = await actor.sign(request, await tasks.reading());
-    const { signature: acknowledgement, data } = await this.#offeringService.acknowledgementOf(
+    const { signature: acknowledgement, data } = await this.#offeringService.requestAcknowledgement(
       this.link,
       { signature, blobs: [request.bytes] },
       mailboxAcknowledgementSchema,

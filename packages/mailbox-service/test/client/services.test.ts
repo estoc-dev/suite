@@ -251,7 +251,8 @@ describe("an offer found by its link", () => {
     const mailboxOffers = listedTerms.map((each) => encodeObject(mailboxOfferSchema, { identity, ...each }));
     const service = await signedService(run.origin, [offer, ...mailboxOffers], await serviceActor(1_000), 5_000);
     await tasksAt(run.store).run(new ReceiveBundleTask(decodeBundle(service)));
-    await services.fetch(run.origin);
+    const fetched = await services.fetch(run.origin);
+    expect(fetched.mailboxOffers.map(({ link }) => link)).toEqual(mailboxOffers.map(({ link }) => link));
 
     for (const [position, listedOffer] of mailboxOffers.entries()) {
       const mailboxOffer = await services.mailboxOffer(listedOffer.link);

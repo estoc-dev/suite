@@ -3,10 +3,10 @@ import { type EncodedObject, type Link, type LinkValue, readObject, type Schema,
 import type { UnixMilliseconds } from "@estoc/schema";
 import { type Reading, ReceiveBundleTask, type Tasks } from "@estoc/store";
 import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
+import { ServiceOrigin } from "../service-origin.ts";
 import { AccountOffer, MailboxOffer, OfferingService } from "./offers.ts";
 import { fetchBundle } from "./requests.ts";
 import { type HeldService, latestServiceOf, readService } from "./service.ts";
-import { ServiceOrigin } from "./service-origin.ts";
 
 export interface Service {
   readonly signedIdentity: SignedIdentityObject;

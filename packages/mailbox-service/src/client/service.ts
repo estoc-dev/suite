@@ -21,7 +21,7 @@ import {
   mailboxOfferSchema,
   serviceSchema,
 } from "../schemas.ts";
-import { ServiceOrigin } from "./service-origin.ts";
+import { ServiceOrigin } from "../service-origin.ts";
 
 const { signatures } = identityKit;
 

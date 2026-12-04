@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject } from "@estoc/object";
-import { type OriginData, originSchema } from "../schemas.ts";
+import { type OriginData, originSchema } from "./schemas.ts";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 

@@ -177,4 +177,128 @@ describe("a runtime that runs the triggers of its app", () => {
     laterEnd.resolve();
     await run;
   });
+
+  it("gives a trigger the count of blobs once an action that a page had performed wrote after the reading that the trigger took", async () => {
+    const readCount = Promise.withResolvers<number>();
+    const grownCounts: number[] = [];
+    const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      const { blobCount } = (await host.reading()).snapshot;
+      readCount.resolve(blobCount);
+      grownCounts.push(await host.blobCountPast(blobCount));
+    });
+    const runtime = await runtimeOf([listedAction(annotate)], watchingTrigger);
+    const { client } = pageOf(runtime);
+    const run = runtime.runTriggers(unabortedSignal());
+    const blobCount = await readCount.promise;
+
+    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    await run;
+    expect(grownCounts).toEqual([blobCount + 1]);
+  });
+
+  it("gives a trigger the count of blobs at once where an action wrote between the reading that the trigger took and its asking", async () => {
+    const readCount = Promise.withResolvers<number>();
+    const written = Promise.withResolvers<void>();
+    const grownCounts: number[] = [];
+    const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
+      const { blobCount } = (await host.reading()).snapshot;
+      readCount.resolve(blobCount);
+      await written.promise;
+      grownCounts.push(await host.blobCountPast(blobCount));
+    });
+    const runtime = await runtimeOf([listedAction(annotate)], lateTrigger);
+    const { client } = pageOf(runtime);
+    const run = runtime.runTriggers(unabortedSignal());
+    const blobCount = await readCount.promise;
+
+    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    written.resolve();
+    await run;
+    expect(grownCounts).toEqual([blobCount + 1]);
+  });
+
+  it("gives a trigger the count of blobs once the action of another trigger wrote", async () => {
+    const readCount = Promise.withResolvers<number>();
+    const grownCounts: number[] = [];
+    const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      const { blobCount } = (await host.reading()).snapshot;
+      readCount.resolve(blobCount);
+      grownCounts.push(await host.blobCountPast(blobCount));
+    });
+    const annotationTrigger = new Trigger(listedAction(annotate), async (host) => {
+      await readCount.promise;
+      await host.perform({ note: new LinkValue(note.link), text: "from a trigger" });
+    });
+    const runtime = await runtimeOf([], watchingTrigger, annotationTrigger);
+
+    await runtime.runTriggers(unabortedSignal());
+    expect(grownCounts).toEqual([(await readCount.promise) + 1]);
+  });
+
+  it("has a trigger that asks past a count wait until an action writes, though the store held more blobs than that as the triggers started", async () => {
+    let grownCount: number | undefined;
+    const waitingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      grownCount = await host.blobCountPast(-1);
+    });
+    const runtime = await runtimeOf([listedAction(annotate)], waitingTrigger);
+    const { client, growth } = pageOf(runtime);
+    const readCount = await growth.blobCountPast(-1);
+    const run = runtime.runTriggers(unabortedSignal());
+
+    await setImmediate();
+    expect(grownCount).toBeUndefined();
+    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    await run;
+    expect(grownCount).toBe(readCount + 1);
+  });
+
+  it("gives a trigger the count of blobs though a trigger listed before it has failed the run", async () => {
+    const thrown = new Error("the trigger has no source");
+    const throwingTrigger = new Trigger(listedAction(annotate), () => {
+      throw thrown;
+    });
+    const readCount = Promise.withResolvers<number>();
+    const grownCount = Promise.withResolvers<number>();
+    const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      const { blobCount } = (await host.reading()).snapshot;
+      readCount.resolve(blobCount);
+      grownCount.resolve(await host.blobCountPast(blobCount));
+    });
+    const runtime = await runtimeOf([listedAction(annotate)], throwingTrigger, watchingTrigger);
+    const { client } = pageOf(runtime);
+
+    await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(thrown);
+    const blobCount = await readCount.promise;
+    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    expect(await grownCount.promise).toBe(blobCount + 1);
+  });
+
+  it("fails what a trigger waits for once its signal aborts, and what the trigger asks after", async () => {
+    const waitErrors: unknown[] = [];
+    const waitingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      await host.blobCountPast(Number.MAX_SAFE_INTEGER).catch((error: unknown) => waitErrors.push(error));
+      await host.blobCountPast(Number.MAX_SAFE_INTEGER).catch((error: unknown) => waitErrors.push(error));
+    });
+    const runtime = await runtimeOf([], waitingTrigger);
+    const controller = new AbortController();
+    const run = runtime.runTriggers(controller.signal);
+
+    await setImmediate();
+    expect(waitErrors).toEqual([]);
+    controller.abort();
+    await run;
+    const stopError = new Error("the triggers stopped before the store grew");
+    expect(waitErrors).toEqual([stopError, stopError]);
+  });
+
+  it("fails what a trigger asks where its signal had aborted before the triggers ran", async () => {
+    const askingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      await host.blobCountPast(-1);
+    });
+    const runtime = await runtimeOf([], askingTrigger);
+
+    await expect(runtime.runTriggers(AbortSignal.abort())).rejects.toThrow(
+      "the triggers stopped before the store grew",
+    );
+  });
 });

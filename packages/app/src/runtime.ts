@@ -18,6 +18,7 @@ import {
 } from "./calls.ts";
 import { type List, stretchIn } from "./list.ts";
 import { heldLinks } from "./store-lists.ts";
+import { ToldBlobCounts } from "./told-blob-counts.ts";
 import type { Trigger } from "./trigger.ts";
 
 /** why: each row holds another link under `field`, so the count of rows is the count of links. */
@@ -50,7 +51,7 @@ function tellBlobCount(growthCaller: Caller, blobCount: number): void {
  */
 export class Runtime {
   readonly #answers: readonly Answer[];
-  readonly #growthCallers = new Set<Caller>();
+  readonly #growthReceivers = new Set<(blobCount: number) => void>();
   readonly #store: Store;
   readonly #tasks: Tasks;
   readonly #triggers: readonly Trigger[];
@@ -105,7 +106,7 @@ export class Runtime {
     // why: told as each batch is put and not as an action answers, since an action that fails may
     // have written before it did.
     const tasks = new Tasks(store, Date.now, (blobCount) => {
-      for (const growthCaller of this.#growthCallers) tellBlobCount(growthCaller, blobCount);
+      for (const tell of this.#growthReceivers) tell(blobCount);
     });
     this.#tasks = tasks;
     this.#answers = [
@@ -149,19 +150,36 @@ export class Runtime {
    */
   async tellOfGrowth(channel: Channel): Promise<void> {
     const growthCaller = new Caller(channel);
-    this.#growthCallers.add(growthCaller);
+    const tell = (blobCount: number) => tellBlobCount(growthCaller, blobCount);
+    this.#growthReceivers.add(tell);
     try {
-      tellBlobCount(growthCaller, (await this.#store.snapshot()).blobCount);
+      tell((await this.#store.snapshot()).blobCount);
     } catch {
       // why: a page whose channel is open takes it that it was told what the store held as it joined,
       // so the channel to one that cannot be told closes.
       channel.close();
     }
     await growthCaller.isToldOfClose;
-    this.#growthCallers.delete(growthCaller);
+    this.#growthReceivers.delete(tell);
   }
 
+  /**
+   * - why: a page is told the count as it joins and the triggers are told none as they start, since each batch
+   *   that is put after this began is told, so a trigger that asks past the count of a reading it took of its
+   *   host misses none.
+   * - why: the triggers are told until `signal` aborts and not until this is done, since this is done at the
+   *   first of them to fail, and the others run on.
+   */
   async runTriggers(signal: AbortSignal): Promise<void> {
+    const toldBlobCounts = new ToldBlobCounts();
+    const tell = (blobCount: number) => toldBlobCounts.tell(blobCount);
+    const stop = () => {
+      this.#growthReceivers.delete(tell);
+      toldBlobCounts.end(new Error("the triggers stopped before the store grew"));
+    };
+    this.#growthReceivers.add(tell);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
     await Promise.all(
       // why: async, so a trigger that throws before it returns a promise fails its own run and the ones listed
       // after it are started.
@@ -169,6 +187,7 @@ export class Runtime {
         await trigger.run(
           {
             reading: () => this.#tasks.reading(),
+            blobCountPast: (blobCount) => toldBlobCounts.blobCountPast(blobCount),
             perform: async (request) => {
               await trigger.action.perform(this.#tasks, request);
             },

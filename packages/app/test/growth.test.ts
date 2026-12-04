@@ -70,7 +70,7 @@ describe("the growth a page is told of", () => {
     const wait = growth.blobCountPast(4);
     close();
     await expect(wait).rejects.toThrow("the channel closed before the store grew");
-    await expect(growth.blobCountPast(4)).rejects.toThrow("the channel is closed");
+    await expect(growth.blobCountPast(4)).rejects.toThrow("the channel closed before the store grew");
     expect(await growth.blobCountPast(3)).toBe(4);
   });
 });

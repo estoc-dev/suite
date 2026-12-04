@@ -47,11 +47,7 @@ export async function loadNotary(keyring: Pick<Keyring, "signerFor">, reading: R
  * why: the root is the one key that each identity version lists, so a version that the store takes in
  * while the service runs still lists the key that a notary signs by.
  */
-export async function rootSigner(
-  keyring: Pick<Keyring, "signerFor">,
-  root: Link<unknown>,
-  reading: Reading,
-): Promise<Signer> {
+async function rootSigner(keyring: Pick<Keyring, "signerFor">, root: Link<unknown>, reading: Reading): Promise<Signer> {
   const signer = await keyring.signerFor(root, reading);
   if (signer === undefined) throw new Error(`the keyring does not hold the Secret Key of ${root}`);
   return signer;

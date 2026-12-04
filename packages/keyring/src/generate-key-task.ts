@@ -11,7 +11,7 @@ export class GenerateKeyTask implements Task<KeyObject> {
   }
 
   async outcomeAt(): Promise<TaskOutcome<KeyObject>> {
-    const { link, key, blobs } = this.#secretKeys.encode(this.#scheme, this.#scheme.curve.randomSecretKey());
+    const { link, key, blobs } = this.#secretKeys.generate(this.#scheme);
     return { output: key, batch: { statements: [link], blobs } };
   }
 }

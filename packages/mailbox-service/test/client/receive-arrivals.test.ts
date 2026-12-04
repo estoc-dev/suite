@@ -40,6 +40,7 @@ const app: App = {
 };
 
 // why: the channel of the arrivals is opened again a second after it closed.
+const PAST_REOPEN_DELAY_MILLISECONDS = 1500;
 const pastReopening = { timeout: 5000 };
 
 /** why: the service closes the first channels that open for arrivals, as where it or the network fails. */
@@ -306,10 +307,11 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     runTriggers();
     await expect.poll(() => heldPutCount).toBe(1);
     closeArrivalChannels();
-    taking.resolve();
-    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, PAST_REOPEN_DELAY_MILLISECONDS));
     expect(arrivalChannelCount()).toBe(1);
+    taking.resolve();
     await expect.poll(arrivalChannelCount, pastReopening).toBe(2);
+    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
     expect(await inboundCountOf(store, note.link)).toBe(1);
   });
 

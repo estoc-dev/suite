@@ -1,1 +1,1 @@
-export { socketChannel } from "./socket.ts";
+export { socketChannel, socketChannelClosingWithoutSigns } from "./socket.ts";

@@ -5,7 +5,7 @@ import type { Arrival, MailboxData, Pickup } from "@estoc/mailbox";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import type { Reading } from "@estoc/store";
-import { socketChannel } from "@estoc/websocket";
+import { socketChannel, socketChannelClosingWithoutSigns } from "@estoc/websocket";
 import { hex } from "@scure/base";
 import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../pickup-calls.ts";
 import { pickupRequestSchema, receiptSchema } from "../schemas.ts";
@@ -75,6 +75,8 @@ class ServicePickup implements Pickup {
    */
   async *arrivals(signal?: AbortSignal): AsyncGenerator<Arrival> {
     if (signal?.aborted) return;
+    // why: no sign is asked for here, as an answer that holds ciphertexts can be on its way for longer than
+    // the interval at which one is asked for.
     const socket = socketChannel(new WebSocket(this.#url));
     const channel = signal === undefined ? socket : channelClosingOnAbort(socket, signal);
     const caller = new PickupCaller(new Caller(channel), this.#request, this.#actor, this.#reading);
@@ -127,7 +129,8 @@ export class ServiceMailbox {
    *   and then at an arrival alone, so what was left waiting is told of on a channel that is opened after.
    */
   async answerArrivalCalls(receiveWhatWaits: () => Promise<void>, signal: AbortSignal): Promise<void> {
-    const channel = channelClosingOnAbort(socketChannel(new WebSocket(this.#arrivalsUrl)), signal);
+    const socket = socketChannelClosingWithoutSigns(new WebSocket(this.#arrivalsUrl));
+    const channel = channelClosingOnAbort(socket, signal);
     const failures: unknown[] = [];
     await answerCalls(channel, [
       answerTo(arrivalCall, async () => {

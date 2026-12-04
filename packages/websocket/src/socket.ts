@@ -14,17 +14,11 @@ interface Socket {
 }
 
 const SIGN_INTERVAL_MILLISECONDS = 10_000;
+// why: a sign and a request for one are text, which no message of a channel is.
 const SIGN_REQUEST = "ping";
 const SIGN = "pong";
 
-/**
- * - must: the other end of the socket is given to this too, as it is asked for a sign that another end does
- *   not give, and the channel closes for want of one.
- * - why: a connection that was cut tells neither end, so each end asks the other for a sign at an interval,
- *   and takes it as closed where nothing arrived by the time it asks next. A sign is text, which no message
- *   of a channel is.
- */
-export function socketChannel(socket: Socket): Channel {
+function channelOfSocket(socket: Socket, isRequestingSigns: boolean): Channel {
   socket.binaryType = "arraybuffer";
   // why: a socket of `ws` throws an error that no one listens for; it closes next, which the receiver is told.
   socket.addEventListener("error", () => {});
@@ -75,9 +69,25 @@ export function socketChannel(socket: Socket): Channel {
         closeAndEnd();
       });
       socket.addEventListener("close", end);
-      if (socket.readyState === socket.CLOSED) end();
-      else if (socket.readyState === socket.CONNECTING) socket.addEventListener("open", requestSigns);
+      if (socket.readyState === socket.CLOSED) return end();
+      if (!isRequestingSigns) return;
+      if (socket.readyState === socket.CONNECTING) socket.addEventListener("open", requestSigns);
       else requestSigns();
     },
   });
+}
+
+export function socketChannel(socket: Socket): Channel {
+  return channelOfSocket(socket, false);
+}
+
+/**
+ * - must: the other end answers the text `ping` with the text `pong`, as a channel of `socketChannel` does.
+ * - must: a message of the other end arrives whole within the interval at which a sign is asked for, as one
+ *   that is on its way is no sign, and holds back the sign that was sent after it.
+ * - why: a connection that was cut tells neither end, so this end asks the other for a sign at an interval,
+ *   and takes the connection as closed where nothing arrived by the time it asks next.
+ */
+export function socketChannelClosingWithoutSigns(socket: Socket): Channel {
+  return channelOfSocket(socket, true);
 }

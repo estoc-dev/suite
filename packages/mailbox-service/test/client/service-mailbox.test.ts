@@ -1,4 +1,5 @@
-import { getEventListeners } from "node:events";
+import { getEventListeners, once } from "node:events";
+import { type AddressInfo, connect, createServer } from "node:net";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, type Signer } from "@estoc/identity";
 import { type MailboxData, mailboxAt, mailboxSchema, type Pickup, Post } from "@estoc/mailbox";
@@ -80,6 +81,74 @@ async function pickUpAll(pickup: Pickup, signal?: AbortSignal) {
     await arrival.drop();
   }
   return ciphertexts;
+}
+
+const UNHELD_BYTE_COUNT = 1024;
+
+/**
+ * why: stands for a network that is slow: once it holds, what the service sends on a connection past the
+ * first bytes waits here, so that a message of a socket is cut partway though the socket opened.
+ */
+async function startRelayTo(origin: string) {
+  const release = Promise.withResolvers<void>();
+  let isHolding = false;
+  let heldConnectionCount = 0;
+  const ends = new Set<{ destroy(): void }>();
+  const relay = createServer((near) => {
+    const far = connect(Number(new URL(origin).port), "127.0.0.1");
+    for (const end of [near, far]) {
+      ends.add(end);
+      end.on("error", () => {});
+    }
+    near.pipe(far);
+    void (async () => {
+      let byteCountSinceHold = 0;
+      for await (const data of far as AsyncIterable<Buffer>) {
+        const unheldByteCount = isHolding ? Math.max(0, UNHELD_BYTE_COUNT - byteCountSinceHold) : data.length;
+        near.write(data.subarray(0, unheldByteCount));
+        if (isHolding) byteCountSinceHold += data.length;
+        if (unheldByteCount < data.length) {
+          heldConnectionCount += 1;
+          await release.promise;
+          near.write(data.subarray(unheldByteCount));
+        }
+      }
+      near.end();
+    })().catch(() => {});
+  });
+  await once(relay.listen(0, "127.0.0.1"), "listening");
+  onTestFinished(() => {
+    for (const end of ends) end.destroy();
+    relay.close();
+  });
+  return {
+    origin: `http://127.0.0.1:${(relay.address() as AddressInfo).port}`,
+    hold() {
+      isHolding = true;
+    },
+    release() {
+      isHolding = false;
+      release.resolve();
+    },
+    heldConnectionCount: () => heldConnectionCount,
+  };
+}
+
+async function startServiceBehindRelay(options: Parameters<typeof memoryService>[0]) {
+  let run: Awaited<ReturnType<typeof memoryService>> | undefined;
+  const server = await startServer(
+    async (request) => {
+      assert.exists(run);
+      return run.service.fetch(request);
+    },
+    async (pathname) => {
+      assert.exists(run);
+      return run.service.channelServiceAt(pathname);
+    },
+  );
+  const relay = await startRelayTo(server.origin);
+  run = await memoryService({ ...options, origin: relay.origin });
+  return relay;
 }
 
 describe("a mailbox that a service opened", () => {
@@ -304,6 +373,28 @@ describe("a mailbox that a service opened", () => {
       controller.abort();
     }
     expect(ciphertexts).toEqual([new Uint8Array([1])]);
+  });
+
+  it("is picked up though what its service sends is on its way for long", async () => {
+    const actor = await actorOf(alice);
+    const relay = await startServiceBehindRelay({
+      offeredTerms: { ...terms, quotaBytes: 1024 ** 2, messageLimitBytes: 64 * 1024 },
+    });
+    const { store, services } = client();
+    const { accountOffer, mailboxOffer } = firstOffersOf(await services.fetch(relay.origin));
+    await accountOffer.accept(actor);
+    const { transport, mailbox } = await openMailbox(store, mailboxOffer, actor);
+    const ciphertext = new Uint8Array(32 * 1024).fill(1);
+    expect((await postTo(transport.data.url, ciphertext)).status).toBe(204);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => void vi.useRealTimers());
+
+    relay.hold();
+    const pickedUp = pickUpAll(await pickupOf(store, mailbox, actor));
+    await expect.poll(relay.heldConnectionCount).toBe(1);
+    vi.advanceTimersByTime(60_000);
+    relay.release();
+    expect(await pickedUp).toEqual([ciphertext]);
   });
 
   it("whose service refuses a pickup throws what the service said", async () => {

@@ -1,0 +1,25 @@
+{
+  "name": "@estoc/correspondence",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@estoc/identity": "workspace:*",
+    "@estoc/mailbox": "workspace:*",
+    "@estoc/object": "workspace:*",
+    "@estoc/people": "workspace:*",
+    "@estoc/schema": "workspace:*",
+    "@estoc/store": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "typescript": "~7.0.0",
+    "vitest": "^5.1.1"
+  }
+}

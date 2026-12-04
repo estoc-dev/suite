@@ -4,7 +4,9 @@ export {
   type AccountOffer,
   type MailboxOffer,
   type Service,
+  type ServiceMailbox,
   Services,
+  serviceMailboxAt,
 } from "./client.ts";
 export { acceptAccountOffer, collect, fetchService, openInbox } from "./client-actions.ts";
 export { locations } from "./locations.ts";

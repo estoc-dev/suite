@@ -1,6 +1,6 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, eip191, type Signer, solanaOffchain } from "@estoc/identity";
-import { mailboxAt, mailboxSchema, type Pickup, Post } from "@estoc/mailbox";
+import { type MailboxData, mailboxAt, mailboxSchema, type Pickup, Post } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
@@ -18,6 +18,7 @@ import {
   openedMailboxSchema,
   originSchema,
   Services,
+  serviceMailboxAt,
   serviceSchema,
 } from "../src/index.ts";
 import type { MailboxService } from "../src/server.ts";
@@ -30,6 +31,7 @@ import {
   memoryService,
   memoryStore,
   publish,
+  readingOf,
   serviceActor,
   serviceIdentity,
   serviceRoot,
@@ -534,6 +536,13 @@ async function openMailbox(store: Store, offer: MailboxOffer, actor: FixedActor,
   return { transport, mailbox: mailbox.link };
 }
 
+async function pickupOf(store: Store, mailbox: Link<EncodedObject<MailboxData>>, actor: FixedActor) {
+  const reading = () => new Tasks(store, Date.now).reading();
+  const serviceMailbox = await serviceMailboxAt(mailbox, await reading());
+  assert.exists(serviceMailbox);
+  return serviceMailbox.pickup(actor, reading);
+}
+
 async function pickUpAll(pickup: Pickup, signal?: AbortSignal) {
   const ciphertexts: Uint8Array[] = [];
   for await (const arrival of pickup.arrivals(signal)) {
@@ -589,7 +598,7 @@ describe("a service's offer of mailboxes", () => {
 describe("a mailbox that a service opened", () => {
   it("receives what a sender's post sends there, which an inbox collects with a pickup", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const options = { transports: [http] };
     const post = new Post(new Tasks(store, Date.now), options);
     const inbox = await post.openInbox((publicKey) => offer.open(actor, publicKey));
@@ -603,16 +612,16 @@ describe("a mailbox that a service opened", () => {
     const senderPost = new Post(new Tasks(sender, Date.now), options);
     const outbox = await senderPost.outbox(inbox.mailbox);
     await outbox.send(note.link);
-    const [delivery, ...more] = await inbox.collect(await services.pickup(inbox.mailbox, actor));
+    const [delivery, ...more] = await inbox.collect(await pickupOf(store, inbox.mailbox, actor));
     expect(more).toEqual([]);
     expect(delivery).toMatchObject({ direction: "inbound", bundle: note.link, mailbox: inbox.mailbox });
     expect(await store.get(note.link)).toEqual(note.bytes);
-    expect(await inbox.collect(await services.pickup(inbox.mailbox, actor))).toEqual([]);
+    expect(await inbox.collect(await pickupOf(store, inbox.mailbox, actor))).toEqual([]);
   });
 
   it("is collected by its own inbox alone, though another inbox is opened at its transport object", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const options = { transports: [http] };
     const post = new Post(new Tasks(store, Date.now), options);
     const inbox = await post.openInbox((publicKey) => offer.open(actor, publicKey));
@@ -622,10 +631,8 @@ describe("a mailbox that a service opened", () => {
     const note = encodeObject(noteSchema, { text: "hello, Alice" });
     await (await mailboxAt(inbox.mailbox, store, options)).send(note.link, [note.bytes, ...noteSchema.blobs]);
 
-    await expect(services.pickup(other.mailbox, actor)).rejects.toThrow(
-      `${other.mailbox} names another key than the one its transport was opened for`,
-    );
-    const pickup = await services.pickup(inbox.mailbox, actor);
+    expect(await serviceMailboxAt(other.mailbox, await readingOf(store))).toBeUndefined();
+    const pickup = await pickupOf(store, inbox.mailbox, actor);
     await expect(other.collect(pickup)).rejects.toThrow(
       `a pickup of ${inbox.mailbox} is not collected at ${other.mailbox}`,
     );
@@ -635,12 +642,35 @@ describe("a mailbox that a service opened", () => {
   it("is picked up by any agent that the root of its account lists", async () => {
     const signedIdentity = await publish(wallet, { agents: [laptop.key, phone.key] });
     const opener = actorSigningBy(laptop, signedIdentity);
-    const { store, services, offer } = await withAccount(opener);
+    const { store, offer } = await withAccount(opener);
     const { transport, mailbox } = await openMailbox(store, offer, opener);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    expect(await pickUpAll(await services.pickup(mailbox, actorSigningBy(phone, signedIdentity)))).toEqual([
+    expect(await pickUpAll(await pickupOf(store, mailbox, actorSigningBy(phone, signedIdentity)))).toEqual([
       new Uint8Array([1]),
     ]);
+  });
+
+  it("is read from the store with the Signed Identity that opened it, though the store holds a later identity version", async () => {
+    const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
+    const { store, offer } = await withAccount(actorSigningBy(laptop, earlier));
+    const { mailbox } = await openMailbox(store, offer, actorSigningBy(laptop, earlier));
+    const later = await publish(wallet, { prior: earlier, agents: [phone.key], at: 2_000 });
+    await store.commit({ roots: [later.link], blobs: later.blobs });
+    expect((await serviceMailboxAt(mailbox, await readingOf(store)))?.opener.link).toBe(earlier.link);
+  });
+
+  it("is not read from the store while the latest Service that the store holds is refused for an offer that it lists, as that Service is when found by its identifier", async () => {
+    const actor = await actorOf(alice);
+    const { run, store, services, offer } = await withAccount(actor);
+    const { mailbox } = await openMailbox(store, offer, actor);
+    const service = await serviceActor(1_000);
+    const otherRoot = keys.encode(mallory.key);
+    await store.commit({ roots: [otherRoot.link], blobs: otherRoot.blobs });
+    const otherOffer = encodeObject(accountOfferSchema, { identity: new LinkValue(otherRoot.link) });
+    await receiveAtMailbox(store, decodeBundle(await signedService(run.origin, [otherOffer], service, 9_000)));
+    const refusal = /lists an account offer that names another identifier/;
+    await expect(services.latestOf(service.signedIdentity)).rejects.toThrow(refusal);
+    await expect(serviceMailboxAt(mailbox, await readingOf(store))).rejects.toThrow(refusal);
   });
 
   it("is picked up where the latest Service that the store holds says, once the service moved", async () => {
@@ -656,7 +686,7 @@ describe("a mailbox that a service opened", () => {
     });
     await services.fetch(movedService.origin);
     await run.close();
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([new Uint8Array([1])]);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
   it("is opened again by the same request, and picked up, once the root of its service signed a crisis and the service started again", async () => {
@@ -691,18 +721,18 @@ describe("a mailbox that a service opened", () => {
     assert.exists(after.mailbox);
     expect((await after.account.accept(actor)).service.link).toBe(crisis.link);
     expect((await openMailbox(store, after.mailbox, actor)).transport.link).toBe(transport.link);
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([new Uint8Array([1])]);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
   it("is picked up where the service is, however late a Service by a key taken out is", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
     const removedActor = await removeAgent(store);
     const lateServiceBundle = await signedService("https://elsewhere.example", [], removedActor, 9_000);
     await receiveAtMailbox(store, decodeBundle(lateServiceBundle));
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([new Uint8Array([1])]);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
   it.each<[string, () => Promise<FixedActor>]>([
@@ -717,7 +747,7 @@ describe("a mailbox that a service opened", () => {
     ],
   ])("is picked up a batch at a time %s, each request done with the batch before", async (_, actorFor) => {
     const actor = await actorFor();
-    const { run, store, services, offer } = await withAccount(actor);
+    const { run, store, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     const send = new URL(transport.data.url).pathname;
     const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
@@ -725,17 +755,17 @@ describe("a mailbox that a service opened", () => {
       const request = new Request(new URL(send, run.origin), { method: "POST", body: ciphertext });
       expect((await run.service.fetch(request)).status).toBe(204);
     }
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual(ciphertexts);
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual(ciphertexts);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([]);
   });
 
   it("hands out again, in the same pickup, what the receiver did not drop", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
     const fills: (number | undefined)[] = [];
-    for await (const arrival of (await services.pickup(mailbox, actor)).arrivals()) {
+    for await (const arrival of (await pickupOf(store, mailbox, actor)).arrivals()) {
       fills.push(arrival.ciphertext[0]);
       if (fills.length === 2) await arrival.drop();
       if (fills.length === 4) break;
@@ -745,47 +775,47 @@ describe("a mailbox that a service opened", () => {
 
   it("no longer holds what a receiver dropped, though the pickup ends with that drop", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    for await (const arrival of (await services.pickup(mailbox, actor)).arrivals()) {
+    for await (const arrival of (await pickupOf(store, mailbox, actor)).arrivals()) {
       await arrival.drop();
       break;
     }
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([]);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([]);
   });
 
   it("keeps what a receiver drops after its signal aborted, and has that drop throw", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
     const controller = new AbortController();
-    for await (const arrival of (await services.pickup(mailbox, actor)).arrivals(controller.signal)) {
+    for await (const arrival of (await pickupOf(store, mailbox, actor)).arrivals(controller.signal)) {
       controller.abort();
       await expect(arrival.drop()).rejects.toThrow("the channel is closed");
     }
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([new Uint8Array([1])]);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
   it("is not picked up while its service serves no channel, which throws that the channel closed", async () => {
     const actor = await actorOf(alice);
-    const { run, store, services, offer } = await withAccount(actor);
+    const { run, store, offer } = await withAccount(actor);
     const { mailbox } = await openMailbox(store, offer, actor);
     await run.close();
-    await expect(pickUpAll(await services.pickup(mailbox, actor))).rejects.toThrow(
+    await expect(pickUpAll(await pickupOf(store, mailbox, actor))).rejects.toThrow(
       "the channel closed before the reply",
     );
   });
 
   it("is picked up until the signal aborts", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
     const controller = new AbortController();
     const ciphertexts: Uint8Array[] = [];
-    for await (const arrival of (await services.pickup(mailbox, actor)).arrivals(controller.signal)) {
+    for await (const arrival of (await pickupOf(store, mailbox, actor)).arrivals(controller.signal)) {
       ciphertexts.push(arrival.ciphertext);
       controller.abort();
     }
@@ -794,23 +824,23 @@ describe("a mailbox that a service opened", () => {
 
   it("whose service refuses a pickup throws what the service said", async () => {
     const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const { store, services, offer } = await withAccount(actorSigningBy(laptop, earlier));
+    const { store, offer } = await withAccount(actorSigningBy(laptop, earlier));
     const { mailbox } = await openMailbox(store, offer, actorSigningBy(laptop, earlier));
     const later = await publish(wallet, { prior: earlier, agents: [laptop.key], at: 2_000 });
     await openMailbox(store, offer, actorSigningBy(laptop, later), keyOf(8));
-    await expect(pickUpAll(await services.pickup(mailbox, actorSigningBy(phone, earlier)))).rejects.toThrow(
+    await expect(pickUpAll(await pickupOf(store, mailbox, actorSigningBy(phone, earlier)))).rejects.toThrow(
       /is not honored/,
     );
   });
 
   it("is picked up by an agent that the root lists, once a later identity version takes out the key that opened it", async () => {
     const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const { store, services, offer } = await withAccount(actorSigningBy(laptop, earlier));
+    const { store, offer } = await withAccount(actorSigningBy(laptop, earlier));
     const { transport, mailbox } = await openMailbox(store, offer, actorSigningBy(laptop, earlier));
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
     const later = await publish(wallet, { prior: earlier, agents: [phone.key], at: 2_000 });
     await openMailbox(store, offer, actorSigningBy(phone, later), keyOf(8));
-    expect(await pickUpAll(await services.pickup(mailbox, actorSigningBy(phone, later)))).toEqual([
+    expect(await pickUpAll(await pickupOf(store, mailbox, actorSigningBy(phone, later)))).toEqual([
       new Uint8Array([1]),
     ]);
   });
@@ -819,7 +849,7 @@ describe("a mailbox that a service opened", () => {
     const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
     const later = await publish(wallet, { prior: earlier, agents: [phone.key], at: 2_000 });
     const actor = actorSigningBy(phone, later);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const before = await inboundRowsOf(store);
     const { transport, mailbox } = await openMailbox(store, offer, actor);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
@@ -840,24 +870,24 @@ describe("a mailbox that a service opened", () => {
       );
     } while (other.link >= acknowledgement);
     await receiveAtMailbox(store, other);
-    expect(await pickUpAll(await services.pickup(mailbox, actor))).toEqual([new Uint8Array([1])]);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
   it("is not picked up for another identifier than the one whose request opened it", async () => {
     const actor = await actorOf(alice);
-    const { store, services, offer } = await withAccount(actor);
+    const { store, offer } = await withAccount(actor);
     const { mailbox } = await openMailbox(store, offer, actor);
-    await expect(pickUpAll(await services.pickup(mailbox, await actorOf(bob)))).rejects.toThrow(
+    await expect(pickUpAll(await pickupOf(store, mailbox, await actorOf(bob)))).rejects.toThrow(
       /the request is signed for another identifier/,
     );
   });
 
-  it("is not picked up when the store has no record of opening it", async () => {
+  it("is none of a service's to pick up when the store has no record of opening it", async () => {
     const { origin } = await startService();
     const { store, services } = client();
     await services.fetch(origin);
     const mailbox = await writeMailbox(store, `${origin}/${"0".repeat(32)}`);
-    await expect(services.pickup(mailbox.link, await actorOf(alice))).rejects.toThrow(/has no record of opening/);
+    expect(await serviceMailboxAt(mailbox.link, await readingOf(store))).toBeUndefined();
   });
 });
 
@@ -901,7 +931,7 @@ describe("a mailbox acknowledgement that came in at a mailbox", () => {
     await services.fetch(origin);
     const mailbox = await writeMailbox(store, `${origin}/${sendId}`);
     await tasksAt(store).run(new ReceiveBundleTask(acknowledgement, mailbox));
-    return { services, mailbox };
+    return { store, mailbox };
   }
 
   it.each<
@@ -922,7 +952,7 @@ describe("a mailbox acknowledgement that came in at a mailbox", () => {
   ])("does not open the mailbox for the account to pick up, though %s", async (_, partiesOf) => {
     const account = await actorOf(alice);
     const [by, requester, offerer] = await partiesOf(account, await actorOf(mallory));
-    const { services, mailbox } = await clientHolding(await mailboxAcknowledgementBy(by, requester, offerer, sendId));
-    await expect(services.pickup(mailbox.link, account)).rejects.toThrow(/has no record of opening/);
+    const { store, mailbox } = await clientHolding(await mailboxAcknowledgementBy(by, requester, offerer, sendId));
+    expect(await serviceMailboxAt(mailbox.link, await readingOf(store))).toBeUndefined();
   });
 });

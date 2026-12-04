@@ -8,7 +8,7 @@ const signature = memberObjectOf(signatureSchema);
 
 /**
  * why: it goes by what the store records as written rather than by the signatures it holds, since a
- * signature that the store holds may have no record, as when a write stopped between the two.
+ * signature that the store holds may have no record, as one that came in with a bundle has none.
  */
 export const recordedSignatures = recordedWrittenObjects.linksAt("object").rowsTaking(recordedSignatureSchema, {
   object: signature.field("object"),

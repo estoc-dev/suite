@@ -5,7 +5,7 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/store";
-import { Services } from "./client.ts";
+import { Services, serviceMailboxAt } from "./client.ts";
 import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "./schemas.ts";
 
 const signedIdentityLink = () => link<EncodedObject<SignedIdentityData>>();
@@ -54,8 +54,9 @@ export const collect = actionOver(
     // why: an inbox is found by its key and collects from a pickup, so the post needs no transport.
     const inbox = await new Post(tasks, { transports: [] }).inbox(mailboxKey.link);
     const collectingActor = await actorFor(actor.link, await tasks.reading());
-    const pickup = await new Services(tasks).pickup(inbox.mailbox, collectingActor);
-    const deliveries = await inbox.collect(pickup);
+    const serviceMailbox = await serviceMailboxAt(inbox.mailbox, await tasks.reading());
+    if (serviceMailbox === undefined) throw new Error(`the store has no record of opening ${inbox.mailbox}`);
+    const deliveries = await inbox.collect(serviceMailbox.pickup(collectingActor, () => tasks.reading()));
     return { inbounds: deliveries.map((delivery) => new LinkValue(delivery.link)) };
   },
 )

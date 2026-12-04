@@ -163,12 +163,12 @@ export class Runtime {
 
   async runTriggers(signal: AbortSignal): Promise<void> {
     await Promise.all(
-      this.#triggers.map(({ action, run }) =>
-        run(
+      this.#triggers.map((trigger) =>
+        trigger.run(
           {
             reading: () => this.#tasks.reading(),
             perform: async (request) => {
-              await action.perform(this.#tasks, request);
+              await trigger.action.perform(this.#tasks, request);
             },
           },
           signal,

@@ -9,13 +9,12 @@ import { schema, string } from "@estoc/schema";
 import { ReceiveBundleTask, type Store, Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { ServicePickup } from "../../src/client/service-mailbox.ts";
+import { type ServicePickup, serviceMailboxAt } from "../../src/client/service-mailbox.ts";
 import {
   accountOfferSchema,
   mailboxAcknowledgementSchema,
   mailboxOfferSchema,
   mailboxRequestSchema,
-  serviceMailboxAt,
 } from "../../src/index.ts";
 import type { MailboxService } from "../../src/server.ts";
 import {
@@ -181,7 +180,7 @@ describe("a mailbox that a service opened", () => {
     expect(await pickUpAll(await pickupOf(store, inbox.mailbox, actor))).toEqual([]);
   });
 
-  it("is its service's to pick up, while the mailbox of another inbox that is opened at its transport object is not", async () => {
+  it("is read from the store by the key that its request named, while a mailbox of another key at its transport object is not", async () => {
     const actor = await actorOf(alice);
     const { store, offer } = await withAccount(actor);
     const options = { transports: [http] };

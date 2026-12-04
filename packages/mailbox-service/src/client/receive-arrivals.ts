@@ -24,8 +24,10 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
 }
 
 /**
- * why: an arrival is dropped only once `receive` was performed on it, so what the store failed to take stays
- * at the service and is picked up again.
+ * - why: an arrival is dropped only once `receive` was performed on it, so what the store failed to take stays
+ *   at the service and is picked up again.
+ * - why: one that `receive` gave no Inbound of is dropped as well, rather than wait for the blobs that its
+ *   bundle leaves out to reach the store.
  */
 async function receiveWhatWaits(
   serviceMailbox: ServiceMailbox,

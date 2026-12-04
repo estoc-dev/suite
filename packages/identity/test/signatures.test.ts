@@ -15,7 +15,7 @@ import {
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { afterEach, describe, expect, it, test, vi } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import {
   type CurveScheme,
   ed25519,
@@ -29,11 +29,11 @@ import {
   signatureSchema,
   solanaOffchain,
 } from "../src/index.ts";
-import { byLink as blobsByLink, bytesOf, dataOf, freshKit, schemaLinkOf, schemes } from "./fixtures.ts";
+import { byLink as blobsByLink, bytesOf, dataOf, schemaLinkOf, schemes } from "./fixtures.ts";
 
 const { identities, signatures, publish } = identityKit;
 const verified = async (bytes: Uint8Array, blobs: Reader = new Map()) =>
-  freshKit().signatures.verify(decodeObject(bytes, signatureSchema), blobs);
+  signatures.verify(decodeObject(bytes, signatureSchema), blobs);
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
@@ -96,7 +96,7 @@ describe("a signature", () => {
 
   it("over a note reads back from its blobs alone, which do not hold the note", async () => {
     const signature = await sign(hello, signer(eip191));
-    expect(await freshKit().signatures.read(signature.link, blobsByLink(signature.blobs))).toEqual(signature);
+    expect(await signatures.read(signature.link, blobsByLink(signature.blobs))).toEqual(signature);
     expect(linksOf(signature.blobs)).not.toContain(hello.link);
   });
 
@@ -149,52 +149,6 @@ describe("a signature", () => {
     const unverified = rewritten(signature, { object: new LinkValue(goodbye.link) });
     expect(decodeObject(unverified, signatureSchema).data).toMatchObject({ object: new LinkValue(goodbye.link) });
     await expect(verified(unverified, identityOf(signature))).rejects.toThrow(/does not verify/);
-  });
-});
-
-describe("signatures", () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it("give a signature they have read again to a reader that gives it alone, without verifying it again", async () => {
-    const signature = await sign(hello, signer(ed25519));
-    const { signatures } = freshKit();
-    const read = await signatures.read(signature.link, blobsByLink(signature.blobs));
-    const verify = vi.spyOn(ed25519, "verify");
-    expect(await signatures.read(signature.link, blobsByLink([bytesOf(signature)]))).toEqual(read);
-    expect(verify).not.toHaveBeenCalled();
-  });
-
-  it("give a signature they signed to a reader that gives it alone", async () => {
-    const by = signer(ed25519);
-    const { signatures, publish } = freshKit();
-    const signature = await signatures.sign(hello, by, await publish(by));
-    expect(await signatures.read(signature.link, blobsByLink([bytesOf(signature)]))).toEqual(signature);
-  });
-
-  it("read no signature that the reader does not give, though they have read it", async () => {
-    const signature = await sign(hello, signer(ed25519));
-    const { signatures } = freshKit();
-    await signatures.read(signature.link, blobsByLink(signature.blobs));
-    const error = await signatures.read(signature.link, new Map()).catch((error: unknown) => error);
-    expect(error).toBeInstanceOf(AbsentBlob);
-    expect(error).toHaveProperty("link", signature.link);
-  });
-
-  it("read a signature by a signed identity they have read, verifying the signature alone", async () => {
-    const signature = await sign(hello, signer(ed25519));
-    const { signatures, signedIdentities } = freshKit();
-    await signedIdentities.read(signature.signedIdentity.link, identityOf(signature));
-    const verify = vi.spyOn(ed25519, "verify");
-    const withoutIdentity = [bytesOf(signature), bytesOf(signature.signedIdentity)];
-    expect(await signatures.read(signature.link, blobsByLink(withoutIdentity))).toEqual(signature);
-    expect(verify).toHaveBeenCalledOnce();
-  });
-
-  it("read a signature they were refused for a blob the reader did not give, once a reader gives it", async () => {
-    const signature = await sign(hello, signer(ed25519));
-    const { signatures } = freshKit();
-    await expect(signatures.read(signature.link, blobsByLink([bytesOf(signature)]))).rejects.toThrow(AbsentBlob);
-    expect(await signatures.read(signature.link, blobsByLink(signature.blobs))).toEqual(signature);
   });
 });
 
@@ -286,7 +240,7 @@ describe("what a signature signs", () => {
 
 describe("the implementation of the signature schema", () => {
   const read = async (bytes: Uint8Array, blobs: Reader = new Map()) =>
-    freshKit().signatures.implementation.read(decodeObject(bytes, signatureSchema), blobs);
+    signatures.implementation.read(decodeObject(bytes, signatureSchema), blobs);
 
   it("reads a signature as verifying it does", async () => {
     const signature = await sign(hello, signer(ed25519));

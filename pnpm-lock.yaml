@@ -242,9 +242,6 @@ importers:
       '@noble/hashes':
         specifier: ^2.4.0
         version: 2.4.0
-      lru-cache:
-        specifier: ^11.5.3
-        version: 11.5.3
     devDependencies:
       '@types/node':
         specifier: ^26.6.2

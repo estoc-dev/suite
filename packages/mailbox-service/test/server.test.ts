@@ -1,6 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
-import { ed25519, eip191, loadIdentity, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
+import { ed25519, eip191, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import {
   decodeObject,
   type EncodedObject,
@@ -67,7 +67,6 @@ import {
   readingOf,
   recordIdentityVersion,
   recordSecretKey,
-  schemes,
   secretKey,
   serviceActor,
   serviceIdentity,
@@ -102,11 +101,7 @@ async function recordedSignaturesOf(store: Store) {
     if ((await readObjectNaming(store, link, signatures.schema)) !== undefined) links.push(link);
   return links;
 }
-/**
- * why: read by a kit of its own, as a client reads a response, so that what the test signed is read
- * from the bundle.
- */
-const signatureIn = (bundle: Reader, link: Link<unknown>) => loadIdentity(schemes).signatures.read(link, bundle);
+const signatureIn = (bundle: Reader, link: Link<unknown>) => signatures.read(link, bundle);
 
 async function rootOf(service: MailboxService) {
   const bundle = await bundleOf(await getRoot(service));
@@ -404,10 +399,9 @@ describe("a mailbox service", () => {
       },
     ],
     [
-      "whose signature comes without its identity, which the service has not verified before",
+      "whose signature comes without its identity",
       async (service) => {
-        const stranger = SoftwareSigner.fromSecretKey(ed25519, crypto.getRandomValues(new Uint8Array(32)));
-        const { signature } = await directAcceptance((await rootOf(service)).offer, stranger);
+        const { signature } = await directAcceptance((await rootOf(service)).offer);
         return encodeBundle(signature.link, [bytesOf(signature)]);
       },
     ],
@@ -1059,9 +1053,9 @@ class WatchedBackend extends SqliteBackend {
 }
 
 describe("a mailbox service whose store holds a later identity version than a request carries", () => {
-  // why: the service reads the identity versions its store holds before it reads a request's body,
-  // and keeps one it has read, so the store takes a later version while the body comes in, for the
-  // service to read after it.
+  // why: before it reads a request's body, the service lists its Services by a snapshot, and the index
+  // that lists them reads the identity versions that snapshot holds. So the store takes a later
+  // version while the body comes in, for the service to read it in the task that answers.
   async function serviceHoldingLaterVersion(options: Parameters<typeof memoryService>[0] = {}) {
     const backend = new WatchedBackend(nodeDatabases());
     const store = memoryStore(backend);

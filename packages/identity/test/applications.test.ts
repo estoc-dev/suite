@@ -12,7 +12,7 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "../src/index.ts";
-import { byLink, freshKit } from "./fixtures.ts";
+import { byLink } from "./fixtures.ts";
 
 const { keys, identities, publish, signatures } = identityKit;
 
@@ -27,9 +27,7 @@ interface ReceivedSignatures {
 }
 
 async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<IdentityObject[]> {
-  const read = receivedSignatures.signatures.map((signature) =>
-    freshKit().signatures.read(signature, receivedSignatures.blobs),
-  );
+  const read = receivedSignatures.signatures.map((signature) => signatures.read(signature, receivedSignatures.blobs));
   return (await Promise.all(read))
     .filter((signature) => signature.object === link)
     .map((signature) => signature.signedIdentity.identity);
@@ -46,7 +44,7 @@ async function loggedInIdentity(
   blobs: readonly Uint8Array[],
 ): Promise<IdentityObject | undefined> {
   const expected = encodeObject(login, { audience, nonce });
-  const read = await freshKit().signatures.read(signature, byLink(blobs));
+  const read = await signatures.read(signature, byLink(blobs));
   return read.object === expected.link ? read.signedIdentity.identity : undefined;
 }
 

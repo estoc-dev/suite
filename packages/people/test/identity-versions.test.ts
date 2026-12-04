@@ -1,4 +1,4 @@
-import { ed25519, eip191, loadIdentity, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
+import { ed25519, eip191, type SignedIdentityObject } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
 import {
   FunctionTable,
@@ -88,10 +88,6 @@ async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uin
 }
 
 describe("the index of identity versions", () => {
-  // why: the kit that the index reads by keeps what it has signed or verified, so what the index is
-  // to verify is published by another kit, as a root that signs nothing else.
-  const elsewhere = loadIdentity([ed25519]);
-  const freshRoot = () => SoftwareSigner.fromSecretKey(ed25519, crypto.getRandomValues(new Uint8Array(32)));
   const root = signer(ed25519, 4);
 
   it("gives the row of each identity version the store holds", async () => {
@@ -109,10 +105,10 @@ describe("the index of identity versions", () => {
   });
 
   it.each([
-    ["with no agents", (root: Signer) => elsewhere.publish(root, { at: 1_000 })],
-    ["with agents", (root: Signer) => elsewhere.publish(root, { agents: [key(ed25519, 2)], at: 1_000 })],
-  ])("gives the row of an identity version %s that it has not read before", async (_, signIdentity) => {
-    const signedIdentity = await signIdentity(freshRoot());
+    ["with no agents", () => publish(root, { at: 1_000 })],
+    ["with agents", () => publish(root, { agents: [key(ed25519, 2)], at: 1_000 })],
+  ])("gives the row of an identity version %s", async (_, signIdentity) => {
+    const signedIdentity = await signIdentity();
     const store = await storeHolding([signedIdentity.link], signedIdentity.blobs);
     expect(await readingOf(store, identityVersions)).toEqual({
       data: [identityVersionOf(signedIdentity)],

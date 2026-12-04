@@ -4,13 +4,11 @@ import { join } from "node:path";
 import {
   type CurveScheme,
   ed25519,
-  eip191,
-  loadIdentity,
+  identityKit,
   type SecretKeyObject,
   type SignedIdentityObject,
   type Signer,
   SoftwareSigner,
-  solanaOffchain,
 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
@@ -34,7 +32,6 @@ import { serve } from "../src/node.ts";
 import { loadMailboxService, type MailboxService } from "../src/server.ts";
 import { WriteIdentityVersionTask } from "../src/write-identity-version-task.ts";
 
-export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
@@ -68,13 +65,10 @@ export async function makeTemporaryPath(): Promise<string> {
   return join(folder, "service.db");
 }
 
-// why: a kit of its own, as a process apart from the service has, so the service has verified
-// nothing that the tests sign before it reads it.
-const kit = loadIdentity(schemes);
-export const { keys, identities, signedIdentities, signatures, publish } = kit;
+export const { keys, identities, signedIdentities, signatures, publish } = identityKit;
 
 export const secretKey = (scheme: CurveScheme, fill: number) =>
-  kit.secretKeys.encode(scheme, new Uint8Array(32).fill(fill));
+  identityKit.secretKeys.encode(scheme, new Uint8Array(32).fill(fill));
 
 export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
 

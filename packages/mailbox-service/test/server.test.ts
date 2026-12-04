@@ -1053,9 +1053,9 @@ class WatchedBackend extends SqliteBackend {
 }
 
 describe("a mailbox service whose store holds a later identity version than a request carries", () => {
-  // why: the service reads the identity versions its store holds before it reads a request's body,
-  // and keeps one it has read, so the store takes a later version while the body comes in, for the
-  // service to read after it.
+  // why: before it reads a request's body, the service lists its Services by a snapshot, and the index
+  // that lists them reads the identity versions that snapshot holds. So the store takes a later
+  // version while the body comes in, for the service to read it in the task that answers.
   async function serviceHoldingLaterVersion(options: Parameters<typeof memoryService>[0] = {}) {
     const backend = new WatchedBackend(nodeDatabases());
     const store = memoryStore(backend);

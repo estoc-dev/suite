@@ -91,7 +91,9 @@ describe("the page of a file", () => {
   });
 
   it("is read from its file alone, though a file opened before gives what it lacks", async () => {
-    await pageOf(readFile(signatureFile), "");
+    expect(await pageOf(readFile(signatureFile), "")).toMatchObject({
+      reading: { kind: "read", value: { link: signature.link } },
+    });
     const alone = new File([encodeBundle(signature.link, [signatureBytes])], "signature-alone.eof");
     expect(await pageOf(readFile(alone), "")).toMatchObject({
       reading: { kind: "unread", error: { link: signature.signedIdentity.link } },

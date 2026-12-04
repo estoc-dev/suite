@@ -16,9 +16,9 @@ import {
   performCall,
   sourcesCall,
 } from "./calls.ts";
+import { GrowthWaits } from "./growth-waits.ts";
 import { type List, stretchIn } from "./list.ts";
 import { heldLinks } from "./store-lists.ts";
-import { ToldBlobCounts } from "./told-blob-counts.ts";
 import type { Trigger } from "./trigger.ts";
 
 /** why: each row holds another link under `field`, so the count of rows is the count of links. */
@@ -171,11 +171,11 @@ export class Runtime {
    *   first of them to fail, and the others run on.
    */
   async runTriggers(signal: AbortSignal): Promise<void> {
-    const toldBlobCounts = new ToldBlobCounts();
-    const tell = (blobCount: number) => toldBlobCounts.tell(blobCount);
+    const growthWaits = new GrowthWaits();
+    const tell = (blobCount: number) => growthWaits.tell(blobCount);
     const stop = () => {
       this.#growthReceivers.delete(tell);
-      toldBlobCounts.end(new Error("the triggers stopped before the store grew"));
+      growthWaits.end(new Error("the triggers stopped before the store grew"));
     };
     this.#growthReceivers.add(tell);
     if (signal.aborted) stop();
@@ -187,7 +187,7 @@ export class Runtime {
         await trigger.run(
           {
             reading: () => this.#tasks.reading(),
-            blobCountPast: (blobCount) => toldBlobCounts.blobCountPast(blobCount),
+            blobCountPast: (blobCount) => growthWaits.blobCountPast(blobCount),
             perform: async (request) => {
               await trigger.action.perform(this.#tasks, request);
             },

@@ -1,4 +1,4 @@
-export class ToldBlobCounts {
+export class GrowthWaits {
   readonly #waits = new Set<{
     readonly blobCount: number;
     resolve(blobCount: number): void;

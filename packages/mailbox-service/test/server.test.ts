@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Caller, portChannel } from "@estoc/channel";
+import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
 import { ed25519, eip191, loadIdentity, type SignedIdentityObject, type Signer, SoftwareSigner } from "@estoc/identity";
 import {
   decodeObject,
@@ -46,7 +46,7 @@ import {
   serviceSchema,
 } from "../src/index.ts";
 import { MemoryMailboxes } from "../src/mailboxes.ts";
-import { dropCall, pickUpCall } from "../src/pickup-calls.ts";
+import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../src/pickup-calls.ts";
 import { loadMailboxService, type MailboxService, type ServiceOptions } from "../src/server.ts";
 import { SqliteAccounts, SqliteMailboxes } from "../src/sqlite.ts";
 import {
@@ -970,6 +970,36 @@ async function queueAt(
   return (await caller.call(pickUpCall, { request: await pickupRequest(actor, mailbox) })).ciphertexts;
 }
 
+async function arrivalCallsAt(
+  service: MailboxService,
+  { pickupId }: OpenedMailbox,
+  answer: () => Promise<Record<string, never>> = async () => ({}),
+) {
+  const serve = await service.channelServiceAt(`/${pickupId}${ARRIVALS_SUFFIX}`);
+  assert.exists(serve);
+  const { port1, port2 } = new MessageChannel();
+  const [answeringEnd, callingEnd] = [portChannel(port1), portChannel(port2)];
+  onTestFinished(() => answeringEnd.close());
+  let count = 0;
+  const isDoneAnswering = answerCalls(answeringEnd, [
+    answerTo(arrivalCall, () => {
+      count += 1;
+      return answer();
+    }),
+  ]);
+  void serve(callingEnd);
+  return {
+    close: () => answeringEnd.close(),
+    // why: the end that calls is closed, rather than the one that answers, as a channel gives an end
+    // what the other sent before it closed, so that each call made by then is counted.
+    async countOnceClosed() {
+      callingEnd.close();
+      await isDoneAnswering;
+      return count;
+    },
+  };
+}
+
 class InterruptedBackend extends SqliteBackend {
   isInterrupted = false;
 
@@ -1538,10 +1568,65 @@ describe("a mailbox that a service opened", () => {
     for (const each of [mailbox, other]) expect(await queueAt(service, each, actor)).toEqual([ciphertextOf(1)]);
   });
 
-  it("serves no channel at a send id, nor at an id it did not make up", async () => {
+  it("calls a channel opened at its pickup id followed by /arrivals once as it opens, and once as each ciphertext comes to wait after", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
+    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+    const calls = await arrivalCallsAt(service, mailbox);
+    for (const fill of [2, 3]) expect((await post(service, mailbox.sendId, ciphertextOf(fill))).status).toBe(204);
+    expect(await calls.countOnceClosed()).toBe(3);
+  });
+
+  it("calls a channel of its arrivals for no ciphertext that it does not keep", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
+    const calls = await arrivalCallsAt(service, mailbox);
+    expect((await post(service, mailbox.sendId, ciphertextOf(1, terms.messageLimitBytes + 1))).status).toBe(413);
+    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
+    for (const ciphertext of ciphertextsFillingQuota)
+      expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
+    expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(429);
+    expect(await calls.countOnceClosed()).toBe(1 + ciphertextsFillingQuota.length);
+  });
+
+  it("calls each channel of its arrivals that is open, and none of the arrivals of another mailbox", async () => {
+    const { service, actor, mailbox } = await serviceWithMailbox();
+    const other = await openMailbox(service, actor, keyOf(0x22));
+    const [first, second] = [await arrivalCallsAt(service, mailbox), await arrivalCallsAt(service, mailbox)];
+    const callsOfOther = await arrivalCallsAt(service, other);
+    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+    expect(await first.countOnceClosed()).toBe(2);
+    expect(await second.countOnceClosed()).toBe(2);
+    expect(await callsOfOther.countOnceClosed()).toBe(1);
+  });
+
+  it("calls a channel of its arrivals again, though it refused each call before", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
+    const calls = await arrivalCallsAt(service, mailbox, async () => {
+      throw new Error("the page takes no call");
+    });
+    for (const fill of [1, 2]) expect((await post(service, mailbox.sendId, ciphertextOf(fill))).status).toBe(204);
+    expect(await calls.countOnceClosed()).toBe(3);
+  });
+
+  it("keeps a ciphertext once a channel of its arrivals closed, and calls the one that is still open", async () => {
+    const { service, actor, mailbox } = await serviceWithMailbox();
+    const [closed, open] = [await arrivalCallsAt(service, mailbox), await arrivalCallsAt(service, mailbox)];
+    closed.close();
+    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+    expect(await open.countOnceClosed()).toBe(2);
+    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
+  });
+
+  it("serves no channel at a send id, nor at an id it did not make up, nor at either followed by /arrivals", async () => {
     const { service, mailbox } = await serviceWithMailbox();
     for (const id of [mailbox.sendId, "0".repeat(32), ""])
-      expect(await service.channelServiceAt(`/${id}`)).toBeUndefined();
+      for (const suffix of ["", ARRIVALS_SUFFIX])
+        expect(await service.channelServiceAt(`/${id}${suffix}`)).toBeUndefined();
+  });
+
+  it("serves no channel at a pickup id followed by a path other than /arrivals", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
+    for (const suffix of ["/", "/pickups", `${ARRIVALS_SUFFIX}/`, `${ARRIVALS_SUFFIX}${ARRIVALS_SUFFIX}`])
+      expect(await service.channelServiceAt(`/${mailbox.pickupId}${suffix}`)).toBeUndefined();
   });
 
   it("answers 404 to a post at a pickup id", async () => {

@@ -1,11 +1,4 @@
-import {
-  ed25519,
-  identityKit,
-  isSameKey,
-  loadIdentity,
-  type SignedIdentityObject,
-  SoftwareSigner,
-} from "@estoc/identity";
+import { ed25519, identityKit, isSameKey, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
@@ -81,12 +74,10 @@ describe("the actor for a signed identity", () => {
   it("is not made for a signed identity that the snapshot of the reading does not hold, whatever a later reading has read", async () => {
     const store = newStore();
     const root = await generateSigner(store);
-    // why: published by another kit than the one the actor reads by, so that kit has read neither version.
-    const elsewhere = loadIdentity([ed25519]);
-    const first = await elsewhere.publish(root, { at: 1_000 });
+    const first = await publish(root, { at: 1_000 });
     await hold(store, first);
     const earlier = await readingOf(store);
-    const next = await elsewhere.publish(root, { prior: first, at: 2_000 });
+    const next = await publish(root, { prior: first, at: 2_000 });
     await hold(store, next);
 
     await expect(actorFor(next.link, earlier)).rejects.toThrow(AbsentBlob);

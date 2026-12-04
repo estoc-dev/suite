@@ -14,7 +14,7 @@ import {
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import {
   type CurveScheme,
   ed25519,
@@ -29,7 +29,7 @@ import {
   signedIdentitySchema,
   solanaOffchain,
 } from "../src/index.ts";
-import { byLink, bytesOf, closure, dataOf, freshKit, schemaLinkOf, schemes } from "./fixtures.ts";
+import { byLink, bytesOf, closure, dataOf, schemaLinkOf, schemes } from "./fixtures.ts";
 
 const { keys, identities, signedIdentities, publish } = identityKit;
 
@@ -81,7 +81,7 @@ describe("an identity", () => {
 
   it("has its root and its agents sign for it, and no other key, as it is read", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2)] });
-    const { identity } = await freshKit().signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
+    const { identity } = await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
     expect(hasSigner(identity, identity.root)).toBe(true);
     expect(hasSigner(identity, keys.encode(key(ed25519, 2)))).toBe(true);
     expect(hasSigner(identity, keys.encode(key(ed25519, 3)))).toBe(false);
@@ -177,7 +177,7 @@ describe("a signed identity", () => {
 
   it.each(schemes)("published by a $name root reads back from its blobs with its identity", async (scheme) => {
     const signedIdentity = await publish(signer(scheme), { at: 1_000 });
-    const read = await freshKit().signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
+    const read = await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
     expect(read.link).toBe(signedIdentity.link);
     expect(read.identity).toEqual(identities.encode(key(scheme), { at: 1_000 }));
     expect(isSameKey(read.identity.root, key(scheme))).toBe(true);
@@ -256,7 +256,7 @@ describe("the agents of an identity", () => {
   it("read back from its blobs in the order its root lists them", async () => {
     const agents = [key(ed25519, 3), key(solanaOffchain, 2), key(eip191, 4)];
     const signedIdentity = await publish(signer(eip191), { agents });
-    const read = await freshKit().signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
+    const read = await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
     expect(read.identity).toEqual(signedIdentity.identity);
     expect(isSameKey(read.identity.root, key(eip191))).toBe(true);
     expect(read.identity.agents.map(({ link }) => link)).toEqual(agents.map((agent) => keys.encode(agent).link));
@@ -329,7 +329,7 @@ describe("the agents of an identity", () => {
 
   it("can be none", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [] });
-    const read = await freshKit().signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
+    const read = await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
     expect(read.identity.agents).toEqual([]);
   });
 
@@ -356,7 +356,7 @@ describe("an identity that follows another", () => {
     const first = await publish(root, { at: 1_000 });
     const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
     expect(dataOf(second.identity).prior).toEqual(new LinkValue(first.link));
-    const read = await freshKit().signedIdentities.read(second.link, byLink(second.blobs));
+    const read = await signedIdentities.read(second.link, byLink(second.blobs));
     expect(read.identity.prior?.link).toBe(first.link);
     expect(read.identity.prior?.identity).toEqual(first.identity);
   });
@@ -402,7 +402,7 @@ describe("an identity that follows another", () => {
     const first = await publish(root, { at: 1_000 });
     const second = await publish(root, { prior: first, at: 2_000 });
     const without = second.blobs.filter((bytes) => linkOf(bytes) !== first.link);
-    await expect(freshKit().signedIdentities.read(second.link, byLink(without))).rejects.toThrow(/no blob is given/);
+    await expect(signedIdentities.read(second.link, byLink(without))).rejects.toThrow(/no blob is given/);
   });
 
   it("is refused when its root did not sign the identity version it follows", async () => {
@@ -427,7 +427,7 @@ describe("an identity that follows another", () => {
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
   const read = async (bytes: Uint8Array, blobs: readonly Uint8Array[]) =>
-    freshKit().signedIdentities.implementation.read(decodeObject(bytes, signedIdentitySchema), byLink(blobs));
+    signedIdentities.implementation.read(decodeObject(bytes, signedIdentitySchema), byLink(blobs));
 
   it("reads a signed identity as verifying it does", async () => {
     const signedIdentity = await publish(root, { prior: await publish(root, { at: 500 }), at: 1_000 });
@@ -451,54 +451,5 @@ describe("the implementation of the signed identity schema", () => {
     const error = await read(bytesOf(signedIdentity), []).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(AbsentBlob);
     expect(error).toHaveProperty("link", signedIdentity.identity.link);
-  });
-});
-
-describe("signed identities", () => {
-  const root = signer(ed25519, 5);
-  afterEach(() => vi.restoreAllMocks());
-
-  it("give a signed identity they have read again to a reader that gives it alone, without verifying it again", async () => {
-    const signedIdentity = await publish(root, { at: 1_000 });
-    const { signedIdentities } = freshKit();
-    const read = await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
-    const verify = vi.spyOn(ed25519, "verify");
-    expect(await signedIdentities.read(signedIdentity.link, byLink([bytesOf(signedIdentity)]))).toEqual(read);
-    expect(verify).not.toHaveBeenCalled();
-  });
-
-  it("give a signed identity they signed to a reader that gives it alone", async () => {
-    const { signedIdentities, publish } = freshKit();
-    const signedIdentity = await publish(root, { at: 1_000 });
-    expect(await signedIdentities.read(signedIdentity.link, byLink([bytesOf(signedIdentity)]))).toEqual(signedIdentity);
-  });
-
-  it("read no signed identity that the reader does not give, though they have read it", async () => {
-    const signedIdentity = await publish(root, { at: 1_000 });
-    const { signedIdentities } = freshKit();
-    await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
-    const error = await signedIdentities.read(signedIdentity.link, new Map()).catch((error: unknown) => error);
-    expect(error).toBeInstanceOf(AbsentBlob);
-    expect(error).toHaveProperty("link", signedIdentity.link);
-  });
-
-  it("read an identity version that follows one they have read, verifying its own signature alone", async () => {
-    const first = await publish(root, { at: 1_000 });
-    const second = await publish(root, { prior: first, at: 2_000 });
-    const { signedIdentities } = freshKit();
-    await signedIdentities.read(first.link, byLink(first.blobs));
-    const verify = vi.spyOn(ed25519, "verify");
-    const withoutIdentity = second.blobs.filter((bytes) => linkOf(bytes) !== first.identity.link);
-    expect(await signedIdentities.read(second.link, byLink(withoutIdentity))).toEqual(second);
-    expect(verify).toHaveBeenCalledOnce();
-  });
-
-  it("read a signed identity they were refused for a blob the reader did not give, once a reader gives it", async () => {
-    const signedIdentity = await publish(root, { at: 1_000 });
-    const { signedIdentities } = freshKit();
-    await expect(signedIdentities.read(signedIdentity.link, byLink([bytesOf(signedIdentity)]))).rejects.toThrow(
-      AbsentBlob,
-    );
-    expect(await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs))).toEqual(signedIdentity);
   });
 });

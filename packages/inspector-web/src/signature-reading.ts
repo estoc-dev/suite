@@ -1,10 +1,8 @@
-import { ed25519, eip191, loadIdentity, type Signature, solanaOffchain } from "@estoc/identity";
+import { identityKit, type Signature } from "@estoc/identity";
 import { Implementations } from "@estoc/object";
 import { type Child, h } from "./dom.ts";
 import { linkView } from "./link-view.ts";
 import type { ReadingAs } from "./reading.ts";
-
-const schemes = [ed25519, eip191, solanaOffchain];
 
 // why: the page verifies each signature by itself and gathers no identity versions, from the file or
 // from one file to the next, so a signature it shows as read is honored by those it carries alone,
@@ -30,6 +28,6 @@ function signatureView({ signedIdentity, key, object }: Signature): Child {
 
 export const signatureReading: ReadingAs<Signature> = {
   name: "a signature",
-  implementations: () => new Implementations([loadIdentity(schemes).signatures.implementation]),
+  implementations: new Implementations([identityKit.signatures.implementation]),
   viewOf: signatureView,
 };

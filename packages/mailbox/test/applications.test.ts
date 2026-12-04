@@ -5,7 +5,6 @@ import {
   eip191,
   type IdentityObject,
   identityKit,
-  loadIdentity,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
@@ -17,7 +16,6 @@ import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
 const identity = identityKit;
 const { keys, identities, signatures, publish } = identity;
-const receiverKit = () => loadIdentity([ed25519, eip191, solanaOffchain]);
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
@@ -28,7 +26,7 @@ const sendSigned = async (mailbox: Mailbox, object: EncodedObject, by: SoftwareS
 };
 
 async function readSigned<F extends ValueMap>(bundle: Bundle, schema: Schema<F>) {
-  const signature = await receiverKit().signatures.read(bundle.link, bundle);
+  const signature = await signatures.read(bundle.link, bundle);
   return {
     signature,
     identity: signature.signedIdentity.identity,

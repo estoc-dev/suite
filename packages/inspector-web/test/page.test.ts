@@ -3,7 +3,7 @@ import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { latestOnly } from "../src/latest.ts";
 import { type Page, pageOf, readFile } from "../src/page.ts";
@@ -88,16 +88,6 @@ describe("the page of a file", () => {
   it("has no more than the fields of an object of a schema the page does not read", async () => {
     const page = await pageOf(readFile(postFile), "");
     expect(page).toMatchObject({ inspection: { link: post.link }, reading: undefined });
-  });
-
-  it("has a signature it has read in its file again, without verifying it again", async () => {
-    const fileTask = readFile(signatureFile);
-    expect(await pageOf(fileTask, "")).toMatchObject({ reading: { kind: "read", value: { link: signature.link } } });
-    await pageOf(fileTask, fragmentOf(body.link));
-    const verify = vi.spyOn(ed25519, "verify");
-    onTestFinished(() => verify.mockRestore());
-    expect(await pageOf(fileTask, "")).toMatchObject({ reading: { kind: "read", value: { link: signature.link } } });
-    expect(verify).not.toHaveBeenCalled();
   });
 
   it("is read from its file alone, though a file opened before gives what it lacks", async () => {

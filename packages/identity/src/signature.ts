@@ -9,7 +9,6 @@ import {
   readObject,
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
-import { LRUCache } from "lru-cache";
 import { distinctBlobsOf } from "./blobs.ts";
 import { signerOf, signingFunction } from "./identity.ts";
 import type { KeyObject } from "./key/interface.ts";
@@ -39,11 +38,8 @@ export interface Signature {
 }
 
 /**
- * - why: a signature is verified by the identity version it carries alone, so what it reads as
- *   depends on the signature and that version's closure, and one that has read is kept by its link.
- *   A reader that gives it again is taken to hold that closure, which is not read again.
- * - must: whether the signature is still honored depends on the identity versions a reader has
- *   seen, which the caller checks apart from this.
+ * must: whether the signature is still honored depends on the identity versions a reader has seen,
+ * which the caller checks apart from this.
  */
 export class Signatures {
   readonly schema = signatureSchema;
@@ -52,19 +48,12 @@ export class Signatures {
     read: (signature, reader) => this.verify(signature, reader),
   };
   readonly #signedIdentities: SignedIdentities;
-  /**
-   * why: apart from the signed identities kept, so that signatures read once, as requests to a server
-   * mostly are, do not push out the signed identities every signature reads.
-   */
-  readonly #cache = new LRUCache<Link<unknown>, Signature>({ max: 10_000 });
 
   constructor(signedIdentities: SignedIdentities) {
     this.#signedIdentities = signedIdentities;
   }
 
   async verify(signature: EncodedObject<SignatureData>, reader: Reader): Promise<Signature> {
-    const kept = this.#cache.get(signature.link);
-    if (kept !== undefined) return kept;
     if (signature.schema.link !== this.schema.link) throw new Error(`a signature is written to ${this.schema.link}`);
     const signedIdentity = await this.#signedIdentities.read(signature.data.signedIdentity.link, reader);
     return this.#signatureOf(signature, signedIdentity);
@@ -94,7 +83,7 @@ export class Signatures {
     const value = signature.data.signature;
     const key = signerOf(signedIdentity.identity, digestOf(object), value, digestOf(signedIdentity.link));
     if (key === undefined) throw new Error(`the signature does not verify for ${object}`);
-    const verifiedSignature = {
+    return {
       link: signature.link,
       signedIdentity,
       key,
@@ -102,7 +91,5 @@ export class Signatures {
       signature: value,
       blobs: distinctBlobsOf(signature, signedIdentity.blobs),
     };
-    this.#cache.set(signature.link, verifiedSignature);
-    return verifiedSignature;
   }
 }

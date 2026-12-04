@@ -7,5 +7,6 @@ export const notesList = listOf(currentNoteVersions, "Notes", ["at"]);
 export const notesApp: App = {
   lists: [notesList],
   actions: [listedAction(writeNote), listedAction(reviseNote)],
+  triggers: [],
   functions: notesFunctions,
 };

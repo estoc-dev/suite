@@ -6,7 +6,10 @@ import { serveRuntimeChannels } from "./worker-channels.ts";
 
 async function openRuntime(app: App, files: OriginFiles): Promise<Runtime> {
   const store = new Store(await wasmBackend(files), new FunctionTable(app.functions));
-  return new Runtime(store, app);
+  const runtime = new Runtime(store, app);
+  // why: the triggers run for as long as the worker does, so their signal does not abort.
+  void runtime.runTriggers(new AbortController().signal);
+  return runtime;
 }
 
 /**

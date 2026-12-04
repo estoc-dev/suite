@@ -56,5 +56,6 @@ export const explorerApp: App = {
     listedAction(openInbox, environment),
     listedAction(collect, environment),
   ],
+  triggers: [],
   functions: [...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions],
 };

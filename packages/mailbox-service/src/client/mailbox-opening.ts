@@ -8,6 +8,7 @@ import { mailboxAcknowledgementSchema, mailboxRequestSchema } from "../schemas.t
 const { signatures } = identityKit;
 
 export interface MailboxOpening {
+  readonly mailbox: Link<EncodedObject<MailboxData>>;
   readonly service: Link<unknown>;
   readonly opener: SignedIdentityObject;
   readonly request: Link<unknown>;
@@ -34,6 +35,7 @@ export async function openingOf(
   // why: the record at this transport is of the mailbox of another key, which leaves this one with none.
   if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at])) return undefined;
   return {
+    mailbox,
     service: signedIdentity.identity.identifier,
     opener: requestSignature.signedIdentity,
     request: request.link,

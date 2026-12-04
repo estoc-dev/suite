@@ -1,5 +1,4 @@
-import { ed25519, identityKit, type SignedIdentityObject, signedIdentitySchema } from "@estoc/identity";
-import { GenerateKeyTask, Keyring } from "@estoc/keyring";
+import { identityKit, signedIdentitySchema } from "@estoc/identity";
 import { type MailboxData, mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
@@ -18,8 +17,9 @@ import {
   serviceSchema,
 } from "../../src/index.ts";
 import { memoryStore, serviceRoot, startService, terms } from "../fixtures.ts";
+import { person } from "./fixtures.ts";
 
-const { publish, secretKeys, signatures } = identityKit;
+const { signatures } = identityKit;
 const accountOffer = new LinkValue(
   encodeObject(accountOfferSchema, { identity: new LinkValue(serviceRoot.link) }).link,
 );
@@ -31,17 +31,6 @@ const note = encodeObject(noteSchema, { text: "hello, Alice" });
 const laterNote = encodeObject(noteSchema, { text: "hello again, Alice" });
 const clock = () => 9_000;
 const tasksOf = (store: Store, tasksClock: () => number = Date.now) => new Tasks(store, tasksClock);
-
-async function person(): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
-  const store = memoryStore();
-  const keyring = new Keyring(secretKeys);
-  const key = await tasksOf(store).run(new GenerateKeyTask(secretKeys, ed25519));
-  const root = await keyring.signerFor(key.link, await tasksOf(store).reading());
-  if (root === undefined) throw new Error(`the keyring gives no signer for ${key.link}, which was just generated`);
-  const signedIdentity = await publish(root, { at: 0 });
-  await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-  return { store, signedIdentity };
-}
 
 async function clientAtService() {
   let postCount = 0;

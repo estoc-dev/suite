@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/app": "workspace:*",
     "@estoc/bundle": "workspace:*",
     "@estoc/channel": "workspace:*",
     "@estoc/identity": "workspace:*",

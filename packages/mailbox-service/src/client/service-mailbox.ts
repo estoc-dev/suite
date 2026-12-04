@@ -1,7 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, Caller, channelClosingOnAbort } from "@estoc/channel";
 import type { SignedIdentityObject } from "@estoc/identity";
-import type { Arrival, MailboxData, Pickup } from "@estoc/mailbox";
+import type { MailboxData } from "@estoc/mailbox";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import type { Reading } from "@estoc/store";
@@ -45,23 +45,22 @@ class PickupCaller {
   }
 }
 
-class ServicePickup implements Pickup {
-  readonly mailbox: Link<EncodedObject<MailboxData>>;
+export interface Arrival {
+  readonly ciphertext: Uint8Array;
+  drop(): Promise<void>;
+}
+
+export class ServicePickup {
   readonly #request: Link<unknown>;
   readonly #url: URL;
   readonly #actor: Actor;
   readonly #reading: () => Promise<Reading>;
 
   constructor(
-    target: {
-      readonly mailbox: Link<EncodedObject<MailboxData>>;
-      readonly request: Link<unknown>;
-      readonly url: URL;
-    },
+    target: { readonly request: Link<unknown>; readonly url: URL },
     actor: Actor,
     reading: () => Promise<Reading>,
   ) {
-    this.mailbox = target.mailbox;
     this.#request = target.request;
     this.#url = target.url;
     this.#actor = actor;
@@ -98,28 +97,25 @@ class ServicePickup implements Pickup {
 }
 
 export class ServiceMailbox {
-  readonly mailbox: Link<EncodedObject<MailboxData>>;
   readonly opener: SignedIdentityObject;
   readonly #request: Link<unknown>;
   readonly #pickupUrl: URL;
   readonly #arrivalsUrl: URL;
 
   constructor(target: {
-    readonly mailbox: Link<EncodedObject<MailboxData>>;
     readonly opener: SignedIdentityObject;
     readonly request: Link<unknown>;
     readonly pickupUrl: URL;
     readonly arrivalsUrl: URL;
   }) {
-    this.mailbox = target.mailbox;
     this.opener = target.opener;
     this.#request = target.request;
     this.#pickupUrl = target.pickupUrl;
     this.#arrivalsUrl = target.arrivalsUrl;
   }
 
-  pickup(actor: Actor, reading: () => Promise<Reading>): Pickup {
-    return new ServicePickup({ mailbox: this.mailbox, request: this.#request, url: this.#pickupUrl }, actor, reading);
+  pickup(actor: Actor, reading: () => Promise<Reading>): ServicePickup {
+    return new ServicePickup({ request: this.#request, url: this.#pickupUrl }, actor, reading);
   }
 
   /**
@@ -158,7 +154,6 @@ export async function serviceMailboxAt(
   if (service === undefined) throw new Error(`the store holds no Service of ${identifier}`);
   const pickupPath = `/${hex.encode(pickupId)}`;
   return new ServiceMailbox({
-    mailbox,
     opener,
     request,
     pickupUrl: service.origin.urlAt(pickupPath),

@@ -58,7 +58,7 @@ async function openReceiver(network: MemoryNetwork, backend = new SqliteBackend(
   const at = await postAt(network, new Store(backend));
   const queue = network.queue();
   const inbox = await at.post.openInbox(() => queue.transport);
-  return { ...at, queue, inbox, pickup: queue.pickup(inbox.mailbox) };
+  return { ...at, queue, inbox };
 }
 
 async function sendTo(
@@ -259,19 +259,23 @@ describe("an inbox", () => {
     expect(await again.receive(queue.takeOne())).toMatchObject({ bundle: signature.link, mailbox: inbox.mailbox });
   });
 
-  it("collects what waits at its mailbox, done with each once it is kept with a record that it came in", async () => {
+  it("keeps a bundle each time it arrives, with a record of each time it came in", async () => {
     const network = new MemoryNetwork({ twice: true });
-    const { store, queue, inbox, pickup } = await openReceiver(network);
+    const { store, queue, inbox } = await openReceiver(network);
     await sendTo(network, store, inbox.mailbox, signatureBlobs);
 
-    const deliveries = await inbox.collect(pickup);
+    const deliveries = [];
+    for (const ciphertext of queue.take()) {
+      const delivery = await inbox.receive(ciphertext);
+      assert.exists(delivery);
+      deliveries.push(delivery);
+    }
     expect(deliveries.map(({ link, ...delivery }) => delivery)).toEqual([
       { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1001 },
       { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1002 },
     ]);
     expect(await recordedIn(store)).toEqual([inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)]);
     expect((await receiverSignatures().read(signature.link, store)).object).toBe(hello.link);
-    expect(queue.take()).toEqual([]);
   });
 
   it("records what it keeps with an Inbound whose via is its mailbox", async () => {
@@ -288,24 +292,7 @@ describe("an inbox", () => {
     });
   });
 
-  it("is done with what it collects and refuses, which leaves no record", async () => {
-    const network = new MemoryNetwork();
-    const { store, queue, inbox, pickup } = await openReceiver(network);
-    const sealedToBob = queue.mailbox(bob.publicKey);
-    await (await mailboxAt(sealedToBob.link, sealedToBob, { transports: [network.transport] })).send(
-      signature.link,
-      signatureBlobs,
-    );
-    await sendTo(network, store, inbox.mailbox, [...signature.blobs, ...note.blobs]);
-    await sendTo(network, store, inbox.mailbox, signatureBlobs);
-
-    const deliveries = await inbox.collect(pickup);
-    expect(deliveries.map(({ bundle }) => bundle)).toEqual([signature.link]);
-    expect(await recordedIn(store)).toEqual([inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)]);
-    expect(queue.take()).toEqual([]);
-  });
-
-  it("stops collecting when the store fails to write, and leaves what it was keeping to collect again", async () => {
+  it("rejects as the store does when it fails to write, and keeps what the same ciphertext holds once the store takes it", async () => {
     const network = new MemoryNetwork();
     let isDiskFull = false;
     const backend = new (class extends SqliteBackend {
@@ -313,35 +300,14 @@ describe("an inbox", () => {
         return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
       }
     })(nodeDatabases());
-    const { store, inbox, pickup } = await openReceiver(network, backend);
+    const { store, queue, inbox } = await openReceiver(network, backend);
     await sendTo(network, store, inbox.mailbox, signatureBlobs);
-    await sendTo(network, store, inbox.mailbox, signatureBlobs);
+    const ciphertext = queue.takeOne();
 
     isDiskFull = true;
-    await expect(inbox.collect(pickup)).rejects.toThrow("the disk is full");
+    await expect(inbox.receive(ciphertext)).rejects.toThrow("the disk is full");
     isDiskFull = false;
-    expect(await inbox.collect(pickup)).toHaveLength(2);
-  });
-
-  it("collects nothing once its signal has aborted, and leaves what waits", async () => {
-    const network = new MemoryNetwork();
-    const { store, inbox, pickup } = await openReceiver(network);
-    await sendTo(network, store, inbox.mailbox, signatureBlobs);
-
-    expect(await inbox.collect(pickup, AbortSignal.abort())).toEqual([]);
-    expect(await inbox.collect(pickup)).toHaveLength(1);
-  });
-
-  it("refuses a pickup of another mailbox at its transport object, and is done with nothing", async () => {
-    const network = new MemoryNetwork();
-    const { post, store, queue, inbox, pickup } = await openReceiver(network);
-    const other = await post.openInbox(() => queue.transport);
-    await sendTo(network, store, inbox.mailbox, signatureBlobs);
-
-    await expect(other.collect(pickup)).rejects.toThrow(
-      `a pickup of ${inbox.mailbox} is not collected at ${other.mailbox}`,
-    );
-    expect(await inbox.collect(pickup)).toHaveLength(1);
+    expect(await inbox.receive(ciphertext)).toMatchObject({ bundle: signature.link });
   });
 
   it("keeps nothing of a bundle that leaves out a blob in its root's closure that the store does not hold", async () => {

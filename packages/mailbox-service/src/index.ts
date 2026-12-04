@@ -1,14 +1,8 @@
 export { acknowledgements, mailboxServiceFunctions } from "./acknowledgements.ts";
-export {
-  type Account,
-  type AccountOffer,
-  type MailboxOffer,
-  type Service,
-  type ServiceMailbox,
-  Services,
-  serviceMailboxAt,
-} from "./client.ts";
-export { acceptAccountOffer, collect, fetchService, openInbox } from "./client-actions.ts";
+export { acceptAccountOffer, collect, fetchService, openInbox } from "./client/actions.ts";
+export type { Account, AccountOffer, MailboxOffer } from "./client/offers.ts";
+export { type ServiceMailbox, serviceMailboxAt } from "./client/service-mailbox.ts";
+export { type Service, Services } from "./client/services.ts";
 export { locations } from "./locations.ts";
 export { openedMailboxes } from "./opened-mailboxes.ts";
 export { recordedIdentityVersions } from "./recorded-identity-versions.ts";

@@ -8,6 +8,7 @@ import {
   Caller,
   type Carrier,
   type Channel,
+  channelClosingOnAbort,
   channelOver,
   portChannel,
   ServingWorker,
@@ -119,6 +120,44 @@ function pagePortsOfChannelsOpenedFromHere(): MessagePort[] {
   onTestFinished(() => void vi.unstubAllGlobals());
   return pagePorts;
 }
+
+describeChannel("a port, under a signal that does not abort", () => {
+  const ends = portEnds();
+  const { signal } = new AbortController();
+  return { ...ends, near: channelClosingOnAbort(ends.near, signal), far: channelClosingOnAbort(ends.far, signal) };
+});
+
+describe("a channel closing on abort", () => {
+  it("tells the receiver of each end of the close once its signal aborts", async () => {
+    const { near, far } = portEnds();
+    const controller = new AbortController();
+    const nearReceiver = recordEventsOf(channelClosingOnAbort(near, controller.signal));
+    const farReceiver = recordEventsOf(far);
+    controller.abort();
+    await farReceiver.isToldOfClose;
+    expect(nearReceiver.events).toEqual(["closed"]);
+    expect(farReceiver.events).toEqual(["closed"]);
+  });
+
+  it("is closed from the first under a signal that had aborted", async () => {
+    const { near, far } = portEnds();
+    const farReceiver = recordEventsOf(far);
+    const nearReceiver = recordEventsOf(channelClosingOnAbort(near, AbortSignal.abort()));
+    await farReceiver.isToldOfClose;
+    expect(nearReceiver.events).toEqual(["closed"]);
+  });
+
+  it("listens to its signal no more once the other end closed", async () => {
+    const { near, far } = portEnds();
+    const { signal } = new AbortController();
+    const listen = vi.spyOn(signal, "addEventListener");
+    const listenNoMore = vi.spyOn(signal, "removeEventListener");
+    const nearReceiver = recordEventsOf(channelClosingOnAbort(near, signal));
+    far.close();
+    await nearReceiver.isToldOfClose;
+    expect(listenNoMore).toHaveBeenCalledWith("abort", listen.mock.calls[0]?.[1]);
+  });
+});
 
 describe("the channel to a worker", () => {
   it("carries the calls of a caller to the service that the worker has for its name", async () => {

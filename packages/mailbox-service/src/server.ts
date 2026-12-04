@@ -24,6 +24,7 @@ import {
   mailboxOfferSchema,
   serviceSchema,
 } from "./schemas.ts";
+import { ServiceOrigin } from "./service-origin.ts";
 import { SignCurrentServiceTask } from "./sign-current-service-task.ts";
 
 // why: anyone can post to a service, and a request is a few small blobs: a signature, its signed
@@ -188,8 +189,6 @@ export async function loadMailboxService(
   keyring: Pick<Keyring, "signerFor">,
   { origin, terms, tasks, accounts, mailboxes }: ServiceOptions,
 ): Promise<MailboxService> {
-  if (new URL(origin).origin !== origin)
-    throw new Error(`${origin} is not an origin, which is a scheme, a host and a port alone`);
-  const notary = await tasks.run(new SignCurrentServiceTask(keyring, origin, terms));
+  const notary = await tasks.run(new SignCurrentServiceTask(keyring, new ServiceOrigin(origin), terms));
   return new MailboxService(notary, { tasks, accounts, mailboxes });
 }

@@ -574,6 +574,16 @@ describe("a mailbox service", () => {
   it("refuses to start at a url that is not an origin", async () => {
     await expect(memoryService({ origin: "https://mail.example/inbox" })).rejects.toThrow(/is not an origin/);
   });
+
+  it("refuses to start at an origin that its client reaches no service at, and signs no Service that names it", async () => {
+    const store = memoryStore();
+    await memoryService({ store });
+    const signed = await recordedSignaturesOf(store);
+    await expect(memoryService({ store, origin: "wss://mail.example", start: 5_000 })).rejects.toThrow(
+      /reached over https/,
+    );
+    expect(await recordedSignaturesOf(store)).toEqual(signed);
+  });
 });
 
 describe("the store of a mailbox service that acknowledged an acceptance", () => {

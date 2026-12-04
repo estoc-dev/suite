@@ -64,6 +64,26 @@ export function channelOver(carrier: Carrier): Channel {
   };
 }
 
+/**
+ * why: a signal outlives the channels that are opened under it one after another, so a channel that
+ * closed listens to it no more.
+ */
+export function channelClosingOnAbort(channel: Channel, signal: AbortSignal): Channel {
+  const close = () => channel.close();
+  signal.addEventListener("abort", close, { once: true });
+  if (signal.aborted) close();
+  return {
+    send: (message) => channel.send(message),
+    receive(onMessage, onClose) {
+      channel.receive(onMessage, () => {
+        signal.removeEventListener("abort", close);
+        onClose();
+      });
+    },
+    close,
+  };
+}
+
 function portCarrier(port: MessagePort): Carrier {
   return {
     send: (message) => port.postMessage(message),

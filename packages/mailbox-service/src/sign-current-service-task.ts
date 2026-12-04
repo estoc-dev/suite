@@ -11,13 +11,14 @@ import {
   type ServiceData,
   serviceSchema,
 } from "./schemas.ts";
+import type { ServiceOrigin } from "./service-origin.ts";
 
 export class SignCurrentServiceTask implements Task<Notary> {
   readonly #keyring: Pick<Keyring, "signerFor">;
-  readonly #origin: string;
+  readonly #origin: ServiceOrigin;
   readonly #terms: MailboxTerms;
 
-  constructor(keyring: Pick<Keyring, "signerFor">, origin: string, terms: MailboxTerms) {
+  constructor(keyring: Pick<Keyring, "signerFor">, origin: ServiceOrigin, terms: MailboxTerms) {
     this.#keyring = keyring;
     this.#origin = origin;
     this.#terms = terms;
@@ -34,7 +35,7 @@ export class SignCurrentServiceTask implements Task<Notary> {
     const [latest] = await servicesOf(notary.identifier, reading);
     const previous = latest === undefined ? undefined : (await readObject(reading, latest.object, serviceSchema)).data;
     const next: ServiceData = {
-      origin: this.#origin,
+      origin: this.#origin.toString(),
       at: reading.at,
       offers: offers.map(({ link }) => new LinkValue(link)),
     };

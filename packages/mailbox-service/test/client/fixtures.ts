@@ -1,5 +1,6 @@
 import { type Bundle, encodeBundle } from "@estoc/bundle";
-import { ed25519, eip191, type Signer, solanaOffchain } from "@estoc/identity";
+import { ed25519, eip191, identityKit, type SignedIdentityObject, type Signer, solanaOffchain } from "@estoc/identity";
+import { GenerateKeyTask, Keyring } from "@estoc/keyring";
 import { mailboxSchema } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
@@ -47,6 +48,18 @@ export async function inboundRowsOf(store: Store) {
     rows.push([bundle.link, (await readObject(store, via.link, originSchema)).data.origin]);
   }
   return rows.sort(([a], [b]) => (a < b ? -1 : 1));
+}
+
+export async function personWithRootSecretKey(
+  store = memoryStore(),
+): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
+  const tasks = new Tasks(store, Date.now);
+  const key = await tasks.run(new GenerateKeyTask(identityKit.secretKeys, ed25519));
+  const root = await new Keyring(identityKit.secretKeys).signerFor(key.link, await tasks.reading());
+  if (root === undefined) throw new Error(`the keyring gives no signer for ${key.link}, which was just generated`);
+  const signedIdentity = await identityKit.publish(root, { at: 0 });
+  await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+  return { store, signedIdentity };
 }
 
 export function client() {

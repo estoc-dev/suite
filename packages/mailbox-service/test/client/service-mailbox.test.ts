@@ -1,3 +1,5 @@
+import { getEventListeners, once } from "node:events";
+import { type AddressInfo, connect, createServer } from "node:net";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, type Signer } from "@estoc/identity";
 import { type MailboxData, mailboxAt, mailboxSchema, type Pickup, Post } from "@estoc/mailbox";
@@ -6,7 +8,7 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } fr
 import { schema, string } from "@estoc/schema";
 import { ReceiveBundleTask, type Store, Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   accountOfferSchema,
   mailboxAcknowledgementSchema,
@@ -60,6 +62,18 @@ async function pickupOf(store: Store, mailbox: Link<EncodedObject<MailboxData>>,
   return serviceMailbox.pickup(actor, reading);
 }
 
+async function heldServiceMailbox(store: Store, mailbox: Link<EncodedObject<MailboxData>>) {
+  const serviceMailbox = await serviceMailboxAt(mailbox, await readingOf(store));
+  assert.exists(serviceMailbox);
+  return serviceMailbox;
+}
+
+function closeOnceTestFinished() {
+  const controller = new AbortController();
+  onTestFinished(() => controller.abort());
+  return controller.signal;
+}
+
 async function pickUpAll(pickup: Pickup, signal?: AbortSignal) {
   const ciphertexts: Uint8Array[] = [];
   for await (const arrival of pickup.arrivals(signal)) {
@@ -67,6 +81,74 @@ async function pickUpAll(pickup: Pickup, signal?: AbortSignal) {
     await arrival.drop();
   }
   return ciphertexts;
+}
+
+const UNHELD_BYTE_COUNT = 1024;
+
+/**
+ * why: stands for a network that is slow: once it holds, what the service sends on a connection past the
+ * first bytes waits here, so that a message of a socket is cut partway though the socket opened.
+ */
+async function startRelayTo(origin: string) {
+  const release = Promise.withResolvers<void>();
+  let isHolding = false;
+  let heldConnectionCount = 0;
+  const ends = new Set<{ destroy(): void }>();
+  const relay = createServer((near) => {
+    const far = connect(Number(new URL(origin).port), "127.0.0.1");
+    for (const end of [near, far]) {
+      ends.add(end);
+      end.on("error", () => {});
+    }
+    near.pipe(far);
+    void (async () => {
+      let byteCountSinceHold = 0;
+      for await (const data of far as AsyncIterable<Buffer>) {
+        const unheldByteCount = isHolding ? Math.max(0, UNHELD_BYTE_COUNT - byteCountSinceHold) : data.length;
+        near.write(data.subarray(0, unheldByteCount));
+        if (isHolding) byteCountSinceHold += data.length;
+        if (unheldByteCount < data.length) {
+          heldConnectionCount += 1;
+          await release.promise;
+          near.write(data.subarray(unheldByteCount));
+        }
+      }
+      near.end();
+    })().catch(() => {});
+  });
+  await once(relay.listen(0, "127.0.0.1"), "listening");
+  onTestFinished(() => {
+    for (const end of ends) end.destroy();
+    relay.close();
+  });
+  return {
+    origin: `http://127.0.0.1:${(relay.address() as AddressInfo).port}`,
+    hold() {
+      isHolding = true;
+    },
+    release() {
+      isHolding = false;
+      release.resolve();
+    },
+    heldConnectionCount: () => heldConnectionCount,
+  };
+}
+
+async function startServiceBehindRelay(options: Parameters<typeof memoryService>[0]) {
+  let run: Awaited<ReturnType<typeof memoryService>> | undefined;
+  const server = await startServer(
+    async (request) => {
+      assert.exists(run);
+      return run.service.fetch(request);
+    },
+    async (pathname) => {
+      assert.exists(run);
+      return run.service.channelServiceAt(pathname);
+    },
+  );
+  const relay = await startRelayTo(server.origin);
+  run = await memoryService({ ...options, origin: relay.origin });
+  return relay;
 }
 
 describe("a mailbox that a service opened", () => {
@@ -293,6 +375,28 @@ describe("a mailbox that a service opened", () => {
     expect(ciphertexts).toEqual([new Uint8Array([1])]);
   });
 
+  it("is picked up though what its service sends is on its way for long", async () => {
+    const actor = await actorOf(alice);
+    const relay = await startServiceBehindRelay({
+      offeredTerms: { ...terms, quotaBytes: 1024 ** 2, messageLimitBytes: 64 * 1024 },
+    });
+    const { store, services } = client();
+    const { accountOffer, mailboxOffer } = firstOffersOf(await services.fetch(relay.origin));
+    await accountOffer.accept(actor);
+    const { transport, mailbox } = await openMailbox(store, mailboxOffer, actor);
+    const ciphertext = new Uint8Array(32 * 1024).fill(1);
+    expect((await postTo(transport.data.url, ciphertext)).status).toBe(204);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => void vi.useRealTimers());
+
+    relay.hold();
+    const pickedUp = pickUpAll(await pickupOf(store, mailbox, actor));
+    await expect.poll(relay.heldConnectionCount).toBe(1);
+    vi.advanceTimersByTime(60_000);
+    relay.release();
+    expect(await pickedUp).toEqual([ciphertext]);
+  });
+
   it("whose service refuses a pickup throws what the service said", async () => {
     const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
     const { store, offer } = await withAccount(actorSigningBy(laptop, earlier));
@@ -392,6 +496,90 @@ async function mailboxAcknowledgementBy(
   ];
   return decodeBundle(encodeBundle(signature.link, [...signature.blobs, ...blobs]));
 }
+
+describe("the calls of the arrivals at a mailbox that a service opened", () => {
+  it("are answered by the receiver as the channel opens, and again as a ciphertext arrives", async () => {
+    const actor = await actorOf(alice);
+    const { store, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    const receiver = vi.fn(async () => {});
+
+    void (await heldServiceMailbox(store, mailbox)).answerArrivalCalls(receiver, closeOnceTestFinished());
+    await expect.poll(() => receiver.mock.calls.length).toBe(1);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    await expect.poll(() => receiver.mock.calls.length).toBe(2);
+  });
+
+  it("are replied to once the receiver is done, so the service calls once more for what arrived meanwhile", async () => {
+    const actor = await actorOf(alice);
+    const { store, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    const firstAnswer = Promise.withResolvers<void>();
+    let answerCount = 0;
+    const receiver = async () => {
+      answerCount += 1;
+      if (answerCount === 1) await firstAnswer.promise;
+    };
+
+    void (await heldServiceMailbox(store, mailbox)).answerArrivalCalls(receiver, closeOnceTestFinished());
+    await expect.poll(() => answerCount).toBe(1);
+    for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
+    expect(answerCount).toBe(1);
+    firstAnswer.resolve();
+    await expect.poll(() => answerCount).toBe(2);
+    expect((await postTo(transport.data.url, new Uint8Array([3]))).status).toBe(204);
+    await expect.poll(() => answerCount).toBe(3);
+  });
+
+  it("are answered no more once the receiver threw, which is thrown once the channel closed", async () => {
+    const actor = await actorOf(alice);
+    const { store, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    let answerCount = 0;
+    const receiver = async () => {
+      answerCount += 1;
+      throw new Error("the disk is full");
+    };
+
+    const serviceMailbox = await heldServiceMailbox(store, mailbox);
+    await expect(serviceMailbox.answerArrivalCalls(receiver, closeOnceTestFinished())).rejects.toThrow(
+      "the disk is full",
+    );
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
+    expect(answerCount).toBe(1);
+  });
+
+  it("are answered until the signal aborts, which leaves nothing listening to it", async () => {
+    const actor = await actorOf(alice);
+    const { store, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(store, offer, actor);
+    const controller = new AbortController();
+    const receiver = vi.fn(async () => {});
+
+    const arrivalCalls = (await heldServiceMailbox(store, mailbox)).answerArrivalCalls(receiver, controller.signal);
+    await expect.poll(() => receiver.mock.calls.length).toBe(1);
+    controller.abort();
+    await arrivalCalls;
+    expect(getEventListeners(controller.signal, "abort")).toEqual([]);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
+    expect(receiver.mock.calls.length).toBe(1);
+  });
+
+  it("are none while its service serves no channel, which has the receiver answer nothing and throws nothing", async () => {
+    const actor = await actorOf(alice);
+    const { run, store, offer } = await withAccount(actor);
+    const { mailbox } = await openMailbox(store, offer, actor);
+    await run.close();
+    const receiver = vi.fn(async () => {});
+
+    const signal = closeOnceTestFinished();
+    await (await heldServiceMailbox(store, mailbox)).answerArrivalCalls(receiver, signal);
+    expect(receiver.mock.calls.length).toBe(0);
+    expect(getEventListeners(signal, "abort")).toEqual([]);
+  });
+});
 
 describe("a mailbox acknowledgement that came in at a mailbox", () => {
   const sendId = "1".repeat(32);

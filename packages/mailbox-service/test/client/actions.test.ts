@@ -1,5 +1,4 @@
-import { ed25519, identityKit, type SignedIdentityObject, signedIdentitySchema } from "@estoc/identity";
-import { GenerateKeyTask, Keyring } from "@estoc/keyring";
+import { identityKit, signedIdentitySchema } from "@estoc/identity";
 import { type MailboxData, mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
@@ -18,8 +17,9 @@ import {
   serviceSchema,
 } from "../../src/index.ts";
 import { memoryStore, serviceRoot, startService, terms } from "../fixtures.ts";
+import { personWithRootSecretKey } from "./fixtures.ts";
 
-const { publish, secretKeys, signatures } = identityKit;
+const { signatures } = identityKit;
 const accountOffer = new LinkValue(
   encodeObject(accountOfferSchema, { identity: new LinkValue(serviceRoot.link) }).link,
 );
@@ -32,17 +32,6 @@ const laterNote = encodeObject(noteSchema, { text: "hello again, Alice" });
 const clock = () => 9_000;
 const tasksOf = (store: Store, tasksClock: () => number = Date.now) => new Tasks(store, tasksClock);
 
-async function person(): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
-  const store = memoryStore();
-  const keyring = new Keyring(secretKeys);
-  const key = await tasksOf(store).run(new GenerateKeyTask(secretKeys, ed25519));
-  const root = await keyring.signerFor(key.link, await tasksOf(store).reading());
-  if (root === undefined) throw new Error(`the keyring gives no signer for ${key.link}, which was just generated`);
-  const signedIdentity = await publish(root, { at: 0 });
-  await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-  return { store, signedIdentity };
-}
-
 async function clientAtService() {
   let postCount = 0;
   const run = await startService({}, (service, request) => {
@@ -50,7 +39,7 @@ async function clientAtService() {
     return service.fetch(request);
   });
   const channelServiceAt = vi.spyOn(run.service, "channelServiceAt");
-  const { store, signedIdentity } = await person();
+  const { store, signedIdentity } = await personWithRootSecretKey();
   const { result } = await perform(tasksOf(store), fetchService, { origin: run.origin });
   const service = (await signatures.read(result.data.service.link, store)).signedIdentity;
   return {
@@ -105,7 +94,7 @@ async function inboundAt(store: Store, link: Link<unknown> | undefined) {
 describe("Fetch Service", () => {
   it("gives the signature over the Service at the origin", async () => {
     const { origin } = await startService();
-    const { store } = await person();
+    const { store } = await personWithRootSecretKey();
 
     const { result } = await perform(tasksOf(store), fetchService, { origin });
     const signature = await signatures.read(result.data.service.link, store);
@@ -115,7 +104,7 @@ describe("Fetch Service", () => {
 
   it("commits the bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startService();
-    const { store } = await person();
+    const { store } = await personWithRootSecretKey();
     const recordedBefore = await statementsIn(store);
 
     const { result, commits } = await perform(tasksOf(store, clock), fetchService, { origin });

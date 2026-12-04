@@ -1,5 +1,5 @@
 import { access, open } from "node:fs/promises";
-import { ed25519, identityKit } from "@estoc/identity";
+import { ed25519 } from "@estoc/identity";
 import { CreateIdentityTask, Keyring } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
 import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
@@ -38,7 +38,7 @@ async function start(): Promise<void> {
     backend,
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
-  const service = await loadMailboxService(new Keyring(identityKit.secretKeys), {
+  const service = await loadMailboxService(new Keyring(), {
     origin,
     tasks: new Tasks(store, Date.now),
     accounts,
@@ -84,7 +84,7 @@ async function setUp(): Promise<void> {
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     );
     const tasks = new Tasks(store, Date.now);
-    const signedIdentity = await tasks.run(new CreateIdentityTask(identityKit, ed25519));
+    const signedIdentity = await tasks.run(new CreateIdentityTask(ed25519));
     console.log(signedIdentity.identity.identifier);
   } finally {
     backend.close();

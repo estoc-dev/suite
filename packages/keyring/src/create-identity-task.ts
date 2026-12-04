@@ -1,18 +1,16 @@
-import type { CurveScheme, IdentityKit, SignedIdentityObject } from "@estoc/identity";
+import { type CurveScheme, identityKit, type SignedIdentityObject } from "@estoc/identity";
 import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
 
 export class CreateIdentityTask implements Task<SignedIdentityObject> {
-  readonly #kit: IdentityKit;
   readonly #scheme: CurveScheme;
 
-  constructor(kit: IdentityKit, scheme: CurveScheme) {
-    this.#kit = kit;
+  constructor(scheme: CurveScheme) {
     this.#scheme = scheme;
   }
 
   async outcomeAt({ at }: Reading): Promise<TaskOutcome<SignedIdentityObject>> {
-    const root = this.#kit.secretKeys.generate(this.#scheme);
-    const signedIdentity = await this.#kit.publish(root.signer, { at });
+    const root = identityKit.secretKeys.generate(this.#scheme);
+    const signedIdentity = await identityKit.publish(root.signer, { at });
     return {
       output: signedIdentity,
       batch: joinedBatch(

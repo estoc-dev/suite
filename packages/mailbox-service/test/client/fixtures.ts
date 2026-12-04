@@ -54,8 +54,8 @@ export async function personWithRootSecretKey(
   store = memoryStore(),
 ): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
   const tasks = new Tasks(store, Date.now);
-  const key = await tasks.run(new GenerateKeyTask(identityKit.secretKeys, ed25519));
-  const root = await new Keyring(identityKit.secretKeys).signerFor(key.link, await tasks.reading());
+  const key = await tasks.run(new GenerateKeyTask(ed25519));
+  const root = await new Keyring().signerFor(key.link, await tasks.reading());
   if (root === undefined) throw new Error(`the keyring gives no signer for ${key.link}, which was just generated`);
   const signedIdentity = await identityKit.publish(root, { at: 0 });
   await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });

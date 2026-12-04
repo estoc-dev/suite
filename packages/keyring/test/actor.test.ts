@@ -14,7 +14,7 @@ import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { actorFor, GenerateKeyTask, Keyring } from "../src/index.ts";
 
-const { publish, secretKeys } = identityKit;
+const { publish } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
 
 const walletRoot = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
@@ -28,10 +28,10 @@ const readingOf = (store: Store): Promise<Reading> => tasksOf(store).reading();
 
 const hold = (store: Store, { link, blobs }: SignedIdentityObject) => store.commit({ roots: [link], blobs });
 
-const generateKey = (store: Store) => tasksOf(store).run(new GenerateKeyTask(secretKeys, ed25519));
+const generateKey = (store: Store) => tasksOf(store).run(new GenerateKeyTask(ed25519));
 
 async function generateSigner(store: Store) {
-  const keyring = new Keyring(secretKeys);
+  const keyring = new Keyring();
   const key = await generateKey(store);
   const signer = await keyring.signerFor(key.link, await readingOf(store));
   if (signer === undefined) throw new Error(`the keyring gives no signer for ${key.link}, which was just generated`);

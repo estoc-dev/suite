@@ -23,7 +23,7 @@ describe("Generate Key", () => {
       const { result } = await perform(tasksOver(store), generateKey, { scheme: scheme.name });
       const key = await keys.read(result.data.key.link, store);
       expect(key.scheme).toBe(scheme);
-      const signer = await new Keyring(secretKeys).signerFor(key.link, await tasksOver(store).reading());
+      const signer = await new Keyring().signerFor(key.link, await tasksOver(store).reading());
       assert.exists(signer);
       expect(verify(key, digest, await signer.sign(digest))).toBe(true);
     },

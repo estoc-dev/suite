@@ -4,11 +4,11 @@ import { type Actor, peopleIn } from "@estoc/people";
 import type { Reading } from "@estoc/store";
 import { Keyring } from "./keyring.ts";
 
-const { secretKeys, signatures, signedIdentities } = identityKit;
+const { signatures, signedIdentities } = identityKit;
 
 export async function actorFor(signedIdentity: Link<unknown>, reading: Reading): Promise<Actor> {
   const { identifier } = (await signedIdentities.read(signedIdentity, reading)).identity;
-  const keyring = new Keyring(secretKeys);
+  const keyring = new Keyring();
   const signingIn = async (signingReading: Reading) => {
     const current = await peopleIn(signingReading).currentIdentityVersionOf(identifier);
     for (const key of [current.identity.root, ...current.identity.agents]) {

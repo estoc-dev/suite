@@ -1,4 +1,4 @@
-import { ed25519, eip191, identityKit, solanaOffchain } from "@estoc/identity";
+import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { peopleFunctions, signedIdentityArrivals } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
@@ -14,7 +14,7 @@ import {
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
-import { actorFor, createIdentity } from "../src/index.ts";
+import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { secretKeys, signedIdentities } = identityKit;
@@ -91,6 +91,15 @@ describe("Create Identity", () => {
   it("fails for a name no scheme has, and records nothing", async () => {
     const store = newStore();
     await expect(perform(tasksOver(store), createIdentity, { scheme: "ed448" })).rejects.toThrow(/ed448/);
+    expect(await recordsOf(store)).toEqual([]);
+  });
+});
+
+describe("CreateIdentityTask", () => {
+  it("gives no identity whose root is in a scheme that a curve signs in and the suite does not write, and records nothing", async () => {
+    const store = newStore();
+    const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
+    await expect(tasksOver(store).run(new CreateIdentityTask(elsewhere))).rejects.toThrow(/not one written here/);
     expect(await recordsOf(store)).toEqual([]);
   });
 });

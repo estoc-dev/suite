@@ -6,7 +6,6 @@ import {
   eip191,
   identityKit,
   isSameKey,
-  loadIdentity,
   SoftwareSigner,
   solanaOffchain,
   verify,
@@ -21,44 +20,20 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-function keyringOver(backend = new SqliteBackend(nodeDatabases()), kit = secretKeys) {
+function keyringOver(backend = new SqliteBackend(nodeDatabases())) {
   const tasks = new Tasks(new Store(backend), () => 0);
-  const keyring = new Keyring(kit);
+  const keyring = new Keyring();
   return {
-    generate: (scheme: CurveScheme) => tasks.run(new GenerateKeyTask(kit, scheme)),
+    generate: (scheme: CurveScheme) => tasks.run(new GenerateKeyTask(scheme)),
     signerFor: async (key: Link<unknown>) => keyring.signerFor(key, await tasks.reading()),
   };
 }
 
 describe("GenerateKeyTask", () => {
-  it("gives the key of the secret key that the curve of the scheme draws", async () => {
-    const secret = new Uint8Array(32).fill(3);
-    const drawing = curveScheme(
-      "ed25519-drawing",
-      { ...ed25519Curve, randomSecretKey: () => secret.slice() },
-      ed25519.message,
-    );
-    const { secretKeys: drawingSecretKeys } = loadIdentity([drawing]);
+  it("gives no key in a scheme that a curve signs in and the suite does not write, and records nothing", async () => {
     const backend = new SqliteBackend(nodeDatabases());
-    const key = await keyringOver(backend, drawingSecretKeys).generate(drawing);
-    expect(isSameKey(key, SoftwareSigner.fromSecretKey(drawing, secret).key)).toBe(true);
-    const signer = await keyringOver(backend, drawingSecretKeys).signerFor(key.link);
-    assert.exists(signer);
-    expect(verify(key, digest, await signer.sign(digest))).toBe(true);
-  });
-
-  it("gives no key in a scheme written by hand with the members of one a curve signs in", async () => {
-    const handwrittenScheme = {
-      name: "ed25519-by-hand",
-      publicKeyLength: 32,
-      curve: ed25519Curve,
-      message: ed25519.message,
-      verify: ed25519.verify,
-    };
-    const backend = new SqliteBackend(nodeDatabases());
-    const keyring = keyringOver(backend, loadIdentity([handwrittenScheme]).secretKeys);
-    // @ts-expect-error: an object written by hand has no private curve of a `CurveScheme`.
-    await expect(keyring.generate(handwrittenScheme)).rejects.toThrow(/not one a curve signs in/);
+    const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
+    await expect(keyringOver(backend).generate(elsewhere)).rejects.toThrow(/not one written here/);
     expect(await recordedStatements.boundTo(await new Store(backend).snapshot()).members()).toEqual([]);
   });
 

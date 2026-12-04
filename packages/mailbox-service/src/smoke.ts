@@ -5,7 +5,7 @@ import { actorSigningWith, peopleFunctions } from "@estoc/people";
 import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
-import { Services } from "./client.ts";
+import { Services, serviceMailboxAt } from "./client.ts";
 import { KeepMailboxTask } from "./keep-mailbox-task.ts";
 import { WriteIdentityVersionTask } from "./write-identity-version-task.ts";
 
@@ -46,7 +46,9 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
     url: transport.data.url,
     async pickUp() {
       const ciphertexts: Uint8Array[] = [];
-      for await (const arrival of (await services.pickup(mailbox.link, actor)).arrivals()) {
+      const serviceMailbox = await serviceMailboxAt(mailbox.link, await tasks.reading());
+      if (serviceMailbox === undefined) throw new Error(`the store has no record of opening ${mailbox.link}`);
+      for await (const arrival of serviceMailbox.pickup(actor, () => tasks.reading()).arrivals()) {
         ciphertexts.push(arrival.ciphertext);
         await arrival.drop();
       }

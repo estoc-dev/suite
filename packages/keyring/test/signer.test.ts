@@ -50,27 +50,27 @@ describe("GenerateKeyTask", () => {
 
 describe("the signer for a key", () => {
   it.each(schemes)("is one the key verifies, for a key generated in $name", async (scheme) => {
-    const held = keysOver();
-    const key = await held.generate(scheme);
-    const signer = await held.signerFor(key.link);
+    const storedKeys = keysOver();
+    const key = await storedKeys.generate(scheme);
+    const signer = await storedKeys.signerFor(key.link);
     assert.exists(signer);
     expect(isSameKey(signer.key, key)).toBe(true);
     expect(verify(key, digest, await signer.sign(digest))).toBe(true);
   });
 
   it("is undefined where the store records the Secret Key of another key and not of it", async () => {
-    const held = keysOver();
-    await held.generate(ed25519);
+    const storedKeys = keysOver();
+    await storedKeys.generate(ed25519);
     const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1)).key);
-    expect(await held.signerFor(other.link)).toBeUndefined();
+    expect(await storedKeys.signerFor(other.link)).toBeUndefined();
   });
 
   it("is given for each key that the store records the Secret Key of, by a store opened again on its backend", async () => {
     const backend = new SqliteBackend(nodeDatabases());
     const first = keysOver(backend);
-    const generated = [await first.generate(ed25519), await first.generate(ed25519)];
+    const generatedKeys = [await first.generate(ed25519), await first.generate(ed25519)];
     const again = keysOver(backend);
-    for (const key of generated) {
+    for (const key of generatedKeys) {
       const signer = await again.signerFor(key.link);
       assert.exists(signer);
       expect(verify(key, digest, await signer.sign(digest))).toBe(true);

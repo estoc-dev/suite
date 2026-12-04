@@ -342,7 +342,7 @@ describe("a mailbox service", () => {
   });
 
   it("answers two acceptances that open one account at once with 201 and 200, each acknowledged, and has seen the identity versions of both", async () => {
-    const holder = taskHolder(AcknowledgeAccountTask);
+    const holder = taskHolder(AcknowledgeAccountTask, "outcome");
     const { service } = await memoryService({ holder });
     const { offer } = await rootOf(service);
     const listing = await publish(wallet, { agents: [device.key], at: 1_000 });
@@ -370,7 +370,7 @@ describe("a mailbox service", () => {
   });
 
   it("answers one acceptance posted twice at once with 201 and 200, each acknowledging it, and later with the acknowledgement whose signature has the least link", async () => {
-    const holder = taskHolder(AcknowledgeAccountTask);
+    const holder = taskHolder(AcknowledgeAccountTask, "outcome");
     const { service, store } = await memoryService({ holder });
     const { signature: acceptance, file } = await directAcceptance((await rootOf(service)).offer);
     holder.isHolding = true;
@@ -532,7 +532,7 @@ describe("a mailbox service", () => {
   });
 
   it("answers alike from two starts at once on one store, at two origins, though both sign the same at", async () => {
-    const holder = taskHolder(SignCurrentServiceTask);
+    const holder = taskHolder(SignCurrentServiceTask, "outcome");
     const store = memoryStore();
     await setUpService({ store, start: 10_000 });
     holder.isHolding = true;
@@ -698,7 +698,7 @@ describe("a mailbox service started again", () => {
     await recordSecretKey(store);
     await memoryService({ store, start: 1_000 });
 
-    const holder = taskHolder(SignCurrentServiceTask);
+    const holder = taskHolder(SignCurrentServiceTask, "reading");
     holder.isHolding = true;
     const starting = memoryService({ store, holder, origin: "https://post.example", start: 2_000 });
     await vi.waitFor(() => expect(holder.pending).toHaveLength(1));
@@ -1197,7 +1197,7 @@ describe("a mailbox service's offer of mailboxes", () => {
   });
 
   it("answers one request posted twice at once with 201 and 200, each with the acknowledgement of the mailbox it opened", async () => {
-    const holder = taskHolder(AcknowledgeMailboxTask);
+    const holder = taskHolder(AcknowledgeMailboxTask, "outcome");
     const { service } = await memoryService({ holder });
     const actor = await actorOf(alice);
     await openAccount(service, actor);
@@ -1220,8 +1220,8 @@ describe("a mailbox service's offer of mailboxes", () => {
     );
   });
 
-  it("answers one request posted again once its root signed a crisis, while the first post still signs, with the acknowledgement of the mailbox the first opened, signed again as the crisis", async () => {
-    const holder = taskHolder(AcknowledgeMailboxTask);
+  it("answers one request posted again once its root signed a crisis, before the first acknowledgement is committed, with the acknowledgement of the mailbox the first opened, signed again as the crisis", async () => {
+    const holder = taskHolder(AcknowledgeMailboxTask, "outcome");
     const { service, store, accounts, mailboxes } = await memoryService({ holder });
     const actor = await actorOf(alice);
     await openAccount(service, actor);

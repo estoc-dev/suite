@@ -135,14 +135,18 @@ async function recordsIdentityVersion(store: Store): Promise<boolean> {
   return false;
 }
 
-type HeldTask = abstract new (...parameters: never[]) => Task<unknown>;
+type TaskConstructor = abstract new (...parameters: never[]) => Task<unknown>;
 
 /**
- * why: a task is held once it has its outcome and not before it reads, so tasks held at once have
- * each read a snapshot that holds what none of the others writes.
+ * why: a task held with its reading has read nothing by it yet, so what its store takes in while it
+ * is held shows whether it reads by that reading. A task that also reads what no snapshot holds is
+ * held with its outcome, so tasks held at once have each read what none of the others writes.
  */
-export function taskHolder(held: HeldTask) {
+export function taskHolder(taskType: TaskConstructor, heldWith: "reading" | "outcome") {
   const pending: (() => void)[] = [];
+  const hold = async (task: Task<unknown>) => {
+    if (holder.isHolding && task instanceof taskType) await new Promise<void>((release) => pending.push(release));
+  };
   const holder = {
     isHolding: false,
     pending,
@@ -152,8 +156,9 @@ export function taskHolder(held: HeldTask) {
       run: <O>(task: Task<O>) =>
         tasks.run<O>({
           outcomeAt: async (reading) => {
+            if (heldWith === "reading") await hold(task);
             const outcome = await task.outcomeAt(reading);
-            if (holder.isHolding && task instanceof held) await new Promise<void>((release) => pending.push(release));
+            if (heldWith === "outcome") await hold(task);
             return outcome;
           },
         }),

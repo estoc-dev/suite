@@ -1,7 +1,7 @@
+import type { SignatureData } from "@estoc/identity";
 import type { EncodedObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
-import type { CardData } from "./card.ts";
 
-export const contactSchema = schema("Contact", { card: link<EncodedObject<CardData>>() });
+export const contactSchema = schema("Contact", { card: link<EncodedObject<SignatureData>>() });
 
 export type ContactData = DataOf<typeof contactSchema>;

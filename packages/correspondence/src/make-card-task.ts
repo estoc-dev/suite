@@ -1,23 +1,30 @@
-import type { SignedIdentityData } from "@estoc/identity";
+import type { Signature } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import type { Task, TaskOutcome } from "@estoc/store";
-import { type CardData, cardSchema } from "./card.ts";
+import type { Actor } from "@estoc/people";
+import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
+import { cardSchema } from "./card.ts";
 
-export class MakeCardTask implements Task<EncodedObject<CardData>> {
-  readonly #signedIdentity: Link<EncodedObject<SignedIdentityData>>;
+export class MakeCardTask implements Task<Signature> {
+  readonly #actor: Actor;
+  readonly #name: string;
   readonly #mailbox: Link<EncodedObject<MailboxData>>;
 
-  constructor(signedIdentity: Link<EncodedObject<SignedIdentityData>>, mailbox: Link<EncodedObject<MailboxData>>) {
-    this.#signedIdentity = signedIdentity;
+  constructor(actor: Actor, name: string, mailbox: Link<EncodedObject<MailboxData>>) {
+    this.#actor = actor;
+    this.#name = name;
     this.#mailbox = mailbox;
   }
 
-  async outcomeAt(): Promise<TaskOutcome<EncodedObject<CardData>>> {
-    const card = encodeObject(cardSchema, {
-      signedIdentity: new LinkValue(this.#signedIdentity),
-      mailbox: new LinkValue(this.#mailbox),
-    });
-    return { output: card, batch: { roots: [card.link], blobs: blobsOf(card) } };
+  async outcomeAt(reading: Reading): Promise<TaskOutcome<Signature>> {
+    const card = encodeObject(cardSchema, { name: this.#name, mailbox: new LinkValue(this.#mailbox) });
+    const signature = await this.#actor.sign(card, reading);
+    return {
+      output: signature,
+      batch: joinedBatch(
+        { roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(card)] },
+        writtenObjectsOf([signature.link], reading.at),
+      ),
+    };
   }
 }

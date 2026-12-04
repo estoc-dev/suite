@@ -1,86 +1,132 @@
-import type { SignedIdentityData } from "@estoc/identity";
-import type { MailboxData } from "@estoc/mailbox";
-import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { perform, ReceiveBundleTask, type Store } from "@estoc/store";
+import type { SignatureData } from "@estoc/identity";
+import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
+import { perform, type Store, writtenObjectsOf } from "@estoc/store";
 import { describe, expect, it } from "vitest";
-import { type CardData, cardSchema, contacts, makeCard, recordCard } from "../src/index.ts";
+import { contacts, makeCard, recordCard } from "../src/index.ts";
 import {
+  cardOf,
   contactsIn,
+  type Held,
+  heldWith,
   mailboxNamed,
   newStore,
   publish,
-  signedIdentities,
-  signer,
+  receive,
+  recordSecretKey,
+  secretKey,
+  signatures,
   storeHolding,
   tasksOver,
 } from "./fixtures.ts";
 
-const alice = await publish(signer(1), { at: 0 });
-const laterAlice = await publish(signer(1), { prior: alice, at: 500 });
-const carol = await publish(signer(3), { at: 0 });
+const [aliceKey, laptop, carolKey] = [secretKey(1), secretKey(2), secretKey(3)];
+const alice = await publish(aliceKey.signer, { agents: [laptop.signer.key], at: 0 });
+const carol = await publish(carolKey.signer, { at: 0 });
 const [home, work, carolHome] = [mailboxNamed("home"), mailboxNamed("work"), mailboxNamed("carol")];
+const [homeCard, workCard, carolCard] = [
+  cardOf("Alice", home),
+  cardOf("Alice at work", work),
+  cardOf("Carol", carolHome),
+];
 
-async function cardMadeIn(
-  store: Store,
-  signedIdentity: Link<EncodedObject<SignedIdentityData>>,
-  mailbox: Link<EncodedObject<MailboxData>>,
-) {
-  const request = { signedIdentity: new LinkValue(signedIdentity), mailbox: new LinkValue(mailbox) };
-  const { result } = await perform(tasksOver(store), makeCard, request);
-  return result.data.card.link;
-}
+const signedBy = async (card: Held, by = aliceKey, signedIdentity = alice) =>
+  heldWith(await signatures.sign(card, by.signer, signedIdentity), card);
 
-async function handOver(card: Link<unknown>, from: Store, to: Store): Promise<void> {
-  const closure = await from.closure(card);
-  await tasksOver(to).run(new ReceiveBundleTask({ link: card as Link<never>, blobs: () => closure.values() }));
-}
-
-const record = (card: Link<EncodedObject<CardData>>, store: Store) =>
+const record = (card: Link<EncodedObject<SignatureData>>, store: Store) =>
   perform(tasksOver(store), recordCard, { card: new LinkValue(card) });
 
 describe("the contacts of a store", () => {
-  it("list the identifier and the mailbox of a card that another store made and this one recorded", async () => {
+  const { identifier } = alice.identity;
+
+  it("list the signer, the name and the mailbox of a card that another store made and this one recorded", async () => {
     const [aliceStore, bobStore] = [await storeHolding(alice, home), newStore()];
-    const card = await cardMadeIn(aliceStore, alice.link, home.link);
-    await handOver(card, aliceStore, bobStore);
+    await recordSecretKey(aliceStore, aliceKey);
+    const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(home.link) };
+    const card = (await perform(tasksOver(aliceStore), makeCard, request)).result.data.card.link;
+    await receive({ link: card, blobs: [...(await aliceStore.closure(card)).values()] }, bobStore);
     await record(card, bobStore);
-    expect(await contactsIn(bobStore)).toEqual([{ identifier: alice.identity.identifier, mailbox: home.link }]);
+    expect(await contactsIn(bobStore)).toEqual([{ identifier, name: "Alice", mailbox: home.link }]);
   });
 
   it("list no card that the store holds and did not record", async () => {
-    const store = await storeHolding(alice, home);
-    await cardMadeIn(store, alice.link, home.link);
+    expect(await contactsIn(await storeHolding(await signedBy(homeCard)))).toEqual([]);
+  });
+
+  it("list a row of each card recorded of one identifier", async () => {
+    const [atHome, atWork] = [await signedBy(homeCard), await signedBy(workCard)];
+    const store = await storeHolding(atHome, atWork);
+    await record(atHome.link, store);
+    await record(atWork.link, store);
+    expect(await contactsIn(store)).toEqual([
+      { identifier, name: "Alice", mailbox: home.link },
+      { identifier, name: "Alice at work", mailbox: work.link },
+    ]);
+  });
+
+  it("give the contacts recorded of an identifier, asked by it", async () => {
+    const [ofAlice, ofCarol] = [await signedBy(homeCard), await signedBy(carolCard, carolKey, carol)];
+    const store = await storeHolding(ofAlice, ofCarol);
+    await record(ofAlice.link, store);
+    await record(ofCarol.link, store);
+    const rows = contacts.rowsWhere("identifier", new LinkValue(carol.identity.identifier));
+    expect(await contactsIn(store, rows)).toEqual([
+      { identifier: carol.identity.identifier, name: "Carol", mailbox: carolHome.link },
+    ]);
+  });
+
+  it("list no recorded Signature over an object that is not a Card", async () => {
+    const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
+    const signature = await signatures.sign(note, aliceKey.signer, alice);
+    const store = await storeHolding(
+      heldWith(signature, { link: note.link, blobs: [note.bytes, ...note.schema.blobs] }),
+    );
+    await record(signature.link, store);
     expect(await contactsIn(store)).toEqual([]);
   });
 
-  it("list one identifier for the cards of two versions of an identity, with the mailbox of each", async () => {
-    const store = await storeHolding(laterAlice, home, work);
-    await record(await cardMadeIn(store, alice.link, home.link), store);
-    await record(await cardMadeIn(store, laterAlice.link, work.link), store);
-    const { identifier } = alice.identity;
-    expect(await contactsIn(store)).toEqual([home.link, work.link].sort().map((mailbox) => ({ identifier, mailbox })));
+  it("list no recorded Signature over a Card that does not verify", async () => {
+    const overWorkCard = await signatures.sign(workCard, aliceKey.signer, alice);
+    const retargeted = encodeObject(signatures.schema, {
+      signedIdentity: new LinkValue(alice.link),
+      object: new LinkValue(homeCard.link as Link<never>),
+      signature: overWorkCard.signature,
+    });
+    const store = await storeHolding(
+      { link: retargeted.link, blobs: [...overWorkCard.blobs, retargeted.bytes] },
+      homeCard,
+    );
+    await record(retargeted.link, store);
+    expect(await contactsIn(store)).toEqual([]);
   });
 
-  it("give the mailboxes recorded for an identifier, asked by it", async () => {
-    const store = await storeHolding(alice, carol, home, carolHome);
-    await record(await cardMadeIn(store, alice.link, home.link), store);
-    await record(await cardMadeIn(store, carol.link, carolHome.link), store);
-    const { identifier } = carol.identity;
-    const ofCarol = contacts.rowsWhere("identifier", new LinkValue(identifier));
-    expect(await contactsIn(store, ofCarol)).toEqual([{ identifier, mailbox: carolHome.link }]);
+  describe("of an identity that takes out the key that signed a card", () => {
+    const withoutLaptop = publish(aliceKey.signer, { prior: alice, at: 500 });
+
+    it("list the card that came before that identity version", async () => {
+      const [store, card, laterAlice] = [newStore(), await signedBy(homeCard, laptop), await withoutLaptop];
+      await receive(card, store, 1_000);
+      await record(card.link, store);
+      await receive(laterAlice, store, 2_000);
+      expect(await contactsIn(store)).toEqual([{ identifier, name: "Alice", mailbox: home.link }]);
+    });
+
+    it("list no card that came after that identity version", async () => {
+      const [store, card, laterAlice] = [newStore(), await signedBy(homeCard, laptop), await withoutLaptop];
+      await receive(laterAlice, store, 1_000);
+      await receive(card, store, 2_000);
+      await record(card.link, store);
+      expect(await contactsIn(store)).toEqual([]);
+    });
   });
 
-  it("list no card whose Signed Identity its root did not sign", async () => {
-    const forged = encodeObject(signedIdentities.schema, {
-      identity: new LinkValue(alice.identity.link),
-      signature: new Uint8Array(64),
-    });
-    const card = encodeObject(cardSchema, {
-      signedIdentity: new LinkValue(forged.link),
-      mailbox: new LinkValue(home.link),
-    });
-    const store = await storeHolding(alice, home, { link: card.link, blobs: [...blobsOf(card), forged.bytes] });
+  it("lose a card when a crisis of its identity comes that cuts it", async () => {
+    const [store, card] = [newStore(), await signedBy(homeCard)];
+    await receive(card, store, 1_000);
     await record(card.link, store);
+    const crisis = await publish(aliceKey.signer, { prior: alice, isCrisis: true, at: 500 });
+    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
+    await store.commit(writtenObjectsOf([crisis.link], 2_000));
     expect(await contactsIn(store)).toEqual([]);
   });
 });

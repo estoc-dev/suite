@@ -29,7 +29,7 @@ export type SignatureData = DataOf<typeof signatureSchema>;
 
 /** must: who has to sign, in what role and by when are for the application that reads the object to check. */
 export interface Signature {
-  readonly link: Link<unknown>;
+  readonly link: Link<EncodedObject<SignatureData>>;
   readonly signedIdentity: SignedIdentityObject;
   readonly key: KeyObject;
   readonly object: Link<never>;

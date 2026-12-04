@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@estoc/identity": "workspace:*",
+    "@estoc/keyring": "workspace:*",
     "@estoc/mailbox": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/people": "workspace:*",

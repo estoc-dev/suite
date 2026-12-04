@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { encodeObject, LinkValue } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
@@ -120,9 +121,9 @@ describe("a runtime that runs the triggers of its app", () => {
   });
 
   it("fails itself with what a trigger threw before it returned a promise, and runs the triggers listed after that one", async () => {
-    const thrown = new Error("the trigger has no source");
+    const triggerError = new Error("the trigger has no source");
     const throwingTrigger = new Trigger(listedAction(annotate), () => {
-      throw thrown;
+      throw triggerError;
     });
     const annotationEnd = Promise.withResolvers<void>();
     const annotationTrigger = new Trigger(listedAction(annotate), async (host) => {
@@ -132,7 +133,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const runtime = await runtimeOf([], throwingTrigger, annotationTrigger);
     const { client } = pageOf(runtime);
 
-    await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(thrown);
+    await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(triggerError);
     await annotationEnd.promise;
     expect(await client.get(annotationOf("from a trigger").link)).toBeDefined();
   });
@@ -198,12 +199,12 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("gives a trigger the count of blobs at once where an action wrote between the reading that the trigger took and its asking", async () => {
     const readCount = Promise.withResolvers<number>();
-    const written = Promise.withResolvers<void>();
+    const writeCompletion = Promise.withResolvers<void>();
     const grownCounts: number[] = [];
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
       const { blobCount } = (await host.reading()).snapshot;
       readCount.resolve(blobCount);
-      await written.promise;
+      await writeCompletion.promise;
       grownCounts.push(await host.blobCountPast(blobCount));
     });
     const runtime = await runtimeOf([listedAction(annotate)], lateTrigger);
@@ -212,7 +213,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const blobCount = await readCount.promise;
 
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    written.resolve();
+    writeCompletion.resolve();
     await run;
     expect(grownCounts).toEqual([blobCount + 1]);
   });
@@ -253,9 +254,9 @@ describe("a runtime that runs the triggers of its app", () => {
   });
 
   it("gives a trigger the count of blobs though a trigger listed before it has failed the run", async () => {
-    const thrown = new Error("the trigger has no source");
+    const triggerError = new Error("the trigger has no source");
     const throwingTrigger = new Trigger(listedAction(annotate), () => {
-      throw thrown;
+      throw triggerError;
     });
     const readCount = Promise.withResolvers<number>();
     const grownCount = Promise.withResolvers<number>();
@@ -267,7 +268,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const runtime = await runtimeOf([listedAction(annotate)], throwingTrigger, watchingTrigger);
     const { client } = pageOf(runtime);
 
-    await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(thrown);
+    await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(triggerError);
     const blobCount = await readCount.promise;
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     expect(await grownCount.promise).toBe(blobCount + 1);
@@ -287,8 +288,37 @@ describe("a runtime that runs the triggers of its app", () => {
     expect(waitErrors).toEqual([]);
     controller.abort();
     await run;
-    const stopError = new Error("the triggers stopped before the store grew");
+    const stopError = new Error("the triggers were stopped");
     expect(waitErrors).toEqual([stopError, stopError]);
+  });
+
+  it("fails what a trigger asks of its host after its signal aborted, though the store had grown past the count that the trigger asks past, and begins no action", async () => {
+    const readCount = Promise.withResolvers<number>();
+    const abortCompletion = Promise.withResolvers<void>();
+    const askErrors: unknown[] = [];
+    const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
+      const { blobCount } = (await host.reading()).snapshot;
+      readCount.resolve(blobCount);
+      await abortCompletion.promise;
+      await host.blobCountPast(blobCount).catch((error: unknown) => askErrors.push(error));
+      await host
+        .perform({ note: new LinkValue(note.link), text: "after the abort" })
+        .catch((error: unknown) => askErrors.push(error));
+      await host.reading().catch((error: unknown) => askErrors.push(error));
+    });
+    const runtime = await runtimeOf([listedAction(annotate)], lateTrigger);
+    const { client } = pageOf(runtime);
+    const controller = new AbortController();
+    const run = runtime.runTriggers(controller.signal);
+
+    await readCount.promise;
+    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    controller.abort();
+    abortCompletion.resolve();
+    await run;
+    const stopError = new Error("the triggers were stopped");
+    expect(askErrors).toEqual([stopError, stopError, stopError]);
+    expect(await client.get(annotationOf("after the abort").link)).toBeUndefined();
   });
 
   it("fails what a trigger asks where its signal had aborted before the triggers ran", async () => {
@@ -297,8 +327,30 @@ describe("a runtime that runs the triggers of its app", () => {
     });
     const runtime = await runtimeOf([], askingTrigger);
 
-    await expect(runtime.runTriggers(AbortSignal.abort())).rejects.toThrow(
-      "the triggers stopped before the store grew",
-    );
+    await expect(runtime.runTriggers(AbortSignal.abort())).rejects.toThrow("the triggers were stopped");
+  });
+
+  it("leaves nothing listening to its signal once each of its triggers has ended, whether or not one of them failed", async () => {
+    const triggerError = new Error("the trigger has no source");
+    const failingTrigger = new Trigger(listedAction(annotate), async () => {
+      throw triggerError;
+    });
+    const laterEnd = Promise.withResolvers<void>();
+    const readingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      await host.reading();
+      await laterEnd.promise;
+    });
+    const { signal } = new AbortController();
+
+    await (await runtimeOf([])).runTriggers(signal);
+    expect(getEventListeners(signal, "abort")).toEqual([]);
+    const failingRun = (await runtimeOf([], failingTrigger, readingTrigger)).runTriggers(signal);
+    await expect(failingRun).rejects.toBe(triggerError);
+    expect(getEventListeners(signal, "abort")).toHaveLength(1);
+    laterEnd.resolve();
+    await setImmediate();
+    expect(getEventListeners(signal, "abort")).toEqual([]);
+    await (await runtimeOf([], readingTrigger)).runTriggers(signal);
+    expect(getEventListeners(signal, "abort")).toEqual([]);
   });
 });

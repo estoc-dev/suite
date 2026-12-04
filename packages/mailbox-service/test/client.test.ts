@@ -631,9 +631,7 @@ describe("a mailbox that a service opened", () => {
     const note = encodeObject(noteSchema, { text: "hello, Alice" });
     await (await mailboxAt(inbox.mailbox, store, options)).send(note.link, [note.bytes, ...noteSchema.blobs]);
 
-    await expect(pickupOf(store, other.mailbox, actor)).rejects.toThrow(
-      `${other.mailbox} names another key than the one its transport was opened for`,
-    );
+    expect(await serviceMailboxAt(other.mailbox, await readingOf(store))).toBeUndefined();
     const pickup = await pickupOf(store, inbox.mailbox, actor);
     await expect(other.collect(pickup)).rejects.toThrow(
       `a pickup of ${inbox.mailbox} is not collected at ${other.mailbox}`,
@@ -641,16 +639,38 @@ describe("a mailbox that a service opened", () => {
     expect((await inbox.collect(pickup)).map(({ bundle }) => bundle)).toEqual([note.link]);
   });
 
-  it("is picked up by any agent that the root of its account lists, and is read from the store with the Signed Identity that opened it", async () => {
+  it("is picked up by any agent that the root of its account lists", async () => {
     const signedIdentity = await publish(wallet, { agents: [laptop.key, phone.key] });
     const opener = actorSigningBy(laptop, signedIdentity);
     const { store, offer } = await withAccount(opener);
     const { transport, mailbox } = await openMailbox(store, offer, opener);
-    expect((await serviceMailboxAt(mailbox, await readingOf(store)))?.opener.link).toBe(signedIdentity.link);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
     expect(await pickUpAll(await pickupOf(store, mailbox, actorSigningBy(phone, signedIdentity)))).toEqual([
       new Uint8Array([1]),
     ]);
+  });
+
+  it("is read from the store with the Signed Identity that opened it, though the store holds a later identity version", async () => {
+    const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
+    const { store, offer } = await withAccount(actorSigningBy(laptop, earlier));
+    const { mailbox } = await openMailbox(store, offer, actorSigningBy(laptop, earlier));
+    const later = await publish(wallet, { prior: earlier, agents: [phone.key], at: 2_000 });
+    await store.commit({ roots: [later.link], blobs: later.blobs });
+    expect((await serviceMailboxAt(mailbox, await readingOf(store)))?.opener.link).toBe(earlier.link);
+  });
+
+  it("is not read from the store while the latest Service that the store holds is refused for an offer that it lists, as that Service is when found by its identifier", async () => {
+    const actor = await actorOf(alice);
+    const { run, store, services, offer } = await withAccount(actor);
+    const { mailbox } = await openMailbox(store, offer, actor);
+    const service = await serviceActor(1_000);
+    const otherRoot = keys.encode(mallory.key);
+    await store.commit({ roots: [otherRoot.link], blobs: otherRoot.blobs });
+    const otherOffer = encodeObject(accountOfferSchema, { identity: new LinkValue(otherRoot.link) });
+    await receiveAtMailbox(store, decodeBundle(await signedService(run.origin, [otherOffer], service, 9_000)));
+    const refusal = /lists an account offer that names another identifier/;
+    await expect(services.latestOf(service.signedIdentity)).rejects.toThrow(refusal);
+    await expect(serviceMailboxAt(mailbox, await readingOf(store))).rejects.toThrow(refusal);
   });
 
   it("is picked up where the latest Service that the store holds says, once the service moved", async () => {

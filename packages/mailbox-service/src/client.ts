@@ -307,14 +307,14 @@ export async function serviceMailboxAt(
   const { key, transport } = (await readObject(reading, mailbox, mailboxSchema)).data;
   const link = await acknowledgementOpening(transport.link, reading);
   if (link === undefined) return undefined;
-  // why: the acknowledgement says only where to pick up, which a later identity version of the
-  // service that does not list the key that signed it does not change.
+  // why: the signature is verified, and not held to the current identity version of the service: what
+  // the store recorded as opened stays so, though a later version takes out the key that signed it.
   const { signedIdentity, object } = await signatures.read(link, reading);
   const { request, pickupId } = (await readObject(reading, object, mailboxAcknowledgementSchema)).data;
   const requestSignature = await signatures.read(request.link, reading);
   const { key: requestedKey } = (await readObject(reading, requestSignature.object, mailboxRequestSchema)).data;
-  if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at]))
-    throw new Error(`${mailbox} names another key than the one its transport was opened for`);
+  // why: the record at this transport is of the mailbox of another key, which leaves this one with none.
+  if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at])) return undefined;
   const { identifier } = signedIdentity.identity;
   const [latest] = await servicesOf(identifier, reading);
   if (latest === undefined) throw new Error(`the store holds no Service of ${identifier}`);
@@ -327,13 +327,38 @@ export async function serviceMailboxAt(
   });
 }
 
+/**
+ * why: a Service is read whole, whatever part of it is asked for, so one that is refused for an offer
+ * that it lists is refused as where to pick up as well.
+ */
 async function readService(link: Link<unknown>, reading: Reading) {
   const serviceSignature = await signatures.read(link, reading);
   await checkHonors(peopleIn(reading), serviceSignature);
   const { signedIdentity, object } = serviceSignature;
+  const { identifier } = signedIdentity.identity;
   const { origin, at, offers } = (await readObject(reading, object, serviceSchema)).data;
   checkOrigin(origin);
-  return { signedIdentity, origin, at, offers };
+  const accountOfferObjects: EncodedObject<AccountOfferData>[] = [];
+  const mailboxOfferObjects: EncodedObject<MailboxOfferData>[] = [];
+  for (const { link: listed } of offers) {
+    const bytes: Uint8Array | undefined = await reading.get(listed);
+    if (bytes === undefined) throw new AbsentBlob(listed);
+    const schema = schemaOf(bytes);
+    if (schema === accountOfferSchema.link) {
+      const offer = decodeObject(bytes, accountOfferSchema);
+      if (offer.data.identity.link !== identifier) {
+        throw new Error(`the Service of ${identifier} lists an account offer that names another identifier`);
+      }
+      accountOfferObjects.push(offer);
+    } else if (schema === mailboxOfferSchema.link) {
+      const offer = decodeObject(bytes, mailboxOfferSchema);
+      if (offer.data.identity.link !== identifier) {
+        throw new Error(`the Service of ${identifier} lists a mailbox offer that names another identifier`);
+      }
+      mailboxOfferObjects.push(offer);
+    }
+  }
+  return { signedIdentity, origin, at, accountOfferObjects, mailboxOfferObjects };
 }
 
 export class Services {
@@ -392,30 +417,15 @@ export class Services {
   }
 
   async #read(link: Link<unknown>, reading: Reading): Promise<ServiceListing> {
-    const { signedIdentity, origin, at, offers } = await readService(link, reading);
-    const { identifier } = signedIdentity.identity;
+    const { signedIdentity, origin, at, accountOfferObjects, mailboxOfferObjects } = await readService(link, reading);
     const posting = { tasks: this.#tasks, origin: originObjectOf(origin) };
-    const accountOffers: AccountOffer[] = [];
-    const mailboxOffers: MailboxOffer[] = [];
-    for (const { link: listed } of offers) {
-      const bytes: Uint8Array | undefined = await reading.get(listed);
-      if (bytes === undefined) throw new AbsentBlob(listed);
-      const schema = schemaOf(bytes);
-      const url = new URL(`/${listed}`, origin);
-      if (schema === accountOfferSchema.link) {
-        const offer = decodeObject(bytes, accountOfferSchema);
-        if (offer.data.identity.link !== identifier) {
-          throw new Error(`the Service of ${identifier} lists an account offer that names another identifier`);
-        }
-        accountOffers.push(new AccountOffer({ service: signedIdentity, offer: offer.link, url }, posting));
-      } else if (schema === mailboxOfferSchema.link) {
-        const offer = decodeObject(bytes, mailboxOfferSchema);
-        if (offer.data.identity.link !== identifier) {
-          throw new Error(`the Service of ${identifier} lists a mailbox offer that names another identifier`);
-        }
-        mailboxOffers.push(new MailboxOffer({ service: signedIdentity, offer, url }, posting));
-      }
-    }
+    const urlOf = (offer: Link<unknown>) => new URL(`/${offer}`, origin);
+    const accountOffers = accountOfferObjects.map(
+      (offer) => new AccountOffer({ service: signedIdentity, offer: offer.link, url: urlOf(offer.link) }, posting),
+    );
+    const mailboxOffers = mailboxOfferObjects.map(
+      (offer) => new MailboxOffer({ service: signedIdentity, offer, url: urlOf(offer.link) }, posting),
+    );
     const service = { signedIdentity, origin, at, link, account: accountOffers[0], mailbox: mailboxOffers[0] };
     return { service, accountOffers, mailboxOffers };
   }

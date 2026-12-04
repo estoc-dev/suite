@@ -1,9 +1,7 @@
 import type { Bundle } from "@estoc/bundle";
 import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import type { Actor } from "@estoc/people";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
 import { RefusedBatch, type Tasks } from "@estoc/store";
-import { Correspondence } from "./correspondence.ts";
 import { heldMailboxKeys } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, mailboxAt, type Options, type Transport } from "./mailbox.ts";
@@ -30,10 +28,6 @@ export class Post {
   constructor(tasks: Tasks, { transports }: Options) {
     this.#tasks = tasks;
     this.#transports = transports;
-  }
-
-  correspondenceAs(actor: Actor): Correspondence {
-    return new Correspondence(this, actor, this.#tasks);
   }
 
   async outbox(mailbox: Link<EncodedObject<MailboxData>>): Promise<Outbox> {

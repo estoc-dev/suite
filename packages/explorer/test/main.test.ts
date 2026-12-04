@@ -9,20 +9,11 @@ import { fileURLToPath } from "node:url";
 import { Client, heldBlobSchema } from "@estoc/app";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { actorFor, generateKey, heldKeys } from "@estoc/keyring";
-import {
-  grant,
-  MailboxKey,
-  mailboxSchema,
-  outboundSchema,
-  Post,
-  send,
-  sendTo,
-  signedIdentityArrivals,
-} from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
-import { identityVersions } from "@estoc/people";
+import { identityVersions, signedIdentityArrivals } from "@estoc/people";
 import { FunctionTable, recordedStatements, SqliteBackend, Store, Tasks, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { socketChannel } from "@estoc/websocket";
@@ -150,7 +141,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Held Keys", ["key"]],
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
-      ["Mailbox Grants", ["from", "to", "at", "signature"]],
       ["Earliest Arrivals of Roots and Signed Identities", ["object"]],
       ["Locations", ["identifier", "at", "service"]],
       ["Acknowledgements", ["acceptance", "acknowledgement"]],
@@ -163,7 +153,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
       { key: new LinkValue(agentKey.key.link), secretKey: new LinkValue(agentKey.link) },
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    expect(await client.page("Mailbox Grants", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Locations", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Acknowledgements", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Opened Mailboxes", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
@@ -190,9 +179,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
     expect((await client.actions()).map(({ data }) => data.request.link)).toEqual(
-      [generateKey, send, grant, sendTo, fetchService, acceptAccountOffer, openInbox].map(
-        ({ requestSchema }) => requestSchema.link,
-      ),
+      [generateKey, send, fetchService, acceptAccountOffer, openInbox].map(({ requestSchema }) => requestSchema.link),
     );
 
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });

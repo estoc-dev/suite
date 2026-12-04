@@ -1,4 +1,4 @@
-import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
+import type { Bundle } from "@estoc/bundle";
 import {
   type CurveScheme,
   ed25519,
@@ -6,35 +6,13 @@ import {
   type IdentityObject,
   identityKit,
   loadIdentity,
-  type SignedIdentityObject,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import {
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  readObject,
-  readObjectNaming,
-  type Schema,
-  type ValueMap,
-} from "@estoc/object";
-import { actorSigningWith, peopleFunctions, ReceiveIdentityVersionTask } from "@estoc/people";
+import { type EncodedObject, encodeObject, LinkValue, readObject, type Schema, type ValueMap } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
-import {
-  arrivalFunctions,
-  FunctionTable,
-  ReceiveBundleTask,
-  type ReceivedBundle,
-  SqliteBackend,
-  Store,
-  Tasks,
-  writtenObjectsOf,
-} from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
-import { type Delivery, type Mailbox, type MailboxData, MailboxKey, mailboxAt, Post } from "../src/index.ts";
+import { type Mailbox, MailboxKey, mailboxAt } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
 const identity = identityKit;
@@ -217,132 +195,5 @@ describe("a sale sent to a registry", () => {
     expect(await salesInForce(receivedBundles)).toEqual([]);
     await send(buyer);
     expect(await salesInForce([...receivedBundles, ...(await take())])).toEqual([terms.data]);
-  });
-});
-
-describe("two people who meet", () => {
-  const twoPeople = async () => {
-    const network = new MemoryNetwork();
-    let now = 0;
-    const clock = () => ++now;
-    const person = async (fill: number) => {
-      const by = signer(ed25519, fill);
-      const signedIdentity = await publish(by, { at: 0 });
-      const backend = new SqliteBackend(nodeDatabases());
-      const store = new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
-      await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-      await store.commit(writtenObjectsOf([signedIdentity.link], 0));
-      const actor = actorSigningWith(by, signedIdentity.identity.identifier);
-      const tasks = new Tasks(store, clock);
-      const options = { transports: [network.transport] };
-      const post = new Post(tasks, options);
-      const receive = (bundle: ReceivedBundle) => tasks.run(new ReceiveBundleTask(bundle));
-      const seeIdentityVersion = (identityVersion: SignedIdentityObject) =>
-        tasks.run(new ReceiveIdentityVersionTask(identityVersion));
-      const correspondence = post.correspondenceAs(actor);
-      const openInbox = async () => {
-        const queue = network.queue();
-        const inbox = await post.openInbox(() => queue.transport);
-        const pickup = queue.pickup(inbox.mailbox);
-        return { mailbox: inbox.mailbox, collect: () => inbox.collect(pickup) };
-      };
-      const say = async (to: SignedIdentityObject, text: string) => {
-        const object = encodeObject(chat, { text });
-        const signature = await actor.sign(object, await tasks.reading());
-        await store.commit({
-          roots: [signature.link],
-          blobs: [...signature.blobs, object.bytes, ...chat.blobs],
-        });
-        return correspondence.send(to, signature.link);
-      };
-      const shownLinesOf = async (deliveries: readonly Delivery[]) => {
-        const shownLines: [Link<unknown>, string][] = [];
-        const reading = await tasks.reading();
-        for (const { mailbox, bundle } of deliveries) {
-          const message = await correspondence.messageAt(mailbox, bundle, reading);
-          if (message === undefined) continue;
-          const line = await readObjectNaming(store, message.object, chat);
-          if (line !== undefined) shownLines.push([message.signedIdentity.identity.identifier, line.data.text]);
-        }
-        return shownLines;
-      };
-      const { identifier } = signedIdentity.identity;
-      return {
-        identifier,
-        signedIdentity,
-        store,
-        receive,
-        seeIdentityVersion,
-        correspondence,
-        openInbox,
-        say,
-        shownLinesOf,
-      };
-    };
-    return { grace: await person(8), heidi: await person(9) };
-  };
-  type Correspondent = Awaited<ReturnType<typeof twoPeople>>["grace"];
-
-  const bundleIn = async ({ store }: Correspondent, root: Link<unknown>) =>
-    decodeBundle(encodeBundle(root, (await store.closure(root)).values()));
-
-  it("first hand over a signed identity and a grant, and from then on write through their mailboxes", async () => {
-    const { grace, heidi } = await twoPeople();
-
-    const handedIdentity = decodeBundle(encodeBundle(heidi.signedIdentity.link, heidi.signedIdentity.blobs));
-    await grace.receive(handedIdentity);
-    const heidiAsSeen = await receiverKit().signedIdentities.read(heidi.signedIdentity.link, handedIdentity);
-    const atGrace = await grace.openInbox();
-    const handedGrant = await bundleIn(grace, (await grace.correspondence.grant(heidiAsSeen, [atGrace.mailbox])).link);
-    await heidi.receive(handedGrant);
-
-    const graceAsSeen = (await receiverKit().signatures.read(handedGrant.link, handedGrant)).signedIdentity;
-    expect(graceAsSeen.link).toBe(grace.signedIdentity.link);
-    const atHeidi = await heidi.openInbox();
-    const heidisGrant = await heidi.correspondence.grant(graceAsSeen, [atHeidi.mailbox]);
-    expect(await heidi.correspondence.send(graceAsSeen, heidisGrant.link)).toMatchObject([
-      { mailbox: atGrace.mailbox },
-    ]);
-    expect(await grace.shownLinesOf(await atGrace.collect())).toEqual([]);
-
-    await grace.say(heidiAsSeen, "hi Heidi");
-    expect(await heidi.shownLinesOf(await atHeidi.collect())).toEqual([[grace.identifier, "hi Heidi"]]);
-    await heidi.say(graceAsSeen, "hi Grace");
-    expect(await grace.shownLinesOf(await atGrace.collect())).toEqual([[heidi.identifier, "hi Grace"]]);
-  });
-
-  it("move a mailbox with nothing lost, and what came in at the old one still reads as a message", async () => {
-    const { grace, heidi } = await twoPeople();
-    await grace.seeIdentityVersion(heidi.signedIdentity);
-    await heidi.seeIdentityVersion(grace.signedIdentity);
-    const give = async (mailboxes: readonly Link<EncodedObject<MailboxData>>[]) =>
-      grace.correspondence.grant(heidi.signedIdentity, mailboxes);
-
-    const oldInbox = await grace.openInbox();
-    await heidi.receive(await bundleIn(grace, (await give([oldInbox.mailbox])).link));
-    const atHeidi = await heidi.openInbox();
-    const heidisGrant = await heidi.correspondence.grant(grace.signedIdentity, [atHeidi.mailbox]);
-    await grace.receive(await bundleIn(heidi, heidisGrant.link));
-    await heidi.say(grace.signedIdentity, "before the move");
-    const beforeMove = await oldInbox.collect();
-
-    const newInbox = await grace.openInbox();
-    await grace.correspondence.send(heidi.signedIdentity, (await give([oldInbox.mailbox, newInbox.mailbox])).link);
-    await atHeidi.collect();
-    await heidi.say(grace.signedIdentity, "during the move");
-    const duringMove = await oldInbox.collect();
-    const atNew = await newInbox.collect();
-
-    expect(await grace.shownLinesOf(atNew)).toEqual([[heidi.identifier, "during the move"]]);
-    await grace.correspondence.send(heidi.signedIdentity, (await give([newInbox.mailbox])).link);
-    await atHeidi.collect();
-    await heidi.say(grace.signedIdentity, "after the move");
-    expect(await oldInbox.collect()).toEqual([]);
-
-    expect(await grace.shownLinesOf([...beforeMove, ...duringMove, ...(await newInbox.collect())])).toEqual([
-      [heidi.identifier, "before the move"],
-      [heidi.identifier, "during the move"],
-      [heidi.identifier, "after the move"],
-    ]);
   });
 });

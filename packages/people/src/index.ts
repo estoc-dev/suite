@@ -22,6 +22,7 @@ export {
 export type { People, Person, SeenIdentityVersions } from "./person.ts";
 export { ReceiveIdentityVersionTask } from "./receive-identity-version-task.ts";
 export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
+export { signedIdentityArrivals } from "./signed-identity-arrivals.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
 /** must: the function table of a store that reads the indexes made here holds each of these. */

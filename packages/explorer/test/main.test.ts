@@ -15,7 +15,6 @@ import {
   mailboxSchema,
   outboundSchema,
   Post,
-  receive,
   send,
   sendTo,
   signedIdentityArrivals,
@@ -29,12 +28,12 @@ import { nodeDatabases } from "@estoc/store/node";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
+import { startService } from "../../mailbox-service/test/fixtures.ts";
 import { explorerApp } from "../src/app.ts";
 import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const sample = fileURLToPath(new URL("../src/sample.ts", import.meta.url));
-const mailboxServiceMain = fileURLToPath(new URL("../../mailbox-service/src/main.ts", import.meta.url));
 
 async function run(script: string, args: readonly string[]) {
   const child = spawn(process.execPath, [script, ...args]);
@@ -100,26 +99,6 @@ async function writeSignedNote(database: string) {
     backend.close();
   }
   return { agentKey, signedIdentity, signature };
-}
-
-async function startMailboxService(): Promise<string> {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address() as AddressInfo;
-  probe.close();
-  const origin = `http://127.0.0.1:${port}`;
-  const env = {
-    ...process.env,
-    MAILBOX_ORIGIN: origin,
-    MAILBOX_DATABASE: join(await makeTemporaryFolder(), "service.db"),
-    MAILBOX_PORT: String(port),
-  };
-  const setUp = spawn(process.execPath, [mailboxServiceMain, "setup"], { env, stdio: ["ignore", "ignore", "inherit"] });
-  expect(await once(setUp, "exit")).toEqual([0, null]);
-  const service = spawn(process.execPath, [mailboxServiceMain], { env, stdio: ["ignore", "pipe", "inherit"] });
-  onTestFinished(() => void service.kill());
-  await once(service.stdout, "data");
-  return origin;
 }
 
 async function openInboxAt(origin: string, database: string, signedIdentity: Link<unknown>) {
@@ -211,7 +190,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
     expect((await client.actions()).map(({ data }) => data.request.link)).toEqual(
-      [generateKey, send, grant, sendTo, fetchService, acceptAccountOffer, openInbox, receive].map(
+      [generateKey, send, grant, sendTo, fetchService, acceptAccountOffer, openInbox].map(
         ({ requestSchema }) => requestSchema.link,
       ),
     );
@@ -272,7 +251,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
   it("receives what is posted to a mailbox that a service opened for its store, with no page asking for it, and stops while its channels to the service are open", async () => {
     const { database, pages } = await makePaths();
     const { signedIdentity } = await writeSignedNote(database);
-    const { mailbox, blobs } = await openInboxAt(await startMailboxService(), database, signedIdentity.link);
+    const { mailbox, blobs } = await openInboxAt((await startService()).origin, database, signedIdentity.link);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
     const sender = new Store(new SqliteBackend(nodeDatabases()));

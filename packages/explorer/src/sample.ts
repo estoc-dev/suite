@@ -23,7 +23,6 @@ if (database === undefined || rest.length > 0) {
   }
 }
 
-/** why: every blob and time is fixed, so writing the sample to a store that holds it adds nothing. */
 async function writeSample(store: Store): Promise<void> {
   for (let day = 0; day < 120; day++) {
     const at = firstDay + day * DAY;

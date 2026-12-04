@@ -4,8 +4,8 @@ import type { Reading } from "@estoc/store";
 import { heldKeys } from "./held-keys.ts";
 
 /**
- * must: what is given a reading reads the bytes of every key, so the signers this hands out are no
- * boundary: give a keyring only to code trusted with every key.
+ * must: a store that records a Secret Key holds its Secret as a blob like any other, so give the store,
+ * a reading of it or the file it is kept in only to code trusted with the bytes of every key.
  */
 export class Keyring {
   async signerFor(key: Link<unknown>, reading: Reading): Promise<Signer | undefined> {

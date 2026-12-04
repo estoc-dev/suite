@@ -5,7 +5,6 @@ import { RefusedBatch, type Tasks } from "@estoc/store";
 import { heldMailboxKeys } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, mailboxAt, type Options, type Transport } from "./mailbox.ts";
-import type { Pickup } from "./pickup.ts";
 import { ReceiveAtMailboxTask } from "./receive-at-mailbox-task.ts";
 import { RecordMailboxKeyTask } from "./record-mailbox-key-task.ts";
 import { RecordOutboundTask } from "./record-outbound-task.ts";
@@ -129,19 +128,5 @@ export class Inbox {
       if (error instanceof RefusedBatch) return undefined;
       throw error;
     }
-  }
-
-  async collect(pickup: Pickup, signal?: AbortSignal): Promise<Delivery[]> {
-    if (pickup.mailbox !== this.mailbox)
-      throw new Error(`a pickup of ${pickup.mailbox} is not collected at ${this.mailbox}`);
-    const deliveries: Delivery[] = [];
-    for await (const arrival of pickup.arrivals(signal)) {
-      const delivery = await this.receive(arrival.ciphertext);
-      if (delivery !== undefined) deliveries.push(delivery);
-      // why: an arrival that gave no delivery is dropped as well, rather than wait for the blobs
-      // that its bundle leaves out to reach the store.
-      await arrival.drop();
-    }
-    return deliveries;
   }
 }

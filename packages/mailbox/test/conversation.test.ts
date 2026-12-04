@@ -16,8 +16,8 @@ import {
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
-import { type Inbox, type MailboxData, outboundSchema, type Pickup, Post } from "../src/index.ts";
-import { type Faults, MemoryNetwork } from "./memory-network.ts";
+import { type Inbox, type MailboxData, outboundSchema, Post } from "../src/index.ts";
+import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 
 const line = schema("Line", { text: string() });
 
@@ -103,7 +103,7 @@ async function chat(faults: Faults = {}) {
     const queue = network.queue();
     const inbox = await owner.post.openInbox(() => queue.transport);
     await handOver(owner, peer, inbox.mailbox);
-    return { mailbox: inbox.mailbox, inbox, pickup: queue.pickup(inbox.mailbox) };
+    return { mailbox: inbox.mailbox, inbox, queue };
   };
   const atAlice = await mailboxFor(alice, bob);
   const atBob = await mailboxFor(bob, alice);
@@ -114,7 +114,9 @@ async function chat(faults: Faults = {}) {
     await (await post.outbox(to)).send(object.link);
     return object;
   };
-  const collect = ({ inbox, pickup }: { inbox: Inbox; pickup: Pickup }) => inbox.collect(pickup);
+  const receiveWhatWaits = async ({ inbox, queue }: { inbox: Inbox; queue: Queue }) => {
+    for (const ciphertext of queue.take()) await inbox.receive(ciphertext);
+  };
 
   const show = async (mine: Mailbox, theirs: Mailbox, reading: Reading) =>
     Promise.all(
@@ -134,7 +136,7 @@ async function chat(faults: Faults = {}) {
   return {
     alice: {
       say: (text: string) => say(alice, atBob.mailbox, text),
-      collect: () => collect(atAlice),
+      receiveWhatWaits: () => receiveWhatWaits(atAlice),
       reading: () => alice.tasks.reading(),
       show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
@@ -144,7 +146,7 @@ async function chat(faults: Faults = {}) {
     },
     bob: {
       say: (text: string) => say(bob, atAlice.mailbox, text),
-      collect: () => collect(atBob),
+      receiveWhatWaits: () => receiveWhatWaits(atBob),
       show: async () => show(atBob.mailbox, atAlice.mailbox, await bob.tasks.reading()),
       recorded: (direction: Direction) => recorded(bob, direction),
     },
@@ -155,11 +157,11 @@ describe("a conversation", () => {
   it("reads at each side in the order things happened there, from the records of what came in and went out", async () => {
     const { alice, bob } = await chat();
     await alice.say("hi Bob");
-    await bob.collect();
+    await bob.receiveWhatWaits();
     await bob.say("hi Alice");
-    await alice.collect();
+    await alice.receiveWhatWaits();
     await alice.say("lunch at noon?");
-    await bob.collect();
+    await bob.receiveWhatWaits();
 
     expect(await alice.show()).toEqual([
       ["outbound", "hi Bob"],
@@ -177,7 +179,7 @@ describe("a conversation", () => {
     const { alice, bob } = await chat({ twice: true });
     await alice.say("hi Bob");
     await alice.say("lunch at noon?");
-    await bob.collect();
+    await bob.receiveWhatWaits();
 
     expect(await bob.recorded("inbound")).toHaveLength(4);
     expect(await bob.show()).toEqual([
@@ -186,26 +188,15 @@ describe("a conversation", () => {
     ]);
   });
 
-  it("shows a line once that was collected again because the network was cut before it was done, though each time is recorded", async () => {
-    const { alice, bob } = await chat({ cut: (n) => n === 0 });
-    await alice.say("hi Bob");
-    await expect(bob.collect()).rejects.toThrow(/cut/);
-    expect(await bob.show()).toEqual([["inbound", "hi Bob"]]);
-
-    await bob.collect();
-    expect(await bob.recorded("inbound")).toHaveLength(2);
-    expect(await bob.show()).toEqual([["inbound", "hi Bob"]]);
-  });
-
   it("shows a line that was lost and sent again once, when it first went out and when it came in", async () => {
     const { alice, bob } = await chat({ lost: (n) => n === 0 });
     const lostLine = await alice.say("hi Bob");
     await alice.say("lunch at noon?");
-    await bob.collect();
+    await bob.receiveWhatWaits();
     expect(await bob.show()).toEqual([["inbound", "lunch at noon?"]]);
 
     await alice.resend(lostLine.link);
-    await bob.collect();
+    await bob.receiveWhatWaits();
     expect(await alice.recorded("outbound")).toHaveLength(3);
     expect(await alice.show()).toEqual([
       ["outbound", "hi Bob"],
@@ -220,11 +211,11 @@ describe("a conversation", () => {
   it("shows by an earlier reading no line that went out or came in since", async () => {
     const { alice, bob } = await chat();
     await bob.say("hi Alice");
-    await alice.collect();
+    await alice.receiveWhatWaits();
     const earlier = await alice.reading();
     await alice.say("hi Bob");
     await bob.say("lunch at noon?");
-    await alice.collect();
+    await alice.receiveWhatWaits();
 
     expect(await alice.show()).toEqual([
       ["inbound", "hi Alice"],
@@ -237,9 +228,9 @@ describe("a conversation", () => {
   it("reads the same when the statements are recorded in another order and more than once", async () => {
     const { alice, bob } = await chat({ twice: true, isLatestFirst: true });
     await alice.say("hi Bob");
-    await bob.collect();
+    await bob.receiveWhatWaits();
     await bob.say("hi Alice");
-    await alice.collect();
+    await alice.receiveWhatWaits();
 
     // why: the copy writes its own Records, so those of Alice's store are left out of what it is given.
     const copy = newStore();

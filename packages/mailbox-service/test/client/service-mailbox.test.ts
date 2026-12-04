@@ -2,13 +2,14 @@ import { getEventListeners, once } from "node:events";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, type Signer } from "@estoc/identity";
-import { type MailboxData, mailboxAt, mailboxSchema, type Pickup, Post } from "@estoc/mailbox";
+import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { ReceiveBundleTask, type Store, Tasks } from "@estoc/store";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { ServicePickup } from "../../src/client/service-mailbox.ts";
 import {
   accountOfferSchema,
   mailboxAcknowledgementSchema,
@@ -74,7 +75,7 @@ function closeOnceTestFinished() {
   return controller.signal;
 }
 
-async function pickUpAll(pickup: Pickup, signal?: AbortSignal) {
+async function pickUpAll(pickup: ServicePickup, signal?: AbortSignal) {
   const ciphertexts: Uint8Array[] = [];
   for await (const arrival of pickup.arrivals(signal)) {
     ciphertexts.push(arrival.ciphertext);
@@ -152,7 +153,7 @@ async function startServiceBehindRelay(options: Parameters<typeof memoryService>
 }
 
 describe("a mailbox that a service opened", () => {
-  it("receives what a sender's post sends there, which an inbox collects with a pickup", async () => {
+  it("receives what a sender's post sends there, which its inbox keeps once it is picked up", async () => {
     const actor = await actorOf(alice);
     const { store, offer } = await withAccount(actor);
     const options = { transports: [http] };
@@ -168,14 +169,19 @@ describe("a mailbox that a service opened", () => {
     const senderPost = new Post(new Tasks(sender, Date.now), options);
     const outbox = await senderPost.outbox(inbox.mailbox);
     await outbox.send(note.link);
-    const [delivery, ...more] = await inbox.collect(await pickupOf(store, inbox.mailbox, actor));
+    const [ciphertext, ...more] = await pickUpAll(await pickupOf(store, inbox.mailbox, actor));
     expect(more).toEqual([]);
-    expect(delivery).toMatchObject({ direction: "inbound", bundle: note.link, mailbox: inbox.mailbox });
+    assert.exists(ciphertext);
+    expect(await inbox.receive(ciphertext)).toMatchObject({
+      direction: "inbound",
+      bundle: note.link,
+      mailbox: inbox.mailbox,
+    });
     expect(await store.get(note.link)).toEqual(note.bytes);
-    expect(await inbox.collect(await pickupOf(store, inbox.mailbox, actor))).toEqual([]);
+    expect(await pickUpAll(await pickupOf(store, inbox.mailbox, actor))).toEqual([]);
   });
 
-  it("is collected by its own inbox alone, though another inbox is opened at its transport object", async () => {
+  it("is its service's to pick up, while the mailbox of another inbox that is opened at its transport object is not", async () => {
     const actor = await actorOf(alice);
     const { store, offer } = await withAccount(actor);
     const options = { transports: [http] };
@@ -183,16 +189,9 @@ describe("a mailbox that a service opened", () => {
     const inbox = await post.openInbox((publicKey) => offer.open(actor, publicKey));
     const { transport } = (await readObject(store, inbox.mailbox, mailboxSchema)).data;
     const other = await post.openInbox(() => readObject(store, transport.link, http.schema));
-    const noteSchema = schema("Note", { text: string() });
-    const note = encodeObject(noteSchema, { text: "hello, Alice" });
-    await (await mailboxAt(inbox.mailbox, store, options)).send(note.link, [note.bytes, ...noteSchema.blobs]);
 
+    assert.exists(await serviceMailboxAt(inbox.mailbox, await readingOf(store)));
     expect(await serviceMailboxAt(other.mailbox, await readingOf(store))).toBeUndefined();
-    const pickup = await pickupOf(store, inbox.mailbox, actor);
-    await expect(other.collect(pickup)).rejects.toThrow(
-      `a pickup of ${inbox.mailbox} is not collected at ${other.mailbox}`,
-    );
-    expect((await inbox.collect(pickup)).map(({ bundle }) => bundle)).toEqual([note.link]);
   });
 
   it("is picked up by any agent that the root of its account lists", async () => {

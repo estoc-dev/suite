@@ -106,10 +106,8 @@ const chatMessageOfMessage = new NamedFunction(
 export const chatFunctions: readonly NamedFunction<ValueMap>[] = [textsOfSigner, chatMessageOfMessage];
 
 /**
- * - must: a row says who signed a message, whether a contact of the store is of that signer, and
- *   whether the store records an Outbound of the message, to whichever mailbox. It does not say that
- *   the message is to an identity of this store, nor that this store wrote it; what reads the rows
- *   checks `from` and `to` against the identity it acts as.
+ * - must: what shows the rows as the conversations of an identity checks `from` and `to` against that
+ *   identity.
  * - must: the function table of a store that reads this index holds `chatFunctions`, the
  *   `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of `@estoc/store`.
  */

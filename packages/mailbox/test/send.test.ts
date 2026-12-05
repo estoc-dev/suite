@@ -102,7 +102,7 @@ describe("the recorded Outbounds of a store", () => {
     return listed;
   }
 
-  it("list the root, the mailbox and the time of each send that the mailbox took", async () => {
+  it("list the root, the mailbox and the time of each Outbound that the store recorded", async () => {
     const { store, tasks, mailbox, environment } = await prepareSender();
     const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
     expect(await outboundsIn(store)).toEqual([]);
@@ -115,6 +115,28 @@ describe("the recorded Outbounds of a store", () => {
       [hello.link, mailbox.link, 1000],
       [hello.link, mailbox.link, 2000],
     ]);
+  });
+
+  it("list one Outbound of two sends of a root to a mailbox at the same time", async () => {
+    const { store, tasks, queue, mailbox, environment } = await prepareSender();
+    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    await perform(tasks, send, request, environment);
+    await perform(tasks, send, request, environment);
+    expect(queue.take()).toHaveLength(2);
+    expect(await outboundsIn(store)).toEqual([[hello.link, mailbox.link, 1000]]);
+  });
+
+  it("list nothing of an Outbound that another store recorded and then sent", async () => {
+    const { tasks, queue, mailbox, environment } = await prepareSender();
+    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    const { outbound } = (await perform(tasks, send, request, environment)).result.data;
+    queue.take();
+    await perform(tasks, send, { root: outbound, mailbox: request.mailbox }, environment);
+
+    const receiver = new Store(new SqliteBackend(nodeDatabases()));
+    await tasksAt(receiver).run(new ReceiveBundleTask(await bob.open(queue.takeOne())));
+    expect((await readObject(receiver, outbound.link, outboundSchema)).data.bundle.link).toBe(hello.link);
+    expect(await outboundsIn(receiver)).toEqual([]);
   });
 
   it("list nothing of a send that the mailbox turned back", async () => {

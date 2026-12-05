@@ -85,6 +85,8 @@ const shortNameOf = (identifier: string) => `${identifier.slice(0, 15)}…`;
 const cardLinkOf = (root: HTMLElement) =>
   root.querySelector<HTMLInputElement>("[aria-label='Link of your card']")?.value;
 const messageFieldOf = (root: HTMLElement) => root.querySelector<HTMLTextAreaElement>("[aria-label='Message']");
+const sendNotesIn = (root: HTMLElement) => textsOf(root, ".message .note");
+const sendsOfferedIn = (root: HTMLElement) => textsOf(root, ".message button");
 
 async function start(root: HTMLElement, name: string): Promise<void> {
   await expect.poll(() => buttonNamed(root, "Start")).toBeDefined();
@@ -218,6 +220,43 @@ describe("the page of a chat that is opened at the link of a card", () => {
     expect(location.hash).toBe("");
   });
 
+  it("adds the card that it was asked to add and keeps the card that the address holds before the page is told of it", async () => {
+    const { origin } = await startService();
+    const [alice, bob, carol] = [startChatPage(), startChatPage(), startChatPage()];
+    await makeCardAtService(bob.client, origin, "Bob");
+    await makeCardAtService(carol.client, origin, "Carol");
+    const carolFragment = cardFragmentOf((await writtenCardAt(carol)).file);
+    location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
+    // why: the address of a page holds the next card before `hashchange` is dispatched. A listener that is
+    // added before those of the page keeps the event from them here, and the page is told later.
+    const heldHashChange = Promise.withResolvers<void>();
+    const holdHashChange = (event: Event) => {
+      if (location.hash !== carolFragment) return;
+      event.stopImmediatePropagation();
+      heldHashChange.resolve();
+    };
+    window.addEventListener("hashchange", holdHashChange);
+    onTestFinished(() => window.removeEventListener("hashchange", holdHashChange));
+    const root = await showStarted(alice, origin, "Alice");
+    const askingOfBob = buttonNamed(root, "Add to contacts");
+
+    askingOfBob?.click();
+    location.hash = carolFragment;
+    await heldHashChange.promise;
+    await expect.poll(() => contactNamesIn(root)).toEqual(["Bob"]);
+    await expect.poll(() => askingOfBob?.closest("fieldset")?.disabled).toBe(false);
+    expect(buttonNamed(root, "Add to contacts")).toBe(askingOfBob);
+    expect(location.hash).toBe(carolFragment);
+
+    window.removeEventListener("hashchange", holdHashChange);
+    window.dispatchEvent(new Event("hashchange"));
+    await expect.poll(() => buttonNamed(root, "Add to contacts")).not.toBe(askingOfBob);
+    buttonNamed(root, "Add to contacts")?.click();
+    await expect.poll(() => contactNamesIn(root).sort()).toEqual(["Bob", "Carol"]);
+    expect(root.querySelector(".conversation h2")?.textContent).toBe("Carol");
+    expect(location.hash).toBe("");
+  });
+
   it("takes the card out of the address and adds no contact once the card is declined", async () => {
     const { origin } = await startService();
     const [alice, bob] = [startChatPage(), startChatPage()];
@@ -266,6 +305,8 @@ describe("the page of a chat with a contact", () => {
     await expect.poll(() => messagesOf(root)).toEqual([["mine", "hi Bob"]]);
     expect(messageFieldOf(root)?.value).toBe("");
     await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => sendNotesIn(root)).toEqual([]);
+    expect(sendsOfferedIn(root)).toEqual([]);
     expect(alertsOf(root)).toEqual([]);
   });
 
@@ -280,6 +321,25 @@ describe("the page of a chat with a contact", () => {
 
     await sayText(bob, alice, "hi Alice");
     await expect.poll(() => messagesOf(root)).toEqual([["theirs", "hi Alice"]]);
+    expect([sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
+  });
+
+  it("says of a text that was written and not sent that no send of it is recorded, and sends it to the contact once asked to", async () => {
+    const { origin } = await startService();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtService(bob.client, origin, "Bob");
+    await makeCardAtService(alice.client, origin, "Alice");
+    const request = { actor: (await writtenCardAt(alice)).signedIdentity, card: await recordCardOf(bob, alice) };
+    await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
+    const root = show(alice, origin);
+
+    await expect.poll(() => sendNotesIn(root)).toEqual(["No send of this message is recorded."]);
+    expect(alertsOf(root)).toEqual([]);
+    expect(await textsAt(bob)).toEqual([]);
+
+    buttonNamed(root, "Send it")?.click();
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => [sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
   });
 
   it("shows a text that is written and says that the mailbox of the contact is not known to have taken it when that mailbox is not reached", async () => {
@@ -295,6 +355,7 @@ describe("the page of a chat with a contact", () => {
     await say(root, "hi Bob");
     await expect.poll(() => alertsOf(root)).toEqual([expect.stringContaining("is not known")]);
     expect(messagesOf(root)).toEqual([["mine", "hi Bob"]]);
+    expect(sendsOfferedIn(root)).toEqual(["Send it"]);
   });
 
   it("sends a text that is written though the lists are not read after it", async () => {
@@ -322,14 +383,18 @@ describe("the page of a chat with a contact", () => {
 });
 
 describe("the page of a chat with two contacts", () => {
-  async function showWithContacts(origin: string, names: readonly [string, string]) {
+  async function showWithContacts(
+    origin: string,
+    names: readonly [string, string],
+    sourceOver: (client: Client) => Source = (client) => client,
+  ) {
     const [alice, first, second] = [startChatPage(), startChatPage(), startChatPage()];
     await makeCardAtService(first.client, origin, names[0]);
     await makeCardAtService(second.client, origin, names[1]);
     await makeCardAtService(alice.client, origin, "Alice");
     await recordCardOf(first, alice);
     await recordCardOf(second, alice);
-    const root = show(alice, origin);
+    const root = show(alice, origin, sourceOver(alice.client));
     await expect.poll(() => contactNamesIn(root)).toHaveLength(2);
     return { root, first, second };
   }
@@ -351,18 +416,42 @@ describe("the page of a chat with two contacts", () => {
     expect(await textsAt(bob)).toEqual([]);
   });
 
-  it("says what came of sending to one contact no longer once the other is picked", async () => {
-    const { origin, stop } = await startService();
-    const { root } = await showWithContacts(origin, ["Bob", "Carol"]);
+  it("says what came of a send that fails while the other contact is shown once the first is picked again, and sends the text once asked to", async () => {
+    const { origin } = await startService();
+    const heldSend = Promise.withResolvers<never>();
+    let isSendHeld = true;
+    const {
+      root,
+      first: bob,
+      second: carol,
+    } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
+      rowsOf: ((...parameters: Parameters<Client["rowsOf"]>) => client.rowsOf(...parameters)) as Client["rowsOf"],
+      perform: ((action, request) =>
+        action === send && isSendHeld ? heldSend.promise : client.perform(action, request)) as Client["perform"],
+      bundleFileOf: (card) => client.bundleFileOf(card),
+    }));
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
-    await stop();
     await say(root, "hi Bob");
-    await expect.poll(() => alertsOf(root)).toHaveLength(1);
+    await expect.poll(() => sendNotesIn(root)).toEqual(["Sending."]);
+    expect(messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(false);
 
     contactNamed(root, "Carol")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Carol");
+    isSendHeld = false;
+    heldSend.reject(new Error("the mailbox is not reached"));
+    await say(root, "hi Carol");
+    await expect.poll(() => textsAt(carol)).toEqual(["hi Carol"]);
     expect(alertsOf(root)).toEqual([]);
+
+    contactNamed(root, "Bob")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual([expect.stringContaining("the mailbox is not reached")]);
+    expect(messagesOf(root)).toEqual([["mine", "hi Bob"]]);
+    expect(await textsAt(bob)).toEqual([]);
+
+    buttonNamed(root, "Send it")?.click();
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => [alertsOf(root), sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], [], []]);
   });
 
   it("shows the identifier of each of two that have one name, beside the name and over the conversation", async () => {

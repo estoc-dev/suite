@@ -51,6 +51,7 @@ describe("the honored signatures among verified ones", () => {
     expect(await rowsIn(await storeHolding(second, signature))).toEqual([
       {
         identifier: new LinkValue(first.identity.identifier),
+        signedIdentity: new LinkValue(first.link),
         signature: new LinkValue(signature.link),
         object: new LinkValue(hello.link),
       },

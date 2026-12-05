@@ -1,4 +1,4 @@
-import { identityKit, type SignatureData } from "@estoc/identity";
+import { identityKit, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { type EncodedObject, LinkValue, readObjectFitting, type Schema } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import {
@@ -16,6 +16,7 @@ const { signatures } = identityKit;
 
 export const verifiedSignatureSchema = schema("Verified Signature", {
   identifier: link(),
+  signedIdentity: link<EncodedObject<SignedIdentityData>>(),
   signature: link<EncodedObject<SignatureData>>(),
   object: link(),
 });
@@ -32,6 +33,7 @@ export const verifiedSignaturesOfBlob = new NamedFunction(
     const signature = await signatures.verify(object, reader);
     yield {
       identifier: new LinkValue(signature.signedIdentity.identity.identifier),
+      signedIdentity: new LinkValue(signature.signedIdentity.link),
       signature: new LinkValue(signature.link),
       object: new LinkValue(signature.object),
     };
@@ -54,6 +56,7 @@ export function verifiedSignatureRowsOf(rows: UniformCollection<VerifiedSignatur
   const row = memberObjectOf(rows.rowSchema);
   return rows.rowsTaking(verifiedSignatureSchema, {
     identifier: row.field("identifier"),
+    signedIdentity: row.field("signedIdentity"),
     signature: row.field("signature"),
     object: row.field("object"),
   });

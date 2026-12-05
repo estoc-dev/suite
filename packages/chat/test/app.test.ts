@@ -12,12 +12,12 @@ import {
   mailboxOfferSchema,
   openInbox,
 } from "@estoc/mailbox-service";
-import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { serviceRoot, startService, terms } from "../../mailbox-service/test/fixtures.ts";
-import { chatApp, chatMessagesList, contactsList } from "../src/app.ts";
+import { chatApp, chatMessagesList, contactsList, writtenCardsList } from "../src/app.ts";
 import { writeTextMessage } from "../src/index.ts";
 
 // why: the terms that the fixtures of the service offer take no message as long as a signed text with the
@@ -49,13 +49,21 @@ function pageOfChat(): Client {
 type Actor = LinkValue<EncodedObject<SignedIdentityData>>;
 type Card = LinkValue<EncodedObject<SignatureData>>;
 
-async function makeCardAt(origin: string, page: Client, name: string): Promise<{ actor: Actor; card: Card }> {
+async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
   const actor = (await page.perform(createIdentity, { scheme: ed25519.name })).result.data.signedIdentity;
   await page.perform(fetchService, { origin });
   await page.perform(acceptAccountOffer, { actor, offer: accountOffer });
   const { mailbox } = (await page.perform(openInbox, { actor, offer: mailboxOffer })).result.data;
-  const { card } = (await page.perform(makeCard, { actor, name, mailbox })).result.data;
-  return { actor, card };
+  await page.perform(makeCard, { actor, name, mailbox });
+}
+
+async function writtenCardAt(page: Client): Promise<{ actor: Actor; identifier: Link<unknown>; card: Card }> {
+  const { rows } = await page.rowsOf(writtenCardsList, 0);
+  const [writtenCard, ...others] = rows;
+  assert.exists(writtenCard);
+  expect(others).toEqual([]);
+  const { signedIdentity, identifier, card } = writtenCard.data;
+  return { actor: signedIdentity, identifier: identifier.link, card };
 }
 
 async function recordCardInFile(file: Uint8Array, page: Client) {
@@ -82,9 +90,9 @@ const chatMessagesAt = async (page: Client) =>
   ]);
 
 describe("a client of the chat app", () => {
-  it("lists Contacts and Chat Messages, and the actions by which a page opens a mailbox, exchanges cards and writes and sends a text", async () => {
+  it("lists Contacts, Written Cards and Chat Messages, and the actions by which a page opens a mailbox, exchanges cards and writes and sends a text", async () => {
     const page = pageOfChat();
-    expect((await page.lists()).map(({ data }) => data.name)).toEqual(["Contacts", "Chat Messages"]);
+    expect((await page.lists()).map(({ data }) => data.name)).toEqual(["Contacts", "Written Cards", "Chat Messages"]);
     expect((await page.actions()).map(({ data }) => data.request.link)).toEqual(
       [
         createIdentity,
@@ -102,14 +110,17 @@ describe("a client of the chat app", () => {
 });
 
 describe("two pages of the chat app that each opened a mailbox at one service and recorded the card file of the other", () => {
-  it("each read in Chat Messages the texts that the two wrote and sent to each other, which the trigger of the app received", async () => {
+  it("each read in Written Cards the identity to write as and the card to hand over, and in Chat Messages the texts that the two wrote and sent to each other, which the trigger of the app received", async () => {
     const { origin } = await startService({ offeredTerms });
     const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
-    const [alice, bob] = [await makeCardAt(origin, alicePage, "Alice"), await makeCardAt(origin, bobPage, "Bob")];
+    await makeCardAt(origin, alicePage, "Alice");
+    await makeCardAt(origin, bobPage, "Bob");
+    const [alice, bob] = [await writtenCardAt(alicePage), await writtenCardAt(bobPage)];
     const aliceAtBob = await recordCardInFile(await alicePage.bundleFileOf(alice.card.link), bobPage);
     const bobAtAlice = await recordCardInFile(await bobPage.bundleFileOf(bob.card.link), alicePage);
     expect([aliceAtBob.name, bobAtAlice.name]).toEqual(["Alice", "Bob"]);
-    const [a, b] = [aliceAtBob.identifier.link, bobAtAlice.identifier.link];
+    const [a, b] = [alice.identifier, bob.identifier];
+    expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
 
     await sayText(alicePage, alice.actor, bobAtAlice.card, "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", true]]);

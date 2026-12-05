@@ -29,7 +29,7 @@ const identityVersion = memberObjectOf(identityVersions.rowSchema);
 const verifiedSignature = memberObjectOf(verifiedSignatureSchema);
 
 export const rowsWithArrivalOfObject = new NamedFunction(
-  "fe62414c-0b7e-469c-878d-0456f16adba8",
+  "ce78209c-075a-496f-a4da-4dd0607a882a",
   "verified signatures and identity versions with when each came",
   rowWithArrivalSchema,
   async function* ({ link }, reader) {

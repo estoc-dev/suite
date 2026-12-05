@@ -1,5 +1,5 @@
 import { type App, listedAction, listOf, receiveBundleFile } from "@estoc/app";
-import { contacts, makeCard, recordCard } from "@estoc/correspondence";
+import { contacts, makeCard, recordCard, writtenCards } from "@estoc/correspondence";
 import { createIdentity } from "@estoc/keyring";
 import { type Options, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
@@ -19,6 +19,8 @@ const environment: Options = { transports: [httpTransport] };
 
 export const contactsList = listOf(contacts, "Contacts", ["name", "identifier", "card"]);
 
+export const writtenCardsList = listOf(writtenCards, "Written Cards", ["name", "identifier", "card"]);
+
 export const chatMessagesList = listOf(chatMessages, "Chat Messages", ["at", "message"]);
 
 /**
@@ -28,7 +30,7 @@ export const chatMessagesList = listOf(chatMessages, "Chat Messages", ["at", "me
  * its current version.
  */
 export const chatApp: App = {
-  lists: [contactsList, chatMessagesList],
+  lists: [contactsList, writtenCardsList, chatMessagesList],
   actions: [
     listedAction(createIdentity),
     listedAction(fetchService),

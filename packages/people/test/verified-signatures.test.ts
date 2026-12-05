@@ -35,6 +35,7 @@ async function signatureBy(fill: number, object: { readonly link: Link<unknown> 
 
 const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureData => ({
   identifier: new LinkValue(signedIdentity.identity.identifier),
+  signedIdentity: new LinkValue(signedIdentity.link),
   signature: new LinkValue(link),
   object: new LinkValue(object),
 });
@@ -64,7 +65,7 @@ async function readingOf(store: Store, collection: UniformCollection<VerifiedSig
 describe("the verified signatures over a collection", () => {
   const recordedSignatures = verifiedSignaturesOver(recordedWrittenObjects.linksAt("object"));
 
-  it("hold the identifier that signed, the Signature and what it signs, of each Signature given, whatever it signs", async () => {
+  it("hold the identifier that signed, the Signed Identity that signed it, the Signature and what it signs, of each Signature given, whatever it signs", async () => {
     const noteSignature = await signatureBy(31, note);
     const imageSignature = await signatureBy(32, { link: linkOf(image) });
     const store = await storeHolding(

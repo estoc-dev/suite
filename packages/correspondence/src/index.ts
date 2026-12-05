@@ -9,3 +9,4 @@ export { recordCard } from "./record-card.ts";
 export { RecordCardTask } from "./record-card-task.ts";
 export { writeMessage } from "./write-message.ts";
 export { WriteMessageTask, type WrittenMessage } from "./write-message-task.ts";
+export { type WrittenCardData, writtenCards } from "./written-cards.ts";

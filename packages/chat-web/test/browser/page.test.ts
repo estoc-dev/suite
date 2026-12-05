@@ -51,15 +51,23 @@ async function openPage(address: string): Promise<Page> {
   return page;
 }
 
+// why: the alerts are read with the heading, so a start that does not come about says what the page said.
+const headingAndAlertsOf = async (page: Page) => ({
+  heading: await page.getByRole("heading", { level: 1 }).allTextContents(),
+  alerts: await page.getByRole("alert").allTextContents(),
+});
+
 async function start(page: Page, name: string): Promise<string> {
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   await page.getByRole("button", { name: "Start" }).click();
-  await expect.poll(() => page.getByRole("heading", { level: 1 }).allTextContents()).toEqual([name]);
+  await expect.poll(() => headingAndAlertsOf(page)).toEqual({ heading: [name], alerts: [] });
   return page.getByRole("textbox", { name: "Link of your card" }).inputValue();
 }
 
-const namesIn = (page: Page, label: string) =>
-  page.getByRole("navigation", { name: label }).getByRole("button").allTextContents();
+const contactNamesIn = (page: Page) =>
+  page.getByRole("navigation", { name: "Contacts" }).locator(".name").allTextContents();
+const strangersIn = (page: Page) =>
+  page.getByRole("navigation", { name: "Others" }).getByRole("button").allTextContents();
 
 const messagesOf = (page: Page) =>
   page
@@ -88,13 +96,13 @@ describe("the pages of a chat that two browsers keep", () => {
     const [aliceLink, bobLink] = [await start(alice, "Alice"), await start(bob, "Bob")];
 
     await addContactAt(bobLink, alice);
-    await expect.poll(() => namesIn(alice, "Contacts")).toEqual(["Bob"]);
+    await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob"]);
     await say(alice, "hi Bob");
     await expect.poll(() => messagesOf(alice)).toEqual([["mine", "hi Bob"]]);
 
-    await expect.poll(() => namesIn(bob, "Others")).toHaveLength(1);
+    await expect.poll(() => strangersIn(bob)).toHaveLength(1);
     await addContactAt(aliceLink, bob);
-    await expect.poll(() => namesIn(bob, "Contacts")).toEqual(["Alice"]);
+    await expect.poll(() => contactNamesIn(bob)).toEqual(["Alice"]);
     await expect.poll(() => bob.getByRole("navigation", { name: "Others" }).count()).toBe(0);
     await expect.poll(() => messagesOf(bob)).toEqual([["theirs", "hi Bob"]]);
     await say(bob, "hi Alice");

@@ -231,6 +231,10 @@ fieldset:disabled button {
   color: var(--ink);
   font-weight: 400;
   text-align: left;
+}
+
+.peer span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

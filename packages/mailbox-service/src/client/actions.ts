@@ -3,7 +3,7 @@ import { actorFor } from "@estoc/keyring";
 import { type MailboxData, type MailboxKeyData, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, LinkValue } from "@estoc/object";
-import { link, schema, string } from "@estoc/schema";
+import { array, link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/store";
 import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
 import { Services } from "./services.ts";
@@ -12,10 +12,18 @@ const signedIdentityLink = () => link<EncodedObject<SignedIdentityData>>();
 
 export const fetchService = actionOver(
   schema("Fetch Service", { origin: string() }),
-  schema("Fetched Service", { service: link() }),
+  schema("Fetched Service", {
+    service: link(),
+    accountOffers: array(link<EncodedObject<AccountOfferData>>()),
+    mailboxOffers: array(link<EncodedObject<MailboxOfferData>>()),
+  }),
   async ({ origin }, tasks) => {
-    const service = await new Services(tasks).fetch(origin);
-    return { service: new LinkValue(service.link) };
+    const { link, accountOffers, mailboxOffers } = await new Services(tasks).fetch(origin);
+    return {
+      service: new LinkValue(link),
+      accountOffers: accountOffers.map((offer) => new LinkValue(offer.link)),
+      mailboxOffers: mailboxOffers.map((offer) => new LinkValue(offer.link)),
+    };
   },
 );
 

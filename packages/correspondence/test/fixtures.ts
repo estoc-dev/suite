@@ -14,7 +14,14 @@ import {
   type UniformCollection,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
-import { cardSchema, contactSchema, contacts, type RecordedContactData } from "../src/index.ts";
+import {
+  cardSchema,
+  contactSchema,
+  contacts,
+  messages,
+  type RecordedContactData,
+  type SignedMessageData,
+} from "../src/index.ts";
 
 export const { publish, signatures } = identityKit;
 
@@ -92,6 +99,30 @@ export async function contactsIn(store: Store, rows: UniformCollection<RecordedC
       card: data.card.link,
       name: data.name,
       mailbox: data.mailbox.link,
+    });
+  return listed;
+}
+
+export interface ListedMessage {
+  readonly from: Link<unknown>;
+  readonly message: Link<unknown>;
+  readonly to: Link<unknown>;
+  readonly body: Link<unknown>;
+  readonly at: number;
+}
+
+export async function messagesIn(
+  store: Store,
+  rows: UniformCollection<SignedMessageData> = messages,
+): Promise<ListedMessage[]> {
+  const listed: ListedMessage[] = [];
+  for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("at", "message"))
+    listed.push({
+      from: data.from.link,
+      message: data.message.link,
+      to: data.to.link,
+      body: data.body.link,
+      at: data.at,
     });
   return listed;
 }

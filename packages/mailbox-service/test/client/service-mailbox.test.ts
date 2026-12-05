@@ -286,6 +286,10 @@ describe("a mailbox that a service opened", () => {
     expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
+  // why: under the root of 120 agents, each of the 101 drops is signed with that identity and verified by
+  // the service, and a loaded machine takes longer over them than the time limit a test has by default.
+  const BATCHES_TIME_LIMIT_MS = 30_000;
+
   it.each<[string, () => Promise<FixedActor>]>([
     ["by an identity", () => actorOf(alice)],
     [
@@ -296,19 +300,23 @@ describe("a mailbox that a service opened", () => {
         return actorSigningBy(agent, await publish(wallet, { agents: [agent, ...more].map(({ key }) => key) }));
       },
     ],
-  ])("is picked up a batch at a time %s, each request done with the batch before", async (_, actorFor) => {
-    const actor = await actorFor();
-    const { run, store, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(store, offer, actor);
-    const send = new URL(transport.data.url).pathname;
-    const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
-    for (const ciphertext of ciphertexts) {
-      const request = new Request(new URL(send, run.origin), { method: "POST", body: ciphertext });
-      expect((await run.service.fetch(request)).status).toBe(204);
-    }
-    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual(ciphertexts);
-    expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([]);
-  });
+  ])(
+    "is picked up a batch at a time %s, each request done with the batch before",
+    async (_, actorFor) => {
+      const actor = await actorFor();
+      const { run, store, offer } = await withAccount(actor);
+      const { transport, mailbox } = await openMailbox(store, offer, actor);
+      const send = new URL(transport.data.url).pathname;
+      const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
+      for (const ciphertext of ciphertexts) {
+        const request = new Request(new URL(send, run.origin), { method: "POST", body: ciphertext });
+        expect((await run.service.fetch(request)).status).toBe(204);
+      }
+      expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual(ciphertexts);
+      expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([]);
+    },
+    BATCHES_TIME_LIMIT_MS,
+  );
 
   it("hands out again, in the same pickup, what the receiver did not drop", async () => {
     const actor = await actorOf(alice);

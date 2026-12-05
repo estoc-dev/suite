@@ -65,7 +65,10 @@ function show({ client, growth }: Page, serviceOrigin: string, source: Source = 
 
 const buttonNamed = (root: HTMLElement, name: string) =>
   Array.from(root.querySelectorAll("button")).find((button) => button.textContent === name);
-const alertsOf = (root: HTMLElement) => Array.from(root.querySelectorAll("[role=alert]"), (alert) => alert.textContent);
+const alertsOf = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll("[role=alert]"))
+    .filter((alert) => alert.closest("[hidden]") === null)
+    .map((alert) => alert.textContent);
 const textsOf = (root: HTMLElement, selector: string) =>
   Array.from(root.querySelectorAll(selector), (element) => element.textContent);
 const contactNamesIn = (root: HTMLElement) => textsOf(root, "nav[aria-label='Contacts'] .name");
@@ -84,7 +87,10 @@ const messagesOf = (root: HTMLElement) =>
 const shortNameOf = (identifier: string) => `${identifier.slice(0, 15)}…`;
 const cardLinkOf = (root: HTMLElement) =>
   root.querySelector<HTMLInputElement>("[aria-label='Link of your card']")?.value;
-const messageFieldOf = (root: HTMLElement) => root.querySelector<HTMLTextAreaElement>("[aria-label='Message']");
+const messageFieldOf = (root: HTMLElement) =>
+  root.querySelector<HTMLTextAreaElement>("form:not([hidden]) [aria-label='Message']");
+const sendOfShownFormIn = (root: HTMLElement) =>
+  messageFieldOf(root)?.closest("form")?.querySelector<HTMLButtonElement>("button[type=submit]");
 const sendNotesIn = (root: HTMLElement) => textsOf(root, ".message .note");
 const sendsOfferedIn = (root: HTMLElement) => textsOf(root, ".message button");
 
@@ -132,7 +138,7 @@ async function say(root: HTMLElement, text: string): Promise<void> {
   const field = messageFieldOf(root);
   assert.exists(field);
   field.value = text;
-  buttonNamed(root, "Send")?.click();
+  sendOfShownFormIn(root)?.click();
 }
 
 afterEach(() => {
@@ -342,6 +348,33 @@ describe("the page of a chat with a contact", () => {
     await expect.poll(() => [sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
   });
 
+  it("says nothing more of a text once it is sent on request, though the lists are not read after it", async () => {
+    const { origin } = await startService();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtService(bob.client, origin, "Bob");
+    await makeCardAtService(alice.client, origin, "Alice");
+    const request = { actor: (await writtenCardAt(alice)).signedIdentity, card: await recordCardOf(bob, alice) };
+    await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
+    let areListsRead = true;
+    const rowsOf = ((...parameters: Parameters<Client["rowsOf"]>) =>
+      areListsRead
+        ? alice.client.rowsOf(...parameters)
+        : Promise.reject(new Error("the list is not read"))) as Client["rowsOf"];
+    const root = show(alice, origin, {
+      rowsOf,
+      perform: (action, request) => alice.client.perform(action, request),
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+    });
+    await expect.poll(() => sendsOfferedIn(root)).toEqual(["Send it"]);
+    areListsRead = false;
+
+    buttonNamed(root, "Send it")?.click();
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => alertsOf(root)).toEqual(["the list is not read"]);
+    expect(messagesOf(root)).toEqual([["mine", "hi Bob"]]);
+    expect([sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
+  });
+
   it("shows a text that is written and says that the mailbox of the contact is not known to have taken it when that mailbox is not reached", async () => {
     const { origin, stop } = await startService();
     const [alice, bob] = [startChatPage(), startChatPage()];
@@ -399,7 +432,7 @@ describe("the page of a chat with two contacts", () => {
     return { root, first, second };
   }
 
-  it("empties the field of what was typed for one contact once the other is picked, and writes to the one picked", async () => {
+  it("shows an empty field for one contact while what was typed for the other is kept for that other, and writes to the one picked", async () => {
     const { origin } = await startService();
     const { root, first: bob, second: carol } = await showWithContacts(origin, ["Bob", "Carol"]);
     contactNamed(root, "Bob")?.click();
@@ -414,6 +447,52 @@ describe("the page of a chat with two contacts", () => {
     await say(root, "hi Carol");
     await expect.poll(() => textsAt(carol)).toEqual(["hi Carol"]);
     expect(await textsAt(bob)).toEqual([]);
+
+    contactNamed(root, "Bob")?.click();
+    await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
+    expect(messageFieldOf(root)?.value).toBe("a draft for Bob");
+  });
+
+  it("keeps a text whose writing fails while the other contact is shown and says why once the first is picked again, and writes the text once asked again", async () => {
+    const { origin } = await startService();
+    const heldWriting = Promise.withResolvers<never>();
+    let isWritingHeld = true;
+    const {
+      root,
+      first: bob,
+      second: carol,
+    } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
+      rowsOf: ((...parameters: Parameters<Client["rowsOf"]>) => client.rowsOf(...parameters)) as Client["rowsOf"],
+      perform: ((action, request) =>
+        action === writeTextMessage && isWritingHeld
+          ? heldWriting.promise
+          : client.perform(action, request)) as Client["perform"],
+      bundleFileOf: (card) => client.bundleFileOf(card),
+    }));
+    contactNamed(root, "Bob")?.click();
+    await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
+    await say(root, "hi Bob");
+    await expect.poll(() => messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(true);
+
+    contactNamed(root, "Carol")?.click();
+    await expect.poll(() => conversationHeadOf(root)[0]).toBe("Carol");
+    expect(messageFieldOf(root)?.value).toBe("");
+    expect(messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(false);
+    isWritingHeld = false;
+    heldWriting.reject(new Error("the store is not written"));
+    await say(root, "hi Carol");
+    await expect.poll(() => textsAt(carol)).toEqual(["hi Carol"]);
+    expect(messageFieldOf(root)?.value).toBe("");
+    expect(alertsOf(root)).toEqual([]);
+
+    contactNamed(root, "Bob")?.click();
+    await expect.poll(() => alertsOf(root)).toEqual(["the store is not written"]);
+    expect(messageFieldOf(root)?.value).toBe("hi Bob");
+    expect(messagesOf(root)).toEqual([]);
+
+    sendOfShownFormIn(root)?.click();
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => [messageFieldOf(root)?.value, alertsOf(root)]).toEqual(["", []]);
   });
 
   it("says what came of a send that fails while the other contact is shown once the first is picked again, and sends the text once asked to", async () => {

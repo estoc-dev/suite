@@ -129,7 +129,7 @@ function OfferedCard(props: { onAdd: () => Promise<void>; onDismiss: () => void 
   );
 }
 
-function MessageForm(props: { onWrite: (text: string) => Promise<void> }) {
+function MessageForm(props: { isShown: boolean; onWrite: (text: string) => Promise<void> }) {
   let form!: HTMLFormElement;
   let field!: HTMLTextAreaElement;
   const writing = createSubmission(async (text: string) => {
@@ -139,6 +139,7 @@ function MessageForm(props: { onWrite: (text: string) => Promise<void> }) {
   return (
     <form
       ref={form}
+      hidden={!props.isShown}
       onSubmit={(event) => {
         event.preventDefault();
         if (field.value.trim() !== "") void writing.submit(field.value);
@@ -164,26 +165,28 @@ function MessageForm(props: { onWrite: (text: string) => Promise<void> }) {
   );
 }
 
-type StartedSend = "pending" | Failure;
+type StartedSend = "pending" | "sent" | Failure;
 
 /**
- * why: what came of a send is kept by the message and above the forms, as the form that a message was
- * written in is gone once another card is picked.
+ * why: what came of a send is kept by its message and not by the form that wrote the message, as a message
+ * is also sent from the list, and the next is written while one is sent.
  */
 function createSends(send: (request: SendRequest) => Promise<unknown>) {
-  const [started, setStarted] = createSignal<ReadonlyMap<Link<unknown>, StartedSend>>(new Map());
-  const put = (message: Link<unknown>, send: StartedSend) => setStarted((held) => new Map(held).set(message, send));
+  const [sendsByMessage, setSendsByMessage] = createSignal<ReadonlyMap<Link<unknown>, StartedSend>>(new Map());
+  const put = (message: Link<unknown>, send: StartedSend) =>
+    setSendsByMessage((held) => new Map(held).set(message, send));
   return {
-    startedSendOf: (message: Link<unknown>): StartedSend | undefined => started().get(message),
-    // why: a send that did not fail stays pending until the list is read with its Outbound, so no send of
-    // the message is offered between the two.
+    startedSendOf: (message: Link<unknown>): StartedSend | undefined => sendsByMessage().get(message),
     start(request: SendRequest): void {
       put(request.root.link, "pending");
-      send(request).catch((error: unknown) => {
-        // why: the mailbox may have taken a message whose `send` fails, as when its answer is lost.
-        const unknownOutcome = `Whether the mailbox of the card took the message is not known: ${messageOf(error)}`;
-        put(request.root.link, { error: new Error(unknownOutcome) });
-      });
+      send(request).then(
+        () => put(request.root.link, "sent"),
+        (error: unknown) => {
+          // why: the mailbox may have taken a message whose `send` fails, as when its answer is lost.
+          const unknownOutcome = `Whether its mailbox took the last send of this message is not known: ${messageOf(error)}`;
+          put(request.root.link, { error: new Error(unknownOutcome) });
+        },
+      );
     },
   };
 }
@@ -193,16 +196,18 @@ type Sends = ReturnType<typeof createSends>;
 function SendOfMessage(props: { startedSend: StartedSend | undefined; onSend: (() => void) | undefined }) {
   const failure = () => (typeof props.startedSend === "object" ? props.startedSend : undefined);
   return (
-    <Show when={props.startedSend !== "pending"} fallback={<p class="note">Sending.</p>}>
-      <Show when={failure()} fallback={<p class="note">No send of this message is recorded.</p>}>
-        {(shownFailure) => failureView(shownFailure())}
-      </Show>
-      <Show when={props.onSend}>
-        {(onSend) => (
-          <button type="button" class="quiet" onClick={() => onSend()()}>
-            Send it
-          </button>
-        )}
+    <Show when={props.startedSend !== "sent"}>
+      <Show when={props.startedSend !== "pending"} fallback={<p class="note">Sending.</p>}>
+        <Show when={failure()} fallback={<p class="note">No send of this message is recorded.</p>}>
+          {(shownFailure) => failureView(shownFailure())}
+        </Show>
+        <Show when={props.onSend}>
+          {(onSend) => (
+            <button type="button" class="quiet" onClick={() => onSend()()}>
+              Send it
+            </button>
+          )}
+        </Show>
       </Show>
     </Show>
   );
@@ -214,7 +219,7 @@ function Conversation(props: {
   messages: readonly ChatMessageData[];
   contact: RecordedContactData | undefined;
   sends: Sends;
-  onWrite: (card: CardLink, text: string) => Promise<void>;
+  children: JSX.Element;
 }) {
   let list!: HTMLOListElement;
   createEffect(
@@ -254,14 +259,7 @@ function Conversation(props: {
       <Show when={props.messages.length === 0}>
         <p class="note">No messages yet.</p>
       </Show>
-      {/* why: a form of its own for each card, so what is typed for one card is not written to another. */}
-      <Show
-        when={props.contact?.card.link}
-        keyed
-        fallback={<p class="note">No contact of yours is of this identity, so there is no card to write to.</p>}
-      >
-        {(card) => <MessageForm onWrite={(text) => props.onWrite(card, text)} />}
-      </Show>
+      {props.children}
     </section>
   );
 }
@@ -377,8 +375,21 @@ function StartedChat(props: {
             messages={shown().messages}
             contact={shown().contact}
             sends={sends}
-            onWrite={write}
-          />
+          >
+            {/* why: a form for each card for as long as the card is listed, and not one for the card that is
+                shown, so what is typed for a card and what came of writing it are kept while another is shown. */}
+            <For each={props.reading.contacts} keyed={(contact) => contact.card.link}>
+              {(contact) => (
+                <MessageForm
+                  isShown={contact().card.link === shown().contact?.card.link}
+                  onWrite={(text) => write(contact().card.link, text)}
+                />
+              )}
+            </For>
+            <Show when={shown().contact === undefined}>
+              <p class="note">No contact of yours is of this identity, so there is no card to write to.</p>
+            </Show>
+          </Conversation>
         )}
       </Show>
     </main>

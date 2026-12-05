@@ -1,12 +1,14 @@
+import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
-import { heldObjects, type Store, Tasks, type UniformCollection } from "@estoc/store";
+import { heldObjects, type Store, sendableBlobs, Tasks, type UniformCollection } from "@estoc/store";
 import type { ListedAction } from "./action.ts";
 import type { App } from "./app.ts";
 import {
   actionSchema,
   actionsCall,
   blobCall,
+  bundleFileCall,
   growthCall,
   type LinkPageData,
   listSchema,
@@ -118,6 +120,11 @@ export class Runtime {
         const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
         return bytes === undefined ? {} : { bytes };
       }),
+      // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
+      // though the page reads each of those blobs by the call above.
+      answerTo(bundleFileCall, async ({ root: { link } }) => ({
+        file: encodeBundle(link, sendableBlobs((await store.closure(link)).values())),
+      })),
       answerTo(listsCall, async () => ({ lists: listDescriptions })),
       answerTo(pageCall, async ({ list: name, start, limit, blobCount }) => {
         const list = listsByName.get(name);

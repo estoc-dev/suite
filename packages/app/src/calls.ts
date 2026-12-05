@@ -7,6 +7,12 @@ export const blobCall = {
   result: schema("Blob Result", { bytes: optional(bytes()) }),
 };
 
+export const bundleFileCall = {
+  name: "bundleFile",
+  parameters: schema("Bundle File Parameters", { root: link() }),
+  result: schema("Bundle File Result", { file: bytes() }),
+};
+
 export const listsCall = {
   name: "lists",
   parameters: schema("Lists Parameters", {}),

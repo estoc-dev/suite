@@ -26,6 +26,9 @@ importers:
 
   packages/app:
     dependencies:
+      '@estoc/bundle':
+        specifier: workspace:*
+        version: link:../bundle
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
@@ -142,6 +145,9 @@ importers:
         specifier: workspace:*
         version: link:../store
     devDependencies:
+      '@estoc/app':
+        specifier: workspace:*
+        version: link:../app
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

@@ -16,6 +16,7 @@ import {
   actionSchema,
   actionsCall,
   blobCall,
+  bundleFileCall,
   type LinkPageData,
   type ListData,
   listSchema,
@@ -64,6 +65,10 @@ export class Client implements Reader {
     const { bytes } = await this.#caller.call(blobCall, { link: new LinkValue(link) });
     if (bytes !== undefined && linkOf(bytes) !== link) throw new Error(`the blob given for ${link} is another blob`);
     return bytes;
+  }
+
+  async bundleFileOf(root: Link<unknown>): Promise<Uint8Array> {
+    return (await this.#caller.call(bundleFileCall, { root: new LinkValue(root) })).file;
   }
 
   async lists(): Promise<EncodedObject<ListData>[]> {

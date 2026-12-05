@@ -1,0 +1,266 @@
+:root {
+  --ground: #f3f4f1;
+  --surface: #ffffff;
+  --ink: #16191b;
+  --muted: #5a6066;
+  --line: #d9dcd6;
+  --link: #2d5ba3;
+  --mine: #e4ebf5;
+  --bad: #8c1d16;
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--ground);
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body,
+h1,
+h2,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+
+.start label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.chat {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  height: 100%;
+}
+
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 16px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+aside section,
+nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.offer {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ground);
+}
+
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 20px 24px;
+}
+
+.messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.message {
+  align-self: flex-start;
+  max-width: min(520px, 80%);
+  padding: 6px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.mine {
+  align-self: flex-end;
+  background: var(--mine);
+}
+
+/* why: the line breaks and the spaces of a message are part of its text. */
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.conversation fieldset {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.muted,
+.note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.message .muted {
+  font-size: 11px;
+}
+
+.chat > .note {
+  padding: 24px;
+}
+
+.problem {
+  color: var(--bad);
+  font-size: 13px;
+}
+
+form .problem,
+.offer .problem {
+  margin-top: 8px;
+}
+
+input,
+textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+textarea {
+  resize: none;
+}
+
+input[readonly] {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+button {
+  padding: 5px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--surface);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button:disabled,
+fieldset:disabled button {
+  border-color: var(--line);
+  background: var(--line);
+  color: var(--muted);
+  cursor: default;
+}
+
+.quiet {
+  padding: 4px 10px;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.peer {
+  width: 100%;
+  padding: 6px 10px;
+  border-color: transparent;
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peer:hover {
+  background: var(--ground);
+}
+
+.peer[aria-current] {
+  background: var(--mine);
+  font-weight: 500;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .chat {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  aside {
+    max-height: 40vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

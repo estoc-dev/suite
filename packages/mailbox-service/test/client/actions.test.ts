@@ -10,6 +10,7 @@ import {
   acknowledgementSchema,
   fetchService,
   mailboxOfferSchema,
+  offersOfService,
   openedMailboxSchema,
   openInbox,
   serviceSchema,
@@ -78,6 +79,16 @@ describe("Fetch Service", () => {
     const signature = await signatures.read(result.data.service.link, store);
     expect(signature.signedIdentity.identity.identifier).toBe(serviceRoot.link);
     expect((await readObject(store, signature.object, serviceSchema)).data.origin).toBe(origin);
+  });
+
+  it("gives a Service whose offers a reader of the store reads, the Account offer and the Mailbox offer of the service", async () => {
+    const { origin } = await startService();
+    const { store } = await personWithRootSecretKey();
+
+    const { result } = await perform(tasksOf(store), fetchService, { origin });
+    const { accountOffers, mailboxOffers } = await offersOfService(result.data.service.link, store);
+    expect(accountOffers.map(({ link }) => link)).toEqual([accountOffer.link]);
+    expect(mailboxOffers.map(({ link }) => link)).toEqual([mailboxOffer.link]);
   });
 
   it("commits the bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {

@@ -1,10 +1,11 @@
-import { identityKit, type SignedIdentityObject } from "@estoc/identity";
+import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import {
   AbsentBlob,
   decodeObject,
   type EncodedObject,
   type Link,
   type LinkValue,
+  type Reader,
   readObject,
   type Schema,
   schemaOf,
@@ -37,11 +38,11 @@ export interface HeldService {
 async function offersOfSchema<F extends ValueMap & { readonly identity: LinkValue<unknown> }>(
   schema: Schema<F>,
   listing: { readonly identifier: Link<unknown>; readonly offers: readonly LinkValue<unknown>[] },
-  reading: Reading,
+  reader: Reader,
 ): Promise<EncodedObject<F>[]> {
   const offers: EncodedObject<F>[] = [];
   for (const { link } of listing.offers) {
-    const bytes: Uint8Array | undefined = await reading.get(link);
+    const bytes = await reader.get(link);
     if (bytes === undefined) throw new AbsentBlob(link);
     if (schemaOf(bytes) !== schema.link) continue;
     const offer = decodeObject(bytes, schema);
@@ -57,20 +58,35 @@ async function offersOfSchema<F extends ValueMap & { readonly identity: LinkValu
  * why: a Service is read whole, whatever part of it is asked for, so one that is refused for an offer
  * that it lists is refused as where to pick up as well.
  */
-export async function readService(link: Link<unknown>, reading: Reading): Promise<HeldService> {
-  const serviceSignature = await signatures.read(link, reading);
-  await checkHonors(peopleIn(reading), serviceSignature);
-  const { signedIdentity, object } = serviceSignature;
-  const { origin, at, offers } = (await readObject(reading, object, serviceSchema)).data;
+async function serviceSignedBy({ link, signedIdentity, object }: Signature, reader: Reader): Promise<HeldService> {
+  const { origin, at, offers } = (await readObject(reader, object, serviceSchema)).data;
   const listing = { identifier: signedIdentity.identity.identifier, offers };
   return {
     signedIdentity,
     origin: new ServiceOrigin(origin),
     at,
     link,
-    accountOffers: await offersOfSchema(accountOfferSchema, listing, reading),
-    mailboxOffers: await offersOfSchema(mailboxOfferSchema, listing, reading),
+    accountOffers: await offersOfSchema(accountOfferSchema, listing, reader),
+    mailboxOffers: await offersOfSchema(mailboxOfferSchema, listing, reader),
   };
+}
+
+export async function readService(link: Link<unknown>, reading: Reading): Promise<HeldService> {
+  const serviceSignature = await signatures.read(link, reading);
+  await checkHonors(peopleIn(reading), serviceSignature);
+  return serviceSignedBy(serviceSignature, reading);
+}
+
+/**
+ * must: give the `service` of a `fetchService` that was performed on the store that the reader reads,
+ * as the signature over the Service is verified here and whether that store honors it is not checked.
+ */
+export async function offersOfService(
+  service: Link<unknown>,
+  reader: Reader,
+): Promise<Pick<HeldService, "accountOffers" | "mailboxOffers">> {
+  const { accountOffers, mailboxOffers } = await serviceSignedBy(await signatures.read(service, reader), reader);
+  return { accountOffers, mailboxOffers };
 }
 
 export async function latestServiceOf(identifier: Link<unknown>, reading: Reading): Promise<HeldService | undefined> {

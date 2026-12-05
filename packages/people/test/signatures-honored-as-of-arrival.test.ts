@@ -82,6 +82,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(await rowsIn(store, signaturesHonoredAsOfArrival)).toEqual([
       {
         identifier: new LinkValue(first.identity.identifier),
+        signedIdentity: new LinkValue(first.link),
         signature: new LinkValue(signature.link),
         object: new LinkValue(hello.link),
       },

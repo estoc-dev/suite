@@ -7,6 +7,7 @@ import {
   contactsIn,
   mailboxNamed,
   publish,
+  receive,
   recordSecretKey,
   secretKey,
   storeHolding,
@@ -50,6 +51,39 @@ describe("the written cards of a store", () => {
     const card = await makeCardIn(store, "Alice");
     expect(await writtenCardsIn(store)).toEqual([
       { signedIdentity: laterAlice.link, identifier, card, name: "Alice", mailbox: home.link },
+    ]);
+  });
+
+  it("list the identity version that signed a card and not the one that came since", async () => {
+    const store = await aliceStore();
+    const card = await makeCardIn(store, "Alice");
+    await receive(await publish(aliceKey.signer, { prior: alice, at: 1_500 }), store, 2_000);
+    expect(await writtenCardsIn(store)).toEqual([
+      { signedIdentity: alice.link, identifier, card, name: "Alice", mailbox: home.link },
+    ]);
+  });
+
+  it("keep a card that an agent key signed after a version of its identity comes that takes the key out, and the store records no other key of the identity", async () => {
+    const [rootKey, deviceKey] = [secretKey(11), secretKey(12)];
+    const withDevice = await publish(rootKey.signer, { agents: [deviceKey.signer.key], at: 0 });
+    const store = await storeHolding(withDevice, home);
+    await recordSecretKey(store, deviceKey);
+    const { card } = (
+      await perform(tasksOver(store), makeCard, {
+        actor: new LinkValue(withDevice.link),
+        name: "Alice",
+        mailbox: new LinkValue(home.link),
+      })
+    ).result.data;
+    await receive(await publish(rootKey.signer, { prior: withDevice, at: 1_500 }), store, 2_000);
+    expect(await writtenCardsIn(store)).toEqual([
+      {
+        signedIdentity: withDevice.link,
+        identifier: withDevice.identity.identifier,
+        card: card.link,
+        name: "Alice",
+        mailbox: home.link,
+      },
     ]);
   });
 

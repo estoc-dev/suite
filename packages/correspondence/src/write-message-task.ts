@@ -2,7 +2,7 @@ import type { Signature, SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Actor } from "@estoc/people";
-import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
+import { type Batch, joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
 import { contacts } from "./contacts.ts";
 import { messageSchema } from "./message.ts";
 
@@ -22,7 +22,7 @@ export class WriteMessageTask implements Task<WrittenMessage> {
     this.#body = body;
   }
 
-  async outcomeAt(reading: Reading): Promise<TaskOutcome<WrittenMessage>> {
+  async outcomeAt(reading: Reading): Promise<TaskOutcome<WrittenMessage> & { readonly batch: Batch }> {
     // why: the contact is read by the reading the message is signed at, so whom the message is to and
     // where it is to be sent are of one state of the store.
     const { identifier, mailbox } = await this.#contactAt(reading);

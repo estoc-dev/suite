@@ -2,8 +2,8 @@ import { identityKit } from "@estoc/identity";
 import { type LinkValue, readObjectFitting } from "@estoc/object";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import {
-  type ArrivalData,
   arrivalSchema,
+  earliestArrivals,
   type Index,
   indexOver,
   memberObjectOf,
@@ -82,17 +82,11 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
   },
 );
 
-/** must: give `earliestArrivals` with at most one row of each object. */
+/** must: the function table of a store that reads this index holds the `arrivalFunctions` of `@estoc/store`. */
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
-  earliestArrivals: UniformCollection<ArrivalData>,
 ): Index<VerifiedSignatureData> {
-  const givenArrival = memberObjectOf(earliestArrivals.rowSchema);
-  const arrivals = earliestArrivals.rowsTaking(arrivalSchema, {
-    object: givenArrival.field("object"),
-    at: givenArrival.field("at"),
-  });
-  const rowsOfObjects = arrivals
+  const rowsOfObjects = earliestArrivals
     .rowsTaking(rowOfObjectSchema, { object: arrival.field("object"), row: arrival.link })
     .union(
       identityVersions.rowsTaking(rowOfObjectSchema, {

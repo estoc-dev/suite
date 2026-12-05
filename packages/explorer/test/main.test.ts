@@ -13,8 +13,16 @@ import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/ma
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
-import { identityVersions, signedIdentityArrivals } from "@estoc/people";
-import { FunctionTable, recordedStatements, SqliteBackend, Store, Tasks, writtenObjectsOf } from "@estoc/store";
+import { identityVersions } from "@estoc/people";
+import {
+  earliestArrivals,
+  FunctionTable,
+  recordedStatements,
+  SqliteBackend,
+  Store,
+  Tasks,
+  writtenObjectsOf,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
@@ -141,7 +149,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Held Keys", ["key"]],
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
-      ["Earliest Arrivals of Roots and Signed Identities", ["object"]],
+      ["Earliest Arrivals", ["object"]],
       ["Locations", ["identifier", "at", "service"]],
       ["Acknowledgements", ["acceptance", "acknowledgement"]],
       ["Opened Mailboxes", ["transport", "acknowledgement"]],
@@ -161,10 +169,10 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(recorded.rows.map((bytes) => decodeObject(bytes, recordedSignatures.rowSchema).data.signature.link)).toEqual(
       [signature.link],
     );
-    const arrivals = await client.page("Earliest Arrivals of Roots and Signed Identities", 0, 10);
-    expect(
-      arrivals.rows.map((bytes) => decodeObject(bytes, signedIdentityArrivals.rowSchema).data.object.link).sort(),
-    ).toEqual([note.link, signature.link, signedIdentity.link].sort());
+    const arrivals = await client.page("Earliest Arrivals", 0, 100);
+    expect(arrivals.rows.map((bytes) => decodeObject(bytes, earliestArrivals.rowSchema).data.object.link)).toEqual(
+      expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]),
+    );
     const versions = await client.page("Identity Versions", 0, 10);
     expect(
       versions.rows.map((bytes) => decodeObject(bytes, identityVersions.rowSchema).data.signedIdentity.link),
@@ -263,11 +271,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       const runtime = await start([database, pages]);
       const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
       await once(socket, "open");
-      const page = await new Client(socketChannel(socket)).page(
-        "Earliest Arrivals of Roots and Signed Identities",
-        0,
-        10,
-      );
+      const page = await new Client(socketChannel(socket)).page("Earliest Arrivals", 0, 10);
       socket.terminate();
       expect(await runtime.stop()).toBe(0);
       return page;
@@ -281,7 +285,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       }
     };
     const first = await arrivalsShown();
-    expect(first.rowCount).toBe(3);
+    expect(first.rowCount).toBeGreaterThan(0);
     const outcomeCount = keptOutcomeCount();
     expect(outcomeCount).toBeGreaterThan(0);
     expect(await arrivalsShown()).toEqual(first);

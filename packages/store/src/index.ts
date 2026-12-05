@@ -3,7 +3,7 @@ export {
   type ArrivalData,
   arrivalFunctions,
   arrivalSchema,
-  earliestArrivalsOf,
+  earliestArrivals,
 } from "./arrival.ts";
 export { type Batch, joinedBatch, RefusedBatch } from "./batch.ts";
 export {

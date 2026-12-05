@@ -1,0 +1,97 @@
+import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
+import { mailboxSchema } from "@estoc/mailbox";
+import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { peopleFunctions } from "@estoc/people";
+import { schema, string } from "@estoc/schema";
+import {
+  arrivalFunctions,
+  FunctionTable,
+  ReceiveBundleTask,
+  recordedStatements,
+  SqliteBackend,
+  Store,
+  Tasks,
+  type UniformCollection,
+} from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
+import { cardSchema, contactSchema, contacts, type RecordedContactData } from "../src/index.ts";
+
+export const { publish, signatures } = identityKit;
+
+export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
+
+export const newStore = (): Store =>
+  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+
+export const tasksOver = (store: Store, at = 1_000): Tasks => new Tasks(store, () => at);
+
+const transportSchema = schema("Test Transport", { name: string() });
+
+export function mailboxNamed(name: string) {
+  const transport = encodeObject(transportSchema, { name });
+  const mailbox = encodeObject(mailboxSchema, {
+    key: new Uint8Array(32).fill(7),
+    transport: new LinkValue(transport.link),
+  });
+  return { link: mailbox.link, blobs: [...blobsOf(mailbox), ...blobsOf(transport)] };
+}
+
+export const cardOf = (name: string, mailbox: ReturnType<typeof mailboxNamed>) => {
+  const card = encodeObject(cardSchema, { name, mailbox: new LinkValue(mailbox.link) });
+  return { link: card.link, blobs: [...blobsOf(card), ...mailbox.blobs] };
+};
+
+export interface HeldObject {
+  readonly link: Link<unknown>;
+  readonly blobs: readonly Uint8Array[];
+}
+
+export type HeldSignature = HeldObject & { readonly link: Link<EncodedObject<SignatureData>> };
+
+export function heldWith<L extends Link<unknown>>(
+  { link, blobs }: HeldObject & { readonly link: L },
+  ...others: readonly HeldObject[]
+): HeldObject & { readonly link: L } {
+  return { link, blobs: [...blobs, ...others.flatMap((other) => other.blobs)] };
+}
+
+export function contactOf(card: HeldSignature): HeldObject {
+  const contact = encodeObject(contactSchema, { card: new LinkValue(card.link) });
+  return heldWith({ link: contact.link, blobs: blobsOf(contact) }, card);
+}
+
+export async function storeHolding(...held: readonly HeldObject[]): Promise<Store> {
+  const store = newStore();
+  await store.commit({ roots: held.map(({ link }) => link), blobs: held.flatMap(({ blobs }) => blobs) });
+  return store;
+}
+
+export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject) =>
+  store.commit({ statements: [link], blobs });
+
+export const receive = ({ link, blobs }: HeldObject, store: Store, at?: number) =>
+  tasksOver(store, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
+
+export const recordedIn = async (store: Store): Promise<Link<unknown>[]> =>
+  recordedStatements.boundTo(await store.snapshot()).members();
+
+export const blobCountOf = async (store: Store): Promise<number> => (await store.snapshot()).blobCount;
+
+export interface ListedContact {
+  readonly identifier: Link<unknown>;
+  readonly card: Link<unknown>;
+  readonly name: string;
+  readonly mailbox: Link<unknown>;
+}
+
+export async function contactsIn(store: Store, rows: UniformCollection<RecordedContactData> = contacts) {
+  const listed: ListedContact[] = [];
+  for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("identifier", "name", "mailbox", "card"))
+    listed.push({
+      identifier: data.identifier.link,
+      card: data.card.link,
+      name: data.name,
+      mailbox: data.mailbox.link,
+    });
+  return listed;
+}

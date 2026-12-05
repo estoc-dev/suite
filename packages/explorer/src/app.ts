@@ -1,6 +1,6 @@
 import { type App, listedAction, listOf, storeLists } from "@estoc/app";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
-import { heldMailboxKeys, type Options, send } from "@estoc/mailbox";
+import { heldMailboxKeys, type Options, recordedOutbounds, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import {
   acceptAccountOffer,
@@ -31,6 +31,7 @@ export const explorerApp: App = {
     listOf(heldKeys, "Held Keys", ["key"]),
     listOf(identityVersions, "Identity Versions", ["identifier", "at", "signedIdentity"]),
     listOf(heldMailboxKeys, "Held Mailbox Keys", ["key"]),
+    listOf(recordedOutbounds, "Recorded Outbounds", ["at", "bundle", "mailbox"]),
     listOf(earliestArrivals, "Earliest Arrivals", ["object"]),
     listOf(locations, "Locations", ["identifier", "at", "service"]),
     listOf(acknowledgements, "Acknowledgements", ["acceptance", "acknowledgement"]),

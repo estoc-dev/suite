@@ -149,6 +149,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Held Keys", ["key"]],
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
+      ["Recorded Outbounds", ["at", "bundle", "mailbox"]],
       ["Earliest Arrivals", ["object"]],
       ["Locations", ["identifier", "at", "service"]],
       ["Acknowledgements", ["acceptance", "acknowledgement"]],
@@ -161,6 +162,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       { key: new LinkValue(agentKey.key.link), secretKey: new LinkValue(agentKey.link) },
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
+    expect(await client.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Locations", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Acknowledgements", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Opened Mailboxes", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });

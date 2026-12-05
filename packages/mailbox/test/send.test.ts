@@ -3,7 +3,14 @@ import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
-import { MailboxKey, mailboxSchema, outboundSchema, send, UndeliveredMessage } from "../src/index.ts";
+import {
+  MailboxKey,
+  mailboxSchema,
+  outboundSchema,
+  recordedOutbounds,
+  send,
+  UndeliveredMessage,
+} from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
 import { tasksAt } from "./task.ts";
@@ -84,5 +91,37 @@ describe("Send", () => {
     await expect(perform(tasks, send, request, environment)).rejects.toThrow(mailboxSchema.link);
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(store)).toEqual(recordedBefore);
+  });
+});
+
+describe("the recorded Outbounds of a store", () => {
+  async function outboundsIn(store: Store) {
+    const listed: [bundle: unknown, mailbox: unknown, at: number][] = [];
+    for await (const { data } of recordedOutbounds.boundTo(await store.snapshot()).orderedBy("at"))
+      listed.push([data.bundle.link, data.mailbox.link, data.at]);
+    return listed;
+  }
+
+  it("list the root, the mailbox and the time of each send that the mailbox took", async () => {
+    const { store, tasks, mailbox, environment } = await prepareSender();
+    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    expect(await outboundsIn(store)).toEqual([]);
+
+    await perform(tasks, send, request, environment);
+    expect(await outboundsIn(store)).toEqual([[hello.link, mailbox.link, 1000]]);
+
+    await perform(new Tasks(store, () => 2000), send, request, environment);
+    expect(await outboundsIn(store)).toEqual([
+      [hello.link, mailbox.link, 1000],
+      [hello.link, mailbox.link, 2000],
+    ]);
+  });
+
+  it("list nothing of a send that the mailbox turned back", async () => {
+    const { store, tasks, queue, mailbox, environment } = await prepareSender();
+    queue.turnBack("gone");
+    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    await expect(perform(tasks, send, request, environment)).rejects.toThrow(UndeliveredMessage);
+    expect(await outboundsIn(store)).toEqual([]);
   });
 });

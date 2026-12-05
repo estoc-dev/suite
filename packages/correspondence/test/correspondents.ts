@@ -21,15 +21,17 @@ export interface Correspondent {
 
 export class Correspondents {
   readonly network: MemoryNetwork;
+  readonly #emptyStore: () => Store;
   #now = 0;
   #keyFill = 0;
 
-  constructor(faults: Faults = {}) {
+  constructor(faults: Faults = {}, emptyStore: () => Store = newStore) {
     this.network = new MemoryNetwork(faults);
+    this.#emptyStore = emptyStore;
   }
 
   async join(name: string): Promise<Correspondent> {
-    const store = newStore();
+    const store = this.#emptyStore();
     const tasks = new Tasks(store, () => ++this.#now);
     const key = secretKey(++this.#keyFill);
     const signedIdentity = await publish(key.signer, { at: 0 });

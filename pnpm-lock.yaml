@@ -121,6 +121,52 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
 
+  packages/chat:
+    dependencies:
+      '@estoc/app':
+        specifier: workspace:*
+        version: link:../app
+      '@estoc/correspondence':
+        specifier: workspace:*
+        version: link:../correspondence
+      '@estoc/identity':
+        specifier: workspace:*
+        version: link:../identity
+      '@estoc/keyring':
+        specifier: workspace:*
+        version: link:../keyring
+      '@estoc/mailbox':
+        specifier: workspace:*
+        version: link:../mailbox
+      '@estoc/mailbox-service':
+        specifier: workspace:*
+        version: link:../mailbox-service
+      '@estoc/object':
+        specifier: workspace:*
+        version: link:../object
+      '@estoc/people':
+        specifier: workspace:*
+        version: link:../people
+      '@estoc/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@estoc/store':
+        specifier: workspace:*
+        version: link:../store
+    devDependencies:
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.5
+      typescript:
+        specifier: ~7.0.0
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+
   packages/correspondence:
     dependencies:
       '@estoc/identity':

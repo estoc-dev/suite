@@ -21,6 +21,8 @@ import {
   messages,
   type RecordedContactData,
   type SignedMessageData,
+  type WrittenCardData,
+  writtenCards,
 } from "../src/index.ts";
 
 export const { publish, signatures } = identityKit;
@@ -95,6 +97,23 @@ export async function contactsIn(store: Store, rows: UniformCollection<RecordedC
   const listed: ListedContact[] = [];
   for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("identifier", "name", "mailbox", "card"))
     listed.push({
+      identifier: data.identifier.link,
+      card: data.card.link,
+      name: data.name,
+      mailbox: data.mailbox.link,
+    });
+  return listed;
+}
+
+export interface ListedWrittenCard extends ListedContact {
+  readonly signedIdentity: Link<unknown>;
+}
+
+export async function writtenCardsIn(store: Store, rows: UniformCollection<WrittenCardData> = writtenCards) {
+  const listed: ListedWrittenCard[] = [];
+  for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("identifier", "name", "mailbox", "card"))
+    listed.push({
+      signedIdentity: data.signedIdentity.link,
       identifier: data.identifier.link,
       card: data.card.link,
       name: data.name,

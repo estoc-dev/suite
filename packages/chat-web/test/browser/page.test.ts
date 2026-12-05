@@ -51,16 +51,22 @@ async function openPage(address: string): Promise<Page> {
   return page;
 }
 
-// why: the alerts are read with the heading, so a start that does not come about says what the page said.
-const headingAndAlertsOf = async (page: Page) => ({
+// why: the alerts and the field of the name are read with the heading, so a start that does not come about
+// says what the page said, what it was asked to start with and whether it is starting.
+const startOf = async (page: Page) => ({
   heading: await page.getByRole("heading", { level: 1 }).allTextContents(),
   alerts: await page.getByRole("alert").allTextContents(),
+  nameFields: await page
+    .getByRole("textbox", { name: "Your name" })
+    .evaluateAll((fields) =>
+      fields.map((field) => ({ value: (field as HTMLInputElement).value, isDisabled: field.matches(":disabled") })),
+    ),
 });
 
 async function start(page: Page, name: string): Promise<string> {
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   await page.getByRole("button", { name: "Start" }).click();
-  await expect.poll(() => headingAndAlertsOf(page)).toEqual({ heading: [name], alerts: [] });
+  await expect.poll(() => startOf(page)).toEqual({ heading: [name], alerts: [], nameFields: [] });
   return page.getByRole("textbox", { name: "Link of your card" }).inputValue();
 }
 

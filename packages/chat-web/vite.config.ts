@@ -25,11 +25,11 @@ export default defineConfig(({ command }) => ({
         test: {
           name: "chromium",
           include: ["test/browser/*.test.ts"],
-          testTimeout: 60_000,
+          testTimeout: 180_000,
           hookTimeout: 60_000,
-          // why: the page is shown once the worker has loaded SQLite and opened the files of the origin, which a
-          // busy machine takes more than the second of the default for.
-          expect: { poll: { timeout: 20_000 } },
+          // why: a start is five actions and the readings of the lists as the store grows, all in one worker,
+          // which took 6 seconds on an idle machine and 19 while the other tests of the workspace ran.
+          expect: { poll: { timeout: 60_000 } },
         },
       },
     ],

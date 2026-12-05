@@ -372,7 +372,7 @@ describe("the page of a chat with a contact", () => {
     await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
     await expect.poll(() => alertsOf(root)).toEqual(["the list is not read"]);
     expect(messagesOf(root)).toEqual([["mine", "hi Bob"]]);
-    expect([sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
+    await expect.poll(() => [sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
   });
 
   it("shows a text that is written and says that the mailbox of the contact is not known to have taken it when that mailbox is not reached", async () => {

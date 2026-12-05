@@ -74,7 +74,7 @@ describe("Receive Bundle File", () => {
     expect(await blobCountOf(store)).toBe(0);
   });
 
-  it("fails for a file that leaves out a blob that its root links to, and writes nothing", async () => {
+  it("fails for a file that leaves out a blob that its root links to and the store does not hold, and writes nothing", async () => {
     const store = emptyStore();
     const file = encodeBundle(note.link, [note.bytes, noteSchema.bytes, rootSchema.bytes]);
     const performed = perform(new Tasks(store, () => 7_000), receiveBundleFile, { file });

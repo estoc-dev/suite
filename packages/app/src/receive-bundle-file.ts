@@ -9,7 +9,7 @@ import { actionOver, type InboundObject, ReceiveBundleTask } from "@estoc/store"
  */
 export const receiveBundleFile = actionOver(
   schema("Receive Bundle File", { file: bytes() }),
-  schema("Received Bundle File", { root: link(), inbound: link<InboundObject>() }),
+  schema("Received Bundle File", { root: link<never>(), inbound: link<InboundObject>() }),
   async ({ file }, tasks) => {
     const bundle = decodeBundle(file);
     const inbound = await tasks.run(new ReceiveBundleTask(bundle));

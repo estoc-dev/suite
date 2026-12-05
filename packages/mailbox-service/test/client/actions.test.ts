@@ -80,6 +80,15 @@ describe("Fetch Service", () => {
     expect((await readObject(store, signature.object, serviceSchema)).data.origin).toBe(origin);
   });
 
+  it("gives the Account offer and the Mailbox offer that the Service lists", async () => {
+    const { origin } = await startService();
+    const { store } = await personWithRootSecretKey();
+
+    const { accountOffers, mailboxOffers } = (await perform(tasksOf(store), fetchService, { origin })).result.data;
+    expect(accountOffers.map(({ link }) => link)).toEqual([accountOffer.link]);
+    expect(mailboxOffers.map(({ link }) => link)).toEqual([mailboxOffer.link]);
+  });
+
   it("commits the bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startService();
     const { store } = await personWithRootSecretKey();

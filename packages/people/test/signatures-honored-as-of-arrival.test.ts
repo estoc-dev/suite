@@ -1,6 +1,6 @@
-import { ed25519, eip191, type Signature, type SignedIdentityObject } from "@estoc/identity";
-import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
-import { schema, string } from "@estoc/schema";
+import { ed25519, eip191 } from "@estoc/identity";
+import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   FunctionTable,
@@ -18,7 +18,6 @@ import {
   honoredSignaturesAmong,
   peopleFunctions,
   signaturesHonoredAsOfArrivalAmong,
-  signedIdentityArrivals,
   type VerifiedSignatureData,
   verifiedSignaturesOf,
   verifiedSignaturesOver,
@@ -30,24 +29,26 @@ const hello = encodeObject(noteSchema, { text: "hello" });
 const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "hello" });
 
-const signaturesHonoredAsOfArrival = signaturesHonoredAsOfArrivalAmong(
-  verifiedSignaturesOver(heldBlobs),
-  signedIdentityArrivals,
-);
+const signaturesHonoredAsOfArrival = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOver(heldBlobs));
 
-type Held = Signature | SignedIdentityObject;
+const envelopeSchema = schema("Envelope", { enclosed: link() });
+
+interface HeldObject {
+  readonly link: Link<unknown>;
+  readonly blobs: readonly Uint8Array[];
+}
 
 const emptyStore = () =>
   new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
 
-async function write(store: Store, ...held: readonly Held[]): Promise<void> {
+async function write(store: Store, ...held: readonly HeldObject[]): Promise<void> {
   await store.commit({
     roots: held.map(({ link }) => link),
     blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
   });
 }
 
-async function storeHolding(...arrivals: readonly (readonly [Held, number])[]): Promise<Store> {
+async function storeHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Store> {
   const store = emptyStore();
   for (const [held, at] of arrivals) {
     await write(store, held);
@@ -86,6 +87,14 @@ describe("the signatures honored as of when each came, among verified ones", () 
       },
     ]);
     expect(await signaturesIn(store, honoredSignaturesAmong(verifiedSignaturesOver(heldBlobs)))).toEqual([]);
+  });
+
+  it("hold a signature that came in the closure of what was written before that identity version", async () => {
+    const { first, second, signature } = await chain();
+    const envelope = encodeObject(envelopeSchema, { enclosed: new LinkValue(signature.link) });
+    const enclosing = { link: envelope.link, blobs: [...blobsOf(envelope), ...signature.blobs] };
+    expect(await signaturesIn(await storeHolding([first, 1], [enclosing, 5], [second, 9]))).toEqual([signature.link]);
+    expect(await signaturesIn(await storeHolding([first, 1], [second, 5], [enclosing, 9]))).toEqual([]);
   });
 
   it("hold none of a signature that came after, though the identity version it carries lists its key", async () => {
@@ -142,10 +151,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
       await signatures.sign(card, wallet, published),
     ];
     const store = await storeHolding([overNote, 1], [overCard, 1]);
-    const amongNoteSignatures = signaturesHonoredAsOfArrivalAmong(
-      verifiedSignaturesOf(noteSchema, heldBlobs),
-      signedIdentityArrivals,
-    );
+    const amongNoteSignatures = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(noteSchema, heldBlobs));
     expect(await signaturesIn(store, amongNoteSignatures)).toEqual([overNote.link]);
     expect(await signaturesIn(store)).toEqual(sortedLinksOf([overNote, overCard]));
   });
@@ -156,10 +162,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const store = await storeHolding([first, 1], [second, 5], [signature, 9], [byPhone, 9]);
     const verifiedNoteSignatures = verifiedSignaturesOf(noteSchema, heldBlobs);
     const notes = linkedBlob.rowsTaking(noteSchema, { text: memberObjectOf(noteSchema).field("text") });
-    const amongJoined = signaturesHonoredAsOfArrivalAmong(
-      verifiedNoteSignatures.rowsJoinedAt("object", notes),
-      signedIdentityArrivals,
-    );
+    const amongJoined = signaturesHonoredAsOfArrivalAmong(verifiedNoteSignatures.rowsJoinedAt("object", notes));
     expect(await signaturesIn(store, amongJoined)).toEqual([byPhone.link]);
     expect(await signaturesIn(store)).toEqual([byPhone.link]);
   });

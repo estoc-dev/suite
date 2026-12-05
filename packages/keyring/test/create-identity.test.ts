@@ -1,9 +1,10 @@
 import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
-import { peopleFunctions, signedIdentityArrivals } from "@estoc/people";
+import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
+  earliestArrivals,
   FunctionTable,
   perform,
   recordedStatements,
@@ -61,7 +62,7 @@ describe("Create Identity", () => {
     const store = newStore();
     const { result } = await perform(tasksOver(store), createIdentity, { scheme: ed25519.name });
     const { signedIdentity } = result.data;
-    const arrivals = signedIdentityArrivals.rowsWhere("object", new LinkValue(signedIdentity.link));
+    const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(signedIdentity.link));
     const times: number[] = [];
     for await (const { data } of arrivals.boundTo(await store.snapshot())) times.push(data.at);
     expect(times).toEqual([NOW]);

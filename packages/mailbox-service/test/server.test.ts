@@ -17,7 +17,7 @@ import { peopleFunctions, peopleIn } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
 import {
   arrivalFunctions,
-  earliestArrivalsOf,
+  earliestArrivals,
   FunctionTable,
   recordedWrittenObjects,
   recordSchema,
@@ -75,7 +75,6 @@ import {
   setUpService,
   signatures,
   signedAtOrigins,
-  signedIdentities,
   signer,
   taskHolder,
   terms,
@@ -600,7 +599,7 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     const { object } = await signatureIn(acknowledgement, acknowledgement.link);
     const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
     const { link } = acceptance.signature.signedIdentity;
-    const arrivals = earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot());
+    const arrivals = earliestArrivals.boundTo(await store.snapshot());
     expect(await dataOf(arrivals.rowsWhere("object", new LinkValue(link)))).toEqual([
       { object: new LinkValue(link), at: at - 1 },
     ]);
@@ -708,7 +707,7 @@ describe("a mailbox service started again", () => {
       origin: "https://post.example",
       at: 2_000,
     });
-    const arrivals = earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot());
+    const arrivals = earliestArrivals.boundTo(await store.snapshot());
     expect(await dataOf(arrivals.rowsWhere("object", new LinkValue(crisis.link)))).toEqual([]);
 
     const startedAgain = await memoryService({ store, origin: "https://post.example", start: 3_000 });

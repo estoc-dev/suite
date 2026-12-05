@@ -1,11 +1,10 @@
 import { LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { signedIdentityArrivals } from "@estoc/people";
-import { perform, writtenObjectSchema } from "@estoc/store";
+import { earliestArrivals, perform, writtenObjectSchema } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {
   blobCountOf,
-  type Held,
+  type HeldObject,
   mailboxNamed,
   publish,
   recordedIn,
@@ -21,7 +20,7 @@ const alice = await publish(aliceKey.signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
 const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(mailbox.link) };
 
-async function aliceStore(...held: readonly Held[]) {
+async function aliceStore(...held: readonly HeldObject[]) {
   const store = await storeHolding(alice, ...held);
   await recordSecretKey(store, aliceKey);
   return store;
@@ -63,7 +62,7 @@ describe("Make Card", () => {
   it("gives a Signature whose earliest arrival is at the time of the reading", async () => {
     const store = await aliceStore(mailbox);
     const { result } = await perform(tasksOver(store, 2_000), makeCard, request);
-    const arrivals = signedIdentityArrivals.rowsWhere("object", new LinkValue(result.data.card.link));
+    const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(result.data.card.link));
     const times: number[] = [];
     for await (const { data } of arrivals.boundTo(await store.snapshot())) times.push(data.at);
     expect(times).toEqual([2_000]);

@@ -1,5 +1,5 @@
-import { identityKit } from "@estoc/identity";
-import { LinkValue, readObjectFitting, type Schema } from "@estoc/object";
+import { identityKit, type SignatureData } from "@estoc/identity";
+import { type EncodedObject, LinkValue, readObjectFitting, type Schema } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import {
   anyMemberObject,
@@ -16,7 +16,7 @@ const { signatures } = identityKit;
 
 export const verifiedSignatureSchema = schema("Verified Signature", {
   identifier: link(),
-  signature: link(),
+  signature: link<EncodedObject<SignatureData>>(),
   object: link(),
 });
 

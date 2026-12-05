@@ -14,8 +14,8 @@ import {
   recordedIdentityVersions,
   recordedSignatures,
 } from "@estoc/mailbox-service";
-import { identityVersions, peopleFunctions, signedIdentityArrivals } from "@estoc/people";
-import { arrivalFunctions } from "@estoc/store";
+import { identityVersions, peopleFunctions } from "@estoc/people";
+import { arrivalFunctions, earliestArrivals } from "@estoc/store";
 
 const environment: Options = { transports: [httpTransport] };
 
@@ -31,7 +31,7 @@ export const explorerApp: App = {
     listOf(heldKeys, "Held Keys", ["key"]),
     listOf(identityVersions, "Identity Versions", ["identifier", "at", "signedIdentity"]),
     listOf(heldMailboxKeys, "Held Mailbox Keys", ["key"]),
-    listOf(signedIdentityArrivals, "Earliest Arrivals of Roots and Signed Identities", ["object"]),
+    listOf(earliestArrivals, "Earliest Arrivals", ["object"]),
     listOf(locations, "Locations", ["identifier", "at", "service"]),
     listOf(acknowledgements, "Acknowledgements", ["acceptance", "acknowledgement"]),
     listOf(openedMailboxes, "Opened Mailboxes", ["transport", "acknowledgement"]),

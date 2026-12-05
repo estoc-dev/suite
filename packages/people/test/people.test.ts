@@ -1,7 +1,7 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { arrivalFunctions, earliestArrivalsOf, FunctionTable, failureSchema, SqliteBackend, Store } from "@estoc/store";
+import { arrivalFunctions, earliestArrivals, FunctionTable, failureSchema, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import {
@@ -179,7 +179,7 @@ describe("an identity version received from elsewhere", () => {
     const store = emptyStore();
     await tasksAt(store, 5).run(new ReceiveIdentityVersionTask(later));
 
-    const arrivals = earliestArrivalsOf(signedIdentities.schema).boundTo(await store.snapshot());
+    const arrivals = earliestArrivals.boundTo(await store.snapshot());
     for (const { link } of [later, first]) {
       const times: number[] = [];
       for await (const { data } of arrivals.rowsWhere("object", new LinkValue(link))) times.push(data.at);

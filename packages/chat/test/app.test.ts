@@ -87,6 +87,7 @@ const chatMessagesAt = async (page: Client) =>
     data.to.link,
     data.text,
     data.isFromContact,
+    data.hasOutbound,
   ]);
 
 describe("a client of the chat app", () => {
@@ -123,17 +124,17 @@ describe("two pages of the chat app that each opened a mailbox at one service an
     expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
 
     await sayText(alicePage, alice.actor, bobAtAlice.card, "hi Bob");
-    await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", true]]);
+    await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", true, false]]);
     await sayText(bobPage, bob.actor, aliceAtBob.card, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage), { timeout: 5000 })
       .toEqual([
-        [a, b, "hi Bob", false],
-        [b, a, "hi Alice", true],
+        [a, b, "hi Bob", false, true],
+        [b, a, "hi Alice", true, false],
       ]);
     expect(await chatMessagesAt(bobPage)).toEqual([
-      [a, b, "hi Bob", true],
-      [b, a, "hi Alice", false],
+      [a, b, "hi Bob", true, false],
+      [b, a, "hi Alice", false, true],
     ]);
   });
 });

@@ -34,7 +34,7 @@ export {
   inboundSchema,
   type ReceivedBundle,
 } from "./inbound.ts";
-export { type FunctionName, FunctionTable, type HeldBlob, NamedFunction } from "./mapping.ts";
+export { type FunctionName, FunctionTable, type HeldBlob, type LinkedRow, NamedFunction } from "./mapping.ts";
 export { ReceiveBundleTask } from "./receive-bundle-task.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";

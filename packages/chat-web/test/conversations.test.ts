@@ -23,6 +23,7 @@ function text(from: Link<never>, to: Link<never>, isFromContact: boolean): ChatM
     at: written,
     text: `text ${written}`,
     isFromContact,
+    hasOutbound: false,
   };
 }
 

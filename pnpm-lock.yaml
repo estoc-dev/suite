@@ -712,6 +712,9 @@ importers:
 
   packages/play:
     devDependencies:
+      '@estoc/chat-web':
+        specifier: workspace:*
+        version: link:../chat-web
       '@estoc/notes-web':
         specifier: workspace:*
         version: link:../notes-web

@@ -30,7 +30,7 @@ const honoredMessage = memberObjectOf(honoredMessages.rowSchema);
 
 /**
  * - why: by the signatures honored as of when each came and not by the ones honored now, so a message
- *   stays listed after its identity takes out the key that signed it.
+ *   that came before its identity took out the key that signed it stays listed.
  * - must: a row says who signed a message and not that the signer is a contact, nor that the message
  *   is to an identity of this store; what reads the rows checks each where it matters.
  * - must: the function table of a store that reads this index holds the `peopleFunctions` of

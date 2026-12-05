@@ -1,10 +1,10 @@
 import type { SignatureData, SignedIdentityObject } from "@estoc/identity";
-import { type Inbox, type Options, Post } from "@estoc/mailbox";
+import { type Inbox, type Options, Post, send } from "@estoc/mailbox";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { schema, string } from "@estoc/schema";
+import { type DataOf, schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, type Store, Tasks } from "@estoc/store";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
-import { makeCard, recordCard, sendMessage } from "../src/index.ts";
+import { makeCard, recordCard, writeMessage } from "../src/index.ts";
 import { messagesIn, newStore, publish, recordSecretKey, secretKey } from "./fixtures.ts";
 
 export const noteSchema = schema("Note", { text: string() });
@@ -35,7 +35,16 @@ export class Correspondents {
     const signedIdentity = await publish(key.signer, { at: 0 });
     await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
     await recordSecretKey(store, key);
-    const environment = { transports: [this.network.transport] };
+    return this.makeCardFor(
+      { store, tasks, signedIdentity, environment: { transports: [this.network.transport] } },
+      name,
+    );
+  }
+
+  async makeCardFor(
+    { store, tasks, signedIdentity, environment }: Omit<Correspondent, "inbox" | "queue" | "card">,
+    name: string,
+  ): Promise<Correspondent> {
     const queue = this.network.queue();
     const inbox = await new Post(tasks, environment).openInbox(() => queue.transport);
     const request = {
@@ -60,15 +69,21 @@ export async function writeNote({ store }: Correspondent, text: string) {
   return note;
 }
 
-export const sendRequestOf = (from: Correspondent, to: Correspondent, body: Link<unknown>) => ({
+export const writeRequestOf = (from: Correspondent, to: Correspondent, body: Link<unknown>) => ({
   actor: new LinkValue(from.signedIdentity.link),
   card: new LinkValue(to.card),
   body: new LinkValue(body),
 });
 
+export const sendRequestOf = ({ message, mailbox }: DataOf<typeof writeMessage.resultSchema>) => ({
+  root: message,
+  mailbox,
+});
+
 export async function say(from: Correspondent, to: Correspondent, text: string): Promise<void> {
   const body = await writeNote(from, text);
-  await perform(from.tasks, sendMessage, sendRequestOf(from, to, body.link), from.environment);
+  const { result } = await perform(from.tasks, writeMessage, writeRequestOf(from, to, body.link));
+  await perform(from.tasks, send, sendRequestOf(result.data), from.environment);
 }
 
 export async function receiveWhatWaits({ inbox, queue }: Correspondent): Promise<void> {

@@ -111,16 +111,42 @@ interface StoreFileNames {
   readonly blobs: string;
 }
 
-function databasesNamed(sqlite3: Sqlite3Static, keptOutcomesName: string, blobsName: string): SqliteDatabases {
-  return { open: () => new WasmConnection(sqlite3, keptOutcomesName), blobsName, isBlobsReadOnly: false };
+type OpenConnection = (sqlite3: Sqlite3Static, name: string) => SqliteConnection;
+
+const openConnection: OpenConnection = (sqlite3, name) => new WasmConnection(sqlite3, name);
+
+/**
+ * why: SQLite gives a file back as each transaction ends, and as the next starts looks for what another
+ * connection did to it since. Where the files are open to this connection alone there is none, and SQLite
+ * told so keeps them, those it attaches after as well.
+ */
+const openOnlyConnection: OpenConnection = (sqlite3, name) => {
+  const connection = new WasmConnection(sqlite3, name);
+  try {
+    connection.run("PRAGMA locking_mode = EXCLUSIVE", []);
+    return connection;
+  } catch (error) {
+    connection.close();
+    throw error;
+  }
+};
+
+function databasesNamed(
+  sqlite3: Sqlite3Static,
+  keptOutcomesName: string,
+  blobsName: string,
+  open: OpenConnection,
+): SqliteDatabases {
+  return { open: () => open(sqlite3, keptOutcomesName), blobsName, isBlobsReadOnly: false };
 }
 
 function openBackend(
   sqlite3: Sqlite3Static,
   { keptOutcomes, blobs }: StoreFileNames,
   sqliteNameOf: (fileName: string) => string,
+  open: OpenConnection,
 ): SqliteBackend {
-  return new SqliteBackend(databasesNamed(sqlite3, sqliteNameOf(keptOutcomes), sqliteNameOf(blobs)));
+  return new SqliteBackend(databasesNamed(sqlite3, sqliteNameOf(keptOutcomes), sqliteNameOf(blobs), open));
 }
 
 function openBackendInPool(sqlite3: Sqlite3Static, names: StoreFileNames): Promise<SqliteBackend> {
@@ -137,7 +163,9 @@ function openBackendInPool(sqlite3: Sqlite3Static, names: StoreFileNames): Promi
       // why: SQLite takes a file from those the pool holds and cannot wait for another to be made, so the
       // pool holds, beside every file it has a name for, as many as a store comes to name.
       await pool.reserveMinimumCapacity(pool.getFileNames().length + fileCountOfAStore);
-      return openBackend(sqlite3, names, (fileName) => `file:/${fileName}?vfs=${directory}`);
+      // why: the pool has the files closed to every other worker, and the lock on the directory leaves this
+      // the one backend opened in them.
+      return openBackend(sqlite3, names, (fileName) => `file:/${fileName}?vfs=${directory}`, openOnlyConnection);
     } catch (error) {
       // why: a pool keeps its files open whether or not a backend came to be opened in them.
       pool.pauseVfs();
@@ -150,12 +178,12 @@ const openBackendUnder: Readonly<
   Record<OriginFileSystem, (sqlite3: Sqlite3Static, names: StoreFileNames) => Promise<SqliteBackend>>
 > = {
   opfs: async (sqlite3, names) =>
-    openBackend(sqlite3, names, (fileName) => `file:${names.directory}/${fileName}?vfs=opfs`),
+    openBackend(sqlite3, names, (fileName) => `file:${names.directory}/${fileName}?vfs=opfs`, openConnection),
   "opfs-sahpool": openBackendInPool,
 };
 
 export async function wasmMemoryDatabases(): Promise<SqliteDatabases> {
-  return databasesNamed(await sqlite3InitModule(), ":memory:", ":memory:");
+  return databasesNamed(await sqlite3InitModule(), ":memory:", ":memory:", openConnection);
 }
 
 /**

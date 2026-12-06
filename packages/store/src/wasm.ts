@@ -102,23 +102,30 @@ function openHolding<T>(directory: string, open: () => Promise<T>): Promise<T> {
   });
 }
 
-// why: each database, the journal of each and the journal over both.
-const fileCountOfAStore = 5;
-
 interface StoreFileNames {
   readonly directory: string;
   readonly keptOutcomes: string;
   readonly blobs: string;
 }
 
+const pathInPoolOf = (fileName: string) => `/${fileName}`;
+
+// why: SQLite names the journal of a database by the name of the database with this ending.
+function journaledPathsInPoolOf({ keptOutcomes, blobs }: StoreFileNames): string[] {
+  return [keptOutcomes, blobs].map(pathInPoolOf).flatMap((path) => [path, `${path}-journal`]);
+}
+
+// why: SQLite names the journal over both databases anew at each commit, so it is counted and not named.
+const journalOverBothCount = 1;
+
 type OpenConnection = (sqlite3: Sqlite3Static, name: string) => SqliteConnection;
 
 const openConnection: OpenConnection = (sqlite3, name) => new WasmConnection(sqlite3, name);
 
 /**
- * why: SQLite gives a file back as each transaction ends, and as the next starts looks for what another
- * connection did to it since. Where the files are open to this connection alone there is none, and SQLite
- * told so keeps them, those it attaches after as well.
+ * why: SQLite lets go of its lock on a file as each transaction ends, and as the next starts reads again
+ * what another connection may have changed in it. Where the files are open to this connection alone there
+ * is none, and SQLite told so keeps its locks, on the files it attaches after as well.
  */
 const openOnlyConnection: OpenConnection = (sqlite3, name) => {
   const connection = new WasmConnection(sqlite3, name);
@@ -161,11 +168,17 @@ function openBackendInPool(sqlite3: Sqlite3Static, names: StoreFileNames): Promi
     });
     try {
       // why: SQLite takes a file from those the pool holds and cannot wait for another to be made, so the
-      // pool holds, beside every file it has a name for, as many as a store comes to name.
-      await pool.reserveMinimumCapacity(pool.getFileNames().length + fileCountOfAStore);
+      // pool holds one for each path it has a file under or the store comes to name.
+      const paths = new Set([...pool.getFileNames(), ...journaledPathsInPoolOf(names)]);
+      await pool.reserveMinimumCapacity(paths.size + journalOverBothCount);
       // why: the pool has the files closed to every other worker, and the lock on the directory leaves this
       // the one backend opened in them.
-      return openBackend(sqlite3, names, (fileName) => `file:/${fileName}?vfs=${directory}`, openOnlyConnection);
+      return openBackend(
+        sqlite3,
+        names,
+        (fileName) => `file:${pathInPoolOf(fileName)}?vfs=${directory}`,
+        openOnlyConnection,
+      );
     } catch (error) {
       // why: a pool keeps its files open whether or not a backend came to be opened in them.
       pool.pauseVfs();

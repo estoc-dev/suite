@@ -3,21 +3,27 @@ import { SqliteBackend } from "../../../src/index.ts";
 import { wasmBackend, wasmMemoryDatabases } from "../../../src/wasm.ts";
 import type { Medium, Put, Reply } from "./calls.ts";
 
-const backends = new Map<Medium, Promise<SqliteBackend>>();
+const backends = new Map<string, Promise<SqliteBackend>>();
 
-const open = async (medium: Medium) =>
+const open = async (medium: Medium, fileNamePrefix: string) =>
   medium === "memory"
     ? new SqliteBackend(await wasmMemoryDatabases())
-    : wasmBackend({ fileSystem: medium, directory: "/store", blobsName: "blobs", keptOutcomesName: "kept-outcomes" });
+    : wasmBackend({
+        fileSystem: medium,
+        directory: "/store",
+        blobsName: `${fileNamePrefix}blobs`,
+        keptOutcomesName: `${fileNamePrefix}kept-outcomes`,
+      });
 
-function openBackendIn(medium: Medium): Promise<SqliteBackend> {
-  const backend = backends.get(medium) ?? open(medium);
-  backends.set(medium, backend);
+function openBackendIn(medium: Medium, fileNamePrefix: string): Promise<SqliteBackend> {
+  const name = `${fileNamePrefix}${medium}`;
+  const backend = backends.get(name) ?? open(medium, fileNamePrefix);
+  backends.set(name, backend);
   return backend;
 }
 
-async function putAndReadHeldTexts({ medium, texts }: Put): Promise<string[]> {
-  const backend = await openBackendIn(medium);
+async function putAndReadHeldTexts({ medium, fileNamePrefix = "", texts }: Put): Promise<string[]> {
+  const backend = await openBackendIn(medium, fileNamePrefix);
   for (const text of texts) {
     const bytes = new TextEncoder().encode(text);
     await backend.put(new Map([[linkOf(bytes), bytes]]));

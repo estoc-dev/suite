@@ -104,18 +104,40 @@ describe("a backend in the files of an origin that opfs-sahpool keeps", () => {
     expect(await putAndReadHeldTexts(second, { medium: "opfs-sahpool", texts: [] })).toEqual([["one"]]);
   });
 
+  it("is opened again where the origin has no room for another file", async () => {
+    const medium = "opfs-sahpool";
+    const [earlier, later] = await openPagesFor(medium, 2);
+    assert.exists(earlier);
+    assert.exists(later);
+    await putAndReadHeldTexts(earlier, { medium, texts: ["kept"] });
+    await earlier.close();
+    await later.waitForFunction(async () => (await navigator.locks.query()).held?.length === 0);
+    const browserSession = await later.context().newCDPSession(later);
+    const { origin } = new URL(later.url());
+    const { usage } = await browserSession.send("Storage.getUsageAndQuota", { origin });
+    await browserSession.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: usage + 512 });
+    expect(await putAndReadHeldTexts(later, { medium, texts: [] })).toEqual([["kept"]]);
+  });
+
   it.each([
-    { neededRoom: "the files of its pool", keptTexts: [], spareByteCount: 1, failure: "quota" },
+    { neededRoom: "the files of its pool", keptTexts: [], fileNamePrefix: "", spareByteCount: 1, failure: "quota" },
     {
-      neededRoom: "as many files as a store names beside those it kept",
+      neededRoom: "the files a store names beside those another kept",
       keptTexts: ["kept"],
+      fileNamePrefix: "another-",
       spareByteCount: 512,
       failure: "No space available",
     },
-    { neededRoom: "its tables", keptTexts: [], spareByteCount: 32 * 1024, failure: "SQLITE_IOERR" },
+    {
+      neededRoom: "its tables",
+      keptTexts: [],
+      fileNamePrefix: "",
+      spareByteCount: 32 * 1024,
+      failure: "SQLITE_IOERR",
+    },
   ])(
     "is opened in a second page while the first, where the origin had no room for $neededRoom, stays",
-    async ({ keptTexts, spareByteCount, failure }) => {
+    async ({ keptTexts, fileNamePrefix, spareByteCount, failure }) => {
       const medium = "opfs-sahpool";
       const [earlier, first, second] = await openPagesFor(medium, 3);
       assert.exists(earlier);
@@ -128,7 +150,7 @@ describe("a backend in the files of an origin that opfs-sahpool keeps", () => {
       const { origin } = new URL(first.url());
       const { usage } = await browserSession.send("Storage.getUsageAndQuota", { origin });
       await browserSession.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: usage + spareByteCount });
-      await expect(putAndReadHeldTexts(first, { medium, texts: [] })).rejects.toThrow(failure);
+      await expect(putAndReadHeldTexts(first, { medium, fileNamePrefix, texts: [] })).rejects.toThrow(failure);
       await browserSession.send("Storage.overrideQuotaForOrigin", { origin });
       expect(await putAndReadHeldTexts(second, { medium, texts: ["one"] })).toEqual([[...keptTexts, "one"]]);
     },

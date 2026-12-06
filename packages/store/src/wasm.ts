@@ -110,7 +110,6 @@ interface StoreFileNames {
 
 const pathInPoolOf = (fileName: string) => `/${fileName}`;
 
-// why: SQLite names the journal of a database by the name of the database with this ending.
 function journaledPathsInPoolOf({ keptOutcomes, blobs }: StoreFileNames): string[] {
   return [keptOutcomes, blobs].map(pathInPoolOf).flatMap((path) => [path, `${path}-journal`]);
 }

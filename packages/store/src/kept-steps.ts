@@ -3,7 +3,7 @@ import type { BlobWithClosure } from "./blob-with-closure.ts";
 import { fieldValueOf } from "./field-value.ts";
 import type { BoundMapping } from "./mapping.ts";
 import { errorOf, failureOf, successOf } from "./result.ts";
-import type { FieldValue, KeptRow, Transaction } from "./sqlite-backend.ts";
+import type { FieldValue, KeptRow, TakenStep } from "./sqlite-backend.ts";
 
 const valuesByFieldOf = ({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> =>
   new Map(Object.entries<Value>(data).map(([field, value]) => [field, fieldValueOf(schema, field, value)]));
@@ -17,12 +17,10 @@ export const blobsByLinkOf = (objects: readonly EncodedObject[]): ReadonlyMap<Li
  * - why: the blobs of the schema of each row are kept beside it, and what its fields link to is in
  *   the closure of `blob`, so its closure is read wherever that of `blob` is.
  */
-export async function takeStep<F extends ValueMap>(
-  transaction: Transaction,
-  definition: Link<unknown>,
+export async function takenStepOf<F extends ValueMap>(
   mapping: BoundMapping<F>,
   blob: BlobWithClosure,
-): Promise<void> {
+): Promise<TakenStep> {
   const rows: KeptRow[] = [];
   const objects: EncodedObject[] = [];
   try {
@@ -33,7 +31,7 @@ export async function takeStep<F extends ValueMap>(
     }
   } catch (thrown) {
     const failure = failureOf(blob.link, errorOf(thrown));
-    return transaction.keep(definition, blob.link, { failure: failure.link }, blobsByLinkOf([failure]));
+    return { input: blob.link, outcome: { failure: failure.link }, objects: blobsByLinkOf([failure]) };
   }
-  return transaction.keep(definition, blob.link, { rows }, blobsByLinkOf(objects));
+  return { input: blob.link, outcome: { rows }, objects: blobsByLinkOf(objects) };
 }

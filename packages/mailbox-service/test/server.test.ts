@@ -1369,6 +1369,33 @@ describe("a mailbox that a service opened", () => {
     expect(await queueAt(service, mailbox, actor, [second])).toEqual([]);
   });
 
+  it("keeps a ciphertext whose body comes in while the service answers GET /, its store and its mailboxes in one SQLite file", async () => {
+    const parts = sqliteParts(await makeTemporaryPath());
+    onTestFinished(parts.close);
+    const { service, actor, mailbox } = await serviceWithMailbox(parts);
+    const [pulled, released] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          pulled.resolve();
+          await released.promise;
+          controller.enqueue(ciphertextOf(1));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const posted = service.fetch(
+      request(`/${mailbox.sendId}`, { method: "POST", body, duplex: "half" } as RequestInit),
+    );
+    await pulled.promise;
+    const answered = getRoot(service);
+    released.resolve();
+    expect((await answered).status).toBe(200);
+    expect((await posted).status).toBe(204);
+    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
+  });
+
   it("keeps a ciphertext that arrives twice once, and takes it again when what waits is at its quota", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));

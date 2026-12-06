@@ -228,8 +228,8 @@ describe("a SqliteBackend whose blobs are read only", () => {
     database.close();
     const reader = open({ blobsFile: { path, isReadOnly: true } });
     expect(await reader.blobCount()).toBe(3);
-    expect(await reader.transact((kept) => kept.linksOf({ of: "blobs", blobCount: 3 }))).toEqual([a, b, c]);
-    expect(await reader.transact((kept) => kept.linksOf({ of: "blobs", blobCount: 2 }))).toEqual([a, b]);
+    expect(await reader.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
+    expect(await reader.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
   });
 
   it("refuses a file that is missing, and does not make it", async () => {

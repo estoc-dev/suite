@@ -358,7 +358,7 @@ export class SqliteBackend {
    */
   async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
     this.#inTransaction(() => {
-      for (const [link, bytes] of objects) this.#run(sql`INSERT OR REPLACE INTO objects VALUES (${link}, ${bytes})`);
+      for (const [link, bytes] of objects) this.#run(sql`INSERT OR IGNORE INTO objects VALUES (${link}, ${bytes})`);
     });
   }
 

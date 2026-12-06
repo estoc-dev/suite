@@ -23,6 +23,7 @@ import {
   successSchema,
   type UniformCollection,
 } from "../src/index.ts";
+import { backendOverriding } from "./backend.ts";
 import { memoryDatabases } from "./databases.ts";
 import { failuresOf, functionGiving, functionsMade, indexOverRows } from "./objects.ts";
 
@@ -100,12 +101,12 @@ describe("the rows of an index where a field holds a value given", () => {
 
   it("are found among the rows kept, with no step taken for a value asked", async () => {
     const inputsOfStepsKept: Link<unknown>[] = [];
-    const backend = new (class extends SqliteBackend {
-      override keep(...kept: Parameters<SqliteBackend["keep"]>) {
+    const backend = backendOverriding(memoryDatabases(), (transaction) => ({
+      keep(...kept) {
         inputsOfStepsKept.push(kept[1]);
-        return super.keep(...kept);
-      }
-    })(memoryDatabases());
+        return transaction.keep(...kept);
+      },
+    }));
     const store = await storeHolding([open, shut, late], backend);
     await rowsOf(shopRows.boundTo(await store.snapshot()));
     const stepCount = inputsOfStepsKept.length;

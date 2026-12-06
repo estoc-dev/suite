@@ -40,6 +40,7 @@ export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";
 export {
+  type BlobsQuery,
   type FieldValue,
   type KeptObject,
   type KeptOutcome,
@@ -54,6 +55,7 @@ export {
   SqliteBackend,
   type Steps,
   type Stretch,
+  type Transaction,
 } from "./sqlite-backend.ts";
 export { Store } from "./store.ts";
 export { type Reading, type Task, type TaskOutcome, Tasks } from "./task.ts";

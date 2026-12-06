@@ -17,11 +17,13 @@ describe("a SqliteBackend that is closed", () => {
     await expect(backend.has(input)).rejects.toThrow();
     await expect(backend.put(blobsOf("one"))).rejects.toThrow();
     await expect(backend.blobCount()).rejects.toThrow();
-    await expect(backend.keptObjectAt(input)).rejects.toThrow();
-    await expect(backend.inputsLackingOutcome(stepsOf(mapping, input))).rejects.toThrow();
-    await expect(backend.linksOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();
-    await expect(backend.objectsOf({ of: "outcomeRows", steps: stepsOf(mapping, input) })).rejects.toThrow();
+    await expect(backend.transact((kept) => kept.keptObjectAt(input))).rejects.toThrow();
+    await expect(backend.transact((kept) => kept.inputsLackingOutcome(stepsOf(mapping, input)))).rejects.toThrow();
+    await expect(backend.transact((kept) => kept.linksOf({ of: "blobs", blobCount: 1 }))).rejects.toThrow();
+    await expect(
+      backend.transact((kept) => kept.objectsOf({ of: "outcomeRows", steps: stepsOf(mapping, input) })),
+    ).rejects.toThrow();
     await expect(keep(backend, mapping, input, rowsGiven())).rejects.toThrow();
-    await expect(backend.keepObjects(blobsOf("one"))).rejects.toThrow();
+    await expect(backend.transact((kept) => kept.keepObjects(blobsOf("one")))).rejects.toThrow();
   });
 });

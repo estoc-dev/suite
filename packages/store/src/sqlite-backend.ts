@@ -84,9 +84,12 @@ export interface ResultsQuery {
   readonly rows: RowsQuery;
 }
 
-export type MemberQuery =
+export type BlobsQuery =
   | { readonly of: "blobs"; readonly blobCount: number }
-  | { readonly of: "listed"; readonly links: ReadonlySet<Link<unknown>> }
+  | { readonly of: "listed"; readonly links: ReadonlySet<Link<unknown>> };
+
+export type MemberQuery =
+  | BlobsQuery
   | RowsQuery
   | ResultsQuery
   | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
@@ -199,6 +202,98 @@ export interface KeptRow {
 
 export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly failure: Link<unknown> };
 
+type Run = (statement: Sql) => Record<string, SqliteValue>[];
+
+/** must: call it within the work it is given to; what it writes after is in no transaction. */
+export class Transaction {
+  readonly #run: Run;
+
+  constructor(run: Run) {
+    this.#run = run;
+  }
+
+  async keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
+    const [object] = this.#run(sql`SELECT bytes FROM objects WHERE link = ${link}`);
+    return object?.bytes as Uint8Array | undefined;
+  }
+
+  async linksOf(query: MemberQuery, stretch?: Stretch): Promise<Link<unknown>[]> {
+    const members = this.#run(sql`SELECT link FROM (${membersOf(query)}) ORDER BY place ${stretchOf(stretch)}`);
+    return members.map(({ link }) => link as Link<unknown>);
+  }
+
+  async countOf(query: MemberQuery): Promise<number> {
+    const [counted] = this.#run(sql`SELECT count(*) AS memberCount FROM (${membersOf(query)})`);
+    return counted?.memberCount as number;
+  }
+
+  async objectsOf(query: RowsQuery | ResultsQuery): Promise<KeptObject[]> {
+    return this.#objectsAmong(membersOf(query));
+  }
+
+  async rowsInOrder(order: RowOrder, stretch?: Stretch): Promise<KeptObject[]> {
+    return this.#objectsAmong(membersInOrder(order), stretch);
+  }
+
+  async inputsLackingOutcome({ inputs, mapping }: Steps): Promise<Link<unknown>[]> {
+    const lacking = this.#run(sql`
+      SELECT input.link
+      FROM (${membersOf(inputs)}) input
+      WHERE NOT EXISTS (
+        SELECT 1 FROM outcomes outcome WHERE outcome.mapping = ${mapping} AND outcome.input = input.link
+      )
+      ORDER BY input.place`);
+    return lacking.map(({ link }) => link as Link<unknown>);
+  }
+
+  /**
+   * must: `objects` holds each row and result of `outcome` with the blobs of its schema, so that
+   * the closure of each is whole between the two files.
+   */
+  async keep(
+    mapping: Link<unknown>,
+    input: Link<unknown>,
+    outcome: KeptOutcome,
+    objects: ReadonlyMap<Link<unknown>, Uint8Array>,
+  ): Promise<void> {
+    const failure = "failure" in outcome ? outcome.failure : null;
+    const rows = "rows" in outcome ? outcome.rows : [];
+    this.#run(sql`DELETE FROM outcome_rows WHERE mapping = ${mapping} AND input = ${input}`);
+    this.#insertObjects(objects);
+    this.#run(sql`INSERT OR REPLACE INTO outcomes VALUES (${mapping}, ${input}, ${failure})`);
+    for (const [position, { row, success, valuesByField }] of rows.entries()) {
+      this.#run(sql`INSERT INTO outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`);
+      for (const [field, value] of valuesByField)
+        this.#run(sql`INSERT OR REPLACE INTO row_values VALUES (${row}, ${field}, ${value})`);
+    }
+  }
+
+  /**
+   * must: `objects` holds the blobs of the schema of each, and what each links to besides is kept
+   * already or is a blob of the store.
+   */
+  async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
+    this.#insertObjects(objects);
+  }
+
+  #insertObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): void {
+    for (const [link, bytes] of objects) this.#run(sql`INSERT OR IGNORE INTO objects VALUES (${link}, ${bytes})`);
+  }
+
+  #objectsAmong(members: Sql, stretch?: Stretch): KeptObject[] {
+    const objects = this.#run(sql`
+      SELECT member.link, object.bytes
+      FROM (${members}) member
+      LEFT JOIN objects object ON object.link = member.link
+      ORDER BY member.place
+      ${stretchOf(stretch)}`);
+    return objects.map(({ link, bytes }) => {
+      if (bytes === null) throw new Error(`an outcome kept gives ${link}, and no bytes are kept for it`);
+      return { link: link as Link<unknown>, bytes: bytes as Uint8Array };
+    });
+  }
+}
+
 /**
  * - why: the bytes of a blob are kept as given and not hashed here; the store hashes what it reads
  *   back, so a file that was damaged makes reading fail.
@@ -219,6 +314,8 @@ export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly fai
  */
 export class SqliteBackend {
   readonly #connection: SqliteConnection;
+  readonly #transaction = new Transaction((statement) => this.#run(statement));
+  #earlierTurns: Promise<void> = Promise.resolve();
 
   constructor(databases: SqliteDatabases) {
     this.#connection = databases.open();
@@ -272,8 +369,8 @@ export class SqliteBackend {
     return this.#run(sql`SELECT 1 FROM store.blobs WHERE link = ${link}`).length > 0;
   }
 
-  async hasAmong(link: Link<unknown>, members: MemberQuery): Promise<boolean> {
-    return this.#run(sql`SELECT 1 FROM (${membersOf(members)}) WHERE link = ${link}`).length > 0;
+  async hasAmong(link: Link<unknown>, blobs: BlobsQuery): Promise<boolean> {
+    return this.#run(sql`SELECT 1 FROM (${membersOf(blobs)}) WHERE link = ${link}`).length > 0;
   }
 
   /**
@@ -281,8 +378,8 @@ export class SqliteBackend {
    * snapshot takes the blobs listed up to a blob to hold its closure, and nothing here checks that
    * they do.
    */
-  async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
-    return this.#inTransaction(() => {
+  put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
+    return this.#inTransaction(sql`BEGIN`, async () => {
       for (const [link, bytes] of blobs) this.#run(sql`INSERT OR IGNORE INTO store.blobs VALUES (${link}, ${bytes})`);
       // why: counted in the transaction that puts them, so the count is of the blobs held once these
       // were put, with none that another connection put since, and a count that fails leaves none put.
@@ -294,91 +391,20 @@ export class SqliteBackend {
     return this.#blobCount();
   }
 
-  async keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
-    const [object] = this.#run(sql`SELECT bytes FROM objects WHERE link = ${link}`);
-    return object?.bytes as Uint8Array | undefined;
-  }
-
-  async linksOf(query: MemberQuery, stretch?: Stretch): Promise<Link<unknown>[]> {
-    const members = this.#run(sql`SELECT link FROM (${membersOf(query)}) ORDER BY place ${stretchOf(stretch)}`);
-    return members.map(({ link }) => link as Link<unknown>);
-  }
-
-  async countOf(query: MemberQuery): Promise<number> {
-    const [counted] = this.#run(sql`SELECT count(*) AS memberCount FROM (${membersOf(query)})`);
-    return counted?.memberCount as number;
-  }
-
-  async objectsOf(query: RowsQuery | ResultsQuery): Promise<KeptObject[]> {
-    return this.#objectsAmong(membersOf(query));
-  }
-
-  async rowsInOrder(order: RowOrder, stretch?: Stretch): Promise<KeptObject[]> {
-    return this.#objectsAmong(membersInOrder(order), stretch);
-  }
-
-  async inputsLackingOutcome({ inputs, mapping }: Steps): Promise<Link<unknown>[]> {
-    const lacking = this.#run(sql`
-      SELECT input.link
-      FROM (${membersOf(inputs)}) input
-      WHERE NOT EXISTS (
-        SELECT 1 FROM outcomes outcome WHERE outcome.mapping = ${mapping} AND outcome.input = input.link
-      )
-      ORDER BY input.place`);
-    return lacking.map(({ link }) => link as Link<unknown>);
-  }
-
   /**
-   * must: `objects` holds each row and result of `outcome` with the blobs of its schema, so that
-   * the closure of each is whole between the two files.
+   * - why: IMMEDIATE, since a transaction that reads before it writes is refused the write where
+   *   another connection wrote between the two.
+   * - must: `work` waits for no other call of `transact` or `put` on this backend, each of which
+   *   waits for those called before it to end.
+   * - must: where another connection has the files open, `work` ends before that one gives up
+   *   waiting, since it commits no write to them while `work` runs.
    */
-  async keep(
-    mapping: Link<unknown>,
-    input: Link<unknown>,
-    outcome: KeptOutcome,
-    objects: ReadonlyMap<Link<unknown>, Uint8Array>,
-  ): Promise<void> {
-    const failure = "failure" in outcome ? outcome.failure : null;
-    const rows = "rows" in outcome ? outcome.rows : [];
-    this.#inTransaction(() => {
-      this.#run(sql`DELETE FROM outcome_rows WHERE mapping = ${mapping} AND input = ${input}`);
-      this.#insertObjects(objects);
-      this.#run(sql`INSERT OR REPLACE INTO outcomes VALUES (${mapping}, ${input}, ${failure})`);
-      for (const [position, { row, success, valuesByField }] of rows.entries()) {
-        this.#run(sql`INSERT INTO outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`);
-        for (const [field, value] of valuesByField)
-          this.#run(sql`INSERT OR REPLACE INTO row_values VALUES (${row}, ${field}, ${value})`);
-      }
-    });
-  }
-
-  /**
-   * must: `objects` holds the blobs of the schema of each, and what each links to besides is kept
-   * already or is a blob of the store.
-   */
-  async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    this.#inTransaction(() => this.#insertObjects(objects));
-  }
-
-  #insertObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): void {
-    for (const [link, bytes] of objects) this.#run(sql`INSERT OR IGNORE INTO objects VALUES (${link}, ${bytes})`);
+  transact<T>(work: (transaction: Transaction) => Promise<T>): Promise<T> {
+    return this.#inTransaction(sql`BEGIN IMMEDIATE`, () => work(this.#transaction));
   }
 
   close(): void {
     this.#connection.close();
-  }
-
-  #objectsAmong(members: Sql, stretch?: Stretch): KeptObject[] {
-    const objects = this.#run(sql`
-      SELECT member.link, object.bytes
-      FROM (${members}) member
-      LEFT JOIN objects object ON object.link = member.link
-      ORDER BY member.place
-      ${stretchOf(stretch)}`);
-    return objects.map(({ link, bytes }) => {
-      if (bytes === null) throw new Error(`an outcome kept gives ${link}, and no bytes are kept for it`);
-      return { link: link as Link<unknown>, bytes: bytes as Uint8Array };
-    });
   }
 
   #run({ text, values }: Sql): Record<string, SqliteValue>[] {
@@ -390,16 +416,28 @@ export class SqliteBackend {
     return counted?.blobCount as number;
   }
 
-  #inTransaction<T>(write: () => T): T {
-    this.#run(sql`BEGIN`);
-    try {
-      const written = write();
-      this.#run(sql`COMMIT`);
-      return written;
-    } catch (error) {
-      // why: SQLite rolls back by itself on some errors, such as a full disk.
-      if (this.#connection.isInTransaction) this.#run(sql`ROLLBACK`);
-      throw error;
-    }
+  #inTransaction<T>(begin: Sql, write: () => Promise<T>): Promise<T> {
+    return this.#inTurn(async () => {
+      this.#run(begin);
+      try {
+        const written = await write();
+        this.#run(sql`COMMIT`);
+        return written;
+      } catch (error) {
+        // why: SQLite rolls back by itself on some errors, such as a full disk.
+        if (this.#connection.isInTransaction) this.#run(sql`ROLLBACK`);
+        throw error;
+      }
+    });
+  }
+
+  /** why: a transaction stays open while its work waits, and SQLite begins no other on the connection meanwhile. */
+  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = this.#earlierTurns.then(work);
+    this.#earlierTurns = turn.then(
+      () => {},
+      () => {},
+    );
+    return turn;
   }
 }

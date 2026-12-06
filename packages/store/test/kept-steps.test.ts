@@ -6,14 +6,13 @@ import {
   FunctionTable,
   heldBlobs,
   indexOver,
-  type KeptOutcome,
   memberObjectOf,
   NamedFunction,
-  type RowOrder,
   SqliteBackend,
   Store,
   type UniformCollection,
 } from "../src/index.ts";
+import { backendOverriding } from "./backend.ts";
 import { memoryDatabases } from "./databases.ts";
 import { failuresOf, functionGiving, functionsMade, indexOverObjects } from "./objects.ts";
 import {
@@ -138,7 +137,7 @@ describe("what an index gave of a blob", () => {
     }
   });
 
-  it("is kept of a reading in which the store then fails to give another blob", async () => {
+  it("is not kept of a reading in which the store then fails to give another blob", async () => {
     const diskError = new Error("the disk is gone");
     let isGone = false;
     const givenLinks: Link<unknown>[] = [];
@@ -158,7 +157,30 @@ describe("what an index gave of a blob", () => {
     isGone = false;
     givenLinks.length = 0;
     expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
-    expect(givenLinks).toEqual([second.link]);
+    expect(givenLinks).toContain(first.link);
+  });
+
+  it("is read while another reading waits for a function, and a batch is committed meanwhile", async () => {
+    const waited = Promise.withResolvers<void>();
+    const wordsOfBlob = wordsOfBlobCalling(() => {});
+    const wordsAfterWaiting = indexOver(
+      heldBlobs,
+      functionGiving(wordSchema, async function* (blob, reader) {
+        await waited.promise;
+        yield* wordsOfBlob(blob, reader);
+      }),
+    );
+    const words = wordsCalling(() => {});
+    const store = newStore();
+    await keepIn(store, first);
+    const readAfterWaiting = wordsOf(wordsAfterWaiting.boundTo(await store.snapshot()));
+    const read = wordsOf(words.boundTo(await store.snapshot()));
+    const committed = keepIn(store, second);
+    waited.resolve();
+    expect(await readAfterWaiting).toEqual(["a"]);
+    expect(await read).toEqual(["a"]);
+    await committed;
+    expect(await wordsOf(words.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
   });
 });
 
@@ -212,11 +234,10 @@ describe("what a store kept of a blob", () => {
       functionGiving(lengthSchema, () => [{ length: 1 }]),
     );
     const store = await storeIn(
-      new (class extends SqliteBackend {
-        override async keptObjectAt(link: Link<unknown>) {
-          return isDamaged && link === rowOf("c").link ? rowOf("d").bytes : super.keptObjectAt(link);
-        }
-      })(memoryDatabases()),
+      backendOverriding(memoryDatabases(), (transaction) => ({
+        keptObjectAt: async (link) =>
+          isDamaged && link === rowOf("c").link ? rowOf("d").bytes : transaction.keptObjectAt(link),
+      })),
     );
     const lengthsRead = async () => {
       const read: number[] = [];
@@ -232,17 +253,12 @@ describe("what a store kept of a blob", () => {
   it("is refused where no bytes are kept for a row of it", async () => {
     const words = wordsCalling(() => {});
     const store = await storeIn(
-      new (class extends SqliteBackend {
-        override async keep(
-          mapping: Link<unknown>,
-          input: Link<unknown>,
-          outcome: KeptOutcome,
-          objects: ReadonlyMap<Link<unknown>, Uint8Array>,
-        ) {
+      backendOverriding(memoryDatabases(), (transaction) => ({
+        keep(mapping, input, outcome, objects) {
           const objectsKept = new Map([...objects].filter(([link]) => link !== rowOf("c").link));
-          return super.keep(mapping, input, outcome, objectsKept);
-        }
-      })(memoryDatabases()),
+          return transaction.keep(mapping, input, outcome, objectsKept);
+        },
+      })),
     );
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
       `an outcome kept gives ${rowOf("c").link}, and no bytes are kept for it`,
@@ -252,12 +268,12 @@ describe("what a store kept of a blob", () => {
   it("is refused where the bytes kept for a row of it are those of another row", async () => {
     const words = wordsCalling(() => {});
     const store = await storeIn(
-      new (class extends SqliteBackend {
-        override async rowsInOrder(order: RowOrder) {
-          const objects = await super.rowsInOrder(order);
+      backendOverriding(memoryDatabases(), (transaction) => ({
+        async rowsInOrder(order) {
+          const objects = await transaction.rowsInOrder(order);
           return objects.map((kept) => (kept.link === rowOf("c").link ? { ...kept, bytes: rowOf("d").bytes } : kept));
-        }
-      })(memoryDatabases()),
+        },
+      })),
     );
     await expect(wordsOf(words.boundTo(await store.snapshot()))).rejects.toThrow(
       `the blob given for ${rowOf("c").link} is another blob`,

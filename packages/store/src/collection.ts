@@ -21,7 +21,7 @@ import {
   type NamedFunction,
 } from "./mapping.ts";
 import { type RecordData, recordSchema } from "./record.ts";
-import type { Source } from "./source.ts";
+import type { Source, SourceInTransaction } from "./source.ts";
 import type { FieldValue, MemberQuery, RowsQuery, Stretch } from "./sqlite-backend.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
@@ -34,15 +34,15 @@ export abstract class Expression {
    */
   abstract readonly isMonotone: boolean;
 
-  abstract membersIn(source: Source): Promise<MemberQuery>;
+  abstract membersIn(source: SourceInTransaction): Promise<MemberQuery>;
 }
 
 export abstract class RowsExpression<F extends ValueMap> extends Expression {
   abstract readonly schema: Schema<F>;
 
-  abstract rowsIn(source: Source): Promise<RowsQuery>;
+  abstract rowsIn(source: SourceInTransaction): Promise<RowsQuery>;
 
-  membersIn(source: Source): Promise<MemberQuery> {
+  membersIn(source: SourceInTransaction): Promise<MemberQuery> {
     return this.rowsIn(source);
   }
 }
@@ -61,7 +61,7 @@ export class Derivation<F extends ValueMap> extends RowsExpression<F> {
     this.isMonotone = collection.isMonotone;
   }
 
-  rowsIn(source: Source): Promise<RowsQuery> {
+  rowsIn(source: SourceInTransaction): Promise<RowsQuery> {
     return source.outcomeRowsOf(this);
   }
 }
@@ -83,7 +83,7 @@ class RowsWhere<F extends ValueMap> extends RowsExpression<F> {
     this.#value = fieldValueOf(rows.schema, field, value);
   }
 
-  async rowsIn(source: Source): Promise<RowsQuery> {
+  async rowsIn(source: SourceInTransaction): Promise<RowsQuery> {
     return { of: "rowsWhere", rows: await this.#rows.rowsIn(source), field: this.#field, value: this.#value };
   }
 }
@@ -100,7 +100,7 @@ class RowsUnion<F extends ValueMap> extends RowsExpression<F> {
     this.#rows = rows;
   }
 
-  async rowsIn(source: Source): Promise<RowsQuery> {
+  async rowsIn(source: SourceInTransaction): Promise<RowsQuery> {
     const rows: RowsQuery[] = [];
     for (const each of this.#rows) rows.push(await each.rowsIn(source));
     return { of: "rowsUnion", rows };
@@ -188,7 +188,7 @@ export const heldBlobs: Collection = new Collection(
   new (class extends Expression {
     readonly isMonotone = true;
 
-    async membersIn(source: Source): Promise<MemberQuery> {
+    async membersIn(source: SourceInTransaction): Promise<MemberQuery> {
       return source.blobs;
     }
   })(),
@@ -242,7 +242,7 @@ class ResultsBehind<F extends ValueMap> extends Expression {
     this.#rows = rows;
   }
 
-  async membersIn(source: Source): Promise<MemberQuery> {
+  async membersIn(source: SourceInTransaction): Promise<MemberQuery> {
     return { of: "results", rows: await this.#rows.rowsIn(source) };
   }
 }
@@ -259,7 +259,7 @@ class BlobsLinkedAt<N extends string> extends Expression {
     this.#field = field;
   }
 
-  async membersIn(source: Source): Promise<MemberQuery> {
+  async membersIn(source: SourceInTransaction): Promise<MemberQuery> {
     return { of: "linksAt", rows: await this.#rows.rowsIn(source), field: this.#field };
   }
 }
@@ -282,7 +282,7 @@ class GroupsBy<F extends ValueMap> extends Expression {
     this.#field = field;
   }
 
-  membersIn(source: Source): Promise<MemberQuery> {
+  membersIn(source: SourceInTransaction): Promise<MemberQuery> {
     return source.groupsOf(this.#rows, this.#field);
   }
 }

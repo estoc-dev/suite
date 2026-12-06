@@ -5,7 +5,15 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { arrivalFunctions, inboundSchema, recordedStatements, SqliteBackend, type Store, Tasks } from "@estoc/store";
+import {
+  arrivalFunctions,
+  inboundSchema,
+  recordedStatements,
+  SqliteBackend,
+  type Store,
+  Tasks,
+  type Transaction,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
@@ -267,10 +275,19 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
     let readsLeftToRefuse = 0;
     const backend = new (class extends SqliteBackend {
-      override objectsOf(...[query]: Parameters<SqliteBackend["objectsOf"]>): ReturnType<SqliteBackend["objectsOf"]> {
-        if (readsLeftToRefuse === 0) return super.objectsOf(query);
-        readsLeftToRefuse -= 1;
-        return Promise.reject(new Error("the disk does not answer"));
+      override transact<T>(work: (transaction: Transaction) => Promise<T>): Promise<T> {
+        return super.transact((transaction) => {
+          const objectsOf: Transaction["objectsOf"] = (query) => {
+            if (readsLeftToRefuse === 0) return transaction.objectsOf(query);
+            readsLeftToRefuse -= 1;
+            return Promise.reject(new Error("the disk does not answer"));
+          };
+          return work(
+            new Proxy(transaction, {
+              get: (target, name) => (name === "objectsOf" ? objectsOf : Reflect.get(target, name).bind(target)),
+            }),
+          );
+        });
       }
     })(nodeDatabases());
     const { origin } = await startService();

@@ -28,7 +28,8 @@ async function putAndReadHeldTexts({ medium, fileNamePrefix = "", texts }: Put):
     const bytes = new TextEncoder().encode(text);
     await backend.put(new Map([[linkOf(bytes), bytes]]));
   }
-  const links = await backend.linksOf({ of: "blobs", blobCount: await backend.blobCount() });
+  const blobCount = await backend.blobCount();
+  const links = await backend.transact((kept) => kept.linksOf({ of: "blobs", blobCount }));
   const blobs = await Promise.all(links.map((link) => backend.get(link)));
   return blobs.map((bytes) => new TextDecoder().decode(bytes));
 }

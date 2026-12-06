@@ -4,6 +4,7 @@ export type Medium = OriginFileSystem | "memory";
 
 export interface Put {
   readonly medium: Medium;
+  readonly fileNamePrefix?: string;
   readonly texts: readonly string[];
 }
 

@@ -342,7 +342,7 @@ export class SqliteBackend {
     const rows = "rows" in outcome ? outcome.rows : [];
     this.#inTransaction(() => {
       this.#run(sql`DELETE FROM outcome_rows WHERE mapping = ${mapping} AND input = ${input}`);
-      for (const [link, bytes] of objects) this.#run(sql`INSERT OR REPLACE INTO objects VALUES (${link}, ${bytes})`);
+      this.#insertObjects(objects);
       this.#run(sql`INSERT OR REPLACE INTO outcomes VALUES (${mapping}, ${input}, ${failure})`);
       for (const [position, { row, success, valuesByField }] of rows.entries()) {
         this.#run(sql`INSERT INTO outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`);
@@ -357,9 +357,11 @@ export class SqliteBackend {
    * already or is a blob of the store.
    */
   async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    this.#inTransaction(() => {
-      for (const [link, bytes] of objects) this.#run(sql`INSERT OR REPLACE INTO objects VALUES (${link}, ${bytes})`);
-    });
+    this.#inTransaction(() => this.#insertObjects(objects));
+  }
+
+  #insertObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): void {
+    for (const [link, bytes] of objects) this.#run(sql`INSERT OR IGNORE INTO objects VALUES (${link}, ${bytes})`);
   }
 
   close(): void {

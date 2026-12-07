@@ -3,6 +3,7 @@ import { access, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import {
   encodeObject,
@@ -362,7 +363,7 @@ describe("a SqliteBackend with its outcomes and its blobs in files", () => {
    * workers share give none, and SQLite keeps no log beside such a file.
    */
   function databasesWithoutSharedMemory(files: Required<SqliteFiles>): SqliteDatabases {
-    const nameOf = ({ path }: { readonly path: string }) => `file:${path}?vfs=unix-none`;
+    const nameOf = ({ path }: { readonly path: string }) => `${pathToFileURL(path).href}?vfs=unix-none`;
     return {
       open: () => {
         const database = new DatabaseSync(nameOf(files.keptOutcomesFile));

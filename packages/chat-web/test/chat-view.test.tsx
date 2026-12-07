@@ -144,9 +144,16 @@ async function addContact(other: Page, page: Page): Promise<void> {
 }
 
 async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> {
-  const { signedIdentity, mailbox } = await writtenCardAt(page);
+  const [{ signedIdentity, mailbox, identifier }, recipient] = [await writtenCardAt(page), await writtenCardAt(to)];
+  await expect
+    .poll(async () =>
+      (await page.client.rowsOf(givenCardsList, 0)).rows.some(
+        ({ data }) => data.from.link === recipient.identifier.link && data.to.link === identifier.link,
+      ),
+    )
+    .toBe(true);
   const { card } = (await page.client.perform(makeCard, { actor: signedIdentity, name, mailbox })).result.data;
-  const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, body: card };
+  const request = { actor: signedIdentity, to: recipient.identifier, body: card };
   await page.client.perform(sendMessage, {
     message: (await page.client.perform(writeMessage, request)).result.data.message,
   });

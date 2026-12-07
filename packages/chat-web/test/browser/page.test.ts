@@ -219,13 +219,14 @@ describe("the page of a chat that added two cards of one identity, each of a mai
     postsToTurnBack = 2;
     await say(alice, "hi Bob");
     const turnedBack = { alertCount: 1, noteCount: 0, sendsOffered: ["Send it"] };
+    const sendOfText = alice.locator(".message", { hasText: "hi Bob" }).getByRole("button", { name: "Send it" });
     await expect.poll(sendOfTextAt).toEqual({ postCount: 3, ...turnedBack });
-    await alice.getByRole("button", { name: "Send it" }).click();
+    await sendOfText.click();
     await expect.poll(sendOfTextAt).toEqual({ postCount: 4, ...turnedBack });
 
     await alice.reload();
     await alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob at work").click();
-    await alice.getByRole("button", { name: "Send it" }).click();
+    await sendOfText.click();
     await expect.poll(sendOfTextAt).toEqual({ postCount: 5, alertCount: 0, noteCount: 0, sendsOffered: [] });
     expect(posts.slice(2)).toEqual([work.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);
     expect(await messagesOf(alice)).toEqual([["mine", "hi Bob"]]);

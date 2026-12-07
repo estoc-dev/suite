@@ -137,10 +137,10 @@ describe("two pages of the chat app that each opened a mailbox at one service an
     expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
 
     await sayText(alicePage, alice.actor, bobAtAlice.identifier, "hi Bob");
-    await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", false]]);
+    await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
     await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
     await expect
-      .poll(() => chatMessagesAt(alicePage), { timeout: 5000 })
+      .poll(() => chatMessagesAt(alicePage))
       .toEqual([
         [a, b, "hi Bob", true],
         [b, a, "hi Alice", false],
@@ -166,14 +166,14 @@ describe("two pages of the chat app that each opened a mailbox at one service, o
     expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     await bobPage.perform(sendMessage, given.result.data);
     expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", true]]);
-    await expect.poll(() => givenCardsAt(alicePage), { timeout: 5000 }).toEqual([[b, a, bob.card.link, "Bob", false]]);
+    await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     expect((await alicePage.rowsOf(contactsList, 0)).rows).toEqual([]);
 
     await sayText(alicePage, alice.actor, new LinkValue(b), "hi Bob");
-    await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", false]]);
+    await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
     await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
     await expect
-      .poll(() => chatMessagesAt(alicePage), { timeout: 5000 })
+      .poll(() => chatMessagesAt(alicePage))
       .toEqual([
         [a, b, "hi Bob", true],
         [b, a, "hi Alice", false],

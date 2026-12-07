@@ -7,6 +7,7 @@ import {
   memberOf,
   type Schema,
   type SchemaDocument,
+  typeNameOf,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -67,8 +68,6 @@ export function pathValueOf(valuePath: ValuePath<unknown>): ValueMap {
   const { memberSchema, ...taken } = pathOf(valuePath);
   return memberSchema === undefined ? taken : { ...taken, memberSchema: new LinkValue(memberSchema.link) };
 }
-
-const typeNameOf = (field: Field): string => ("items" in field ? `${field.type} of ${field.items.type}` : field.type);
 
 export const fieldOf = ({ fields }: SchemaDocument, name: string): Field | undefined =>
   Object.hasOwn(fields, name) ? fields[name] : undefined;

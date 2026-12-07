@@ -1,4 +1,4 @@
-import type { Link, Schema } from "@estoc/object";
+import { type Link, type Schema, typeNameOf } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Errored, For, Loading, Match, Show, Switch } from "solid-js";
 import { entryOf, type FormField } from "./action-page.ts";
@@ -6,7 +6,7 @@ import type { ActionSession, ActionSessions } from "./action-sessions.ts";
 import { blobPageView } from "./blob-view.tsx";
 import { remainingLinksView } from "./links-view.tsx";
 import type { ActionPlace } from "./place.ts";
-import { messageOf, typeNameOf } from "./text.ts";
+import { messageOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
 const schemaView = ({ document, link }: Schema): JSX.Element => (

@@ -1,4 +1,4 @@
-import { type Field, isValueMap, type Value } from "@estoc/object";
+import { type Field, isValueMap, itemsOf, type Value } from "@estoc/object";
 import type { Inspection } from "./inspection.ts";
 import { meaningOf } from "./meaning.ts";
 
@@ -40,7 +40,7 @@ export function fieldTableOf({ data, schema }: InspectedObject): FieldTable {
     const problemLists = problemsAt.get(path);
     if (problemLists === undefined) problemsAt.set(path, [problems]);
     else problemLists.push(problems);
-    const itemType = type !== undefined && "items" in type && Array.isArray(value) ? type.items : undefined;
+    const itemType = type !== undefined && Array.isArray(value) ? itemsOf(type) : undefined;
     return {
       value,
       meaning: meaningOf(value, type),

@@ -6,10 +6,10 @@ import {
   type NamedSchema,
   type Slot,
 } from "@estoc/inspector";
-import { LinkValue, type Value } from "@estoc/object";
+import { LinkValue, typeNameOf, type Value } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import type { Reading } from "./reading.ts";
-import { messageOf, quantityOf, typeNameOf } from "./text.ts";
+import { messageOf, quantityOf } from "./text.ts";
 import { linkView, valueView } from "./value-view.tsx";
 
 // why: a value has a line to itself here, so a string is shown with its quotes and what an array or a

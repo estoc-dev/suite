@@ -4,17 +4,18 @@ import {
   type Field,
   isLink,
   isValueMap,
+  itemsOf,
   type Link,
   LinkValue,
   linkOf,
   memberOf,
   type Schema,
   setOf,
+  typeNameOf,
   type Value,
 } from "@estoc/object";
 import { type BlobPage, readBlobPage } from "./blob-page.ts";
 import { readSchema } from "./schema.ts";
-import { typeNameOf } from "./text.ts";
 
 export type ActionSource = Pick<Client, "get" | "objectsOf" | "actions" | "performEncoded">;
 
@@ -69,7 +70,7 @@ export type Entry = "text" | "link" | "links";
 export function entryOf(field: Field): Entry | undefined {
   if (field.type === "string") return "text";
   if (field.type === "link") return "link";
-  if ("items" in field && field.items.type === "link") return "links";
+  if (itemsOf(field)?.type === "link") return "links";
   return undefined;
 }
 

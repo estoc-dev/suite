@@ -1,4 +1,4 @@
-export type { Field, Item, SchemaDocument } from "./document.ts";
+export { type Field, type Item, itemsOf, type SchemaDocument, typeNameOf } from "./document.ts";
 export { type Implementation, Implementations } from "./implementation.ts";
 export { type Bytes, digestOf, isLink, type Link, linkOf } from "./link.ts";
 export {

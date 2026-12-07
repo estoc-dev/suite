@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hexOf, messageOf, sizeOf, typeNameOf } from "../src/text.ts";
-
-describe("the name of a type", () => {
-  it("is the type as the schema writes it", () => {
-    expect(typeNameOf({ type: "link" })).toBe("link");
-  });
-
-  it("says what an array or a set holds", () => {
-    expect(typeNameOf({ type: "array", items: { type: "string" } })).toBe("array of string");
-    expect(typeNameOf({ type: "set", items: { type: "link" } })).toBe("set of link");
-  });
-});
+import { hexOf, messageOf, sizeOf } from "../src/text.ts";
 
 describe("the hex of bytes", () => {
   it("is two lowercase digits a byte", () => {

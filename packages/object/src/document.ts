@@ -29,6 +29,13 @@ export type Field =
   | ((ItemType | { readonly type: "any" }) & { readonly optional?: true })
   | { readonly type: (typeof typesWithItems)[number]; readonly items: Item; readonly optional?: never };
 
+export const itemsOf = (field: Field): Item | undefined => ("items" in field ? field.items : undefined);
+
+export function typeNameOf(field: Field): string {
+  const items = itemsOf(field);
+  return items === undefined ? field.type : `${field.type} of ${items.type}`;
+}
+
 /** why: no data is checked against the title; it sets apart two schemas of the same fields. */
 export type SchemaDocument = {
   readonly title: string;
@@ -115,11 +122,12 @@ const mismatch: { readonly [T in Field["type"]]: string } = {
 };
 
 function* problemsAt(value: Value, type: Field, path: string): Generator<string> {
+  const itemType = itemsOf(type);
   if (!fits[type.type](value)) yield `${path}: ${mismatch[type.type]}`;
-  else if (type.type === "array" || type.type === "set") {
+  else if (itemType !== undefined) {
     const items = value as readonly Value[];
-    for (const [index, item] of items.entries()) yield* problemsAt(item, type.items, `${path}/${index}`);
-    if (type.type === "set" && items.every(fits[type.items.type])) yield* problemsOfOrder(items, path);
+    for (const [index, item] of items.entries()) yield* problemsAt(item, itemType, `${path}/${index}`);
+    if (type.type === "set" && items.every(fits[itemType.type])) yield* problemsOfOrder(items, path);
   }
 }
 

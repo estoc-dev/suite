@@ -5,12 +5,14 @@ import {
   decodeSchema,
   encodeObject,
   encodeSchema,
+  itemsOf,
   itself,
   LinkValue,
   ObjectValue,
   objectFormat,
   rootSchema,
   schemaOf,
+  typeNameOf,
   type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
@@ -239,5 +241,31 @@ describe("the problems in data", () => {
       "#/more: not a field of the schema",
       "#/nonce: left out",
     ]);
+  });
+});
+
+describe("the items of a field", () => {
+  it("are what an array or a set holds", () => {
+    expect(itemsOf({ type: "array", items: { type: "string" } })).toEqual({ type: "string" });
+    expect(itemsOf({ type: "set", items: { type: "integer", format: "unix-milliseconds" } })).toEqual({
+      type: "integer",
+      format: "unix-milliseconds",
+    });
+  });
+
+  it("are none where the field holds one value", () => {
+    expect(itemsOf({ type: "link", optional: true })).toBeUndefined();
+    expect(itemsOf({ type: "any" })).toBeUndefined();
+  });
+});
+
+describe("the name of a type", () => {
+  it("is the type as the schema writes it", () => {
+    expect(typeNameOf({ type: "link" })).toBe("link");
+  });
+
+  it("says what an array or a set holds", () => {
+    expect(typeNameOf({ type: "array", items: { type: "string" } })).toBe("array of string");
+    expect(typeNameOf({ type: "set", items: { type: "link" } })).toBe("set of link");
   });
 });

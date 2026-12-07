@@ -4,7 +4,6 @@ import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   type ArrivalData,
-  arrivalFunctions,
   earliestArrivals,
   FunctionTable,
   ReceiveBundleTask,
@@ -36,7 +35,7 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
   ...letterSchema.blobs,
 ];
 
-const functions = new FunctionTable(arrivalFunctions);
+const functions = new FunctionTable([]);
 const arrivalsOf = async (store: Store) => earliestArrivals.boundTo(await store.snapshot());
 
 async function timesIn(arrivals: UniformCollection<ArrivalData>, link: Link<unknown>): Promise<number[]> {

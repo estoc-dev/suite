@@ -2,7 +2,6 @@ import { ed25519, eip191 } from "@estoc/identity";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import {
-  arrivalFunctions,
   FunctionTable,
   heldBlobs,
   linkedBlob,
@@ -38,8 +37,7 @@ interface HeldObject {
   readonly blobs: readonly Uint8Array[];
 }
 
-const emptyStore = () =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+const emptyStore = () => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...peopleFunctions]));
 
 async function write(store: Store, ...held: readonly HeldObject[]): Promise<void> {
   await store.commit({

@@ -1,7 +1,7 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { arrivalFunctions, earliestArrivals, FunctionTable, failureSchema, SqliteBackend, Store } from "@estoc/store";
+import { earliestArrivals, FunctionTable, failureSchema, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import {
@@ -140,8 +140,7 @@ describe("an actor signing with a signer", () => {
 describe("an identity version received from elsewhere", () => {
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
-  const emptyStore = () =>
-    new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+  const emptyStore = () => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...peopleFunctions]));
 
   it("is held with those it follows, and is current to the people of a reading after", async () => {
     const first = await publish(root, { at: 1_000 });

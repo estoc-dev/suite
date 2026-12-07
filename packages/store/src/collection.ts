@@ -287,6 +287,26 @@ class GroupsBy<F extends ValueMap> extends Expression {
   }
 }
 
+class FirstOfEach<F extends ValueMap> extends RowsExpression<F> {
+  readonly schema: Schema<F>;
+  readonly isMonotone = false;
+  readonly #rows: RowsExpression<F>;
+  readonly #by: readonly string[];
+  readonly #field: string;
+
+  constructor(rows: RowsExpression<F>, by: readonly string[], field: string) {
+    super();
+    this.schema = rows.schema;
+    this.#rows = rows;
+    this.#by = by;
+    this.#field = field;
+  }
+
+  async rowsIn(source: Source): Promise<RowsQuery> {
+    return { of: "firstRows", order: { rows: await this.#rows.rowsIn(source), by: this.#by }, field: this.#field };
+  }
+}
+
 function sharedSchemaOf<F extends ValueMap>(
   first: UniformCollection<F>,
   others: readonly UniformCollection<F>[],
@@ -315,6 +335,12 @@ export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObj
     requireCountOf("rows", start);
     requireCountOf("rows", count);
     return this.#read({ start, count });
+  }
+
+  firstOfEach<N extends keyof F & string>(field: N): UniformCollection<F> {
+    const rows = rowsExpressionOf(this.#rows);
+    requireValueUnder(rows.schema, field);
+    return new UniformCollection(new FirstOfEach(rows, this.#by, field), sourceOf(this.#rows));
   }
 
   #read(stretch?: Stretch): Promise<EncodedObject<F>[]> {

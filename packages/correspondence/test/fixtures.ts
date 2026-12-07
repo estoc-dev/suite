@@ -4,7 +4,6 @@ import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from 
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import {
-  arrivalFunctions,
   FunctionTable,
   ReceiveBundleTask,
   recordedStatements,
@@ -33,10 +32,7 @@ export const { publish, signatures } = identityKit;
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
 
 export const newStore = (): Store =>
-  new Store(
-    new SqliteBackend(nodeDatabases()),
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
-  );
+  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...peopleFunctions, ...correspondenceFunctions]));
 
 export const tasksOver = (store: Store, at = 1_000): Tasks => new Tasks(store, () => at);
 

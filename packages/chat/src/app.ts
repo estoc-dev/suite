@@ -20,7 +20,6 @@ import {
   receiveArrivals,
 } from "@estoc/mailbox-service";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions } from "@estoc/store";
 import { chatMessages } from "./chat-messages.ts";
 import { writeTextMessage } from "./write-text-message.ts";
 
@@ -55,5 +54,5 @@ export const chatApp: App = {
     listedAction(sendMessage, environment),
   ],
   triggers: [receiveArrivals],
-  functions: [...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions, ...correspondenceFunctions],
+  functions: [...peopleFunctions, ...mailboxServiceFunctions, ...correspondenceFunctions],
 };

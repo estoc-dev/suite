@@ -360,6 +360,35 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
       ]);
     });
 
+    it("gives, of the rows that hold the same under a field, the one that comes first in an order", async () => {
+      const backend = await openNew();
+      await keep(
+        backend,
+        mapping,
+        input,
+        rowsWithValues({
+          later: { of: "x", at: 9 },
+          earlier: { of: "x", at: 2 },
+          only: { of: "y", at: 5 },
+          tied: { of: "z", at: 4 },
+          alsoTied: { of: "z", at: 4 },
+          ofNone: { at: 1 },
+        }),
+      );
+      const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
+      const first: RowsQuery = { of: "firstRows", order: { rows, by: ["at"] }, field: "of" };
+      const [firstTied] = ["tied", "alsoTied"].sort((a, b) => (linkOf(utf8(a)) < linkOf(utf8(b)) ? -1 : 1));
+      const namesOf = (kept: readonly KeptObject[]) => kept.map(({ bytes }) => textOf(bytes));
+      expect(namesOf(await backend.objectsOf(first))).toEqual(["earlier", firstTied, "only"]);
+      expect(await backend.countOf(first)).toBe(3);
+      expect(namesOf(await backend.objectsOf({ of: "rowsWhere", rows: first, field: "of", value: "y" }))).toEqual([
+        "only",
+      ]);
+      expect(await backend.objectsOf({ of: "results", rows: first })).toEqual(
+        ["later", "earlier", "only", "tied", "alsoTied", "ofNone"].map((row) => keptObjectOf(successOf(row))),
+      );
+    });
+
     it("gives rows by a number too large for an integer of 64 bits as the number it is", async () => {
       const backend = await openNew();
       const int64WrapOf1e20 = 1e20 - 5 * 2 ** 64;

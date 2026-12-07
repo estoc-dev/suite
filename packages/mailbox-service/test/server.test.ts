@@ -13,15 +13,7 @@ import {
 } from "@estoc/object";
 import { peopleFunctions, peopleIn } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import {
-  arrivalFunctions,
-  earliestArrivals,
-  FunctionTable,
-  recordedWrittenObjects,
-  SqliteBackend,
-  Store,
-  Tasks,
-} from "@estoc/store";
+import { earliestArrivals, FunctionTable, recordedWrittenObjects, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -782,7 +774,7 @@ function sqliteParts(path: string) {
     mailboxes.close();
   };
   return {
-    store: new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions])),
+    store: new Store(backend, new FunctionTable([...peopleFunctions, ...mailboxServiceFunctions])),
     accounts,
     mailboxes,
     close,

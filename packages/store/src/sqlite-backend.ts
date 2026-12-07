@@ -77,7 +77,13 @@ export interface RowsUnionQuery {
   readonly rows: readonly RowsQuery[];
 }
 
-export type RowsQuery = OutcomeRowsQuery | RowsWhereQuery | RowsUnionQuery;
+export interface FirstRowsQuery {
+  readonly of: "firstRows";
+  readonly order: RowOrder;
+  readonly field: string;
+}
+
+export type RowsQuery = OutcomeRowsQuery | RowsWhereQuery | RowsUnionQuery | FirstRowsQuery;
 
 export interface ResultsQuery {
   readonly of: "results";
@@ -136,6 +142,8 @@ function stepsOf(query: RowsQuery): readonly Steps[] {
       return stepsOf(query.rows);
     case "rowsUnion":
       return query.rows.flatMap(stepsOf);
+    case "firstRows":
+      return stepsOf(query.order.rows);
   }
 }
 
@@ -162,6 +170,13 @@ function membersOf(query: MemberQuery): Sql {
         query.rows.map((rows, at) => sql`SELECT link, ${at} AS branch, place AS branchPlace FROM (${membersOf(rows)})`),
         "branch, branchPlace",
       );
+    case "firstRows":
+      // why: beside a lone `min`, SQLite gives the other columns of the row that holds it.
+      return sql`
+        SELECT row.link AS link, min(row.place) AS place
+        FROM (${membersInOrder(query.order)}) row
+        JOIN row_values held ON held.row = row.link AND held.field = ${query.field}
+        GROUP BY held.value`;
     case "results":
       return firstGivenAmong(
         stepsOf(query.rows).flatMap((steps, at) => [rowsGivenBy(steps, at, "success"), failuresGivenBy(steps, at)]),

@@ -3,7 +3,6 @@ import { encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/obj
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import {
-  arrivalFunctions,
   earliestArrivals,
   FunctionTable,
   perform,
@@ -22,8 +21,7 @@ const { secretKeys, signedIdentities } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
 const NOW = 1_700_000_000_000;
 
-const newStore = () =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+const newStore = () => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...peopleFunctions]));
 const tasksOver = (store: Store, tellBlobCount?: (blobCount: number) => void) =>
   new Tasks(store, () => NOW, tellBlobCount);
 

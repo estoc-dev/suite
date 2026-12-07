@@ -1,10 +1,5 @@
 export { type Action, type ActionOutcome, actionOver, perform } from "./action.ts";
-export {
-  type ArrivalData,
-  arrivalFunctions,
-  arrivalSchema,
-  earliestArrivals,
-} from "./arrival.ts";
+export { type ArrivalData, arrivalSchema, earliestArrivals } from "./arrival.ts";
 export { type Batch, joinedBatch, RefusedBatch } from "./batch.ts";
 export {
   type Collection,
@@ -41,6 +36,7 @@ export { type FailureData, failureSchema, type SuccessData, successSchema } from
 export { sendableBlobs } from "./sendable-blobs.ts";
 export {
   type FieldValue,
+  type FirstRowsQuery,
   type KeptObject,
   type KeptOutcome,
   type KeptRow,

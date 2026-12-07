@@ -2,7 +2,7 @@ import { access, open } from "node:fs/promises";
 import { ed25519 } from "@estoc/identity";
 import { CreateIdentityTask } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
+import { FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serve } from "./node.ts";
@@ -34,10 +34,7 @@ async function start(): Promise<void> {
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
-  const store = new Store(
-    backend,
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
-  );
+  const store = new Store(backend, new FunctionTable([...peopleFunctions, ...mailboxServiceFunctions]));
   const service = await loadMailboxService({
     origin,
     tasks: new Tasks(store, Date.now),
@@ -79,10 +76,7 @@ async function setUp(): Promise<void> {
   await (await open(database, "wx", 0o600)).close();
   const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
-    const store = new Store(
-      backend,
-      new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
-    );
+    const store = new Store(backend, new FunctionTable([...peopleFunctions, ...mailboxServiceFunctions]));
     const tasks = new Tasks(store, Date.now);
     const signedIdentity = await tasks.run(new CreateIdentityTask(ed25519));
     console.log(signedIdentity.identity.identifier);

@@ -13,7 +13,6 @@ import {
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import {
-  arrivalFunctions,
   FunctionTable,
   type Reading,
   recordedStatements,
@@ -36,7 +35,7 @@ export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
 export const memoryStore = (backend = new SqliteBackend(nodeDatabases())): Store =>
-  new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]));
+  new Store(backend, new FunctionTable([...peopleFunctions, ...mailboxServiceFunctions]));
 
 export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Uint8Array[] }) {
   const bytes = blobs.find((each) => linkOf(each) === link);

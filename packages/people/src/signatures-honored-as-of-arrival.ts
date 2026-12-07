@@ -76,7 +76,6 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
   },
 );
 
-/** must: the function table of a store that reads this index holds the `arrivalFunctions` of `@estoc/store`. */
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {

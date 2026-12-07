@@ -1,6 +1,5 @@
 import { type App, type Client, listedAction, receiveBundleFile } from "@estoc/app";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { clientOf } from "../../app/test/fixtures.ts";
 import { correspondenceFunctions, recordCard } from "../src/index.ts";
@@ -11,7 +10,7 @@ const app: App = {
   lists: [],
   actions: [listedAction(receiveBundleFile), listedAction(recordCard)],
   triggers: [],
-  functions: [...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions],
+  functions: [...peopleFunctions, ...correspondenceFunctions],
 };
 
 async function recordCardInFile(file: Uint8Array, page: Client): Promise<void> {

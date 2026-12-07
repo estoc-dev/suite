@@ -26,8 +26,7 @@ const messageOfText = memberObjectOf(messagesOfTexts.rowSchema);
  * - must: what shows the rows as the conversations of an identity checks `from` and `to` against that
  *   identity.
  * - must: the function table of a store that reads these rows holds the `correspondenceFunctions` of
- *   `@estoc/correspondence`, the `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of
- *   `@estoc/store`.
+ *   `@estoc/correspondence` and the `peopleFunctions` of `@estoc/people`.
  */
 export const chatMessages: UniformCollection<ChatMessageData> = messagesOfTexts.rowsTaking(chatMessageSchema, {
   from: messageOfText.field("from"),

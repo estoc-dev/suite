@@ -2,7 +2,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { actorSigningWith, peopleFunctions } from "@estoc/people";
-import { arrivalFunctions, FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
+import { FunctionTable, SqliteBackend, Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serviceMailboxAt } from "./client/service-mailbox.ts";
@@ -30,7 +30,7 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   const signer = SoftwareSigner.fromSecretKey(ed25519, IDENTITY_KEY);
   const store = new Store(
     new SqliteBackend(nodeDatabases()),
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
+    new FunctionTable([...peopleFunctions, ...mailboxServiceFunctions]),
   );
   const tasks = new Tasks(store, Date.now);
   const signedIdentity = await identityKit.publish(signer, { at: 0 });

@@ -5,7 +5,7 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { arrivalFunctions, inboundSchema, recordedStatements, SqliteBackend, type Store, Tasks } from "@estoc/store";
+import { inboundSchema, recordedStatements, SqliteBackend, type Store, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
@@ -36,7 +36,7 @@ const app: App = {
   lists: [],
   actions: [listedAction(fetchService), listedAction(acceptAccountOffer), listedAction(openInbox)],
   triggers: [receiveArrivals],
-  functions: [...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions],
+  functions: [...peopleFunctions, ...mailboxServiceFunctions],
 };
 
 // why: the channel of the arrivals is opened again a second after it closed.

@@ -41,7 +41,7 @@ describe("the written cards of a store", () => {
     const store = await aliceStore();
     const card = await makeCardIn(store, "Alice");
     expect(await writtenCardsIn(store)).toEqual([
-      { signedIdentity: alice.link, identifier, card, name: "Alice", mailbox: home.link },
+      { signedIdentity: alice.link, identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });
 
@@ -50,7 +50,7 @@ describe("the written cards of a store", () => {
     const store = await aliceStore(laterAlice);
     const card = await makeCardIn(store, "Alice");
     expect(await writtenCardsIn(store)).toEqual([
-      { signedIdentity: laterAlice.link, identifier, card, name: "Alice", mailbox: home.link },
+      { signedIdentity: laterAlice.link, identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });
 
@@ -59,7 +59,7 @@ describe("the written cards of a store", () => {
     const card = await makeCardIn(store, "Alice");
     await receive(await publish(aliceKey.signer, { prior: alice, at: 1_500 }), store, 2_000);
     expect(await writtenCardsIn(store)).toEqual([
-      { signedIdentity: alice.link, identifier, card, name: "Alice", mailbox: home.link },
+      { signedIdentity: alice.link, identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });
 
@@ -83,6 +83,7 @@ describe("the written cards of a store", () => {
         card: card.link,
         name: "Alice",
         mailbox: home.link,
+        at: 1_000,
       },
     ]);
   });
@@ -92,10 +93,10 @@ describe("the written cards of a store", () => {
     const [atHome, atWork] = [await makeCardIn(store, "Alice"), await makeCardIn(store, "Alice at work", work)];
     expect(await writtenCardsIn(store)).toHaveLength(2);
     expect(await writtenCardsIn(store, writtenCards.rowsWhere("card", new LinkValue(atWork)))).toEqual([
-      { signedIdentity: alice.link, identifier, card: atWork, name: "Alice at work", mailbox: work.link },
+      { signedIdentity: alice.link, identifier, card: atWork, name: "Alice at work", mailbox: work.link, at: 1_000 },
     ]);
     expect(await writtenCardsIn(store, writtenCards.rowsWhere("card", new LinkValue(atHome)))).toEqual([
-      { signedIdentity: alice.link, identifier, card: atHome, name: "Alice", mailbox: home.link },
+      { signedIdentity: alice.link, identifier, card: atHome, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });
 

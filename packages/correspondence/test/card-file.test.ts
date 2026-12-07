@@ -3,7 +3,7 @@ import { peopleFunctions } from "@estoc/people";
 import { arrivalFunctions } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { clientOf } from "../../app/test/fixtures.ts";
-import { recordCard } from "../src/index.ts";
+import { correspondenceFunctions, recordCard } from "../src/index.ts";
 import { Correspondents } from "./correspondents.ts";
 import { contactsIn } from "./fixtures.ts";
 
@@ -11,7 +11,7 @@ const app: App = {
   lists: [],
   actions: [listedAction(receiveBundleFile), listedAction(recordCard)],
   triggers: [],
-  functions: [...arrivalFunctions, ...peopleFunctions],
+  functions: [...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions],
 };
 
 async function recordCardInFile(file: Uint8Array, page: Client): Promise<void> {
@@ -34,10 +34,17 @@ describe("two stores whose pages each take in the bundle file of the card of the
         card: alice.card,
         name: "Alice",
         mailbox: alice.inbox.mailbox,
+        at: expect.any(Number),
       },
     ]);
     expect(await contactsIn(alice.store)).toEqual([
-      { identifier: bob.signedIdentity.identity.identifier, card: bob.card, name: "Bob", mailbox: bob.inbox.mailbox },
+      {
+        identifier: bob.signedIdentity.identity.identifier,
+        card: bob.card,
+        name: "Bob",
+        mailbox: bob.inbox.mailbox,
+        at: expect.any(Number),
+      },
     ]);
   });
 });

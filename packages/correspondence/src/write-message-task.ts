@@ -1,9 +1,9 @@
-import type { Signature, SignatureData } from "@estoc/identity";
+import type { Signature } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { type Batch, joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
-import { contacts } from "./contacts.ts";
+import { latestCardGivenBy } from "./latest-card.ts";
 import { messageSchema } from "./message.ts";
 
 export interface WrittenMessage {
@@ -13,33 +13,35 @@ export interface WrittenMessage {
 
 export class WriteMessageTask implements Task<WrittenMessage> {
   readonly #actor: Actor;
-  readonly #card: Link<EncodedObject<SignatureData>>;
+  readonly #to: Link<unknown>;
   readonly #body: Link<unknown>;
 
-  constructor(actor: Actor, card: Link<EncodedObject<SignatureData>>, body: Link<unknown>) {
+  constructor(actor: Actor, to: Link<unknown>, body: Link<unknown>) {
     this.#actor = actor;
-    this.#card = card;
+    this.#to = to;
     this.#body = body;
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<WrittenMessage> & { readonly batch: Batch }> {
-    // why: the contact is read by the reading the message is signed at, so whom the message is to and
-    // where it is to be sent are of one state of the store.
-    const { identifier, mailbox } = await this.#contactAt(reading);
-    const message = encodeObject(messageSchema, { to: identifier, body: new LinkValue(this.#body), at: reading.at });
+    // why: the card is read by the reading the message is signed at, so where the message is to be
+    // sent is of the state of the store that it was written in.
+    const card = await latestCardGivenBy(this.#to, this.#actor.identifier, reading.snapshot);
+    if (card === undefined)
+      throw new Error(
+        `the store recorded no card of ${this.#to}, and took none that it gave to ${this.#actor.identifier}`,
+      );
+    const message = encodeObject(messageSchema, {
+      to: new LinkValue(this.#to),
+      body: new LinkValue(this.#body),
+      at: reading.at,
+    });
     const signature = await this.#actor.sign(message, reading);
     return {
-      output: { message: signature, mailbox: mailbox.link },
+      output: { message: signature, mailbox: card.mailbox },
       batch: joinedBatch(
         { roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(message)] },
         writtenObjectsOf([signature.link], reading.at),
       ),
     };
-  }
-
-  async #contactAt(reading: Reading) {
-    const rows = contacts.rowsWhere("card", new LinkValue(this.#card)).boundTo(reading.snapshot);
-    for await (const { data } of rows) return data;
-    throw new Error(`${this.#card} is the card of no contact of the store`);
   }
 }

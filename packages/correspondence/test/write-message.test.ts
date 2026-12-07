@@ -1,12 +1,13 @@
-import { signatureSchema, signedIdentitySchema } from "@estoc/identity";
+import { signedIdentitySchema } from "@estoc/identity";
 import { type Options, send, UndeliveredMessage } from "@estoc/mailbox";
-import { LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { perform, writtenObjectSchema } from "@estoc/store";
+import { type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import { perform, ReceiveBundleTask, writtenObjectSchema } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { messageSchema, writeMessage } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
+  giveCardOf,
   noteSchema,
   receiveWhatWaits,
   recordCardOf,
@@ -26,7 +27,7 @@ const writeFrom = (from: Correspondent, request: ReturnType<typeof writeRequestO
   perform(from.tasks, writeMessage, request);
 
 describe("Write Message", () => {
-  it("gives a Signature by the actor over a Message of the body to the identifier of the card, and the mailbox of the card", async () => {
+  it("gives a Signature by the actor over a Message of the body to the identifier it is asked for, and the mailbox of the card that the store recorded of that one", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const { result } = await writeFrom(alice, writeRequestOf(alice, bob, body.link));
     const signature = await signatures.read(result.data.message.link, alice.store);
@@ -67,7 +68,7 @@ describe("Write Message", () => {
     ]);
   });
 
-  it("gives one message when it is performed twice at one time for one body to one card", async () => {
+  it("gives one message when it is performed twice at one time for one body to one identifier", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const request = writeRequestOf(alice, bob, body.link);
     const [first, second] = [
@@ -78,18 +79,19 @@ describe("Write Message", () => {
     expect((await messagesIn(alice.store)).map(({ message }) => message)).toEqual([first.result.data.message.link]);
   });
 
-  it("says that its actor takes a Signed Identity and its card a Signature, and says no schema for its body", () => {
-    expect(writeMessage.targetSchemas).toEqual({ actor: signedIdentitySchema, card: signatureSchema });
+  it("says that its actor takes a Signed Identity, and says no schema for whom it is to nor for its body", () => {
+    expect(writeMessage.targetSchemas).toEqual({ actor: signedIdentitySchema });
   });
 
-  it("fails for a card that the store holds and did not record, and writes nothing", async () => {
+  it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = new Correspondents();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     const closure = await bob.store.closure(bob.card);
     await alice.store.commit({ roots: [bob.card], blobs: [...closure.values()] });
     const body = await writeNote(alice, "hi Bob");
     const blobCount = await blobCountOf(alice.store);
-    await expect(writeFrom(alice, writeRequestOf(alice, bob, body.link))).rejects.toThrow(bob.card);
+    const writing = writeFrom(alice, writeRequestOf(alice, bob, body.link));
+    await expect(writing).rejects.toThrow(bob.signedIdentity.identity.identifier);
     expect(await blobCountOf(alice.store)).toBe(blobCount);
   });
 
@@ -112,6 +114,66 @@ describe("Write Message", () => {
   });
 });
 
+describe("the mailbox that Write Message gives", () => {
+  const mailboxWrittenTo = async (from: Correspondent, to: Correspondent) => {
+    const body = await writeNote(from, "hello");
+    return (await writeFrom(from, writeRequestOf(from, to, body.link))).result.data.mailbox.link;
+  };
+
+  async function bobWhoGaveAliceACard(correspondents = new Correspondents()) {
+    const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
+    await recordCardOf(alice, bob);
+    await giveCardOf(bob, alice);
+    await receiveWhatWaits(alice);
+    return { alice, bob, correspondents };
+  }
+
+  it("is that of a card that the one written to gave in a message to the actor, where the store recorded no card of that one", async () => {
+    const { alice, bob } = await bobWhoGaveAliceACard();
+    expect(await mailboxWrittenTo(alice, bob)).toBe(bob.inbox.mailbox);
+  });
+
+  it("is that of the card made last, where an earlier one was given in a message and the later one recorded", async () => {
+    const { alice, bob, correspondents } = await bobWhoGaveAliceACard();
+    const bobAtWork = await correspondents.makeCardFor(bob, "Bob at work");
+    await recordCardOf(bobAtWork, alice);
+    expect(await mailboxWrittenTo(alice, bob)).toBe(bobAtWork.inbox.mailbox);
+  });
+
+  it("is that of the card made last, where an earlier one was recorded and the later one given in a message", async () => {
+    const correspondents = new Correspondents();
+    const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
+    await recordCardOf(alice, bob);
+    await recordCardOf(bob, alice);
+    const bobAtWork = await correspondents.makeCardFor(bob, "Bob at work");
+    await giveCardOf(bobAtWork, alice);
+    await receiveWhatWaits(alice);
+    expect(await mailboxWrittenTo(alice, bob)).toBe(bobAtWork.inbox.mailbox);
+  });
+
+  it("is that of the card made last, where an earlier one came after it", async () => {
+    const correspondents = new Correspondents();
+    const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
+    await recordCardOf(alice, bob);
+    const bobAtWork = await correspondents.makeCardFor(bob, "Bob at work");
+    await recordCardOf(bobAtWork, alice);
+    await giveCardOf(bob, alice);
+    await receiveWhatWaits(alice);
+    expect(await mailboxWrittenTo(alice, bob)).toBe(bobAtWork.inbox.mailbox);
+  });
+
+  it("is not that of a later card that the one written to gave in a message to another, which the store took", async () => {
+    const { alice, bob, correspondents } = await bobWhoGaveAliceACard();
+    const carol = await correspondents.join("Carol");
+    await recordCardOf(carol, bob);
+    const bobForCarol = await correspondents.makeCardFor(bob, "Bob for Carol");
+    const { message } = await giveCardOf(bobForCarol, carol);
+    const blobs = [...(await bob.store.closure(message.link)).values()];
+    await alice.tasks.run(new ReceiveBundleTask({ link: message.link as Link<never>, blobs: () => blobs }));
+    expect(await mailboxWrittenTo(alice, bob)).toBe(bob.inbox.mailbox);
+  });
+});
+
 describe("what Write Message gives, as the root and mailbox of Send of the mailbox", () => {
   it("sends the message with its body to the mailbox of the card", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
@@ -122,11 +184,9 @@ describe("what Write Message gives, as the root and mailbox of Send of the mailb
     expect((await readObject(bob.store, body.link, noteSchema)).data.text).toBe("hi Bob");
   });
 
-  it("sends each of two messages turned back before to the mailbox of its own card, and writes no message", async () => {
+  it("sends each of two messages turned back before to the mailbox of the card it was written to, and writes no message", async () => {
     const correspondents = new Correspondents();
     const { alice, bob, body } = await aliceWithContactBob(correspondents);
-    const bobAtWork = await correspondents.makeCardFor(bob, "Bob at work");
-    await recordCardOf(bobAtWork, alice);
     const offline: Options = {
       transports: [
         {
@@ -139,10 +199,10 @@ describe("what Write Message gives, as the root and mailbox of Send of the mailb
         },
       ],
     };
-    const [toHome, toWork] = [
-      (await writeFrom(alice, writeRequestOf(alice, bob, body.link))).result.data,
-      (await writeFrom(alice, writeRequestOf(alice, bobAtWork, body.link))).result.data,
-    ];
+    const toHome = (await writeFrom(alice, writeRequestOf(alice, bob, body.link))).result.data;
+    const bobAtWork = await correspondents.makeCardFor(bob, "Bob at work");
+    await recordCardOf(bobAtWork, alice);
+    const toWork = (await writeFrom(alice, writeRequestOf(alice, bob, body.link))).result.data;
     for (const written of [toHome, toWork]) {
       const sending = perform(alice.tasks, send, sendRequestOf(written), offline);
       await expect(sending).rejects.toMatchObject({ kind: "later" });

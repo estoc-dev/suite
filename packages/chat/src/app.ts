@@ -1,5 +1,5 @@
 import { type App, listedAction, listOf, receiveBundleFile } from "@estoc/app";
-import { contacts, makeCard, recordCard, writtenCards } from "@estoc/correspondence";
+import { contacts, correspondenceFunctions, makeCard, recordCard, writtenCards } from "@estoc/correspondence";
 import { createIdentity } from "@estoc/keyring";
 import { type Options, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
@@ -43,5 +43,11 @@ export const chatApp: App = {
     listedAction(send, environment),
   ],
   triggers: [receiveArrivals],
-  functions: [...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions, ...chatFunctions],
+  functions: [
+    ...arrivalFunctions,
+    ...peopleFunctions,
+    ...mailboxServiceFunctions,
+    ...correspondenceFunctions,
+    ...chatFunctions,
+  ],
 };

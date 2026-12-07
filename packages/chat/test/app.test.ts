@@ -76,8 +76,8 @@ async function recordCardInFile(file: Uint8Array, page: Client) {
   return contact.data;
 }
 
-async function sayText(page: Client, actor: Actor, card: Card, text: string): Promise<void> {
-  const { message, mailbox } = (await page.perform(writeTextMessage, { actor, card, text })).result.data;
+async function sayText(page: Client, actor: Actor, to: LinkValue<unknown>, text: string): Promise<void> {
+  const { message, mailbox } = (await page.perform(writeTextMessage, { actor, to, text })).result.data;
   await page.perform(send, { root: message, mailbox });
 }
 
@@ -123,9 +123,9 @@ describe("two pages of the chat app that each opened a mailbox at one service an
     const [a, b] = [alice.identifier, bob.identifier];
     expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
 
-    await sayText(alicePage, alice.actor, bobAtAlice.card, "hi Bob");
+    await sayText(alicePage, alice.actor, bobAtAlice.identifier, "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", true, false]]);
-    await sayText(bobPage, bob.actor, aliceAtBob.card, "hi Alice");
+    await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage), { timeout: 5000 })
       .toEqual([

@@ -18,6 +18,9 @@ import {
   cardSchema,
   contactSchema,
   contacts,
+  correspondenceFunctions,
+  type GivenCardData,
+  givenCards,
   messages,
   type RecordedContactData,
   type SignedMessageData,
@@ -30,7 +33,10 @@ export const { publish, signatures } = identityKit;
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
 
 export const newStore = (): Store =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+  new Store(
+    new SqliteBackend(nodeDatabases()),
+    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
+  );
 
 export const tasksOver = (store: Store, at = 1_000): Tasks => new Tasks(store, () => at);
 
@@ -45,8 +51,8 @@ export function mailboxNamed(name: string) {
   return { link: mailbox.link, blobs: [...blobsOf(mailbox), ...blobsOf(transport)] };
 }
 
-export const cardOf = (name: string, mailbox: ReturnType<typeof mailboxNamed>) => {
-  const card = encodeObject(cardSchema, { name, mailbox: new LinkValue(mailbox.link) });
+export const cardOf = (name: string, mailbox: ReturnType<typeof mailboxNamed>, at = 0) => {
+  const card = encodeObject(cardSchema, { name, mailbox: new LinkValue(mailbox.link), at });
   return { link: card.link, blobs: [...blobsOf(card), ...mailbox.blobs] };
 };
 
@@ -91,6 +97,7 @@ export interface ListedContact {
   readonly card: Link<unknown>;
   readonly name: string;
   readonly mailbox: Link<unknown>;
+  readonly at: number;
 }
 
 export async function contactsIn(store: Store, rows: UniformCollection<RecordedContactData> = contacts) {
@@ -101,6 +108,7 @@ export async function contactsIn(store: Store, rows: UniformCollection<RecordedC
       card: data.card.link,
       name: data.name,
       mailbox: data.mailbox.link,
+      at: data.at,
     });
   return listed;
 }
@@ -118,6 +126,7 @@ export async function writtenCardsIn(store: Store, rows: UniformCollection<Writt
       card: data.card.link,
       name: data.name,
       mailbox: data.mailbox.link,
+      at: data.at,
     });
   return listed;
 }
@@ -141,6 +150,34 @@ export async function messagesIn(
       message: data.message.link,
       to: data.to.link,
       body: data.body.link,
+      at: data.at,
+    });
+  return listed;
+}
+
+export interface ListedGivenCard {
+  readonly from: Link<unknown>;
+  readonly to: Link<unknown>;
+  readonly message: Link<unknown>;
+  readonly card: Link<unknown>;
+  readonly name: string;
+  readonly mailbox: Link<unknown>;
+  readonly at: number;
+}
+
+export async function givenCardsIn(
+  store: Store,
+  rows: UniformCollection<GivenCardData> = givenCards,
+): Promise<ListedGivenCard[]> {
+  const listed: ListedGivenCard[] = [];
+  for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("at", "message"))
+    listed.push({
+      from: data.from.link,
+      to: data.to.link,
+      message: data.message.link,
+      card: data.card.link,
+      name: data.name,
+      mailbox: data.mailbox.link,
       at: data.at,
     });
   return listed;

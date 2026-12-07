@@ -124,8 +124,8 @@ async function recordCardOf(other: Page, { client }: Page) {
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const { signedIdentity } = await writtenCardAt(page);
-  const card = await recordCardOf(to, page);
-  const request = { actor: signedIdentity, card, text };
+  await recordCardOf(to, page);
+  const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, text };
   const { message, mailbox } = (await page.client.perform(writeTextMessage, request)).result.data;
   await page.client.perform(send, { root: message, mailbox });
 }
@@ -335,7 +335,11 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    const request = { actor: (await writtenCardAt(alice)).signedIdentity, card: await recordCardOf(bob, alice) };
+    await recordCardOf(bob, alice);
+    const request = {
+      actor: (await writtenCardAt(alice)).signedIdentity,
+      to: (await writtenCardAt(bob)).identifier,
+    };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
     const root = show(alice, origin);
 
@@ -353,7 +357,11 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    const request = { actor: (await writtenCardAt(alice)).signedIdentity, card: await recordCardOf(bob, alice) };
+    await recordCardOf(bob, alice);
+    const request = {
+      actor: (await writtenCardAt(alice)).signedIdentity,
+      to: (await writtenCardAt(bob)).identifier,
+    };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
     let areListsRead = true;
     const rowsOf = ((...parameters: Parameters<Client["rowsOf"]>) =>

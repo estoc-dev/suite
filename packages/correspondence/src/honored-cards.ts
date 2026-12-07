@@ -16,7 +16,11 @@ export function honoredCardsAmong(collection: Collection) {
   return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, collection))
     .rowsJoinedAt(
       "object",
-      linkedBlob.rowsTaking(cardSchema, { name: card.field("name"), mailbox: card.field("mailbox") }),
+      linkedBlob.rowsTaking(cardSchema, {
+        name: card.field("name"),
+        mailbox: card.field("mailbox"),
+        at: card.field("at"),
+      }),
     )
     .rowsJoinedAt(
       "mailbox",

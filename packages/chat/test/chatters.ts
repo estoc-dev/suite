@@ -14,7 +14,7 @@ export const identifierOf = ({ signedIdentity }: Correspondent): Link<unknown> =
 
 export const textRequestOf = (from: Correspondent, to: Correspondent, text: string) => ({
   actor: new LinkValue(from.signedIdentity.link),
-  card: new LinkValue(to.card),
+  to: new LinkValue(identifierOf(to)),
   text,
 });
 

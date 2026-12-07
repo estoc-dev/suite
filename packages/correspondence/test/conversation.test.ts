@@ -1,7 +1,7 @@
 import { LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { contacts } from "../src/index.ts";
-import { Correspondents, linesIn, receiveWhatWaits, recordCardOf, say } from "./correspondents.ts";
+import { Correspondents, giveCardOf, linesIn, receiveWhatWaits, recordCardOf, say } from "./correspondents.ts";
 import { contactsIn } from "./fixtures.ts";
 
 async function aliceAndBob(correspondents = new Correspondents()) {
@@ -72,5 +72,61 @@ describe("a conversation of two stores that each recorded the card of the other"
     expect(await contactsIn(bob.store, contacts.rowsWhere("identifier", new LinkValue(c)))).toEqual([]);
     expect(await contactsIn(bob.store)).toHaveLength(1);
     expect(await linesIn(alice)).toEqual([]);
+  });
+});
+
+describe("a conversation of two stores, one of which recorded the card of the other and gave its own in a message", () => {
+  async function bobWhoAddedAlice(correspondents = new Correspondents()) {
+    const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
+    await recordCardOf(alice, bob);
+    await giveCardOf(bob, alice);
+    await receiveWhatWaits(alice);
+    return {
+      correspondents,
+      alice,
+      bob,
+      a: alice.signedIdentity.identity.identifier,
+      b: bob.signedIdentity.identity.identifier,
+    };
+  }
+
+  it("reads the same at each side, where the other recorded no card", async () => {
+    const { alice, bob, a, b } = await bobWhoAddedAlice();
+    await say(bob, alice, "hi Alice");
+    await receiveWhatWaits(alice);
+    await say(alice, bob, "hi Bob");
+    await receiveWhatWaits(bob);
+
+    const lines = [
+      [b, a, "hi Alice"],
+      [a, b, "hi Bob"],
+    ];
+    expect(await linesIn(alice)).toEqual(lines);
+    expect(await linesIn(bob)).toEqual(lines);
+    expect(await contactsIn(alice.store)).toEqual([]);
+  });
+
+  it("goes on at the mailbox of a card that one gives in a message after", async () => {
+    const { correspondents, alice, bob, a, b } = await bobWhoAddedAlice();
+    const aliceAtWork = await correspondents.makeCardFor(alice, "Alice at work");
+    await giveCardOf(aliceAtWork, bob);
+    await receiveWhatWaits(bob);
+    await say(bob, alice, "hi Alice");
+    expect(alice.queue.take()).toEqual([]);
+    await receiveWhatWaits(aliceAtWork);
+    expect(await linesIn(alice)).toEqual([[b, a, "hi Alice"]]);
+  });
+
+  it("goes on at the mailbox of a later card that the other records after one given in a message", async () => {
+    const { correspondents, alice, bob, a, b } = await bobWhoAddedAlice();
+    const aliceAtWork = await correspondents.makeCardFor(alice, "Alice at work");
+    await giveCardOf(aliceAtWork, bob);
+    await receiveWhatWaits(bob);
+    const aliceAtHome = await correspondents.makeCardFor(alice, "Alice at home");
+    await recordCardOf(aliceAtHome, bob);
+    await say(bob, alice, "hi Alice");
+    expect(aliceAtWork.queue.take()).toEqual([]);
+    await receiveWhatWaits(aliceAtHome);
+    expect(await linesIn(alice)).toEqual([[b, a, "hi Alice"]]);
   });
 });

@@ -2,7 +2,7 @@ import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard } from "@estoc/correspondence";
 import { send } from "@estoc/mailbox";
-import { type Link, LinkValue } from "@estoc/object";
+import type { Link } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
@@ -12,8 +12,6 @@ import { MessageTime } from "./message-time.tsx";
 import { makeCardAtService } from "./start.ts";
 
 type ChatSource = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;
-
-type CardLink = RecordedContactData["card"]["link"];
 
 type SendRequest = {
   readonly root: ChatMessageData["message"];
@@ -296,8 +294,8 @@ function StartedChat(props: {
   });
   const sends = createSends((request) => props.source.perform(send, request));
 
-  async function write(card: CardLink, text: string): Promise<void> {
-    const request = { actor: props.writtenCard.signedIdentity, card: new LinkValue(card), text };
+  async function write(to: RecordedContactData["identifier"], text: string): Promise<void> {
+    const request = { actor: props.writtenCard.signedIdentity, to, text };
     const { message, mailbox } = (await props.source.perform(writeTextMessage, request)).result.data;
     sends.start({ root: message, mailbox });
   }
@@ -382,7 +380,7 @@ function StartedChat(props: {
               {(contact) => (
                 <MessageForm
                   isShown={contact().card.link === shown().contact?.card.link}
-                  onWrite={(text) => write(contact().card.link, text)}
+                  onWrite={(text) => write(contact().identifier, text)}
                 />
               )}
             </For>

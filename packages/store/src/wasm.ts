@@ -111,7 +111,6 @@ interface StoreFileNames {
 
 const pathInPoolOf = (fileName: string) => `/${fileName}`;
 
-// why: the backend has SQLite keep a log beside what is kept, and a journal beside the blobs.
 function pathsInPoolOf({ keptOutcomes, blobs }: StoreFileNames): string[] {
   const [keptOutcomesPath, blobsPath] = [pathInPoolOf(keptOutcomes), pathInPoolOf(blobs)];
   return [keptOutcomesPath, `${keptOutcomesPath}-wal`, blobsPath, `${blobsPath}-journal`];

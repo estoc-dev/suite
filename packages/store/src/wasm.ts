@@ -38,7 +38,8 @@ class WasmConnection implements SqliteConnection {
 
 /**
  * - why: `opfs` gives each file back as a transaction ends and takes it again for the next, so every worker of
- *   the origin opens the files, and a browser that is slow to give a file slows every transaction.
+ *   the origin opens the files, and a browser that is slow to give a file slows every transaction. SQLite
+ *   keeps no log beside a file that workers share, so each commit to what is kept is synced.
  *   `opfs-sahpool` takes the files once, for one worker. Which of the two suits depends on the browsers of
  *   the day, so both are given.
  * - why: not `opfs-wl`, since in SQLite 3.54.1 it lets go of its lock on a file between reading it and
@@ -110,21 +111,22 @@ interface StoreFileNames {
 
 const pathInPoolOf = (fileName: string) => `/${fileName}`;
 
-function journaledPathsInPoolOf({ keptOutcomes, blobs }: StoreFileNames): string[] {
-  return [keptOutcomes, blobs].map(pathInPoolOf).flatMap((path) => [path, `${path}-journal`]);
+// why: the backend has SQLite keep a log beside what is kept, and a journal beside the blobs.
+function pathsInPoolOf({ keptOutcomes, blobs }: StoreFileNames): string[] {
+  const [keptOutcomesPath, blobsPath] = [pathInPoolOf(keptOutcomes), pathInPoolOf(blobs)];
+  return [keptOutcomesPath, `${keptOutcomesPath}-wal`, blobsPath, `${blobsPath}-journal`];
 }
-
-// why: SQLite names the journal over both databases anew at each commit, so it is counted and not named.
-const journalOverBothCount = 1;
 
 type OpenConnection = (sqlite3: Sqlite3Static, name: string) => SqliteConnection;
 
 const openConnection: OpenConnection = (sqlite3, name) => new WasmConnection(sqlite3, name);
 
 /**
- * why: SQLite lets go of its lock on a file as each transaction ends, and as the next starts reads again
- * what another connection may have changed in it. Where the files are open to this connection alone there
- * is none, and SQLite told so keeps its locks, on the files it attaches after as well.
+ * - why: SQLite lets go of its lock on a file as each transaction ends, and as the next starts reads again
+ *   what another connection may have changed in it. Where the files are open to this connection alone there
+ *   is none, and SQLite told so keeps its locks, on the files it attaches after as well.
+ * - why: the file systems of an origin give SQLite no memory for connections to share, and it keeps a log
+ *   beside a file without one only where told the file is this connection's alone.
  */
 const openOnlyConnection: OpenConnection = (sqlite3, name) => {
   const connection = new WasmConnection(sqlite3, name);
@@ -168,8 +170,8 @@ function openBackendInPool(sqlite3: Sqlite3Static, names: StoreFileNames): Promi
     try {
       // why: SQLite takes a file from those the pool holds and cannot wait for another to be made, so the
       // pool holds one for each path it has a file under or the store comes to name.
-      const paths = new Set([...pool.getFileNames(), ...journaledPathsInPoolOf(names)]);
-      await pool.reserveMinimumCapacity(paths.size + journalOverBothCount);
+      const paths = new Set([...pool.getFileNames(), ...pathsInPoolOf(names)]);
+      await pool.reserveMinimumCapacity(paths.size);
       // why: the pool has the files closed to every other worker, and the lock on the directory leaves this
       // the one backend opened in them.
       return openBackend(

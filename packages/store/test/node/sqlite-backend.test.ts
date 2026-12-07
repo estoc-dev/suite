@@ -163,7 +163,7 @@ describe("a SqliteBackend given the paths of its files", () => {
     await backend.put(blobsOf("one"));
     await keep(backend, mapping, input, rowsGiven());
     expect(await readdir(join(folder, "blobs"))).toEqual([]);
-    expect((await readdir(join(folder, "kept"))).sort()).toEqual(["blobs.db", "kept.db"]);
+    expect((await readdir(join(folder, "kept"))).sort()).toEqual(["blobs.db", "kept.db", "kept.db-shm", "kept.db-wal"]);
   });
 
   it("opens the files SQLite opens at the same paths, where `..` comes after a symbolic link", async () => {
@@ -179,12 +179,12 @@ describe("a SqliteBackend given the paths of its files", () => {
     await writer.put(blobsOf("one"));
     await keep(writer, mapping, input, rowsGiven());
     writer.close();
+    expect((await readdir(join(folder, "releases"))).sort()).toEqual(["blobs.db", "current", "kept.db"]);
+    expect((await readdir(folder)).sort()).toEqual(["active", "blobs", "kept", "releases"]);
     const countIn = (path: string, table: string) =>
       openDatabaseAt(path).prepare(`SELECT count(*) AS count FROM ${table}`).get()?.count;
     expect(countIn(files.blobsFile.path, "blobs")).toBe(1);
     expect(countIn(files.keptOutcomesFile.path, "outcomes")).toBe(1);
-    expect((await readdir(join(folder, "releases"))).sort()).toEqual(["blobs.db", "current", "kept.db"]);
-    expect((await readdir(folder)).sort()).toEqual(["active", "blobs", "kept", "releases"]);
   });
 });
 

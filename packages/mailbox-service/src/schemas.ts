@@ -86,10 +86,6 @@ export const openedMailboxSchema = schema("Opened mailbox", {
 
 export type OpenedMailboxData = DataOf<typeof openedMailboxSchema>;
 
-/**
- * why: the mailbox goes by its request rather than by the service's signature over its acknowledgement,
- * which the service signs again when the one it holds is not honored.
- */
 export const pickupRequestSchema = schema("Pickup request", { mailbox: link() });
 
 export type PickupRequestData = DataOf<typeof pickupRequestSchema>;

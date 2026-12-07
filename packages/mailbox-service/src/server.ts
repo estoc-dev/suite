@@ -132,12 +132,8 @@ class MailboxService {
     // why: requests of one mailbox at once can each sign an acknowledgement, and each is
     // answered with the one that opened it.
     const keptMailbox = isOpen ? mailbox : await this.#mailboxes.open(mailbox);
-    if (!isOpen && keptMailbox.acknowledgement === mailbox.acknowledgement)
-      return this.#answerWith(keptMailbox.acknowledgement, 201);
-    // why: the mailboxes are no part of a snapshot: the acknowledgement of one they hold may have been
-    // written since the task above began, so it is read in a task that begins after they gave it.
-    const renewed = await this.#tasks.run(this.#notary.renewSignatureTask(keptMailbox.acknowledgement));
-    return this.#answerWith(renewed, 200);
+    const isOpenedByThisRequest = !isOpen && keptMailbox.acknowledgement === mailbox.acknowledgement;
+    return this.#answerWith(keptMailbox.acknowledgement, isOpenedByThisRequest ? 201 : 200);
   }
 
   async #receive(request: Request, { sendId, terms }: OpenMailbox): Promise<Response> {

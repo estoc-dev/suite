@@ -1,7 +1,6 @@
 import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
-import { type RecordedContactData, recordCard } from "@estoc/correspondence";
-import { send } from "@estoc/mailbox";
+import { type RecordedContactData, recordCard, sendMessage } from "@estoc/correspondence";
 import type { Link } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
@@ -12,11 +11,6 @@ import { MessageTime } from "./message-time.tsx";
 import { makeCardAtService } from "./start.ts";
 
 type ChatSource = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;
-
-type SendRequest = {
-  readonly root: ChatMessageData["message"];
-  readonly mailbox: RecordedContactData["mailbox"];
-};
 
 type Failure = { readonly error: unknown };
 
@@ -169,20 +163,20 @@ type StartedSend = "pending" | "sent" | Failure;
  * why: what came of a send is kept by its message and not by the form that wrote the message, as a message
  * is also sent from the list, and the next is written while one is sent.
  */
-function createSends(send: (request: SendRequest) => Promise<unknown>) {
+function createSends(send: (message: ChatMessageData["message"]) => Promise<unknown>) {
   const [sendsByMessage, setSendsByMessage] = createSignal<ReadonlyMap<Link<unknown>, StartedSend>>(new Map());
   const put = (message: Link<unknown>, send: StartedSend) =>
     setSendsByMessage((held) => new Map(held).set(message, send));
   return {
     startedSendOf: (message: Link<unknown>): StartedSend | undefined => sendsByMessage().get(message),
-    start(request: SendRequest): void {
-      put(request.root.link, "pending");
-      send(request).then(
-        () => put(request.root.link, "sent"),
+    start(message: ChatMessageData["message"]): void {
+      put(message.link, "pending");
+      send(message).then(
+        () => put(message.link, "sent"),
         (error: unknown) => {
           // why: the mailbox may have taken a message whose `send` fails, as when its answer is lost.
           const unknownOutcome = `Whether its mailbox took the last send of this message is not known: ${messageOf(error)}`;
-          put(request.root.link, { error: new Error(unknownOutcome) });
+          put(message.link, { error: new Error(unknownOutcome) });
         },
       );
     },
@@ -191,7 +185,7 @@ function createSends(send: (request: SendRequest) => Promise<unknown>) {
 
 type Sends = ReturnType<typeof createSends>;
 
-function SendOfMessage(props: { startedSend: StartedSend | undefined; onSend: (() => void) | undefined }) {
+function SendOfMessage(props: { startedSend: StartedSend | undefined; onSend: () => void }) {
   const failure = () => (typeof props.startedSend === "object" ? props.startedSend : undefined);
   return (
     <Show when={props.startedSend !== "sent"}>
@@ -199,13 +193,9 @@ function SendOfMessage(props: { startedSend: StartedSend | undefined; onSend: ((
         <Show when={failure()} fallback={<p class="note">No send of this message is recorded.</p>}>
           {(shownFailure) => failureView(shownFailure())}
         </Show>
-        <Show when={props.onSend}>
-          {(onSend) => (
-            <button type="button" class="quiet" onClick={() => onSend()()}>
-              Send it
-            </button>
-          )}
-        </Show>
+        <button type="button" class="quiet" onClick={() => props.onSend()}>
+          Send it
+        </button>
       </Show>
     </Show>
   );
@@ -226,10 +216,6 @@ function Conversation(props: {
       list.scrollTop = list.scrollHeight;
     },
   );
-  const sendOf = (root: SendRequest["root"]) => {
-    const mailbox = props.contact?.mailbox;
-    return mailbox === undefined ? undefined : () => props.sends.start({ root, mailbox });
-  };
   return (
     <section class="conversation">
       <header class="foot" title={props.other}>
@@ -247,7 +233,7 @@ function Conversation(props: {
               <Show when={message().from.link === props.self && !message().hasOutbound}>
                 <SendOfMessage
                   startedSend={props.sends.startedSendOf(message().message.link)}
-                  onSend={sendOf(message().message)}
+                  onSend={() => props.sends.start(message().message)}
                 />
               </Show>
             </li>
@@ -292,12 +278,12 @@ function StartedChat(props: {
       contact,
     };
   });
-  const sends = createSends((request) => props.source.perform(send, request));
+  const sends = createSends((message) => props.source.perform(sendMessage, { message }));
 
   async function write(to: RecordedContactData["identifier"], text: string): Promise<void> {
     const request = { actor: props.writtenCard.signedIdentity, to, text };
-    const { message, mailbox } = (await props.source.perform(writeTextMessage, request)).result.data;
-    sends.start({ root: message, mailbox });
+    const { message } = (await props.source.perform(writeTextMessage, request)).result.data;
+    sends.start(message);
   }
 
   return (
@@ -385,7 +371,7 @@ function StartedChat(props: {
               )}
             </For>
             <Show when={shown().contact === undefined}>
-              <p class="note">No contact of yours is of this identity, so there is no card to write to.</p>
+              <p class="note">No contact of yours is of this identity, and this page writes to contacts.</p>
             </Show>
           </Conversation>
         )}

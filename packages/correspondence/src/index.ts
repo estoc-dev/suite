@@ -8,6 +8,7 @@ export { type MessageData, messageSchema } from "./message.ts";
 export { messages, type SignedMessageData } from "./messages.ts";
 export { recordCard } from "./record-card.ts";
 export { RecordCardTask } from "./record-card-task.ts";
+export { sendMessage } from "./send-message.ts";
 export { writeMessage } from "./write-message.ts";
-export { WriteMessageTask, type WrittenMessage } from "./write-message-task.ts";
+export { WriteMessageTask } from "./write-message-task.ts";
 export { type WrittenCardData, writtenCards } from "./written-cards.ts";

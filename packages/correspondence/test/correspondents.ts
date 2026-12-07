@@ -1,10 +1,10 @@
 import type { SignatureData, SignedIdentityObject } from "@estoc/identity";
-import { type Inbox, type Options, Post, send } from "@estoc/mailbox";
+import { type Inbox, type Options, Post } from "@estoc/mailbox";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
-import { type DataOf, schema, string } from "@estoc/schema";
+import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, type Store, Tasks } from "@estoc/store";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
-import { makeCard, recordCard, writeMessage } from "../src/index.ts";
+import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
 import { messagesIn, newStore, publish, recordSecretKey, secretKey } from "./fixtures.ts";
 
 export const noteSchema = schema("Note", { text: string() });
@@ -77,14 +77,9 @@ export const writeRequestOf = (from: Correspondent, to: Correspondent, body: Lin
   body: new LinkValue(body),
 });
 
-export const sendRequestOf = ({ message, mailbox }: DataOf<typeof writeMessage.resultSchema>) => ({
-  root: message,
-  mailbox,
-});
-
 export async function writeAndSend(from: Correspondent, to: Correspondent, body: Link<unknown>) {
   const { result } = await perform(from.tasks, writeMessage, writeRequestOf(from, to, body));
-  await perform(from.tasks, send, sendRequestOf(result.data), from.environment);
+  await perform(from.tasks, sendMessage, result.data, from.environment);
   return result.data;
 }
 

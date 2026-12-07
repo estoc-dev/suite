@@ -1,10 +1,9 @@
-import { messageSchema } from "@estoc/correspondence";
+import { messageSchema, sendMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
-import { send } from "@estoc/mailbox";
 import { readObject } from "@estoc/object";
 import { perform } from "@estoc/store";
 import { describe, expect, it } from "vitest";
-import { recordCardOf, sendRequestOf } from "../../correspondence/test/correspondents.ts";
+import { recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { blobCountOf, signatures } from "../../correspondence/test/fixtures.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
 import { chatters, identifierOf, textRequestOf } from "./chatters.ts";
@@ -17,7 +16,7 @@ async function aliceWithContactBob() {
 }
 
 describe("Write Text Message", () => {
-  it("gives a Signature by the actor over a Message to the identifier it is asked for whose body is a Text of the text, and the mailbox of the card that the store recorded of that one", async () => {
+  it("gives a Signature by the actor over a Message to the identifier it is asked for whose body is a Text of the text", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     const signature = await signatures.read(result.data.message.link, alice.store);
@@ -25,7 +24,6 @@ describe("Write Text Message", () => {
     const message = await readObject(alice.store, signature.object, messageSchema);
     expect(message.data.to.link).toBe(identifierOf(bob));
     expect((await readObject(alice.store, message.data.body.link, textSchema)).data).toEqual({ text: "hi Bob" });
-    expect(result.data.mailbox.link).toBe(bob.inbox.mailbox);
   });
 
   it("commits the Signature and a Written Object of it, and sends nothing", async () => {
@@ -36,10 +34,10 @@ describe("Write Text Message", () => {
     expect(bob.queue.take()).toEqual([]);
   });
 
-  it("gives what Send of the mailbox takes as its root and mailbox, by which the Text reaches the mailbox of the card", async () => {
+  it("gives what Send Message takes, by which the Text reaches the mailbox of the card", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
-    await perform(alice.tasks, send, sendRequestOf(result.data), alice.environment);
+    await perform(alice.tasks, sendMessage, result.data, alice.environment);
     const delivery = await bob.inbox.receive(bob.queue.takeOne());
     expect(delivery?.bundle).toBe(result.data.message.link);
     const signature = await signatures.read(result.data.message.link, bob.store);

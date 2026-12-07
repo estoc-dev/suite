@@ -1,9 +1,8 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
-import { makeCard, recordCard } from "@estoc/correspondence";
+import { makeCard, recordCard, sendMessage } from "@estoc/correspondence";
 import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
-import { send } from "@estoc/mailbox";
 import {
   acceptAccountOffer,
   accountOfferSchema,
@@ -77,8 +76,8 @@ async function recordCardInFile(file: Uint8Array, page: Client) {
 }
 
 async function sayText(page: Client, actor: Actor, to: LinkValue<unknown>, text: string): Promise<void> {
-  const { message, mailbox } = (await page.perform(writeTextMessage, { actor, to, text })).result.data;
-  await page.perform(send, { root: message, mailbox });
+  const { message } = (await page.perform(writeTextMessage, { actor, to, text })).result.data;
+  await page.perform(sendMessage, { message });
 }
 
 const chatMessagesAt = async (page: Client) =>
@@ -104,7 +103,7 @@ describe("a client of the chat app", () => {
         receiveBundleFile,
         recordCard,
         writeTextMessage,
-        send,
+        sendMessage,
       ].map(({ requestSchema }) => requestSchema.link),
     );
   });

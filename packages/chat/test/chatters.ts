@@ -1,8 +1,8 @@
-import { send } from "@estoc/mailbox";
+import { sendMessage } from "@estoc/correspondence";
 import { type Link, LinkValue } from "@estoc/object";
 import { FunctionTable, perform, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
-import { type Correspondent, Correspondents, sendRequestOf } from "../../correspondence/test/correspondents.ts";
+import { type Correspondent, Correspondents } from "../../correspondence/test/correspondents.ts";
 import { chatApp } from "../src/app.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
 
@@ -18,12 +18,15 @@ export const textRequestOf = (from: Correspondent, to: Correspondent, text: stri
   text,
 });
 
+/** why: with the mailbox of `to`, for the tests that send by the `send` of `@estoc/mailbox`. */
 export async function writeText(from: Correspondent, to: Correspondent, text: string) {
-  return sendRequestOf((await perform(from.tasks, writeTextMessage, textRequestOf(from, to, text))).result.data);
+  const { message } = (await perform(from.tasks, writeTextMessage, textRequestOf(from, to, text))).result.data;
+  return { root: message, mailbox: new LinkValue(to.inbox.mailbox) };
 }
 
 export async function sayText(from: Correspondent, to: Correspondent, text: string): Promise<void> {
-  await perform(from.tasks, send, await writeText(from, to, text), from.environment);
+  const { result } = await perform(from.tasks, writeTextMessage, textRequestOf(from, to, text));
+  await perform(from.tasks, sendMessage, result.data, from.environment);
 }
 
 export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, isFromContact: boolean];

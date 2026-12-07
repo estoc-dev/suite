@@ -1,7 +1,14 @@
 import { type App, listedAction, listOf, receiveBundleFile } from "@estoc/app";
-import { contacts, correspondenceFunctions, makeCard, recordCard, writtenCards } from "@estoc/correspondence";
+import {
+  contacts,
+  correspondenceFunctions,
+  makeCard,
+  recordCard,
+  sendMessage,
+  writtenCards,
+} from "@estoc/correspondence";
 import { createIdentity } from "@estoc/keyring";
-import { type Options, send } from "@estoc/mailbox";
+import type { Options } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import {
   acceptAccountOffer,
@@ -25,9 +32,9 @@ export const chatMessagesList = listOf(chatMessages, "Chat Messages", ["at", "me
 
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
- * request: `send` delivers closures that the store holds, and the actions that take an `actor` sign as a
- * Signed Identity that the store holds, where the store records a Secret Key of the root or of an agent of
- * its current version.
+ * request: `sendMessage` delivers the closure of a message that the store lists to a mailbox of the one it
+ * is to, and the actions that take an `actor` sign as a Signed Identity that the store holds, where the
+ * store records a Secret Key of the root or of an agent of its current version.
  */
 export const chatApp: App = {
   lists: [contactsList, writtenCardsList, chatMessagesList],
@@ -40,7 +47,7 @@ export const chatApp: App = {
     listedAction(receiveBundleFile),
     listedAction(recordCard),
     listedAction(writeTextMessage),
-    listedAction(send, environment),
+    listedAction(sendMessage, environment),
   ],
   triggers: [receiveArrivals],
   functions: [

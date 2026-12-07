@@ -21,7 +21,7 @@ export async function latestCardGivenBy(
   correspondent: Link<unknown>,
   recipient: Link<unknown>,
   snapshot: Collection,
-): Promise<CardOfCorrespondent | undefined> {
+): Promise<CardOfCorrespondent> {
   const cards: CardOfCorrespondent[] = [];
   const recorded = contacts.rowsWhere("identifier", new LinkValue(correspondent)).boundTo(snapshot);
   for await (const { data } of recorded) cards.push({ card: data.card.link, mailbox: data.mailbox.link, at: data.at });
@@ -31,7 +31,10 @@ export async function latestCardGivenBy(
     .boundTo(snapshot);
   for await (const { data } of given) cards.push({ card: data.card.link, mailbox: data.mailbox.link, at: data.at });
   // why: two cards of one time are told apart by their links, so each reading picks the same one.
-  return cards
+  const latest = cards
     .sort((one, other) => one.at - other.at || Number(one.card > other.card) - Number(one.card < other.card))
     .at(-1);
+  if (latest === undefined)
+    throw new Error(`the store recorded no card of ${correspondent}, and took none that it gave to ${recipient}`);
+  return latest;
 }

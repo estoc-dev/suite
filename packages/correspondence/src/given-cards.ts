@@ -52,7 +52,10 @@ const messagesGivingCard = new NamedFunction(
   },
 );
 
-/** must: the function table of a store that reads the indexes made here holds each of these. */
+/**
+ * must: the function table of a store holds each of these where it reads `givenCards` or performs
+ * `writeMessage` or `sendMessage`.
+ */
 export const correspondenceFunctions: readonly NamedFunction<ValueMap>[] = [messagesGivingCard];
 
 /**
@@ -60,7 +63,7 @@ export const correspondenceFunctions: readonly NamedFunction<ValueMap>[] = [mess
  *   apart by when each says it was made, however each came.
  * - must: a row says who gave a card to whom and not that either is an identity of this store; what
  *   reads the rows checks `from` and `to` where it matters.
- * - must: the function table of a store that reads this index holds `correspondenceFunctions`, the
- *   `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of `@estoc/store`.
+ * - must: the function table of a store that reads this index also holds the `peopleFunctions` of
+ *   `@estoc/people` and the `arrivalFunctions` of `@estoc/store`.
  */
 export const givenCards: Index<GivenCardData> = indexOver(rowsOfCards.groupedBy("card"), messagesGivingCard);

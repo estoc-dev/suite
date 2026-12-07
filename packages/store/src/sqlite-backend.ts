@@ -224,6 +224,12 @@ export class SqliteBackend {
     this.#connection = databases.open();
     try {
       this.#run(sql`PRAGMA busy_timeout = 10000`);
+      // why: what is kept is worked out again of the blobs, so its last commits may be lost with the power.
+      // In a log they are synced as SQLite copies the log into the file, and not one by one.
+      const [journal] = this.#run(sql`PRAGMA main.journal_mode = WAL`);
+      // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power
+      // is lost, and a damaged file may fail to open, with nothing read again.
+      if (journal?.journal_mode === "wal") this.#run(sql`PRAGMA main.synchronous = NORMAL`);
       this.#run(sql`
         CREATE TABLE IF NOT EXISTS outcomes (
           mapping TEXT NOT NULL,

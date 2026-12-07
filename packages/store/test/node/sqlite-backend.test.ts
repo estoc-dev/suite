@@ -3,6 +3,7 @@ import { access, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import {
   encodeObject,
@@ -14,7 +15,7 @@ import {
   readObjectFitting,
 } from "@estoc/object";
 import { any, array, boolean, integer, link, schema, string } from "@estoc/schema";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { assert, describe, expect, it, onTestFinished } from "vitest";
 import {
   FunctionTable,
   failureSchema,
@@ -26,6 +27,7 @@ import {
   successSchema,
 } from "../../src/index.ts";
 import { nodeDatabases, type SqliteFiles } from "../../src/node.ts";
+import type { SqliteConnection, SqliteDatabases, SqliteValue } from "../../src/sqlite-backend.ts";
 import {
   anything,
   blobsOf,
@@ -163,7 +165,7 @@ describe("a SqliteBackend given the paths of its files", () => {
     await backend.put(blobsOf("one"));
     await keep(backend, mapping, input, rowsGiven());
     expect(await readdir(join(folder, "blobs"))).toEqual([]);
-    expect((await readdir(join(folder, "kept"))).sort()).toEqual(["blobs.db", "kept.db"]);
+    expect((await readdir(join(folder, "kept"))).sort()).toEqual(["blobs.db", "kept.db", "kept.db-shm", "kept.db-wal"]);
   });
 
   it("opens the files SQLite opens at the same paths, where `..` comes after a symbolic link", async () => {
@@ -179,12 +181,12 @@ describe("a SqliteBackend given the paths of its files", () => {
     await writer.put(blobsOf("one"));
     await keep(writer, mapping, input, rowsGiven());
     writer.close();
+    expect((await readdir(join(folder, "releases"))).sort()).toEqual(["blobs.db", "current", "kept.db"]);
+    expect((await readdir(folder)).sort()).toEqual(["active", "blobs", "kept", "releases"]);
     const countIn = (path: string, table: string) =>
       openDatabaseAt(path).prepare(`SELECT count(*) AS count FROM ${table}`).get()?.count;
     expect(countIn(files.blobsFile.path, "blobs")).toBe(1);
     expect(countIn(files.keptOutcomesFile.path, "outcomes")).toBe(1);
-    expect((await readdir(join(folder, "releases"))).sort()).toEqual(["blobs.db", "current", "kept.db"]);
-    expect((await readdir(folder)).sort()).toEqual(["active", "blobs", "kept", "releases"]);
   });
 });
 
@@ -328,6 +330,75 @@ describe("a SqliteBackend with its outcomes in a file", () => {
     await writer.put(blobsOf("one"));
     writer.close();
     expect(await heldLinksOf(openKeptOutcomesAt(path))).toEqual([]);
+  });
+});
+
+describe("a SqliteBackend with its outcomes and its blobs in files", () => {
+  const [normal, full, extra] = [1, 2, 3];
+
+  /** why: SQLite holds how it syncs for one connection, so it is read on the one the backend runs on. */
+  function syncSettingsUnder(databases: SqliteDatabases) {
+    const connections: SqliteConnection[] = [];
+    const backend = new SqliteBackend({
+      ...databases,
+      open: () => {
+        const connection = databases.open();
+        connections.push(connection);
+        return connection;
+      },
+    });
+    onTestFinished(() => backend.close());
+    const [connection] = connections;
+    assert.exists(connection);
+    const settingOf = (name: string) => Object.values(connection.run(`PRAGMA ${name}`, [])[0] ?? {})[0];
+    return {
+      journalOfOutcomes: settingOf("main.journal_mode"),
+      syncOfOutcomes: settingOf("main.synchronous"),
+      syncOfBlobs: settingOf("store.synchronous"),
+    };
+  }
+
+  /**
+   * why: `unix-none` gives the connections to a file no memory to share, as the files of an origin that
+   * workers share give none, and SQLite keeps no log beside such a file.
+   */
+  function databasesWithoutSharedMemory(files: Required<SqliteFiles>): SqliteDatabases {
+    const nameOf = ({ path }: { readonly path: string }) => `${pathToFileURL(path).href}?vfs=unix-none`;
+    return {
+      open: () => {
+        const database = new DatabaseSync(nameOf(files.keptOutcomesFile));
+        return {
+          run: (statement, values) => database.prepare(statement).all(...values) as Record<string, SqliteValue>[],
+          get isInTransaction() {
+            return database.isTransaction;
+          },
+          close: () => database.close(),
+        };
+      },
+      blobsName: nameOf(files.blobsFile),
+      isBlobsReadOnly: false,
+    };
+  }
+
+  const makeFiles = async (): Promise<Required<SqliteFiles>> => ({
+    blobsFile: { path: await makeTemporaryPath() },
+    keptOutcomesFile: { path: await makeTemporaryPath() },
+  });
+
+  it("has SQLite sync each commit to the blobs, and those to its outcomes as it copies their log into the file", async () => {
+    expect(syncSettingsUnder(nodeDatabases(await makeFiles()))).toEqual({
+      journalOfOutcomes: "wal",
+      syncOfOutcomes: normal,
+      syncOfBlobs: extra,
+    });
+  });
+
+  it("has SQLite sync each commit to either file, where it keeps no log beside them", async () => {
+    expect(syncSettingsUnder(databasesWithoutSharedMemory(await makeFiles()))).toEqual({
+      journalOfOutcomes: "delete",
+      syncOfOutcomes: full,
+      syncOfBlobs: extra,
+    });
   });
 });
 

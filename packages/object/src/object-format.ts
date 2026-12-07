@@ -137,6 +137,10 @@ function objectValueOf(value: unknown): ObjectValue {
   return new ObjectValue(schemaValue.link, dataMapOf(data));
 }
 
+export function encodeValue(value: Value): Uint8Array {
+  return encode(cborValueOf(value), rfc8949EncodeOptions);
+}
+
 export function* linksIn(value: Value): Generator<Link<unknown>> {
   if (value instanceof LinkValue) yield value.link;
   else if (Array.isArray(value)) for (const item of value) yield* linksIn(item);

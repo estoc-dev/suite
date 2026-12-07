@@ -1,5 +1,5 @@
 import { type Link, LinkValue, linkOf, ObjectValue, objectFormat, type Value, type ValueMap } from "@estoc/object";
-import { any, array, integer, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { any, array, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldTableOf, inspect, type Slot } from "../src/index.ts";
 import { readerOf } from "./fixtures.ts";
@@ -87,20 +87,42 @@ describe("the rows of an object", () => {
     ]);
   });
 
-  it("give the meaning of a value whose field has a format, and of each item of an array whose items have one", async () => {
-    const logSchema = schema("Log", { at: unixMilliseconds(), seen: array(unixMilliseconds()), count: integer() });
-    const { rows } = await tableOf({ at: 1763078400000, seen: [0, 1], count: 2 }, logSchema.link, ...logSchema.blobs);
+  it.each([
+    ["an array", array],
+    ["a set", set],
+  ])(
+    "give the meaning of a value whose field has a format, and of each item of %s whose items have one",
+    async (_, holding) => {
+      const logSchema = schema("Log", { at: unixMilliseconds(), seen: holding(unixMilliseconds()), count: integer() });
+      const { rows } = await tableOf({ at: 1763078400000, seen: [0, 1], count: 2 }, logSchema.link, ...logSchema.blobs);
+      expect(rows.map((row) => row.slot)).toEqual([
+        slot(1763078400000, [], [], "2025-11-14T00:00:00.000Z"),
+        slot(
+          [0, 1],
+          [],
+          [
+            { key: "0", slot: slot(0, [], [], "1970-01-01T00:00:00.000Z") },
+            { key: "1", slot: slot(1, [], [], "1970-01-01T00:00:00.001Z") },
+          ],
+        ),
+        slot(2),
+      ]);
+    },
+  );
+
+  it("hold at an item of a set the problem of its order", async () => {
+    const tagged = schema("Tagged", { tags: set(string()) });
+    const { rows } = await tableOf({ tags: ["b", "a", "a"] }, tagged.link, ...tagged.blobs);
     expect(rows.map((row) => row.slot)).toEqual([
-      slot(1763078400000, [], [], "2025-11-14T00:00:00.000Z"),
       slot(
-        [0, 1],
+        ["b", "a", "a"],
         [],
         [
-          { key: "0", slot: slot(0, [], [], "1970-01-01T00:00:00.000Z") },
-          { key: "1", slot: slot(1, [], [], "1970-01-01T00:00:00.001Z") },
+          { key: "0", slot: slot("b") },
+          { key: "1", slot: slot("a", ["held after an item that its bytes come before"]) },
+          { key: "2", slot: slot("a", ["held twice, and a set holds each item once"]) },
         ],
       ),
-      slot(2),
     ]);
   });
 

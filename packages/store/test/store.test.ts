@@ -5,20 +5,22 @@ import { type Batch, RefusedBatch, SqliteBackend, Store } from "../src/index.ts"
 import { memoryDatabases } from "./databases.ts";
 import { heldLinksIn } from "./objects.ts";
 
-// why: every field these tests write, each optional, so that one schema takes all their objects.
+// why: every field these tests write, each optional or an array, so that one schema takes all their objects.
 const anything = schema("Anything", {
   text: optional(string()),
   hash: optional(string()),
   image: optional(link()),
   inner: optional(link()),
   received: optional(link()),
-  attachments: optional(array(link())),
+  attachments: array(link()),
 });
 const unnamedSchemas = [schema("Card", { name: string() }), schema("Tag", { text: string() })].map(
   ({ bytes }) => bytes,
 );
 const utf8 = (text: string) => new TextEncoder().encode(text);
-const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
+type Anything = DataOf<typeof anything>;
+const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
+  encodeObject(anything, { attachments: [], ...data });
 
 const batchOf = (
   objects: readonly { readonly link: Link<unknown>; readonly bytes: Uint8Array }[],

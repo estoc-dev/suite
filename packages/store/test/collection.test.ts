@@ -1,6 +1,16 @@
-import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/object";
+import {
+  blobsOf,
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  linkOf,
+  ObjectValue,
+  objectFormat,
+  readObject,
+} from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
-import { describe, expect, it, test } from "vitest";
+import { assert, describe, expect, it, test } from "vitest";
 import {
   collectionOf,
   collectionSchema,
@@ -99,25 +109,21 @@ describe("a collection that a store holds", () => {
     );
   });
 
-  it("is refused where its members are out of the order of their links", async () => {
+  it.each<[string, (first: LinkValue<unknown>, second: LinkValue<unknown>) => LinkValue<unknown>[], string]>([
+    ["its members are out of the order of their links", (first, second) => [second, first], "held after an item"],
+    ["it lists a member twice", (first) => [first, first], "held twice"],
+  ])("is refused where %s", async (_, membersOf, problem) => {
     const store = newStore();
-    const [soup, salad] = [note("soup"), note("salad")];
-    const [first, second] = soup.link < salad.link ? [soup, salad] : [salad, soup];
-    const unordered = encodeObject(collectionSchema, {
-      members: [new LinkValue(second.link), new LinkValue(first.link)],
+    const [first, second] = [note("soup"), note("salad")].sort((a, b) => (a.link < b.link ? -1 : 1));
+    assert.exists(first);
+    assert.exists(second);
+    const members = membersOf(new LinkValue(first.link), new LinkValue(second.link));
+    const bytes = objectFormat.encode(new ObjectValue(collectionSchema.link, { members }));
+    await store.commit({
+      roots: [linkOf(bytes)],
+      blobs: [bytes, ...blobsOf(first), ...blobsOf(second), ...collectionSchema.blobs],
     });
-    await keepIn(store, [unordered, first, second]);
-    await expect(store.heldCollection(unordered.link)).rejects.toThrow(
-      `${unordered.link} lists ${first.link} after ${second.link}`,
-    );
-  });
-
-  it("is refused where it lists a member twice", async () => {
-    const store = newStore();
-    const soup = note("soup");
-    const doubled = encodeObject(collectionSchema, { members: [new LinkValue(soup.link), new LinkValue(soup.link)] });
-    await keepIn(store, [doubled, soup]);
-    await expect(store.heldCollection(doubled.link)).rejects.toThrow(`${doubled.link} lists ${soup.link} twice`);
+    await expect(store.heldCollection(linkOf(bytes))).rejects.toThrow(`#/members/1: ${problem}`);
   });
 });
 

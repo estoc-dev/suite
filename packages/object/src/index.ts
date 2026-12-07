@@ -31,3 +31,4 @@ export {
   type ValueMap,
 } from "./object-format.ts";
 export { decodeSchema, encodeSchema, rootSchema, type Schema } from "./schema.ts";
+export { type SetValue, setOf } from "./set.ts";

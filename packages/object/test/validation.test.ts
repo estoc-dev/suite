@@ -1,24 +1,26 @@
 import { inspect } from "node:util";
 import { describe, expect, it, test } from "vitest";
-import { encodeSchema, type Field, type Item, LinkValue, type Value } from "../src/index.ts";
+import { encodeSchema, type Field, type Item, LinkValue, setOf, type Value } from "../src/index.ts";
 
 const schema = (title: string, fields: { readonly [name: string]: Field }) => encodeSchema({ title, fields });
 const integer: Item = { type: "integer" };
 const string: Item = { type: "string" };
 const boolean: Item = { type: "boolean" };
-const arrayOf = (items: Item): Item => ({ type: "array", items });
+const arrayOf = (items: Item): Field => ({ type: "array", items });
+const setHolding = (items: Item): Field => ({ type: "set", items });
 
 const blob = new LinkValue(`sha256:${"0f".repeat(32)}` as const);
 const digest = new Uint8Array(32).fill(0x0f);
 const named = (value: Value) => [inspect(value, { breakLength: Number.POSITIVE_INFINITY }), value] as const;
 
-describe.each<[string, Item, readonly Value[], readonly Value[]]>([
+describe.each<[string, Field, readonly Value[], readonly Value[]]>([
   ["an integer", integer, [0, -1, 2 ** 53, -(2 ** 53)], [1.5, "1", true]],
   ["bytes", { type: "bytes" }, [new Uint8Array(), Uint8Array.of(0, 255), digest], ["00ff", 0, [0, 255], blob]],
   ["a link", { type: "link" }, [blob], [blob.link, digest, { link: blob.link }, {}]],
   ["a string", string, ["", "text", "00ff"], [0, true, ["text"], blob, digest]],
   ["a boolean", boolean, [true, false], [0, "true"]],
-  ["an array", arrayOf(string), [[], ["a"], ["a", "b"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
+  ["an array", arrayOf(string), [[], ["a"], ["b", "a", "a"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
+  ["a set", setHolding(string), [[], ["a"], ["a", "b"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
   ["any value", { type: "any" }, [0, "text", true, digest, blob, [1, "a"], {}, { a: { b: [blob] } }], []],
 ])("%s", (_, type, taken, refused) => {
   const holder = schema("Holder", { value: type });
@@ -32,18 +34,59 @@ describe.each<[string, Item, readonly Value[], readonly Value[]]>([
   });
 });
 
-describe("an array", () => {
+describe.each([
+  ["an array", arrayOf],
+  ["a set", setHolding],
+])("%s", (_, holding) => {
   it("says which of its items does not fit", () => {
-    const holder = schema("Holder", { rows: arrayOf(arrayOf(integer)) });
-    expect(() => holder.validate({ rows: [[1], [2, "3"]] })).toThrow("#/rows/1/1: not an integer");
-    expect(() => holder.validate({ rows: [[1], 2] })).toThrow("#/rows/1: not an array");
+    const holder = schema("Holder", { counts: holding(integer) });
+    expect(() => holder.validate({ counts: [1, "2"] })).toThrow("#/counts/1: not an integer");
   });
 
   it("says every item that does not fit, however many they are", () => {
-    const holder = schema("Holder", { rows: arrayOf(string) });
+    const holder = schema("Holder", { rows: holding(string) });
     const problems = holder.problemsIn({ rows: new Array<number>(200_000).fill(0) });
     expect(problems).toHaveLength(200_000);
     expect([problems[0], problems.at(-1)]).toEqual(["#/rows/0: not a string", "#/rows/199999: not a string"]);
+  });
+});
+
+describe("a set", () => {
+  const later = new LinkValue(`sha256:${"a0".repeat(32)}` as const);
+
+  it.each<[string, Item, readonly Value[]]>([
+    ["integers from zero up, and then those below zero from -1 down", integer, [0, 1, 23, 24, 300, -1, -24, -25, -300]],
+    ["strings by the length of their UTF-8, and then by its bytes", string, ["Al", "Bob", "Zoë", "Alice", "alice"]],
+    [
+      "bytes by their length, and then by what they hold",
+      { type: "bytes" },
+      [new Uint8Array(), Uint8Array.of(9), Uint8Array.of(0, 0), Uint8Array.of(0, 1)],
+    ],
+    ["false before true", boolean, [false, true]],
+    ["links as their text is ordered", { type: "link" }, [blob, later]],
+  ])("holds %s", (_, items, held) => {
+    const holder = schema("Holder", { value: setHolding(items) });
+    expect(holder.problemsIn({ value: held })).toEqual([]);
+    expect(setOf(held.toReversed())).toEqual(held);
+    for (const at of held.keys())
+      if (at > 0)
+        expect(
+          holder.problemsIn({ value: held.with(at - 1, held[at] as Value).with(at, held[at - 1] as Value) }),
+        ).toEqual([`#/value/${at}: held after an item that its bytes come before`]);
+  });
+
+  it("holds an item once", () => {
+    const holder = schema("Holder", { value: setHolding(string) });
+    expect(holder.problemsIn({ value: ["a", "b", "b", "c", "c"] })).toEqual([
+      "#/value/2: held twice, and a set holds each item once",
+      "#/value/4: held twice, and a set holds each item once",
+    ]);
+    expect(setOf(["c", "b", "a", "b", "c"])).toEqual(["a", "b", "c"]);
+  });
+
+  it("holds each of two bytes that are equal once, though they are two arrays", () => {
+    expect(setOf([Uint8Array.of(1), Uint8Array.of(1)])).toEqual([Uint8Array.of(1)]);
+    expect(setOf([blob, new LinkValue(blob.link)])).toEqual([blob]);
   });
 });
 

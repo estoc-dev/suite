@@ -1,6 +1,18 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
 import { decodeObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import { any, array, boolean, bytes, integer, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import {
+  any,
+  array,
+  boolean,
+  bytes,
+  integer,
+  link,
+  optional,
+  schema,
+  set,
+  string,
+  unixMilliseconds,
+} from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -103,7 +115,7 @@ const perform = (root: HTMLElement) => root.querySelector("form")?.requestSubmit
 const greetingSchema = schema("Greeting", { text: string(), to: link() });
 
 const greet: GivenAction = {
-  requestSchema: schema("Greet", { words: string(), to: link(), others: optional(array(link())) }),
+  requestSchema: schema("Greet", { words: string(), to: link(), others: array(link()) }),
   resultSchema: greetingSchema,
   targetSchemas: { to: entrySchema },
   perform: async ({ words, to }) => ({ result: { text: `${words}!`, ...(to !== undefined && { to }) }, commits: [] }),
@@ -179,8 +191,11 @@ describe("the page", () => {
     await vi.waitFor(() => expect(cellsOf(root)).toEqual([["2025-11-14T00:00:00.000Z", "first"]]));
   });
 
-  it("shows each item of an array as the instant that the format of the items says it is", async () => {
-    const visitSchema = schema("Visit", { seen: array(unixMilliseconds()), counts: array(integer()) });
+  it.each([
+    ["an array", array],
+    ["a set", set],
+  ])("shows each item of %s as the instant that the format of the items says it is", async (_, holding) => {
+    const visitSchema = schema("Visit", { seen: holding(unixMilliseconds()), counts: holding(integer()) });
     const root = show(sourceOf(listOf("Visits", [{ seen: [0, 1763078400000], counts: [0, 1] }], [], visitSchema)));
     await vi.waitFor(() =>
       expect(textsOf(root, "tbody li")).toEqual(["1970-01-01T00:00:00.000Z", "2025-11-14T00:00:00.000Z", "0", "1"]),
@@ -496,7 +511,7 @@ describe("the page of an action", () => {
       expect(cellsOf(root)).toEqual([
         ["to", "The store holds no object written to Entry.", "link · to Entry"],
         ["words", "", "string"],
-        ["others", "Separate links with spaces or new lines.", "array of link · optional"],
+        ["others", "Separate links with spaces or new lines.", "array of link"],
       ]),
     );
     expect(typedIn(root)).toEqual([

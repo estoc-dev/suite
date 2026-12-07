@@ -37,15 +37,9 @@ describe("decodeSchema", () => {
 
   it.each<[string, ValueMap]>([
     ["no fields at all", { title: "Note", fields: {} }],
-    [
-      "arrays of arrays",
-      { title: "Note", fields: { rows: { type: "array", items: { type: "array", items: { type: "string" } } } } },
-    ],
-    [
-      "an optional array",
-      { title: "Note", fields: { tags: { type: "array", items: { type: "string" }, optional: true } } },
-    ],
-    ["an array of any values", { title: "Note", fields: { values: { type: "array", items: { type: "any" } } } }],
+    ["an array", { title: "Note", fields: { tags: { type: "array", items: { type: "string" } } } }],
+    ["a set", { title: "Note", fields: { parents: { type: "set", items: { type: "link" } } } }],
+    ["an optional field of any type", { title: "Note", fields: { more: { type: "any", optional: true } } }],
     [
       "a field of any name, as an object keeps none for its schema",
       { title: "Note", fields: { $schema: { type: "string" }, schema: { type: "link" } } },
@@ -84,9 +78,9 @@ describe("decodeSchema", () => {
     ["with a field that is a type by name", { title: "Note", fields: { text: "string" } }, /the field text is a map/],
     ["with a field of no type", { title: "Note", fields: { text: {} } }, /the type of the field text is one of/],
     [
-      "with a field of a type that is none of the seven",
+      "with a field of a type that is none of the eight",
       { title: "Note", fields: { at: { type: "number" } } },
-      /one of array, link/,
+      /one of array, set, link/,
     ],
     [
       "with a field holding another member",
@@ -94,6 +88,42 @@ describe("decodeSchema", () => {
       /not title/,
     ],
     ["with an array of nothing", { title: "Note", fields: { tags: { type: "array" } } }, /says what its items are/],
+    ["with a set of nothing", { title: "Note", fields: { tags: { type: "set" } } }, /says what its items are/],
+    [
+      "with an array of arrays",
+      { title: "Note", fields: { rows: { type: "array", items: { type: "array", items: { type: "string" } } } } },
+      /the type of the items of the field rows is one of link, bytes, integer, string, boolean/,
+    ],
+    [
+      "with a set of sets",
+      { title: "Note", fields: { rows: { type: "set", items: { type: "set", items: { type: "string" } } } } },
+      /the type of the items of the field rows is one of link/,
+    ],
+    [
+      "with an array of sets",
+      { title: "Note", fields: { rows: { type: "array", items: { type: "set", items: { type: "string" } } } } },
+      /the type of the items of the field rows is one of link/,
+    ],
+    [
+      "with an array of any values",
+      { title: "Note", fields: { values: { type: "array", items: { type: "any" } } } },
+      /the type of the items of the field values is one of link/,
+    ],
+    [
+      "with a set of any values",
+      { title: "Note", fields: { values: { type: "set", items: { type: "any" } } } },
+      /the type of the items of the field values is one of link/,
+    ],
+    [
+      "with an optional array",
+      { title: "Note", fields: { tags: { type: "array", items: { type: "string" }, optional: true } } },
+      /the field tags holds items and may hold none, so it is not optional/,
+    ],
+    [
+      "with an optional set",
+      { title: "Note", fields: { tags: { type: "set", items: { type: "string" }, optional: true } } },
+      /the field tags holds items and may hold none, so it is not optional/,
+    ],
     [
       "with items in what is not an array",
       { title: "Note", fields: { text: { type: "string", items: { type: "string" } } } },

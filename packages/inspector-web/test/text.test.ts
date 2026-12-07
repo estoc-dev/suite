@@ -6,10 +6,9 @@ describe("the name of a type", () => {
     expect(typeNameOf({ type: "link" })).toBe("link");
   });
 
-  it("says what an array holds, through arrays of arrays", () => {
-    expect(typeNameOf({ type: "array", items: { type: "array", items: { type: "string" } } })).toBe(
-      "array of array of string",
-    );
+  it("says what an array or a set holds", () => {
+    expect(typeNameOf({ type: "array", items: { type: "string" } })).toBe("array of string");
+    expect(typeNameOf({ type: "set", items: { type: "link" } })).toBe("set of link");
   });
 });
 

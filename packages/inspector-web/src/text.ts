@@ -1,7 +1,7 @@
-import type { Field, Item } from "@estoc/object";
+import type { Field } from "@estoc/object";
 
-export function typeNameOf(type: Field | Item): string {
-  return type.type === "array" ? `array of ${typeNameOf(type.items)}` : type.type;
+export function typeNameOf(field: Field): string {
+  return "items" in field ? `${field.type} of ${field.items.type}` : field.type;
 }
 
 export function hexOf(bytes: Uint8Array): string {

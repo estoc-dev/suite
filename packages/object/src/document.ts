@@ -1,6 +1,11 @@
 import { isValueMap, LinkValue, memberOf, type Value, type ValueMap } from "./object-format.ts";
+import { encodedOrderOf } from "./set.ts";
 
-const types = ["array", "link", "bytes", "integer", "string", "boolean", "any"] as const;
+const itemTypes = ["link", "bytes", "integer", "string", "boolean"] as const;
+
+const typesWithItems = ["array", "set"] as const;
+
+const types = [...typesWithItems, ...itemTypes, "any"] as const;
 
 /** why: a format says what the values of a field mean and checks nothing; which values fit is left to the type. */
 const formats = { integer: ["unix-milliseconds"], string: ["date"] } as const;
@@ -9,15 +14,20 @@ type Formats = typeof formats;
 
 const formatsOf: { readonly [type: string]: readonly Value[] | undefined } = formats;
 
-type Type =
-  | { readonly type: Exclude<(typeof types)[number], "array" | keyof Formats> }
-  | { readonly [T in keyof Formats]: { readonly type: T; readonly format?: Formats[T][number] } }[keyof Formats]
-  | { readonly type: "array"; readonly items: Item };
+type ItemType =
+  | { readonly type: Exclude<(typeof itemTypes)[number], keyof Formats> }
+  | { readonly [T in keyof Formats]: { readonly type: T; readonly format?: Formats[T][number] } }[keyof Formats];
 
-/** why: not optional, since an array has no place left empty. */
-export type Item = Type & { readonly optional?: never };
+/**
+ * - why: an item is no array, set or value of any type, so that a field holds values one deep at most.
+ * - why: not optional, since an array has no place left empty.
+ */
+export type Item = ItemType & { readonly optional?: never };
 
-export type Field = Type & { readonly optional?: true };
+/** why: an array or a set that holds nothing says what a field left out would, so neither is optional. */
+export type Field =
+  | ((ItemType | { readonly type: "any" }) & { readonly optional?: true })
+  | { readonly type: (typeof typesWithItems)[number]; readonly items: Item; readonly optional?: never };
 
 /** why: no data is checked against the title; it sets apart two schemas of the same fields. */
 export type SchemaDocument = {
@@ -46,17 +56,23 @@ export function documentOf({ title, fields }: RootData): SchemaDocument {
 }
 
 function validateField(field: Value, place: string): void {
-  const { optional, ...type } = membersOf(field, place);
+  const { optional, items, ...type } = membersOf(field, place);
   if (optional !== undefined && optional !== true)
     throw new Error(`${place} is marked optional with true, or not marked`);
-  validateType(type, place);
+  validateType(type, place, types);
+  if (typesWithItems.includes(type.type as (typeof typesWithItems)[number])) {
+    if (optional !== undefined) throw new Error(`${place} holds items and may hold none, so it is not optional`);
+    if (items === undefined) throw new Error(`${place} holds items, and says what its items are`);
+    const itemsPlace = `the items of ${place}`;
+    validateType(membersOf(items, itemsPlace), itemsPlace, itemTypes);
+  } else if (items !== undefined) {
+    throw new Error(`${place} is not an array or a set, and has no items`);
+  }
 }
 
-function validateType(value: Value, place: string): void {
-  const { type, items, format, ...rest } = membersOf(value, place);
-  refuseMembers(rest, `${place} holds a type, items when it is an array, and a format where its type has one`);
-  if (!types.includes(type as (typeof types)[number]))
-    throw new Error(`the type of ${place} is one of ${types.join(", ")}`);
+function validateType({ type, format, ...rest }: ValueMap, place: string, taken: readonly string[]): void {
+  if (!taken.includes(type as string)) throw new Error(`the type of ${place} is one of ${taken.join(", ")}`);
+  refuseMembers(rest, `${place} holds a type, and a format where its type has one`);
   const known = formatsOf[type as string] ?? [];
   if (format !== undefined && !known.includes(format))
     throw new Error(
@@ -64,12 +80,6 @@ function validateType(value: Value, place: string): void {
         ? `the format of ${place} is one of ${known.join(", ")}`
         : `${place} is of a type with no format`,
     );
-  if (type === "array") {
-    if (items === undefined) throw new Error(`${place} is an array, and says what its items are`);
-    validateType(items, `the items of ${place}`);
-  } else if (items !== undefined) {
-    throw new Error(`${place} is not an array, and has no items`);
-  }
 }
 
 function membersOf(value: Value, place: string): ValueMap {
@@ -82,8 +92,9 @@ function refuseMembers(members: ValueMap, rule: string): void {
   if (names.length > 0) throw new Error(`${rule}, not ${names.join(", ")}`);
 }
 
-const fits: { readonly [T in Item["type"]]: (value: Value) => boolean } = {
+const fits: { readonly [T in Field["type"]]: (value: Value) => boolean } = {
   array: Array.isArray,
+  set: Array.isArray,
   link: (value) => value instanceof LinkValue,
   bytes: (value) => value instanceof Uint8Array,
   integer: Number.isInteger,
@@ -92,8 +103,9 @@ const fits: { readonly [T in Item["type"]]: (value: Value) => boolean } = {
   any: () => true,
 };
 
-const mismatch: { readonly [T in Item["type"]]: string } = {
+const mismatch: { readonly [T in Field["type"]]: string } = {
   array: "not an array",
+  set: "not a set",
   link: "not a link",
   bytes: "not bytes",
   integer: "not an integer",
@@ -102,11 +114,22 @@ const mismatch: { readonly [T in Item["type"]]: string } = {
   any: "not a value",
 };
 
-function* problemsAt(value: Value, type: Field | Item, path: string): Generator<string> {
+function* problemsAt(value: Value, type: Field, path: string): Generator<string> {
   if (!fits[type.type](value)) yield `${path}: ${mismatch[type.type]}`;
-  else if (type.type === "array")
-    for (const [index, item] of (value as readonly Value[]).entries())
-      yield* problemsAt(item, type.items, `${path}/${index}`);
+  else if (type.type === "array" || type.type === "set") {
+    const items = value as readonly Value[];
+    for (const [index, item] of items.entries()) yield* problemsAt(item, type.items, `${path}/${index}`);
+    if (type.type === "set" && items.every(fits[type.items.type])) yield* problemsOfOrder(items, path);
+  }
+}
+
+function* problemsOfOrder(items: readonly Value[], path: string): Generator<string> {
+  for (const [index, item] of items.entries()) {
+    if (index === 0) continue;
+    const order = encodedOrderOf(items[index - 1] as Value, item);
+    if (order === 0) yield `${path}/${index}: held twice, and a set holds each item once`;
+    else if (order > 0) yield `${path}/${index}: held after an item that its bytes come before`;
+  }
 }
 
 /**

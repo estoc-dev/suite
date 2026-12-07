@@ -1,5 +1,5 @@
-import { decodeObject, encodeObject, LinkValue, linkOf } from "@estoc/object";
-import { array, boolean, integer, link, optional, schema, string } from "@estoc/schema";
+import { decodeObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
+import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldsTaking, readActionForms, readResultPage, requestOf } from "../src/action-page.ts";
 import { entrySchema, type GivenAction, sourceOf, sourceWithActions } from "./fixtures.ts";
@@ -11,7 +11,7 @@ const greet: GivenAction = {
     words: string(),
     to: link(),
     note: optional(string()),
-    others: optional(array(link())),
+    others: array(link()),
   }),
   resultSchema: greetingSchema,
   targetSchemas: { to: entrySchema, others: entrySchema },
@@ -51,7 +51,7 @@ describe("the forms of the actions", () => {
           { name: "words", field: { type: "string" } },
           {
             name: "others",
-            field: { type: "array", items: { type: "link" }, optional: true },
+            field: { type: "array", items: { type: "link" } },
             target: { link: entrySchema.link, document: { title: "Entry" } },
           },
         ],
@@ -101,10 +101,19 @@ describe("the request of a form", () => {
     });
   });
 
-  it("leaves out an optional field that nothing is typed for", async () => {
+  it("leaves out an optional field that nothing is typed for, and holds no link where none is", async () => {
     expect(await dataOf(greet, { words: "", to: entry.link, note: " ", others: "\n" })).toEqual({
       words: "",
       to: new LinkValue(entry.link),
+      others: [],
+    });
+  });
+
+  it("holds the links of a set once each, in the order of a set", async () => {
+    const gather = { ...greet, requestSchema: schema("Gather", { all: set(link()) }) };
+    const [first, second] = [other, entry.link].sort();
+    expect(await dataOf(gather, { all: `${second} ${first}\n${second}` })).toEqual({
+      all: [new LinkValue(first as Link<unknown>), new LinkValue(second as Link<unknown>)],
     });
   });
 

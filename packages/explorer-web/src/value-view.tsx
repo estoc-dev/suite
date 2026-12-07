@@ -1,5 +1,5 @@
 import { meaningOf } from "@estoc/inspector";
-import { type Field, type Item, isValueMap, type Link, LinkValue, type Value } from "@estoc/object";
+import { type Field, isValueMap, type Link, LinkValue, type Value } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 import { fragmentOf } from "./place.ts";
@@ -11,7 +11,7 @@ export const linkView = (link: Link<unknown>): JSX.Element => (
   </a>
 );
 
-export function valueView(value: Value | undefined, type?: Field | Item): JSX.Element {
+export function valueView(value: Value | undefined, type?: Field): JSX.Element {
   if (value === undefined) return undefined;
   if (typeof value === "string") return value;
   if (value instanceof LinkValue)
@@ -28,7 +28,7 @@ export function valueView(value: Value | undefined, type?: Field | Item): JSX.El
       </span>
     );
   if (Array.isArray(value)) {
-    const itemType = type?.type === "array" ? type.items : undefined;
+    const itemType = type !== undefined && "items" in type ? type.items : undefined;
     return (
       <ul class="items">
         <For each={value as readonly Value[]}>{(item) => <li>{valueView(item, itemType)}</li>}</For>

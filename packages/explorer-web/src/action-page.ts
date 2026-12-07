@@ -9,6 +9,7 @@ import {
   linkOf,
   memberOf,
   type Schema,
+  setOf,
   type Value,
 } from "@estoc/object";
 import { type BlobPage, readBlobPage } from "./blob-page.ts";
@@ -68,7 +69,7 @@ export type Entry = "text" | "link" | "links";
 export function entryOf(field: Field): Entry | undefined {
   if (field.type === "string") return "text";
   if (field.type === "link") return "link";
-  if (field.type === "array" && field.items.type === "link") return "links";
+  if ("items" in field && field.items.type === "link") return "links";
   return undefined;
 }
 
@@ -84,12 +85,13 @@ function valueIn(text: string, { name, field }: FormField): Value | undefined {
   if (entry === undefined) throw new Error(`the page has no input for the field ${name}, ${typeNameOf(field)}`);
   if (entry === "text") return text;
   if (entry === "link") return linkIn(text.trim(), name);
-  return isLeftEmpty
+  const links = isLeftEmpty
     ? []
     : text
         .trim()
         .split(/\s+/)
         .map((part) => linkIn(part, name));
+  return field.type === "set" ? setOf(links) : links;
 }
 
 export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>): Uint8Array {

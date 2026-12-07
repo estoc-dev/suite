@@ -86,8 +86,8 @@ async function start(page: Page, name: string): Promise<string> {
 
 const contactNamesIn = (page: Page) =>
   page.getByRole("navigation", { name: "Contacts" }).locator(".name").allTextContents();
-const strangersIn = (page: Page) =>
-  page.getByRole("navigation", { name: "Others" }).getByRole("button").allTextContents();
+const otherNamesIn = (page: Page) =>
+  page.getByRole("navigation", { name: "Others" }).locator(".name").allTextContents();
 
 const messagesOf = (page: Page) =>
   page
@@ -110,7 +110,7 @@ async function say(page: Page, text: string): Promise<void> {
 }
 
 describe("the pages of a chat that two browsers keep", () => {
-  it("show each the texts that the two wrote to each other once each has added the card of the other, and show them again once loaded again", async () => {
+  it("show each the texts that the two wrote to each other once one has added the card of the other, and show them again once loaded again", async () => {
     const origin = await servePages();
     const [alice, bob] = [await openPage(origin), await openPage(origin)];
     const [aliceLink, bobLink] = [await start(alice, "Alice"), await start(bob, "Bob")];
@@ -120,12 +120,13 @@ describe("the pages of a chat that two browsers keep", () => {
     await say(alice, "hi Bob");
     await expect.poll(() => messagesOf(alice)).toEqual([["mine", "hi Bob"]]);
 
-    await expect.poll(() => strangersIn(bob)).toHaveLength(1);
-    await addContactAt(aliceLink, bob);
-    await expect.poll(() => contactNamesIn(bob)).toEqual(["Alice"]);
-    await expect.poll(() => bob.getByRole("navigation", { name: "Others" }).count()).toBe(0);
+    await expect.poll(() => otherNamesIn(bob)).toEqual(["Alice"]);
+    expect(await contactNamesIn(bob)).toEqual([]);
+    await bob.getByRole("navigation", { name: "Others" }).getByText("Alice").click();
     await expect.poll(() => messagesOf(bob)).toEqual([["theirs", "hi Bob"]]);
     await say(bob, "hi Alice");
+    await expect.poll(() => contactNamesIn(bob)).toEqual(["Alice"]);
+    await expect.poll(() => bob.getByRole("navigation", { name: "Others" }).count()).toBe(0);
     const texts = [
       ["hi Bob", "hi Alice"],
       ["hi Bob", "hi Alice"],
@@ -141,6 +142,7 @@ describe("the pages of a chat that two browsers keep", () => {
     await alice.reload();
     await expect.poll(() => alice.getByRole("heading", { level: 1 }).allTextContents()).toEqual(["Alice"]);
     expect(await alice.getByRole("textbox", { name: "Link of your card" }).inputValue()).toBe(aliceLink);
+    await alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob").click();
     await expect
       .poll(() => messagesOf(alice))
       .toEqual([
@@ -185,25 +187,28 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
 }
 
 describe("the page of a chat that added two cards of one identity, each of a mailbox of its own", () => {
-  it("sends a text to the mailbox of the later card each time it is asked to while the earlier card is shown, before and after it is loaded again, and shows the text once", async () => {
+  it("lists the identity once by the name on the later card, sends a text to the mailbox of the later card each time it is asked to, before and after it is loaded again, and shows the text once", async () => {
     const origin = await servePages();
     const [home, work] = await cardsOfOneIdentity(origin, ["Bob at home", "Bob at work"]);
     const alice = await openPage(origin);
     await start(alice, "Alice");
-    await addContactAt(home.link, alice);
-    await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at home"]);
-    await addContactAt(work.link, alice);
-    await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at home", "Bob at work"]);
-    const showEarlierCard = () => alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob at home").click();
     const posts: string[] = [];
-    const turnedBackPostCount = 2;
+    let postsToTurnBack = 0;
     await alice.context().route(`${serviceOrigin}/**`, (route) => {
       const request = route.request();
       if (request.method() !== "POST" || ![home.mailboxAddress, work.mailboxAddress].includes(request.url()))
         return route.continue();
       posts.push(request.url());
-      return posts.length > turnedBackPostCount ? route.continue() : route.abort("connectionrefused");
+      if (postsToTurnBack === 0) return route.continue();
+      postsToTurnBack -= 1;
+      return route.abort("connectionrefused");
     });
+    await addContactAt(home.link, alice);
+    await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at home"]);
+    await expect.poll(() => posts).toEqual([home.mailboxAddress]);
+    await addContactAt(work.link, alice);
+    await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at work"]);
+    await expect.poll(() => posts).toEqual([home.mailboxAddress, work.mailboxAddress]);
     const sendOfTextAt = async () => ({
       postCount: posts.length,
       alertCount: await alice.locator(".message [role=alert]").count(),
@@ -211,18 +216,19 @@ describe("the page of a chat that added two cards of one identity, each of a mai
       sendsOffered: await alice.locator(".message button").allTextContents(),
     });
 
-    await showEarlierCard();
+    postsToTurnBack = 2;
     await say(alice, "hi Bob");
     const turnedBack = { alertCount: 1, noteCount: 0, sendsOffered: ["Send it"] };
-    await expect.poll(sendOfTextAt).toEqual({ postCount: 1, ...turnedBack });
-    await alice.getByRole("button", { name: "Send it" }).click();
-    await expect.poll(sendOfTextAt).toEqual({ postCount: 2, ...turnedBack });
+    const sendOfText = alice.locator(".message", { hasText: "hi Bob" }).getByRole("button", { name: "Send it" });
+    await expect.poll(sendOfTextAt).toEqual({ postCount: 3, ...turnedBack });
+    await sendOfText.click();
+    await expect.poll(sendOfTextAt).toEqual({ postCount: 4, ...turnedBack });
 
     await alice.reload();
-    await showEarlierCard();
-    await alice.getByRole("button", { name: "Send it" }).click();
-    await expect.poll(sendOfTextAt).toEqual({ postCount: 3, alertCount: 0, noteCount: 0, sendsOffered: [] });
-    expect(posts).toEqual([work.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);
+    await alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob at work").click();
+    await sendOfText.click();
+    await expect.poll(sendOfTextAt).toEqual({ postCount: 5, alertCount: 0, noteCount: 0, sendsOffered: [] });
+    expect(posts.slice(2)).toEqual([work.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);
     expect(await messagesOf(alice)).toEqual([["mine", "hi Bob"]]);
   });
 });

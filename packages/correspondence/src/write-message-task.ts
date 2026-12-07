@@ -2,7 +2,7 @@ import type { Signature } from "@estoc/identity";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { type Batch, joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
-import { latestCardGivenBy } from "./latest-card.ts";
+import { readLatestCardGivenBy } from "./latest-card.ts";
 import { messageSchema } from "./message.ts";
 
 export class WriteMessageTask implements Task<Signature> {
@@ -19,7 +19,7 @@ export class WriteMessageTask implements Task<Signature> {
   async outcomeAt(reading: Reading): Promise<TaskOutcome<Signature> & { readonly batch: Batch }> {
     // why: a message is written only to one it can be sent to, though the card that says where is read
     // again each time the message is sent.
-    await latestCardGivenBy(this.#to, this.#actor.identifier, reading.snapshot);
+    await readLatestCardGivenBy(this.#to, this.#actor.identifier, reading.snapshot);
     const message = encodeObject(messageSchema, {
       to: new LinkValue(this.#to),
       body: new LinkValue(this.#body),

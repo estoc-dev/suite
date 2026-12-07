@@ -55,8 +55,8 @@ const othersOf = (conversations: readonly { readonly other: Link<unknown> }[]) =
 describe("the conversations of an identifier", () => {
   it("hold the messages from it by whom each is to and the messages to it by whom each is from, in the order given", () => {
     const messages = [text(self, friend), text(friend, self), text(self, stranger), text(self, friend)];
-    const { others } = conversationsOf(self, { ...none, messages });
-    expect(new Map(others.map(({ other, messages }) => [other, messages]))).toEqual(
+    const { contacts } = conversationsOf(self, { ...none, messages });
+    expect(new Map(contacts.map(({ other, messages }) => [other, messages]))).toEqual(
       new Map([
         [friend, [messages[0], messages[1], messages[3]]],
         [stranger, [messages[2]]],
@@ -75,20 +75,22 @@ describe("the conversations of an identifier", () => {
 
   it("hold a message from it to itself once", () => {
     const message = text(self, self);
-    const { others } = conversationsOf(self, { ...none, messages: [message] });
-    expect(others.map(({ other, messages }) => [other, messages])).toEqual([[self, [message]]]);
+    const { contacts, others } = conversationsOf(self, { ...none, messages: [message] });
+    expect([...contacts, ...others].map(({ other, messages }) => [other, messages])).toEqual([[self, [message]]]);
   });
 
-  it("list as contacts those it gave a card to, with the rows of those cards, and as others those it gave none", () => {
-    const toFriend = given(ownCard, friend);
+  it("list as contacts those it gave a card or wrote a text to, with the rows of the cards it gave, and as others those it wrote nothing to", () => {
+    const [toFriend, replier] = [given(ownCard, friend), linkNamed("replier")];
     const { contacts, others } = conversationsOf(self, {
       contacts: [cardOf(third, "Third")],
-      givenCards: [toFriend, given(cardOf(stranger, "Stranger"), self)],
-      messages: [text(friend, self)],
+      givenCards: [toFriend, given(cardOf(stranger, "Stranger"), self), given(cardOf(replier, "Replier"), self)],
+      messages: [text(friend, self), text(stranger, self), text(self, replier)],
     });
-    expect(contacts.map(({ other, ownGivenCards }) => [other, ownGivenCards])).toEqual([[friend, [toFriend]]]);
+    expect(contacts.map(({ other, ownGivenCards }) => [other, ownGivenCards])).toEqual([
+      [replier, []],
+      [friend, [toFriend]],
+    ]);
     expect(othersOf(others)).toEqual([stranger, third]);
-    expect(others.map(({ ownGivenCards }) => ownGivenCards)).toEqual([[], []]);
   });
 
   it("name each other by the latest card that the other gave it or that the store recorded, and name none by a card given to someone else", () => {

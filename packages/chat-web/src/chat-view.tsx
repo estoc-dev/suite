@@ -314,11 +314,7 @@ function StartedChat(props: {
   const conversations = createMemo(() => conversationsOf(self(), props.reading));
   const listedConversations = createMemo(() => [...conversations().contacts, ...conversations().others]);
   const [pickedOther, setPickedOther] = createSignal<Link<unknown>>();
-  const shownConversation = createMemo(() => {
-    const picked = pickedOther();
-    if (picked === undefined) return conversations().contacts[0];
-    return listedConversations().find(({ other }) => other === picked);
-  });
+  const shownConversation = createMemo(() => listedConversations().find(({ other }) => other === pickedOther()));
   const sends = createSends((message) => props.source.perform(sendMessage, { message }));
 
   async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
@@ -326,12 +322,8 @@ function StartedChat(props: {
     return (await props.source.perform(writeMessage, request)).result.data.message;
   }
 
-  async function write(conversation: Conversation, text: string): Promise<void> {
-    const to = new LinkValue(conversation.other);
-    // why: the card is sent before the text is written, as the other may hold no card of this identity, and
-    // a text that came first would show there with no name and nowhere to write back.
-    if (conversation.ownGivenCards.length === 0) await sends.start(await giveOwnCardTo(to));
-    const request = { actor: props.writtenCard.signedIdentity, to, text };
+  async function write(to: Link<unknown>, text: string): Promise<void> {
+    const request = { actor: props.writtenCard.signedIdentity, to: new LinkValue(to), text };
     const { message } = (await props.source.perform(writeTextMessage, request)).result.data;
     void sends.start(message);
   }
@@ -373,7 +365,11 @@ function StartedChat(props: {
       </aside>
       <Show
         when={shownConversation()}
-        fallback={<p class="note">Pick a contact to read what you wrote to each other.</p>}
+        fallback={
+          <Show when={listedConversations().length > 0}>
+            <p class="note">Choose a conversation to read what you wrote to each other.</p>
+          </Show>
+        }
       >
         {(shown) => (
           <ConversationView self={self()} conversation={shown()} sends={sends}>
@@ -386,17 +382,12 @@ function StartedChat(props: {
               {(conversation) => (
                 <MessageForm
                   isShown={conversation().other === shown().other}
-                  onWrite={(text) => write(conversation(), text)}
+                  onWrite={(text) => write(conversation().other, text)}
                 />
               )}
             </For>
-            <Show
-              when={shown().cardOfOther !== undefined}
-              fallback={<p class="note">No card that this identity gave you says where to write back.</p>}
-            >
-              <Show when={shown().ownGivenCards.length === 0}>
-                <p class="note">What you write here is sent after your card, which says where to write to you.</p>
-              </Show>
+            <Show when={shown().cardOfOther === undefined}>
+              <p class="note">No card that this identity gave you says where to write back.</p>
             </Show>
           </ConversationView>
         )}

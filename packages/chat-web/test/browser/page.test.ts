@@ -142,6 +142,7 @@ describe("the pages of a chat that two browsers keep", () => {
     await alice.reload();
     await expect.poll(() => alice.getByRole("heading", { level: 1 }).allTextContents()).toEqual(["Alice"]);
     expect(await alice.getByRole("textbox", { name: "Link of your card" }).inputValue()).toBe(aliceLink);
+    await alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob").click();
     await expect
       .poll(() => messagesOf(alice))
       .toEqual([
@@ -192,15 +193,15 @@ describe("the page of a chat that added two cards of one identity, each of a mai
     const alice = await openPage(origin);
     await start(alice, "Alice");
     const posts: string[] = [];
-    // why: the page gives its card once as it adds each card, so the first two posts carry those, and the
-    // next two are the ones of the text that are turned back.
-    const turnedBackPosts = [3, 4];
+    let postsToTurnBack = 0;
     await alice.context().route(`${serviceOrigin}/**`, (route) => {
       const request = route.request();
       if (request.method() !== "POST" || ![home.mailboxAddress, work.mailboxAddress].includes(request.url()))
         return route.continue();
       posts.push(request.url());
-      return turnedBackPosts.includes(posts.length) ? route.abort("connectionrefused") : route.continue();
+      if (postsToTurnBack === 0) return route.continue();
+      postsToTurnBack -= 1;
+      return route.abort("connectionrefused");
     });
     await addContactAt(home.link, alice);
     await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at home"]);
@@ -215,6 +216,7 @@ describe("the page of a chat that added two cards of one identity, each of a mai
       sendsOffered: await alice.locator(".message button").allTextContents(),
     });
 
+    postsToTurnBack = 2;
     await say(alice, "hi Bob");
     const turnedBack = { alertCount: 1, noteCount: 0, sendsOffered: ["Send it"] };
     await expect.poll(sendOfTextAt).toEqual({ postCount: 3, ...turnedBack });
@@ -222,6 +224,7 @@ describe("the page of a chat that added two cards of one identity, each of a mai
     await expect.poll(sendOfTextAt).toEqual({ postCount: 4, ...turnedBack });
 
     await alice.reload();
+    await alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob at work").click();
     await alice.getByRole("button", { name: "Send it" }).click();
     await expect.poll(sendOfTextAt).toEqual({ postCount: 5, alertCount: 0, noteCount: 0, sendsOffered: [] });
     expect(posts.slice(2)).toEqual([work.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);

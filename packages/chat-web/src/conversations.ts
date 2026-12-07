@@ -56,8 +56,10 @@ export function conversationsOf(
       order(one.cardOfOther?.name ?? "", other.cardOfOther?.name ?? "") ||
       order(one.other, other.other),
   );
+  const isWrittenTo = ({ ownGivenCards, messages }: Conversation): boolean =>
+    ownGivenCards.length > 0 || messages.some(({ from }) => from.link === self);
   return {
-    contacts: conversations.filter(({ ownGivenCards }) => ownGivenCards.length > 0),
-    others: conversations.filter(({ ownGivenCards }) => ownGivenCards.length === 0),
+    contacts: conversations.filter(isWrittenTo),
+    others: conversations.filter((conversation) => !isWrittenTo(conversation)),
   };
 }

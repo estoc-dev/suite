@@ -129,68 +129,72 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     return { alice, bob, correspondents };
   }
 
-  /** why: with the mailbox of `to`, as these send by the `send` of `@estoc/mailbox`. */
   async function write(from: Correspondent, to: Correspondent, text = "hello") {
     const body = await writeNote(from, text);
-    const { message } = (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body.link))).result.data;
-    return { root: message, mailbox: new LinkValue(to.inbox.mailbox) };
+    return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body.link))).result.data.message;
   }
+
+  const sendRequestOf = <T>(message: LinkValue<T>, to: Correspondent) => ({
+    root: message,
+    mailbox: new LinkValue(to.inbox.mailbox),
+  });
 
   it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    const request = await write(alice, bob);
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([[request.root.link, false]]);
+    const message = await write(alice, bob);
+    expect(await messagesWithOutboundIn(alice.store)).toEqual([[message.link, false]]);
 
-    await perform(alice.tasks, send, request, alice.environment);
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([[request.root.link, true]]);
+    await perform(alice.tasks, send, sendRequestOf(message, bob), alice.environment);
+    expect(await messagesWithOutboundIn(alice.store)).toEqual([[message.link, true]]);
     await receiveWhatWaits(bob);
-    expect(await messagesWithOutboundIn(bob.store)).toEqual([[request.root.link, false]]);
+    expect(await messagesWithOutboundIn(bob.store)).toEqual([[message.link, false]]);
   });
 
   it("list a message that came in as with none when the Outbound that its sender recorded came in too", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    const request = await write(alice, bob);
-    const { outbound } = (await perform(alice.tasks, send, request, alice.environment)).result.data;
-    await perform(alice.tasks, send, { root: outbound, mailbox: request.mailbox }, alice.environment);
+    const message = await write(alice, bob);
+    const { outbound } = (await perform(alice.tasks, send, sendRequestOf(message, bob), alice.environment)).result.data;
+    await perform(alice.tasks, send, sendRequestOf(outbound, bob), alice.environment);
     await receiveWhatWaits(bob);
 
-    expect((await readObject(bob.store, outbound.link, outboundSchema)).data.bundle).toEqual(request.root);
-    expect(await messagesWithOutboundIn(bob.store)).toEqual([[request.root.link, false]]);
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([[request.root.link, true]]);
+    expect((await readObject(bob.store, outbound.link, outboundSchema)).data.bundle).toEqual(message);
+    expect(await messagesWithOutboundIn(bob.store)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(alice.store)).toEqual([[message.link, true]]);
   });
 
   it("list a message that came in as with one once the store sends it on, to whichever mailbox", async () => {
     const { alice, bob, correspondents } = await aliceWithContactBob();
     const carol = await correspondents.join("Carol");
     await recordCardOf(carol, bob);
-    const request = await write(alice, bob);
-    await perform(alice.tasks, send, request, alice.environment);
+    const message = await write(alice, bob);
+    await perform(alice.tasks, send, sendRequestOf(message, bob), alice.environment);
     await receiveWhatWaits(bob);
 
-    const toCarol = { root: request.root, mailbox: new LinkValue(carol.inbox.mailbox) };
-    await perform(bob.tasks, send, toCarol, bob.environment);
+    await perform(bob.tasks, send, sendRequestOf(message, carol), bob.environment);
     await receiveWhatWaits(carol);
-    expect(await messagesWithOutboundIn(bob.store)).toEqual([[request.root.link, true]]);
-    expect(await messagesWithOutboundIn(carol.store)).toEqual([[request.root.link, false]]);
+    expect(await messagesWithOutboundIn(bob.store)).toEqual([[message.link, true]]);
+    expect(await messagesWithOutboundIn(carol.store)).toEqual([[message.link, false]]);
   });
 
   it("list a message as with none after a send of it that the mailbox turned back", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    const request = await write(alice, bob);
+    const message = await write(alice, bob);
     bob.queue.turnBack("gone");
-    await expect(perform(alice.tasks, send, request, alice.environment)).rejects.toThrow(UndeliveredMessage);
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([[request.root.link, false]]);
+    await expect(perform(alice.tasks, send, sendRequestOf(message, bob), alice.environment)).rejects.toThrow(
+      UndeliveredMessage,
+    );
+    expect(await messagesWithOutboundIn(alice.store)).toEqual([[message.link, false]]);
   });
 
   it("list once a message that the store sent twice, next to one that it wrote and did not send", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const sent = await write(alice, bob, "hi Bob");
-    await perform(alice.tasks, send, sent, alice.environment);
-    await perform(alice.tasks, send, sent, alice.environment);
+    await perform(alice.tasks, send, sendRequestOf(sent, bob), alice.environment);
+    await perform(alice.tasks, send, sendRequestOf(sent, bob), alice.environment);
     const unsent = await write(alice, bob, "lunch at noon?");
     expect(await messagesWithOutboundIn(alice.store)).toEqual([
-      [sent.root.link, true],
-      [unsent.root.link, false],
+      [sent.link, true],
+      [unsent.link, false],
     ]);
   });
 });

@@ -3,6 +3,7 @@ import { perform, type UniformCollection } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { type GivenCardData, givenCards, sendMessage, writeMessage } from "../src/index.ts";
 import {
+  type Correspondent,
   Correspondents,
   giveCardOf,
   receiveWhatWaits,
@@ -62,18 +63,26 @@ describe("the given cards of a store", () => {
     expect(await givenCardsIn(alice.store)).toEqual([]);
   });
 
-  it("list a row of each message that gives one card", async () => {
+  it("list a row of each message that gives one card, with whether the store records an Outbound of that message", async () => {
     const { correspondents, alice, bob, a } = await aliceAndBob();
     const carol = await correspondents.join("Carol");
     await recordCardOf(carol, bob);
-    const [toAlice, toCarol] = [await giveCardOf(bob, alice), await giveCardOf(bob, carol)];
+    const write = async (to: Correspondent) =>
+      (await perform(bob.tasks, writeMessage, writeRequestOf(bob, to, bob.card))).result.data;
+    const [toAlice, toCarol] = [await write(alice), await write(carol)];
+    await perform(bob.tasks, sendMessage, toAlice, bob.environment);
     const c = carol.signedIdentity.identity.identifier;
-    const rows = (await givenCardsIn(bob.store)).map(({ to, message, card }) => [to, message, card]);
+    const rows = (await givenCardsIn(bob.store)).map(({ to, message, card, hasOutbound }) => [
+      to,
+      message,
+      card,
+      hasOutbound,
+    ]);
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
       expect.arrayContaining([
-        [a, toAlice.message.link, bob.card],
-        [c, toCarol.message.link, bob.card],
+        [a, toAlice.message.link, bob.card, true],
+        [c, toCarol.message.link, bob.card, false],
       ]),
     );
   });

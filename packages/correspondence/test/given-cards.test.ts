@@ -1,8 +1,17 @@
 import { LinkValue } from "@estoc/object";
-import type { UniformCollection } from "@estoc/store";
+import { perform, type UniformCollection } from "@estoc/store";
 import { describe, expect, it } from "vitest";
-import { type GivenCardData, givenCards } from "../src/index.ts";
-import { Correspondents, giveCardOf, receiveWhatWaits, recordCardOf, say, writeAndSend } from "./correspondents.ts";
+import { type GivenCardData, givenCards, sendMessage, writeMessage } from "../src/index.ts";
+import {
+  type Correspondent,
+  Correspondents,
+  giveCardOf,
+  receiveWhatWaits,
+  recordCardOf,
+  say,
+  writeAndSend,
+  writeRequestOf,
+} from "./correspondents.ts";
 import { givenCardsIn, writtenCardsIn } from "./fixtures.ts";
 
 async function aliceAndBob(correspondents = new Correspondents()) {
@@ -23,11 +32,17 @@ describe("the given cards of a store", () => {
     const { message } = await giveCardOf(bob, alice);
     await receiveWhatWaits(alice);
     const [{ at } = { at: undefined }] = await writtenCardsIn(bob.store);
-    const rows = [
-      { from: b, to: a, message: message.link, card: bob.card, name: "Bob", mailbox: bob.inbox.mailbox, at },
-    ];
-    expect(await givenCardsIn(bob.store)).toEqual(rows);
-    expect(await givenCardsIn(alice.store)).toEqual(rows);
+    const row = { from: b, to: a, message: message.link, card: bob.card, name: "Bob", mailbox: bob.inbox.mailbox, at };
+    expect(await givenCardsIn(bob.store)).toEqual([{ ...row, hasOutbound: true }]);
+    expect(await givenCardsIn(alice.store)).toEqual([{ ...row, hasOutbound: false }]);
+  });
+
+  it("list a card that the store wrote a message of as with no Outbound until the store sends that message", async () => {
+    const { alice, bob } = await aliceAndBob();
+    const written = (await perform(bob.tasks, writeMessage, writeRequestOf(bob, alice, bob.card))).result.data;
+    expect((await givenCardsIn(bob.store)).map(({ hasOutbound }) => hasOutbound)).toEqual([false]);
+    await perform(bob.tasks, sendMessage, written, bob.environment);
+    expect((await givenCardsIn(bob.store)).map(({ hasOutbound }) => hasOutbound)).toEqual([true]);
   });
 
   it("list no message whose body is no card", async () => {
@@ -48,18 +63,26 @@ describe("the given cards of a store", () => {
     expect(await givenCardsIn(alice.store)).toEqual([]);
   });
 
-  it("list a row of each message that gives one card", async () => {
+  it("list a row of each message that gives one card, with whether the store records an Outbound of that message", async () => {
     const { correspondents, alice, bob, a } = await aliceAndBob();
     const carol = await correspondents.join("Carol");
     await recordCardOf(carol, bob);
-    const [toAlice, toCarol] = [await giveCardOf(bob, alice), await giveCardOf(bob, carol)];
+    const write = async (to: Correspondent) =>
+      (await perform(bob.tasks, writeMessage, writeRequestOf(bob, to, bob.card))).result.data;
+    const [toAlice, toCarol] = [await write(alice), await write(carol)];
+    await perform(bob.tasks, sendMessage, toAlice, bob.environment);
     const c = carol.signedIdentity.identity.identifier;
-    const rows = (await givenCardsIn(bob.store)).map(({ to, message, card }) => [to, message, card]);
+    const rows = (await givenCardsIn(bob.store)).map(({ to, message, card, hasOutbound }) => [
+      to,
+      message,
+      card,
+      hasOutbound,
+    ]);
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
       expect.arrayContaining([
-        [a, toAlice.message.link, bob.card],
-        [c, toCarol.message.link, bob.card],
+        [a, toAlice.message.link, bob.card, true],
+        [c, toCarol.message.link, bob.card, false],
       ]),
     );
   });

@@ -257,7 +257,13 @@ function StartedChat(props: {
   onDismissOfferedCardIn: (fragment: string) => boolean;
 }) {
   const self = () => props.writtenCard.identifier.link;
-  const conversations = createMemo(() => conversationsOf(self(), props.reading.messages));
+  const conversations = createMemo(() =>
+    conversationsOf(
+      self(),
+      props.reading.messages,
+      new Set(props.reading.contacts.map(({ identifier }) => identifier.link)),
+    ),
+  );
   const [selection, setSelection] = createSignal<Selection>();
   const shownContact = createMemo((): RecordedContactData | undefined => {
     const selected = selection();

@@ -214,6 +214,9 @@ export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly fai
  *   something else under the same definition, as after a change to what the package does with a blob
  *   or to a function given under a name, or where the package comes to keep an outcome otherwise,
  *   delete the file while nothing has it open; a store reads again what it finds no outcome for.
+ * - must: a commit to the file of what is kept does not wait for the disk. Where the system loses power
+ *   or crashes soon after one, the file may be malformed, or may hold part of an outcome with nothing
+ *   to tell so; delete it then.
  * - must: neither file is encrypted. The blobs hold Secrets, and the rows kept may hold what was
  *   taken out of them, so put both where only their user can read them.
  */
@@ -224,6 +227,8 @@ export class SqliteBackend {
     this.#connection = databases.open();
     try {
       this.#run(sql`PRAGMA busy_timeout = 10000`);
+      // why: what is kept is worked out again of the blobs, so a commit to it does not wait for the disk.
+      this.#run(sql`PRAGMA main.synchronous = OFF`);
       this.#run(sql`
         CREATE TABLE IF NOT EXISTS outcomes (
           mapping TEXT NOT NULL,

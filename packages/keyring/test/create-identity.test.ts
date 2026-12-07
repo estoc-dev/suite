@@ -40,7 +40,6 @@ describe("Create Identity", () => {
       expect(identity.root.scheme).toBe(scheme);
       expect(identity.prior).toBeUndefined();
       expect(identity.agents).toEqual([]);
-      expect(identity.isCrisis).toBe(false);
       expect(identity.at).toBe(NOW);
     },
   );

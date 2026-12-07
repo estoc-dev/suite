@@ -110,23 +110,17 @@ describe("an identity", () => {
   });
 
   it.each<[string, (root: LinkValue<unknown>) => ValueMap]>([
-    ["a field besides prior, root, agents, crisis and at", (root) => ({ root, agents: [], at: 0, name: "alice" })],
+    ["a field besides prior, root, agents and at", (root) => ({ root, agents: [], at: 0, name: "alice" })],
     ["its root as a bare string", (root) => ({ root: root.link as string, agents: [], at: 0 })],
     ["no root", () => ({ agents: [], at: 0 })],
     ["no agents", (root) => ({ root, at: 0 })],
     ["no at", (root) => ({ root, agents: [] })],
     ["an at that is a string", (root) => ({ root, agents: [], at: "0" })],
-    ["crisis set to a string", (root) => ({ root, agents: [], crisis: "true", at: 0 })],
+    ["a crisis", (root) => ({ root, agents: [], crisis: true, at: 0 })],
     ["its prior as a bare string", (root) => ({ prior: root.link as string, root, agents: [], at: 0 })],
   ])("is refused with %s", async (_, data) => {
     const root = keys.encode(key(ed25519));
     await expect(readFrom(written(data(new LinkValue(root.link))), ...root.blobs)).rejects.toThrow(/does not fit/);
-  });
-
-  it("is refused with crisis set to false, which leaving it out says", async () => {
-    const root = keys.encode(key(ed25519));
-    const bytes = written({ root: new LinkValue(root.link), agents: [], crisis: false, at: 0 });
-    await expect(readFrom(bytes, ...root.blobs)).rejects.toThrow(/marks a crisis with true, or not at all/);
   });
 
   it("is refused when it is written to another schema", async () => {
@@ -143,15 +137,6 @@ describe("an identity", () => {
       [identity.link, bytesOf(other)],
     ]);
     await expect(signedIdentities.read(linkOf(signedIdentityBytes), reader)).rejects.toThrow(/another blob/);
-  });
-
-  it("is a crisis when its root marks it as one, and holds no crisis otherwise", () => {
-    const crisis = identities.encode(key(ed25519), { isCrisis: true, at: 0 });
-    const plain = identities.encode(key(ed25519), { at: 0 });
-    expect(crisis.isCrisis).toBe(true);
-    expect(dataOf(crisis).crisis).toBe(true);
-    expect(plain.isCrisis).toBe(false);
-    expect(dataOf(plain)).not.toHaveProperty("crisis");
   });
 });
 
@@ -364,7 +349,7 @@ describe("an identity that follows another", () => {
   it("carries the closure of every identity version it follows, each blob once, and nothing else", async () => {
     const first = await publish(root, { agents: [key(ed25519, 2)], at: 1_000 });
     const second = await publish(root, { prior: first, agents: [key(ed25519, 3)], at: 2_000 });
-    const third = await publish(root, { prior: second, isCrisis: true, at: 3_000 });
+    const third = await publish(root, { prior: second, at: 3_000 });
     const links = linksOf(third.identity.blobs);
     expect(new Set(links).size).toBe(links.length);
     expect(links).toEqual(expect.arrayContaining([first.link, second.link, ...linksOf(first.blobs)]));

@@ -97,9 +97,9 @@ describe("the reading of what a link reads as", () => {
     },
   );
 
-  it("is the signature where the reader gives a crisis that came after the identity version it carries", async () => {
-    const crisis = await publish(root, { prior: signedIdentity, isCrisis: true, at: 1763164800000 });
-    expect(await readingAt(bytesOf(signature), [...signedIdentity.blobs, ...crisis.blobs])).toMatchObject({
+  it("is the signature where the reader gives a later identity version that does not list its key", async () => {
+    const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
+    expect(await readingAt(bytesOf(signature), [...signedIdentity.blobs, ...later.blobs])).toMatchObject({
       kind: "read",
       as: signatureReading,
       value: { link: signature.link },

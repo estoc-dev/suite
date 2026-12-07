@@ -12,7 +12,7 @@ import {
   peopleIn,
   ReceiveIdentityVersionTask,
 } from "../src/index.ts";
-import { countingVersionsIn, readingOf, sortedLinksOf, tasksAt } from "./fixtures.ts";
+import { readingOf, sortedLinksOf, tasksAt, versionsHeldIn } from "./fixtures.ts";
 
 const { signatures, signedIdentities, publish } = identityKit;
 const note = schema("Note", { text: string() });
@@ -54,18 +54,8 @@ describe("a person of a store, found by their identifier", () => {
     const people = peopleIn(await readingOf(store));
     const person = await people.personIdentifiedBy(published.identity.identifier);
     expect(person?.identifier).toBe(published.identity.identifier);
-    expect((await countingVersionsIn(store, published)).counting).toEqual(sortedLinksOf([published, later]));
+    expect(await versionsHeldIn(store, published)).toEqual(sortedLinksOf([published, later]));
     expect((await person?.current())?.link).toBe(later.link);
-  });
-
-  it("has as current the crisis among the identity versions the store holds", async () => {
-    const published = await publish(root, { at: 1_000 });
-    const crisis = await publish(root, { prior: published, isCrisis: true, at: 2_000 });
-    const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-    await store.commit({ roots: [crisis.link], blobs: [...crisis.blobs] });
-
-    const people = peopleIn(await readingOf(store));
-    expect((await (await people.personIdentifiedBy(published.identity.identifier))?.current())?.link).toBe(crisis.link);
   });
 
   it("is not found when the store holds none of their identity versions", async () => {
@@ -160,7 +150,7 @@ describe("an identity version received from elsewhere", () => {
     await tasksAt(store, 5).run(new ReceiveIdentityVersionTask(listing));
 
     const person = await peopleIn(await readingOf(store)).personIdentifiedBy(first.identity.identifier);
-    expect((await countingVersionsIn(store, first)).counting).toEqual(sortedLinksOf([first, listing]));
+    expect(await versionsHeldIn(store, first)).toEqual(sortedLinksOf([first, listing]));
     expect((await person?.current())?.link).toBe(listing.link);
   });
 

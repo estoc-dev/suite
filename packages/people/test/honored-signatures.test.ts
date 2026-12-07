@@ -68,13 +68,6 @@ describe("the honored signatures among verified ones", () => {
     expect(await signaturesIn(await storeHolding(second, byLaptop, byPhone))).toEqual([byPhone.link]);
   });
 
-  it("hold none of a signature that carries an identity version before a crisis", async () => {
-    const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, agents: [laptop.key], isCrisis: true, at: 2_000 });
-    const [before, after] = [await signatures.sign(hello, laptop, first), await signatures.sign(hello, laptop, crisis)];
-    expect(await signaturesIn(await storeHolding(crisis, before, after))).toEqual([after.link]);
-  });
-
   it("lose the row of a signature when an identity version that takes its key out comes to the store", async () => {
     const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
     const second = await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
@@ -120,13 +113,13 @@ describe("the honored signatures among verified ones", () => {
   it("hold the signatures that the people of the same store honor, of each identifier", async () => {
     const stranger = signer(ed25519, 9);
     const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, agents: [laptop.key], isCrisis: true, at: 2_000 });
+    const second = await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 });
     const branch = await publish(wallet, { prior: first, agents: [phone.key], at: 3_000 });
     const strangerIdentity = await publish(stranger, { at: 1_000 });
     const held = [
       await signatures.sign(hello, laptop, first),
-      await signatures.sign(hello, laptop, crisis),
-      await signatures.sign(hello, wallet, crisis),
+      await signatures.sign(hello, laptop, second),
+      await signatures.sign(hello, wallet, second),
       await signatures.sign(hello, phone, branch),
       await signatures.sign(hello, stranger, strangerIdentity),
     ];

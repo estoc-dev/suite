@@ -1,7 +1,7 @@
 import type { SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { type UniformCollection, writtenObjectsOf } from "@estoc/store";
+import type { UniformCollection } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { messageSchema, messages, type SignedMessageData } from "../src/index.ts";
 import {
@@ -109,14 +109,5 @@ describe("the messages of a store", () => {
       await receive(byRoot, store, 2_000);
       expect((await messagesIn(store)).map(({ message }) => message)).toEqual([byRoot.link]);
     });
-  });
-
-  it("lose a message when a crisis of its identity comes that cuts it", async () => {
-    const [store, signed] = [newStore(), await signedBy(toBob)];
-    await receive(signed, store, 1_000);
-    const crisis = await publish(aliceKey.signer, { prior: alice, isCrisis: true, at: 500 });
-    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
-    await store.commit(writtenObjectsOf([crisis.link], 2_000));
-    expect(await messagesIn(store)).toEqual([]);
   });
 });

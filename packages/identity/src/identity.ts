@@ -1,14 +1,5 @@
 import { type EncodedObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
-import {
-  array,
-  boolean,
-  type DataOf,
-  link,
-  optional,
-  schema,
-  type UnixMilliseconds,
-  unixMilliseconds,
-} from "@estoc/schema";
+import { array, type DataOf, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { distinctBlobsOf } from "./blobs.ts";
 import { isSameKey, type Key, type KeyObject, verify } from "./key/interface.ts";
@@ -16,12 +7,10 @@ import type { Keys } from "./key/keys.ts";
 import type { SignedIdentityObject } from "./signed-identity.ts";
 import type { Signer } from "./signer.ts";
 
-/** why: `crisis` is left out of an identity that is no crisis, rather than false, so that it has one object. */
 export const identitySchema = schema("Identity", {
   prior: optional(link()),
   root: link(),
   agents: array(link()),
-  crisis: optional(boolean()),
   at: unixMilliseconds(),
 });
 
@@ -34,14 +23,12 @@ export interface IdentityObject {
   readonly root: KeyObject;
   readonly agents: readonly KeyObject[];
   readonly at: UnixMilliseconds;
-  readonly isCrisis: boolean;
   readonly blobs: readonly Uint8Array[];
 }
 
 export interface IdentityContent {
   readonly prior?: SignedIdentityObject;
   readonly agents?: readonly Key[];
-  readonly isCrisis?: boolean;
   readonly at?: UnixMilliseconds;
 }
 
@@ -55,14 +42,13 @@ export class Identities {
     this.#keys = keys;
   }
 
-  encode(root: Key, { prior, agents = [], isCrisis = false, at = Date.now() }: IdentityContent = {}): IdentityObject {
+  encode(root: Key, { prior, agents = [], at = Date.now() }: IdentityContent = {}): IdentityObject {
     const rootKey = this.#keys.encode(root);
     const agentKeys = agents.map((agent) => this.#keys.encode(agent));
     const data: IdentityData = {
       ...(prior === undefined ? {} : { prior: new LinkValue(prior.link) }),
       root: new LinkValue(rootKey.link),
       agents: agentKeys.map(({ link }) => new LinkValue(link)),
-      ...(isCrisis ? { crisis: true } : {}),
       at,
     };
     return identityOf(encodeObject(this.schema, data), prior, rootKey, agentKeys);
@@ -113,7 +99,7 @@ function identityOf(
   if (prior !== undefined && prior.identity.root.link !== root.link) {
     throw new Error(`${object.link} has another root than ${prior.link}, which it follows`);
   }
-  const { at, crisis } = object.data;
+  const { at } = object.data;
   if (prior !== undefined && at <= prior.identity.at) {
     throw new Error(`${object.link} is not later than ${prior.link}, which it follows`);
   }
@@ -124,7 +110,6 @@ function identityOf(
     throw new Error(`${object.link} lists an agent twice`);
   }
   if (agents.length > 255) throw new Error(`${object.link} lists more than 255 agents`);
-  if (crisis === false) throw new Error(`${object.link} marks a crisis with true, or not at all`);
   return {
     link: object.link,
     identifier: root.link,
@@ -132,7 +117,6 @@ function identityOf(
     root,
     agents,
     at,
-    isCrisis: crisis === true,
     blobs: distinctBlobsOf(
       object,
       [root, ...agents, ...(prior === undefined ? [] : [prior])].flatMap(({ blobs }) => blobs),

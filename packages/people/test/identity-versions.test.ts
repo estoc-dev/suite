@@ -18,17 +18,7 @@ import {
   identityVersionsOver,
 } from "../src/identity-versions.ts";
 import { type People, peopleFunctions } from "../src/index.ts";
-import {
-  countingVersionsIn,
-  key,
-  keys,
-  peopleHavingSeen,
-  publish,
-  signedIdentities,
-  signer,
-  sortedLinksOf,
-  storeHavingSeen,
-} from "./fixtures.ts";
+import { key, keys, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
 
 const writtenSigned = (data: ValueMap) => objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data));
 const unsignedOf = (identity: Link<unknown>) =>
@@ -46,28 +36,6 @@ describe("the identity version of a signed identity", () => {
       identifier: new LinkValue(signedIdentity.identity.identifier),
       at: 1_000,
       signedIdentity: new LinkValue(signedIdentity.link),
-    });
-  });
-
-  it("names itself as its last crisis when it is a crisis", async () => {
-    const crisis = await publish(root, { prior: await publish(root, { at: 1_000 }), isCrisis: true, at: 2_000 });
-    expect(identityVersionOf(crisis)).toEqual({
-      identifier: new LinkValue(crisis.identity.identifier),
-      at: 2_000,
-      signedIdentity: new LinkValue(crisis.link),
-      lastCrisis: new LinkValue(crisis.link),
-    });
-  });
-
-  it("names as its last crisis the latest crisis it follows", async () => {
-    const first = await publish(root, { isCrisis: true, at: 1_000 });
-    const crisis = await publish(root, { prior: first, isCrisis: true, at: 2_000 });
-    const after = await publish(root, { prior: await publish(root, { prior: crisis, at: 3_000 }), at: 4_000 });
-    expect(identityVersionOf(after)).toEqual({
-      identifier: new LinkValue(after.identity.identifier),
-      at: 4_000,
-      signedIdentity: new LinkValue(after.link),
-      lastCrisis: new LinkValue(crisis.link),
     });
   });
 });
@@ -210,61 +178,12 @@ describe("the identity versions a reader has seen", () => {
     expect(await currentIn(await peopleHavingSeen(published, republished), delegated)).toBe(republished.link);
   });
 
-  it("give as current the latest that follows the latest crisis, not a later one on a branch the crisis cuts", async () => {
+  it("give as current the latest identity version, whichever it follows", async () => {
     const first = await publish(wallet, { at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
+    const second = await publish(wallet, { prior: first, at: 2_000 });
     const branch = await publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 3_000 });
-    expect(await currentIn(await peopleHavingSeen(crisis, branch), first)).toBe(crisis.link);
-  });
-
-  it("give as current a later crisis on another branch over the identity versions that follow an earlier one", async () => {
-    const first = await publish(wallet, { at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
-    const after = await publish(wallet, { prior: crisis, at: 4_000 });
-    const later = await publish(wallet, { prior: first, isCrisis: true, at: 3_000 });
-    expect(await currentIn(await peopleHavingSeen(after, later), first)).toBe(later.link);
-  });
-});
-
-describe("the counting identity versions of a root", () => {
-  const wallet = signer(eip191);
-
-  it("are the identity versions of that root the store holds, each once, the latest of them current", async () => {
-    const first = await publish(wallet, { at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
-    const third = await publish(wallet, { prior: second, agents: [key(ed25519, 3)], at: 3_000 });
-    const branch = await publish(wallet, { prior: first, agents: [key(ed25519, 4)], at: 2_500 });
-    const other = await publish(signer(ed25519, 9), { agents: [key(ed25519, 2)], at: 1_500 });
-    expect(await countingVersionsIn(await storeHavingSeen(branch, third, other), first)).toEqual({
-      counting: sortedLinksOf([first, second, branch, third]),
-      current: [third.link],
-    });
-  });
-
-  it("are the latest crisis and those that follow it, once the store holds one that follows it", async () => {
-    const first = await publish(wallet, { at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
-    const crisis = await publish(wallet, { prior: second, isCrisis: true, at: 3_000 });
-    const after = await publish(wallet, { prior: crisis, agents: [key(ed25519, 3)], at: 4_000 });
-    expect(await countingVersionsIn(await storeHavingSeen(after), second)).toEqual({
-      counting: sortedLinksOf([crisis, after]),
-      current: [after.link],
-    });
-  });
-
-  it("are the latest crisis alone, against a later identity version on a branch it cuts", async () => {
-    const first = await publish(wallet, { at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
-    const branch = await publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 3_000 });
-    expect(await countingVersionsIn(await storeHavingSeen(crisis, branch), branch)).toEqual({
-      counting: [crisis.link],
-      current: [crisis.link],
-    });
-  });
-
-  it("are none where the store holds no identity version of that root", async () => {
-    const published = await publish(wallet, { at: 1_000 });
-    const other = await publish(signer(ed25519, 9), { at: 2_000 });
-    expect(await countingVersionsIn(await storeHavingSeen(other), published)).toEqual({ counting: [], current: [] });
+    const followingSecond = await publish(wallet, { prior: second, at: 4_000 });
+    expect(await currentIn(await peopleHavingSeen(second, branch), first)).toBe(branch.link);
+    expect(await currentIn(await peopleHavingSeen(followingSecond, branch), first)).toBe(followingSecond.link);
   });
 });

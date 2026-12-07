@@ -108,19 +108,13 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(await signaturesIn(await storeHolding([first, 1], [second, 5], [signature, 5]))).toEqual([]);
   });
 
-  it("hold none of a signature when nothing says when that identity version came", async () => {
+  it("lose the row of a signature when that identity version comes and nothing says when", async () => {
     const { first, second, signature } = await chain();
     const store = await storeHolding([first, 1], [signature, 5]);
+    expect(await signaturesIn(store)).toEqual([signature.link]);
     await write(store, second);
     expect(await signaturesIn(store)).toEqual([]);
-  });
-
-  it("hold none of a signature that a crisis that came after it cuts", async () => {
-    const { first, signature } = await chain();
-    const crisis = await publish(wallet, { prior: first, agents: [laptop.key], isCrisis: true, at: 2_000 });
-    const byCrisis = await signatures.sign(hello, laptop, crisis);
-    const store = await storeHolding([first, 1], [signature, 5], [crisis, 9], [byCrisis, 9]);
-    expect(await signaturesIn(store)).toEqual([byCrisis.link]);
+    expect(signaturesHonoredAsOfArrival.isMonotone).toBe(false);
   });
 
   it("hold a signature as one that comes in now when nothing says when it came", async () => {
@@ -131,18 +125,14 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(await signaturesIn(store)).toEqual([byPhone.link]);
   });
 
-  it("lose the row of a signature when a crisis comes to the store, and of none when an identity version that takes its key out does", async () => {
+  it("keep the row of a signature when a later identity version that lists no agents comes after it", async () => {
     const { first, second, signature } = await chain();
-    const store = await storeHolding([first, 1], [signature, 5]);
+    const third = await publish(wallet, { prior: second, at: 3_000 });
+    const store = await storeHolding([first, 1], [signature, 5], [second, 9]);
     expect(await signaturesIn(store)).toEqual([signature.link]);
-    await write(store, second);
-    await store.commit(writtenObjectsOf([second.link], 9));
+    await write(store, third);
+    await store.commit(writtenObjectsOf([third.link], 12));
     expect(await signaturesIn(store)).toEqual([signature.link]);
-    const crisis = await publish(wallet, { prior: second, isCrisis: true, at: 3_000 });
-    await write(store, crisis);
-    await store.commit(writtenObjectsOf([crisis.link], 12));
-    expect(await signaturesIn(store)).toEqual([]);
-    expect(signaturesHonoredAsOfArrival.isMonotone).toBe(false);
   });
 
   it("hold rows of the verified signatures they are among, and of no other signature that is honored", async () => {

@@ -2,7 +2,7 @@ import { identityKit, type Signature, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
 import type { NamedFunction, Reading } from "@estoc/store";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
-import { countingIdentityVersionsOfRoot, identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
+import { identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
 import {
   rowsWithArrivalOfObject,
@@ -12,8 +12,6 @@ import { verifiedSignaturesOfBlob } from "./verified-signatures.ts";
 
 export { honoredSignaturesAmong } from "./honored-signatures.ts";
 export {
-  type CountingIdentityVersionData,
-  countingIdentityVersions,
   type IdentityVersionData,
   identityVersions,
   identityVersionsOver,
@@ -27,7 +25,6 @@ export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOve
 /** must: the function table of a store that reads the indexes made here holds each of these. */
 export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
   identityVersionsOfBlob,
-  countingIdentityVersionsOfRoot,
   verifiedSignaturesOfBlob,
   honoredSignaturesOfIdentifier,
   rowsWithArrivalOfObject,

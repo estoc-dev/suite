@@ -178,7 +178,7 @@ describe("the view of a blob", () => {
       [keys.encode(root.key).link, keys.encode(agent.key).link, signed.link].map((link) => `#${link}`),
     );
     expect(textsOf(view, ".reading .note")).toEqual([
-      "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later crisis that the store holds among them.",
+      "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one that the store holds among them.",
     ]);
   });
 });

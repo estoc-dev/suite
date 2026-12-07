@@ -37,21 +37,12 @@ describe("a person", () => {
     expect(await people.personIdentifiedBy(published.identity.identifier)).toBeUndefined();
   });
 
-  it("has as current the latest identity version that follows the latest crisis", async () => {
+  it("has as current a later identity version on another branch over those that follow an earlier one", async () => {
     const first = await publish(wallet, { at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
-    const crisis = await publish(wallet, { prior: second, isCrisis: true, at: 3_000 });
-    const after = await publish(wallet, { prior: crisis, agents: [key(ed25519, 3)], at: 4_000 });
-    const person = await personIn(await peopleHavingSeen(after), second);
-    expect((await person.current()).link).toBe(after.link);
-  });
-
-  it("has as current the latest crisis over a later identity version on a branch it cuts", async () => {
-    const first = await publish(wallet, { at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
+    const second = await publish(wallet, { prior: first, at: 2_000 });
     const branch = await publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 3_000 });
-    const person = await personIn(await peopleHavingSeen(crisis, branch), branch);
-    expect((await person.current()).link).toBe(crisis.link);
+    const person = await personIn(await peopleHavingSeen(second, branch), second);
+    expect((await person.current()).link).toBe(branch.link);
   });
 
   it("signed a signature made for any of their identities, and no other", async () => {

@@ -1,5 +1,5 @@
 import { LinkValue } from "@estoc/object";
-import { perform, type Store, writtenObjectsOf } from "@estoc/store";
+import { perform, type Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { makeCard, writtenCards } from "../src/index.ts";
 import { Correspondents, recordCardOf, say } from "./correspondents.ts";
@@ -98,15 +98,6 @@ describe("the written cards of a store", () => {
     expect(await writtenCardsIn(store, writtenCards.rowsWhere("card", new LinkValue(atHome)))).toEqual([
       { signedIdentity: alice.link, identifier, card: atHome, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
-  });
-
-  it("lose a card when a crisis of its identity comes that cuts it", async () => {
-    const store = await aliceStore();
-    await makeCardIn(store, "Alice");
-    const crisis = await publish(aliceKey.signer, { prior: alice, isCrisis: true, at: 500 });
-    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
-    await store.commit(writtenObjectsOf([crisis.link], 2_000));
-    expect(await writtenCardsIn(store)).toEqual([]);
   });
 });
 

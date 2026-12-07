@@ -248,12 +248,12 @@ describe("the implementation of the signature schema", () => {
     expect(await read(bytesOf(signature), blobs)).toEqual(await verified(bytesOf(signature), blobs));
   });
 
-  it("reads a signature by an identity version before a crisis, though the reader gives the crisis", async () => {
+  it("reads a signature by an agent of the identity version it carries, though the reader gives a later one that does not list it", async () => {
     const [wallet, laptop] = [signer(eip191), signer(ed25519, 2)];
     const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, agents: [laptop.key], isCrisis: true, at: 2_000 });
+    const later = await publish(wallet, { prior: first, at: 2_000 });
     const signature = await signatures.sign(hello, laptop, first);
-    expect((await read(bytesOf(signature), byLink(first, crisis))).link).toBe(signature.link);
+    expect((await read(bytesOf(signature), byLink(first, later))).link).toBe(signature.link);
   });
 
   it("refuses a signature that does not verify", async () => {

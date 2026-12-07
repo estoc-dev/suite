@@ -9,19 +9,14 @@ import {
   readGroupOfRows,
   type UniformCollection,
 } from "@estoc/store";
-import {
-  type CountingIdentityVersionData,
-  countingIdentityVersions,
-  currentAmong,
-  isHonored,
-} from "./identity-versions.ts";
+import { type IdentityVersionData, identityVersions, isHonored } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureRowsOf, verifiedSignatureSchema } from "./verified-signatures.ts";
 
-const { signatures, signedIdentities } = identityKit;
+const { signatures } = identityKit;
 
 const rowOfIdentifierSchema = schema("Row Of Identifier", { identifier: link(), row: link() });
 
-const countingIdentityVersion = memberObjectOf(countingIdentityVersions.rowSchema);
+const identityVersion = memberObjectOf(identityVersions.rowSchema);
 const verifiedSignature = memberObjectOf(verifiedSignatureSchema);
 
 export const honoredSignaturesOfIdentifier = new NamedFunction(
@@ -30,20 +25,17 @@ export const honoredSignaturesOfIdentifier = new NamedFunction(
   verifiedSignatureSchema,
   async function* ({ link }, reader) {
     const { rows } = await readGroupOfRows(reader, link, rowOfIdentifierSchema);
-    const countingVersions: CountingIdentityVersionData[] = [];
+    const heldVersions: IdentityVersionData[] = [];
     const verifiedSignatures: VerifiedSignatureData[] = [];
     for (const { data } of rows) {
-      const countingVersion = await readObjectFitting(reader, data.row.link, countingIdentityVersions.rowSchema);
-      if (countingVersion !== undefined) countingVersions.push(countingVersion.data);
+      const version = await readObjectFitting(reader, data.row.link, identityVersions.rowSchema);
+      if (version !== undefined) heldVersions.push(version.data);
       const verified = await readObjectFitting(reader, data.row.link, verifiedSignatureSchema);
       if (verified !== undefined) verifiedSignatures.push(verified.data);
     }
-    const current = currentAmong(countingVersions);
-    if (current === undefined) return;
-    const currentIdentityVersion = await signedIdentities.read(current, reader);
     for (const row of verifiedSignatures) {
       const signature = await signatures.read(row.signature.link, reader);
-      if (isHonored(signature, countingVersions, currentIdentityVersion)) yield row;
+      if (await isHonored(signature, heldVersions, reader)) yield row;
     }
   },
 );
@@ -51,16 +43,16 @@ export const honoredSignaturesOfIdentifier = new NamedFunction(
 export function honoredSignaturesAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {
-  const countingVersionsByIdentifier = countingIdentityVersions.rowsTaking(rowOfIdentifierSchema, {
-    identifier: countingIdentityVersion.field("identifier"),
-    row: countingIdentityVersion.link,
+  const versionsByIdentifier = identityVersions.rowsTaking(rowOfIdentifierSchema, {
+    identifier: identityVersion.field("identifier"),
+    row: identityVersion.link,
   });
   const verifiedSignaturesByIdentifier = verifiedSignatureRowsOf(verifiedSignatures).rowsTaking(rowOfIdentifierSchema, {
     identifier: verifiedSignature.field("identifier"),
     row: verifiedSignature.link,
   });
   return indexOver(
-    countingVersionsByIdentifier.union(verifiedSignaturesByIdentifier).groupedBy("identifier"),
+    versionsByIdentifier.union(verifiedSignaturesByIdentifier).groupedBy("identifier"),
     honoredSignaturesOfIdentifier,
   );
 }

@@ -243,7 +243,7 @@ describe("a mailbox that a service opened", () => {
     expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
-  it("is opened again by the same request, and picked up, once the root of its service signed a crisis and the service started again", async () => {
+  it("is opened again by the same request, and picked up, once the root of its service signed a later identity version and the service started again", async () => {
     let current: MailboxService | undefined;
     const server = await startServer(
       async (request) => {
@@ -264,13 +264,13 @@ describe("a mailbox that a service opened", () => {
     await offersBefore.accountOffer.accept(actor);
     const { transport, mailbox } = await openMailbox(store, offersBefore.mailboxOffer, actor);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    const crisis = await publish(serviceSigner, { prior: before.signedIdentity, isCrisis: true, at: 2_000 });
-    await run.store.commit({ roots: [crisis.link], blobs: crisis.blobs });
+    const later = await publish(serviceSigner, { prior: before.signedIdentity, at: 2_000 });
+    await run.store.commit({ roots: [later.link], blobs: later.blobs });
     const { accounts, mailboxes } = run;
     current = (await memoryService({ store: run.store, accounts, mailboxes, origin: server.origin, start: 3_000 }))
       .service;
     const offersAfter = firstOffersOf(await services.fetch(server.origin));
-    expect((await offersAfter.accountOffer.accept(actor)).service.link).toBe(crisis.link);
+    expect((await offersAfter.accountOffer.accept(actor)).service.link).toBe(before.signedIdentity.link);
     expect((await openMailbox(store, offersAfter.mailboxOffer, actor)).transport.link).toBe(transport.link);
     expect(await pickUpAll(await pickupOf(store, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });

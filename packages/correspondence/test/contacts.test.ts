@@ -1,7 +1,7 @@
 import type { SignatureData } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { perform, type Store, writtenObjectsOf } from "@estoc/store";
+import { perform, type Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { cardSchema, contacts, makeCard, recordCard } from "../src/index.ts";
 import {
@@ -172,15 +172,5 @@ describe("the contacts of a store", () => {
       ]);
       expect(await contactsIn(store, contacts.rowsWhere("card", new LinkValue(byLaptop.link)))).toEqual([]);
     });
-  });
-
-  it("lose a card when a crisis of its identity comes that cuts it", async () => {
-    const [store, card] = [newStore(), await signedBy(homeCard)];
-    await receive(card, store, 1_000);
-    await record(card.link, store);
-    const crisis = await publish(aliceKey.signer, { prior: alice, isCrisis: true, at: 500 });
-    await store.commit({ roots: [crisis.link], blobs: crisis.blobs });
-    await store.commit(writtenObjectsOf([crisis.link], 2_000));
-    expect(await contactsIn(store)).toEqual([]);
   });
 });

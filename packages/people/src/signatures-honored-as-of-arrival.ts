@@ -11,10 +11,10 @@ import {
   readGroupOfRows,
   type UniformCollection,
 } from "@estoc/store";
-import { countingVersionsAmong, type IdentityVersionData, identityVersions, isHonored } from "./identity-versions.ts";
+import { type IdentityVersionData, identityVersions, isHonored } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureRowsOf, verifiedSignatureSchema } from "./verified-signatures.ts";
 
-const { signatures, signedIdentities } = identityKit;
+const { signatures } = identityKit;
 
 const rowOfObjectSchema = schema("Row Of Object", { object: link(), row: link() });
 
@@ -66,18 +66,12 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
       const verified = await readObjectFitting(reader, data.row.link, verifiedSignatureSchema);
       if (verified !== undefined) verifiedSignatures.push({ row: verified.data, arrivedAt });
     }
-    const countingVersions = countingVersionsAmong(versions.map(({ version }) => version));
     for (const { row, arrivedAt } of verifiedSignatures) {
-      const heldThen = versions.filter(
-        (held) => arrivedAt === undefined || held.arrivedAt === undefined || held.arrivedAt <= arrivedAt,
-      );
-      // why: the counting identity versions of now do not tell which was current then, as a crisis
-      // that came since cuts ones that counted then.
-      const currentThen = countingVersionsAmong(heldThen.map(({ version }) => version)).at(-1);
-      if (currentThen === undefined) continue;
+      const versionsHeldThen = versions
+        .filter((held) => arrivedAt === undefined || held.arrivedAt === undefined || held.arrivedAt <= arrivedAt)
+        .map(({ version }) => version);
       const signature = await signatures.read(row.signature.link, reader);
-      const currentIdentityVersion = await signedIdentities.read(currentThen.signedIdentity.link, reader);
-      if (isHonored(signature, countingVersions, currentIdentityVersion)) yield row;
+      if (await isHonored(signature, versionsHeldThen, reader)) yield row;
     }
   },
 );

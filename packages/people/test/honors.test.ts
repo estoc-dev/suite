@@ -65,80 +65,24 @@ describe("a signature by a root", () => {
   });
 });
 
-describe("a signature by an identity version before a crisis", () => {
-  const [wallet, laptop] = [signer(eip191), signer(ed25519, 2)];
-  const chain = async () => {
-    const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, agents: [laptop.key], isCrisis: true, at: 2_000 });
-    const after = await publish(wallet, { prior: crisis, agents: [laptop.key], at: 3_000 });
-    return { first, crisis, after };
-  };
-
-  it.each([
-    ["an agent the crisis lists again", laptop],
-    ["the root", wallet],
-  ])("by %s is not honored once the reader has seen the crisis", async (_, by) => {
-    const { first, crisis } = await chain();
-    const signature = await signatures.sign(hello, by, first);
-    expect(await (await peopleHavingSeen(crisis)).honors(signature)).toBe(false);
-  });
-
-  it("is not honored by a reader that has seen only an identity version that follows the crisis", async () => {
-    const { first, after } = await chain();
-    const people = await peopleHavingSeen(after);
-    expect(await people.honors(await signatures.sign(hello, wallet, first))).toBe(false);
-    expect(await people.honors(await signatures.sign(hello, laptop, first))).toBe(false);
-  });
-
-  it("is honored until the reader holds an identity version that follows the crisis", async () => {
-    const { first, after } = await chain();
-    const signature = await signatures.sign(hello, laptop, first);
-    expect(await (await peopleHavingSeen(first)).honors(signature)).toBe(true);
-    const people = await peopleHavingSeen(first, after);
-    expect(await people.honors(await signatures.sign(hello, laptop, after))).toBe(true);
-    expect(await people.honors(signature)).toBe(false);
-  });
-
-  it("is not honored once the reader has seen a later crisis that follows it", async () => {
-    const { crisis } = await chain();
-    const later = await publish(wallet, { prior: crisis, agents: [laptop.key], isCrisis: true, at: 4_000 });
-    const people = await peopleHavingSeen(later);
-    expect(await people.honors(await signatures.sign(hello, laptop, crisis))).toBe(false);
-    expect(await people.honors(await signatures.sign(hello, laptop, later))).toBe(true);
-  });
-});
-
-describe("a signature by the crisis or an identity version that follows it", () => {
-  it("is honored, by the root and by an agent", async () => {
-    const [wallet, laptop] = [signer(eip191), signer(ed25519, 2)];
-    const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
-    const after = await publish(wallet, { prior: crisis, agents: [laptop.key], at: 3_000 });
-    const people = await peopleHavingSeen(after);
-    expect(await people.honors(await signatures.sign(hello, wallet, crisis))).toBe(true);
-    expect(await people.honors(await signatures.sign(hello, laptop, after))).toBe(true);
-  });
-});
-
-describe("a signature on a branch that does not follow the crisis", () => {
+describe("a signature by an identity version on one branch, against a later one on another", () => {
   const [wallet, laptop] = [signer(eip191), signer(ed25519, 2)];
 
-  it("is not honored once the reader has seen the crisis, though the branch is later", async () => {
+  it("is honored when the later one lists its key, and not when it does not", async () => {
     const first = await publish(wallet, { at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
-    const branch = await publish(wallet, { prior: first, agents: [laptop.key], at: 3_000 });
-    const people = await peopleHavingSeen(crisis, branch);
-    expect(await people.honors(await signatures.sign(hello, laptop, branch))).toBe(false);
-    expect(await people.honors(await signatures.sign(hello, wallet, branch))).toBe(false);
-    expect(await (await peopleHavingSeen(branch)).honors(await signatures.sign(hello, laptop, branch))).toBe(true);
+    const listing = await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 });
+    const signature = await signatures.sign(hello, laptop, listing);
+    const laterListing = await publish(wallet, { prior: first, agents: [laptop.key], at: 3_000 });
+    const laterDropping = await publish(wallet, { prior: first, at: 3_000 });
+    expect(await (await peopleHavingSeen(listing, laterListing)).honors(signature)).toBe(true);
+    expect(await (await peopleHavingSeen(listing, laterDropping)).honors(signature)).toBe(false);
   });
 
-  it("with a crisis of its own is honored over an earlier crisis on another branch", async () => {
+  it("by the root is honored", async () => {
     const first = await publish(wallet, { at: 1_000 });
-    const crisis = await publish(wallet, { prior: first, isCrisis: true, at: 2_000 });
-    const branch = await publish(wallet, { prior: first, agents: [laptop.key], isCrisis: true, at: 3_000 });
-    const people = await peopleHavingSeen(crisis, branch);
-    expect(await people.honors(await signatures.sign(hello, laptop, branch))).toBe(true);
-    expect(await people.honors(await signatures.sign(hello, wallet, crisis))).toBe(false);
+    const branch = await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 });
+    const later = await publish(wallet, { prior: first, at: 3_000 });
+    const people = await peopleHavingSeen(branch, later);
+    expect(await people.honors(await signatures.sign(hello, wallet, branch))).toBe(true);
   });
 });

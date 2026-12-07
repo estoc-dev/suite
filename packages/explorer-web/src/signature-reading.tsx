@@ -4,7 +4,7 @@ import type { ReadingAs } from "./reading.ts";
 import { linkView } from "./value-view.tsx";
 
 const honoredBy =
-  "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later crisis that the store holds among them.";
+  "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one that the store holds among them.";
 
 export const signatureReading: ReadingAs<Signature> = {
   name: "a signature",

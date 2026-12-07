@@ -9,7 +9,6 @@ import {
   actorOf,
   keys,
   memoryService,
-  publish,
   serviceActor,
   serviceIdentity,
   serviceRoot,
@@ -196,19 +195,6 @@ describe("a service found by its identifier", () => {
     const removedActor = await removeAgent(store);
     await receiveAtMailbox(store, decodeBundle(await signedService(origin, [], removedActor, 9_000)));
     expect((await services.latestOf(signedIdentity))?.link).toBe(link);
-  });
-
-  it("is undefined once the store holds a crisis that follows the identity version that signed each Service", async () => {
-    const { origin } = await startService();
-    const { store, services } = client();
-    const { signedIdentity } = await services.fetch(origin);
-    const later = await publish(serviceSigner, {
-      prior: signedIdentity,
-      isCrisis: true,
-      at: signedIdentity.identity.at + 1,
-    });
-    await store.commit({ roots: [later.link], blobs: later.blobs });
-    expect(await services.latestOf(signedIdentity)).toBeUndefined();
   });
 
   it("is undefined for someone of whom the store holds no Service", async () => {

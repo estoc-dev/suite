@@ -17,7 +17,11 @@ export class MakeCardTask implements Task<Signature> {
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<Signature>> {
-    const card = encodeObject(cardSchema, { name: this.#name, mailbox: new LinkValue(this.#mailbox) });
+    const card = encodeObject(cardSchema, {
+      name: this.#name,
+      mailbox: new LinkValue(this.#mailbox),
+      at: reading.at,
+    });
     const signature = await this.#actor.sign(card, reading);
     return {
       output: signature,

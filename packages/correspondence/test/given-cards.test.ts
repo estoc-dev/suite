@@ -1,0 +1,78 @@
+import { LinkValue } from "@estoc/object";
+import type { UniformCollection } from "@estoc/store";
+import { describe, expect, it } from "vitest";
+import { type GivenCardData, givenCards } from "../src/index.ts";
+import { Correspondents, giveCardOf, receiveWhatWaits, recordCardOf, say, writeAndSend } from "./correspondents.ts";
+import { givenCardsIn, writtenCardsIn } from "./fixtures.ts";
+
+async function aliceAndBob(correspondents = new Correspondents()) {
+  const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
+  await recordCardOf(alice, bob);
+  return {
+    correspondents,
+    alice,
+    bob,
+    a: alice.signedIdentity.identity.identifier,
+    b: bob.signedIdentity.identity.identifier,
+  };
+}
+
+describe("the given cards of a store", () => {
+  it("list a message whose body is a card that its signer signed, at the store that wrote it and at the one that took it, by who gave the card to whom and the name, the mailbox and the time of the card", async () => {
+    const { alice, bob, a, b } = await aliceAndBob();
+    const { message } = await giveCardOf(bob, alice);
+    await receiveWhatWaits(alice);
+    const [{ at } = { at: undefined }] = await writtenCardsIn(bob.store);
+    const rows = [
+      { from: b, to: a, message: message.link, card: bob.card, name: "Bob", mailbox: bob.inbox.mailbox, at },
+    ];
+    expect(await givenCardsIn(bob.store)).toEqual(rows);
+    expect(await givenCardsIn(alice.store)).toEqual(rows);
+  });
+
+  it("list no message whose body is no card", async () => {
+    const { alice, bob } = await aliceAndBob();
+    await say(bob, alice, "hi Alice");
+    await receiveWhatWaits(alice);
+    expect(await givenCardsIn(bob.store)).toEqual([]);
+    expect(await givenCardsIn(alice.store)).toEqual([]);
+  });
+
+  it("list no message whose body is a card that another identity signed", async () => {
+    const { correspondents, alice, bob } = await aliceAndBob();
+    const carol = await correspondents.join("Carol");
+    await recordCardOf(carol, bob);
+    await writeAndSend(bob, alice, carol.card);
+    await receiveWhatWaits(alice);
+    expect(await givenCardsIn(bob.store)).toEqual([]);
+    expect(await givenCardsIn(alice.store)).toEqual([]);
+  });
+
+  it("list a row of each message that gives one card", async () => {
+    const { correspondents, alice, bob, a } = await aliceAndBob();
+    const carol = await correspondents.join("Carol");
+    await recordCardOf(carol, bob);
+    const [toAlice, toCarol] = [await giveCardOf(bob, alice), await giveCardOf(bob, carol)];
+    const c = carol.signedIdentity.identity.identifier;
+    const rows = (await givenCardsIn(bob.store)).map(({ to, message, card }) => [to, message, card]);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        [a, toAlice.message.link, bob.card],
+        [c, toCarol.message.link, bob.card],
+      ]),
+    );
+  });
+
+  it("give the cards that an identifier gave and those given to one, asked by each", async () => {
+    const { alice, bob, a, b } = await aliceAndBob();
+    const fromBob = await giveCardOf(bob, alice);
+    await receiveWhatWaits(alice);
+    const fromAlice = await giveCardOf(alice, bob);
+    const messagesIn = async (rows: UniformCollection<GivenCardData>) =>
+      (await givenCardsIn(alice.store, rows)).map(({ message }) => message);
+    expect(await messagesIn(givenCards.rowsWhere("from", new LinkValue(b)))).toEqual([fromBob.message.link]);
+    expect(await messagesIn(givenCards.rowsWhere("to", new LinkValue(b)))).toEqual([fromAlice.message.link]);
+    expect(await messagesIn(givenCards.rowsWhere("from", new LinkValue(a)))).toEqual([fromAlice.message.link]);
+  });
+});

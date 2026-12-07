@@ -2,18 +2,32 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Client, Runtime } from "@estoc/app";
+import { portChannel } from "@estoc/channel";
+import { chatApp, writtenCardsList } from "@estoc/chat/app";
+import { makeCard } from "@estoc/correspondence";
+import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
+import { httpTransport } from "@estoc/mailbox/http";
+import { fetchService, openInbox } from "@estoc/mailbox-service";
+import { type EncodedObject, type Link, readObject } from "@estoc/object";
+import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { nodeDatabases } from "@estoc/store/node";
 import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { cardFragmentOf } from "../../src/card-link.ts";
+import { makeCardAtService } from "../../src/start.ts";
 import { startMailboxService } from "../service.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
+let serviceOrigin: string;
 let builtPages: string;
 let browser: Browser;
 
 beforeAll(async () => {
   const service = await startMailboxService();
+  serviceOrigin = service.origin;
   builtPages = await mkdtemp(join(tmpdir(), "chat-web-"));
   await build({
     root,
@@ -133,5 +147,82 @@ describe("the pages of a chat that two browsers keep", () => {
         ["mine", "hi Bob"],
         ["theirs", "hi Alice"],
       ]);
+  });
+});
+
+/**
+ * why: the cards are made in this process and not by a page, as a page makes one card of its identity,
+ * and these are two of one identity that name a mailbox each.
+ */
+async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier: string, later: string]) {
+  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(chatApp.functions));
+  const { port1, port2 } = new MessageChannel();
+  onTestFinished(() => {
+    port1.close();
+    port2.close();
+  });
+  void new Runtime(store, chatApp).serve(portChannel(port1));
+  const client = new Client(portChannel(port2));
+  await makeCardAtService(client, serviceOrigin, names[0]);
+  const [earlier] = (await client.rowsOf(writtenCardsList, 0)).rows;
+  assert.exists(earlier);
+  const actor = earlier.data.signedIdentity;
+  const [offer] = (await client.perform(fetchService, { origin: serviceOrigin })).result.data.mailboxOffers;
+  assert.exists(offer);
+  const { mailbox } = (await client.perform(openInbox, { actor, offer })).result.data;
+  const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
+  const cardAt = async (card: Link<unknown>, mailbox: Link<EncodedObject<MailboxData>>) => {
+    const { transport } = (await readObject(store, mailbox, mailboxSchema)).data;
+    return {
+      link: pagesOrigin + cardFragmentOf(await client.bundleFileOf(card)),
+      mailboxAddress: (await readObject(store, transport.link, httpTransport.schema)).data.url,
+    };
+  };
+  return [
+    await cardAt(earlier.data.card.link, earlier.data.mailbox.link),
+    await cardAt(later.card.link, mailbox.link),
+  ] as const;
+}
+
+describe("the page of a chat that added two cards of one identity, each of a mailbox of its own", () => {
+  it("sends a text to the mailbox of the later card each time it is asked to while the earlier card is shown, before and after it is loaded again, and shows the text once", async () => {
+    const origin = await servePages();
+    const [home, work] = await cardsOfOneIdentity(origin, ["Bob at home", "Bob at work"]);
+    const alice = await openPage(origin);
+    await start(alice, "Alice");
+    await addContactAt(home.link, alice);
+    await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at home"]);
+    await addContactAt(work.link, alice);
+    await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at home", "Bob at work"]);
+    const showEarlierCard = () => alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob at home").click();
+    const posts: string[] = [];
+    const turnedBackPostCount = 2;
+    await alice.context().route(`${serviceOrigin}/**`, (route) => {
+      const request = route.request();
+      if (request.method() !== "POST" || ![home.mailboxAddress, work.mailboxAddress].includes(request.url()))
+        return route.continue();
+      posts.push(request.url());
+      return posts.length > turnedBackPostCount ? route.continue() : route.abort("connectionrefused");
+    });
+    const sendOfTextAt = async () => ({
+      postCount: posts.length,
+      alertCount: await alice.locator(".message [role=alert]").count(),
+      noteCount: await alice.locator(".message .note").count(),
+      sendsOffered: await alice.locator(".message button").allTextContents(),
+    });
+
+    await showEarlierCard();
+    await say(alice, "hi Bob");
+    const turnedBack = { alertCount: 1, noteCount: 0, sendsOffered: ["Send it"] };
+    await expect.poll(sendOfTextAt).toEqual({ postCount: 1, ...turnedBack });
+    await alice.getByRole("button", { name: "Send it" }).click();
+    await expect.poll(sendOfTextAt).toEqual({ postCount: 2, ...turnedBack });
+
+    await alice.reload();
+    await showEarlierCard();
+    await alice.getByRole("button", { name: "Send it" }).click();
+    await expect.poll(sendOfTextAt).toEqual({ postCount: 3, alertCount: 0, noteCount: 0, sendsOffered: [] });
+    expect(posts).toEqual([work.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);
+    expect(await messagesOf(alice)).toEqual([["mine", "hi Bob"]]);
   });
 });

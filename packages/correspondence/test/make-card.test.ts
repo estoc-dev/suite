@@ -27,14 +27,15 @@ async function aliceStore(...held: readonly HeldObject[]) {
 }
 
 describe("Make Card", () => {
-  it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for", async () => {
+  it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for, at the time of the reading", async () => {
     const store = await aliceStore(mailbox);
-    const { result } = await perform(tasksOver(store), makeCard, request);
+    const { result } = await perform(tasksOver(store, 2_000), makeCard, request);
     const signature = await signatures.read(result.data.card.link, store);
     expect(signature.signedIdentity.link).toBe(alice.link);
     expect((await readObject(store, signature.object, cardSchema)).data).toEqual({
       name: "Alice",
       mailbox: request.mailbox,
+      at: 2_000,
     });
   });
 

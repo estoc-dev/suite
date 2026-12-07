@@ -1,9 +1,8 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
-import { makeCard, recordCard } from "@estoc/correspondence";
+import { makeCard, recordCard, sendMessage } from "@estoc/correspondence";
 import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
-import { send } from "@estoc/mailbox";
 import {
   acceptAccountOffer,
   accountOfferSchema,
@@ -76,9 +75,9 @@ async function recordCardInFile(file: Uint8Array, page: Client) {
   return contact.data;
 }
 
-async function sayText(page: Client, actor: Actor, card: Card, text: string): Promise<void> {
-  const { message, mailbox } = (await page.perform(writeTextMessage, { actor, card, text })).result.data;
-  await page.perform(send, { root: message, mailbox });
+async function sayText(page: Client, actor: Actor, to: LinkValue<unknown>, text: string): Promise<void> {
+  const { message } = (await page.perform(writeTextMessage, { actor, to, text })).result.data;
+  await page.perform(sendMessage, { message });
 }
 
 const chatMessagesAt = async (page: Client) =>
@@ -104,7 +103,7 @@ describe("a client of the chat app", () => {
         receiveBundleFile,
         recordCard,
         writeTextMessage,
-        send,
+        sendMessage,
       ].map(({ requestSchema }) => requestSchema.link),
     );
   });
@@ -123,9 +122,9 @@ describe("two pages of the chat app that each opened a mailbox at one service an
     const [a, b] = [alice.identifier, bob.identifier];
     expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
 
-    await sayText(alicePage, alice.actor, bobAtAlice.card, "hi Bob");
+    await sayText(alicePage, alice.actor, bobAtAlice.identifier, "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", true, false]]);
-    await sayText(bobPage, bob.actor, aliceAtBob.card, "hi Alice");
+    await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage), { timeout: 5000 })
       .toEqual([

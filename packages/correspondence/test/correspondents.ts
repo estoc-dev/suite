@@ -1,10 +1,10 @@
 import type { SignatureData, SignedIdentityObject } from "@estoc/identity";
-import { type Inbox, type Options, Post, send } from "@estoc/mailbox";
-import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { type DataOf, schema, string } from "@estoc/schema";
+import { type Inbox, type Options, Post } from "@estoc/mailbox";
+import { type EncodedObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, type Store, Tasks } from "@estoc/store";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
-import { makeCard, recordCard, writeMessage } from "../src/index.ts";
+import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
 import { messagesIn, newStore, publish, recordSecretKey, secretKey } from "./fixtures.ts";
 
 export const noteSchema = schema("Note", { text: string() });
@@ -73,32 +73,33 @@ export async function writeNote({ store }: Correspondent, text: string) {
 
 export const writeRequestOf = (from: Correspondent, to: Correspondent, body: Link<unknown>) => ({
   actor: new LinkValue(from.signedIdentity.link),
-  card: new LinkValue(to.card),
+  to: new LinkValue(to.signedIdentity.identity.identifier),
   body: new LinkValue(body),
 });
 
-export const sendRequestOf = ({ message, mailbox }: DataOf<typeof writeMessage.resultSchema>) => ({
-  root: message,
-  mailbox,
-});
+export async function writeAndSend(from: Correspondent, to: Correspondent, body: Link<unknown>) {
+  const { result } = await perform(from.tasks, writeMessage, writeRequestOf(from, to, body));
+  await perform(from.tasks, sendMessage, result.data, from.environment);
+  return result.data;
+}
 
 export async function say(from: Correspondent, to: Correspondent, text: string): Promise<void> {
-  const body = await writeNote(from, text);
-  const { result } = await perform(from.tasks, writeMessage, writeRequestOf(from, to, body.link));
-  await perform(from.tasks, send, sendRequestOf(result.data), from.environment);
+  await writeAndSend(from, to, (await writeNote(from, text)).link);
 }
+
+export const giveCardOf = (from: Correspondent, to: Correspondent) => writeAndSend(from, to, from.card);
 
 export async function receiveWhatWaits({ inbox, queue }: Correspondent): Promise<void> {
   for (const ciphertext of queue.take()) await inbox.receive(ciphertext);
 }
 
-export async function linesIn({
-  store,
-}: Correspondent): Promise<[from: Link<unknown>, to: Link<unknown>, text: string][]> {
-  return Promise.all(
-    (await messagesIn(store)).map(async ({ from, to, body }) => {
-      const { data } = await readObject(store, body, noteSchema);
-      return [from, to, data.text];
-    }),
-  );
+type Line = [from: Link<unknown>, to: Link<unknown>, text: string];
+
+export async function linesIn({ store }: Correspondent): Promise<Line[]> {
+  const lines: Line[] = [];
+  for (const { from, to, body } of await messagesIn(store)) {
+    const note = await readObjectNaming(store, body, noteSchema);
+    if (note !== undefined) lines.push([from, to, note.data.text]);
+  }
+  return lines;
 }

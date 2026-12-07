@@ -8,8 +8,7 @@ import { Client, Growth, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, writtenCardsList } from "@estoc/chat/app";
-import { recordCard } from "@estoc/correspondence";
-import { send } from "@estoc/mailbox";
+import { recordCard, sendMessage } from "@estoc/correspondence";
 import { fetchService } from "@estoc/mailbox-service";
 import { render } from "@solidjs/web";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
@@ -124,10 +123,10 @@ async function recordCardOf(other: Page, { client }: Page) {
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const { signedIdentity } = await writtenCardAt(page);
-  const card = await recordCardOf(to, page);
-  const request = { actor: signedIdentity, card, text };
-  const { message, mailbox } = (await page.client.perform(writeTextMessage, request)).result.data;
-  await page.client.perform(send, { root: message, mailbox });
+  await recordCardOf(to, page);
+  const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, text };
+  const { message } = (await page.client.perform(writeTextMessage, request)).result.data;
+  await page.client.perform(sendMessage, { message });
 }
 
 const textsAt = async ({ client }: Page) =>
@@ -335,7 +334,11 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    const request = { actor: (await writtenCardAt(alice)).signedIdentity, card: await recordCardOf(bob, alice) };
+    await recordCardOf(bob, alice);
+    const request = {
+      actor: (await writtenCardAt(alice)).signedIdentity,
+      to: (await writtenCardAt(bob)).identifier,
+    };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
     const root = show(alice, origin);
 
@@ -353,7 +356,11 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    const request = { actor: (await writtenCardAt(alice)).signedIdentity, card: await recordCardOf(bob, alice) };
+    await recordCardOf(bob, alice);
+    const request = {
+      actor: (await writtenCardAt(alice)).signedIdentity,
+      to: (await writtenCardAt(bob)).identifier,
+    };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
     let areListsRead = true;
     const rowsOf = ((...parameters: Parameters<Client["rowsOf"]>) =>
@@ -506,7 +513,7 @@ describe("the page of a chat with two contacts", () => {
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
       rowsOf: ((...parameters: Parameters<Client["rowsOf"]>) => client.rowsOf(...parameters)) as Client["rowsOf"],
       perform: ((action, request) =>
-        action === send && isSendHeld ? heldSend.promise : client.perform(action, request)) as Client["perform"],
+        action === sendMessage && isSendHeld ? heldSend.promise : client.perform(action, request)) as Client["perform"],
       bundleFileOf: (card) => client.bundleFileOf(card),
     }));
     contactNamed(root, "Bob")?.click();

@@ -48,7 +48,7 @@ describe("the contacts of a store", () => {
     const card = (await perform(tasksOver(aliceStore), makeCard, request)).result.data.card.link;
     await receive({ link: card, blobs: [...(await aliceStore.closure(card)).values()] }, bobStore);
     await record(card, bobStore);
-    expect(await contactsIn(bobStore)).toEqual([{ identifier, card, name: "Alice", mailbox: home.link }]);
+    expect(await contactsIn(bobStore)).toEqual([{ identifier, card, name: "Alice", mailbox: home.link, at: 1_000 }]);
   });
 
   it("list no card that the store holds and did not record", async () => {
@@ -61,8 +61,8 @@ describe("the contacts of a store", () => {
     await record(atHome.link, store);
     await record(atWork.link, store);
     expect(await contactsIn(store)).toEqual([
-      { identifier, card: atHome.link, name: "Alice", mailbox: home.link },
-      { identifier, card: atWork.link, name: "Alice at work", mailbox: work.link },
+      { identifier, card: atHome.link, name: "Alice", mailbox: home.link, at: 0 },
+      { identifier, card: atWork.link, name: "Alice at work", mailbox: work.link, at: 0 },
     ]);
   });
 
@@ -74,7 +74,7 @@ describe("the contacts of a store", () => {
     expect(await contactsIn(store)).toHaveLength(2);
     for (const { link } of [byRoot, byLaptop])
       expect(await contactsIn(store, contacts.rowsWhere("card", new LinkValue(link)))).toEqual([
-        { identifier, card: link, name: "Alice", mailbox: home.link },
+        { identifier, card: link, name: "Alice", mailbox: home.link, at: 0 },
       ]);
   });
 
@@ -85,7 +85,7 @@ describe("the contacts of a store", () => {
     await record(ofCarol.link, store);
     const rows = contacts.rowsWhere("identifier", new LinkValue(carol.identity.identifier));
     expect(await contactsIn(store, rows)).toEqual([
-      { identifier: carol.identity.identifier, card: ofCarol.link, name: "Carol", mailbox: carolHome.link },
+      { identifier: carol.identity.identifier, card: ofCarol.link, name: "Carol", mailbox: carolHome.link, at: 0 },
     ]);
   });
 
@@ -115,7 +115,11 @@ describe("the contacts of a store", () => {
   });
 
   it("list no card whose Card links under mailbox to what is not a Mailbox, beside one that links to a Mailbox", async () => {
-    const misfit = encodeObject(cardSchema, { name: "Alice", mailbox: new LinkValue(alice.link as Link<never>) });
+    const misfit = encodeObject(cardSchema, {
+      name: "Alice",
+      mailbox: new LinkValue(alice.link as Link<never>),
+      at: 0,
+    });
     const [misfitCard, card] = [
       await signedBy({ link: misfit.link, blobs: [misfit.bytes, ...misfit.schema.blobs] }),
       await signedBy(homeCard),
@@ -125,7 +129,9 @@ describe("the contacts of a store", () => {
     await receive(card, store);
     await record(misfitCard.link, store);
     await record(card.link, store);
-    expect(await contactsIn(store)).toEqual([{ identifier, card: card.link, name: "Alice", mailbox: home.link }]);
+    expect(await contactsIn(store)).toEqual([
+      { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
+    ]);
   });
 
   describe("of an identity that takes out the key that signed a card", () => {
@@ -140,7 +146,9 @@ describe("the contacts of a store", () => {
       await receive(bundleOf(card), store, 1_000);
       await record(card.link, store);
       await receive(laterAlice, store, 2_000);
-      expect(await contactsIn(store)).toEqual([{ identifier, card: card.link, name: "Alice", mailbox: home.link }]);
+      expect(await contactsIn(store)).toEqual([
+        { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
+      ]);
     });
 
     it.each(bundlesOf)("list no card that came %s after that identity version", async (_, bundleOf) => {
@@ -159,7 +167,9 @@ describe("the contacts of a store", () => {
       await receive(await withoutLaptop, store, 2_000);
       await receive(byLaptop, store, 3_000);
       await record(byLaptop.link, store);
-      expect(await contactsIn(store)).toEqual([{ identifier, card: byRoot.link, name: "Alice", mailbox: home.link }]);
+      expect(await contactsIn(store)).toEqual([
+        { identifier, card: byRoot.link, name: "Alice", mailbox: home.link, at: 0 },
+      ]);
       expect(await contactsIn(store, contacts.rowsWhere("card", new LinkValue(byLaptop.link)))).toEqual([]);
     });
   });

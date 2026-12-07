@@ -7,8 +7,8 @@ import {
 import { Client, Growth, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
-import { chatMessagesList, writtenCardsList } from "@estoc/chat/app";
-import { recordCard, sendMessage } from "@estoc/correspondence";
+import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
+import { recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import { fetchService } from "@estoc/mailbox-service";
 import { render } from "@solidjs/web";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
@@ -72,11 +72,19 @@ const textsOf = (root: HTMLElement, selector: string) =>
   Array.from(root.querySelectorAll(selector), (element) => element.textContent);
 const contactNamesIn = (root: HTMLElement) => textsOf(root, "nav[aria-label='Contacts'] .name");
 const contactIdentifiersIn = (root: HTMLElement) => textsOf(root, "nav[aria-label='Contacts'] .muted");
-const strangersIn = (root: HTMLElement) => textsOf(root, "nav[aria-label='Others'] button");
+const othersIn = (root: HTMLElement) =>
+  Array.from(
+    root.querySelectorAll("nav[aria-label='Others'] button"),
+    (button) => (button.querySelector(".name") ?? button).textContent,
+  );
 const contactButtonsIn = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLButtonElement>("nav[aria-label='Contacts'] button"));
 const contactNamed = (root: HTMLElement, name: string) =>
   contactButtonsIn(root).find((button) => button.querySelector(".name")?.textContent === name);
+const otherNamed = (root: HTMLElement, name: string) =>
+  Array.from(root.querySelectorAll<HTMLButtonElement>("nav[aria-label='Others'] button")).find(
+    (button) => button.querySelector(".name")?.textContent === name,
+  );
 const conversationHeadOf = (root: HTMLElement) => textsOf(root, ".conversation header > *");
 const messagesOf = (root: HTMLElement) =>
   Array.from(root.querySelectorAll(".message"), (message) => [
@@ -92,6 +100,9 @@ const sendOfShownFormIn = (root: HTMLElement) =>
   messageFieldOf(root)?.closest("form")?.querySelector<HTMLButtonElement>("button[type=submit]");
 const sendNotesIn = (root: HTMLElement) => textsOf(root, ".message .note");
 const sendsOfferedIn = (root: HTMLElement) => textsOf(root, ".message button");
+const cardSendNotesIn = (root: HTMLElement) => textsOf(root, ".given-cards .note");
+const cardSendsOfferedIn = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLButtonElement>(".given-cards button"));
 
 async function start(root: HTMLElement, name: string): Promise<void> {
   await expect.poll(() => buttonNamed(root, "Start")).toBeDefined();
@@ -120,6 +131,20 @@ async function recordCardOf(other: Page, { client }: Page) {
   await client.perform(recordCard, { card: root });
   return root;
 }
+
+async function writeOwnCard(page: Page, to: Page) {
+  const { signedIdentity, card } = await writtenCardAt(page);
+  const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, body: card };
+  return (await page.client.perform(writeMessage, request)).result.data.message;
+}
+
+async function addContact(other: Page, page: Page): Promise<void> {
+  await recordCardOf(other, page);
+  await page.client.perform(sendMessage, { message: await writeOwnCard(page, other) });
+}
+
+const namesOfCardsGivenTo = async ({ client }: Page) =>
+  (await client.rowsOf(givenCardsList, 0)).rows.map(({ data }) => data.name).sort();
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const { signedIdentity } = await writtenCardAt(page);
@@ -169,7 +194,7 @@ describe("the page of a chat whose store has written no card", () => {
 });
 
 describe("the page of a chat that is opened at the link of a card", () => {
-  it("lists the card among the contacts once it is asked to add it, shows the conversation with that contact and takes the card out of the address", async () => {
+  it("lists the one the card is of among the contacts once it is asked to add it, gives them its own card, shows the conversation with them and takes the card out of the address", async () => {
     const { origin } = await startService();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
@@ -182,6 +207,8 @@ describe("the page of a chat that is opened at the link of a card", () => {
     expect(root.querySelector(".conversation h2")?.textContent).toBe("Bob");
     expect(buttonNamed(root, "Add to contacts")).toBeUndefined();
     expect(location.hash).toBe("");
+    await expect.poll(() => namesOfCardsGivenTo(bob)).toEqual(["Alice"]);
+    await expect.poll(() => cardSendNotesIn(root)).toEqual([]);
   });
 
   it("says that a link which holds a signature over what is no card adds no contact, keeps asking and keeps the conversation that is shown", async () => {
@@ -189,7 +216,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    await recordCardOf(bob, alice);
+    await addContact(bob, alice);
     const { service } = (await alice.client.perform(fetchService, { origin })).result.data;
     const fragment = cardFragmentOf(await alice.client.bundleFileOf(service.link));
     location.hash = fragment;
@@ -303,7 +330,7 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    await recordCardOf(bob, alice);
+    await addContact(bob, alice);
     const root = show(alice, origin);
 
     await say(root, "hi Bob");
@@ -320,7 +347,7 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    await recordCardOf(bob, alice);
+    await addContact(bob, alice);
     const root = show(alice, origin);
     await expect.poll(() => contactNamesIn(root)).toEqual(["Bob"]);
 
@@ -334,7 +361,7 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    await recordCardOf(bob, alice);
+    await addContact(bob, alice);
     const request = {
       actor: (await writtenCardAt(alice)).signedIdentity,
       to: (await writtenCardAt(bob)).identifier,
@@ -356,7 +383,7 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    await recordCardOf(bob, alice);
+    await addContact(bob, alice);
     const request = {
       actor: (await writtenCardAt(alice)).signedIdentity,
       to: (await writtenCardAt(bob)).identifier,
@@ -387,7 +414,7 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    await recordCardOf(bob, alice);
+    await addContact(bob, alice);
     const root = show(alice, origin);
     await expect.poll(() => contactNamesIn(root)).toEqual(["Bob"]);
     await stop();
@@ -403,7 +430,7 @@ describe("the page of a chat with a contact", () => {
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
     await makeCardAtService(alice.client, origin, "Alice");
-    await recordCardOf(bob, alice);
+    await addContact(bob, alice);
     let areListsRead = true;
     const rowsOf = ((...parameters: Parameters<Client["rowsOf"]>) =>
       areListsRead
@@ -432,8 +459,8 @@ describe("the page of a chat with two contacts", () => {
     await makeCardAtService(first.client, origin, names[0]);
     await makeCardAtService(second.client, origin, names[1]);
     await makeCardAtService(alice.client, origin, "Alice");
-    await recordCardOf(first, alice);
-    await recordCardOf(second, alice);
+    await addContact(first, alice);
+    await addContact(second, alice);
     const root = show(alice, origin, sourceOver(alice.client));
     await expect.poll(() => contactNamesIn(root)).toHaveLength(2);
     return { root, first, second };
@@ -559,8 +586,105 @@ describe("the page of a chat with two contacts", () => {
   });
 });
 
-describe("the page of a chat that one of no contact wrote to", () => {
-  it("lists the one who wrote under Others, and shows there what they wrote with no field to write back", async () => {
+describe("the page of a chat that gave no card to one whose card its store holds", () => {
+  it("lists the one whose card it recorded under Others by the name on the card, and under Contacts once a card of its own is written to them, which it sends once asked to", async () => {
+    const { origin } = await startService();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtService(bob.client, origin, "Bob");
+    await makeCardAtService(alice.client, origin, "Alice");
+    await recordCardOf(bob, alice);
+    const root = show(alice, origin);
+    await expect.poll(() => othersIn(root)).toEqual(["Bob"]);
+    expect(contactNamesIn(root)).toEqual([]);
+
+    await writeOwnCard(alice, bob);
+    await expect.poll(() => contactNamesIn(root)).toEqual(["Bob"]);
+    expect(othersIn(root)).toEqual([]);
+    await expect.poll(() => cardSendNotesIn(root)).toEqual(["No send of your card is recorded."]);
+    expect(await namesOfCardsGivenTo(bob)).toEqual([]);
+
+    cardSendsOfferedIn(root)[0]?.click();
+    await expect.poll(() => namesOfCardsGivenTo(bob)).toEqual(["Alice"]);
+    await expect.poll(() => [cardSendNotesIn(root), cardSendsOfferedIn(root)]).toEqual([[], []]);
+  });
+
+  async function showGivenCardOfBob(origin: string, sourceOver: (client: Client) => Source = (client) => client) {
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtService(bob.client, origin, "Bob");
+    await makeCardAtService(alice.client, origin, "Alice");
+    await addContact(alice, bob);
+    const root = show(alice, origin, sourceOver(alice.client));
+    await expect.poll(() => othersIn(root)).toEqual(["Bob"]);
+    otherNamed(root, "Bob")?.click();
+    return { root, alice, bob };
+  }
+
+  it("sends its own card and then writes and sends the text once a text is written to one who gave it a card, and lists them under Contacts from then on", async () => {
+    const { origin } = await startService();
+    const performed: string[] = [];
+    const namesOfActions = new Map<unknown, string>([
+      [writeMessage, "write the card"],
+      [sendMessage, "send"],
+      [writeTextMessage, "write the text"],
+    ]);
+    const { root, bob } = await showGivenCardOfBob(origin, (client) => ({
+      rowsOf: ((...parameters: Parameters<Client["rowsOf"]>) => client.rowsOf(...parameters)) as Client["rowsOf"],
+      perform: (async (action, request) => {
+        const name = namesOfActions.get(action);
+        performed.push(`${name} starts`);
+        const outcome = await client.perform(action, request);
+        performed.push(`${name} ends`);
+        return outcome;
+      }) as Client["perform"],
+      bundleFileOf: (card) => client.bundleFileOf(card),
+    }));
+    expect(contactNamesIn(root)).toEqual([]);
+
+    await say(root, "hi Bob");
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => namesOfCardsGivenTo(bob)).toEqual(["Alice", "Bob"]);
+    expect(performed.slice(0, 5)).toEqual([
+      "write the card starts",
+      "write the card ends",
+      "send starts",
+      "send ends",
+      "write the text starts",
+    ]);
+    await expect.poll(() => [contactNamesIn(root), othersIn(root)]).toEqual([["Bob"], []]);
+    expect(conversationHeadOf(root)[0]).toBe("Bob");
+    expect(messagesOf(root)).toEqual([["mine", "hi Bob"]]);
+    await expect.poll(() => [alertsOf(root), cardSendNotesIn(root), sendNotesIn(root)]).toEqual([[], [], []]);
+  });
+
+  it("writes and sends the text though the send of its own card fails, says so of the card and sends the card once asked to", async () => {
+    const { origin } = await startService();
+    let failedSendCount = 0;
+    const { root, bob } = await showGivenCardOfBob(origin, (client) => ({
+      rowsOf: ((...parameters: Parameters<Client["rowsOf"]>) => client.rowsOf(...parameters)) as Client["rowsOf"],
+      perform: ((action, request) => {
+        if (action !== sendMessage || failedSendCount > 0) return client.perform(action, request);
+        failedSendCount += 1;
+        return Promise.reject(new Error("the mailbox is not reached"));
+      }) as Client["perform"],
+      bundleFileOf: (card) => client.bundleFileOf(card),
+    }));
+
+    await say(root, "hi Bob");
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect
+      .poll(() => alertsOf(root))
+      .toEqual([expect.stringMatching(/your card is not known: the mailbox is not reached$/)]);
+    expect(await namesOfCardsGivenTo(bob)).toEqual(["Bob"]);
+    expect(sendsOfferedIn(root)).toEqual([]);
+
+    cardSendsOfferedIn(root)[0]?.click();
+    await expect.poll(() => namesOfCardsGivenTo(bob)).toEqual(["Alice", "Bob"]);
+    await expect.poll(() => [alertsOf(root), cardSendNotesIn(root), cardSendsOfferedIn(root)]).toEqual([[], [], []]);
+  });
+});
+
+describe("the page of a chat that one who gave it no card wrote to", () => {
+  it("lists the one who wrote under Others by their identifier, and shows there what they wrote with no field to write back", async () => {
     const { origin } = await startService();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtService(bob.client, origin, "Bob");
@@ -570,7 +694,7 @@ describe("the page of a chat that one of no contact wrote to", () => {
 
     const { identifier } = await writtenCardAt(bob);
     const shortName = shortNameOf(identifier.link);
-    await expect.poll(() => strangersIn(root)).toEqual([shortName]);
+    await expect.poll(() => othersIn(root)).toEqual([shortName]);
     expect(contactNamesIn(root)).toEqual([]);
     expect(messagesOf(root)).toEqual([]);
 

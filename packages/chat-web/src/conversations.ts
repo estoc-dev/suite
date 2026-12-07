@@ -1,28 +1,63 @@
 import type { ChatMessageData } from "@estoc/chat";
+import {
+  type CardOfCorrespondent,
+  type CardsOfStore,
+  type GivenCardData,
+  latestCardGivenBy,
+} from "@estoc/correspondence";
 import type { Link } from "@estoc/object";
 
-export interface Conversations {
-  readonly messagesWith: ReadonlyMap<Link<unknown>, readonly ChatMessageData[]>;
-  readonly strangers: readonly Link<unknown>[];
+export interface Conversation {
+  readonly other: Link<unknown>;
+  readonly cardOfOther: CardOfCorrespondent | undefined;
+  readonly ownGivenCards: readonly GivenCardData[];
+  readonly messages: readonly ChatMessageData[];
 }
 
+export interface Conversations {
+  readonly contacts: readonly Conversation[];
+  readonly others: readonly Conversation[];
+}
+
+export interface Correspondence extends CardsOfStore {
+  readonly messages: readonly ChatMessageData[];
+}
+
+const order = (one: string, other: string): number => Number(one > other) - Number(one < other);
+
 /**
- * why: a message that is neither from the identifier nor to it is in no conversation, as the list holds
- * every signed text that the store took, whoever it is to.
+ * why: a message or a given card that is neither from the identifier nor to it is in no conversation, as
+ * the lists hold every one that the store took, whoever it is to.
  */
 export function conversationsOf(
   self: Link<unknown>,
-  messages: readonly ChatMessageData[],
-  identifiersOfContacts: ReadonlySet<Link<unknown>>,
+  { contacts, givenCards, messages }: Correspondence,
 ): Conversations {
-  const messagesWith = new Map<Link<unknown>, ChatMessageData[]>();
-  const strangers = new Set<Link<unknown>>();
-  for (const message of messages) {
-    const [from, to] = [message.from.link, message.to.link];
-    if (from !== self && to !== self) continue;
-    const other = from === self ? to : from;
-    messagesWith.set(other, [...(messagesWith.get(other) ?? []), message]);
-    if (from !== self && !identifiersOfContacts.has(from)) strangers.add(from);
+  const otherOf = ({ from, to }: Pick<ChatMessageData, "from" | "to">): Link<unknown> | undefined => {
+    if (from.link === self) return to.link;
+    return to.link === self ? from.link : undefined;
+  };
+  const others = new Set(contacts.map(({ identifier }) => identifier.link));
+  for (const row of [...givenCards, ...messages]) {
+    const other = otherOf(row);
+    if (other !== undefined) others.add(other);
   }
-  return { messagesWith, strangers: [...strangers] };
+  const conversations = Array.from(
+    others,
+    (other): Conversation => ({
+      other,
+      cardOfOther: latestCardGivenBy(other, self, { contacts, givenCards }),
+      ownGivenCards: givenCards.filter(({ from, to }) => from.link === self && to.link === other),
+      messages: messages.filter((message) => otherOf(message) === other),
+    }),
+  ).sort(
+    (one, other) =>
+      Number(one.cardOfOther === undefined) - Number(other.cardOfOther === undefined) ||
+      order(one.cardOfOther?.name ?? "", other.cardOfOther?.name ?? "") ||
+      order(one.other, other.other),
+  );
+  return {
+    contacts: conversations.filter(({ ownGivenCards }) => ownGivenCards.length > 0),
+    others: conversations.filter(({ ownGivenCards }) => ownGivenCards.length === 0),
+  };
 }

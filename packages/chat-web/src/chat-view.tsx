@@ -1,20 +1,18 @@
 import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
-import { type RecordedContactData, recordCard, sendMessage } from "@estoc/correspondence";
-import type { Link } from "@estoc/object";
+import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import { type Link, LinkValue } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
-import { conversationsOf } from "./conversations.ts";
+import { type Conversation, conversationsOf } from "./conversations.ts";
 import { MessageTime } from "./message-time.tsx";
 import { makeCardAtService } from "./start.ts";
 
 type ChatSource = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;
 
 type Failure = { readonly error: unknown };
-
-type Selection = { readonly card: Link<unknown> } | { readonly stranger: Link<unknown> };
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -96,7 +94,7 @@ function CardLink(props: { writtenCard: WrittenCard }) {
           {isCopied() ? "Copied" : "Copy"}
         </button>
       </p>
-      <p class="note">Whoever opens the link of your card can add you to their contacts.</p>
+      <p class="note">Whoever opens the link of your card can add you to their contacts, which sends you their card.</p>
     </section>
   );
 }
@@ -106,6 +104,7 @@ function OfferedCard(props: { onAdd: () => Promise<void>; onDismiss: () => void 
   return (
     <section class="offer">
       <p>The link that this page was opened at holds a card.</p>
+      <p class="note">Adding it sends your card to the one it is of, so that they can write to you.</p>
       <fieldset disabled={adding.isRunning()}>
         <p class="foot">
           <button type="button" onClick={() => void adding.submit()}>
@@ -169,15 +168,11 @@ function createSends(send: (message: ChatMessageData["message"]) => Promise<unkn
     setSendsByMessage((held) => new Map(held).set(message, send));
   return {
     startedSendOf: (message: Link<unknown>): StartedSend | undefined => sendsByMessage().get(message),
-    start(message: ChatMessageData["message"]): void {
+    async start(message: ChatMessageData["message"]): Promise<void> {
       put(message.link, "pending");
-      send(message).then(
+      await send(message).then(
         () => put(message.link, "sent"),
-        (error: unknown) => {
-          // why: the mailbox may have taken a message whose `send` fails, as when its answer is lost.
-          const unknownOutcome = `Whether its mailbox took the last send of this message is not known: ${messageOf(error)}`;
-          put(message.link, { error: new Error(unknownOutcome) });
-        },
+        (error: unknown) => put(message.link, { error }),
       );
     },
   };
@@ -185,13 +180,18 @@ function createSends(send: (message: ChatMessageData["message"]) => Promise<unkn
 
 type Sends = ReturnType<typeof createSends>;
 
-function SendOfMessage(props: { startedSend: StartedSend | undefined; onSend: () => void }) {
+function SendOfMessage(props: { what: string; startedSend: StartedSend | undefined; onSend: () => void }) {
   const failure = () => (typeof props.startedSend === "object" ? props.startedSend : undefined);
   return (
     <Show when={props.startedSend !== "sent"}>
       <Show when={props.startedSend !== "pending"} fallback={<p class="note">Sending.</p>}>
-        <Show when={failure()} fallback={<p class="note">No send of this message is recorded.</p>}>
-          {(shownFailure) => failureView(shownFailure())}
+        <Show when={failure()} fallback={<p class="note">No send of {props.what} is recorded.</p>}>
+          {(shownFailure) => (
+            <p class="problem" role="alert">
+              {/* why: the mailbox may have taken a message whose `send` fails, as when its answer is lost. */}
+              Whether its mailbox took the last send of {props.what} is not known: {messageOf(shownFailure().error)}
+            </p>
+          )}
         </Show>
         <button type="button" class="quiet" onClick={() => props.onSend()}>
           Send it
@@ -201,50 +201,104 @@ function SendOfMessage(props: { startedSend: StartedSend | undefined; onSend: ()
   );
 }
 
-function Conversation(props: {
+function ConversationView(props: {
   self: Link<unknown>;
-  other: Link<unknown>;
-  messages: readonly ChatMessageData[];
-  contact: RecordedContactData | undefined;
+  conversation: Conversation;
   sends: Sends;
   children: JSX.Element;
 }) {
   let list!: HTMLOListElement;
   createEffect(
-    () => [props.other, props.messages.length],
+    () => [props.conversation.other, props.conversation.messages.length],
     () => {
       list.scrollTop = list.scrollHeight;
     },
   );
+  const ownUnsentCards = () => props.conversation.ownGivenCards.filter(({ hasOutbound }) => !hasOutbound);
   return (
     <section class="conversation">
-      <header class="foot" title={props.other}>
-        <h2>{props.contact?.name ?? shortNameOf(props.other)}</h2>
-        <Show when={props.contact !== undefined}>
-          <span class="muted">{shortNameOf(props.other)}</span>
+      <header class="foot" title={props.conversation.other}>
+        <h2>{props.conversation.cardOfOther?.name ?? shortNameOf(props.conversation.other)}</h2>
+        <Show when={props.conversation.cardOfOther !== undefined}>
+          <span class="muted">{shortNameOf(props.conversation.other)}</span>
         </Show>
       </header>
       <ol ref={list} class="messages">
-        <For each={props.messages} keyed={(message) => message.message.link}>
+        <For each={props.conversation.messages} keyed={(message) => message.message.link}>
           {(message) => (
             <li class={message().from.link === props.self ? "message mine" : "message"}>
               <p class="text">{message().text}</p>
               <MessageTime at={message().at} />
               <Show when={message().from.link === props.self && !message().hasOutbound}>
                 <SendOfMessage
+                  what="this message"
                   startedSend={props.sends.startedSendOf(message().message.link)}
-                  onSend={() => props.sends.start(message().message)}
+                  onSend={() => void props.sends.start(message().message)}
                 />
               </Show>
             </li>
           )}
         </For>
       </ol>
-      <Show when={props.messages.length === 0}>
+      <Show when={props.conversation.messages.length === 0}>
         <p class="note">No messages yet.</p>
+      </Show>
+      <Show when={ownUnsentCards().length > 0}>
+        <ul class="given-cards">
+          <For each={ownUnsentCards()} keyed={(given) => given.message.link}>
+            {(given) => (
+              <li>
+                <SendOfMessage
+                  what="your card"
+                  startedSend={props.sends.startedSendOf(given().message.link)}
+                  onSend={() => void props.sends.start(given().message)}
+                />
+              </li>
+            )}
+          </For>
+        </ul>
       </Show>
       {props.children}
     </section>
+  );
+}
+
+function Peers(props: {
+  label: string;
+  conversations: readonly Conversation[];
+  shown: Link<unknown> | undefined;
+  onPick: (other: Link<unknown>) => void;
+  children?: JSX.Element;
+}) {
+  return (
+    <nav aria-label={props.label}>
+      <h2>{props.label}</h2>
+      {props.children}
+      <ul>
+        <For each={props.conversations} keyed={(conversation) => conversation.other}>
+          {(conversation) => (
+            <li>
+              <button
+                type="button"
+                class="peer"
+                title={conversation().other}
+                aria-current={conversation().other === props.shown ? "true" : undefined}
+                onClick={() => props.onPick(conversation().other)}
+              >
+                <Show when={conversation().cardOfOther} fallback={shortNameOf(conversation().other)}>
+                  {(card) => (
+                    <>
+                      <span class="name">{card().name}</span>
+                      <span class="muted">{shortNameOf(conversation().other)}</span>
+                    </>
+                  )}
+                </Show>
+              </button>
+            </li>
+          )}
+        </For>
+      </ul>
+    </nav>
   );
 }
 
@@ -253,43 +307,33 @@ function StartedChat(props: {
   reading: ChatReading;
   writtenCard: WrittenCard;
   offeredFragment: string | undefined;
-  onAddCardIn: (fragment: string) => Promise<Link<unknown>>;
+  onAddCardIn: (fragment: string) => Promise<RecordedContactData>;
   onDismissOfferedCardIn: (fragment: string) => boolean;
 }) {
   const self = () => props.writtenCard.identifier.link;
-  const conversations = createMemo(() =>
-    conversationsOf(
-      self(),
-      props.reading.messages,
-      new Set(props.reading.contacts.map(({ identifier }) => identifier.link)),
-    ),
-  );
-  const [selection, setSelection] = createSignal<Selection>();
-  const shownContact = createMemo((): RecordedContactData | undefined => {
-    const selected = selection();
-    if (selected === undefined) return props.reading.contacts[0];
-    return "card" in selected ? props.reading.contacts.find(({ card }) => card.link === selected.card) : undefined;
-  });
-  const shownStranger = createMemo(() => {
-    const selected = selection();
-    return selected !== undefined && "stranger" in selected ? selected.stranger : undefined;
-  });
+  const conversations = createMemo(() => conversationsOf(self(), props.reading));
+  const listedConversations = createMemo(() => [...conversations().contacts, ...conversations().others]);
+  const [pickedOther, setPickedOther] = createSignal<Link<unknown>>();
   const shownConversation = createMemo(() => {
-    const contact = shownContact();
-    const other = contact?.identifier.link ?? shownStranger();
-    if (other === undefined) return undefined;
-    return {
-      other,
-      messages: conversations().messagesWith.get(other) ?? [],
-      contact,
-    };
+    const picked = pickedOther();
+    if (picked === undefined) return conversations().contacts[0];
+    return listedConversations().find(({ other }) => other === picked);
   });
   const sends = createSends((message) => props.source.perform(sendMessage, { message }));
 
-  async function write(to: RecordedContactData["identifier"], text: string): Promise<void> {
+  async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
+    const request = { actor: props.writtenCard.signedIdentity, to, body: props.writtenCard.card };
+    return (await props.source.perform(writeMessage, request)).result.data.message;
+  }
+
+  async function write(conversation: Conversation, text: string): Promise<void> {
+    const to = new LinkValue(conversation.other);
+    // why: the card is sent before the text is written, as the other may hold no card of this identity, and
+    // a text that came first would show there with no name and nowhere to write back.
+    if (conversation.ownGivenCards.length === 0) await sends.start(await giveOwnCardTo(to));
     const request = { actor: props.writtenCard.signedIdentity, to, text };
     const { message } = (await props.source.perform(writeTextMessage, request)).result.data;
-    sends.start(message);
+    void sends.start(message);
   }
 
   return (
@@ -300,58 +344,31 @@ function StartedChat(props: {
           {(offeredFragment) => (
             <OfferedCard
               onAdd={async () => {
-                const card = await props.onAddCardIn(offeredFragment);
-                if (props.onDismissOfferedCardIn(offeredFragment)) setSelection({ card });
+                const { identifier } = await props.onAddCardIn(offeredFragment);
+                void sends.start(await giveOwnCardTo(identifier));
+                if (props.onDismissOfferedCardIn(offeredFragment)) setPickedOther(identifier.link);
               }}
               onDismiss={() => props.onDismissOfferedCardIn(offeredFragment)}
             />
           )}
         </Show>
-        <nav aria-label="Contacts">
-          <h2>Contacts</h2>
-          <Show when={props.reading.contacts.length === 0}>
+        <Peers
+          label="Contacts"
+          conversations={conversations().contacts}
+          shown={shownConversation()?.other}
+          onPick={setPickedOther}
+        >
+          <Show when={conversations().contacts.length === 0}>
             <p class="note">No contacts yet. Open the link of a card to add one.</p>
           </Show>
-          <ul>
-            <For each={props.reading.contacts} keyed={(contact) => contact.card.link}>
-              {(contact) => (
-                <li>
-                  <button
-                    type="button"
-                    class="peer"
-                    title={contact().identifier.link}
-                    aria-current={contact().card.link === shownContact()?.card.link ? "true" : undefined}
-                    onClick={() => setSelection({ card: contact().card.link })}
-                  >
-                    <span class="name">{contact().name}</span>
-                    <span class="muted">{shortNameOf(contact().identifier.link)}</span>
-                  </button>
-                </li>
-              )}
-            </For>
-          </ul>
-        </nav>
-        <Show when={conversations().strangers.length > 0}>
-          <nav aria-label="Others">
-            <h2>Others</h2>
-            <ul>
-              <For each={conversations().strangers}>
-                {(stranger) => (
-                  <li>
-                    <button
-                      type="button"
-                      class="peer"
-                      title={stranger}
-                      aria-current={stranger === shownStranger() ? "true" : undefined}
-                      onClick={() => setSelection({ stranger })}
-                    >
-                      {shortNameOf(stranger)}
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </nav>
+        </Peers>
+        <Show when={conversations().others.length > 0}>
+          <Peers
+            label="Others"
+            conversations={conversations().others}
+            shown={shownConversation()?.other}
+            onPick={setPickedOther}
+          />
         </Show>
       </aside>
       <Show
@@ -359,27 +376,29 @@ function StartedChat(props: {
         fallback={<p class="note">Pick a contact to read what you wrote to each other.</p>}
       >
         {(shown) => (
-          <Conversation
-            self={self()}
-            other={shown().other}
-            messages={shown().messages}
-            contact={shown().contact}
-            sends={sends}
-          >
-            {/* why: a form for each card for as long as the card is listed, and not one for the card that is
-                shown, so what is typed for a card and what came of writing it are kept while another is shown. */}
-            <For each={props.reading.contacts} keyed={(contact) => contact.card.link}>
-              {(contact) => (
+          <ConversationView self={self()} conversation={shown()} sends={sends}>
+            {/* why: a form for each conversation for as long as it is listed, and not one for the conversation
+                that is shown, so what is typed in one and what came of writing it are kept while another is shown. */}
+            <For
+              each={listedConversations().filter(({ cardOfOther }) => cardOfOther !== undefined)}
+              keyed={(conversation) => conversation.other}
+            >
+              {(conversation) => (
                 <MessageForm
-                  isShown={contact().card.link === shown().contact?.card.link}
-                  onWrite={(text) => write(contact().identifier, text)}
+                  isShown={conversation().other === shown().other}
+                  onWrite={(text) => write(conversation(), text)}
                 />
               )}
             </For>
-            <Show when={shown().contact === undefined}>
-              <p class="note">No contact of yours is of this identity, and this page writes to contacts.</p>
+            <Show
+              when={shown().cardOfOther !== undefined}
+              fallback={<p class="note">No card that this identity gave you says where to write back.</p>}
+            >
+              <Show when={shown().ownGivenCards.length === 0}>
+                <p class="note">What you write here is sent after your card, which says where to write to you.</p>
+              </Show>
             </Show>
-          </Conversation>
+          </ConversationView>
         )}
       </Show>
     </main>
@@ -427,14 +446,13 @@ export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "blob
     return true;
   }
 
-  async function addCardIn(offeredFragment: string): Promise<Link<unknown>> {
+  async function addCardIn(offeredFragment: string): Promise<RecordedContactData> {
     const file = cardFileIn(offeredFragment);
     const { root } = (await props.source.perform(receiveBundleFile, { file })).result.data;
     await props.source.perform(recordCard, { card: root });
-    const { contacts } = await read();
-    if (!contacts.some(({ card }) => card.link === root.link))
-      throw new Error("The link holds no card that the contacts of this store list.");
-    return root.link;
+    const contact = (await read()).contacts.find(({ card }) => card.link === root.link);
+    if (contact === undefined) throw new Error("The link holds no card that the contacts of this store list.");
+    return contact;
   }
 
   return (

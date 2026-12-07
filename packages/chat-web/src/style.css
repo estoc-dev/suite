@@ -223,8 +223,20 @@ fieldset:disabled button {
   font-size: 12px;
 }
 
-.message .quiet {
+.message .quiet,
+.given-cards .quiet {
   margin-top: 4px;
+}
+
+.given-cards {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.given-cards li {
+  text-align: right;
 }
 
 .peer {

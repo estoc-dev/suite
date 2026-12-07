@@ -3,7 +3,7 @@ import { type Options, Post } from "@estoc/mailbox";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/store";
-import { latestCardGivenBy } from "./latest-card.ts";
+import { readLatestCardGivenBy } from "./latest-card.ts";
 import { messages } from "./messages.ts";
 
 /**
@@ -19,7 +19,7 @@ export const sendMessage = actionOver(
   async ({ message }, tasks, environment: Options) => {
     const { snapshot } = await tasks.reading();
     for await (const { data } of messages.rowsWhere("message", message).boundTo(snapshot)) {
-      const { mailbox } = await latestCardGivenBy(data.to.link, data.from.link, snapshot);
+      const { mailbox } = await readLatestCardGivenBy(data.to.link, data.from.link, snapshot);
       const outbox = await new Post(tasks, environment).outbox(mailbox);
       const outbound = await outbox.send(message.link);
       return { outbound: new LinkValue(outbound.link) };

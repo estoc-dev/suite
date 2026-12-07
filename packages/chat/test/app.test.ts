@@ -1,6 +1,6 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
-import { makeCard, recordCard, sendMessage } from "@estoc/correspondence";
+import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
 import {
@@ -16,7 +16,7 @@ import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { serviceRoot, startService, terms } from "../../mailbox-service/test/fixtures.ts";
-import { chatApp, chatMessagesList, contactsList, writtenCardsList } from "../src/app.ts";
+import { chatApp, chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "../src/app.ts";
 import { writeTextMessage } from "../src/index.ts";
 
 // why: the terms that the fixtures of the service offer take no message as long as a signed text with the
@@ -85,14 +85,27 @@ const chatMessagesAt = async (page: Client) =>
     data.from.link,
     data.to.link,
     data.text,
-    data.isFromContact,
+    data.hasOutbound,
+  ]);
+
+const givenCardsAt = async (page: Client) =>
+  (await page.rowsOf(givenCardsList, 0)).rows.map(({ data }) => [
+    data.from.link,
+    data.to.link,
+    data.card.link,
+    data.name,
     data.hasOutbound,
   ]);
 
 describe("a client of the chat app", () => {
-  it("lists Contacts, Written Cards and Chat Messages, and the actions by which a page opens a mailbox, exchanges cards and writes and sends a text", async () => {
+  it("lists Contacts, Written Cards, Given Cards and Chat Messages, and the actions by which a page opens a mailbox, records and gives cards and writes and sends a text", async () => {
     const page = pageOfChat();
-    expect((await page.lists()).map(({ data }) => data.name)).toEqual(["Contacts", "Written Cards", "Chat Messages"]);
+    expect((await page.lists()).map(({ data }) => data.name)).toEqual([
+      "Contacts",
+      "Written Cards",
+      "Given Cards",
+      "Chat Messages",
+    ]);
     expect((await page.actions()).map(({ data }) => data.request.link)).toEqual(
       [
         createIdentity,
@@ -102,6 +115,7 @@ describe("a client of the chat app", () => {
         makeCard,
         receiveBundleFile,
         recordCard,
+        writeMessage,
         writeTextMessage,
         sendMessage,
       ].map(({ requestSchema }) => requestSchema.link),
@@ -123,17 +137,46 @@ describe("two pages of the chat app that each opened a mailbox at one service an
     expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
 
     await sayText(alicePage, alice.actor, bobAtAlice.identifier, "hi Bob");
-    await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", true, false]]);
+    await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", false]]);
     await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage), { timeout: 5000 })
       .toEqual([
-        [a, b, "hi Bob", false, true],
-        [b, a, "hi Alice", true, false],
+        [a, b, "hi Bob", true],
+        [b, a, "hi Alice", false],
       ]);
     expect(await chatMessagesAt(bobPage)).toEqual([
-      [a, b, "hi Bob", true, false],
-      [b, a, "hi Alice", false, true],
+      [a, b, "hi Bob", false],
+      [b, a, "hi Alice", true],
     ]);
+  });
+});
+
+describe("two pages of the chat app that each opened a mailbox at one service, of which one recorded the card file of the other", () => {
+  it("each read in Given Cards the card that the one gave the other in a message, and in Chat Messages the texts that the two then wrote and sent to each other", async () => {
+    const { origin } = await startService({ offeredTerms });
+    const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
+    await makeCardAt(origin, alicePage, "Alice");
+    await makeCardAt(origin, bobPage, "Bob");
+    const [alice, bob] = [await writtenCardAt(alicePage), await writtenCardAt(bobPage)];
+    const aliceAtBob = await recordCardInFile(await alicePage.bundleFileOf(alice.card.link), bobPage);
+    const [a, b] = [alice.identifier, bob.identifier];
+
+    const given = await bobPage.perform(writeMessage, { actor: bob.actor, to: aliceAtBob.identifier, body: bob.card });
+    expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
+    await bobPage.perform(sendMessage, given.result.data);
+    expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", true]]);
+    await expect.poll(() => givenCardsAt(alicePage), { timeout: 5000 }).toEqual([[b, a, bob.card.link, "Bob", false]]);
+    expect((await alicePage.rowsOf(contactsList, 0)).rows).toEqual([]);
+
+    await sayText(alicePage, alice.actor, new LinkValue(b), "hi Bob");
+    await expect.poll(() => chatMessagesAt(bobPage), { timeout: 5000 }).toEqual([[a, b, "hi Bob", false]]);
+    await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
+    await expect
+      .poll(() => chatMessagesAt(alicePage), { timeout: 5000 })
+      .toEqual([
+        [a, b, "hi Bob", true],
+        [b, a, "hi Alice", false],
+      ]);
   });
 });

@@ -1,8 +1,16 @@
 import { LinkValue } from "@estoc/object";
-import type { UniformCollection } from "@estoc/store";
+import { perform, type UniformCollection } from "@estoc/store";
 import { describe, expect, it } from "vitest";
-import { type GivenCardData, givenCards } from "../src/index.ts";
-import { Correspondents, giveCardOf, receiveWhatWaits, recordCardOf, say, writeAndSend } from "./correspondents.ts";
+import { type GivenCardData, givenCards, sendMessage, writeMessage } from "../src/index.ts";
+import {
+  Correspondents,
+  giveCardOf,
+  receiveWhatWaits,
+  recordCardOf,
+  say,
+  writeAndSend,
+  writeRequestOf,
+} from "./correspondents.ts";
 import { givenCardsIn, writtenCardsIn } from "./fixtures.ts";
 
 async function aliceAndBob(correspondents = new Correspondents()) {
@@ -23,11 +31,17 @@ describe("the given cards of a store", () => {
     const { message } = await giveCardOf(bob, alice);
     await receiveWhatWaits(alice);
     const [{ at } = { at: undefined }] = await writtenCardsIn(bob.store);
-    const rows = [
-      { from: b, to: a, message: message.link, card: bob.card, name: "Bob", mailbox: bob.inbox.mailbox, at },
-    ];
-    expect(await givenCardsIn(bob.store)).toEqual(rows);
-    expect(await givenCardsIn(alice.store)).toEqual(rows);
+    const row = { from: b, to: a, message: message.link, card: bob.card, name: "Bob", mailbox: bob.inbox.mailbox, at };
+    expect(await givenCardsIn(bob.store)).toEqual([{ ...row, hasOutbound: true }]);
+    expect(await givenCardsIn(alice.store)).toEqual([{ ...row, hasOutbound: false }]);
+  });
+
+  it("list a card that the store wrote a message of as with no Outbound until the store sends that message", async () => {
+    const { alice, bob } = await aliceAndBob();
+    const written = (await perform(bob.tasks, writeMessage, writeRequestOf(bob, alice, bob.card))).result.data;
+    expect((await givenCardsIn(bob.store)).map(({ hasOutbound }) => hasOutbound)).toEqual([false]);
+    await perform(bob.tasks, sendMessage, written, bob.environment);
+    expect((await givenCardsIn(bob.store)).map(({ hasOutbound }) => hasOutbound)).toEqual([true]);
   });
 
   it("list no message whose body is no card", async () => {

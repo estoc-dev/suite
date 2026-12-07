@@ -155,6 +155,13 @@ export async function messagesIn(
   return listed;
 }
 
+export async function messagesWithOutboundIn(store: Store): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
+  const listed: [message: Link<unknown>, hasOutbound: boolean][] = [];
+  for await (const { data } of messages.boundTo(await store.snapshot()).orderedBy("at", "message"))
+    listed.push([data.message.link, data.hasOutbound]);
+  return listed;
+}
+
 export interface ListedGivenCard {
   readonly from: Link<unknown>;
   readonly to: Link<unknown>;
@@ -163,6 +170,7 @@ export interface ListedGivenCard {
   readonly name: string;
   readonly mailbox: Link<unknown>;
   readonly at: number;
+  readonly hasOutbound: boolean;
 }
 
 export async function givenCardsIn(
@@ -179,6 +187,7 @@ export async function givenCardsIn(
       name: data.name,
       mailbox: data.mailbox.link,
       at: data.at,
+      hasOutbound: data.hasOutbound,
     });
   return listed;
 }

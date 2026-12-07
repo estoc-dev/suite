@@ -4,7 +4,7 @@ import { type Batch, joinedBatch, type Reading, writtenObjectsOf } from "@estoc/
 export function batchWriting(
   written: { readonly link: Link<unknown>; readonly blobs: readonly Bytes<unknown>[] },
   { at }: Reading,
-  blobs: readonly Bytes<unknown>[] = [],
+  blobs: readonly Bytes<unknown>[],
 ): Batch {
   return joinedBatch(
     { roots: [written.link], blobs: [...written.blobs, ...blobs] },

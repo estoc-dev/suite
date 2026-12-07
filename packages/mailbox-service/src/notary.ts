@@ -4,7 +4,6 @@ import type { Bytes, EncodedObject, Link } from "@estoc/object";
 import { type Actor, actorSigningWith } from "@estoc/people";
 import type { Reading, Task } from "@estoc/store";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
-import { RenewSignatureTask } from "./renew-signature-task.ts";
 import { SignTask } from "./sign-task.ts";
 
 /**
@@ -24,10 +23,6 @@ class Notary {
 
   signTask(object: EncodedObject, blobs: readonly Bytes<unknown>[] = []): Task<Signature> {
     return new SignTask(this.#actor, object, blobs);
-  }
-
-  renewSignatureTask(signature: Link<unknown>): Task<Link<unknown>> {
-    return new RenewSignatureTask(this.#actor, signature);
   }
 }
 

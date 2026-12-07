@@ -26,11 +26,7 @@ export class AcknowledgeAccountTask implements Task<AcknowledgedAccount> {
     const { identifier } = acceptance.signedIdentity.identity;
     if (identifier === this.#notary.identifier) throw new Refusal(400, "a service opens no account for itself");
     const heldAcknowledgement = await acknowledgementOfAcceptance(acceptance.link, reading);
-    if (heldAcknowledgement !== undefined) {
-      const renewal = this.#notary.renewSignatureTask(heldAcknowledgement);
-      const { output: acknowledgement, batch } = await renewal.outcomeAt(reading);
-      return { output: { identifier, acknowledgement }, batch };
-    }
+    if (heldAcknowledgement !== undefined) return { output: { identifier, acknowledgement: heldAcknowledgement } };
     const object = encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: reading.at });
     const { output: acknowledgement, batch } = await this.#notary
       .signTask(object, [...bundle.blobs()])

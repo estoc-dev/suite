@@ -1,6 +1,4 @@
-import type { OriginFileSystem } from "@estoc/store/wasm";
-
-export type Medium = OriginFileSystem | "memory";
+export type Medium = "directory" | "memory";
 
 export interface Put {
   readonly medium: Medium;
@@ -10,11 +8,18 @@ export interface Put {
 }
 
 export interface PutBeside {
-  readonly medium: OriginFileSystem;
-  readonly databaseName: string;
-  readonly texts: readonly string[];
+  readonly heldTexts: readonly string[];
+  readonly besideTexts: readonly string[];
 }
 
-export type Call = { readonly puts: readonly Put[] } | { readonly putBeside: PutBeside };
+export interface Attachment {
+  readonly connection: Pick<Put, "medium" | "directory">;
+  readonly directory: string;
+}
+
+export type Call =
+  | { readonly puts: readonly Put[] }
+  | { readonly putBeside: PutBeside }
+  | { readonly attachment: Attachment };
 
 export type Reply = { readonly textsOfEach: readonly (readonly string[])[] } | { readonly error: string };

@@ -16,13 +16,9 @@ describe("openOriginDirectory", () => {
     "/files/notes.db",
     "/files/筆記",
   ])("rejects %j as the path of a directory", async (path) => {
-    await expect(openOriginDirectory({ fileSystem: "opfs-sahpool", path }, () => {})).rejects.toThrow(
-      "is not a path of names",
-    );
+    await expect(openOriginDirectory(path, [], () => {})).rejects.toThrow("is not a path of names");
   });
-});
 
-describe("the databases of a directory of an origin", () => {
   it.each([
     "",
     "/notes",
@@ -34,9 +30,7 @@ describe("the databases of a directory of an origin", () => {
     "notes#June",
     "notes.db",
     "筆記",
-  ])("give none named %j", async (name) => {
-    await expect(
-      openOriginDirectory({ fileSystem: "opfs", path: "/files" }, (databases) => databases.databaseNamed(name)),
-    ).rejects.toThrow("is not a name of");
+  ])("rejects %j as the name of a file", async (name) => {
+    await expect(openOriginDirectory("/files", ["notes", name], () => {})).rejects.toThrow("is not a name of");
   });
 });

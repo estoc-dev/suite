@@ -1,8 +1,8 @@
 import type { Link } from "@estoc/object";
 import { type BlobsBackend, firstBlobs } from "@estoc/store";
 import {
-  inTransactionOn,
   joined,
+  runInTransactionOn,
   runOn,
   type Sql,
   type SqliteConnection,
@@ -154,6 +154,28 @@ export interface KeptRow {
 
 export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly failure: Link<unknown> };
 
+function* statementsKeepingObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Iterable<Sql> {
+  for (const [link, bytes] of objects) yield sql`INSERT OR IGNORE INTO kept.objects VALUES (${link}, ${bytes})`;
+}
+
+function* statementsKeeping(
+  mapping: Link<unknown>,
+  input: Link<unknown>,
+  outcome: KeptOutcome,
+  objects: ReadonlyMap<Link<unknown>, Uint8Array>,
+): Iterable<Sql> {
+  const failure = "failure" in outcome ? outcome.failure : null;
+  const rows = "rows" in outcome ? outcome.rows : [];
+  yield sql`DELETE FROM kept.outcome_rows WHERE mapping = ${mapping} AND input = ${input}`;
+  yield* statementsKeepingObjects(objects);
+  yield sql`INSERT OR REPLACE INTO kept.outcomes VALUES (${mapping}, ${input}, ${failure})`;
+  for (const [position, { row, success, valuesByField }] of rows.entries()) {
+    yield sql`INSERT INTO kept.outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`;
+    for (const [field, value] of valuesByField)
+      yield sql`INSERT OR REPLACE INTO kept.row_values VALUES (${row}, ${field}, ${value})`;
+  }
+}
+
 export class OutcomesBackend {
   readonly blobs: BlobsBackend;
   readonly #connection: SqliteConnection;
@@ -246,18 +268,7 @@ export class OutcomesBackend {
     outcome: KeptOutcome,
     objects: ReadonlyMap<Link<unknown>, Uint8Array>,
   ): Promise<void> {
-    const failure = "failure" in outcome ? outcome.failure : null;
-    const rows = "rows" in outcome ? outcome.rows : [];
-    inTransactionOn(this.#connection, () => {
-      this.#run(sql`DELETE FROM kept.outcome_rows WHERE mapping = ${mapping} AND input = ${input}`);
-      this.#insertObjects(objects);
-      this.#run(sql`INSERT OR REPLACE INTO kept.outcomes VALUES (${mapping}, ${input}, ${failure})`);
-      for (const [position, { row, success, valuesByField }] of rows.entries()) {
-        this.#run(sql`INSERT INTO kept.outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`);
-        for (const [field, value] of valuesByField)
-          this.#run(sql`INSERT OR REPLACE INTO kept.row_values VALUES (${row}, ${field}, ${value})`);
-      }
-    });
+    runInTransactionOn(this.#connection, statementsKeeping(mapping, input, outcome, objects));
   }
 
   /**
@@ -265,11 +276,7 @@ export class OutcomesBackend {
    * already or is a blob of the store.
    */
   async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    inTransactionOn(this.#connection, () => this.#insertObjects(objects));
-  }
-
-  #insertObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): void {
-    for (const [link, bytes] of objects) this.#run(sql`INSERT OR IGNORE INTO kept.objects VALUES (${link}, ${bytes})`);
+    runInTransactionOn(this.#connection, statementsKeepingObjects(objects));
   }
 
   #objectsAmong(members: Sql, stretch?: Stretch): KeptObject[] {

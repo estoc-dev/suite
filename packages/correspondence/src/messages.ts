@@ -80,7 +80,7 @@ export const signedMessageOfMessage = new NamedFunction(
  * - must: a row says who signed a message and not that the signer is a contact, nor that the message
  *   is to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows
  *   checks each where it matters.
- * - must: the function table of a store that reads this index holds `correspondenceFunctions`, the
+ * - must: the function table of a collection queryable that reads this index holds `correspondenceFunctions`, the
  *   `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
 export const messages: Index<SignedMessageData> = indexOver(

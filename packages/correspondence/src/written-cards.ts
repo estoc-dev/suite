@@ -23,7 +23,7 @@ const honoredCard = memberObjectOf(honoredCards.rowSchema);
 /**
  * - why: not only the cards of an identity that the store records a Secret Key of, as `actorFor`
  *   of `@estoc/keyring` tells whether the store signs for an identity when an action is performed.
- * - must: the function table of a store that reads this index holds the `peopleFunctions` of
+ * - must: the function table of a collection queryable that reads this index holds the `peopleFunctions` of
  *   `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
 export const writtenCards = honoredCards.rowsTaking(writtenCardSchema, {

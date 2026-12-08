@@ -25,7 +25,7 @@ const messageOfText = memberObjectOf(messagesOfTexts.rowSchema);
 /**
  * - must: what shows the rows as the conversations of an identity checks `from` and `to` against that
  *   identity.
- * - must: the function table of a store that reads these rows holds the `correspondenceFunctions` of
+ * - must: the function table of a collection queryable that reads these rows holds the `correspondenceFunctions` of
  *   `@estoc/correspondence`, the `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of
  *   `@estoc/task`.
  */

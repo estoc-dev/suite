@@ -21,7 +21,7 @@ const honoredCards = honoredCardsAmong(recordedStatements.rowsOf(contactSchema).
 const honoredCard = memberObjectOf(honoredCards.rowSchema);
 
 /**
- * must: the function table of a store that reads this index holds the `peopleFunctions` of
+ * must: the function table of a collection queryable that reads this index holds the `peopleFunctions` of
  * `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
 export const contacts = honoredCards.rowsTaking(recordedContactSchema, {

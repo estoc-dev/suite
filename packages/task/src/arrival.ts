@@ -37,7 +37,7 @@ const earliestArrivalOfObject = new NamedFunction(
   },
 );
 
-/** must: give these to the function table of a store that reads `earliestArrivals`. */
+/** must: give these to the function table of a collection queryable that reads `earliestArrivals`. */
 export const arrivalFunctions: readonly NamedFunction<ValueMap>[] = [earliestArrivalOfObject];
 
 /**

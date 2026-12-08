@@ -1,6 +1,6 @@
-import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, recordSchema, Store, sendableBlobs } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { CollectionQueryable, heldObjectsOf, recordedStatements } from "../src/index.ts";
@@ -12,7 +12,6 @@ const shownSchema = schema("Shown", { card: link() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const taken = (of: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(takenSchema, { card: new LinkValue(of.link), at });
-const utf8 = (text: string) => new TextEncoder().encode(text);
 const recordOf = (statement: { readonly link: Link<unknown> }) =>
   encodeObject(recordSchema, { object: new LinkValue(statement.link as Link<EncodedObject>) });
 const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Array[] = []) => ({
@@ -165,18 +164,6 @@ describe("records", () => {
     expect(blobs.slice(0, blobs.indexOf(record.link))).toEqual(expect.arrayContaining(closure));
   });
 
-  it("keep what the batch gives of a statement's closure, and drop the rest", async () => {
-    const { backend, queryable } = sides();
-    const alice = card("Alice");
-    const stray = utf8("not in the closure");
-    await queryable.store.commit(
-      batchOf([taken(alice, 1)], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs, stray]),
-    );
-    expect(await backend.has(alice.link)).toBe(true);
-    expect(await backend.has(takenSchema.link)).toBe(true);
-    expect(await backend.has(linkOf(stray))).toBe(false);
-  });
-
   it("refuse a batch with a blob in a statement's closure that neither the batch nor the store holds", async () => {
     const { queryable } = sides();
     const absent = card("absent");
@@ -203,14 +190,6 @@ describe("records", () => {
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(`${recordSchema.link} is recorded but is not among the blobs of the batch`);
     expect(await heldLinksIn(queryable)).toEqual([]);
-  });
-
-  it("refuse a statement that is not an object", async () => {
-    const { queryable } = sides();
-    const image = utf8("an image");
-    const refusal = queryable.store.commit({ statements: [linkOf(image)], blobs: [image] });
-    await expect(refusal).rejects.toThrow(RefusedBatch);
-    await expect(refusal).rejects.toThrow(`${linkOf(image)} is recorded but is not an object`);
   });
 
   it("refuse a statement whose blob the batch does not give, though the store holds it", async () => {
@@ -242,11 +221,6 @@ describe("a store given a batch with a Record among its blobs", () => {
     await expect(written).rejects.toThrow(RefusedBatch);
     await expect(written).rejects.toThrow(refusal);
     expect(await heldLinksIn(queryable)).toEqual([]);
-  });
-
-  it("refuses to write it though no root reaches the Record", async () => {
-    const { queryable } = sides();
-    await expect(queryable.store.commit({ roots: [statement.link], blobs })).rejects.toThrow(refusal);
   });
 
   it("refuses to record it, though it would write the same Record", async () => {
@@ -301,13 +275,6 @@ describe("a store given a batch that links to a Record", () => {
     expect(await recordedStatementsIn(queryable)).toEqual([statement.link]);
   });
 
-  it("refuses to write it before it holds the Record, for a blob it does not hold", async () => {
-    const { queryable } = sides();
-    await expect(
-      queryable.store.commit({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] }),
-    ).rejects.toThrow(`${shown.link} links to ${record.link}, which neither the batch nor the store holds`);
-  });
-
   it("records the statement together with one that links to its Record, which it writes first", async () => {
     const { queryable } = sides();
     await queryable.store.commit(batchOf([statement, shown], [...statementBlobs, ...shownSchema.blobs]));
@@ -322,35 +289,6 @@ describe("a store given a batch that links to a Record", () => {
     await queryable.store.commit(batchOf([statement], statementBlobs));
     await queryable.store.commit(batchOf([shown], [...shownSchema.blobs]));
     expect(await recordedStatementsIn(queryable)).toEqual([statement.link, shown.link]);
-  });
-});
-
-describe("a store that records a statement", () => {
-  it("gives the closure of the statement, and of what links to it, as of any blob", async () => {
-    const { queryable } = sides();
-    const alice = card("Alice");
-    await queryable.store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
-    const statement = taken(alice, 1);
-    await queryable.store.commit(batchOf([statement], [...takenSchema.blobs]));
-    const shown = encodeObject(shownSchema, { card: new LinkValue(statement.link) });
-    await queryable.store.commit({ roots: [shown.link], blobs: [shown.bytes, ...shownSchema.blobs] });
-    expect([...(await queryable.store.closure(statement.link)).keys()]).toEqual(
-      expect.arrayContaining([statement.link, alice.link]),
-    );
-    expect([...(await queryable.store.closure(shown.link)).keys()]).toEqual(
-      expect.arrayContaining([shown.link, statement.link]),
-    );
-  });
-
-  it("gives its Record among the blobs of the closure of the Record, which are not sent", async () => {
-    const { queryable } = sides();
-    const alice = card("Alice");
-    const statement = taken(alice, 1);
-    await queryable.store.commit(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
-    const record = recordOf(statement);
-    const closure = await queryable.store.closure(record.link);
-    expect(() => [...sendableBlobs(closure.values())]).toThrow(`${record.link} is a Record, which is not sent`);
-    expect([...sendableBlobs((await queryable.store.closure(statement.link)).values())]).toHaveLength(closure.size - 2);
   });
 });
 

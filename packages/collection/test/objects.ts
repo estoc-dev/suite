@@ -49,7 +49,7 @@ export function functionGiving<F extends ValueMap>(
   return named;
 }
 
-/** must: make the functions with `functionGiving` before the store, which runs only those made so far. */
+/** must: make the functions with `functionGiving` before calling this, as the table holds only those made so far. */
 export const functionsMade = (): FunctionTable => new FunctionTable(madeFunctions);
 
 export function functionOverObjects<S extends ValueMap, F extends ValueMap>(

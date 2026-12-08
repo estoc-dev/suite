@@ -10,7 +10,7 @@ import { messages } from "./messages.ts";
  * - why: the mailbox is read each time the message is sent and is not kept from when it was written. A
  *   Message names no mailbox, and a card that the one it is to gave since says where to write from
  *   then on, so a message that is sent again goes where the next one written would.
- * - must: the function table of the store holds `correspondenceFunctions`, the `peopleFunctions` of
+ * - must: the function table of the collection queryable holds `correspondenceFunctions`, the `peopleFunctions` of
  *   `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
 export const sendMessage = actionOver(

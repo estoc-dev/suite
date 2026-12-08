@@ -5,7 +5,7 @@ import { runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { CollectionQueryable, memberObjectOf, recordedStatements } from "../../collection/src/index.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { Stretch, TableQueryable, tableOf, type ValuePath } from "../src/index.ts";
+import { Stretch, TableQueryable, tableOf } from "../src/index.ts";
 
 const parcel = schema("Parcel", { at: integer(), to: link(), weight: optional(integer()), note: string() });
 const parcels = tableOf(parcel);
@@ -24,10 +24,13 @@ const parcelOf = (data: Partial<DataOf<typeof parcel>>): Parcel =>
 const recordedParcels = records.linksAt("object").rowsOf(parcel);
 
 const takenParcel = schema("Taken Parcel", { to: link(), parcel: link() });
-const takenParcels = recordedParcels.rowsTaking(takenParcel, (row) => ({ to: row.field("to"), parcel: row.link }));
+const takenParcels = recordedParcels.rowsTaking(takenParcel).field("to", "to").link("parcel");
 
 const destination = schema("Destination", { to: link() });
-const destinations = parcels.rowsTaking(destination, (row) => ({ to: row.field("to") }));
+const destinations = parcels.rowsTaking(destination).field("to", "to");
+
+const receipt = schema("Receipt", { parcel: link<Parcel>(), at: integer() });
+const parcelOfReceipt = schema("Parcel Of Receipt", { parcel: link<Parcel>() });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
@@ -155,7 +158,7 @@ describe("rows taken of others", () => {
 
   it("are taken of rows that were taken themselves", async () => {
     const { snapshot, queryable } = await storeOfVaried();
-    const reached = takenParcels.rowsTaking(destination, (row) => ({ to: row.field("to") }));
+    const reached = takenParcels.rowsTaking(destination).field("to", "to");
     const rows = await queryable.rowsOf(snapshot, reached, ["to"]);
     expect(rows.map(({ data }) => data.to.link).toSorted()).toEqual([toHere.link, toThere.link].toSorted());
   });
@@ -163,11 +166,7 @@ describe("rows taken of others", () => {
   it("go by the fields asked for, and those equal in them by the other fields", async () => {
     const crate = schema("Crate", { weight: integer(), at: integer(), note: string(), from: link() });
     const load = schema("Load", { weight: integer(), at: integer(), note: string() });
-    const loads = tableOf(crate).rowsTaking(load, (row) => ({
-      weight: row.field("weight"),
-      at: row.field("at"),
-      note: row.field("note"),
-    }));
+    const loads = tableOf(crate).rowsTaking(load).field("note", "note").field("weight", "weight").field("at", "at");
     const store = newStore();
     const crates = [
       { weight: 2, at: 9, note: "" },
@@ -186,58 +185,74 @@ describe("rows taken of others", () => {
     ]);
   });
 
+  it("hold under a field the link of the object read, or a link that the object holds", async () => {
+    const store = newStore();
+    const [sent, kept] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+    const written = [sent, kept, encodeObject(receipt, { parcel: new LinkValue(sent.link), at: 3 })];
+    await store.commit({ roots: linksOf(written), blobs: [...blobsWith(written), ...receipt.blobs] });
+    const snapshot = await store.snapshot();
+    const queryable = new TableQueryable(store);
+
+    const parcelsRead = parcels.rowsTaking(parcelOfReceipt).link("parcel");
+    const parcelsOfReceipts = tableOf(receipt).rowsTaking(parcelOfReceipt).field("parcel", "parcel");
+    const linked = (rows: typeof parcelsRead) =>
+      queryable.rowsOf(snapshot, rows.linksAt("parcel").rowsOf(parcel), ["at"]);
+    expect(linksOf(await linked(parcelsRead))).toEqual(linksOf([sent, kept]));
+    expect(linksOf(await linked(parcelsOfReceipts))).toEqual(linksOf([sent]));
+  });
+
+  it("take the link of the rows read only for a field that links to such an object, where the types are checked", () => {
+    // @ts-expect-error the link of a receipt is no link to a parcel.
+    tableOf(receipt).rowsTaking(parcelOfReceipt).link("parcel");
+  });
+
+  it("are no rows before each field is told what it takes, which the types say as well", async () => {
+    const { snapshot, queryable } = await storeOfVaried();
+    const lackingParcel = parcels.rowsTaking(takenParcel).field("to", "to");
+    // @ts-expect-error `parcel` is told nothing.
+    await expect(queryable.rowsOf(snapshot, lackingParcel, [])).rejects.toThrow(TypeError);
+  });
+
   it("are not declared with a field that the rows read may leave out", () => {
     const weighed = schema("Weighed", { weight: optional(integer()) });
-    expect(() => parcels.rowsTaking(weighed, (row) => ({ weight: row.field("weight") }))).toThrow("may leave out");
+    expect(() => parcels.rowsTaking(weighed).field("weight", "weight")).toThrow("may leave out");
   });
 
-  it("are not declared with a path that gives another type than the field takes, which the types refuse as well", () => {
+  it("are not declared with a field given another type than it holds, which the types refuse as well", () => {
     const moment = schema("Moment", { at: integer() });
     // @ts-expect-error a string is taken for an integer.
-    expect(() => parcels.rowsTaking(moment, (row) => ({ at: row.field("note") }))).toThrow(
-      "gives string, and the row takes integer",
+    expect(() => parcels.rowsTaking(moment).field("at", "note")).toThrow(
+      "the field at of Moment holds integer, and is given string",
     );
     // @ts-expect-error a link is taken for an integer.
-    expect(() => parcels.rowsTaking(moment, (row) => ({ at: row.link }))).toThrow(
-      "gives link, and the row takes integer",
+    expect(() => parcels.rowsTaking(moment).link("at")).toThrow(
+      "the field at of Moment holds integer, and is given link",
     );
   });
 
-  it("are not declared with no path for a field, which the types refuse as well", () => {
-    // @ts-expect-error no path is given for `parcel`.
-    expect(() => parcels.rowsTaking(takenParcel, (row) => ({ to: row.field("to") }))).toThrow(
-      "no path is given for the field parcel",
-    );
+  it("are not declared with a field that their schema has not, which the types refuse as well", () => {
+    // @ts-expect-error a destination has no field `at`.
+    expect(() => parcels.rowsTaking(destination).field("at", "at")).toThrow("a row of Destination has no field at");
   });
 
-  it("are not declared with a path for a field that their schema has not", () => {
-    expect(() => parcels.rowsTaking(destination, (row) => ({ to: row.field("to"), at: row.field("at") }))).toThrow(
-      "a path is given for at",
-    );
+  it("are not declared with a field told twice what it takes, which the types refuse as well", () => {
+    const partial = parcels.rowsTaking(takenParcel).field("to", "to");
+    // @ts-expect-error `to` is told already.
+    expect(() => partial.field("to", "to")).toThrow("the field to of Taken Parcel is told twice what it takes");
   });
 
-  it("are not declared with a path along a field that the rows read have not, which the types refuse as well", () => {
+  it("are not declared with a field that the rows read have not, which the types refuse as well", () => {
     // @ts-expect-error a parcel has no field `from`.
-    expect(() => parcels.rowsTaking(destination, (row) => ({ to: row.field("from") }))).toThrow("has no field from");
+    expect(() => parcels.rowsTaking(destination).field("to", "from")).toThrow("a row of Parcel has no field from");
   });
 
   it("are not declared of a schema with no fields", () => {
-    expect(() => parcels.rowsTaking(schema("Nothing", {}), () => ({}))).toThrow("read nothing");
+    expect(() => parcels.rowsTaking(schema("Nothing", {}))).toThrow("read nothing");
   });
 
-  it("take no link of rows that were taken themselves, which the types refuse as well where the path is asked of those rows", () => {
+  it("take no link of rows that were taken themselves, which the types refuse as well", () => {
     // @ts-expect-error rows taken of others are no objects of the store.
-    expect(() => destinations.rowsTaking(destination, (row) => ({ to: row.link }))).toThrow(
-      "no path is given for the field to",
-    );
-    let linkOfParcel!: ValuePath<LinkValue<unknown>>;
-    parcels.rowsTaking(takenParcel, (row) => {
-      linkOfParcel = row.link;
-      return { to: row.field("to"), parcel: row.link };
-    });
-    expect(() => destinations.rowsTaking(destination, () => ({ to: linkOfParcel }))).toThrow(
-      "those rows are no objects of the store",
-    );
+    expect(() => destinations.rowsTaking(destination).link("to")).toThrow("those rows are no objects of the store");
   });
 });
 
@@ -266,7 +281,9 @@ describe("rows where a field holds a value", () => {
     const { snapshot, queryable } = await storeOfVaried();
     const takenThere = recordedParcels
       .rowsWhere("to", toThere)
-      .rowsTaking(takenParcel, (row) => ({ to: row.field("to"), parcel: row.link }));
+      .rowsTaking(takenParcel)
+      .field("to", "to")
+      .link("parcel");
     const rows = await queryable.rowsOf(snapshot, takenThere, ["parcel"]);
     expect(rows.map(({ data }) => data.parcel.link).toSorted()).toEqual(
       linksOf(varied.filter(({ data }) => data.to.link === toThere.link)).toSorted(),
@@ -293,9 +310,7 @@ describe("rows of a schema with two fields named alike", () => {
     const refusal = "Cased has the fields VALUE and value, which are one column of a table";
     expect(() => tableOf(cased)).toThrow(refusal);
     expect(() => records.linksAt("object").rowsOf(cased)).toThrow(refusal);
-    expect(() => parcels.rowsTaking(cased, (row) => ({ value: row.field("at"), VALUE: row.field("at") }))).toThrow(
-      refusal,
-    );
+    expect(() => parcels.rowsTaking(cased).field("value", "at").field("VALUE", "at")).toThrow(refusal);
   });
 
   it("hold each field apart where the names differ in the case of other letters", async () => {
@@ -304,7 +319,7 @@ describe("rows of a schema with two fields named alike", () => {
     await store.commit({ roots: [written.link], blobs: [written.bytes, ...accented.blobs] });
     const snapshot = await store.snapshot();
     const queryable = new TableQueryable(store);
-    const swapped = tableOf(accented).rowsTaking(accented, (row) => ({ é: row.field("É"), É: row.field("é") }));
+    const swapped = tableOf(accented).rowsTaking(accented).field("é", "É").field("É", "é");
 
     expect(linksOf(await queryable.rowsOf(snapshot, tableOf(accented), ["É"]))).toEqual([written.link]);
     expect(await queryable.rowCountOf(snapshot, tableOf(accented).rowsWhere("É", 2))).toBe(1);

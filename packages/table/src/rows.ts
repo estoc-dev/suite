@@ -15,70 +15,88 @@ import {
   tableExpressionOf,
 } from "./expression.ts";
 
-declare const end: unique symbol;
-
-export class ValuePath<T> {
-  declare readonly [end]?: T;
-  readonly taken: TakenValue;
-
-  constructor(taken: TakenValue) {
-    this.taken = taken;
-  }
-}
-
 function fieldOf({ document }: Schema, name: string): Field {
   const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
   if (field === undefined) throw new Error(`a row of ${document.title} has no field ${name}`);
   return field;
 }
 
-export class RowPath<F extends ValueMap> {
-  readonly #rowSchema: Schema<F>;
+type FieldGiving<F extends ValueMap, T> = { [M in keyof F & string]: [F[M]] extends [T] ? M : never }[keyof F & string];
 
-  constructor(rowSchema: Schema<F>) {
+type FieldTaking<G extends ValueMap, T> = [T] extends [never]
+  ? never
+  : { [N in keyof G & string]: [T] extends [G[N]] ? N : never }[keyof G & string];
+
+type TakenField = readonly [rowField: string, taken: TakenValue];
+
+type RowsLacking<F extends ValueMap, G extends ValueMap, L, Lacked extends keyof G & string> = [Lacked] extends [never]
+  ? Rows<G>
+  : PartialRows<F, G, L, Lacked>;
+
+/**
+ * why: each field is told what it takes in a call of its own and not under a key of one object, since
+ * the types check a name that is given alone against the fields yet told nothing, and let an object
+ * have keys that the schema has not.
+ */
+export class PartialRows<F extends ValueMap, G extends ValueMap, L, Lacked extends keyof G & string> {
+  readonly #read: ExpressedRows;
+  readonly #rowSchema: Schema<G>;
+  readonly #taken: readonly TakenField[];
+
+  constructor(read: ExpressedRows, rowSchema: Schema<G>, taken: readonly TakenField[]) {
+    this.#read = read;
     this.#rowSchema = rowSchema;
+    this.#taken = taken;
   }
 
-  field<N extends keyof F & string>(name: N): ValuePath<F[N]> {
-    fieldOf(this.#rowSchema, name);
-    return new ValuePath({ take: "field", name });
-  }
-}
-
-export class ObjectPath<F extends ValueMap> extends RowPath<F> {
-  get link(): ValuePath<LinkValue<EncodedObject<F>>> {
-    return new ValuePath({ take: "link" });
-  }
-}
-
-type PathsOf<F extends ValueMap> = { readonly [N in keyof F]-?: ValuePath<F[N]> };
-
-function expressionTaking(
-  { rowSchema, expression }: ExpressedRows,
-  takenSchema: Schema,
-  paths: { readonly [rowField: string]: ValuePath<unknown> },
-): RowsExpression {
-  const { title, fields } = takenSchema.document;
-  if (Object.keys(fields).length === 0) throw new Error("rows taken along no path read nothing");
-  for (const name of Object.keys(paths))
-    if (!Object.hasOwn(fields, name)) throw new Error(`a path is given for ${name}, which ${title} has not`);
-  const taken = Object.entries(fields).map(([name, takenField]) => {
-    const path = Object.hasOwn(paths, name) ? paths[name] : undefined;
-    if (path === undefined) throw new Error(`no path is given for the field ${name} of ${title}`);
-    const refuse = (reason: string): never => {
-      throw new Error(`the path of ${name} in ${title} ${reason}`);
-    };
-    if (path.taken.take === "link" && !givesObjects(expression))
-      refuse(`takes the link of a row of ${rowSchema.document.title}, and those rows are no objects of the store`);
-    const field: Field = path.taken.take === "link" ? { type: "link" } : fieldOf(rowSchema, path.taken.name);
+  field<N extends Lacked, M extends FieldGiving<F, G[N]>>(
+    rowField: N,
+    field: M,
+  ): RowsLacking<F, G, L, Exclude<Lacked, N>> {
+    const { rowSchema } = this.#read;
+    const fieldRead = fieldOf(rowSchema, field);
     // why: what a row takes of a field that the row it is taken of left out is not settled.
-    if (path.taken.take === "field" && field.optional === true)
-      refuse(`takes the field ${path.taken.name}, which a row of ${rowSchema.document.title} may leave out`);
-    const [type, takenType] = [typeNameOf(field), typeNameOf(takenField)];
-    if (type !== takenType) refuse(`gives ${type}, and the row takes ${takenType}`);
-    return [name, path.taken] as const;
-  });
-  return { of: "rowsTaking", rows: expression, taken };
+    if (fieldRead.optional === true)
+      throw new Error(
+        `${this.#told(rowField)} takes the field ${field}, which a row of ${rowSchema.document.title} may leave out`,
+      );
+    return this.#taking(rowField, { take: "field", name: field }, fieldRead);
+  }
+
+  link<N extends Lacked & FieldTaking<G, L>>(rowField: N): RowsLacking<F, G, L, Exclude<Lacked, N>> {
+    const { rowSchema, expression } = this.#read;
+    if (!givesObjects(expression))
+      throw new Error(
+        `${this.#told(rowField)} takes the link of a row of ${rowSchema.document.title}, and those rows are no objects of the store`,
+      );
+    return this.#taking(rowField, { take: "link" }, { type: "link" });
+  }
+
+  #told(rowField: string): string {
+    return `the field ${rowField} of ${this.#rowSchema.document.title}`;
+  }
+
+  #taking<N extends Lacked>(rowField: N, taken: TakenValue, given: Field): RowsLacking<F, G, L, Exclude<Lacked, N>> {
+    const [type, rowType] = [typeNameOf(given), typeNameOf(fieldOf(this.#rowSchema, rowField))];
+    if (this.#taken.some(([told]) => told === rowField))
+      throw new Error(`${this.#told(rowField)} is told twice what it takes`);
+    if (type !== rowType) throw new Error(`${this.#told(rowField)} holds ${rowType}, and is given ${type}`);
+    const allTaken = [...this.#taken, [rowField, taken] as const];
+    const isLacking = allTaken.length < Object.keys(this.#rowSchema.document.fields).length;
+    const rows = isLacking
+      ? new PartialRows(this.#read, this.#rowSchema, allTaken)
+      : new Rows(this.#rowSchema, { of: "rowsTaking", rows: this.#read.expression, taken: allTaken });
+    return rows as RowsLacking<F, G, L, Exclude<Lacked, N>>;
+  }
+}
+
+function partialRowsOf<F extends ValueMap, G extends ValueMap, L>(
+  read: Rows<F>,
+  rowSchema: Schema<G>,
+): PartialRows<F, G, L, keyof G & string> {
+  if (Object.keys(rowSchema.document.fields).length === 0)
+    throw new Error(`rows of ${rowSchema.document.title} take no field, and so read nothing`);
+  return new PartialRows(read, rowSchema, []);
 }
 
 type ComparedValue = LinkValue<unknown> | string | number | boolean;
@@ -117,8 +135,8 @@ export class Rows<F extends ValueMap> {
     this.expression = expression;
   }
 
-  rowsTaking<G extends ValueMap>(rowSchema: Schema<G>, paths: (row: RowPath<F>) => PathsOf<G>): Rows<G> {
-    return new Rows(rowSchema, expressionTaking(this, rowSchema, paths(new RowPath(this.rowSchema))));
+  rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialRows<F, G, never, keyof G & string> {
+    return partialRowsOf(this, rowSchema);
   }
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
@@ -137,8 +155,10 @@ export class Rows<F extends ValueMap> {
 
 /** why: set apart from rows that are taken of others, which are no blobs of the store and so have no link to take. */
 export class ObjectRows<F extends ValueMap> extends Rows<F> {
-  override rowsTaking<G extends ValueMap>(rowSchema: Schema<G>, paths: (row: ObjectPath<F>) => PathsOf<G>): Rows<G> {
-    return new Rows(rowSchema, expressionTaking(this, rowSchema, paths(new ObjectPath(this.rowSchema))));
+  override rowsTaking<G extends ValueMap>(
+    rowSchema: Schema<G>,
+  ): PartialRows<F, G, LinkValue<EncodedObject<F>>, keyof G & string> {
+    return partialRowsOf(this, rowSchema);
   }
 
   override rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): ObjectRows<F> {

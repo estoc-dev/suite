@@ -1,7 +1,8 @@
-import { type EncodedObject, encodeObjectAt, readObjectFitting, type ValueMap } from "@estoc/object";
+import { type EncodedObject, encodeObject, encodeObjectAt, readObjectFitting, type ValueMap } from "@estoc/object";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
-import type { Table } from "./table.ts";
+import { type Query, tablesReadBy } from "./query.ts";
+import { Table } from "./table.ts";
 import { type PlacedObject, TablesBackend } from "./tables-backend.ts";
 
 /**
@@ -30,16 +31,30 @@ export class TableQueryable {
 
   async rowsOf<F extends ValueMap, N extends keyof F & string>(
     snapshot: Snapshot,
-    table: Table<F>,
+    rows: Table<F> | Query<F>,
     by: readonly N[],
     stretch?: Stretch,
   ): Promise<EncodedObject<F>[]> {
+    await this.#fillFor(snapshot, rows);
+    const { rowSchema } = rows;
+    if (rows instanceof Table)
+      return this.#backend
+        .rowsInOrder(rows, snapshot.blobCount, by, stretch)
+        .map(({ source, data }) => encodeObjectAt(source, rowSchema, rowSchema.validate(data)));
+    return this.#backend
+      .rowsSelectedInOrder(rows, snapshot.blobCount, by, stretch)
+      .map((data) => encodeObject(rowSchema, rowSchema.validate(data)));
+  }
+
+  async rowCountOf(snapshot: Snapshot, rows: Table<ValueMap> | Query<ValueMap>): Promise<number> {
+    await this.#fillFor(snapshot, rows);
+    return this.#backend.rowCountOf(rows, snapshot.blobCount);
+  }
+
+  async #fillFor(snapshot: Snapshot, rows: Table<ValueMap> | Query<ValueMap>): Promise<void> {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
-    await this.#fill(table, snapshot.blobCount);
-    return this.#backend
-      .rowsInOrder(table, snapshot.blobCount, by, stretch)
-      .map(({ source, data }) => encodeObjectAt(source, table.rowSchema, table.rowSchema.validate(data)));
+    for (const table of tablesReadBy(rows)) await this.#fill(table, snapshot.blobCount);
   }
 
   async #fill<F extends ValueMap>(table: Table<F>, blobCount: number): Promise<void> {

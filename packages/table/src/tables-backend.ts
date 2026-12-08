@@ -21,8 +21,12 @@ import {
   type SqliteValue,
   type Stretch,
   sql,
+  verbatim,
 } from "@estoc/store/sqlite";
-import type { Table } from "./table.ts";
+import { Query, type QueryPart } from "./query.ts";
+import { Table } from "./table.ts";
+
+type Rows = Table<ValueMap> | Query<ValueMap>;
 
 export interface Row {
   readonly source: Link<unknown>;
@@ -37,7 +41,7 @@ export interface PlacedObject<F extends ValueMap> {
 
 const nameOf = ({ definition }: Table<ValueMap>): Sql => sql`tables.${quoted(definition.link)}`;
 
-const fieldNamesOf = ({ rowSchema }: Table<ValueMap>): string[] => Object.keys(rowSchema.document.fields);
+const fieldNamesOf = ({ rowSchema }: Rows): string[] => Object.keys(rowSchema.document.fields);
 
 const columnsOf = (table: Table<ValueMap>, column: (fieldName: string) => Sql): Sql =>
   joined(fieldNamesOf(table).map(column), "");
@@ -79,14 +83,44 @@ function* sqlFilling<F extends ValueMap>(
   for (const placedObject of placedObjects) yield sqlPlacing(table, placedObject);
 }
 
+function sqlOfPart(part: QueryPart, blobCount: number): Sql {
+  if (part instanceof Table || part instanceof Query) return sql`(${sqlRowsOf(part, blobCount)})`;
+  // why: a value is bound as a field holds it, so the two are equal in a statement.
+  return sql`${encodeValue(part)}`;
+}
+
+function sqlRowsOf(rows: Rows, blobCount: number): Sql {
+  if (rows instanceof Table) return sql`SELECT * FROM ${nameOf(rows)} WHERE _place <= ${blobCount}`;
+  const text = joined(
+    rows.texts.flatMap((text, at) => {
+      const part = rows.parts[at - 1];
+      return part === undefined ? [verbatim(text)] : [sqlOfPart(part, blobCount), verbatim(text)];
+    }),
+    "",
+  );
+  const fields = joined(
+    fieldNamesOf(rows).map((fieldName) => sql`selected.${quoted(fieldName)}`),
+    ", ",
+  );
+  // why: a row is the object its fields are written to, so rows of the same fields are one row, and a query
+  // put into another gives there what it gives read alone, whatever else its text selects.
+  return sql`SELECT DISTINCT ${fields} FROM (${text}) selected`;
+}
+
+function dataOf(rows: Rows, kept: Record<string, SqliteValue>): ValueMap {
+  const members = fieldNamesOf(rows).flatMap((fieldName) => {
+    const value = kept[fieldName];
+    if (value === null) return [];
+    if (!(value instanceof Uint8Array)) throw new Error(`a row holds under ${fieldName} no value written to bytes`);
+    return [[fieldName, decodeValue(value)] as const];
+  });
+  return Object.fromEntries(members);
+}
+
 function rowOf(table: Table<ValueMap>, kept: Record<string, SqliteValue>): Row {
   const source = decodeValue(kept._source as Uint8Array);
   if (!(source instanceof LinkValue)) throw new Error("the source of a row is a link");
-  const members = fieldNamesOf(table).flatMap((fieldName) => {
-    const value = kept[fieldName];
-    return value instanceof Uint8Array ? [[fieldName, decodeValue(value)] as const] : [];
-  });
-  return { source: source.link, data: Object.fromEntries(members) };
+  return { source: source.link, data: dataOf(table, kept) };
 }
 
 export class TablesBackend {
@@ -128,14 +162,32 @@ export class TablesBackend {
 
   /** must: fill `table` with the first `blobCount` blobs before. */
   rowsInOrder(table: Table<ValueMap>, blobCount: number, by: readonly string[], stretch?: Stretch): Row[] {
+    return this.#inOrder(table, blobCount, [...by, "_source"], stretch).map((row) => rowOf(table, row));
+  }
+
+  /** must: fill every table that `query` reads with the first `blobCount` blobs before. */
+  rowsSelectedInOrder(query: Query<ValueMap>, blobCount: number, by: readonly string[], stretch?: Stretch): ValueMap[] {
+    // why: rows that are equal in the fields asked for go by the others, so two that read the same come in one order.
+    const others = fieldNamesOf(query).filter((fieldName) => !by.includes(fieldName));
+    return this.#inOrder(query, blobCount, [...by, ...others], stretch).map((row) => dataOf(query, row));
+  }
+
+  /** must: fill every table that `rows` reads with the first `blobCount` blobs before. */
+  rowCountOf(rows: Rows, blobCount: number): number {
+    const [counted] = this.#run(sql`SELECT count(*) AS rowCount FROM (${sqlRowsOf(rows, blobCount)})`);
+    return counted?.rowCount as number;
+  }
+
+  #inOrder(rows: Rows, blobCount: number, by: readonly string[], stretch?: Stretch): Record<string, SqliteValue>[] {
     // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
-    const order = joined([...by.map((fieldName) => sql`row.${quoted(fieldName)}`), sql`row._source`], ", ");
-    const rows = this.#run(sql`
-      SELECT * FROM ${nameOf(table)} row
-      WHERE row._place <= ${blobCount}
+    const order = joined(
+      by.map((columnName) => sql`row.${quoted(columnName)}`),
+      ", ",
+    );
+    return this.#run(sql`
+      SELECT * FROM (${sqlRowsOf(rows, blobCount)}) row
       ORDER BY ${order}
       ${limitOf(stretch)}`);
-    return rows.map((row) => rowOf(table, row));
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

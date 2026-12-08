@@ -142,8 +142,45 @@ function objectValueOf(value: unknown): ObjectValue {
   return new ObjectValue(schemaValue.link, dataMapOf(data));
 }
 
-export function encodeValue(value: Value): Uint8Array {
-  return encode(cborValueOf(value), rfc8949EncodeOptions);
+function bytesOf(cbor: unknown): Uint8Array<ArrayBuffer> {
+  const bytes = encode(cbor, rfc8949EncodeOptions);
+  // why: in Node cborg gives some values as a Buffer, whose `slice` shares memory where that of bytes copies.
+  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+
+function cborOf(bytes: Uint8Array): unknown {
+  return decode(bytes, {
+    strict: true,
+    strictUtf8: true,
+    allowIndefinite: false,
+    allowUndefined: false,
+    rejectDuplicateMapKeys: true,
+    useMaps: true,
+    tags: Tagged.preserve(objectTag, linkTag),
+  });
+}
+
+function isSame(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, at) => byte === b[at]);
+}
+
+/**
+ * why: bytes that are anything but what is written for the value they read as, in deterministic CBOR
+ * ([RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1)), are refused,
+ * not normalized, so that a value has one encoding and an object one link.
+ */
+function refuseUnlessWritten(bytes: Uint8Array, written: Uint8Array): void {
+  if (!isSame(written, bytes)) throw new Error("not in the deterministic encoding of RFC 8949");
+}
+
+export function encodeValue(value: Value): Uint8Array<ArrayBuffer> {
+  return bytesOf(cborValueOf(value));
+}
+
+export function decodeValue(bytes: Uint8Array): Value {
+  const value = dataValueOf(cborOf(bytes));
+  refuseUnlessWritten(bytes, encodeValue(value));
+  return value;
 }
 
 export function* linksIn(value: Value): Generator<Link<unknown>> {
@@ -153,36 +190,15 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
     for (const member of Object.values(value)) yield* linksIn(member);
 }
 
-function isSame(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, at) => byte === b[at]);
-}
-
-/**
- * why: bytes that are anything but what `encode` writes in deterministic CBOR
- * ([RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1)) are refused,
- * not normalized, so that an object has one encoding and one link.
- */
 export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
     const schema = object.schema === itself ? itselfText : cborValueOf(new LinkValue(object.schema));
-    const bytes = encode(new Tagged(objectTag, [schema, cborMapOf(object.data)]), rfc8949EncodeOptions);
-    // why: in Node cborg gives some values as a Buffer, whose `slice` shares memory where that of bytes copies.
-    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return bytesOf(new Tagged(objectTag, [schema, cborMapOf(object.data)]));
   },
   decode(bytes: Uint8Array): ObjectValue {
-    const value = objectValueOf(
-      decode(bytes, {
-        strict: true,
-        strictUtf8: true,
-        allowIndefinite: false,
-        allowUndefined: false,
-        rejectDuplicateMapKeys: true,
-        useMaps: true,
-        tags: Tagged.preserve(objectTag, linkTag),
-      }),
-    );
-    if (!isSame(objectFormat.encode(value), bytes)) throw new Error("not in the deterministic encoding of RFC 8949");
-    return value;
+    const object = objectValueOf(cborOf(bytes));
+    refuseUnlessWritten(bytes, objectFormat.encode(object));
+    return object;
   },
   /**
    * why: it gives every link, more than the readers of the object may follow, as a reader checks each

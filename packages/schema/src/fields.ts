@@ -43,7 +43,10 @@ type DataOfFields<F extends FieldsOf> = { readonly [N in Exclude<keyof F, Option
   ? { readonly [N in keyof D]: D[N] }
   : never;
 
-export function schema<F extends FieldsOf>(title: string, fields: F): Schema<DataOfFields<F>> {
+/** why: a field that is written as a number is named by a string in the object, as any other is. */
+type NamedFields<F extends FieldsOf> = { readonly [N in keyof F as N extends number ? `${N}` : N]: F[N] };
+
+export function schema<F extends FieldsOf>(title: string, fields: F): Schema<DataOfFields<NamedFields<F>>> {
   return encodeSchema({ title, fields });
 }
 

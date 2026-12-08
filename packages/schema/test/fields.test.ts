@@ -30,6 +30,16 @@ describe("DataOf", () => {
     }>();
   });
 
+  it("names a field that is written as a number by its digits, as the object does", () => {
+    const positions = schema("Positions", { at: integer(), 0: integer(), 1: optional(integer()) });
+    expectTypeOf<keyof DataOf<typeof positions>>().toEqualTypeOf<"at" | "0" | "1">();
+    expectTypeOf<DataOf<typeof positions>>().toEqualTypeOf<{
+      readonly at: number;
+      readonly "0": number;
+      readonly "1"?: number;
+    }>();
+  });
+
   it("reads a link as one to what the schema's program says it names, though two schemas link to each other", () => {
     expectTypeOf<DataOf<typeof identity>>().toEqualTypeOf<{
       readonly at: number;

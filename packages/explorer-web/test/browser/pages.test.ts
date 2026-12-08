@@ -47,7 +47,7 @@ async function servePages(): Promise<string> {
 }
 
 const alertsOf = (page: Page) => page.getByRole("alert").allTextContents();
-const storeIsClosed = "The channel to the store that this browser keeps for this site is closed";
+const queryableIsClosed = "The channel to the store that this browser keeps for this site is closed";
 
 async function generateKey(page: Page): Promise<void> {
   await page.getByRole("link", { name: "Actions" }).click();
@@ -100,7 +100,7 @@ describe("the page of the store that a browser keeps", () => {
     await context.route(/\/assets\/worker-[^/]*\.js$/, (route) => route.fulfill({ status: 404 }));
     const page = await context.newPage();
     await page.goto(await servePages());
-    await expect.poll(() => alertsOf(page)).toContainEqual(expect.stringContaining(storeIsClosed));
+    await expect.poll(() => alertsOf(page)).toContainEqual(expect.stringContaining(queryableIsClosed));
   });
 });
 

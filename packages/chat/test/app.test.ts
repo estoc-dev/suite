@@ -12,7 +12,7 @@ import {
   openInbox,
 } from "@estoc/mailbox-service";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { BlobsBackend, FunctionTable, KeptBackend, Queryable } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { serviceRoot, startService, terms } from "../../mailbox-service/test/fixtures.ts";
@@ -31,10 +31,13 @@ const mailboxOffer = new LinkValue(
 );
 
 function pageOfChat(): Client {
-  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(chatApp.functions));
+  const queryable = new Queryable(
+    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new FunctionTable(chatApp.functions),
+  );
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
-  const runtime = new Runtime(store, chatApp);
+  const runtime = new Runtime(queryable, chatApp);
   void runtime.serve(portChannel(port2));
   const controller = new AbortController();
   const triggerRun = runtime.runTriggers(controller.signal);

@@ -10,7 +10,7 @@ import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { fetchService, openInbox } from "@estoc/mailbox-service";
 import { type EncodedObject, type Link, readObject } from "@estoc/object";
-import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { BlobsBackend, FunctionTable, KeptBackend, Queryable } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
@@ -157,13 +157,16 @@ describe("the pages of a chat that two browsers keep", () => {
  * and these are two of one identity that name a mailbox each.
  */
 async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier: string, later: string]) {
-  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(chatApp.functions));
+  const queryable = new Queryable(
+    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new FunctionTable(chatApp.functions),
+  );
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => {
     port1.close();
     port2.close();
   });
-  void new Runtime(store, chatApp).serve(portChannel(port1));
+  void new Runtime(queryable, chatApp).serve(portChannel(port1));
   const client = new Client(portChannel(port2));
   await makeCardAtService(client, serviceOrigin, names[0]);
   const [earlier] = (await client.rowsOf(writtenCardsList, 0)).rows;
@@ -174,10 +177,10 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   const { mailbox } = (await client.perform(openInbox, { actor, offer })).result.data;
   const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
   const cardAt = async (card: Link<unknown>, mailbox: Link<EncodedObject<MailboxData>>) => {
-    const { transport } = (await readObject(store, mailbox, mailboxSchema)).data;
+    const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
     return {
       link: pagesOrigin + cardFragmentOf(await client.bundleFileOf(card)),
-      mailboxAddress: (await readObject(store, transport.link, httpTransport.schema)).data.url,
+      mailboxAddress: (await readObject(queryable.store, transport.link, httpTransport.schema)).data.url,
     };
   };
   return [

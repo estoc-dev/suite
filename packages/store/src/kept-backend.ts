@@ -1,59 +1,17 @@
 import type { Link } from "@estoc/object";
+import { type BlobsBackend, firstBlobs } from "./blobs-backend.ts";
+import {
+  inTransactionOn,
+  joined,
+  runOn,
+  type Sql,
+  type SqliteConnection,
+  type SqliteValue,
+  sql,
+  verbatim,
+} from "./sqlite.ts";
 
-export type FieldValue = number | string | Uint8Array;
-
-export type SqliteValue = FieldValue | null;
-
-export interface SqliteConnection {
-  /** must: leave the statement holding no read lock on a file when returning, as the caller goes through the rows after. */
-  run(statement: string, values: readonly SqliteValue[]): Record<string, SqliteValue>[];
-  readonly isInTransaction: boolean;
-  close(): void;
-}
-
-export interface SqliteDatabases {
-  /**
-   * - must: give a connection that nothing else runs a statement on, since the backend takes the
-   *   statements of a transaction to run with none between them.
-   * - must: open the main database on the file of what is kept and not on the blobs, which may be
-   *   read only and would leave the connection nothing it can write.
-   */
-  open(): SqliteConnection;
-  readonly blobsName: string;
-  readonly isBlobsReadOnly: boolean;
-}
-
-class Sql {
-  readonly text: string;
-  readonly values: readonly SqliteValue[];
-
-  constructor(text: string, values: readonly SqliteValue[]) {
-    this.text = text;
-    this.values = values;
-  }
-}
-
-function sql(texts: TemplateStringsArray, ...parts: readonly (Sql | SqliteValue)[]): Sql {
-  const values: SqliteValue[] = [];
-  const text = texts.reduce((before, after, at) => {
-    const part = parts[at - 1] as Sql | SqliteValue;
-    if (part instanceof Sql) {
-      values.push(...part.values);
-      return `${before}${part.text}${after}`;
-    }
-    values.push(part);
-    return `${before}?${after}`;
-  });
-  return new Sql(text, values);
-}
-
-const verbatim = (text: string): Sql => new Sql(text, []);
-
-const joined = (pieces: readonly Sql[], separator: string): Sql =>
-  new Sql(
-    pieces.map(({ text }) => text).join(separator),
-    pieces.flatMap(({ values }) => values),
-  );
+export type FieldValue = NonNullable<SqliteValue>;
 
 export interface Steps {
   readonly inputs: MemberQuery;
@@ -100,10 +58,6 @@ export interface Stretch {
   readonly start: number;
   readonly count: number;
 }
-
-// why: no blob is deleted, so the first `blobCount` by rowid stay the same whatever is put after them.
-const firstBlobs = (blobCount: number): Sql =>
-  sql`SELECT link, rowid AS place FROM store.blobs ORDER BY rowid LIMIT ${blobCount}`;
 
 const givenBy = ({ inputs }: Steps, at: number, given: Sql): Sql => sql`
   SELECT ${given}, ${at} AS steps, input.place AS inputPlace
@@ -200,104 +154,55 @@ export interface KeptRow {
 export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly failure: Link<unknown> };
 
 /**
- * - why: the bytes of a blob are kept as given and not hashed here; the store hashes what it reads
- *   back, so a file that was damaged makes reading fail.
- * - must: what puts blobs in the file without a store, as what copies one file to another does, is
- *   trusted with the Records among them.
- * - must: join stores by writing bundles from one to another, not by copying their files; a file
- *   copied while it is open, as by a tool that syncs a folder, can come out damaged.
  * - why: what is kept is not tied to one file of blobs; what a mapping gives of a blob depends on the
  *   blob and its closure alone, so several backends may keep to the same file.
- * - must: a store takes an outcome kept here as what the mapping gave, with nothing to check it
+ * - must: what reads an outcome kept here takes it as what the mapping gave, with nothing to check it
  *   against, so the file of what is kept is trusted as that of the blobs is.
  * - must: nothing in the file of what is kept says which code gave it. Where a mapping comes to give
  *   something else under the same definition, as after a change to what the package does with a blob
  *   or to a function given under a name, or where the package comes to keep an outcome otherwise,
- *   delete the file while nothing has it open; a store reads again what it finds no outcome for.
- * - must: neither file is encrypted. The blobs hold Secrets, and the rows kept may hold what was
- *   taken out of them, so put both where only their user can read them.
+ *   delete the file while nothing has it open; what finds no outcome there reads the blob again.
+ * - must: the file is not encrypted, and the rows kept may hold what was taken out of Secrets, so put
+ *   it where only its user can read it.
  */
-export class SqliteBackend {
+export class KeptBackend {
+  readonly blobs: BlobsBackend;
   readonly #connection: SqliteConnection;
 
-  constructor(databases: SqliteDatabases) {
-    this.#connection = databases.open();
-    try {
-      this.#run(sql`PRAGMA busy_timeout = 10000`);
-      // why: what is kept is worked out again of the blobs, so its last commits may be lost with the power.
-      // In a log they are synced as SQLite copies the log into the file, and not one by one.
-      const [journal] = this.#run(sql`PRAGMA main.journal_mode = WAL`);
-      // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power
-      // is lost, and a damaged file may fail to open, with nothing read again.
-      if (journal?.journal_mode === "wal") this.#run(sql`PRAGMA main.synchronous = NORMAL`);
-      this.#run(sql`
-        CREATE TABLE IF NOT EXISTS outcomes (
-          mapping TEXT NOT NULL,
-          input TEXT NOT NULL,
-          failure TEXT,
-          PRIMARY KEY (mapping, input)
-        ) WITHOUT ROWID`);
-      this.#run(sql`
-        CREATE TABLE IF NOT EXISTS outcome_rows (
-          mapping TEXT NOT NULL,
-          input TEXT NOT NULL,
-          position INTEGER NOT NULL,
-          row TEXT NOT NULL,
-          success TEXT NOT NULL,
-          PRIMARY KEY (mapping, input, position)
-        ) WITHOUT ROWID`);
-      this.#run(sql`CREATE TABLE IF NOT EXISTS objects (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`);
-      this.#run(sql`
-        CREATE TABLE IF NOT EXISTS row_values (
-          row TEXT NOT NULL,
-          field TEXT NOT NULL,
-          value NOT NULL,
-          PRIMARY KEY (row, field)
-        ) WITHOUT ROWID`);
-      this.#run(sql`ATTACH DATABASE ${databases.blobsName} AS store`);
-      if (databases.isBlobsReadOnly) {
-        // why: SQLite reads a file at the first statement, so one without the blobs table is refused here and not at the first read.
-        this.#run(sql`SELECT link, bytes FROM store.blobs LIMIT 0`);
-      } else {
-        // why: FULL, the default, leaves the journal's removal unsynced, so a write followed closely by a power loss can be rolled back.
-        this.#run(sql`PRAGMA store.synchronous = EXTRA`);
-        this.#run(sql`CREATE TABLE IF NOT EXISTS store.blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)`);
-      }
-    } catch (error) {
-      this.#connection.close();
-      throw error;
-    }
-  }
-
-  async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
-    const [blob] = this.#run(sql`SELECT bytes FROM store.blobs WHERE link = ${link}`);
-    return blob?.bytes as Uint8Array | undefined;
-  }
-
-  async has(link: Link<unknown>): Promise<boolean> {
-    return this.#run(sql`SELECT 1 FROM store.blobs WHERE link = ${link}`).length > 0;
-  }
-
-  async hasAmong(link: Link<unknown>, members: MemberQuery): Promise<boolean> {
-    return this.#run(sql`SELECT 1 FROM (${membersOf(members)}) WHERE link = ${link}`).length > 0;
-  }
-
-  /**
-   * must: give each blob after the blobs it links to, but for those the file holds already. A
-   * snapshot takes the blobs listed up to a blob to hold its closure, and nothing here checks that
-   * they do.
-   */
-  async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
-    return this.#inTransaction(() => {
-      for (const [link, bytes] of blobs) this.#run(sql`INSERT OR IGNORE INTO store.blobs VALUES (${link}, ${bytes})`);
-      // why: counted in the transaction that puts them, so the count is of the blobs held once these
-      // were put, with none that another connection put since, and a count that fails leaves none put.
-      return this.#blobCount();
-    });
-  }
-
-  async blobCount(): Promise<number> {
-    return this.#blobCount();
+  /** why: what is kept goes in the main database of the connection of `blobs`, so a statement reads both. */
+  constructor(blobs: BlobsBackend) {
+    this.blobs = blobs;
+    this.#connection = blobs.connection;
+    // why: what is kept is worked out again of the blobs, so its last commits may be lost with the power.
+    // In a log they are synced as SQLite copies the log into the file, and not one by one.
+    const [journal] = this.#run(sql`PRAGMA main.journal_mode = WAL`);
+    // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power
+    // is lost, and a damaged file may fail to open, with nothing read again.
+    if (journal?.journal_mode === "wal") this.#run(sql`PRAGMA main.synchronous = NORMAL`);
+    this.#run(sql`
+      CREATE TABLE IF NOT EXISTS outcomes (
+        mapping TEXT NOT NULL,
+        input TEXT NOT NULL,
+        failure TEXT,
+        PRIMARY KEY (mapping, input)
+      ) WITHOUT ROWID`);
+    this.#run(sql`
+      CREATE TABLE IF NOT EXISTS outcome_rows (
+        mapping TEXT NOT NULL,
+        input TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        row TEXT NOT NULL,
+        success TEXT NOT NULL,
+        PRIMARY KEY (mapping, input, position)
+      ) WITHOUT ROWID`);
+    this.#run(sql`CREATE TABLE IF NOT EXISTS objects (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`);
+    this.#run(sql`
+      CREATE TABLE IF NOT EXISTS row_values (
+        row TEXT NOT NULL,
+        field TEXT NOT NULL,
+        value NOT NULL,
+        PRIMARY KEY (row, field)
+      ) WITHOUT ROWID`);
   }
 
   async keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {
@@ -346,7 +251,7 @@ export class SqliteBackend {
   ): Promise<void> {
     const failure = "failure" in outcome ? outcome.failure : null;
     const rows = "rows" in outcome ? outcome.rows : [];
-    this.#inTransaction(() => {
+    inTransactionOn(this.#connection, () => {
       this.#run(sql`DELETE FROM outcome_rows WHERE mapping = ${mapping} AND input = ${input}`);
       this.#insertObjects(objects);
       this.#run(sql`INSERT OR REPLACE INTO outcomes VALUES (${mapping}, ${input}, ${failure})`);
@@ -363,15 +268,11 @@ export class SqliteBackend {
    * already or is a blob of the store.
    */
   async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    this.#inTransaction(() => this.#insertObjects(objects));
+    inTransactionOn(this.#connection, () => this.#insertObjects(objects));
   }
 
   #insertObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): void {
     for (const [link, bytes] of objects) this.#run(sql`INSERT OR IGNORE INTO objects VALUES (${link}, ${bytes})`);
-  }
-
-  close(): void {
-    this.#connection.close();
   }
 
   #objectsAmong(members: Sql, stretch?: Stretch): KeptObject[] {
@@ -387,25 +288,7 @@ export class SqliteBackend {
     });
   }
 
-  #run({ text, values }: Sql): Record<string, SqliteValue>[] {
-    return this.#connection.run(text, values);
-  }
-
-  #blobCount(): number {
-    const [counted] = this.#run(sql`SELECT count(*) AS blobCount FROM store.blobs`);
-    return counted?.blobCount as number;
-  }
-
-  #inTransaction<T>(write: () => T): T {
-    this.#run(sql`BEGIN`);
-    try {
-      const written = write();
-      this.#run(sql`COMMIT`);
-      return written;
-    } catch (error) {
-      // why: SQLite rolls back by itself on some errors, such as a full disk.
-      if (this.#connection.isInTransaction) this.#run(sql`ROLLBACK`);
-      throw error;
-    }
+  #run(statement: Sql): Record<string, SqliteValue>[] {
+    return runOn(this.#connection, statement);
   }
 }

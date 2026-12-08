@@ -69,8 +69,8 @@ describe("a conversation of two stores that each recorded the card of the other"
     await receiveWhatWaits(bob);
     const c = carol.signedIdentity.identity.identifier;
     expect(await linesIn(bob)).toEqual([[c, b, "hi Bob, Carol here"]]);
-    expect(await contactsIn(bob.store, contacts.rowsWhere("identifier", new LinkValue(c)))).toEqual([]);
-    expect(await contactsIn(bob.store)).toHaveLength(1);
+    expect(await contactsIn(bob.queryable, contacts.rowsWhere("identifier", new LinkValue(c)))).toEqual([]);
+    expect(await contactsIn(bob.queryable)).toHaveLength(1);
     expect(await linesIn(alice)).toEqual([]);
   });
 });
@@ -103,7 +103,7 @@ describe("a conversation of two stores, one of which recorded the card of the ot
     ];
     expect(await linesIn(alice)).toEqual(lines);
     expect(await linesIn(bob)).toEqual(lines);
-    expect(await contactsIn(alice.store)).toEqual([]);
+    expect(await contactsIn(alice.queryable)).toEqual([]);
   });
 
   it("goes on at the mailbox of a card that one gives in a message after", async () => {

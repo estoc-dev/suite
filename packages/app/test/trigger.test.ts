@@ -11,12 +11,12 @@ import {
   lateNote,
   note,
   noteSchema,
-  storeOfNote,
+  queryableOfNote,
   writeThenFail,
 } from "./fixtures.ts";
 
 const runtimeOf = async (actions: readonly ListedAction[], ...triggers: readonly Trigger[]) =>
-  new Runtime(await storeOfNote(), appListing([], actions, [], triggers));
+  new Runtime(await queryableOfNote(), appListing([], actions, [], triggers));
 
 function pageOf(runtime: Runtime): { client: Client; growth: Growth } {
   const [callsPageEnd, callsRuntimeEnd] = channelEnds();

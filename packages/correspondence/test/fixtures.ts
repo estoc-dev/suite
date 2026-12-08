@@ -5,11 +5,12 @@ import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
+  BlobsBackend,
   FunctionTable,
+  KeptBackend,
+  Queryable,
   ReceiveBundleTask,
   recordedStatements,
-  SqliteBackend,
-  Store,
   Tasks,
   type UniformCollection,
 } from "@estoc/store";
@@ -32,13 +33,13 @@ export const { publish, signatures } = identityKit;
 
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
 
-export const newStore = (): Store =>
-  new Store(
-    new SqliteBackend(nodeDatabases()),
+export const newQueryable = (): Queryable =>
+  new Queryable(
+    new KeptBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
   );
 
-export const tasksOver = (store: Store, at = 1_000): Tasks => new Tasks(store, () => at);
+export const tasksOver = (queryable: Queryable, at = 1_000): Tasks => new Tasks(queryable, () => at);
 
 const transportSchema = schema("Test Transport", { name: string() });
 
@@ -75,22 +76,22 @@ export function contactOf(card: HeldSignature): HeldObject {
   return heldWith({ link: contact.link, blobs: blobsOf(contact) }, card);
 }
 
-export async function storeHolding(...held: readonly HeldObject[]): Promise<Store> {
-  const store = newStore();
-  await store.commit({ roots: held.map(({ link }) => link), blobs: held.flatMap(({ blobs }) => blobs) });
-  return store;
+export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
+  const queryable = newQueryable();
+  await queryable.store.commit({ roots: held.map(({ link }) => link), blobs: held.flatMap(({ blobs }) => blobs) });
+  return queryable;
 }
 
-export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject) =>
-  store.commit({ statements: [link], blobs });
+export const recordSecretKey = (queryable: Queryable, { link, blobs }: SecretKeyObject) =>
+  queryable.store.commit({ statements: [link], blobs });
 
-export const receive = ({ link, blobs }: HeldObject, store: Store, at?: number) =>
-  tasksOver(store, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
+export const receive = ({ link, blobs }: HeldObject, queryable: Queryable, at?: number) =>
+  tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
 
-export const recordedIn = async (store: Store): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(await store.snapshot()).members();
+export const recordedIn = async (queryable: Queryable): Promise<Link<unknown>[]> =>
+  recordedStatements.boundTo(await queryable.snapshot()).members();
 
-export const blobCountOf = async (store: Store): Promise<number> => (await store.snapshot()).blobCount;
+export const blobCountOf = async (queryable: Queryable): Promise<number> => (await queryable.snapshot()).blobCount;
 
 export interface ListedContact {
   readonly identifier: Link<unknown>;
@@ -100,9 +101,11 @@ export interface ListedContact {
   readonly at: number;
 }
 
-export async function contactsIn(store: Store, rows: UniformCollection<RecordedContactData> = contacts) {
+export async function contactsIn(queryable: Queryable, rows: UniformCollection<RecordedContactData> = contacts) {
   const listed: ListedContact[] = [];
-  for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("identifier", "name", "mailbox", "card"))
+  for await (const { data } of rows
+    .boundTo(await queryable.snapshot())
+    .orderedBy("identifier", "name", "mailbox", "card"))
     listed.push({
       identifier: data.identifier.link,
       card: data.card.link,
@@ -117,9 +120,11 @@ export interface ListedWrittenCard extends ListedContact {
   readonly signedIdentity: Link<unknown>;
 }
 
-export async function writtenCardsIn(store: Store, rows: UniformCollection<WrittenCardData> = writtenCards) {
+export async function writtenCardsIn(queryable: Queryable, rows: UniformCollection<WrittenCardData> = writtenCards) {
   const listed: ListedWrittenCard[] = [];
-  for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("identifier", "name", "mailbox", "card"))
+  for await (const { data } of rows
+    .boundTo(await queryable.snapshot())
+    .orderedBy("identifier", "name", "mailbox", "card"))
     listed.push({
       signedIdentity: data.signedIdentity.link,
       identifier: data.identifier.link,
@@ -140,11 +145,11 @@ export interface ListedMessage {
 }
 
 export async function messagesIn(
-  store: Store,
+  queryable: Queryable,
   rows: UniformCollection<SignedMessageData> = messages,
 ): Promise<ListedMessage[]> {
   const listed: ListedMessage[] = [];
-  for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("at", "message"))
+  for await (const { data } of rows.boundTo(await queryable.snapshot()).orderedBy("at", "message"))
     listed.push({
       from: data.from.link,
       message: data.message.link,
@@ -155,9 +160,11 @@ export async function messagesIn(
   return listed;
 }
 
-export async function messagesWithOutboundIn(store: Store): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
+export async function messagesWithOutboundIn(
+  queryable: Queryable,
+): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
   const listed: [message: Link<unknown>, hasOutbound: boolean][] = [];
-  for await (const { data } of messages.boundTo(await store.snapshot()).orderedBy("at", "message"))
+  for await (const { data } of messages.boundTo(await queryable.snapshot()).orderedBy("at", "message"))
     listed.push([data.message.link, data.hasOutbound]);
   return listed;
 }
@@ -174,11 +181,11 @@ export interface ListedGivenCard {
 }
 
 export async function givenCardsIn(
-  store: Store,
+  queryable: Queryable,
   rows: UniformCollection<GivenCardData> = givenCards,
 ): Promise<ListedGivenCard[]> {
   const listed: ListedGivenCard[] = [];
-  for await (const { data } of rows.boundTo(await store.snapshot()).orderedBy("at", "message"))
+  for await (const { data } of rows.boundTo(await queryable.snapshot()).orderedBy("at", "message"))
     listed.push({
       from: data.from.link,
       to: data.to.link,

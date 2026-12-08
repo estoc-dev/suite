@@ -4,7 +4,7 @@ import { GenerateKeyTask, signerFor } from "@estoc/keyring";
 import { mailboxSchema } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { inboundSchema, ReceiveBundleTask, recordedStatements, type Store, Tasks } from "@estoc/store";
+import { inboundSchema, type Queryable, ReceiveBundleTask, recordedStatements, Tasks } from "@estoc/store";
 import { assert } from "vitest";
 import {
   accountOfferSchema,
@@ -17,7 +17,7 @@ import {
 import {
   actorSigningBy,
   type FixedActor,
-  memoryStore,
+  memoryQueryable,
   publish,
   serviceRoot,
   serviceSigner,
@@ -38,33 +38,33 @@ export const offer = encodeObject(accountOfferSchema, { identity: new LinkValue(
 export const agentOf = async (agent: Signer, root: Signer) =>
   actorSigningBy(agent, await publish(root, { agents: [agent.key] }));
 
-export async function inboundRowsOf(store: Store) {
+export async function inboundRowsOf(queryable: Queryable) {
   const rows: (readonly [Link<never>, string])[] = [];
-  for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
-    const inbound = await readObjectNaming(store, statement, inboundSchema);
+  for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
+    const inbound = await readObjectNaming(queryable.store, statement, inboundSchema);
     if (inbound === undefined) continue;
     const { bundle, via } = inbound.data;
     assert.exists(via);
-    rows.push([bundle.link, (await readObject(store, via.link, originSchema)).data.origin]);
+    rows.push([bundle.link, (await readObject(queryable.store, via.link, originSchema)).data.origin]);
   }
   return rows.sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
 export async function personWithRootSecretKey(
-  store = memoryStore(),
-): Promise<{ readonly store: Store; readonly signedIdentity: SignedIdentityObject }> {
-  const tasks = new Tasks(store, Date.now);
+  queryable = memoryQueryable(),
+): Promise<{ readonly queryable: Queryable; readonly signedIdentity: SignedIdentityObject }> {
+  const tasks = new Tasks(queryable, Date.now);
   const key = await tasks.run(new GenerateKeyTask(ed25519));
   const root = await signerFor(key.link, await tasks.reading());
   if (root === undefined) throw new Error(`the store records no Secret Key of ${key.link}, which was just generated`);
   const signedIdentity = await identityKit.publish(root, { at: 0 });
-  await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-  return { store, signedIdentity };
+  await queryable.store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+  return { queryable, signedIdentity };
 }
 
 export function client() {
-  const store = memoryStore();
-  return { store, services: new Services(new Tasks(store, Date.now)) };
+  const queryable = memoryQueryable();
+  return { queryable, services: new Services(new Tasks(queryable, Date.now)) };
 }
 
 export async function accountAt(services: Services, origin: string) {
@@ -88,26 +88,26 @@ export async function signedService(origin: string, offers: readonly EncodedObje
   return encodeBundle(signature.link, [...signature.blobs, ...blobs]);
 }
 
-export async function writeMailbox(store: Store, url: string) {
+export async function writeMailbox(queryable: Queryable, url: string) {
   const transport = encodeObject(http.schema, { url });
   const mailbox = encodeObject(mailboxSchema, { key: keyOf(7), transport: new LinkValue(transport.link) });
-  await store.commit({
+  await queryable.store.commit({
     roots: [mailbox.link],
     blobs: [mailbox.bytes, ...mailboxSchema.blobs, transport.bytes, ...http.schema.blobs],
   });
   return mailbox;
 }
 
-export async function receiveAtMailbox(store: Store, bundle: Bundle) {
-  const mailbox = await writeMailbox(store, `https://elsewhere.example/${"1".repeat(32)}`);
-  await tasksAt(store).run(new ReceiveBundleTask(bundle, mailbox));
+export async function receiveAtMailbox(queryable: Queryable, bundle: Bundle) {
+  const mailbox = await writeMailbox(queryable, `https://elsewhere.example/${"1".repeat(32)}`);
+  await tasksAt(queryable).run(new ReceiveBundleTask(bundle, mailbox));
 }
 
-export async function removeAgent(store: Store) {
+export async function removeAgent(queryable: Queryable) {
   const agent = signer(ed25519, 7);
   const earlier = await publish(serviceSigner, { agents: [agent.key], at: 1_500 });
   const later = await publish(serviceSigner, { prior: earlier, at: 2_000 });
-  await store.commit({ roots: [later.link], blobs: later.blobs });
+  await queryable.store.commit({ roots: [later.link], blobs: later.blobs });
   return actorSigningBy(agent, earlier);
 }
 
@@ -121,15 +121,15 @@ export function firstOffersOf({ accountOffers: [accountOffer], mailboxOffers: [m
 
 export async function withAccount(actor: FixedActor, options: Parameters<typeof startService>[0] = {}) {
   const run = await startService(options);
-  const { store, services } = client();
+  const { queryable, services } = client();
   const { accountOffer, mailboxOffer } = firstOffersOf(await services.fetch(run.origin));
   await accountOffer.accept(actor);
-  return { run, store, services, offer: mailboxOffer };
+  return { run, queryable, services, offer: mailboxOffer };
 }
 
-export async function openMailbox(store: Store, offer: MailboxOffer, actor: FixedActor, key = keyOf(7)) {
+export async function openMailbox(queryable: Queryable, offer: MailboxOffer, actor: FixedActor, key = keyOf(7)) {
   const transport = await offer.open(actor, key);
   const mailbox = encodeObject(mailboxSchema, { key, transport: new LinkValue(transport.link) });
-  await store.commit({ roots: [mailbox.link], blobs: [mailbox.bytes, ...mailboxSchema.blobs] });
+  await queryable.store.commit({ roots: [mailbox.link], blobs: [mailbox.bytes, ...mailboxSchema.blobs] });
   return { transport, mailbox: mailbox.link };
 }

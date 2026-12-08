@@ -170,7 +170,7 @@ export class FunctionTable {
       const named = functions.#functions.get(name);
       if (named?.rows.link !== rows.link)
         throw new Error(
-          `an index reads rows of ${rows.document.title} of the function named ${name}, and the store was given none`,
+          `an index reads rows of ${rows.document.title} of the function named ${name}, and the table of functions holds none`,
         );
       // why: two schemas of one link are one schema, which the compiler cannot tell.
       return named as NamedFunction<F>;

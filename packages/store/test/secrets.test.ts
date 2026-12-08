@@ -2,7 +2,14 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { ReceiveBundleTask, recordedStatements, SqliteBackend, Store, sendableBlobs } from "../src/index.ts";
+import {
+  BlobsBackend,
+  KeptBackend,
+  Queryable,
+  ReceiveBundleTask,
+  recordedStatements,
+  sendableBlobs,
+} from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
 import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn, tasksAt } from "./objects.ts";
 
@@ -20,43 +27,43 @@ async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
 
 describe("a store", () => {
   it("keeps a Secret as any blob: reads it, lists it among its blobs, and gives it in a closure", async () => {
-    const store = new Store(new SqliteBackend(memoryDatabases()));
+    const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
-    await store.commit({
+    await queryable.store.commit({
       roots: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
-    expect((await readObject(store, secret.link, secretSchema)).data.bytes).toEqual(Uint8Array.of(7));
-    expect(await heldLinksIn(store)).toContain(secret.link);
-    expect([...(await store.closure(key.link)).keys()]).toContain(secret.link);
+    expect((await readObject(queryable.store, secret.link, secretSchema)).data.bytes).toEqual(Uint8Array.of(7));
+    expect(await heldLinksIn(queryable)).toContain(secret.link);
+    expect([...(await queryable.store.closure(key.link)).keys()]).toContain(secret.link);
   });
 
   it("records a statement with the Secret it links to, and gives an index over records the link of the Secret", async () => {
-    const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
+    const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
-    await store.commit({
+    await queryable.store.commit({
       statements: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
-    const [row] = await listOf(recordedKeys.rowsWhere("name", "a").boundTo(await store.snapshot()));
+    const [row] = await listOf(recordedKeys.rowsWhere("name", "a").boundTo(await queryable.snapshot()));
     expect(row?.data.secret.link).toBe(secret.link);
-    expect(await recordedStatementsIn(store)).toEqual([key.link]);
+    expect(await recordedStatementsIn(queryable)).toEqual([key.link]);
   });
 });
 
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
-    const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
+    const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(
       encodeBundle(key.link, [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs]),
     );
-    await tasksAt(store).run(new ReceiveBundleTask(bundle));
-    expect(await store.get(secret.link)).toEqual(secret.bytes);
-    expect(await listOf(recordedKeys.boundTo(await store.snapshot()))).toEqual([]);
+    await tasksAt(queryable).run(new ReceiveBundleTask(bundle));
+    expect(await queryable.store.get(secret.link)).toEqual(secret.bytes);
+    expect(await listOf(recordedKeys.boundTo(await queryable.snapshot()))).toEqual([]);
   });
 });
 

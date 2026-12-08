@@ -5,8 +5,8 @@ import {
   heldBlobs,
   type Index,
   indexOver,
-  type SqliteBackend,
-  Store,
+  type KeptBackend,
+  Queryable,
   type UniformCollection,
 } from "../src/index.ts";
 import { functionGiving, functionsMade } from "./objects.ts";
@@ -38,15 +38,15 @@ export async function wordsOf(rows: UniformCollection<WordRow>): Promise<string[
   return words;
 }
 
-export async function keepIn(store: Store, ...objects: readonly EncodedObject[]): Promise<void> {
-  await store.commit({
+export async function keepIn(queryable: Queryable, ...objects: readonly EncodedObject[]): Promise<void> {
+  await queryable.store.commit({
     roots: objects.map(({ link }) => link),
     blobs: [...objects.map(({ bytes }) => bytes), ...note.blobs],
   });
 }
 
-export async function storeIn(backend: SqliteBackend): Promise<Store> {
-  const store = new Store(backend, functionsMade());
-  await keepIn(store, first, second, wordless);
-  return store;
+export async function queryableIn(backend: KeptBackend): Promise<Queryable> {
+  const queryable = new Queryable(backend, functionsMade());
+  await keepIn(queryable, first, second, wordless);
+  return queryable;
 }

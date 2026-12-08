@@ -14,21 +14,22 @@ import {
   type Index,
   indexOver,
   NamedFunction,
+  type Queryable,
   type Reading,
   recordedStatements,
-  type Store,
   Tasks,
   type UniformCollection,
 } from "../src/index.ts";
 
-export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
+export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);
 
-export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
+export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new Tasks(queryable, () => at).reading();
 
-export const heldLinksIn = async (store: Store): Promise<Link<unknown>[]> => (await store.snapshot()).members();
+export const heldLinksIn = async (queryable: Queryable): Promise<Link<unknown>[]> =>
+  (await queryable.snapshot()).members();
 
-export const recordedStatementsIn = async (store: Store): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(await store.snapshot()).members();
+export const recordedStatementsIn = async (queryable: Queryable): Promise<Link<unknown>[]> =>
+  recordedStatements.boundTo(await queryable.snapshot()).members();
 
 export interface Failure {
   readonly input: Link<unknown>;

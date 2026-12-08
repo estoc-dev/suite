@@ -1,5 +1,7 @@
 import sqlite3InitModule, { type Database, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { SqliteBackend, type SqliteConnection, type SqliteDatabases, type SqliteValue } from "./sqlite-backend.ts";
+import { BlobsBackend } from "./blobs-backend.ts";
+import { KeptBackend } from "./kept-backend.ts";
+import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite.ts";
 
 class WasmConnection implements SqliteConnection {
   readonly #sqlite3: Sqlite3Static;
@@ -147,16 +149,26 @@ function databasesNamed(
   return { open: () => open(sqlite3, keptOutcomesName), blobsName, isBlobsReadOnly: false };
 }
 
+/**
+ * why: what is kept is opened with the blobs and not by what asks to read it, so that a file that fails
+ * to open fails here, where what was opened of the directory is closed.
+ */
 function openBackend(
   sqlite3: Sqlite3Static,
   { keptOutcomes, blobs }: StoreFileNames,
   sqliteNameOf: (fileName: string) => string,
   open: OpenConnection,
-): SqliteBackend {
-  return new SqliteBackend(databasesNamed(sqlite3, sqliteNameOf(keptOutcomes), sqliteNameOf(blobs), open));
+): KeptBackend {
+  const blobsBackend = new BlobsBackend(databasesNamed(sqlite3, sqliteNameOf(keptOutcomes), sqliteNameOf(blobs), open));
+  try {
+    return new KeptBackend(blobsBackend);
+  } catch (error) {
+    blobsBackend.close();
+    throw error;
+  }
 }
 
-function openBackendInPool(sqlite3: Sqlite3Static, names: StoreFileNames): Promise<SqliteBackend> {
+function openBackendInPool(sqlite3: Sqlite3Static, names: StoreFileNames): Promise<KeptBackend> {
   const { directory } = names;
   return openHolding(directory, async () => {
     const pool = await sqlite3.installOpfsSAHPoolVfs({
@@ -188,7 +200,7 @@ function openBackendInPool(sqlite3: Sqlite3Static, names: StoreFileNames): Promi
 }
 
 const openBackendUnder: Readonly<
-  Record<OriginFileSystem, (sqlite3: Sqlite3Static, names: StoreFileNames) => Promise<SqliteBackend>>
+  Record<OriginFileSystem, (sqlite3: Sqlite3Static, names: StoreFileNames) => Promise<KeptBackend>>
 > = {
   opfs: async (sqlite3, names) =>
     openBackend(sqlite3, names, (fileName) => `file:${names.directory}/${fileName}?vfs=opfs`, openConnection),
@@ -205,7 +217,7 @@ export async function wasmMemoryDatabases(): Promise<SqliteDatabases> {
  * - must: call this in a dedicated worker; elsewhere a browser gives no file of the origin that is read and
  *   written without waiting, and opening them fails.
  */
-export async function wasmBackend(files: OriginFiles): Promise<SqliteBackend> {
+export async function wasmBackend(files: OriginFiles): Promise<KeptBackend> {
   const names = {
     directory: checkedDirectory(files.directory),
     keptOutcomes: checkedFileName(files.keptOutcomesName),

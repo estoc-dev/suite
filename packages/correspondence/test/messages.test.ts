@@ -19,12 +19,12 @@ import {
   heldWith,
   messagesIn,
   messagesWithOutboundIn,
-  newStore,
+  newQueryable,
   publish,
+  queryableHolding,
   receive,
   secretKey,
   signatures,
-  storeHolding,
 } from "./fixtures.ts";
 
 const [aliceKey, laptop, bobKey] = [secretKey(1), secretKey(2), secretKey(3)];
@@ -56,18 +56,20 @@ const toBob = messageOf(bob, hello, 7);
 
 describe("the messages of a store", () => {
   it("list who signed, the Signature, and the to, body and at of a Message that came in a bundle, of a signer that is no contact", async () => {
-    const [store, signed] = [newStore(), await signedBy(toBob)];
-    await receive(signed, store);
-    expect(await messagesIn(store)).toEqual([
+    const [queryable, signed] = [newQueryable(), await signedBy(toBob)];
+    await receive(signed, queryable);
+    expect(await messagesIn(queryable)).toEqual([
       { from: aliceIdentifier, message: signed.link, to: bobIdentifier, body: hello.link, at: 7 },
     ]);
-    expect(await contactsIn(store)).toEqual([]);
+    expect(await contactsIn(queryable)).toEqual([]);
   });
 
   it("list a row of each Signature where two keys of one identity signed the same Message", async () => {
     const [byRoot, byLaptop] = [await signedBy(toBob), await signedBy(toBob, laptop)];
-    const store = await storeHolding(byRoot, byLaptop);
-    expect((await messagesIn(store)).map(({ message }) => message).sort()).toEqual([byRoot.link, byLaptop.link].sort());
+    const queryable = await queryableHolding(byRoot, byLaptop);
+    expect((await messagesIn(queryable)).map(({ message }) => message).sort()).toEqual(
+      [byRoot.link, byLaptop.link].sort(),
+    );
   });
 
   it("give the messages to an identifier and those from one, asked by each", async () => {
@@ -75,20 +77,20 @@ describe("the messages of a store", () => {
       await signedBy(toBob),
       await signedBy(messageOf(alice, noteOf("hello to you"), 9), bobKey, bob),
     ];
-    const store = await storeHolding(fromAlice, fromBob);
+    const queryable = await queryableHolding(fromAlice, fromBob);
     const linksIn = async (rows: UniformCollection<SignedMessageData>) =>
-      (await messagesIn(store, rows)).map(({ message }) => message);
+      (await messagesIn(queryable, rows)).map(({ message }) => message);
     expect(await linksIn(messages)).toEqual([fromAlice.link, fromBob.link]);
     expect(await linksIn(messages.rowsWhere("to", new LinkValue(aliceIdentifier)))).toEqual([fromBob.link]);
     expect(await linksIn(messages.rowsWhere("from", new LinkValue(aliceIdentifier)))).toEqual([fromAlice.link]);
   });
 
   it("list no Message that no Signature the store holds signs", async () => {
-    expect(await messagesIn(await storeHolding(toBob))).toEqual([]);
+    expect(await messagesIn(await queryableHolding(toBob))).toEqual([]);
   });
 
   it("list no Signature over an object that is not a Message", async () => {
-    expect(await messagesIn(await storeHolding(await signedBy(hello)))).toEqual([]);
+    expect(await messagesIn(await queryableHolding(await signedBy(hello)))).toEqual([]);
   });
 
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
@@ -98,26 +100,29 @@ describe("the messages of a store", () => {
       object: new LinkValue(toBob.link as Link<never>),
       signature: overHello.signature,
     });
-    const store = await storeHolding({ link: retargeted.link, blobs: [...overHello.blobs, retargeted.bytes] }, signed);
-    expect((await messagesIn(store)).map(({ message }) => message)).toEqual([signed.link]);
+    const queryable = await queryableHolding(
+      { link: retargeted.link, blobs: [...overHello.blobs, retargeted.bytes] },
+      signed,
+    );
+    expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
   });
 
   describe("of an identity that takes out the key that signed a message", () => {
     const withoutLaptop = publish(aliceKey.signer, { prior: alice, at: 500 });
 
     it("list the message that came before that identity version", async () => {
-      const [store, signed] = [newStore(), await signedBy(toBob, laptop)];
-      await receive(signed, store, 1_000);
-      await receive(await withoutLaptop, store, 2_000);
-      expect((await messagesIn(store)).map(({ message }) => message)).toEqual([signed.link]);
+      const [queryable, signed] = [newQueryable(), await signedBy(toBob, laptop)];
+      await receive(signed, queryable, 1_000);
+      await receive(await withoutLaptop, queryable, 2_000);
+      expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
     });
 
     it("list no message that came after that identity version, and list the one another key signed", async () => {
-      const [store, byLaptop, byRoot] = [newStore(), await signedBy(toBob, laptop), await signedBy(toBob)];
-      await receive(await withoutLaptop, store, 1_000);
-      await receive(byLaptop, store, 2_000);
-      await receive(byRoot, store, 2_000);
-      expect((await messagesIn(store)).map(({ message }) => message)).toEqual([byRoot.link]);
+      const [queryable, byLaptop, byRoot] = [newQueryable(), await signedBy(toBob, laptop), await signedBy(toBob)];
+      await receive(await withoutLaptop, queryable, 1_000);
+      await receive(byLaptop, queryable, 2_000);
+      await receive(byRoot, queryable, 2_000);
+      expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([byRoot.link]);
     });
   });
 });
@@ -142,12 +147,12 @@ describe("the messages of a store, as to whether it records an Outbound of each"
   it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob);
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, false]]);
 
     await perform(alice.tasks, send, sendRequestOf(message, bob), alice.environment);
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([[message.link, true]]);
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, true]]);
     await receiveWhatWaits(bob);
-    expect(await messagesWithOutboundIn(bob.store)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, false]]);
   });
 
   it("list a message that came in as with none when the Outbound that its sender recorded came in too", async () => {
@@ -157,9 +162,9 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     await perform(alice.tasks, send, sendRequestOf(outbound, bob), alice.environment);
     await receiveWhatWaits(bob);
 
-    expect((await readObject(bob.store, outbound.link, outboundSchema)).data.bundle).toEqual(message);
-    expect(await messagesWithOutboundIn(bob.store)).toEqual([[message.link, false]]);
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([[message.link, true]]);
+    expect((await readObject(bob.queryable.store, outbound.link, outboundSchema)).data.bundle).toEqual(message);
+    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, true]]);
   });
 
   it("list a message that came in as with one once the store sends it on, to whichever mailbox", async () => {
@@ -172,8 +177,8 @@ describe("the messages of a store, as to whether it records an Outbound of each"
 
     await perform(bob.tasks, send, sendRequestOf(message, carol), bob.environment);
     await receiveWhatWaits(carol);
-    expect(await messagesWithOutboundIn(bob.store)).toEqual([[message.link, true]]);
-    expect(await messagesWithOutboundIn(carol.store)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, true]]);
+    expect(await messagesWithOutboundIn(carol.queryable)).toEqual([[message.link, false]]);
   });
 
   it("list a message as with none after a send of it that the mailbox turned back", async () => {
@@ -183,7 +188,7 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     await expect(perform(alice.tasks, send, sendRequestOf(message, bob), alice.environment)).rejects.toThrow(
       UndeliveredMessage,
     );
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, false]]);
   });
 
   it("list once a message that the store sent twice, next to one that it wrote and did not send", async () => {
@@ -192,7 +197,7 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     await perform(alice.tasks, send, sendRequestOf(sent, bob), alice.environment);
     await perform(alice.tasks, send, sendRequestOf(sent, bob), alice.environment);
     const unsent = await write(alice, bob, "lunch at noon?");
-    expect(await messagesWithOutboundIn(alice.store)).toEqual([
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([
       [sent.link, true],
       [unsent.link, false],
     ]);

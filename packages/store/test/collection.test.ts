@@ -12,15 +12,16 @@ import {
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, test } from "vitest";
 import {
+  BlobsBackend,
   collectionOf,
   collectionSchema,
   heldBlobs,
   heldObjectsOf,
   indexOver,
+  KeptBackend,
   memberObjectOf,
+  Queryable,
   recordedStatements,
-  SqliteBackend,
-  Store,
   sendableBlobs,
   type UniformCollection,
 } from "../src/index.ts";
@@ -49,19 +50,19 @@ const recordedTextIndexes = [
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const newStore = () => new Store(new SqliteBackend(memoryDatabases()), functionsMade());
+const newQueryable = () => new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
 
-async function keepIn(store: Store, objects: readonly EncodedObject[], blobs: Iterable<Uint8Array> = []) {
-  await store.commit({
+async function keepIn(queryable: Queryable, objects: readonly EncodedObject[], blobs: Iterable<Uint8Array> = []) {
+  await queryable.store.commit({
     roots: objects.map(({ link }) => link),
     blobs: [...objects.flatMap(blobsOf), ...blobs],
   });
 }
 
-async function collectionIn(store: Store, members: readonly Link<unknown>[]) {
+async function collectionIn(queryable: Queryable, members: readonly Link<unknown>[]) {
   const collection = collectionOf(members);
-  await keepIn(store, [collection]);
-  return store.heldCollection(collection.link);
+  await keepIn(queryable, [collection]);
+  return queryable.heldCollection(collection.link);
 }
 
 async function rowDataOf(rows: TextRows): Promise<Text[]> {
@@ -88,23 +89,23 @@ describe("a collection", () => {
 
 describe("a collection that a store holds", () => {
   it("is given for the link that another object holds to it", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const soup = note("soup");
     const inner = collectionOf([soup.link]);
     const outer = collectionOf([inner.link]);
-    await keepIn(store, [soup, inner, outer]);
+    await keepIn(queryable, [soup, inner, outer]);
 
-    const listed = (await readObject(store, outer.link, collectionSchema)).data.members;
-    const collections = await Promise.all(listed.map(({ link }) => store.heldCollection(link)));
+    const listed = (await readObject(queryable.store, outer.link, collectionSchema)).data.members;
+    const collections = await Promise.all(listed.map(({ link }) => queryable.heldCollection(link)));
     const textsByCollection = collections.map(async (collection) => textsOf(texts.boundTo(collection)));
     expect(await Promise.all(textsByCollection)).toEqual([["soup"]]);
   });
 
   it("is refused where the object is written to another schema", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const soup = note("soup");
-    await keepIn(store, [soup]);
-    await expect(store.heldCollection(soup.link)).rejects.toThrow(
+    await keepIn(queryable, [soup]);
+    await expect(queryable.heldCollection(soup.link)).rejects.toThrow(
       `the object is written to ${noteSchema.link}, not to ${collectionSchema.link}`,
     );
   });
@@ -113,29 +114,29 @@ describe("a collection that a store holds", () => {
     ["its members are out of the order of their links", (first, second) => [second, first], "held after an item"],
     ["it lists a member twice", (first) => [first, first], "held twice"],
   ])("is refused where %s", async (_, membersOf, problem) => {
-    const store = newStore();
+    const queryable = newQueryable();
     const [first, second] = [note("soup"), note("salad")].sort((a, b) => (a.link < b.link ? -1 : 1));
     assert.exists(first);
     assert.exists(second);
     const members = membersOf(new LinkValue(first.link), new LinkValue(second.link));
     const bytes = objectFormat.encode(new ObjectValue(collectionSchema.link, { members }));
-    await store.commit({
+    await queryable.store.commit({
       roots: [linkOf(bytes)],
       blobs: [bytes, ...blobsOf(first), ...blobsOf(second), ...collectionSchema.blobs],
     });
-    await expect(store.heldCollection(linkOf(bytes))).rejects.toThrow(`#/members/1: ${problem}`);
+    await expect(queryable.heldCollection(linkOf(bytes))).rejects.toThrow(`#/members/1: ${problem}`);
   });
 });
 
 describe("an index bound to a collection that a store holds", () => {
   it("holds the rows that it gives in the store of the members, and none of another blob held", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const [soup, salad, stew] = [note("soup"), note("salad"), note("stew")];
-    await keepIn(store, [soup, salad, stew]);
+    await keepIn(queryable, [soup, salad, stew]);
     const members: Link<unknown>[] = [soup.link, stew.link];
-    const collection = await collectionIn(store, members);
+    const collection = await collectionIn(queryable, members);
 
-    const rowsOfMembers = (await rowDataOf(texts.boundTo(await store.snapshot()))).filter(({ note }) =>
+    const rowsOfMembers = (await rowDataOf(texts.boundTo(await queryable.snapshot()))).filter(({ note }) =>
       members.includes(note.link),
     );
     expect(await rowDataOf(texts.boundTo(collection))).toEqual(rowsOfMembers);
@@ -146,43 +147,49 @@ describe("an index bound to a collection that a store holds", () => {
     const textsByFunction = indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, ({ link, data }) => [
       { text: data.text, note: new LinkValue(link) },
     ]);
-    const store = newStore();
+    const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await keepIn(store, [soup, salad]);
-    const collection = await collectionIn(store, [salad.link]);
+    await keepIn(queryable, [soup, salad]);
+    const collection = await collectionIn(queryable, [salad.link]);
     expect(await rowDataOf(textsByFunction.boundTo(collection))).toEqual(await rowDataOf(texts.boundTo(collection)));
     expect(await textsOf(textsByFunction.boundTo(collection))).toEqual(["salad"]);
   });
 
   it("holds the rows of the store where it lists every blob the store holds, of what is recorded as well", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const [soup, salad, stew] = [note("soup"), note("salad"), note("stew")];
-    await store.commit({ statements: [soup.link, stew.link], blobs: [soup.bytes, stew.bytes, ...noteSchema.blobs] });
-    await keepIn(store, [salad]);
+    await queryable.store.commit({
+      statements: [soup.link, stew.link],
+      blobs: [soup.bytes, stew.bytes, ...noteSchema.blobs],
+    });
+    await keepIn(queryable, [salad]);
 
     const indexes = [texts, ...recordedTextIndexes];
-    const rowsInStore: Text[][] = [];
-    for (const index of indexes) rowsInStore.push(await rowDataOf(index.boundTo(await store.snapshot())));
-    expect(rowsInStore.map((rows) => rows.map(({ text }) => text))).toEqual([
+    const rowsInQueryable: Text[][] = [];
+    for (const index of indexes) rowsInQueryable.push(await rowDataOf(index.boundTo(await queryable.snapshot())));
+    expect(rowsInQueryable.map((rows) => rows.map(({ text }) => text))).toEqual([
       ["salad", "soup", "stew"],
       ["soup", "stew"],
       ["soup", "stew"],
     ]);
 
-    const collection = await collectionIn(store, await heldLinksIn(store));
+    const collection = await collectionIn(queryable, await heldLinksIn(queryable));
     const rowsInCollection: Text[][] = [];
     for (const index of indexes) rowsInCollection.push(await rowDataOf(index.boundTo(collection)));
-    expect(rowsInCollection).toEqual(rowsInStore);
+    expect(rowsInCollection).toEqual(rowsInQueryable);
   });
 
   it("holds a row of a statement whose Record is a member, and none where only the statement is", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await store.commit({ statements: [soup.link, salad.link], blobs: [soup.bytes, salad.bytes, ...noteSchema.blobs] });
-    const collection = await collectionIn(store, [recordOf(soup.link).link, salad.link]);
+    await queryable.store.commit({
+      statements: [soup.link, salad.link],
+      blobs: [soup.bytes, salad.bytes, ...noteSchema.blobs],
+    });
+    const collection = await collectionIn(queryable, [recordOf(soup.link).link, salad.link]);
 
     for (const index of recordedTextIndexes) {
-      expect(await textsOf(index.boundTo(await store.snapshot()))).toEqual(["salad", "soup"]);
+      expect(await textsOf(index.boundTo(await queryable.snapshot()))).toEqual(["salad", "soup"]);
       expect(await textsOf(index.boundTo(collection))).toEqual(["soup"]);
     }
     expect(await textsOf(texts.boundTo(collection))).toEqual(["salad"]);
@@ -199,11 +206,11 @@ describe("an index bound to a collection that a store holds", () => {
         yield { text: subject.data.text, note: data.about };
       },
     );
-    const store = newStore();
+    const queryable = newQueryable();
     const soup = note("soup");
     const remark = note("a remark", soup.link);
-    await keepIn(store, [remark, soup]);
-    const collection = await collectionIn(store, [remark.link]);
+    await keepIn(queryable, [remark, soup]);
+    const collection = await collectionIn(queryable, [remark.link]);
 
     expect(await textsOf(subjects.boundTo(collection))).toEqual(["soup"]);
     expect(await textsOf(texts.boundTo(collection))).toEqual(["a remark"]);
@@ -219,9 +226,9 @@ describe("an index bound to a collection that a store holds", () => {
       ]);
     const [toSoup, toSalad] = [rowsLinkedTo(soup.link), rowsLinkedTo(salad.link)];
     const textsLinkedFrom = (rows: typeof toSoup) => rows.linksAt("note").rowsTaking(textSchema, textPaths);
-    const store = newStore();
-    await keepIn(store, [remark, soup, salad]);
-    const collection = await collectionIn(store, [remark.link]);
+    const queryable = newQueryable();
+    await keepIn(queryable, [remark, soup, salad]);
+    const collection = await collectionIn(queryable, [remark.link]);
 
     expect(await textsOf(textsLinkedFrom(toSoup).boundTo(collection))).toEqual(["soup"]);
     expect(await failuresOf(toSoup.boundTo(collection))).toEqual([]);
@@ -235,11 +242,11 @@ describe("an index bound to a collection that a store holds", () => {
     const shouted = indexOverRows(texts, textSchema, ({ data }) => [
       { text: data.text.toUpperCase(), note: data.note },
     ]);
-    const store = newStore();
+    const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await keepIn(store, [soup, salad]);
-    const collection = await collectionIn(store, [soup.link]);
-    expect(await textsOf(shouted.boundTo(await store.snapshot()))).toEqual(["SALAD", "SOUP"]);
+    await keepIn(queryable, [soup, salad]);
+    const collection = await collectionIn(queryable, [soup.link]);
+    expect(await textsOf(shouted.boundTo(await queryable.snapshot()))).toEqual(["SALAD", "SOUP"]);
     expect(await textsOf(shouted.boundTo(collection))).toEqual(["SOUP"]);
   });
 
@@ -248,34 +255,34 @@ describe("an index bound to a collection that a store holds", () => {
       heldBlobs,
       functionGiving(textSchema, ({ link, bytes }) => [{ text: String(bytes.length), note: new LinkValue(link) }]),
     );
-    const store = newStore();
+    const queryable = newQueryable();
     const image = utf8("an image");
     const album = encodeObject(schema("Album", { images: array(link()) }), { images: [new LinkValue(linkOf(image))] });
-    await keepIn(store, [album], [image]);
-    const collection = await collectionIn(store, [linkOf(image)]);
+    await keepIn(queryable, [album], [image]);
+    const collection = await collectionIn(queryable, [linkOf(image)]);
     expect(await rowDataOf(sizes.boundTo(collection))).toEqual([
       { text: String(image.length), note: new LinkValue(linkOf(image)) },
     ]);
   });
 
   it("counts its members as the blobs read, whatever the store comes to hold", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await keepIn(store, [soup, salad]);
-    const collection = await collectionIn(store, [soup.link, salad.link]);
+    await keepIn(queryable, [soup, salad]);
+    const collection = await collectionIn(queryable, [soup.link, salad.link]);
     expect(texts.boundTo(collection).blobCount).toBe(2);
 
-    await keepIn(store, [note("stew")]);
+    await keepIn(queryable, [note("stew")]);
     const rows = texts.boundTo(collection);
     expect(rows.blobCount).toBe(2);
     expect(await textsOf(rows)).toEqual(["salad", "soup"]);
   });
 
   it("gives under `rowsWhere` the rows selected among those of its members", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const [soup, salad, stew] = [note("soup"), note("salad"), note("stew")];
-    await keepIn(store, [soup, salad, stew]);
-    const collection = await collectionIn(store, [soup.link, salad.link]);
+    await keepIn(queryable, [soup, salad, stew]);
+    const collection = await collectionIn(queryable, [soup.link, salad.link]);
 
     const rows = texts.boundTo(collection);
     expect(await textsOf(rows.rowsWhere("text", "soup"))).toEqual(["soup"]);
@@ -287,21 +294,21 @@ describe("an index bound to a collection that a store holds", () => {
     const refusing = indexOverObjects(heldObjectsOf(noteSchema), noteSchema, textSchema, () => {
       throw new Error("no row of soup");
     });
-    const store = newStore();
-    await keepIn(store, [soup]);
-    const collection = await collectionIn(store, [soup.link]);
+    const queryable = newQueryable();
+    await keepIn(queryable, [soup]);
+    const collection = await collectionIn(queryable, [soup.link]);
     expect(await failuresOf(refusing.boundTo(collection))).toEqual([{ input: soup.link, error: "no row of soup" }]);
   });
 });
 
 test("sendableBlobs refuses the closure of a collection that lists a Record", async () => {
-  const store = newStore();
+  const queryable = newQueryable();
   const soup = note("soup");
-  await store.commit({ statements: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+  await queryable.store.commit({ statements: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
   const record = recordOf(soup.link);
   const collection = collectionOf([record.link]);
-  await keepIn(store, [collection]);
+  await keepIn(queryable, [collection]);
 
-  const closure = await store.closure(collection.link);
+  const closure = await queryable.store.closure(collection.link);
   expect(() => [...sendableBlobs(closure.values())]).toThrow(`${record.link} is a Record, which is not sent`);
 });

@@ -2,27 +2,37 @@ import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, typ
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { Derivation, Expression, RowsExpression } from "./collection.ts";
 import { groupsOfRows } from "./group.ts";
+import type { KeptBackend, KeptObject, MemberQuery, OutcomeRowsQuery, Steps, Stretch } from "./kept-backend.ts";
 import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
 import type { FunctionTable } from "./mapping.ts";
-import type { KeptObject, MemberQuery, OutcomeRowsQuery, SqliteBackend, Steps, Stretch } from "./sqlite-backend.ts";
+
+export interface MemberBlobs {
+  readonly blobCount: number;
+  get(link: Link<unknown>): Promise<Uint8Array | undefined>;
+}
 
 export class Source {
   readonly blobs: MemberQuery;
   readonly blobCount: number;
+  readonly #memberBlobs: MemberBlobs;
   readonly #heldBlobs: Reader;
-  readonly #backend: SqliteBackend;
+  readonly #backend: KeptBackend;
   readonly #functions: FunctionTable;
 
-  /** must: `blobs` gives `blobCount` links, and `heldBlobs` gives the blobs that `backend` holds. */
+  /**
+   * must: `blobs` gives the links that `memberBlobs` gives blobs for, and `heldBlobs` gives the blobs
+   * of the file that `backend` reads.
+   */
   constructor(
     blobs: MemberQuery,
-    blobCount: number,
+    memberBlobs: MemberBlobs,
     heldBlobs: Reader,
-    backend: SqliteBackend,
+    backend: KeptBackend,
     functions: FunctionTable,
   ) {
     this.blobs = blobs;
-    this.blobCount = blobCount;
+    this.blobCount = memberBlobs.blobCount;
+    this.#memberBlobs = memberBlobs;
     this.#heldBlobs = heldBlobs;
     this.#backend = backend;
     this.#functions = functions;
@@ -67,9 +77,8 @@ export class Source {
     return this.#backend.linksOf(await expression.membersIn(this), stretch);
   }
 
-  /** why: a blob that the backend came to hold since the source was taken is no part of `blobs`. */
-  async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
-    return (await this.#backend.hasAmong(link, this.blobs)) ? this.#heldBlobs.get(link) : undefined;
+  get(link: Link<unknown>): Promise<Uint8Array | undefined> {
+    return this.#memberBlobs.get(link);
   }
 
   /**
@@ -101,49 +110,3 @@ const decodedRows = <F extends ValueMap>(
   { schema }: RowsExpression<F>,
   rows: readonly KeptObject[],
 ): EncodedObject<F>[] => rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, schema));
-
-export class KeptRows {
-  readonly #backend: SqliteBackend;
-  readonly #heldBlobs: Reader;
-  readonly #functions: FunctionTable;
-
-  /** must: `heldBlobs` gives the blobs that `backend` holds. */
-  constructor(backend: SqliteBackend, heldBlobs: Reader, functions: FunctionTable) {
-    this.#backend = backend;
-    this.#heldBlobs = heldBlobs;
-    this.#functions = functions;
-  }
-
-  async source(): Promise<Source> {
-    return this.#sourceOfFirst(await this.#backend.blobCount());
-  }
-
-  async sourceAt(blobCount: number): Promise<Source> {
-    if (!Number.isInteger(blobCount) || blobCount < 0)
-      throw new Error(`a snapshot is of a count of blobs, which ${blobCount} is not`);
-    const heldCount = await this.#backend.blobCount();
-    if (blobCount > heldCount)
-      throw new Error(
-        `a snapshot is of blobs that the store holds, and it holds ${heldCount}, fewer than ${blobCount}`,
-      );
-    return this.#sourceOfFirst(blobCount);
-  }
-
-  /** must: the store holds the closures of `members`. */
-  sourceOfMembers(members: ReadonlySet<Link<unknown>>): Source {
-    return this.#sourceOf({ of: "listed", links: members }, members.size);
-  }
-
-  /**
-   * why: a blob is put after the blobs it links to, so the first so many hold the closure of each of
-   * them; reading one of them reads no blob written since, and a step whose outcome is kept reads no
-   * blob to check it.
-   */
-  #sourceOfFirst(blobCount: number): Source {
-    return this.#sourceOf({ of: "blobs", blobCount }, blobCount);
-  }
-
-  #sourceOf(blobs: MemberQuery, blobCount: number): Source {
-    return new Source(blobs, blobCount, this.#heldBlobs, this.#backend, this.#functions);
-  }
-}

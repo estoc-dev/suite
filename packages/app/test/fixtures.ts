@@ -4,10 +4,11 @@ import { type DataOf, integer, link, optional, schema, string } from "@estoc/sch
 import {
   actionOver,
   type Batch,
+  BlobsBackend,
   FunctionTable,
+  KeptBackend,
   type NamedFunction,
-  SqliteBackend,
-  Store,
+  Queryable,
   type Task,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -20,28 +21,33 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export const emptyStore = () => new Store(new SqliteBackend(nodeDatabases()));
+export const emptyQueryable = () => new Queryable(new KeptBackend(new BlobsBackend(nodeDatabases())));
 
-export async function storeOfNote(backend = new SqliteBackend(nodeDatabases())): Promise<Store> {
-  const store = new Store(backend);
-  await store.commit({ roots: [note.link], blobs: noteBlobs });
-  return store;
+export async function queryableOfNote(backend = new BlobsBackend(nodeDatabases())): Promise<Queryable> {
+  const queryable = new Queryable(new KeptBackend(backend));
+  await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
+  return queryable;
 }
 
-export function storeWithFailingSnapshots(store: Store): {
-  store: Store;
+export function queryableWithFailingSnapshots(queryable: Queryable): {
+  queryable: Queryable;
   failSnapshots(): void;
   mendSnapshots(): void;
 } {
   let isFailing = false;
+  const { store } = queryable;
   return {
-    store: {
-      get: store.get.bind(store),
-      commit: store.commit.bind(store),
-      closure: store.closure.bind(store),
-      heldCollection: store.heldCollection.bind(store),
-      snapshot: () => (isFailing ? Promise.reject(new Error("the store gave no snapshot")) : store.snapshot()),
-      snapshotAt: store.snapshotAt.bind(store),
+    queryable: {
+      store: {
+        get: store.get.bind(store),
+        commit: store.commit.bind(store),
+        closure: store.closure.bind(store),
+        snapshot: () => (isFailing ? Promise.reject(new Error("the store gave no snapshot")) : store.snapshot()),
+        snapshotAt: store.snapshotAt.bind(store),
+      },
+      heldCollection: queryable.heldCollection.bind(queryable),
+      snapshot: queryable.snapshot.bind(queryable),
+      snapshotAt: queryable.snapshotAt.bind(queryable),
     },
     failSnapshots() {
       isFailing = true;
@@ -92,11 +98,11 @@ export const appListing = (
   triggers: readonly Trigger[] = [],
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
-export const storeOfApp = ({ functions }: App): Store =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(functions));
+export const queryableOfApp = ({ functions }: App): Queryable =>
+  new Queryable(new KeptBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(functions));
 
-export function clientOf(store: Store, app: App = appListing()): Client {
+export function clientOf(queryable: Queryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();
-  new Runtime(store, app).serve(far);
+  new Runtime(queryable, app).serve(far);
   return new Client(near);
 }

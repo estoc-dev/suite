@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite-backend.ts";
+import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite.ts";
 
 export interface SqliteFiles {
   readonly blobsFile?: { readonly path: string; readonly isReadOnly?: boolean };

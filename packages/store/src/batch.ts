@@ -9,8 +9,8 @@ import {
   objectValueAt,
   type Reader,
 } from "@estoc/object";
+import type { BlobsBackend } from "./blobs-backend.ts";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
-import type { SqliteBackend } from "./sqlite-backend.ts";
 
 export interface Batch {
   readonly roots?: Iterable<Link<unknown>>;
@@ -112,7 +112,7 @@ export async function closureIn(
 export async function leavesFirst(
   roots: Iterable<Link<unknown>>,
   blobs: ReadonlyMap<Link<unknown>, Uint8Array>,
-  backend: Pick<SqliteBackend, "has">,
+  backend: Pick<BlobsBackend, "has">,
 ): Promise<Map<Link<unknown>, Uint8Array>> {
   const orderedBlobs = new Map<Link<unknown>, Uint8Array>();
   const heldLinks = new Set<Link<unknown>>();

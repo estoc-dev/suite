@@ -9,6 +9,7 @@ import {
   type ValuePath,
 } from "./definition.ts";
 import { fieldValueOf } from "./field-value.ts";
+import type { FieldValue, MemberQuery, RowsQuery, Stretch } from "./kept-backend.ts";
 import {
   type LinkedRow,
   type Mapping,
@@ -22,7 +23,6 @@ import {
 } from "./mapping.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import type { Source } from "./source.ts";
-import type { FieldValue, MemberQuery, RowsQuery, Stretch } from "./sqlite-backend.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
@@ -111,7 +111,7 @@ function requireCountOf(counted: "members" | "rows", value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count of ${counted}`);
 }
 
-// why: a store reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
+// why: a queryable reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
 export let expressionOf: (collection: Collection) => Expression;
 let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
 let derivationOf: <F extends ValueMap>(index: Index<F>) => Derivation<F>;

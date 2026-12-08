@@ -1,14 +1,15 @@
 import { sendMessage } from "@estoc/correspondence";
 import { type Link, LinkValue } from "@estoc/object";
-import { FunctionTable, perform, SqliteBackend, Store } from "@estoc/store";
+import { BlobsBackend, FunctionTable, KeptBackend, perform, Queryable } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { type Correspondent, Correspondents } from "../../correspondence/test/correspondents.ts";
 import { chatApp } from "../src/app.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
 
-const emptyStore = (): Store => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(chatApp.functions));
+const emptyQueryable = (): Queryable =>
+  new Queryable(new KeptBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(chatApp.functions));
 
-export const chatters = (): Correspondents => new Correspondents({}, emptyStore);
+export const chatters = (): Correspondents => new Correspondents({}, emptyQueryable);
 
 export const identifierOf = ({ signedIdentity }: Correspondent): Link<unknown> => signedIdentity.identity.identifier;
 
@@ -25,9 +26,9 @@ export async function sayText(from: Correspondent, to: Correspondent, text: stri
 
 export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];
 
-export async function chatMessagesIn({ store }: Correspondent): Promise<ListedChatMessage[]> {
+export async function chatMessagesIn({ queryable }: Correspondent): Promise<ListedChatMessage[]> {
   const listed: ListedChatMessage[] = [];
-  for await (const { data } of chatMessages.boundTo(await store.snapshot()).orderedBy("at", "message"))
+  for await (const { data } of chatMessages.boundTo(await queryable.snapshot()).orderedBy("at", "message"))
     listed.push([data.from.link, data.to.link, data.text, data.hasOutbound]);
   return listed;
 }

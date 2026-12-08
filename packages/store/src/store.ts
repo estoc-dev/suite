@@ -1,10 +1,17 @@
 import { type Bytes, type Link, linkOf } from "@estoc/object";
 import { type Batch, closureIn, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
-import { Collection, expressionOf, heldBlobs } from "./collection.ts";
-import { readMembers } from "./collection-object.ts";
-import { FunctionTable } from "./mapping.ts";
-import { KeptRows } from "./source.ts";
-import type { SqliteBackend } from "./sqlite-backend.ts";
+import type { BlobsBackend } from "./blobs-backend.ts";
+
+/**
+ * why: a count and not the links, since a blob is put after the blobs it links to and none is deleted,
+ * so the first so many stay the same whatever is written after, and hold the closure of each of them.
+ */
+export interface Snapshot {
+  readonly blobCount: number;
+  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
+  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
+  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
+}
 
 /**
  * - must: holding a blob says that it came in, and not whose it is, so what reads the blobs
@@ -25,18 +32,37 @@ export interface Store {
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   commit(batch: Batch): Promise<number>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
-  heldCollection(link: Link<unknown>): Promise<Collection>;
-  snapshot(): Promise<Collection>;
-  snapshotAt(blobCount: number): Promise<Collection>;
+  snapshot(): Promise<Snapshot>;
+  snapshotAt(blobCount: number): Promise<Snapshot>;
+}
+
+class SnapshotOfFirst implements Snapshot {
+  readonly blobCount: number;
+  readonly #backend: BlobsBackend;
+  readonly #store: Store;
+
+  constructor(blobCount: number, backend: BlobsBackend, store: Store) {
+    this.blobCount = blobCount;
+    this.#backend = backend;
+    this.#store = store;
+  }
+
+  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
+  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
+  async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
+    return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.#store.get(link) : undefined;
+  }
+
+  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
+    return closureIn(this, link, "the snapshot");
+  }
 }
 
 export class StoreOf implements Store {
-  readonly #backend: SqliteBackend;
-  readonly #keptRows: KeptRows;
+  readonly #backend: BlobsBackend;
 
-  constructor(backend: SqliteBackend, functions: FunctionTable = new FunctionTable([])) {
+  constructor(backend: BlobsBackend) {
     this.#backend = backend;
-    this.#keptRows = new KeptRows(backend, this, functions);
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -58,18 +84,20 @@ export class StoreOf implements Store {
     return closureIn(this, link);
   }
 
-  async heldCollection(link: Link<unknown>): Promise<Collection> {
-    const members = await readMembers(this, link);
-    return new Collection(expressionOf(heldBlobs), this.#keptRows.sourceOfMembers(members));
+  async snapshot(): Promise<Snapshot> {
+    return new SnapshotOfFirst(await this.#backend.blobCount(), this.#backend, this);
   }
 
-  async snapshot(): Promise<Collection> {
-    return new Collection(expressionOf(heldBlobs), await this.#keptRows.source());
-  }
-
-  async snapshotAt(blobCount: number): Promise<Collection> {
-    return new Collection(expressionOf(heldBlobs), await this.#keptRows.sourceAt(blobCount));
+  async snapshotAt(blobCount: number): Promise<Snapshot> {
+    if (!Number.isInteger(blobCount) || blobCount < 0)
+      throw new Error(`a snapshot is of a count of blobs, which ${blobCount} is not`);
+    const heldCount = await this.#backend.blobCount();
+    if (blobCount > heldCount)
+      throw new Error(
+        `a snapshot is of blobs that the store holds, and it holds ${heldCount}, fewer than ${blobCount}`,
+      );
+    return new SnapshotOfFirst(blobCount, this.#backend, this);
   }
 }
 
-export const Store: new (backend: SqliteBackend, functions?: FunctionTable) => Store = StoreOf;
+export const Store: new (backend: BlobsBackend) => Store = StoreOf;

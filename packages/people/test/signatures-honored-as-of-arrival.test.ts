@@ -3,12 +3,13 @@ import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
+  BlobsBackend,
   FunctionTable,
   heldBlobs,
+  KeptBackend,
   linkedBlob,
   memberObjectOf,
-  SqliteBackend,
-  Store,
+  Queryable,
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
@@ -38,35 +39,38 @@ interface HeldObject {
   readonly blobs: readonly Uint8Array[];
 }
 
-const emptyStore = () =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([...arrivalFunctions, ...peopleFunctions]));
+const emptyQueryable = () =>
+  new Queryable(
+    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
+  );
 
-async function write(store: Store, ...held: readonly HeldObject[]): Promise<void> {
-  await store.commit({
+async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
+  await queryable.store.commit({
     roots: held.map(({ link }) => link),
     blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
   });
 }
 
-async function storeHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Store> {
-  const store = emptyStore();
+async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {
+  const queryable = emptyQueryable();
   for (const [held, at] of arrivals) {
-    await write(store, held);
-    await store.commit(writtenObjectsOf([held.link], at));
+    await write(queryable, held);
+    await queryable.store.commit(writtenObjectsOf([held.link], at));
   }
-  return store;
+  return queryable;
 }
 
-async function rowsIn(store: Store, collection: UniformCollection<VerifiedSignatureData>) {
+async function rowsIn(queryable: Queryable, collection: UniformCollection<VerifiedSignatureData>) {
   const rows: VerifiedSignatureData[] = [];
-  for await (const { data } of collection.boundTo(await store.snapshot()).orderedBy("signature")) rows.push(data);
+  for await (const { data } of collection.boundTo(await queryable.snapshot()).orderedBy("signature")) rows.push(data);
   return rows;
 }
 
 const signaturesIn = async (
-  store: Store,
+  queryable: Queryable,
   collection: UniformCollection<VerifiedSignatureData> = signaturesHonoredAsOfArrival,
-) => (await rowsIn(store, collection)).map(({ signature }) => signature.link);
+) => (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
 
 describe("the signatures honored as of when each came, among verified ones", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];
@@ -78,8 +82,8 @@ describe("the signatures honored as of when each came, among verified ones", () 
 
   it("hold the row of a signature that came before an identity version that takes its key out, as the verified signatures give it", async () => {
     const { first, second, signature } = await chain();
-    const store = await storeHolding([first, 1], [signature, 5], [second, 9]);
-    expect(await rowsIn(store, signaturesHonoredAsOfArrival)).toEqual([
+    const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
+    expect(await rowsIn(queryable, signaturesHonoredAsOfArrival)).toEqual([
       {
         identifier: new LinkValue(first.identity.identifier),
         signedIdentity: new LinkValue(first.link),
@@ -87,52 +91,54 @@ describe("the signatures honored as of when each came, among verified ones", () 
         object: new LinkValue(hello.link),
       },
     ]);
-    expect(await signaturesIn(store, honoredSignaturesAmong(verifiedSignaturesOver(heldBlobs)))).toEqual([]);
+    expect(await signaturesIn(queryable, honoredSignaturesAmong(verifiedSignaturesOver(heldBlobs)))).toEqual([]);
   });
 
   it("hold a signature that came in the closure of what was written before that identity version", async () => {
     const { first, second, signature } = await chain();
     const envelope = encodeObject(envelopeSchema, { enclosed: new LinkValue(signature.link) });
     const enclosing = { link: envelope.link, blobs: [...blobsOf(envelope), ...signature.blobs] };
-    expect(await signaturesIn(await storeHolding([first, 1], [enclosing, 5], [second, 9]))).toEqual([signature.link]);
-    expect(await signaturesIn(await storeHolding([first, 1], [second, 5], [enclosing, 9]))).toEqual([]);
+    expect(await signaturesIn(await queryableHolding([first, 1], [enclosing, 5], [second, 9]))).toEqual([
+      signature.link,
+    ]);
+    expect(await signaturesIn(await queryableHolding([first, 1], [second, 5], [enclosing, 9]))).toEqual([]);
   });
 
   it("hold none of a signature that came after, though the identity version it carries lists its key", async () => {
     const { first, second, signature } = await chain();
-    expect(await signaturesIn(await storeHolding([first, 1], [second, 5], [signature, 9]))).toEqual([]);
+    expect(await signaturesIn(await queryableHolding([first, 1], [second, 5], [signature, 9]))).toEqual([]);
   });
 
   it("hold none of a signature that came at the same time as that identity version", async () => {
     const { first, second, signature } = await chain();
-    expect(await signaturesIn(await storeHolding([first, 1], [second, 5], [signature, 5]))).toEqual([]);
+    expect(await signaturesIn(await queryableHolding([first, 1], [second, 5], [signature, 5]))).toEqual([]);
   });
 
   it("lose the row of a signature when that identity version comes and nothing says when", async () => {
     const { first, second, signature } = await chain();
-    const store = await storeHolding([first, 1], [signature, 5]);
-    expect(await signaturesIn(store)).toEqual([signature.link]);
-    await write(store, second);
-    expect(await signaturesIn(store)).toEqual([]);
+    const queryable = await queryableHolding([first, 1], [signature, 5]);
+    expect(await signaturesIn(queryable)).toEqual([signature.link]);
+    await write(queryable, second);
+    expect(await signaturesIn(queryable)).toEqual([]);
     expect(signaturesHonoredAsOfArrival.isMonotone).toBe(false);
   });
 
   it("hold a signature as one that comes in now when nothing says when it came", async () => {
     const { first, second, signature } = await chain();
     const byPhone = await signatures.sign(hello, phone, first);
-    const store = await storeHolding([first, 1], [second, 9]);
-    await write(store, signature, byPhone);
-    expect(await signaturesIn(store)).toEqual([byPhone.link]);
+    const queryable = await queryableHolding([first, 1], [second, 9]);
+    await write(queryable, signature, byPhone);
+    expect(await signaturesIn(queryable)).toEqual([byPhone.link]);
   });
 
   it("keep the row of a signature when a later identity version that lists no agents comes after it", async () => {
     const { first, second, signature } = await chain();
     const third = await publish(wallet, { prior: second, at: 3_000 });
-    const store = await storeHolding([first, 1], [signature, 5], [second, 9]);
-    expect(await signaturesIn(store)).toEqual([signature.link]);
-    await write(store, third);
-    await store.commit(writtenObjectsOf([third.link], 12));
-    expect(await signaturesIn(store)).toEqual([signature.link]);
+    const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
+    expect(await signaturesIn(queryable)).toEqual([signature.link]);
+    await write(queryable, third);
+    await queryable.store.commit(writtenObjectsOf([third.link], 12));
+    expect(await signaturesIn(queryable)).toEqual([signature.link]);
   });
 
   it("hold rows of the verified signatures they are among, and of no other signature that is honored", async () => {
@@ -141,20 +147,20 @@ describe("the signatures honored as of when each came, among verified ones", () 
       await signatures.sign(hello, wallet, published),
       await signatures.sign(card, wallet, published),
     ];
-    const store = await storeHolding([overNote, 1], [overCard, 1]);
+    const queryable = await queryableHolding([overNote, 1], [overCard, 1]);
     const amongNoteSignatures = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(noteSchema, heldBlobs));
-    expect(await signaturesIn(store, amongNoteSignatures)).toEqual([overNote.link]);
-    expect(await signaturesIn(store)).toEqual(sortedLinksOf([overNote, overCard]));
+    expect(await signaturesIn(queryable, amongNoteSignatures)).toEqual([overNote.link]);
+    expect(await signaturesIn(queryable)).toEqual(sortedLinksOf([overNote, overCard]));
   });
 
   it("hold the same signatures of rows joined to what each signs as of the rows before they are joined", async () => {
     const { first, second, signature } = await chain();
     const byPhone = await signatures.sign(hello, phone, first);
-    const store = await storeHolding([first, 1], [second, 5], [signature, 9], [byPhone, 9]);
+    const queryable = await queryableHolding([first, 1], [second, 5], [signature, 9], [byPhone, 9]);
     const verifiedNoteSignatures = verifiedSignaturesOf(noteSchema, heldBlobs);
     const notes = linkedBlob.rowsTaking(noteSchema, { text: memberObjectOf(noteSchema).field("text") });
     const amongJoined = signaturesHonoredAsOfArrivalAmong(verifiedNoteSignatures.rowsJoinedAt("object", notes));
-    expect(await signaturesIn(store, amongJoined)).toEqual([byPhone.link]);
-    expect(await signaturesIn(store)).toEqual([byPhone.link]);
+    expect(await signaturesIn(queryable, amongJoined)).toEqual([byPhone.link]);
+    expect(await signaturesIn(queryable)).toEqual([byPhone.link]);
   });
 });

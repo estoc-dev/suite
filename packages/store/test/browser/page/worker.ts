@@ -1,13 +1,13 @@
 import { linkOf } from "@estoc/object";
-import { SqliteBackend } from "../../../src/index.ts";
+import { BlobsBackend, KeptBackend } from "../../../src/index.ts";
 import { wasmBackend, wasmMemoryDatabases } from "../../../src/wasm.ts";
 import type { Medium, Put, Reply } from "./calls.ts";
 
-const backends = new Map<string, Promise<SqliteBackend>>();
+const backends = new Map<string, Promise<KeptBackend>>();
 
 const open = async (medium: Medium, fileNamePrefix: string) =>
   medium === "memory"
-    ? new SqliteBackend(await wasmMemoryDatabases())
+    ? new KeptBackend(new BlobsBackend(await wasmMemoryDatabases()))
     : wasmBackend({
         fileSystem: medium,
         directory: "/store",
@@ -15,7 +15,7 @@ const open = async (medium: Medium, fileNamePrefix: string) =>
         keptOutcomesName: `${fileNamePrefix}kept-outcomes`,
       });
 
-function openBackendIn(medium: Medium, fileNamePrefix: string): Promise<SqliteBackend> {
+function openBackendIn(medium: Medium, fileNamePrefix: string): Promise<KeptBackend> {
   const name = `${fileNamePrefix}${medium}`;
   const backend = backends.get(name) ?? open(medium, fileNamePrefix);
   backends.set(name, backend);
@@ -26,10 +26,10 @@ async function putAndReadHeldTexts({ medium, fileNamePrefix = "", texts }: Put):
   const backend = await openBackendIn(medium, fileNamePrefix);
   for (const text of texts) {
     const bytes = new TextEncoder().encode(text);
-    await backend.put(new Map([[linkOf(bytes), bytes]]));
+    await backend.blobs.put(new Map([[linkOf(bytes), bytes]]));
   }
-  const links = await backend.linksOf({ of: "blobs", blobCount: await backend.blobCount() });
-  const blobs = await Promise.all(links.map((link) => backend.get(link)));
+  const links = await backend.linksOf({ of: "blobs", blobCount: await backend.blobs.blobCount() });
+  const blobs = await Promise.all(links.map((link) => backend.blobs.get(link)));
   return blobs.map((bytes) => new TextDecoder().decode(bytes));
 }
 

@@ -1,3 +1,3 @@
-import { type Store, Tasks } from "@estoc/store";
+import { type Queryable, Tasks } from "@estoc/store";
 
-export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
+export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);

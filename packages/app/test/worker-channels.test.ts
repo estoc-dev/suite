@@ -3,7 +3,7 @@ import { LinkValue } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { Client, callsChannel, Growth, growthChannel, listedAction, Runtime } from "../src/index.ts";
 import { serveRuntimeChannels } from "../src/worker-channels.ts";
-import { annotate, appListing, note, storeOfNote } from "./fixtures.ts";
+import { annotate, appListing, note, queryableOfNote } from "./fixtures.ts";
 
 function pageOfWorker(runtime: Promise<Runtime>): { client: Client; growth: Growth } {
   const scope = new EventTarget();
@@ -28,7 +28,7 @@ describe("a page of a worker that serves a runtime", () => {
     const opening = Promise.withResolvers<Runtime>();
     const { client, growth } = pageOfWorker(opening.promise);
     const blobs = client.page("Blobs", 0, 0);
-    opening.resolve(new Runtime(await storeOfNote(), appListing([], [listedAction(annotate)])));
+    opening.resolve(new Runtime(await queryableOfNote(), appListing([], [listedAction(annotate)])));
     const readCount = (await blobs).blobCount;
     expect(await growth.blobCountPast(-1)).toBe(readCount);
 

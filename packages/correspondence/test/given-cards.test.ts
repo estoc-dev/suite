@@ -31,26 +31,26 @@ describe("the given cards of a store", () => {
     const { alice, bob, a, b } = await aliceAndBob();
     const { message } = await giveCardOf(bob, alice);
     await receiveWhatWaits(alice);
-    const [{ at } = { at: undefined }] = await writtenCardsIn(bob.store);
+    const [{ at } = { at: undefined }] = await writtenCardsIn(bob.queryable);
     const row = { from: b, to: a, message: message.link, card: bob.card, name: "Bob", mailbox: bob.inbox.mailbox, at };
-    expect(await givenCardsIn(bob.store)).toEqual([{ ...row, hasOutbound: true }]);
-    expect(await givenCardsIn(alice.store)).toEqual([{ ...row, hasOutbound: false }]);
+    expect(await givenCardsIn(bob.queryable)).toEqual([{ ...row, hasOutbound: true }]);
+    expect(await givenCardsIn(alice.queryable)).toEqual([{ ...row, hasOutbound: false }]);
   });
 
   it("list a card that the store wrote a message of as with no Outbound until the store sends that message", async () => {
     const { alice, bob } = await aliceAndBob();
     const written = (await perform(bob.tasks, writeMessage, writeRequestOf(bob, alice, bob.card))).result.data;
-    expect((await givenCardsIn(bob.store)).map(({ hasOutbound }) => hasOutbound)).toEqual([false]);
+    expect((await givenCardsIn(bob.queryable)).map(({ hasOutbound }) => hasOutbound)).toEqual([false]);
     await perform(bob.tasks, sendMessage, written, bob.environment);
-    expect((await givenCardsIn(bob.store)).map(({ hasOutbound }) => hasOutbound)).toEqual([true]);
+    expect((await givenCardsIn(bob.queryable)).map(({ hasOutbound }) => hasOutbound)).toEqual([true]);
   });
 
   it("list no message whose body is no card", async () => {
     const { alice, bob } = await aliceAndBob();
     await say(bob, alice, "hi Alice");
     await receiveWhatWaits(alice);
-    expect(await givenCardsIn(bob.store)).toEqual([]);
-    expect(await givenCardsIn(alice.store)).toEqual([]);
+    expect(await givenCardsIn(bob.queryable)).toEqual([]);
+    expect(await givenCardsIn(alice.queryable)).toEqual([]);
   });
 
   it("list no message whose body is a card that another identity signed", async () => {
@@ -59,8 +59,8 @@ describe("the given cards of a store", () => {
     await recordCardOf(carol, bob);
     await writeAndSend(bob, alice, carol.card);
     await receiveWhatWaits(alice);
-    expect(await givenCardsIn(bob.store)).toEqual([]);
-    expect(await givenCardsIn(alice.store)).toEqual([]);
+    expect(await givenCardsIn(bob.queryable)).toEqual([]);
+    expect(await givenCardsIn(alice.queryable)).toEqual([]);
   });
 
   it("list a row of each message that gives one card, with whether the store records an Outbound of that message", async () => {
@@ -72,7 +72,7 @@ describe("the given cards of a store", () => {
     const [toAlice, toCarol] = [await write(alice), await write(carol)];
     await perform(bob.tasks, sendMessage, toAlice, bob.environment);
     const c = carol.signedIdentity.identity.identifier;
-    const rows = (await givenCardsIn(bob.store)).map(({ to, message, card, hasOutbound }) => [
+    const rows = (await givenCardsIn(bob.queryable)).map(({ to, message, card, hasOutbound }) => [
       to,
       message,
       card,
@@ -93,7 +93,7 @@ describe("the given cards of a store", () => {
     await receiveWhatWaits(alice);
     const fromAlice = await giveCardOf(alice, bob);
     const messagesIn = async (rows: UniformCollection<GivenCardData>) =>
-      (await givenCardsIn(alice.store, rows)).map(({ message }) => message);
+      (await givenCardsIn(alice.queryable, rows)).map(({ message }) => message);
     expect(await messagesIn(givenCards.rowsWhere("from", new LinkValue(b)))).toEqual([fromBob.message.link]);
     expect(await messagesIn(givenCards.rowsWhere("to", new LinkValue(b)))).toEqual([fromAlice.message.link]);
     expect(await messagesIn(givenCards.rowsWhere("from", new LinkValue(a)))).toEqual([fromAlice.message.link]);

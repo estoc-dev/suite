@@ -89,8 +89,12 @@ describe("decodeSchema", () => {
       { title: "Note", fields: { text: { type: "string", title: "Text" } } },
       /not title/,
     ],
-    ["with an array of nothing", { title: "Note", fields: { tags: { type: "array" } } }, /says what its items are/],
-    ["with a set of nothing", { title: "Note", fields: { tags: { type: "set" } } }, /says what its items are/],
+    [
+      "with an array that says no items",
+      { title: "Note", fields: { tags: { type: "array" } } },
+      /says what its items are/,
+    ],
+    ["with a set that says no items", { title: "Note", fields: { tags: { type: "set" } } }, /says what its items are/],
     [
       "with an array of arrays",
       { title: "Note", fields: { rows: { type: "array", items: { type: "array", items: { type: "string" } } } } },

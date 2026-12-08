@@ -1,4 +1,12 @@
-import { isValueMap, LinkValue, memberOf, type Value, type ValueMap } from "./object-format.ts";
+import {
+  hasLoneSurrogate,
+  isInteger,
+  isValueMap,
+  LinkValue,
+  memberOf,
+  type Value,
+  type ValueMap,
+} from "./object-format.ts";
 import { encodedOrderOf } from "./set.ts";
 
 const itemTypes = ["link", "bytes", "integer", "string", "boolean"] as const;
@@ -19,7 +27,7 @@ type ItemType =
   | { readonly [T in keyof Formats]: { readonly type: T; readonly format?: Formats[T][number] } }[keyof Formats];
 
 /**
- * - why: an item is no array, set or value of any type, so that a field holds values one deep at most.
+ * - why: an item is no array, set or value of any type, so that an array or a set holds values one deep.
  * - why: not optional, since an array has no place left empty.
  */
 export type Item = ItemType & { readonly optional?: never };
@@ -99,44 +107,52 @@ function refuseMembers(members: ValueMap, rule: string): void {
   if (names.length > 0) throw new Error(`${rule}, not ${names.join(", ")}`);
 }
 
-const fits: { readonly [T in Field["type"]]: (value: Value) => boolean } = {
-  array: Array.isArray,
-  set: Array.isArray,
-  link: (value) => value instanceof LinkValue,
-  bytes: (value) => value instanceof Uint8Array,
-  integer: Number.isInteger,
-  string: (value) => typeof value === "string",
-  boolean: (value) => typeof value === "boolean",
-  any: () => true,
-};
-
-const mismatch: { readonly [T in Field["type"]]: string } = {
-  array: "not an array",
-  set: "not a set",
-  link: "not a link",
-  bytes: "not bytes",
-  integer: "not an integer",
-  string: "not a string",
-  boolean: "not a boolean",
-  any: "not a value",
+const problemOf: { readonly [T in Field["type"]]: (value: Value) => string | undefined } = {
+  array: (value) => (Array.isArray(value) ? undefined : "not an array"),
+  set: (value) => (Array.isArray(value) ? undefined : "not a set"),
+  link: (value) => (value instanceof LinkValue ? undefined : "not a link"),
+  bytes: (value) => (value instanceof Uint8Array ? undefined : "not bytes"),
+  integer: (value) =>
+    isInteger(value)
+      ? undefined
+      : Number.isInteger(value)
+        ? "of magnitude beyond 2^53 - 1, which no integer of an object is"
+        : "not an integer",
+  string: (value) =>
+    typeof value !== "string"
+      ? "not a string"
+      : hasLoneSurrogate(value)
+        ? "holds a lone surrogate, which no string of an object does"
+        : undefined,
+  boolean: (value) => (typeof value === "boolean" ? undefined : "not a boolean"),
+  any: () => undefined,
 };
 
 function* problemsAt(value: Value, type: Field, path: string): Generator<string> {
+  const problem = problemOf[type.type](value);
   const itemType = itemsOf(type);
-  if (!fits[type.type](value)) yield `${path}: ${mismatch[type.type]}`;
+  if (problem !== undefined) yield `${path}: ${problem}`;
   else if (itemType !== undefined) {
     const items = value as readonly Value[];
     for (const [index, item] of items.entries()) yield* problemsAt(item, itemType, `${path}/${index}`);
-    if (type.type === "set" && items.every(fits[itemType.type])) yield* problemsOfOrder(items, path);
+    if (type.type === "set") yield* problemsOfOrder(items, itemType, path);
   }
 }
 
-function* problemsOfOrder(items: readonly Value[], path: string): Generator<string> {
+/**
+ * why: an item that does not fit is passed over, and the one after it is held against the last that
+ * fits, since whatever takes its place leaves those two in the order they are in.
+ */
+function* problemsOfOrder(items: readonly Value[], itemType: Item, path: string): Generator<string> {
+  let last: Value | undefined;
   for (const [index, item] of items.entries()) {
-    if (index === 0) continue;
-    const order = encodedOrderOf(items[index - 1] as Value, item);
-    if (order === 0) yield `${path}/${index}: held twice, and a set holds each item once`;
-    else if (order > 0) yield `${path}/${index}: held after an item that its bytes come before`;
+    if (problemOf[itemType.type](item) !== undefined) continue;
+    if (last !== undefined) {
+      const order = encodedOrderOf(last, item);
+      if (order === 0) yield `${path}/${index}: held twice, and a set holds each item once`;
+      else if (order > 0) yield `${path}/${index}: held after an item that its bytes come before`;
+    }
+    last = item;
   }
 }
 

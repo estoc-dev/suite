@@ -14,10 +14,10 @@ const digest = new Uint8Array(32).fill(0x0f);
 const named = (value: Value) => [inspect(value, { breakLength: Number.POSITIVE_INFINITY }), value] as const;
 
 describe.each<[string, Field, readonly Value[], readonly Value[]]>([
-  ["an integer", integer, [0, -1, 2 ** 53, -(2 ** 53)], [1.5, "1", true]],
+  ["an integer", integer, [0, -1, 2 ** 53 - 1, -(2 ** 53 - 1)], [1.5, "1", true, 2 ** 53, -(2 ** 53)]],
   ["bytes", { type: "bytes" }, [new Uint8Array(), Uint8Array.of(0, 255), digest], ["00ff", 0, [0, 255], blob]],
   ["a link", { type: "link" }, [blob], [blob.link, digest, { link: blob.link }, {}]],
-  ["a string", string, ["", "text", "00ff"], [0, true, ["text"], blob, digest]],
+  ["a string", string, ["", "text", "00ff"], [0, true, ["text"], blob, digest, "\ud800"]],
   ["a boolean", boolean, [true, false], [0, "true"]],
   ["an array", arrayOf(string), [[], ["a"], ["b", "a", "a"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
   ["a set", setHolding(string), [[], ["a"], ["a", "b"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
@@ -30,7 +30,7 @@ describe.each<[string, Field, readonly Value[], readonly Value[]]>([
   });
 
   it.runIf(refused.length > 0).each(refused.map(named))("does not take %s", (_, value) => {
-    expect(() => holder.validate({ value })).toThrow(/#\/value: not /);
+    expect(() => holder.validate({ value })).toThrow("#/value: ");
   });
 });
 
@@ -82,6 +82,29 @@ describe("a set", () => {
       "#/value/4: held twice, and a set holds each item once",
     ]);
     expect(setOf(["c", "b", "a", "b", "c"])).toEqual(["a", "b", "c"]);
+  });
+
+  it("holds an item that does not fit apart from the order of the others", () => {
+    const holder = schema("Holder", { value: setHolding(string) });
+    expect(holder.problemsIn({ value: ["b", "a", "a", 7] })).toEqual([
+      "#/value/3: not a string",
+      "#/value/1: held after an item that its bytes come before",
+      "#/value/2: held twice, and a set holds each item once",
+    ]);
+    expect(holder.problemsIn({ value: ["b", 7, "a"] })).toEqual([
+      "#/value/1: not a string",
+      "#/value/2: held after an item that its bytes come before",
+    ]);
+  });
+
+  it.each<[string, Item, Value, string]>([
+    ["an integer", integer, 2 ** 53, "of magnitude beyond 2^53 - 1, which no integer of an object is"],
+    ["a string", string, "\ud800", "holds a lone surrogate, which no string of an object does"],
+  ])("says where %s that no object holds is, alone or among others", (_, items, unheld, problem) => {
+    const holder = schema("Holder", { value: setHolding(items), more: string });
+    expect(holder.problemsIn({ value: [unheld] })).toEqual(["#/more: left out", `#/value/0: ${problem}`]);
+    const fitting = items.type === "integer" ? 0 : "";
+    expect(holder.problemsIn({ value: [fitting, unheld] })).toEqual(["#/more: left out", `#/value/1: ${problem}`]);
   });
 
   it("holds each of two bytes that are equal once, though they are two arrays", () => {

@@ -50,8 +50,8 @@ const fields = {
 const note = schema("Note", fields);
 const tag = schema("Tag", fields);
 type Entry = DataOf<typeof note>;
-type Held = "names" | "attachments";
-const entryOf = (written: Schema<Entry>, data: Omit<Entry, Held> & Partial<Pick<Entry, Held>>) =>
+type DefaultedField = "names" | "attachments";
+const entryOf = (written: Schema<Entry>, data: Omit<Entry, DefaultedField> & Partial<Pick<Entry, DefaultedField>>) =>
   encodeObject(written, { names: [], attachments: [], ...data });
 const schemas = [note, tag].flatMap(({ blobs }) => blobs);
 const named = schema("Named", { name: string() });
@@ -1003,7 +1003,7 @@ describe("an index over another index", () => {
 describe("an index over the blobs that the rows of another index link to", () => {
   const cardSchema = schema("Card Link", { card: link(), by: string() });
   const noteCards = indexOverObjects(recordedStatements, note, cardSchema, ({ data }) =>
-    data.card === undefined ? [] : [{ card: data.card, by: data.names?.[0] ?? "" }],
+    data.card === undefined ? [] : [{ card: data.card, by: data.names[0] ?? "" }],
   );
   const blobSizeSchema = schema("Sized", { blob: link(), size: integer() });
   const blobSizes = functionGiving(blobSizeSchema, ({ link, bytes }) => [

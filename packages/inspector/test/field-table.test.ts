@@ -110,6 +110,17 @@ describe("the rows of an object", () => {
     },
   );
 
+  it("hold at the items of a set the problems of their order, beside an item of another type", async () => {
+    const tagged = schema("Tagged", { tags: set(string()) });
+    const { rows } = await tableOf({ tags: ["b", "a", "a", 7] }, tagged.link, ...tagged.blobs);
+    expect(rows.flatMap((row) => row.slot.parts.map(({ slot }) => slot.problems))).toEqual([
+      [],
+      ["held after an item that its bytes come before"],
+      ["held twice, and a set holds each item once"],
+      ["not a string"],
+    ]);
+  });
+
   it("hold at an item of a set the problem of its order", async () => {
     const tagged = schema("Tagged", { tags: set(string()) });
     const { rows } = await tableOf({ tags: ["b", "a", "a"] }, tagged.link, ...tagged.blobs);

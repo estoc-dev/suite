@@ -81,13 +81,13 @@ async function attachAcross({ connection, directory }: Attachment): Promise<stri
   return [];
 }
 
-function textsOfEachFor(call: Call): Promise<string[][]> {
+function runCall(call: Call): Promise<string[][]> {
   if ("puts" in call) return Promise.all(call.puts.map(putAndReadHeldTexts));
   return "putBeside" in call ? putAndReadTextsBeside(call.putBeside) : attachAcross(call.attachment);
 }
 
 addEventListener("message", async ({ data }: MessageEvent<Call>) => {
-  const reply: Reply = await textsOfEachFor(data).then(
+  const reply: Reply = await runCall(data).then(
     (textsOfEach) => ({ textsOfEach }),
     (error: unknown) => ({ error: String(error) }),
   );

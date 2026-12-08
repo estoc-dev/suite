@@ -4,8 +4,8 @@ export interface SqliteConnection {
   /** must: leave the statement holding no read lock on a file when returning, as the caller goes through the rows after. */
   run(statement: string, values: readonly SqliteValue[]): Record<string, SqliteValue>[];
   /**
-   * - must: attach under `schemaName` the file that `database.open()` opens, and refuse a `database` whose
-   *   file this connection would look for elsewhere than `open()` does.
+   * - must: attach under `schemaName` no file but the one that `database.open()` opens, and refuse a
+   *   `database` whose file this connection would look for elsewhere than `open()` does.
    * - must: where `database` opens one in memory, or none is given, attach a database in memory that nothing
    *   else reads.
    */

@@ -12,7 +12,7 @@ declare global {
   var attachAcross: (attachment: Attachment) => Promise<void>;
 }
 
-const textsOfEachFor = (call: Call) =>
+const sendCall = (call: Call) =>
   new Promise<TextsOfEach>((resolve, reject) => {
     worker.addEventListener(
       "message",
@@ -22,8 +22,8 @@ const textsOfEachFor = (call: Call) =>
     worker.postMessage(call);
   });
 
-globalThis.putAndReadHeldTexts = (puts) => textsOfEachFor({ puts });
-globalThis.putAndReadTextsBeside = (putBeside) => textsOfEachFor({ putBeside });
+globalThis.putAndReadHeldTexts = (puts) => sendCall({ puts });
+globalThis.putAndReadTextsBeside = (putBeside) => sendCall({ putBeside });
 globalThis.attachAcross = async (attachment) => {
-  await textsOfEachFor({ attachment });
+  await sendCall({ attachment });
 };

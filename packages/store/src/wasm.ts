@@ -48,8 +48,8 @@ class WasmConnection implements SqliteConnection {
     if (database !== undefined && !(database instanceof WasmDatabase))
       throw new Error("the database to attach is not one that `wasmMemoryDatabase` or `openOriginDirectory` gave");
     // why: where what is made of its databases fails, a directory closes the connections it opened and has
-    // no way to close another. A connection also locks each file it attaches as it locks its own, which
-    // suits the files of its directory alone.
+    // no way to close another. One opened on a database in memory, besides, was not told to keep its locks
+    // on the files it attaches, as those of a directory need.
     if (database?.directory !== undefined && database.directory !== this.#directory)
       throw new Error("the database to attach is of a directory, and the connection was not opened in it");
     this.run("ATTACH DATABASE ? AS ?", [database?.name ?? memoryName, schemaName]);

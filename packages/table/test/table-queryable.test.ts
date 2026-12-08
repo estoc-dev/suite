@@ -163,6 +163,17 @@ describe("the rows of a table of a schema", () => {
     expect(linksOf(await queryable.rowsOf(middle, cards, ["at"]))).toEqual(linksOf([second, first]));
   });
 
+  it("are counted as far as the snapshot read", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    await write(store, ...varied.slice(0, 2), encodeObject(other, { at: 1 }));
+    const early = await store.snapshot();
+    await write(store, ...varied.slice(2));
+
+    expect(await queryable.rowCountOf(await store.snapshot(), cards)).toBe(varied.length);
+    expect(await queryable.rowCountOf(early, cards)).toBe(2);
+  });
+
   it("are refused on a snapshot of another store", async () => {
     const snapshot = await newStore().snapshot();
     await expect(new TableQueryable(newStore()).rowsOf(snapshot, cards, [])).rejects.toThrow(

@@ -151,7 +151,7 @@ describe("a task", () => {
     await tasks.run({ outcomeAt: async () => ({ output: "soup" }) });
     expect(toldCounts).toEqual([]);
     await tasks.run(taskWritingNote("soup"));
-    expect(toldCounts).toEqual([queryable.collectionOf(await queryable.store.snapshot()).blobCount]);
+    expect(toldCounts).toEqual([(await queryable.store.snapshot()).blobCount]);
   });
 
   it("tells no count as the store refuses its batch", async () => {

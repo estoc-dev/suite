@@ -92,7 +92,7 @@ export const recordedIn = async (queryable: CollectionQueryable): Promise<Link<u
   recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
 
 export const blobCountOf = async (queryable: CollectionQueryable): Promise<number> =>
-  queryable.collectionOf(await queryable.store.snapshot()).blobCount;
+  (await queryable.store.snapshot()).blobCount;
 
 export interface ListedContact {
   readonly identifier: Link<unknown>;

@@ -108,13 +108,13 @@ describe("a collection bound to a snapshot of a store", () => {
 
   it("taken at the count of an earlier one, gives what that one gave", async () => {
     const queryable = await queryableHolding(open);
-    const { blobCount } = queryable.collectionOf(await queryable.store.snapshot());
+    const { blobCount } = await queryable.store.snapshot();
     await queryable.store.commit(batchOf(shut, late));
     const earlier = queryable.collectionOf(await queryable.store.snapshotAt(blobCount));
     expect(earlier.blobCount).toBe(blobCount);
     expect(await namesOf(shopRows.boundTo(earlier))).toEqual(["open"]);
     expect(await citiesOf(shopRows.linksAt("home").rowsOf(place).boundTo(earlier))).toEqual(["Lisbon"]);
-    const { blobCount: heldCount } = queryable.collectionOf(await queryable.store.snapshot());
+    const { blobCount: heldCount } = await queryable.store.snapshot();
     expect(
       await namesOf(shopRows.boundTo(queryable.collectionOf(await queryable.store.snapshotAt(heldCount)))),
     ).toEqual(["late", "open", "shut"]);
@@ -266,13 +266,13 @@ describe("what is made of a collection bound to a snapshot", () => {
     expect(failures.map(({ data }) => [data.input.link, data.error])).toEqual([[shut.link, "shut is not read"]]);
   });
 
-  it("is put together with what is bound to the same snapshot, and with nothing bound to another", async () => {
+  it("is put together with what is bound to the same collection, and with nothing bound to another of the same snapshot", async () => {
     const queryable = await queryableHolding(open, shut);
-    const snapshot = queryable.collectionOf(await queryable.store.snapshot());
+    const snapshot = await queryable.store.snapshot();
+    const [collection, other] = [queryable.collectionOf(snapshot), queryable.collectionOf(snapshot)];
     const [two, three] = [shopRows.rowsWhere("count", 2), shopRows.rowsWhere("count", 3)];
-    expect(await namesOf(two.boundTo(snapshot).union(three.boundTo(snapshot)))).toEqual(["open", "shut"]);
-    const other = queryable.collectionOf(await queryable.store.snapshot());
-    expect(() => two.boundTo(snapshot).union(three.boundTo(other))).toThrow(/more than one/);
+    expect(await namesOf(two.boundTo(collection).union(three.boundTo(collection)))).toEqual(["open", "shut"]);
+    expect(() => two.boundTo(collection).union(three.boundTo(other))).toThrow(/more than one/);
   });
 
   it("joined to the rows of an index, is read of its own source whatever that index is bound to", async () => {

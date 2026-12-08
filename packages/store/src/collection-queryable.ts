@@ -33,9 +33,10 @@ class CollectionQueryableOf implements CollectionQueryable {
     return this.#collectionOfMembers({ of: "listed", links: await readMembers(this.store, link) });
   }
 
-  collectionOf({ store, blobCount }: Snapshot): Collection {
-    if (store !== this.store) throw new Error("the snapshot is of another store than the one this queryable reads");
-    return this.#collectionOfMembers({ of: "blobs", blobCount });
+  collectionOf(snapshot: Snapshot): Collection {
+    if (!snapshot.isOf(this.store))
+      throw new Error("the snapshot is of another store than the one this queryable reads");
+    return this.#collectionOfMembers({ of: "blobs", blobCount: snapshot.blobCount });
   }
 
   #collectionOfMembers(blobs: HeldMembersQuery): Collection {

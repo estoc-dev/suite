@@ -403,7 +403,7 @@ describe("a client of a runtime that is given the list of an index", () => {
   }
 
   const blobCountOf = async (queryable: CollectionQueryable): Promise<number> =>
-    (await queryable.collectionOf(await queryable.store.snapshot()).members()).length;
+    (await queryable.store.snapshot()).blobCount;
 
   const textsIn = (rows: readonly Uint8Array[]) => rows.map((bytes) => decodeObject(bytes, notedTextSchema).data.text);
 

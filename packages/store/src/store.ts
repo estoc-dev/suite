@@ -7,8 +7,8 @@ import type { BlobsBackend } from "./blobs-backend.ts";
  * so the first so many stay the same whatever is written after, and hold the closure of each of them.
  */
 export interface Snapshot {
-  readonly store: Store;
   readonly blobCount: number;
+  isOf(store: Store): boolean;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
@@ -38,20 +38,24 @@ export interface Store {
 }
 
 class SnapshotOfFirst implements Snapshot {
-  readonly store: Store;
   readonly blobCount: number;
+  readonly #store: Store;
   readonly #backend: BlobsBackend;
 
   constructor(store: Store, blobCount: number, backend: BlobsBackend) {
-    this.store = store;
+    this.#store = store;
     this.blobCount = blobCount;
     this.#backend = backend;
+  }
+
+  isOf(store: Store): boolean {
+    return store === this.#store;
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.store.get(link) : undefined;
+    return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.#store.get(link) : undefined;
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {

@@ -17,8 +17,7 @@ import {
 
 const sortedLinksOf = (blobs: Iterable<Uint8Array>) => Array.from(blobs, (bytes) => linkOf(bytes)).sort();
 
-const blobCountOf = async (queryable: CollectionQueryable) =>
-  queryable.collectionOf(await queryable.store.snapshot()).blobCount;
+const blobCountOf = async (queryable: CollectionQueryable) => (await queryable.store.snapshot()).blobCount;
 
 describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {

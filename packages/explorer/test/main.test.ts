@@ -67,7 +67,8 @@ async function start(args: readonly string[]) {
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    return await (await new CollectionQueryable(backend).snapshot()).members();
+    const queryable = new CollectionQueryable(backend);
+    return await queryable.collectionOf(await queryable.store.snapshot()).members();
   } finally {
     backend.close();
   }
@@ -241,7 +242,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => reopened.close());
     const queryable = new CollectionQueryable(reopened);
     const outbounds: unknown[] = [];
-    for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
+    for (const statement of await recordedStatements
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+      .members()) {
       const outbound = await readObjectNaming(queryable.store, statement, outboundSchema);
       if (outbound !== undefined) outbounds.push(outbound.data);
     }

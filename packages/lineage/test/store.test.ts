@@ -73,7 +73,7 @@ async function readHeads(
   const heads: Link<LineageNodeObject>[] = [];
   for await (const { data } of rows
     .rowsWhere("of", new LinkValue(key))
-    .boundTo(await queryable.snapshot())
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
     .orderedBy("head"))
     heads.push(data.head.link);
   return heads;
@@ -150,7 +150,10 @@ describe("an index that reads by a schema lineage", () => {
     await queryable.store.commit(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
     const titledNotes = indexOver(writtenObjects, titledNotesOfBlob);
     const rows: DataOf<typeof titled>[] = [];
-    for await (const { data } of titledNotes.boundTo(await queryable.snapshot()).orderedBy("text")) rows.push(data);
+    for await (const { data } of titledNotes
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+      .orderedBy("text"))
+      rows.push(data);
     expect(rows).toEqual([
       { text: "titled", title: "Greeting" },
       { text: "untitled", title: "" },

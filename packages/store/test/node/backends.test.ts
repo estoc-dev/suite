@@ -450,14 +450,14 @@ describe("a collection queryable given a database of another SQLite than its blo
       "not one of the SQLite that opened this connection",
     );
     await expect(access(path)).rejects.toThrow(/ENOENT/);
-    await new CollectionQueryable(blobs).snapshot();
+    await new CollectionQueryable(blobs).store.snapshot();
   });
 
   it("is refused where the blobs are in a file of Node", async () => {
     const blobs = openBlobs(await makeTemporaryPath());
     const database = await wasmMemoryDatabase();
     expect(() => new CollectionQueryable(blobs, functionsMade(), database)).toThrow("not one that `nodeDatabase` gave");
-    await new CollectionQueryable(blobs).snapshot();
+    await new CollectionQueryable(blobs).store.snapshot();
   });
 });
 
@@ -531,7 +531,7 @@ describe("a store whose backend has its outcomes in a file", () => {
         new FunctionTable([textsOfBlob]),
         nodeDatabase(keptOutcomesPath),
       );
-      const rows = indexOver(heldBlobs, textsOfBlob).boundTo(await queryable.snapshot());
+      const rows = indexOver(heldBlobs, textsOfBlob).boundTo(queryable.collectionOf(await queryable.store.snapshot()));
       const texts: string[] = [];
       for await (const { data } of rows.orderedBy("text")) texts.push(data.text);
       const failures: string[] = [];
@@ -599,7 +599,9 @@ describe("a store whose backend has its outcomes in a file", () => {
     );
     const backend = new BlobsBackend(nodeDatabase(files.blobsPath));
     const queryable = new CollectionQueryable(backend, functionsMade(), nodeDatabase(files.keptOutcomesPath));
-    const rows = await listOf(indexOver(heldBlobs, summaries).boundTo(await queryable.snapshot()));
+    const rows = await listOf(
+      indexOver(heldBlobs, summaries).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+    );
     backend.close();
     const database = openDatabaseAt(files.keptOutcomesPath);
     const values = database
@@ -644,7 +646,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     const rows = await listOf(
       heldBlobs
         .rowsOf(rankSchema)
-        .boundTo(await queryable.snapshot())
+        .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
         .orderedBy("rank"),
     );
     backend.close();

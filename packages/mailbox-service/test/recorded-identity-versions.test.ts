@@ -17,7 +17,7 @@ async function queryableRecording(
 }
 
 const recordedIdentityVersionsIn = async (queryable: CollectionQueryable) =>
-  dataOf(recordedIdentityVersions.boundTo(await queryable.snapshot()));
+  dataOf(recordedIdentityVersions.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
 
 describe("the recorded identity versions", () => {
   it("hold the identifier and the link of a Signed Identity that a Written Object among the records links to, and none of one that is held and not recorded", async () => {

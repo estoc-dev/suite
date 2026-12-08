@@ -11,7 +11,8 @@ import {
 } from "../src/index.ts";
 import { newQueryable, noteAt, record, revise, write } from "./store.ts";
 
-const currentIn = async (queryable: CollectionQueryable) => currentNoteVersions.boundTo(await queryable.snapshot());
+const currentIn = async (queryable: CollectionQueryable) =>
+  currentNoteVersions.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
 
 async function currentVersions(queryable: CollectionQueryable): Promise<Link<NoteVersionObject>[]> {
   const versions: Link<NoteVersionObject>[] = [];
@@ -33,7 +34,7 @@ describe("the notes of a store", () => {
     const note = await write(queryable, "milk", 1000);
     const heldNote = noteAt(5);
     await queryable.store.commit({ roots: [heldNote.link], blobs: blobsOf(heldNote) });
-    expect(await notes.boundTo(await queryable.snapshot()).members()).toEqual([note]);
+    expect(await notes.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members()).toEqual([note]);
   });
 });
 
@@ -43,7 +44,9 @@ describe("the versions of a note", () => {
     const note = await write(queryable, "milk", 1000);
     await write(queryable, "call Bob", 1500);
     await revise(queryable, note, "milk, eggs", 2000);
-    const versions = noteVersions.rowsWhere("note", new LinkValue(note)).boundTo(await queryable.snapshot());
+    const versions = noteVersions
+      .rowsWhere("note", new LinkValue(note))
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     const texts: string[] = [];
     for await (const { data } of versions.orderedBy("at")) texts.push(data.text);
     expect(texts).toEqual(["milk", "milk, eggs"]);

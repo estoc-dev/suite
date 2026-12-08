@@ -46,7 +46,9 @@ describe("a store", () => {
       statements: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
-    const [row] = await listOf(recordedKeys.rowsWhere("name", "a").boundTo(await queryable.snapshot()));
+    const [row] = await listOf(
+      recordedKeys.rowsWhere("name", "a").boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+    );
     expect(row?.data.secret.link).toBe(secret.link);
     expect(await recordedStatementsIn(queryable)).toEqual([key.link]);
   });
@@ -62,7 +64,7 @@ describe("ReceiveBundleTask", () => {
     );
     await tasksAt(queryable).run(new ReceiveBundleTask(bundle));
     expect(await queryable.store.get(secret.link)).toEqual(secret.bytes);
-    expect(await listOf(recordedKeys.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await listOf(recordedKeys.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 });
 

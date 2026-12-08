@@ -140,7 +140,7 @@ async function waitingCountAt(
 }
 
 const statementsIn = async (queryable: CollectionQueryable) =>
-  recordedStatements.boundTo(await queryable.snapshot()).members();
+  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
 
 async function inboundCountOf(queryable: CollectionQueryable, bundle: Link<unknown>): Promise<number> {
   let count = 0;

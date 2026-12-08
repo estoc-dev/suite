@@ -139,9 +139,9 @@ describe("an index bound to a collection that a store holds", () => {
     const members: Link<unknown>[] = [soup.link, stew.link];
     const collection = await collectionIn(queryable, members);
 
-    const rowsOfMembers = (await rowDataOf(texts.boundTo(await queryable.snapshot()))).filter(({ note }) =>
-      members.includes(note.link),
-    );
+    const rowsOfMembers = (
+      await rowDataOf(texts.boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+    ).filter(({ note }) => members.includes(note.link));
     expect(await rowDataOf(texts.boundTo(collection))).toEqual(rowsOfMembers);
     expect(rowsOfMembers.map(({ text }) => text)).toEqual(["soup", "stew"]);
   });
@@ -169,7 +169,8 @@ describe("an index bound to a collection that a store holds", () => {
 
     const indexes = [texts, ...recordedTextIndexes];
     const rowsInQueryable: Text[][] = [];
-    for (const index of indexes) rowsInQueryable.push(await rowDataOf(index.boundTo(await queryable.snapshot())));
+    for (const index of indexes)
+      rowsInQueryable.push(await rowDataOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot()))));
     expect(rowsInQueryable.map((rows) => rows.map(({ text }) => text))).toEqual([
       ["salad", "soup", "stew"],
       ["soup", "stew"],
@@ -192,7 +193,10 @@ describe("an index bound to a collection that a store holds", () => {
     const collection = await collectionIn(queryable, [recordOf(soup.link).link, salad.link]);
 
     for (const index of recordedTextIndexes) {
-      expect(await textsOf(index.boundTo(await queryable.snapshot()))).toEqual(["salad", "soup"]);
+      expect(await textsOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "salad",
+        "soup",
+      ]);
       expect(await textsOf(index.boundTo(collection))).toEqual(["soup"]);
     }
     expect(await textsOf(texts.boundTo(collection))).toEqual(["salad"]);
@@ -249,7 +253,10 @@ describe("an index bound to a collection that a store holds", () => {
     const [soup, salad] = [note("soup"), note("salad")];
     await keepIn(queryable, [soup, salad]);
     const collection = await collectionIn(queryable, [soup.link]);
-    expect(await textsOf(shouted.boundTo(await queryable.snapshot()))).toEqual(["SALAD", "SOUP"]);
+    expect(await textsOf(shouted.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "SALAD",
+      "SOUP",
+    ]);
     expect(await textsOf(shouted.boundTo(collection))).toEqual(["SOUP"]);
   });
 

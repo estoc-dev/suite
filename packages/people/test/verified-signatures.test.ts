@@ -57,7 +57,7 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
   });
 
 async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
-  const rows = collection.boundTo(await queryable.snapshot());
+  const rows = collection.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
   const data: VerifiedSignatureData[] = [];
   for await (const row of rows) data.push(row.data);
   const failedInputs: Link<unknown>[] = [];

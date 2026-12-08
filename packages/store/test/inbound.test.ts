@@ -165,7 +165,7 @@ describe("what ReceiveBundleTask records", () => {
     const rows = await listOf(
       cameIn
         .rowsWhere("bundle", new LinkValue(bundle.link))
-        .boundTo(await queryable.snapshot())
+        .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
         .orderedBy("at"),
     );
     expect(rows.map(({ data }) => data.at)).toEqual([1000, 1001]);
@@ -177,7 +177,9 @@ describe("what ReceiveBundleTask records", () => {
     const sentInbound = encodeObject(inboundSchema, { bundle: new LinkValue(note.link as Link<never>), at: 0 });
     await receive(bundleOf(sentInbound, [note.bytes, ...anything.blobs, ...inboundSchema.blobs]), 1000);
     expect(await queryable.store.get(sentInbound.link)).toEqual(sentInbound.bytes);
-    const rows = await listOf(cameIn.boundTo(await queryable.snapshot()).orderedBy("bundle", "at"));
+    const rows = await listOf(
+      cameIn.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("bundle", "at"),
+    );
     expect(rows.map(({ data }) => data)).toEqual([{ bundle: new LinkValue(sentInbound.link), at: 1000 }]);
   });
 });

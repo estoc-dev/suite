@@ -1,8 +1,9 @@
 import type { Bytes, Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { type Batch, closureIn } from "./batch.ts";
-import { boundSourceOf, type Collection } from "./collection.ts";
+import type { Batch } from "./batch.ts";
+import type { Collection } from "./collection.ts";
 import type { CollectionQueryable } from "./collection-queryable.ts";
+import type { Snapshot } from "./store.ts";
 
 export interface Reading {
   readonly at: UnixMilliseconds;
@@ -47,20 +48,22 @@ export async function settledOutcomeOf<O>(task: Task<O>, reading: Reading): Prom
 class StoreReading implements Reading {
   readonly at: UnixMilliseconds;
   readonly snapshot: Collection;
+  readonly #blobs: Snapshot;
 
-  constructor(at: UnixMilliseconds, snapshot: Collection) {
+  constructor(at: UnixMilliseconds, blobs: Snapshot, snapshot: Collection) {
     this.at = at;
+    this.#blobs = blobs;
     this.snapshot = snapshot;
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return boundSourceOf(this.snapshot).get(link);
+    return this.#blobs.get(link);
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
-    return closureIn(this, link, "the snapshot of the reading");
+    return this.#blobs.closure(link);
   }
 }
 
@@ -85,8 +88,8 @@ class StoreTasks implements Tasks {
      * with the `at` of its reading, and the clock does not go back, nothing in the snapshot is stamped
      * later than `at`.
      */
-    const snapshot = await this.#queryable.snapshot();
-    return new StoreReading(this.#clock(), snapshot);
+    const blobs = await this.#queryable.store.snapshot();
+    return new StoreReading(this.#clock(), blobs, this.#queryable.collectionOf(blobs));
   }
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {

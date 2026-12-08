@@ -116,7 +116,10 @@ describe("an index over records", () => {
       [entryOf(note, { names: ["b", "a"] }), entryOf(tag, { names: ["tag"], of: new LinkValue(unlistedNote.link) })],
       [unlistedNote.bytes, ...schemas],
     );
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a", "b"]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   it("holds a row once, however many objects give it", async () => {
@@ -126,7 +129,7 @@ describe("an index over records", () => {
       [entryOf(note, { names: ["a"], n: 1 }), entryOf(note, { names: ["a", "a"], n: 2 })],
       schemas,
     );
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a"]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
   });
 
   describe("with its rows ordered by some of their fields", () => {
@@ -138,7 +141,7 @@ describe("an index over records", () => {
       const queryable = newQueryable();
       const attachments = linkedObjects.map(({ link }) => new LinkValue(link));
       await recordIn(queryable, [entryOf(note, { attachments })], batchOf(linkedObjects, schemas).blobs);
-      return rows.boundTo(await queryable.snapshot());
+      return rows.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     }
 
     it("gives a row that leaves a field out before those that hold any value, and numbers in their order", async () => {
@@ -176,7 +179,7 @@ describe("an index over records", () => {
         const labeledRows = indexOverObjects(recordedStatements, note, labeled, () => entries);
         const queryable = newQueryable();
         await recordIn(queryable, [entryOf(note, {})], schemas);
-        const rows = labeledRows.boundTo(await queryable.snapshot()).orderedBy(field);
+        const rows = labeledRows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy(field);
         expect((await rowDataOf(rows)).map(({ id }) => id)).toEqual(["without", "with"]);
       },
     );
@@ -208,7 +211,7 @@ describe("an index over records", () => {
       const wideRows = indexOverObjects(recordedStatements, note, wide, () => entries);
       const queryable = newQueryable();
       await recordIn(queryable, [entryOf(note, {})], schemas);
-      const rows = wideRows.boundTo(await queryable.snapshot()).orderedBy(...names);
+      const rows = wideRows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy(...names);
       const byLink = entries.map((each) => encodeObject(wide, each)).sort((a, b) => (a.link < b.link ? -1 : 1));
       expect(byLink.map(({ data }) => data.field63)).not.toEqual([1, 2, 3, 4]);
       expect((await rowDataOf(rows)).map(({ field63 }) => field63)).toEqual([1, 2, 3, 4]);
@@ -251,7 +254,9 @@ describe("an index over records", () => {
     const queryable = newQueryable();
     await recordIn(queryable, [entryOf(note, { card: new LinkValue(inside.link) })], [inside.bytes, ...schemas]);
     await queryable.store.commit(batchOf([outside]));
-    expect(await namesOf(givenNames.boundTo(await queryable.snapshot()))).toEqual(["inside"]);
+    expect(await namesOf(givenNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "inside",
+    ]);
   });
 
   it("gives rows that depend on an object's closure", async () => {
@@ -267,14 +272,21 @@ describe("an index over records", () => {
       cards.map(({ link }) => entryOf(note, { card: new LinkValue(link) })),
       [...cards.map(({ bytes }) => bytes), ...schemas],
     );
-    expect(await namesOf(cardNames.boundTo(await queryable.snapshot()))).toEqual(["Alice", "Bob"]);
+    expect(await namesOf(cardNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "Alice",
+      "Bob",
+    ]);
   });
 
   it("holds the rows of each index that it is a union of, each row once", async () => {
     const noteOrTagNames = noteNames.union(indexOverObjects(recordedStatements, tag, named, namedOf));
     const queryable = newQueryable();
     await recordIn(queryable, [entryOf(note, { names: ["a", "b"] }), entryOf(tag, { names: ["b", "c"] })], schemas);
-    expect(await namesOf(noteOrTagNames.boundTo(await queryable.snapshot()))).toEqual(["a", "b", "c"]);
+    expect(await namesOf(noteOrTagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 });
 
@@ -307,10 +319,12 @@ describe("an index whose rows read a blob of a recorded object's closure", () =>
     const givenObjects: Link<unknown>[] = [];
     const aboutNames = aboutNamesNoting(givenObjects);
     const { queryable, readOverride } = await queryableFailingToRead(() => Promise.reject(readError));
-    await expect(rowDataOf(aboutNames.boundTo(await queryable.snapshot()))).rejects.toBe(readError);
+    await expect(rowDataOf(aboutNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toBe(
+      readError,
+    );
     expect(givenObjects).toEqual([]);
     delete readOverride.get;
-    expect(await namesOf(aboutNames.boundTo(await queryable.snapshot()))).toEqual(["a"]);
+    expect(await namesOf(aboutNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
     expect(givenObjects).toEqual([record.link]);
   });
 
@@ -318,9 +332,9 @@ describe("an index whose rows read a blob of a recorded object's closure", () =>
     const givenObjects: Link<unknown>[] = [];
     const aboutNames = aboutNamesNoting(givenObjects);
     const { queryable } = await queryableFailingToRead(async () => undefined);
-    await expect(rowDataOf(aboutNames.boundTo(await queryable.snapshot()))).rejects.toThrow(
-      `${record.link} is read of a store that gives no blob for ${about.link} of its closure`,
-    );
+    await expect(
+      rowDataOf(aboutNames.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+    ).rejects.toThrow(`${record.link} is read of a store that gives no blob for ${about.link} of its closure`);
     expect(givenObjects).toEqual([]);
   });
 });
@@ -345,8 +359,10 @@ describe("an index that fails on something it reads", () => {
 
   it("gives the rows of what else it reads, and has a failure of what it threw on with the message", async () => {
     const queryable = await queryableRecording(unreadable, readable);
-    expect(await namesOf(readableNames.boundTo(await queryable.snapshot()))).toEqual(["a"]);
-    expect(await failuresOf(readableNames.boundTo(await queryable.snapshot()))).toEqual([
+    expect(await namesOf(readableNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+    ]);
+    expect(await failuresOf(readableNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { input: unreadable.link, error: "does not read" },
     ]);
   });
@@ -356,7 +372,9 @@ describe("an index that fails on something it reads", () => {
       throw 7;
     });
     const queryable = await queryableRecording(readable);
-    expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([{ input: readable.link, error: "7" }]);
+    expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      { input: readable.link, error: "7" },
+    ]);
   });
 
   it("fails on a recorded object when the data of a row does not fit its schema", async () => {
@@ -364,8 +382,8 @@ describe("an index that fails on something it reads", () => {
       object.data.names[0] === "unreadable" ? [{ name: 1 as unknown as string }] : namedOf(object),
     );
     const queryable = await queryableRecording(unreadable, readable);
-    expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["a"]);
-    expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([
+    expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
+    expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { input: unreadable.link, error: expect.stringContaining("#/name: not a string") },
     ]);
   });
@@ -376,8 +394,8 @@ describe("an index that fails on something it reads", () => {
       readableNamedOf(object);
     });
     const queryable = await queryableRecording(unreadable, readable);
-    expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["a"]);
-    expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([
+    expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
+    expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { input: unreadable.link, error: "does not read" },
     ]);
   });
@@ -386,14 +404,23 @@ describe("an index that fails on something it reads", () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = newQueryable(backendNoting(requestedLinks));
     await recordIn(queryable, [readable], schemas);
-    expect(await failuresOf(readableNames.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await failuresOf(readableNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+      [],
+    );
     await recordIn(queryable, [unreadable]);
-    expect(await failuresOf(readableNames.boundTo(await queryable.snapshot()))).toHaveLength(1);
+    expect(
+      await failuresOf(readableNames.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+    ).toHaveLength(1);
     requestedLinks.length = 0;
     await recordIn(queryable, [entryOf(note, { names: ["b"] })]);
-    expect(await namesOf(readableNames.boundTo(await queryable.snapshot()))).toEqual(["a", "b"]);
+    expect(await namesOf(readableNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+      "b",
+    ]);
     expect(requestedLinks).not.toContain(unreadable.link);
-    expect(await failuresOf(readableNames.boundTo(await queryable.snapshot()))).toHaveLength(1);
+    expect(
+      await failuresOf(readableNames.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+    ).toHaveLength(1);
   });
 
   it("has no failure where the store failed to give what its rows read, and a later reading reads that again", async () => {
@@ -411,21 +438,27 @@ describe("an index that fails on something it reads", () => {
     );
     await recordIn(queryable, [record], [about.bytes, ...schemas]);
     isGone = true;
-    await expect(rowDataOf(aboutNames.boundTo(await queryable.snapshot()))).rejects.toBe(diskError);
+    await expect(rowDataOf(aboutNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toBe(
+      diskError,
+    );
     isGone = false;
-    expect(await namesOf(aboutNames.boundTo(await queryable.snapshot()))).toEqual(["a"]);
-    expect(await failuresOf(aboutNames.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await namesOf(aboutNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
+    expect(await failuresOf(aboutNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   describe("read by another index", () => {
     it("has its failure among its own results, and not among those of that index, which is read as it is", async () => {
       const upperNames = upperNamesOf(readableNames);
       const queryable = await queryableRecording(unreadable, readable);
-      expect(await namesOf(upperNames.boundTo(await queryable.snapshot()))).toEqual(["A"]);
-      expect(await failuresOf(upperNames.boundTo(await queryable.snapshot()))).toEqual([]);
-      expect(await failuresOf(readableNames.boundTo(await queryable.snapshot()))).toEqual([
-        { input: unreadable.link, error: "does not read" },
+      expect(await namesOf(upperNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "A",
       ]);
+      expect(await failuresOf(upperNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+        [],
+      );
+      expect(await failuresOf(readableNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+        [{ input: unreadable.link, error: "does not read" }],
+      );
     });
 
     it("gives that index, as a failure of its own, the row that its rows throw on", async () => {
@@ -434,11 +467,14 @@ describe("an index that fails on something it reads", () => {
         return [data];
       });
       const queryable = await queryableRecording(unreadable, readable);
-      expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["a"]);
-      expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([
+      expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
+      expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
         { input: encodeObject(named, { name: "unreadable" }).link, error: "does not read" },
       ]);
-      expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a", "unreadable"]);
+      expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "a",
+        "unreadable",
+      ]);
     });
   });
 });
@@ -450,10 +486,13 @@ describe("an index over records, read of a later snapshot", () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = newQueryable(backendNoting(requestedLinks));
     await recordIn(queryable, [first], schemas);
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a"]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
     await recordIn(queryable, [second]);
     requestedLinks.length = 0;
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a", "b"]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+      "b",
+    ]);
     expect(requestedLinks).toContain(second.link);
     expect(requestedLinks).not.toContain(first.link);
   });
@@ -462,23 +501,28 @@ describe("an index over records, read of a later snapshot", () => {
     const tagNames = indexOverObjects(recordedStatements, tag, named, namedOf);
     const queryable = newQueryable();
     await recordIn(queryable, [first, entryOf(tag, { names: ["t"] })], schemas);
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a"]);
-    expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["t"]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
+    expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["t"]);
   });
 
   it("takes in the objects that are recorded through another store on the same backend", async () => {
     const backend = new BlobsBackend(memoryDatabase());
     const [queryable, other] = [newQueryable(backend), new Store(backend)];
     await recordIn(queryable, [first], schemas);
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a"]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
     await other.commit({ statements: [second.link], blobs: batchOf([second]).blobs });
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a", "b"]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   it("gives the same rows to readings that overlap", async () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first, second], schemas);
-    const snapshots = await Promise.all([queryable.snapshot(), queryable.snapshot()]);
+    const snapshots = (await Promise.all([queryable.store.snapshot(), queryable.store.snapshot()])).map((snapshot) =>
+      queryable.collectionOf(snapshot),
+    );
     expect(await Promise.all(snapshots.map((snapshot) => namesOf(noteNames.boundTo(snapshot))))).toEqual([
       ["a", "b"],
       ["a", "b"],
@@ -497,13 +541,18 @@ describe("an index over records, read of a later snapshot", () => {
       }),
     );
     await recordIn(queryable, [first], schemas);
-    await rowDataOf(noteNames.boundTo(await queryable.snapshot()));
+    await rowDataOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     await recordIn(queryable, [second]);
     isGone = true;
-    await expect(rowDataOf(noteNames.boundTo(await queryable.snapshot()))).rejects.toBe(diskError);
+    await expect(rowDataOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toBe(
+      diskError,
+    );
     isGone = false;
     requestedLinks.length = 0;
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a", "b"]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+      "b",
+    ]);
     expect(requestedLinks).not.toContain(first.link);
   });
 });
@@ -526,14 +575,16 @@ describe("the rows of an index", () => {
   it("are each given once when gone through", async () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first, second, third], schemas);
-    const names = (await rowDataOf(countedNotes.boundTo(await queryable.snapshot()))).map(({ name }) => name);
+    const names = (await rowDataOf(countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(
+      ({ name }) => name,
+    );
     expect(names.sort()).toEqual(["a", "b", "c"]);
   });
 
   it("are counted, all of them and those of them that hold a value", async () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first, second, third], schemas);
-    const rows = countedNotes.boundTo(await queryable.snapshot());
+    const rows = countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await rows.memberCount()).toBe(3);
     expect(await rows.rowsWhere("n", 2).memberCount()).toBe(1);
     expect(await rows.rowsWhere("n", 4).memberCount()).toBe(0);
@@ -542,7 +593,7 @@ describe("the rows of an index", () => {
   it("are the same in each order", async () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first, second, third], schemas);
-    const rows = countedNotes.boundTo(await queryable.snapshot());
+    const rows = countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await rowDataOf(rows.orderedBy("name"))).toEqual([
       { name: "a", n: 3 },
       { name: "b", n: 2 },
@@ -558,11 +609,15 @@ describe("the rows of an index", () => {
   it("are put in each order with the rows given since an earlier reading", async () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first], schemas);
-    expect(await sortedNamesOf(countedNotes.boundTo(await queryable.snapshot()))).toEqual(["a"]);
+    expect(await sortedNamesOf(countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+      ["a"],
+    );
     await recordIn(queryable, [second]);
-    expect(await sortedCountsOf(countedNotes.boundTo(await queryable.snapshot()))).toEqual([1, 3]);
+    expect(
+      await sortedCountsOf(countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+    ).toEqual([1, 3]);
     await recordIn(queryable, [third]);
-    const rows = countedNotes.boundTo(await queryable.snapshot());
+    const rows = countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await sortedNamesOf(rows)).toEqual(["a", "b", "c"]);
     expect(await sortedCountsOf(rows)).toEqual([1, 2, 3]);
   });
@@ -570,9 +625,11 @@ describe("the rows of an index", () => {
   it("keep to their snapshot, in an order asked for after a later one gave more", async () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first], schemas);
-    const rows = countedNotes.boundTo(await queryable.snapshot());
+    const rows = countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     await recordIn(queryable, [second]);
-    expect(await sortedNamesOf(countedNotes.boundTo(await queryable.snapshot()))).toEqual(["a", "c"]);
+    expect(await sortedNamesOf(countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+      ["a", "c"],
+    );
     expect(await sortedNamesOf(rows)).toEqual(["a"]);
   });
 });
@@ -594,8 +651,13 @@ describe("an index over blobs", () => {
     const recordedTagNames = indexOverObjects(recordedStatements, tag, named, namedOf);
     const queryable = newQueryable();
     await recordIn(queryable, [carrying(near.bytes)], [deep.bytes, near.bytes, ...schemas]);
-    expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["deep", "near"]);
-    expect(await namesOf(recordedTagNames.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "deep",
+      "near",
+    ]);
+    expect(await namesOf(recordedTagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+      [],
+    );
   });
 
   it("holds the rows of a root of its schema, and of no blob of another schema", async () => {
@@ -603,7 +665,7 @@ describe("an index over blobs", () => {
     await queryable.store.commit(
       batchOf([entryOf(tag, { names: ["tag"] }), entryOf(note, { names: ["note"] })], schemas),
     );
-    expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["tag"]);
+    expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["tag"]);
   });
 
   it("holds no rows of a blob of the batch that the write did not keep", async () => {
@@ -611,7 +673,7 @@ describe("an index over blobs", () => {
     await queryable.store.commit(
       batchOf([entryOf(note, {})], [entryOf(tag, { names: ["outside the closure"] }).bytes, ...schemas]),
     );
-    expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it.each([
@@ -623,8 +685,10 @@ describe("an index over blobs", () => {
     const other = entryOf(tag, { names: ["other"] });
     const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
     await queryable.store.commit(batchOf([carrying(blob, other.bytes)], [blob, other.bytes, ...schemas]));
-    expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["other"]);
-    expect(await failuresOf(tagNames.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "other",
+    ]);
+    expect(await failuresOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("gives no row of a blob that names its schema and does not fit it, which is no failure", async () => {
@@ -639,8 +703,8 @@ describe("an index over blobs", () => {
     await queryable.store.commit(
       batchOf([carrying(misfit, fitting.bytes)], [misfit, fitting.bytes, strict.bytes, ...schemas]),
     );
-    expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["fitting"]);
-    expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["fitting"]);
+    expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   describe("whose rows throw on a blob", () => {
@@ -660,8 +724,8 @@ describe("an index over blobs", () => {
     it("fails on the blob its rows throw on, and still gives the rows of the other blobs", async () => {
       const index = indexOverObjects(heldObjectsOf(tag), tag, named, readableNamedOf);
       const queryable = await queryableHoldingBoth();
-      expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["a"]);
-      expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([
+      expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
+      expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
         { input: unreadable.link, error: "does not read" },
       ]);
     });
@@ -671,7 +735,8 @@ describe("an index over blobs", () => {
         yield* namedOf(object);
         readableNamedOf(object);
       });
-      expect(await namesOf(index.boundTo(await (await queryableHoldingBoth()).snapshot()))).toEqual(["a"]);
+      const queryable = await queryableHoldingBoth();
+      expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
     });
   });
 
@@ -683,10 +748,12 @@ describe("an index over blobs", () => {
     ]);
     const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
     await queryable.store.commit(batchOf([entryOf(tag, { names: ["a"] }), misfit], schemas));
-    expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["a"]);
-    expect((await failuresOf(index.boundTo(await queryable.snapshot()))).map(({ input }) => input)).toEqual([
-      misfit.link,
-    ]);
+    expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["a"]);
+    expect(
+      (await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(
+        ({ input }) => input,
+      ),
+    ).toEqual([misfit.link]);
   });
 
   describe("on a store that fails", () => {
@@ -715,9 +782,15 @@ describe("an index over blobs", () => {
     ])("is not filled when the store throws for %s, and a later reading reads the blob", async (_, link) => {
       const diskError = new Error("the disk is gone");
       const { queryable, failing } = await queryableGiving(link, () => Promise.reject(diskError));
-      await expect(rowDataOf(tagNames.boundTo(await queryable.snapshot()))).rejects.toBe(diskError);
+      await expect(rowDataOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toBe(
+        diskError,
+      );
       failing.isOn = false;
-      expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["nested", "other", "reaching"]);
+      expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "nested",
+        "other",
+        "reaching",
+      ]);
     });
 
     it("is not filled over a collection object when the store throws for a member, and the members are still counted", async () => {
@@ -734,16 +807,16 @@ describe("an index over blobs", () => {
 
     it("is not filled when the store does not hold a blob that it lists", async () => {
       const { queryable } = await queryableGiving(other.link, async () => undefined);
-      await expect(rowDataOf(tagNames.boundTo(await queryable.snapshot()))).rejects.toThrow(
-        `${other.link} is read of a store that gives no blob for ${other.link} of its closure`,
-      );
+      await expect(
+        rowDataOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+      ).rejects.toThrow(`${other.link} is read of a store that gives no blob for ${other.link} of its closure`);
     });
 
     it("is not filled when the store holds another blob under a link", async () => {
       const { queryable } = await queryableGiving(other.link, async () => nested.bytes);
-      await expect(rowDataOf(tagNames.boundTo(await queryable.snapshot()))).rejects.toThrow(
-        `another blob under ${other.link}`,
-      );
+      await expect(
+        rowDataOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+      ).rejects.toThrow(`another blob under ${other.link}`);
     });
   });
 
@@ -758,10 +831,13 @@ describe("an index over blobs", () => {
       const requestedLinks: Link<unknown>[] = [];
       const queryable = new CollectionQueryable(backendNoting(requestedLinks), functionsMade());
       await queryable.store.commit(batchOf([first], [firstTag.bytes, ...schemas]));
-      expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["x"]);
+      expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["x"]);
       await queryable.store.commit(batchOf([second], [secondTag.bytes]));
       requestedLinks.length = 0;
-      expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["x", "y"]);
+      expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "x",
+        "y",
+      ]);
       const requestedBlobs = [...requestedLinks];
       const closureOfSecond = await queryable.store.closure(second.link);
       expect(requestedBlobs).toEqual(expect.arrayContaining([second.link, secondTag.link]));
@@ -781,13 +857,18 @@ describe("an index over blobs", () => {
         functionsMade(),
       );
       await queryable.store.commit(batchOf([first], [firstTag.bytes, ...schemas]));
-      await rowDataOf(tagNames.boundTo(await queryable.snapshot()));
+      await rowDataOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
       await queryable.store.commit(batchOf([second], [secondTag.bytes]));
       isGone = true;
-      await expect(rowDataOf(tagNames.boundTo(await queryable.snapshot()))).rejects.toBe(diskError);
+      await expect(rowDataOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toBe(
+        diskError,
+      );
       isGone = false;
       requestedLinks.length = 0;
-      expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["x", "y"]);
+      expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "x",
+        "y",
+      ]);
       expect(requestedLinks).not.toContain(firstTag.link);
     });
 
@@ -795,9 +876,12 @@ describe("an index over blobs", () => {
       const backend = new BlobsBackend(memoryDatabase());
       const [queryable, other] = [new CollectionQueryable(backend, functionsMade()), new Store(backend)];
       await queryable.store.commit(batchOf([first], [firstTag.bytes, ...schemas]));
-      expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["x"]);
+      expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["x"]);
       await other.commit(batchOf([second], [secondTag.bytes]));
-      expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["x", "y"]);
+      expect(await namesOf(tagNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "x",
+        "y",
+      ]);
     });
 
     it("goes on with records and with blobs each from where it left off, in a union with an index of records", async () => {
@@ -805,10 +889,18 @@ describe("an index over blobs", () => {
       const queryable = newQueryable(backendNoting(requestedLinks));
       const union = noteNames.union(tagNames);
       await recordIn(queryable, [first], [firstTag.bytes, ...schemas]);
-      expect(await namesOf(union.boundTo(await queryable.snapshot()))).toEqual(["a", "x"]);
+      expect(await namesOf(union.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "a",
+        "x",
+      ]);
       await recordIn(queryable, [second], [secondTag.bytes]);
       requestedLinks.length = 0;
-      expect(await namesOf(union.boundTo(await queryable.snapshot()))).toEqual(["a", "b", "x", "y"]);
+      expect(await namesOf(union.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "a",
+        "b",
+        "x",
+        "y",
+      ]);
       expect(requestedLinks).toContain(second.link);
       expect(requestedLinks).toContain(secondTag.link);
       expect(requestedLinks).not.toContain(first.link);
@@ -823,8 +915,10 @@ describe("an index over every blob held", () => {
     heldBlobs,
     functionGiving(blobSizeSchema, ({ link, bytes }) => [{ blob: new LinkValue(link), size: bytes.length }]),
   );
-  const sizesIn = async (queryable: Pick<CollectionQueryable, "snapshot">) =>
-    (await rowDataOf(blobSizes.boundTo(await queryable.snapshot()))).map(({ blob, size }) => [blob.link, size]).sort();
+  const sizesIn = async (queryable: CollectionQueryable) =>
+    (await rowDataOf(blobSizes.boundTo(queryable.collectionOf(await queryable.store.snapshot()))))
+      .map(({ blob, size }) => [blob.link, size])
+      .sort();
   // why: a blob that two schemas share is held once.
   const sizesOf = (...blobs: readonly Uint8Array[]) =>
     [...new Map(blobs.map((blob) => [linkOf(blob), blob.length]))].sort();
@@ -836,7 +930,7 @@ describe("an index over every blob held", () => {
     const queryable = newQueryable();
     await queryable.store.commit(batchOf([first, second], [text, ...schemas]));
     expect(await sizesIn(queryable)).toEqual(sizesOf(first.bytes, second.bytes, text, ...schemas));
-    expect(await failuresOf(blobSizes.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await failuresOf(blobSizes.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("reads only the blobs put since the last reading", async () => {
@@ -864,13 +958,13 @@ describe("the rows of an index bound to a snapshot", () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first], [firstTag.bytes, ...schemas]);
     const heldCount = (await heldLinksIn(queryable)).length;
-    expect(noteNames.boundTo(await queryable.snapshot()).blobCount).toBe(heldCount);
+    expect(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())).blobCount).toBe(heldCount);
     const attachment = new TextEncoder().encode("an attachment");
     await queryable.store.commit({ roots: [linkOf(attachment)], blobs: [attachment] });
-    const rows = noteNames.boundTo(await queryable.snapshot());
+    const rows = noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await namesOf(rows)).toEqual(["a"]);
     expect(rows.blobCount).toBe(heldCount + 1);
-    expect(noteNames.boundTo(await queryable.snapshot()).blobCount).toBe(heldCount + 1);
+    expect(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())).blobCount).toBe(heldCount + 1);
   });
 
   it("are those of the blobs they count, though more are written while an index of records and of blobs is read", async () => {
@@ -889,10 +983,10 @@ describe("the rows of an index bound to a snapshot", () => {
     await recordIn(queryable, [first], [firstTag.bytes, ...schemas]);
     const heldCount = (await heldLinksIn(queryable)).length;
     writeAfterCounting = () => recordIn(queryable, [second], [secondTag.bytes]);
-    const rows = union.boundTo(await queryable.snapshot());
+    const rows = union.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await namesOf(rows)).toEqual(["a", "x"]);
     expect(rows.blobCount).toBe(heldCount);
-    const laterRows = union.boundTo(await queryable.snapshot());
+    const laterRows = union.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await namesOf(laterRows)).toEqual(["a", "b", "x", "y"]);
     expect(laterRows.blobCount).toBe((await heldLinksIn(queryable)).length);
   });
@@ -905,8 +999,14 @@ describe("an index over another index", () => {
   it("holds the rows that its rows give of each row of the other index", async () => {
     const queryable = newQueryable();
     await recordIn(queryable, [entryOf(note, { names: ["b", "a"] })], schemas);
-    expect(await namesOf(upperNames.boundTo(await queryable.snapshot()))).toEqual(["A", "B"]);
-    expect(await namesOf(noteNames.boundTo(await queryable.snapshot()))).toEqual(["a", "b"]);
+    expect(await namesOf(upperNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "A",
+      "B",
+    ]);
+    expect(await namesOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   it("holds no rows of an object of the schema of those rows that the store holds", async () => {
@@ -917,16 +1017,19 @@ describe("an index over another index", () => {
       [first, listed, entryOf(note, { of: new LinkValue(unlisted.link) })],
       [unlisted.bytes, named.bytes, ...schemas],
     );
-    expect(await namesOf(upperNames.boundTo(await queryable.snapshot()))).toEqual(["A"]);
+    expect(await namesOf(upperNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["A"]);
   });
 
   it("leaves its rows and those it reads out of the store, and out of an index over the blobs of their schema", async () => {
     const namedBlobs = indexOverObjects(heldObjectsOf(named), named, named, ({ data }) => [data]);
     const queryable = newQueryable();
     await recordIn(queryable, [first], [named.bytes, ...schemas]);
-    const rows = [noteNames.boundTo(await queryable.snapshot()), upperNames.boundTo(await queryable.snapshot())];
+    const rows = [
+      noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+      upperNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+    ];
     for (const each of rows) for await (const { link } of each) expect(await queryable.store.get(link)).toBeUndefined();
-    expect(await namesOf(namedBlobs.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await namesOf(namedBlobs.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("reads through the indexes it is over: their rows by link, and what those link to from the store", async () => {
@@ -944,7 +1047,10 @@ describe("an index over another index", () => {
     });
     const queryable = newQueryable();
     await recordIn(queryable, [entryOf(note, { names: ["a", "b"], n: 1 })], schemas);
-    expect(await namesOf(sources.boundTo(await queryable.snapshot()))).toEqual(["A from a of 1", "B from b of 1"]);
+    expect(await namesOf(sources.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "A from a of 1",
+      "B from b of 1",
+    ]);
   });
 
   it("reads the closure of a row through the indexes it is over, with the schemas of their rows, which the store does not hold", async () => {
@@ -971,7 +1077,7 @@ describe("an index over another index", () => {
     const retracedRow = encodeObject(retraced, { name: "A", from: new LinkValue(tracedRow.link) });
     const queryable = newQueryable();
     await recordIn(queryable, [first], schemas);
-    expect(await namesOf(closures.boundTo(await queryable.snapshot()))).toEqual(["A"]);
+    expect(await namesOf(closures.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["A"]);
     expect(closure).toEqual(
       new Set([retracedRow.link, retraced.link, tracedRow.link, traced.link, first.link, note.link, rootSchema.link]),
     );
@@ -982,7 +1088,7 @@ describe("an index over another index", () => {
     const union = upperNames.union(indexOverObjects(recordedStatements, tag, named, namedOf));
     const queryable = newQueryable();
     await recordIn(queryable, [first, entryOf(tag, { names: ["t"] })], schemas);
-    expect(await namesOf(union.boundTo(await queryable.snapshot()))).toEqual(["A", "t"]);
+    expect(await namesOf(union.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["A", "t"]);
   });
 
   describe("read of a later snapshot", () => {
@@ -997,9 +1103,12 @@ describe("an index over another index", () => {
       const index = upperNamesNoting(readNames);
       const queryable = newQueryable();
       await recordIn(queryable, [first], schemas);
-      expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["A"]);
+      expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["A"]);
       await recordIn(queryable, [second]);
-      expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["A", "B"]);
+      expect(await namesOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        "A",
+        "B",
+      ]);
       expect(readNames).toEqual(["a", "b"]);
     });
 
@@ -1010,9 +1119,9 @@ describe("an index over another index", () => {
       await recordIn(queryable, [first], schemas);
       await recordedStatementsIn(queryable);
       requestedLinks.length = 0;
-      await rowDataOf(upperNames.boundTo(await queryable.snapshot()));
-      await rowDataOf(noteNames.boundTo(await queryable.snapshot()));
-      await rowDataOf(otherUpperNames.boundTo(await queryable.snapshot()));
+      await rowDataOf(upperNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+      await rowDataOf(noteNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+      await rowDataOf(otherUpperNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
       expect(requestedLinks.filter((link) => link === first.link)).toHaveLength(1);
     });
   });
@@ -1029,8 +1138,10 @@ describe("an index over the blobs that the rows of another index link to", () =>
   ]);
   const sizesOver = (index: typeof noteCards) => indexOver(index.linksAt("card"), blobSizes);
   const cardSizes = sizesOver(noteCards);
-  const sizesIn = async (queryable: Pick<CollectionQueryable, "snapshot">, index = cardSizes) =>
-    (await rowDataOf(index.boundTo(await queryable.snapshot()))).map(({ blob, size }) => [blob.link, size]).sort();
+  const sizesIn = async (queryable: CollectionQueryable, index = cardSizes) =>
+    (await rowDataOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot()))))
+      .map(({ blob, size }) => [blob.link, size])
+      .sort();
   const sizesOf = (...blobs: readonly Uint8Array[]) => blobs.map((blob) => [linkOf(blob), blob.length]).sort();
   const image = new TextEncoder().encode("an image");
   const card = entryOf(tag, { name: "Alice" });
@@ -1040,7 +1151,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const queryable = newQueryable();
     await recordIn(queryable, [noteOf(card.link, "a"), noteOf(linkOf(image), "b")], [card.bytes, image, ...schemas]);
     expect(await sizesIn(queryable)).toEqual(sizesOf(card.bytes, image));
-    expect(await failuresOf(cardSizes.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await failuresOf(cardSizes.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("holds no rows of a blob that the store holds and no row links to", async () => {
@@ -1112,7 +1223,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const queryable = newQueryable();
     await recordIn(queryable, [noteOf(card.link, "a"), noteOf(linkOf(image), "b")], [card.bytes, image, ...schemas]);
     expect(await sizesIn(queryable, index)).toEqual(sizesOf(image));
-    expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([
+    expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { input: card.link, error: "does not read" },
     ]);
   });
@@ -1125,8 +1236,10 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const unreadable = entryOf(note, { names: ["unreadable"] });
     const queryable = newQueryable();
     await recordIn(queryable, [unreadable, noteOf(card.link, "a")], [card.bytes, ...schemas]);
-    expect(await failuresOf(sizesOver(readableCards).boundTo(await queryable.snapshot()))).toEqual([]);
-    expect(await failuresOf(readableCards.boundTo(await queryable.snapshot()))).toEqual([
+    expect(
+      await failuresOf(sizesOver(readableCards).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+    ).toEqual([]);
+    expect(await failuresOf(readableCards.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { input: unreadable.link, error: "does not read" },
     ]);
   });
@@ -1157,13 +1270,19 @@ describe("an index over the blobs that the rows of another index link to", () =>
       ]);
       const queryable = newQueryable();
       await recordIn(queryable, [read], schemas);
-      expect(await rowDataOf(imageCards.boundTo(await queryable.snapshot()))).toEqual([]);
-      expect(await failuresOf(imageCards.boundTo(await queryable.snapshot()))).toEqual([failure]);
+      expect(await rowDataOf(imageCards.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
+      expect(await failuresOf(imageCards.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        failure,
+      ]);
       const holdingQueryable = newQueryable();
       await holdingQueryable.store.commit({ roots: [linkOf(image)], blobs: [image] });
       await recordIn(holdingQueryable, [read], schemas);
-      expect(await rowDataOf(imageCards.boundTo(await holdingQueryable.snapshot()))).toEqual([]);
-      expect(await failuresOf(imageCards.boundTo(await holdingQueryable.snapshot()))).toEqual([failure]);
+      expect(
+        await rowDataOf(imageCards.boundTo(holdingQueryable.collectionOf(await holdingQueryable.store.snapshot()))),
+      ).toEqual([]);
+      expect(
+        await failuresOf(imageCards.boundTo(holdingQueryable.collectionOf(await holdingQueryable.store.snapshot()))),
+      ).toEqual([failure]);
       expect(await sizesIn(holdingQueryable, sizesOver(imageCards))).toEqual([]);
     });
 
@@ -1174,8 +1293,10 @@ describe("an index over the blobs that the rows of another index link to", () =>
       ]);
       const queryable = newQueryable();
       await recordIn(queryable, [read], schemas);
-      expect(await rowDataOf(cards.boundTo(await queryable.snapshot()))).toEqual([]);
-      expect(await failuresOf(cards.boundTo(await queryable.snapshot()))).toEqual([failure]);
+      expect(await rowDataOf(cards.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
+      expect(await failuresOf(cards.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+        failure,
+      ]);
     });
 
     it("has a failure of what was read where the blob is the schema of the rows", async () => {
@@ -1184,8 +1305,10 @@ describe("an index over the blobs that the rows of another index link to", () =>
       ]);
       const queryable = newQueryable();
       await recordIn(queryable, [read], schemas);
-      expect(await rowDataOf(schemaCards.boundTo(await queryable.snapshot()))).toEqual([]);
-      expect(await failuresOf(schemaCards.boundTo(await queryable.snapshot()))).toEqual([
+      expect(await rowDataOf(schemaCards.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+        [],
+      );
+      expect(await failuresOf(schemaCards.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
         { input: read.link, error: `a row of ${read.link} links to ${cardSchema.link}, which is not in its closure` },
       ]);
     });

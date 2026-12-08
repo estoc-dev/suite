@@ -48,10 +48,10 @@ describe("what a store kept of a blob", () => {
       await queryableIn(openBlobs(), keptOutcomes),
       await queryableIn(openBlobs(), keptOutcomes),
     ];
-    await wordsOf(words.boundTo(await queryable.snapshot()));
+    await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     expect(givenLinks).toContain(note.link);
     givenLinks.length = 0;
-    const laterWords = words.boundTo(await laterQueryable.snapshot());
+    const laterWords = words.boundTo(laterQueryable.collectionOf(await laterQueryable.store.snapshot()));
     expect(await wordsOf(laterWords)).toEqual(["a", "b", "c"]);
     expect(await failuresOf(laterWords)).toEqual([{ input: wordless.link, error: "no words" }]);
     expect(givenLinks).toEqual([]);
@@ -65,11 +65,14 @@ describe("what a store kept of a blob", () => {
       await queryableIn(openBlobs(), keptOutcomes),
       await queryableIn(openBlobs(), keptOutcomes),
     ];
-    await wordsOf(words.boundTo(await queryable.snapshot()));
+    await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     const read: number[] = [];
-    for await (const { data } of lengths.boundTo(await laterQueryable.snapshot())) read.push(data.length);
+    for await (const { data } of lengths.boundTo(laterQueryable.collectionOf(await laterQueryable.store.snapshot())))
+      read.push(data.length);
     expect(read).toEqual([1]);
-    expect(await failuresOf(lengths.boundTo(await laterQueryable.snapshot()))).toEqual([]);
+    expect(
+      await failuresOf(lengths.boundTo(laterQueryable.collectionOf(await laterQueryable.store.snapshot()))),
+    ).toEqual([]);
   });
 
   it("is given to another store that keeps to the same file, whose function of the same name and rows is made apart", async () => {
@@ -81,10 +84,12 @@ describe("what a store kept of a blob", () => {
     const [words, wordsMadeApart] = [wordsNamedCalling(() => {}), wordsNamedCalling((link) => givenLinks.push(link))];
     const queryable = new CollectionQueryable(openBlobs(), new FunctionTable([words]), keptOutcomes);
     await keepIn(queryable.store, first, wordless);
-    await wordsOf(indexOver(heldBlobs, words).boundTo(await queryable.snapshot()));
+    await wordsOf(indexOver(heldBlobs, words).boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     const otherQueryable = new CollectionQueryable(openBlobs(), new FunctionTable([wordsMadeApart]), keptOutcomes);
     await keepIn(otherQueryable.store, first, wordless);
-    const wordsAgain = indexOver(heldBlobs, wordsMadeApart).boundTo(await otherQueryable.snapshot());
+    const wordsAgain = indexOver(heldBlobs, wordsMadeApart).boundTo(
+      otherQueryable.collectionOf(await otherQueryable.store.snapshot()),
+    );
     expect(await wordsOf(wordsAgain)).toEqual(["a"]);
     expect(await failuresOf(wordsAgain)).toEqual([{ input: wordless.link, error: "no words" }]);
     expect(givenLinks).toEqual([]);
@@ -101,7 +106,7 @@ describe("what a store kept of a blob", () => {
     );
     const queryable = new CollectionQueryable(openBlobs(), new FunctionTable([words]), keptOutcomes);
     await keepIn(queryable.store, first);
-    await wordsOf(indexOver(heldBlobs, words).boundTo(await queryable.snapshot()));
+    await wordsOf(indexOver(heldBlobs, words).boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     const termSchema = schema("Term", { word: string() });
     for (const [rows, termsName] of [
       [wordSchema, crypto.randomUUID()],
@@ -114,7 +119,11 @@ describe("what a store kept of a blob", () => {
       });
       const otherQueryable = new CollectionQueryable(openBlobs(), new FunctionTable([terms]), keptOutcomes);
       await keepIn(otherQueryable.store, first);
-      expect(await wordsOf(indexOver(heldBlobs, terms).boundTo(await otherQueryable.snapshot()))).toEqual(["term"]);
+      expect(
+        await wordsOf(
+          indexOver(heldBlobs, terms).boundTo(otherQueryable.collectionOf(await otherQueryable.store.snapshot())),
+        ),
+      ).toEqual(["term"]);
       expect(givenLinks).toContain(first.link);
     }
   });
@@ -132,9 +141,13 @@ describe("two queryables of one file of blobs", () => {
       functionsMade(),
       nodeDatabase(join(folder, "other-outcomes.db")),
     );
-    expect(await wordsOf(words.boundTo(await queryable.snapshot()))).toEqual(["a", "b", "c"]);
+    expect(await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
     givenLinks.length = 0;
-    const otherWords = words.boundTo(await other.snapshot());
+    const otherWords = words.boundTo(other.collectionOf(await other.store.snapshot()));
     expect(await wordsOf(otherWords)).toEqual(["a", "b", "c"]);
     expect(await failuresOf(otherWords)).toEqual([{ input: wordless.link, error: "no words" }]);
     expect(givenLinks).toContain(first.link);

@@ -8,6 +8,7 @@ import type { BlobsBackend } from "./blobs-backend.ts";
  */
 export interface Snapshot {
   readonly blobCount: number;
+  isOf(store: Store): boolean;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
@@ -38,13 +39,17 @@ export interface Store {
 
 class SnapshotOfFirst implements Snapshot {
   readonly blobCount: number;
-  readonly #backend: BlobsBackend;
   readonly #store: Store;
+  readonly #backend: BlobsBackend;
 
-  constructor(blobCount: number, backend: BlobsBackend, store: Store) {
+  constructor(store: Store, blobCount: number, backend: BlobsBackend) {
+    this.#store = store;
     this.blobCount = blobCount;
     this.#backend = backend;
-    this.#store = store;
+  }
+
+  isOf(store: Store): boolean {
+    return store === this.#store;
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -85,7 +90,7 @@ export class StoreOf implements Store {
   }
 
   async snapshot(): Promise<Snapshot> {
-    return new SnapshotOfFirst(await this.#backend.blobCount(), this.#backend, this);
+    return new SnapshotOfFirst(this, await this.#backend.blobCount(), this.#backend);
   }
 
   async snapshotAt(blobCount: number): Promise<Snapshot> {
@@ -96,7 +101,7 @@ export class StoreOf implements Store {
       throw new Error(
         `a snapshot is of blobs that the store holds, and it holds ${heldCount}, fewer than ${blobCount}`,
       );
-    return new SnapshotOfFirst(blobCount, this.#backend, this);
+    return new SnapshotOfFirst(this, blobCount, this.#backend);
   }
 }
 

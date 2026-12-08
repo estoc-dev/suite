@@ -65,7 +65,8 @@ describe("Make Card", () => {
     const { result } = await perform(tasksOver(queryable, 2_000), makeCard, request);
     const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(result.data.card.link));
     const times: number[] = [];
-    for await (const { data } of arrivals.boundTo(await queryable.snapshot())) times.push(data.at);
+    for await (const { data } of arrivals.boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+      times.push(data.at);
     expect(times).toEqual([2_000]);
   });
 

@@ -115,8 +115,10 @@ export class Runtime {
     const schemaBlobs = new Map<Link<unknown>, Uint8Array>(
       shownSchemas.flatMap(({ blobs }) => blobs.map((bytes) => [linkOf(bytes), bytes])),
     );
-    const snapshotOf = (blobCount: number | undefined) =>
-      blobCount === undefined ? queryable.snapshot() : queryable.snapshotAt(blobCount);
+    const snapshotOf = async (blobCount: number | undefined) =>
+      queryable.collectionOf(
+        await (blobCount === undefined ? queryable.store.snapshot() : queryable.store.snapshotAt(blobCount)),
+      );
     // why: told as each batch is put and not as an action answers, since an action that fails may
     // have written before it did.
     const tasks = new Tasks(queryable, Date.now, (blobCount) => {

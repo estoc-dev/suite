@@ -130,7 +130,7 @@ async function chat(faults: Faults = {}) {
     all(
       deliveries
         .rowsWhere("direction", direction)
-        .boundTo(await queryable.snapshot())
+        .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
         .orderedBy("mailbox", "at", "bundle"),
     );
 
@@ -235,14 +235,18 @@ describe("a conversation", () => {
 
     // why: the copy writes its own Records, so those of Alice's store are left out of what it is given.
     const copy = newQueryable();
-    const statements = await recordedStatements.boundTo(await alice.queryable.snapshot()).members();
+    const statements = await recordedStatements
+      .boundTo(alice.queryable.collectionOf(await alice.queryable.store.snapshot()))
+      .members();
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [
         statement,
         encodeObject(recordSchema, { object: new LinkValue(statement) }).link,
       ]),
     );
-    const heldLinks = (await (await alice.queryable.snapshot()).members()).filter((link) => !written.has(link));
+    const heldLinks = (await alice.queryable.collectionOf(await alice.queryable.store.snapshot()).members()).filter(
+      (link) => !written.has(link),
+    );
     const heldBlobs = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
     await copy.store.commit({ roots: heldLinks, blobs: heldBlobs.filter((bytes) => bytes !== undefined) });
     for (const statement of [...statements, ...statements].reverse()) {

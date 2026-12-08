@@ -89,10 +89,10 @@ export const receive = ({ link, blobs }: HeldObject, queryable: CollectionQuerya
   tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
 
 export const recordedIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(await queryable.snapshot()).members();
+  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
 
 export const blobCountOf = async (queryable: CollectionQueryable): Promise<number> =>
-  (await queryable.snapshot()).blobCount;
+  (await queryable.store.snapshot()).blobCount;
 
 export interface ListedContact {
   readonly identifier: Link<unknown>;
@@ -108,7 +108,7 @@ export async function contactsIn(
 ) {
   const listed: ListedContact[] = [];
   for await (const { data } of rows
-    .boundTo(await queryable.snapshot())
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
     .orderedBy("identifier", "name", "mailbox", "card"))
     listed.push({
       identifier: data.identifier.link,
@@ -130,7 +130,7 @@ export async function writtenCardsIn(
 ) {
   const listed: ListedWrittenCard[] = [];
   for await (const { data } of rows
-    .boundTo(await queryable.snapshot())
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
     .orderedBy("identifier", "name", "mailbox", "card"))
     listed.push({
       signedIdentity: data.signedIdentity.link,
@@ -156,7 +156,9 @@ export async function messagesIn(
   rows: UniformCollection<SignedMessageData> = messages,
 ): Promise<ListedMessage[]> {
   const listed: ListedMessage[] = [];
-  for await (const { data } of rows.boundTo(await queryable.snapshot()).orderedBy("at", "message"))
+  for await (const { data } of rows
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+    .orderedBy("at", "message"))
     listed.push({
       from: data.from.link,
       message: data.message.link,
@@ -171,7 +173,9 @@ export async function messagesWithOutboundIn(
   queryable: CollectionQueryable,
 ): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
   const listed: [message: Link<unknown>, hasOutbound: boolean][] = [];
-  for await (const { data } of messages.boundTo(await queryable.snapshot()).orderedBy("at", "message"))
+  for await (const { data } of messages
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+    .orderedBy("at", "message"))
     listed.push([data.message.link, data.hasOutbound]);
   return listed;
 }
@@ -192,7 +196,9 @@ export async function givenCardsIn(
   rows: UniformCollection<GivenCardData> = givenCards,
 ): Promise<ListedGivenCard[]> {
   const listed: ListedGivenCard[] = [];
-  for await (const { data } of rows.boundTo(await queryable.snapshot()).orderedBy("at", "message"))
+  for await (const { data } of rows
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+    .orderedBy("at", "message"))
     listed.push({
       from: data.from.link,
       to: data.to.link,

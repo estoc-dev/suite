@@ -1,6 +1,6 @@
+import { type Collection, linkedBlob, memberObjectOf } from "@estoc/collection";
 import { mailboxSchema } from "@estoc/mailbox";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
-import { type Collection, linkedBlob, memberObjectOf } from "@estoc/store";
 import { cardSchema } from "./card.ts";
 
 const card = memberObjectOf(cardSchema);

@@ -16,6 +16,7 @@
     "solid-js": "2.0.3"
   },
   "devDependencies": {
+    "@estoc/collection": "workspace:*",
     "@estoc/store": "workspace:*",
     "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "^26.6.2",

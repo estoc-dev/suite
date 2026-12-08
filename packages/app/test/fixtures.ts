@@ -1,16 +1,10 @@
 import { type Channel, portChannel } from "@estoc/channel";
+import { CollectionQueryable, FunctionTable, type NamedFunction } from "@estoc/collection";
 import { type EncodedObject, encodeObject, LinkValue, linkOf, rootSchema, type ValueMap } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
-import {
-  actionOver,
-  type Batch,
-  BlobsBackend,
-  CollectionQueryable,
-  FunctionTable,
-  type NamedFunction,
-  type Task,
-} from "@estoc/store";
+import { type Batch, BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { actionOver, type Task } from "@estoc/task";
 import { onTestFinished } from "vitest";
 import { type App, Client, type List, type ListedAction, Runtime, storeLists, type Trigger } from "../src/index.ts";
 

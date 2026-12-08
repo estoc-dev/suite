@@ -1,5 +1,5 @@
 import { sendMessage } from "@estoc/correspondence";
-import { perform } from "@estoc/store";
+import { perform } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";

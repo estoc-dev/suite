@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, heldBlobSchema } from "@estoc/app";
+import { CollectionQueryable, FunctionTable, recordedStatements } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
@@ -14,17 +15,9 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import {
-  BlobsBackend,
-  CollectionQueryable,
-  earliestArrivals,
-  FunctionTable,
-  recordedStatements,
-  Store,
-  Tasks,
-  writtenObjectsOf,
-} from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";

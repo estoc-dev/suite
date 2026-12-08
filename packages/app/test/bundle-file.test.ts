@@ -1,7 +1,8 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
+import { type CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { blobsOf, encodeObject, LinkValue, linkOf, readObject, rootSchema } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
-import { type CollectionQueryable, inboundSchema, perform, recordedStatements, Tasks } from "@estoc/store";
+import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { listedAction, receiveBundleFile } from "../src/index.ts";
 import {

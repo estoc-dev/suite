@@ -1,8 +1,8 @@
+import { linkedBlob, memberObjectOf, type UniformCollection } from "@estoc/collection";
 import { messages } from "@estoc/correspondence";
 import type { SignatureData } from "@estoc/identity";
 import type { EncodedObject } from "@estoc/object";
 import { boolean, type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
-import { linkedBlob, memberObjectOf, type UniformCollection } from "@estoc/store";
 import { textSchema } from "./text.ts";
 
 const chatMessageSchema = schema("Chat Message", {
@@ -27,7 +27,7 @@ const messageOfText = memberObjectOf(messagesOfTexts.rowSchema);
  *   identity.
  * - must: the function table of a store that reads these rows holds the `correspondenceFunctions` of
  *   `@estoc/correspondence`, the `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of
- *   `@estoc/store`.
+ *   `@estoc/task`.
  */
 export const chatMessages: UniformCollection<ChatMessageData> = messagesOfTexts.rowsTaking(chatMessageSchema, {
   from: messageOfText.field("from"),

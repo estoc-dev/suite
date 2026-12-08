@@ -1,5 +1,6 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
@@ -12,7 +13,7 @@ import {
   openInbox,
 } from "@estoc/mailbox-service";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend, CollectionQueryable, FunctionTable } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { serviceRoot, startService, terms } from "../../mailbox-service/test/fixtures.ts";

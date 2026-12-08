@@ -1,7 +1,8 @@
+import { type CollectionQueryable, failureSchema } from "@estoc/collection";
 import { signatureSchema } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { type CollectionQueryable, failureSchema, writtenObjectsOf } from "@estoc/store";
+import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedSignatures } from "../src/index.ts";
 import { dataOf, memoryQueryable } from "./fixtures.ts";

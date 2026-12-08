@@ -46,8 +46,12 @@ gives no meaning and no reader an advantage.
   the way in, as they travel between programs.
 - `@estoc/store`: the blobs that come to a user and those they write,
   kept on their device, with the Records of what their programs said and
-  the Secrets, which they keep to themselves, among them; and the indexes
-  an application fills from them.
+  the Secrets, which they keep to themselves, among them.
+- `@estoc/collection`: the blobs of a store as collections to query, and
+  the indexes an application fills from them, kept beside the store.
+- `@estoc/task`: what a program reads of a store at one time and what it
+  writes of that, as tasks and the actions a user performs; with what
+  receives a bundle from elsewhere and tells when it came.
 - `@estoc/inspector`: what a link reads as by what the blob says of
   itself, with no schema in hand: its fields, the schema it names and the
   links in its data.

@@ -1,7 +1,8 @@
 import type { Signature } from "@estoc/identity";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Actor } from "@estoc/people";
-import { type Batch, joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
+import { type Batch, joinedBatch } from "@estoc/store";
+import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
 import { messageSchema } from "./message.ts";
 

@@ -1,5 +1,5 @@
 import { LinkValue, readObject } from "@estoc/object";
-import { perform } from "@estoc/store";
+import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { contactSchema, recordCard } from "../src/index.ts";
 import {

@@ -4,7 +4,7 @@ import type { SignedIdentityObject } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
 import type { Actor } from "@estoc/people";
-import type { Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import { socketChannel, socketChannelClosingWithoutSigns } from "@estoc/websocket";
 import { hex } from "@scure/base";
 import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../pickup-calls.ts";

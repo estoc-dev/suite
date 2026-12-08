@@ -1,8 +1,9 @@
+import type { UniformCollection } from "@estoc/collection";
 import type { SignedIdentityObject } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
 import { blobsOf, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { perform, type UniformCollection } from "@estoc/store";
+import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { messageSchema, messages, type SignedMessageData, writeMessage } from "../src/index.ts";
 import {

@@ -1,17 +1,16 @@
-import { ed25519, type Signature } from "@estoc/identity";
-import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
-import { schema, string } from "@estoc/schema";
 import {
-  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
   failureSchema,
   heldBlobs,
-  recordedWrittenObjects,
   type UniformCollection,
-  writtenObjectsOf,
-} from "@estoc/store";
+} from "@estoc/collection";
+import { ed25519, type Signature } from "@estoc/identity";
+import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   peopleFunctions,

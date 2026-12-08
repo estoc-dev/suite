@@ -1,5 +1,13 @@
 import { answerCalls, answerTo } from "@estoc/channel";
 import {
+  type CollectionQueryable,
+  heldObjectSchema,
+  indexOver,
+  memberObjectOf,
+  NamedFunction,
+  recordedStatements,
+} from "@estoc/collection";
+import {
   decodeObject,
   type EncodedObject,
   encodeObject,
@@ -12,18 +20,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import {
-  BlobsBackend,
-  type CollectionQueryable,
-  heldObjectSchema,
-  indexOver,
-  memberObjectOf,
-  NamedFunction,
-  recordedStatements,
-  writtenObjectSchema,
-  writtenObjectsOf,
-} from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { blobCall } from "../src/calls.ts";
 import { Client, heldBlobSchema, heldLinkSchema, listOf, Runtime, recordedStatementSchema } from "../src/index.ts";

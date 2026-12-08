@@ -1,6 +1,7 @@
+import { memberObjectOf } from "@estoc/collection";
 import { identityVersionsOver } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import { memberObjectOf, recordedWrittenObjects } from "@estoc/store";
+import { recordedWrittenObjects } from "@estoc/task";
 
 const recordedIdentityVersionSchema = schema("Recorded identity version", {
   identifier: link(),

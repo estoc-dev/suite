@@ -1,7 +1,13 @@
+import {
+  type CollectionQueryable,
+  heldBlobs,
+  linkedBlob,
+  memberObjectOf,
+  type UniformCollection,
+} from "@estoc/collection";
 import { ed25519, eip191, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { type CollectionQueryable, heldBlobs, linkedBlob, memberObjectOf, type UniformCollection } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import {
   honoredSignaturesAmong,

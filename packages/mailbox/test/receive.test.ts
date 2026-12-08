@@ -1,8 +1,10 @@
+import { CollectionQueryable } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, CollectionQueryable, inboundSchema, perform, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { mailboxAt, mailboxKeySchema, Post, receive } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";

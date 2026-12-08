@@ -1,16 +1,15 @@
-import { type EncodedObject, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
-import { verifiedSignaturesOf } from "@estoc/people";
-import { link, schema } from "@estoc/schema";
 import {
   type FunctionName,
   indexOver,
   linkedBlob,
   memberObjectOf,
   NamedFunction,
-  type Reading,
   readGroupOfRows,
-  recordedWrittenObjects,
-} from "@estoc/store";
+} from "@estoc/collection";
+import { type EncodedObject, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
+import { verifiedSignaturesOf } from "@estoc/people";
+import { link, schema } from "@estoc/schema";
+import { type Reading, recordedWrittenObjects } from "@estoc/task";
 import { openedMailboxes } from "./opened-mailboxes.ts";
 import { acknowledgementSchema } from "./schemas.ts";
 

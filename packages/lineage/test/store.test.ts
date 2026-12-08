@@ -1,4 +1,12 @@
 import {
+  CollectionQueryable,
+  FunctionTable,
+  type Index,
+  indexOver,
+  NamedFunction,
+  type UniformCollection,
+} from "@estoc/collection";
+import {
   encodeObject,
   type Implementation,
   type Link,
@@ -7,18 +15,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import {
-  BlobsBackend,
-  CollectionQueryable,
-  FunctionTable,
-  type Index,
-  indexOver,
-  NamedFunction,
-  recordedWrittenObjects,
-  type UniformCollection,
-  writtenObjectsOf,
-} from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { type Lineage, type LineageNodeObject, lineageNodeSchema, lineages } from "../src/index.ts";
 

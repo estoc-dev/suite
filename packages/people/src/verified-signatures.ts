@@ -1,6 +1,3 @@
-import { identityKit, type SignatureData, type SignedIdentityData } from "@estoc/identity";
-import { type EncodedObject, LinkValue, readObjectFitting, type Schema } from "@estoc/object";
-import { type DataOf, link, schema } from "@estoc/schema";
 import {
   anyMemberObject,
   type Collection,
@@ -10,7 +7,10 @@ import {
   memberObjectOf,
   NamedFunction,
   type UniformCollection,
-} from "@estoc/store";
+} from "@estoc/collection";
+import { identityKit, type SignatureData, type SignedIdentityData } from "@estoc/identity";
+import { type EncodedObject, LinkValue, readObjectFitting, type Schema } from "@estoc/object";
+import { type DataOf, link, schema } from "@estoc/schema";
 
 const { signatures } = identityKit;
 

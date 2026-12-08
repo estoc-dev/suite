@@ -1,7 +1,7 @@
 import { type SignatureData, signatureSchema } from "@estoc/identity";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { actionOver } from "@estoc/store";
+import { actionOver } from "@estoc/task";
 import type { ContactData } from "./contact.ts";
 import { RecordCardTask } from "./record-card-task.ts";
 

@@ -10,12 +10,14 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/collection": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/schema": "workspace:*",
-    "@estoc/store": "workspace:*"
+    "@estoc/task": "workspace:*"
   },
   "devDependencies": {
+    "@estoc/store": "workspace:*",
     "@types/node": "^26.6.2",
     "typescript": "~7.0.0",
     "vitest": "^5.1.1"

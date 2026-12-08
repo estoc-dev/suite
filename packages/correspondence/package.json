@@ -10,13 +10,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/collection": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@estoc/mailbox": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/people": "workspace:*",
     "@estoc/schema": "workspace:*",
-    "@estoc/store": "workspace:*"
+    "@estoc/store": "workspace:*",
+    "@estoc/task": "workspace:*"
   },
   "devDependencies": {
     "@estoc/app": "workspace:*",

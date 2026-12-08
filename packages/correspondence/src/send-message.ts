@@ -2,7 +2,7 @@ import { type SignatureData, signatureSchema } from "@estoc/identity";
 import { type Options, Post } from "@estoc/mailbox";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { actionOver } from "@estoc/store";
+import { actionOver } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
 import { messages } from "./messages.ts";
 
@@ -11,7 +11,7 @@ import { messages } from "./messages.ts";
  *   Message names no mailbox, and a card that the one it is to gave since says where to write from
  *   then on, so a message that is sent again goes where the next one written would.
  * - must: the function table of the store holds `correspondenceFunctions`, the `peopleFunctions` of
- *   `@estoc/people` and the `arrivalFunctions` of `@estoc/store`.
+ *   `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
 export const sendMessage = actionOver(
   schema("Send Message", { message: link<EncodedObject<SignatureData>>() }),

@@ -1,15 +1,9 @@
+import { type CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { identityKit, signedIdentitySchema } from "@estoc/identity";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
-import {
-  type CollectionQueryable,
-  inboundSchema,
-  perform,
-  recordedStatements,
-  Tasks,
-  writtenObjectSchema,
-} from "@estoc/store";
+import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import {
   acceptAccountOffer,

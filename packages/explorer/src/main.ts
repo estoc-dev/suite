@@ -1,5 +1,6 @@
 import { Runtime } from "@estoc/app";
-import { BlobsBackend, CollectionQueryable, FunctionTable } from "@estoc/store";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { explorerApp } from "./app.ts";
 import { serve } from "./node.ts";

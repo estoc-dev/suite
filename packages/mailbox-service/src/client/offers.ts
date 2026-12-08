@@ -12,7 +12,7 @@ import {
 } from "@estoc/object";
 import { type Actor, checkHonors, peopleIn } from "@estoc/people";
 import type { DataOf, UnixMilliseconds } from "@estoc/schema";
-import { ReceiveBundleTask, type Tasks } from "@estoc/store";
+import { ReceiveBundleTask, type Tasks } from "@estoc/task";
 import { hex } from "@scure/base";
 import {
   type AccountOfferData,

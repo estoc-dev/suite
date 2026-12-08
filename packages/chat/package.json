@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@estoc/app": "workspace:*",
+    "@estoc/collection": "workspace:*",
     "@estoc/correspondence": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
@@ -20,7 +21,8 @@
     "@estoc/object": "workspace:*",
     "@estoc/people": "workspace:*",
     "@estoc/schema": "workspace:*",
-    "@estoc/store": "workspace:*"
+    "@estoc/store": "workspace:*",
+    "@estoc/task": "workspace:*"
   },
   "devDependencies": {
     "@estoc/channel": "workspace:*",

@@ -3,7 +3,7 @@ import { type SignedIdentityData, signedIdentitySchema } from "@estoc/identity";
 import { actorFor } from "@estoc/keyring";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { actionOver } from "@estoc/store";
+import { actionOver } from "@estoc/task";
 import { WriteTextMessageTask } from "./write-text-message-task.ts";
 
 /**

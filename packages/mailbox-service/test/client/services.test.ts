@@ -2,7 +2,7 @@ import { decodeBundle } from "@estoc/bundle";
 import type { Signer } from "@estoc/identity";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { ReceiveBundleTask } from "@estoc/store";
+import { ReceiveBundleTask } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { accountOfferSchema, mailboxOfferSchema, serviceSchema } from "../../src/index.ts";
 import {

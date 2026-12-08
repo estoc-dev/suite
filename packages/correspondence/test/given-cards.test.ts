@@ -1,5 +1,6 @@
+import type { UniformCollection } from "@estoc/collection";
 import { LinkValue } from "@estoc/object";
-import { perform, type UniformCollection } from "@estoc/store";
+import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { type GivenCardData, givenCards, sendMessage, writeMessage } from "../src/index.ts";
 import {

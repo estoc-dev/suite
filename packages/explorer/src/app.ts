@@ -15,7 +15,7 @@ import {
   recordedSignatures,
 } from "@estoc/mailbox-service";
 import { identityVersions, peopleFunctions } from "@estoc/people";
-import { arrivalFunctions, earliestArrivals } from "@estoc/store";
+import { arrivalFunctions, earliestArrivals } from "@estoc/task";
 
 const environment: Options = { transports: [httpTransport] };
 

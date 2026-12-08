@@ -2,7 +2,7 @@ import { type Bundle, decodeBundle } from "@estoc/bundle";
 import { identityKit, type Signature } from "@estoc/identity";
 import { type EncodedObject, readObject, type Schema, type ValueMap } from "@estoc/object";
 import { peopleIn, ReceiveIdentityVersionTask } from "@estoc/people";
-import type { Reading, Tasks } from "@estoc/store";
+import type { Reading, Tasks } from "@estoc/task";
 import { Refusal, reasonOf } from "./answer.ts";
 
 type SignedRequest = {

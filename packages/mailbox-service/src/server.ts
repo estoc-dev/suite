@@ -1,7 +1,8 @@
 import { encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
 import { type EncodedObject, type Link, readObject, schemaOf } from "@estoc/object";
-import { sendableBlobs, type Tasks } from "@estoc/store";
+import { sendableBlobs } from "@estoc/store";
+import type { Tasks } from "@estoc/task";
 import type { Accounts } from "./accounts.ts";
 import { AcknowledgeAccountTask } from "./acknowledge-account-task.ts";
 import { AcknowledgeMailboxTask } from "./acknowledge-mailbox-task.ts";

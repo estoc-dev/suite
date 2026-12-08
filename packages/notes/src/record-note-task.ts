@@ -1,5 +1,5 @@
 import { blobsOf, encodeObject } from "@estoc/object";
-import type { Reading, Task, TaskOutcome } from "@estoc/store";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { type NoteObject, noteSchema, noteVersionOf } from "./schema.ts";
 
 export class RecordNoteTask implements Task<NoteObject> {

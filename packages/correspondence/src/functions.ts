@@ -1,5 +1,5 @@
+import type { NamedFunction } from "@estoc/collection";
 import type { ValueMap } from "@estoc/object";
-import type { NamedFunction } from "@estoc/store";
 import { messagesGivingCard } from "./given-cards.ts";
 import { signedMessageOfMessage } from "./messages.ts";
 

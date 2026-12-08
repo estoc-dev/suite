@@ -1,6 +1,6 @@
 import type { Bundle } from "@estoc/bundle";
 import type { EncodedObject } from "@estoc/object";
-import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/store";
+import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/task";
 import type { Delivery } from "./post.ts";
 import type { MailboxData } from "./schema.ts";
 

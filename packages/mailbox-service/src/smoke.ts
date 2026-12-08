@@ -1,9 +1,11 @@
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { actorSigningWith, peopleFunctions } from "@estoc/people";
-import { arrivalFunctions, BlobsBackend, CollectionQueryable, FunctionTable, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { arrivalFunctions, Tasks } from "@estoc/task";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serviceMailboxAt } from "./client/service-mailbox.ts";
 import { Services } from "./client/services.ts";

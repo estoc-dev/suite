@@ -1,5 +1,5 @@
 import { blobsOf, encodeObject, LinkValue, readObject } from "@estoc/object";
-import type { Reading, Task, TaskOutcome } from "@estoc/store";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { servicesOf } from "./locations.ts";
 import { loadNotary, type Notary } from "./notary.ts";
 import {

@@ -1,16 +1,15 @@
-import { identityKit } from "@estoc/identity";
-import { type LinkValue, readObjectFitting } from "@estoc/object";
-import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import {
-  arrivalSchema,
-  earliestArrivals,
   type Index,
   indexOver,
   memberObjectOf,
   NamedFunction,
   readGroupOfRows,
   type UniformCollection,
-} from "@estoc/store";
+} from "@estoc/collection";
+import { identityKit } from "@estoc/identity";
+import { type LinkValue, readObjectFitting } from "@estoc/object";
+import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
+import { arrivalSchema, earliestArrivals } from "@estoc/task";
 import { type IdentityVersionData, identityVersions, isHonored } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureRowsOf, verifiedSignatureSchema } from "./verified-signatures.ts";
 
@@ -76,7 +75,7 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
   },
 );
 
-/** must: the function table of a store that reads this index holds the `arrivalFunctions` of `@estoc/store`. */
+/** must: the function table of a store that reads this index holds the `arrivalFunctions` of `@estoc/task`. */
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {

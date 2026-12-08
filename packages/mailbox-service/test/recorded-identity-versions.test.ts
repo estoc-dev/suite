@@ -1,6 +1,7 @@
+import type { CollectionQueryable } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
-import { type CollectionQueryable, writtenObjectsOf } from "@estoc/store";
+import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedIdentityVersions } from "../src/index.ts";
 import { dataOf, keys, memoryQueryable, publish, signedIdentities, signer } from "./fixtures.ts";

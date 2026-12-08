@@ -10,7 +10,7 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import type { ActionOutcome } from "@estoc/store";
+import type { ActionOutcome } from "@estoc/task";
 import {
   type ActionData,
   actionSchema,

@@ -1,6 +1,6 @@
 import { signedIdentitySchema } from "@estoc/identity";
 import { LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { perform, writtenObjectSchema } from "@estoc/store";
+import { perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { messageSchema, writeMessage } from "../src/index.ts";
 import { type Correspondent, Correspondents, recordCardOf, writeNote, writeRequestOf } from "./correspondents.ts";

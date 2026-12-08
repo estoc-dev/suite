@@ -1,5 +1,5 @@
 import { blobsOf, type Link } from "@estoc/object";
-import type { Reading, Task, TaskOutcome } from "@estoc/store";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { type NoteObject, type NoteVersionObject, noteVersionOf } from "./schema.ts";
 
 export class RecordNoteVersionTask implements Task<NoteVersionObject> {

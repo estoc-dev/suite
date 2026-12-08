@@ -12,7 +12,7 @@ import {
 } from "@estoc/object";
 import { checkHonors, peopleIn } from "@estoc/people";
 import type { UnixMilliseconds } from "@estoc/schema";
-import type { Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import { servicesOf } from "../locations.ts";
 import {
   type AccountOfferData,

@@ -1,6 +1,7 @@
+import type { NamedFunction } from "@estoc/collection";
 import { identityKit, type Signature, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
-import type { NamedFunction, Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";

@@ -2,7 +2,8 @@ import { WriteMessageTask } from "@estoc/correspondence";
 import type { Signature } from "@estoc/identity";
 import { blobsOf, type EncodedObject, encodeObject, type Link } from "@estoc/object";
 import type { Actor } from "@estoc/people";
-import { joinedBatch, type Reading, type Task, type TaskOutcome } from "@estoc/store";
+import { joinedBatch } from "@estoc/store";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { type TextData, textSchema } from "./text.ts";
 
 export class WriteTextMessageTask implements Task<Signature> {

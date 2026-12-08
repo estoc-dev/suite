@@ -1,6 +1,6 @@
 import { LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { actionOver } from "@estoc/store";
+import { actionOver } from "@estoc/task";
 import { RecordNoteTask } from "./record-note-task.ts";
 import { RecordNoteVersionTask } from "./record-note-version-task.ts";
 import { type NoteObject, type NoteVersionObject, noteSchema } from "./schema.ts";

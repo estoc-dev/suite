@@ -1,6 +1,7 @@
+import { memberObjectOf } from "@estoc/collection";
 import { signatureSchema } from "@estoc/identity";
 import { link, schema } from "@estoc/schema";
-import { memberObjectOf, recordedWrittenObjects } from "@estoc/store";
+import { recordedWrittenObjects } from "@estoc/task";
 
 const recordedSignatureSchema = schema("Recorded signature", { object: link(), signature: link() });
 

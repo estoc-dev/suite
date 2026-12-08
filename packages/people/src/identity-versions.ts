@@ -1,7 +1,8 @@
+import { type Collection, heldBlobs, type Index, indexOver, NamedFunction } from "@estoc/collection";
 import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
-import { type Collection, heldBlobs, type Index, indexOver, NamedFunction, type Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import type { People, Person } from "./person.ts";
 
 const { signedIdentities } = identityKit;

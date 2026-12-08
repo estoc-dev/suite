@@ -1,14 +1,9 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
+import { type CollectionQueryable, heldObjects, type UniformCollection } from "@estoc/collection";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
-import {
-  type CollectionQueryable,
-  heldObjects,
-  type Store,
-  sendableBlobs,
-  Tasks,
-  type UniformCollection,
-} from "@estoc/store";
+import { type Store, sendableBlobs } from "@estoc/store";
+import { Tasks } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
 import type { App } from "./app.ts";
 import {

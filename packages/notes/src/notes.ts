@@ -1,5 +1,5 @@
+import { type Index, indexOver, NamedFunction, readGroupOfRows, recordedStatements } from "@estoc/collection";
 import type { ValueMap } from "@estoc/object";
-import { type Index, indexOver, NamedFunction, readGroupOfRows, recordedStatements } from "@estoc/store";
 import { type NoteVersionData, noteSchema, noteVersionSchema } from "./schema.ts";
 
 export const notes = recordedStatements.rowsOf(noteSchema);

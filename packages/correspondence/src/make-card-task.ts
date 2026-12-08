@@ -2,7 +2,8 @@ import type { Signature } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Actor } from "@estoc/people";
-import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
+import { joinedBatch } from "@estoc/store";
+import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 import { cardSchema } from "./card.ts";
 
 export class MakeCardTask implements Task<Signature> {

@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import {
   type CurveScheme,
   curveScheme,
@@ -14,8 +15,9 @@ import {
   verify,
 } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { BlobsBackend, CollectionQueryable, recordedStatements, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { GenerateKeyTask, signerFor } from "../src/index.ts";
 

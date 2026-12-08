@@ -1,20 +1,10 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
+import { CollectionQueryable, FunctionTable, indexOver, NamedFunction, recordedStatements } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import {
-  BlobsBackend,
-  CollectionQueryable,
-  FunctionTable,
-  inboundSchema,
-  indexOver,
-  NamedFunction,
-  type Reading,
-  ReceiveBundleTask,
-  recordedStatements,
-  recordSchema,
-  Tasks,
-} from "@estoc/store";
+import { BlobsBackend, recordSchema } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { type Inbox, type MailboxData, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";

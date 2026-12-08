@@ -1,0 +1,88 @@
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Worker } from "node:worker_threads";
+import { encodeObject, linkOf } from "@estoc/object";
+import { integer, schema } from "@estoc/schema";
+import { BlobsBackend, Store } from "@estoc/store";
+import { nodeDatabase } from "@estoc/store/node";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { TableQueryable, tableOf } from "../../src/index.ts";
+
+const entry = schema("Entry", { at: integer() });
+const entries = tableOf(entry);
+const entryAt = (at: number) => encodeObject(entry, { at });
+
+async function makeFolder(): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "tables-"));
+  onTestFinished(() => rm(folder, { recursive: true }));
+  return folder;
+}
+
+function openIn(folder: string) {
+  const blobs = new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
+  const store = new Store(blobs);
+  return { blobs, store, queryable: new TableQueryable(store, nodeDatabase(join(folder, "tables.db"))) };
+}
+
+function openUntilFinishedIn(folder: string) {
+  const opened = openIn(folder);
+  onTestFinished(() => opened.blobs.close());
+  return opened;
+}
+
+const write = (store: Store, ...ats: readonly number[]) =>
+  store.commit({
+    roots: ats.map((at) => entryAt(at).link),
+    blobs: [...ats.map((at) => entryAt(at).bytes), ...entry.blobs],
+  });
+
+describe("a table kept in a file", () => {
+  it("holds what it was filled with once the file is opened again, and is filled with what was written since", async () => {
+    const folder = await makeFolder();
+    const first = openIn(folder);
+    await write(first.store, 2, 1);
+    const rows = await first.queryable.rowsOf(await first.store.snapshot(), entries, ["at"]);
+    first.blobs.close();
+
+    const { store, queryable } = openUntilFinishedIn(folder);
+    const blobsRead = vi.spyOn(store, "get");
+    const snapshot = await store.snapshot();
+    expect(await queryable.rowsOf(snapshot, entries, ["at"])).toEqual(rows);
+    expect(blobsRead).not.toHaveBeenCalled();
+
+    const later = await store.snapshotAt(await write(store, 0));
+    expect((await queryable.rowsOf(later, entries, ["at"])).map(({ data }) => data.at)).toEqual([0, 1, 2]);
+    expect(blobsRead.mock.calls).toEqual([[entryAt(0).link]]);
+  });
+
+  it("is filled once another connection has committed what it was writing to the file", async () => {
+    const folder = await makeFolder();
+    const { store, queryable } = openUntilFinishedIn(folder);
+    await write(store, 1);
+    await queryable.rowsOf(await store.snapshot(), entries, []);
+    await write(store, 2);
+
+    const writer = new Worker(
+      `
+        const { DatabaseSync } = require("node:sqlite");
+        const { parentPort, workerData } = require("node:worker_threads");
+        const database = new DatabaseSync(workerData.path);
+        database.exec("BEGIN IMMEDIATE; INSERT INTO filled VALUES ('of another', 0)");
+        parentPort.postMessage("writing");
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+        database.exec("COMMIT");
+        database.close();
+      `,
+      { eval: true, workerData: { path: join(folder, "tables.db") } },
+    );
+    onTestFinished(async () => {
+      await writer.terminate();
+    });
+    await once(writer, "message");
+
+    const rows = await queryable.rowsOf(await store.snapshot(), entries, ["at"]);
+    expect(rows.map(({ link }) => link)).toEqual([linkOf(entryAt(1).bytes), linkOf(entryAt(2).bytes)]);
+  });
+});

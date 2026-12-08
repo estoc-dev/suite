@@ -8,6 +8,7 @@ export {
   decodeObjectAt,
   type EncodedObject,
   encodeObject,
+  encodeObjectAt,
   namedSchemaAt,
   namedSchemaOf,
   objectValueAt,

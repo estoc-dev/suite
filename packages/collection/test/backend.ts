@@ -3,7 +3,15 @@ import { type DataOf, link, optional, schema, string } from "@estoc/schema";
 import type { BlobsBackend } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
-import type { FieldValue, KeptObject, KeptOutcome, KeptRow, RowsQuery, Steps, Stretch } from "../src/index.ts";
+import {
+  type FieldValue,
+  type KeptObject,
+  type KeptOutcome,
+  type KeptRow,
+  type RowsQuery,
+  type Steps,
+  Stretch,
+} from "../src/index.ts";
 import { OutcomesBackend } from "../src/outcomes-backend.ts";
 
 export const anything = schema("Anything", { text: string(), to: optional(link()) });
@@ -343,10 +351,10 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       const byLink = Object.keys(valuesByRow).sort((a, b) => (linkOf(utf8(a)) < linkOf(utf8(b)) ? -1 : 1));
       expect(await namesIn([])).toEqual(byLink);
       expect(await namesIn(["other"])).toEqual(byLink);
-      expect(await namesIn(["rank", "group"], { start: 2, count: 3 })).toEqual(byRank.slice(2, 5));
-      expect(await namesIn(["rank", "group"], { start: 6, count: 5 })).toEqual(byRank.slice(6));
-      expect(await namesIn(["rank", "group"], { start: 8, count: 1 })).toEqual([]);
-      expect(await namesIn(["rank", "group"], { start: 0, count: 0 })).toEqual([]);
+      expect(await namesIn(["rank", "group"], new Stretch(2, 3))).toEqual(byRank.slice(2, 5));
+      expect(await namesIn(["rank", "group"], new Stretch(6, 5))).toEqual(byRank.slice(6));
+      expect(await namesIn(["rank", "group"], new Stretch(8, 1))).toEqual([]);
+      expect(await namesIn(["rank", "group"], new Stretch(0, 0))).toEqual([]);
       const ofNine: RowsQuery = { of: "rowsWhere", rows, field: "rank", value: 9 };
       expect(
         (await backend.outcomes.rowsInOrder({ rows: ofNine, by: ["group"] })).map(({ bytes }) => textOf(bytes)),

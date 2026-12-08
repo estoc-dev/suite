@@ -73,3 +73,55 @@ export function runInTransactionOn(
     throw error;
   }
 }
+
+export const quoted = (name: string): Sql => verbatim(`"${name.replaceAll('"', '""')}"`);
+
+function requireCount(value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count`);
+}
+
+export class Stretch {
+  // why: a copy of the stretch has neither, so what is written into a statement is what was checked here.
+  readonly #start: number;
+  readonly #count: number;
+
+  constructor(start: number, count: number) {
+    requireCount(start);
+    requireCount(count);
+    this.#start = start;
+    this.#count = count;
+  }
+
+  limit(): Sql {
+    return sql`LIMIT ${this.#count} OFFSET ${this.#start}`;
+  }
+}
+
+export function limitOf(stretch: Stretch | undefined): Sql {
+  return stretch === undefined ? verbatim("") : stretch.limit();
+}
+
+/**
+ * must: what `database` comes to hold is worked out of what else the connection reads, and is worked out
+ * again where it is lost, since its last commits may be lost with the power.
+ */
+export function attachDerivedDatabase(
+  connection: SqliteConnection,
+  schemaName: string,
+  database: SqliteDatabase | undefined,
+  tables: readonly Sql[],
+): void {
+  connection.attach(schemaName, database);
+  try {
+    // why: in a log the commits are synced as SQLite copies the log into the file, and not one by one.
+    const [journal] = runOn(connection, sql`PRAGMA ${quoted(schemaName)}.journal_mode = WAL`);
+    // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power
+    // is lost, and a damaged file may fail to open, with nothing read again.
+    if (journal?.journal_mode === "wal") runOn(connection, sql`PRAGMA ${quoted(schemaName)}.synchronous = NORMAL`);
+    for (const table of tables) runOn(connection, table);
+  } catch (error) {
+    // why: the connection stays open with what else it reads, so the database is detached for one to be attached once it is mended.
+    runOn(connection, sql`DETACH DATABASE ${schemaName}`);
+    throw error;
+  }
+}

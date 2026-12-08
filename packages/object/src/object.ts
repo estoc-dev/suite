@@ -78,6 +78,16 @@ export function encodeObject<F extends ValueMap>(
   return { ...decodeObject(bytes, schema), bytes };
 }
 
+/** why: the object at the link of its schema is that schema, which is written as its own and to no link. */
+export function encodeObjectAt<F extends ValueMap>(
+  link: Link<unknown>,
+  schema: Schema<F>,
+  data: F,
+): EncodedObject<F> & { readonly bytes: Uint8Array<ArrayBuffer> } {
+  const bytes = objectFormat.encode(new ObjectValue(link === schema.link ? itself : schema.link, data));
+  return { ...decodeObjectAt(link, bytes, schema), bytes };
+}
+
 export function blobsOf(object: EncodedObject): Uint8Array[] {
   return [object.bytes, ...object.schema.blobs];
 }

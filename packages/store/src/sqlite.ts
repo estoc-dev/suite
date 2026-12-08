@@ -7,16 +7,15 @@ export interface SqliteConnection {
   close(): void;
 }
 
-export interface SqliteDatabases {
+export interface SqliteDatabase {
   /**
-   * - must: give a connection that nothing else runs a statement on, since the backends take the
-   *   statements of a transaction to run with none between them.
-   * - must: open the main database on the file of the outcomes and not on the blobs, which may be
-   *   read only and would leave the connection nothing it can write.
+   * must: give a connection whose main database this is, and that nothing else runs a statement on,
+   * since the backends take the statements of a transaction to run with none between them.
    */
   open(): SqliteConnection;
-  readonly blobsName: string;
-  readonly isBlobsReadOnly: boolean;
+  /** must: what a connection attaches the same database by. */
+  readonly name: string;
+  readonly isReadOnly: boolean;
 }
 
 export class Sql {

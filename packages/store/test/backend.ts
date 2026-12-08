@@ -1,16 +1,8 @@
 import { encodeObject, type Link, linkOf } from "@estoc/object";
 import { type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import type {
-  FieldValue,
-  KeptObject,
-  KeptOutcome,
-  KeptRow,
-  OutcomesBackend,
-  RowsQuery,
-  Steps,
-  Stretch,
-} from "../src/index.ts";
+import type { FieldValue, KeptObject, KeptOutcome, KeptRow, RowsQuery, Steps, Stretch } from "../src/index.ts";
+import type { OutcomesBackend } from "../src/outcomes-backend.ts";
 
 export const anything = schema("Anything", { text: string(), to: optional(link()) });
 export const utf8 = (text: string) => new TextEncoder().encode(text);

@@ -2,15 +2,8 @@ import { access, open } from "node:fs/promises";
 import { ed25519 } from "@estoc/identity";
 import { CreateIdentityTask } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
-import {
-  arrivalFunctions,
-  BlobsBackend,
-  CollectionQueryable,
-  FunctionTable,
-  OutcomesBackend,
-  Tasks,
-} from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { arrivalFunctions, BlobsBackend, CollectionQueryable, FunctionTable, Tasks } from "@estoc/store";
+import { nodeDatabase } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serve } from "./node.ts";
 import { loadMailboxService } from "./server.ts";
@@ -38,11 +31,11 @@ async function start(): Promise<void> {
   };
   // why: SQLite makes a file that is missing, which would be a service that is not set up.
   await access(database);
-  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
+  const backend = new BlobsBackend(nodeDatabase({ path: database }));
   const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
   const queryable = new CollectionQueryable(
-    new OutcomesBackend(backend),
+    backend,
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
   const service = await loadMailboxService({
@@ -84,10 +77,10 @@ async function setUp(): Promise<void> {
   // why: the database holds the key of the service, and SQLite gives the files it makes beside a
   // database the database's mode.
   await (await open(database, "wx", 0o600)).close();
-  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
+  const backend = new BlobsBackend(nodeDatabase({ path: database }));
   try {
     const queryable = new CollectionQueryable(
-      new OutcomesBackend(backend),
+      backend,
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     );
     const tasks = new Tasks(queryable, Date.now);

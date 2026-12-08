@@ -10,12 +10,10 @@ import {
   BlobsBackend,
   type CollectionQueryable,
   inboundSchema,
-  OutcomesBackend,
-  openOutcomesBackend,
   recordedStatements,
   Tasks,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
   acceptAccountOffer,
@@ -90,7 +88,7 @@ async function startService({ closedArrivalChannelCount = 0 } = {}) {
   };
 }
 
-async function receiverAt(origin: string, backend = openOutcomesBackend(nodeDatabases())) {
+async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabase())) {
   const { queryable, signedIdentity } = await personWithRootSecretKey(memoryQueryable(backend));
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
@@ -240,9 +238,9 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
         refusedPutCount += 1;
         return Promise.reject(new Error("the disk is full"));
       }
-    })(nodeDatabases());
+    })(nodeDatabase());
     const { origin, mailboxes } = await startService();
-    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const mailbox = await openInbox();
     runTriggers();
 
@@ -264,9 +262,9 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
         refusedReadCount += 1;
         return Promise.reject(new Error("the disk does not answer"));
       }
-    })(nodeDatabases());
+    })(nodeDatabase());
     const { origin, mailboxes } = await startService();
-    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const [first, second] = [await openInbox(), await openInbox()];
     unreadableMailbox = second;
     runTriggers();
@@ -281,15 +279,25 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
 
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
     let readsLeftToRefuse = 0;
-    const backend = new (class extends OutcomesBackend {
-      override objectsOf(
-        ...[query]: Parameters<OutcomesBackend["objectsOf"]>
-      ): ReturnType<OutcomesBackend["objectsOf"]> {
-        if (readsLeftToRefuse === 0) return super.objectsOf(query);
-        readsLeftToRefuse -= 1;
-        return Promise.reject(new Error("the disk does not answer"));
-      }
-    })(new BlobsBackend(nodeDatabases()));
+    const database = nodeDatabase();
+    const backend = new BlobsBackend({
+      ...database,
+      open() {
+        const connection = database.open();
+        return {
+          run(statement, values) {
+            if (readsLeftToRefuse === 0 || !statement.includes("kept.objects"))
+              return connection.run(statement, values);
+            readsLeftToRefuse -= 1;
+            throw new Error("the disk does not answer");
+          },
+          get isInTransaction() {
+            return connection.isInTransaction;
+          },
+          close: () => connection.close(),
+        };
+      },
+    });
     const { origin } = await startService();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const mailbox = await openInbox();
@@ -314,9 +322,9 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
         }
         return super.put(blobs);
       }
-    })(nodeDatabases());
+    })(nodeDatabase());
     const { origin, mailboxes, arrivalChannelCount, closeArrivalChannels } = await startService();
-    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const mailbox = await openInbox();
     await sendNote(queryable, mailbox);
 

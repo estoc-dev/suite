@@ -19,14 +19,12 @@ import {
   CollectionQueryable,
   earliestArrivals,
   FunctionTable,
-  OutcomesBackend,
-  openOutcomesBackend,
   recordedStatements,
   Store,
   Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
@@ -67,9 +65,9 @@ async function start(args: readonly string[]) {
 }
 
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
-  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
+  const backend = new BlobsBackend(nodeDatabase({ path: database }));
   try {
-    return await (await new CollectionQueryable(new OutcomesBackend(backend)).snapshot()).members();
+    return await (await new CollectionQueryable(backend).snapshot()).members();
   } finally {
     backend.close();
   }
@@ -89,7 +87,7 @@ async function writeSignedNote(database: string) {
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
   const signedIdentity = await publish(root, { agents: [agentKey.signer.key], at: 1 });
   const signature = await signatures.sign(note, agentKey.signer, signedIdentity);
-  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
+  const backend = new BlobsBackend(nodeDatabase({ path: database }));
   try {
     const store = new Store(backend);
     await store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
@@ -104,9 +102,9 @@ async function writeSignedNote(database: string) {
 }
 
 async function openInboxAt(origin: string, database: string, signedIdentity: Link<unknown>) {
-  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
+  const backend = new BlobsBackend(nodeDatabase({ path: database }));
   try {
-    const queryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable(explorerApp.functions));
+    const queryable = new CollectionQueryable(backend, new FunctionTable(explorerApp.functions));
     const tasks = new Tasks(queryable, Date.now);
     const {
       accountOffers: [accountOffer],
@@ -217,8 +215,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { publicKey } = await MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
-    const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
-    await new CollectionQueryable(new OutcomesBackend(backend)).store.commit({
+    const backend = new BlobsBackend(nodeDatabase({ path: database }));
+    await new CollectionQueryable(backend).store.commit({
       roots: [mailbox.link, note.link],
       blobs: [...blobsOf(mailbox), ...blobsOf(transport), ...blobsOf(note)],
     });
@@ -239,9 +237,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await exitCode).toBe(0);
     await reply;
 
-    const reopened = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
+    const reopened = new BlobsBackend(nodeDatabase({ path: database }));
     onTestFinished(() => reopened.close());
-    const queryable = new CollectionQueryable(new OutcomesBackend(reopened));
+    const queryable = new CollectionQueryable(reopened);
     const outbounds: unknown[] = [];
     for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
       const outbound = await readObjectNaming(queryable.store, statement, outboundSchema);
@@ -256,7 +254,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { mailbox, blobs } = await openInboxAt((await startService()).origin, database, signedIdentity.link);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
-    const sender = new CollectionQueryable(openOutcomesBackend(nodeDatabases()));
+    const sender = new CollectionQueryable(new BlobsBackend(nodeDatabase()));
     await sender.store.commit({ roots: [mailbox, posted.link], blobs: [...blobs, ...blobsOf(posted)] });
     const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
     await outbox.send(posted.link);

@@ -14,17 +14,16 @@ import {
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
   BlobsBackend,
-  CollectionQueryable,
+  type CollectionQueryable,
   heldObjectSchema,
   indexOver,
   memberObjectOf,
   NamedFunction,
-  OutcomesBackend,
   recordedStatements,
   writtenObjectSchema,
   writtenObjectsOf,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { blobCall } from "../src/calls.ts";
 import { Client, heldBlobSchema, heldLinkSchema, listOf, Runtime, recordedStatementSchema } from "../src/index.ts";
@@ -58,7 +57,7 @@ function backendNoting(requestedLinks: Link<unknown>[]): BlobsBackend {
       requestedLinks.push(link);
       return super.get(link);
     }
-  })(nodeDatabases());
+  })(nodeDatabase());
 }
 
 describe("a client of a runtime", () => {
@@ -190,13 +189,13 @@ describe("a client of a runtime", () => {
         await record?.();
         return blobCount;
       }
-    })(nodeDatabases());
-    const writer = await queryableOfNote(backend);
-    await writer.store.commit(writtenObjectsOf([note.link], 1));
-    const client = clientOf(new CollectionQueryable(new OutcomesBackend(backend)));
+    })(nodeDatabase());
+    const queryable = await queryableOfNote(backend);
+    await queryable.store.commit(writtenObjectsOf([note.link], 1));
+    const client = clientOf(queryable);
     const earlier = await client.page("Records", -1, 1);
     const later = writtenObjectsOf([linkOf(image)], 2);
-    recordAfterCounting = () => writer.store.commit(later);
+    recordAfterCounting = () => queryable.store.commit(later);
     expect(await client.page("Records", -1, 1)).toEqual(earlier);
     const page = await client.page("Records", -1, 1);
     expect(page).toMatchObject({ start: 1, rowCount: 2, blobCount: earlier.blobCount + 2 });

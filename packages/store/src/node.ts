@@ -1,10 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
-import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite.ts";
+import type { SqliteConnection, SqliteDatabase, SqliteValue } from "./sqlite.ts";
 
-export interface SqliteFiles {
-  readonly blobsFile?: { readonly path: string; readonly isReadOnly?: boolean };
-  /** must: give a file of its own, apart from that of any blobs. */
-  readonly keptOutcomesFile?: { readonly path: string };
+export interface SqliteFile {
+  readonly path: string;
+  readonly isReadOnly?: boolean;
 }
 
 /**
@@ -38,12 +37,9 @@ class NodeConnection implements SqliteConnection {
   }
 }
 
-export function nodeDatabases({ blobsFile, keptOutcomesFile }: SqliteFiles = {}): SqliteDatabases {
-  const isBlobsReadOnly = blobsFile?.isReadOnly ?? false;
-  return {
-    open: () =>
-      new NodeConnection(keptOutcomesFile === undefined ? ":memory:" : sqliteNameOf(keptOutcomesFile.path, "rwc")),
-    blobsName: blobsFile === undefined ? ":memory:" : sqliteNameOf(blobsFile.path, isBlobsReadOnly ? "ro" : "rwc"),
-    isBlobsReadOnly,
-  };
+/** why: with no file it names a database in memory, which each connection that opens or attaches it has to itself. */
+export function nodeDatabase(file?: SqliteFile): SqliteDatabase {
+  const isReadOnly = file?.isReadOnly ?? false;
+  const name = file === undefined ? ":memory:" : sqliteNameOf(file.path, isReadOnly ? "ro" : "rwc");
+  return { open: () => new NodeConnection(name), name, isReadOnly };
 }

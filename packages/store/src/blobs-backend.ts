@@ -4,7 +4,7 @@ import {
   runOn,
   type Sql,
   type SqliteConnection,
-  type SqliteDatabases,
+  type SqliteDatabase,
   type SqliteValue,
   sql,
 } from "./sqlite.ts";
@@ -14,7 +14,7 @@ import {
  * - must: run it on the connection of the backend whose blobs it is to give.
  */
 export const firstBlobs = (blobCount: number): Sql =>
-  sql`SELECT link, rowid AS place FROM store.blobs ORDER BY rowid LIMIT ${blobCount}`;
+  sql`SELECT link, rowid AS place FROM blobs ORDER BY rowid LIMIT ${blobCount}`;
 
 /**
  * - why: the bytes of a blob are kept as given and not hashed here; the store hashes what it reads
@@ -27,20 +27,20 @@ export const firstBlobs = (blobCount: number): Sql =>
  *   read it.
  */
 export class BlobsBackend {
+  /** why: what queries the blobs attaches a database of its own to their connection, so that a statement reads both. */
   readonly connection: SqliteConnection;
 
-  constructor(databases: SqliteDatabases) {
-    this.connection = databases.open();
+  constructor(database: SqliteDatabase) {
+    this.connection = database.open();
     try {
       this.#run(sql`PRAGMA busy_timeout = 10000`);
-      this.#run(sql`ATTACH DATABASE ${databases.blobsName} AS store`);
-      if (databases.isBlobsReadOnly) {
+      if (database.isReadOnly) {
         // why: SQLite reads a file at the first statement, so one without the blobs table is refused here and not at the first read.
-        this.#run(sql`SELECT link, bytes FROM store.blobs LIMIT 0`);
+        this.#run(sql`SELECT link, bytes FROM blobs LIMIT 0`);
       } else {
         // why: FULL, the default, leaves the journal's removal unsynced, so a write followed closely by a power loss can be rolled back.
-        this.#run(sql`PRAGMA store.synchronous = EXTRA`);
-        this.#run(sql`CREATE TABLE IF NOT EXISTS store.blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)`);
+        this.#run(sql`PRAGMA main.synchronous = EXTRA`);
+        this.#run(sql`CREATE TABLE IF NOT EXISTS blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)`);
       }
     } catch (error) {
       this.connection.close();
@@ -49,12 +49,12 @@ export class BlobsBackend {
   }
 
   async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
-    const [blob] = this.#run(sql`SELECT bytes FROM store.blobs WHERE link = ${link}`);
+    const [blob] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
     return blob?.bytes as Uint8Array | undefined;
   }
 
   async has(link: Link<unknown>): Promise<boolean> {
-    return this.#run(sql`SELECT 1 FROM store.blobs WHERE link = ${link}`).length > 0;
+    return this.#run(sql`SELECT 1 FROM blobs WHERE link = ${link}`).length > 0;
   }
 
   async hasAmongFirst(blobCount: number, link: Link<unknown>): Promise<boolean> {
@@ -68,7 +68,7 @@ export class BlobsBackend {
    */
   async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
     return inTransactionOn(this.connection, () => {
-      for (const [link, bytes] of blobs) this.#run(sql`INSERT OR IGNORE INTO store.blobs VALUES (${link}, ${bytes})`);
+      for (const [link, bytes] of blobs) this.#run(sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`);
       // why: counted in the transaction that puts them, so the count is of the blobs held once these
       // were put, with none that another connection put since, and a count that fails leaves none put.
       return this.#blobCount();
@@ -88,7 +88,7 @@ export class BlobsBackend {
   }
 
   #blobCount(): number {
-    const [counted] = this.#run(sql`SELECT count(*) AS blobCount FROM store.blobs`);
+    const [counted] = this.#run(sql`SELECT count(*) AS blobCount FROM blobs`);
     return counted?.blobCount as number;
   }
 }

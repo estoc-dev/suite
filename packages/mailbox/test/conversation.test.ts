@@ -2,19 +2,19 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
+  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
   inboundSchema,
   indexOver,
   NamedFunction,
-  openOutcomesBackend,
   type Reading,
   ReceiveBundleTask,
   recordedStatements,
   recordSchema,
   Tasks,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { type Inbox, type MailboxData, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
@@ -52,7 +52,7 @@ const deliveriesOfStatement = new NamedFunction(
 const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
 
 const newQueryable = () =>
-  new CollectionQueryable(openOutcomesBackend(nodeDatabases()), new FunctionTable([deliveriesOfStatement]));
+  new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable([deliveriesOfStatement]));
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];

@@ -3,15 +3,15 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type Va
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
+  BlobsBackend,
   CollectionQueryable,
   inboundSchema,
-  openOutcomesBackend,
   ReceiveBundleTask,
   type ReceivedBundle,
   RefusedBatch,
   recordedStatements,
 } from "../src/index.ts";
-import { memoryDatabases } from "./databases.ts";
+import { memoryDatabase } from "./databases.ts";
 import { functionsMade, indexOverObjects, recordedStatementsIn, tasksAt } from "./objects.ts";
 
 // why: every field these tests write, each optional, so that one schema takes all their objects.
@@ -28,7 +28,7 @@ const bundleOf = (root: EncodedObject, blobs: Iterable<Uint8Array> = [...anythin
   decodeBundle(encodeBundle(root.link, [root.bytes, ...blobs]));
 
 function sides() {
-  const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
+  const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
   return {
     queryable,
     receive: async (bundle: ReceivedBundle, at: number, via?: EncodedObject) =>

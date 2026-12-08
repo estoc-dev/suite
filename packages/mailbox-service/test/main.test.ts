@@ -7,8 +7,8 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { isSameKey } from "@estoc/identity";
 import { signerFor } from "@estoc/keyring";
-import { BlobsBackend, CollectionQueryable, OutcomesBackend, writtenObjectsOf } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { BlobsBackend, CollectionQueryable, writtenObjectsOf } from "@estoc/store";
+import { nodeDatabase } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { openTestMailbox } from "../src/smoke.ts";
 import { makeTemporaryPath, readingOf, signedIdentities, writtenObjectsIn } from "./fixtures.ts";
@@ -74,9 +74,9 @@ async function start(settings: Readonly<Record<string, string>>, workingDirector
 }
 
 function openQueryable(path: string): CollectionQueryable {
-  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path } }));
+  const backend = new BlobsBackend(nodeDatabase({ path }));
   onTestFinished(() => backend.close());
-  return new CollectionQueryable(new OutcomesBackend(backend));
+  return new CollectionQueryable(backend);
 }
 
 describe("main.ts", { timeout: 20_000 }, () => {
@@ -137,7 +137,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("refuses to start with a database that records no identity version", async () => {
     const settings = await settingsAtFreePort();
-    new BlobsBackend(nodeDatabases({ blobsFile: { path: settings.MAILBOX_DATABASE } })).close();
+    new BlobsBackend(nodeDatabase({ path: settings.MAILBOX_DATABASE })).close();
     const { code, stderr } = await run(main, [], settings);
     expect(code).toBe(1);
     expect(stderr).toContain("the store records identity versions of 0 identities");

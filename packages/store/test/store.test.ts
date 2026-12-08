@@ -1,8 +1,8 @@
 import { digestOf, encodeObject, type Link, LinkValue, linkOf, rootSchema } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { type Batch, BlobsBackend, CollectionQueryable, OutcomesBackend, RefusedBatch, Store } from "../src/index.ts";
-import { memoryDatabases } from "./databases.ts";
+import { type Batch, BlobsBackend, CollectionQueryable, RefusedBatch, Store } from "../src/index.ts";
+import { memoryDatabase } from "./databases.ts";
 import { heldLinksIn } from "./objects.ts";
 
 // why: every field these tests write, each optional or an array, so that one schema takes all their objects.
@@ -27,17 +27,16 @@ const batchOf = (
   blobs: Iterable<Uint8Array> = [],
 ): Batch => ({ roots: objects.map(({ link }) => link), blobs: [...objects.map(({ bytes }) => bytes), ...blobs] });
 
-const newStore = (backend = new BlobsBackend(memoryDatabases())) => new Store(backend);
+const newStore = (backend = new BlobsBackend(memoryDatabase())) => new Store(backend);
 
-const newQueryable = (backend = new BlobsBackend(memoryDatabases())) =>
-  new CollectionQueryable(new OutcomesBackend(backend));
+const newQueryable = (backend = new BlobsBackend(memoryDatabase())) => new CollectionQueryable(backend);
 
 const backendGiving = (under: Link<unknown>, other: Link<unknown>): BlobsBackend =>
   new (class extends BlobsBackend {
     override get(link: Link<unknown>) {
       return super.get(link === under ? other : link);
     }
-  })(memoryDatabases());
+  })(memoryDatabase());
 
 describe("a store", () => {
   it("gives a blob back by its link, and nothing for a link it does not hold", async () => {
@@ -136,7 +135,7 @@ describe("a store", () => {
         override get = () => Promise.reject(diskError);
         override has = () => Promise.reject(diskError);
         override put = () => Promise.reject(diskError);
-      })(memoryDatabases()),
+      })(memoryDatabase()),
     );
     await expect(failingStore.commit(batchOf([note], anything.blobs))).rejects.toBe(diskError);
     await expect(failingStore.commit(batchOf([note], [image, ...anything.blobs]))).rejects.toBe(diskError);
@@ -178,7 +177,7 @@ describe("a store", () => {
           order = [...blobs.keys()];
           return super.put(blobs);
         }
-      })(memoryDatabases()),
+      })(memoryDatabase()),
     );
     const image = utf8("an image");
     const inner = object({ image: new LinkValue(linkOf(image)) });

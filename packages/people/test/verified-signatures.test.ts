@@ -2,16 +2,16 @@ import { ed25519, type Signature } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import {
+  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
   failureSchema,
   heldBlobs,
-  openOutcomesBackend,
   recordedWrittenObjects,
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import {
   peopleFunctions,
@@ -44,7 +44,7 @@ async function queryableHolding(
   roots: readonly Link<unknown>[],
   blobs: readonly Uint8Array[],
 ): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(openOutcomesBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
+  const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return queryable;
 }

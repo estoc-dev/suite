@@ -1,14 +1,30 @@
 import sqlite3InitModule, { type Database, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection, SqliteDatabase, SqliteValue } from "./sqlite.ts";
+
+let sqliteOfWorker: Promise<Sqlite3Static> | undefined;
+
+/**
+ * - why: SQLite attaches to a connection a database of its own alone, so a worker has one SQLite.
+ * - why: made as it is first asked for, since a module that waited for it would hold back the worker that
+ *   imports it.
+ */
+function sqlite(): Promise<Sqlite3Static> {
+  sqliteOfWorker ??= sqlite3InitModule().catch((error: unknown) => {
+    sqliteOfWorker = undefined;
+    throw error;
+  });
+  return sqliteOfWorker;
+}
 
 class WasmConnection implements SqliteConnection {
   readonly #sqlite3: Sqlite3Static;
   readonly #database: Database;
+  readonly #directory: DirectoryInPool | undefined;
 
-  constructor(sqlite3: Sqlite3Static, name: string) {
+  constructor(sqlite3: Sqlite3Static, { name, directory }: WasmDatabase) {
     this.#sqlite3 = sqlite3;
     this.#database = new sqlite3.oo1.DB(name);
+    this.#directory = directory;
   }
 
   run(statement: string, values: readonly SqliteValue[]): Record<string, SqliteValue>[] {
@@ -29,8 +45,13 @@ class WasmConnection implements SqliteConnection {
   }
 
   attach(schemaName: string, database?: SqliteDatabase): void {
-    if (database !== undefined && !(database instanceof WasmDatabase && database.sqlite3 === this.#sqlite3))
-      throw new Error("the database to attach is not one of the SQLite that opened this connection");
+    if (database !== undefined && !(database instanceof WasmDatabase))
+      throw new Error("the database to attach is not one that `wasmMemoryDatabase` or `openOriginDirectory` gave");
+    // why: where what is made of its databases fails, a directory closes the connections it opened and has
+    // no way to close another. One opened on a database in memory, besides, was not told to keep its locks
+    // on the files it attaches, as those of a directory need.
+    if (database?.directory !== undefined && database.directory !== this.#directory)
+      throw new Error("the database to attach is of a directory, and the connection was not opened in it");
     this.run("ATTACH DATABASE ? AS ?", [database?.name ?? memoryName, schemaName]);
   }
 
@@ -41,30 +62,6 @@ class WasmConnection implements SqliteConnection {
   close(): void {
     this.#database.close();
   }
-}
-
-/**
- * - why: `opfs` gives each file back as a transaction ends and takes it again for the next, so every worker of
- *   the origin opens the files, and a browser that is slow to give a file slows every transaction. SQLite
- *   keeps no log beside a file that workers share, so each commit to the outcomes is synced.
- *   `opfs-sahpool` takes the files once, for one worker. Which of the two suits depends on the browsers of
- *   the day, so both are given.
- * - why: not `opfs-wl`, since in SQLite 3.54.1 it lets go of its lock on a file between reading it and
- *   writing it, and two pages that wrote the same file lost rows and left it malformed.
- * - must: with `opfs`, serve the page of the worker with the headers that make it cross-origin isolated;
- *   elsewhere SQLite has no such file system, and opening the files fails.
- * - must: choose `opfs` where more than one worker is to have the files of a directory open at once; with
- *   `opfs-sahpool` they are closed to every other worker until the worker that opened them ends.
- * - must: keep to one of them for a directory whose files are to be read again; each keeps them in a way
- *   the other does not read.
- */
-export type OriginFileSystem = "opfs" | "opfs-sahpool";
-
-export interface OriginFiles {
-  readonly fileSystem: OriginFileSystem;
-  readonly directory: string;
-  readonly blobsName: string;
-  readonly keptOutcomesName: string;
 }
 
 /**
@@ -110,132 +107,130 @@ function openHolding<T>(directory: string, open: () => Promise<T>): Promise<T> {
   });
 }
 
-interface StoreFileNames {
-  readonly directory: string;
-  readonly keptOutcomes: string;
-  readonly blobs: string;
-}
-
 const pathInPoolOf = (fileName: string) => `/${fileName}`;
 
-function pathsInPoolOf({ keptOutcomes, blobs }: StoreFileNames): string[] {
-  const [keptOutcomesPath, blobsPath] = [pathInPoolOf(keptOutcomes), pathInPoolOf(blobs)];
-  return [keptOutcomesPath, `${keptOutcomesPath}-wal`, blobsPath, `${blobsPath}-journal`];
-}
-
-type OpenConnection = (sqlite3: Sqlite3Static, name: string) => SqliteConnection;
-
-const openConnection: OpenConnection = (sqlite3, name) => new WasmConnection(sqlite3, name);
-
 /**
- * - why: SQLite lets go of its lock on a file as each transaction ends, and as the next starts reads again
- *   what another connection may have changed in it. Where the files are open to this connection alone there
- *   is none, and SQLite told so keeps its locks, on the files it attaches after as well.
- * - why: the file systems of an origin give SQLite no memory for connections to share, and it keeps a log
- *   beside a file without one only where told the file is this connection's alone.
+ * why: SQLite takes a file from those the pool holds and cannot wait for another to be made, so the pool
+ * holds one for each path a database may come to name: its own, and those of the journal and of the log
+ * that SQLite keeps beside it.
  */
-const openOnlyConnection: OpenConnection = (sqlite3, name) => {
-  const connection = new WasmConnection(sqlite3, name);
-  try {
-    connection.run("PRAGMA locking_mode = EXCLUSIVE", []);
-    return connection;
-  } catch (error) {
-    connection.close();
-    throw error;
-  }
-};
+function pathsInPoolOf(fileName: string): string[] {
+  const path = pathInPoolOf(fileName);
+  return [path, `${path}-journal`, `${path}-wal`];
+}
 
 const memoryName = ":memory:";
 
 class WasmDatabase implements SqliteDatabase {
-  readonly sqlite3: Sqlite3Static;
   readonly name: string;
-  readonly #open: OpenConnection;
+  readonly directory: DirectoryInPool | undefined;
+  readonly #open: (database: WasmDatabase) => SqliteConnection;
 
-  constructor(sqlite3: Sqlite3Static, name: string, open: OpenConnection) {
-    this.sqlite3 = sqlite3;
+  constructor(
+    name: string,
+    directory: DirectoryInPool | undefined,
+    open: (database: WasmDatabase) => SqliteConnection,
+  ) {
     this.name = name;
+    this.directory = directory;
     this.#open = open;
   }
 
   open(): SqliteConnection {
-    return this.#open(this.sqlite3, this.name);
+    return this.#open(this);
   }
 }
 
-type MakerOf<T> = (blobs: BlobsBackend, keptOutcomes: SqliteDatabase) => T | Promise<T>;
+class DirectoryInPool {
+  readonly #sqlite3: Sqlite3Static;
+  readonly #poolName: string;
+  readonly #connections: SqliteConnection[] = [];
 
-async function openFiles<T>(
-  sqlite3: Sqlite3Static,
-  { keptOutcomes, blobs }: StoreFileNames,
-  sqliteNameOf: (fileName: string) => string,
-  open: OpenConnection,
-  make: MakerOf<T>,
+  constructor(sqlite3: Sqlite3Static, poolName: string) {
+    this.#sqlite3 = sqlite3;
+    this.#poolName = poolName;
+  }
+
+  databaseNamed(fileName: string): SqliteDatabase {
+    return new WasmDatabase(`file:${pathInPoolOf(fileName)}?vfs=${this.#poolName}`, this, (database) => {
+      const connection = new WasmConnection(this.#sqlite3, database);
+      try {
+        // why: SQLite lets go of its lock on a file as each transaction ends, and as the next starts reads
+        // again what another connection may have changed in it. The pool has the files closed to every
+        // other worker, and SQLite told so keeps its locks, on the files it attaches after as well. Only
+        // so does it keep a log beside a file, as a pool gives it no memory for connections to share.
+        connection.run("PRAGMA locking_mode = EXCLUSIVE", []);
+        this.#connections.push(connection);
+        return connection;
+      } catch (error) {
+        connection.close();
+        throw error;
+      }
+    });
+  }
+
+  closeConnections(): void {
+    for (const connection of this.#connections) connection.close();
+  }
+}
+
+type DatabasesNamed<Names extends readonly string[]> = { readonly [At in keyof Names]: SqliteDatabase };
+
+export async function wasmMemoryDatabase(): Promise<SqliteDatabase> {
+  const sqlite3 = await sqlite();
+  return new WasmDatabase(memoryName, undefined, (database) => new WasmConnection(sqlite3, database));
+}
+
+/**
+ * - why: the files are in a pool of `opfs-sahpool`, which takes them once, for one worker. `opfs` gives each
+ *   file back as a transaction ends and takes it again for the next, so a browser that is slow to give a file
+ *   slows every transaction, and SQLite keeps no log beside a file that workers share. `opfs-wl` in SQLite
+ *   3.54.1 lets go of its lock on a file between reading it and writing it, and two pages that wrote the same
+ *   file lost rows and left it malformed.
+ * - why: the names are given before any database is, so the pool holds the files of them all before a
+ *   connection is opened, and makes none while what is made of the databases may fail.
+ * - why: it takes what to make of the databases, since where that fails the connections opened on them and
+ *   the lock on their directory are let go here, and what asked for them has no way to.
+ * - must: call this in a dedicated worker; elsewhere a browser gives no file of the origin that is read and
+ *   written without waiting, and opening one fails.
+ * - must: the files are closed to every other worker until the worker that opened them ends, so give each
+ *   worker that is to run at once a directory of its own.
+ * - must: have one connection alone open or attach the file of each name; it keeps its locks on the file, and
+ *   another waits for them until it fails.
+ */
+export async function openOriginDirectory<const Names extends readonly string[], T>(
+  path: string,
+  fileNames: Names,
+  make: (databases: DatabasesNamed<Names>) => T | Promise<T>,
 ): Promise<T> {
-  const backend = new BlobsBackend(new WasmDatabase(sqlite3, sqliteNameOf(blobs), open));
-  try {
-    return await make(backend, new WasmDatabase(sqlite3, sqliteNameOf(keptOutcomes), open));
-  } catch (error) {
-    backend.close();
-    throw error;
-  }
-}
-
-function openFilesInPool<T>(sqlite3: Sqlite3Static, names: StoreFileNames, make: MakerOf<T>): Promise<T> {
-  const { directory } = names;
-  return openHolding(directory, async () => {
+  const sqlite3 = await sqlite();
+  const poolName = checkedDirectory(path);
+  const paths = fileNames.flatMap((fileName) => pathsInPoolOf(checkedFileName(fileName)));
+  return openHolding(poolName, async () => {
     const pool = await sqlite3.installOpfsSAHPoolVfs({
       // why: SQLite keeps one pool under a name, and the name is what a file names its pool by.
-      name: directory,
-      directory,
+      name: poolName,
+      directory: poolName,
       // why: left at its default, a pool that fails to open its files deletes the directory.
       preserveOnInitFailure: true,
+      // why: SQLite keeps the failure of a pool under its name as well, and gives it to whatever asks for
+      // the pool after.
+      // @ts-expect-error: the types of sqlite-wasm 3.54.1 name this option in a comment and do not declare it.
+      forceReinitIfPreviouslyFailed: true,
     });
+    const directory = new DirectoryInPool(sqlite3, poolName);
     try {
-      // why: SQLite takes a file from those the pool holds and cannot wait for another to be made, so the
-      // pool holds one for each path it has a file under or the store comes to name.
-      const paths = new Set([...pool.getFileNames(), ...pathsInPoolOf(names)]);
-      await pool.reserveMinimumCapacity(paths.size);
-      // why: the pool has the files closed to every other worker, and the lock on the directory leaves this
-      // the one connection opened on them.
-      return await openFiles(
-        sqlite3,
-        names,
-        (fileName) => `file:${pathInPoolOf(fileName)}?vfs=${directory}`,
-        openOnlyConnection,
-        make,
-      );
+      // why: the pool is the one kept under its name, paused where what was made of it failed before.
+      await pool.unpauseVfs();
+      await pool.reserveMinimumCapacity(new Set([...pool.getFileNames(), ...paths]).size);
+      // why: TypeScript has what `map` gives as an array of any length, and it is as long as the names.
+      const databases = fileNames.map((fileName) => directory.databaseNamed(fileName)) as DatabasesNamed<Names>;
+      return await make(databases);
     } catch (error) {
+      directory.closeConnections();
       // why: a pool keeps its files open whether or not a connection came to be opened on them.
       pool.pauseVfs();
       throw error;
     }
   });
-}
-
-const openFilesUnder: Readonly<
-  Record<OriginFileSystem, <T>(sqlite3: Sqlite3Static, names: StoreFileNames, make: MakerOf<T>) => Promise<T>>
-> = {
-  opfs: (sqlite3, names, make) =>
-    openFiles(sqlite3, names, (fileName) => `file:${names.directory}/${fileName}?vfs=opfs`, openConnection, make),
-  "opfs-sahpool": openFilesInPool,
-};
-
-export async function wasmMemoryDatabase(): Promise<SqliteDatabase> {
-  return new WasmDatabase(await sqlite3InitModule(), memoryName, openConnection);
-}
-
-/**
- * - why: it takes what to make of the files, since where that fails the files and the lock on their
- *   directory are let go here, and with `opfs-sahpool` what asked for them has no way to.
- * - must: call this in a dedicated worker; elsewhere a browser gives no file of the origin that is read and
- *   written without waiting, and opening them fails.
- */
-export async function openOriginFiles<T>(files: OriginFiles, make: MakerOf<T>): Promise<T> {
-  const names = {
-    directory: checkedDirectory(files.directory),
-    keptOutcomes: checkedFileName(files.keptOutcomesName),
-    blobs: checkedFileName(files.blobsName),
-  };
-  return openFilesUnder[files.fileSystem](await sqlite3InitModule(), names, make);
 }

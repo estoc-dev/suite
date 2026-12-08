@@ -89,8 +89,7 @@ class StoreTasks implements Tasks {
      * later than `at`.
      */
     const blobs = await this.#queryable.store.snapshot();
-    const snapshot = await this.#queryable.snapshotAt(blobs.blobCount);
-    return new StoreReading(this.#clock(), blobs, snapshot);
+    return new StoreReading(this.#clock(), blobs, this.#queryable.collectionOf(blobs));
   }
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {

@@ -107,7 +107,9 @@ describe("an account offer", () => {
     const { queryable, services } = client();
     const account = await (await accountAt(services, origin)).accept(await actorOf(alice));
     expect((await signatures.read(account.link, queryable.store)).signedIdentity.link).toBe(account.service.link);
-    expect(await dataOf(acknowledgements.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await dataOf(acknowledgements.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+      [],
+    );
   });
 
   it("accepted by an agent that an identity lists opens the account of whoever it signs for", async () => {
@@ -211,7 +213,9 @@ describe("a service's offer of mailboxes", () => {
     const transport = await offer.open(actor, keyOf(7));
     expect(await queryable.store.get(transport.link)).toEqual(transport.bytes);
     const openedMailboxes = [];
-    for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
+    for (const statement of await recordedStatements
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+      .members()) {
       const openedMailbox = await readObjectNaming(queryable.store, statement, openedMailboxSchema);
       if (openedMailbox !== undefined) openedMailboxes.push(openedMailbox);
     }

@@ -27,10 +27,10 @@ export const readingOf = (queryable: CollectionQueryable, at = 0): Promise<Readi
   new Tasks(queryable, () => at).reading();
 
 export const heldLinksIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  (await queryable.snapshot()).members();
+  queryable.collectionOf(await queryable.store.snapshot()).members();
 
 export const recordedStatementsIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(await queryable.snapshot()).members();
+  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
 
 export interface Failure {
   readonly input: Link<unknown>;

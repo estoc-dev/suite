@@ -37,7 +37,8 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
 ];
 
 const functions = new FunctionTable(arrivalFunctions);
-const arrivalsOf = async (queryable: CollectionQueryable) => earliestArrivals.boundTo(await queryable.snapshot());
+const arrivalsOf = async (queryable: CollectionQueryable) =>
+  earliestArrivals.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
 
 async function timesIn(arrivals: UniformCollection<ArrivalData>, link: Link<unknown>): Promise<number[]> {
   const times: number[] = [];

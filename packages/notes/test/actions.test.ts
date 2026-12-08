@@ -5,7 +5,7 @@ import { noteSchema, noteVersionSchema, reviseNote, writeNote } from "../src/ind
 import { newQueryable, tasksAt, write } from "./store.ts";
 
 const recordsOf = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(await queryable.snapshot()).members();
+  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
 
 describe("Write Note", () => {
   it("records a Note and a Note Version of it that holds the text, both at the time of its task", async () => {

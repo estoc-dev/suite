@@ -44,7 +44,7 @@ async function queryableRecording(
 }
 
 const acknowledgementsIn = async (queryable: CollectionQueryable) =>
-  dataOf(acknowledgements.boundTo(await queryable.snapshot()));
+  dataOf(acknowledgements.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
 
 describe("the acknowledgements", () => {
   it("hold the acceptance and the Signature of an Acknowledgement that was signed and recorded, and none of a Signature recorded over anything else", async () => {

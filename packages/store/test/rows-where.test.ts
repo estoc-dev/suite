@@ -67,10 +67,10 @@ async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>)
   return listed;
 }
 
-const namesIn = async (
-  queryable: Pick<CollectionQueryable, "snapshot">,
-  index: UniformCollection<{ readonly name: string }>,
-) => (await rowsOf(index.boundTo(await queryable.snapshot()))).map(({ data }) => data.name).sort();
+const namesIn = async (queryable: CollectionQueryable, index: UniformCollection<{ readonly name: string }>) =>
+  (await rowsOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot()))))
+    .map(({ data }) => data.name)
+    .sort();
 
 describe("the rows of an index where a field holds a value given", () => {
   it.each([
@@ -80,15 +80,17 @@ describe("the rows of an index where a field holds a value given", () => {
     ["a link, whichever value holds it", shopRows.rowsWhere("home", new LinkValue(lisbon.link))],
   ])("are those that hold it where it is %s, and no other", async (_, index) => {
     const queryable = await queryableHolding([open, shut]);
-    expect((await rowsOf(index.boundTo(await queryable.snapshot()))).map(({ data }) => data)).toEqual([open.data]);
-    expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(
+      (await rowsOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(({ data }) => data),
+    ).toEqual([open.data]);
+    expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("are rows of the schema of the index read, each with the link it has there", async () => {
     const index = shopRows.rowsWhere("count", 2);
     const queryable = await queryableHolding([open, shut, late]);
     const linksOf = async (rows: UniformCollection<typeof open.data>) =>
-      (await rowsOf(rows.boundTo(await queryable.snapshot()))).map(({ link }) => link);
+      (await rowsOf(rows.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(({ link }) => link);
     const openAndLate = [open, late].map(({ data }) => encodeObject(shopRow, data).link);
     expect((await linksOf(index)).sort()).toEqual(openAndLate.sort());
     expect(await linksOf(shopRows)).toEqual(expect.arrayContaining(openAndLate));
@@ -104,7 +106,7 @@ describe("the rows of an index where a field holds a value given", () => {
     const backend = new BlobsBackend(memoryDatabase());
     const changeCount = () => runOn(backend.connection, sql`SELECT total_changes() AS changeCount`)[0]?.changeCount;
     const queryable = await queryableHolding([open, shut, late], backend);
-    await rowsOf(shopRows.boundTo(await queryable.snapshot()));
+    await rowsOf(shopRows.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     const changeCountOnceRead = changeCount();
     expect(await namesIn(queryable, shopRows.rowsWhere("count", 2))).toEqual(["late", "open"]);
     expect(await namesIn(queryable, shopRows.rowsWhere("count", 3).rowsWhere("isOpen", false))).toEqual(["shut"]);
@@ -122,7 +124,7 @@ describe("the rows of an index where a field holds a value given", () => {
     const queryable = await queryableHolding([open, shut, late]);
     const union = shopRows.rowsWhere("count", 2).union(shopRows.rowsWhere("isOpen", false));
     expect(await namesIn(queryable, union)).toEqual(["late", "open", "shut"]);
-    expect(await union.boundTo(await queryable.snapshot()).memberCount()).toBe(3);
+    expect(await union.boundTo(queryable.collectionOf(await queryable.store.snapshot())).memberCount()).toBe(3);
     expect(await namesIn(queryable, shopRows.union(shopRows.rowsWhere("count", 2)))).toEqual(["late", "open", "shut"]);
     expectTypeOf(shopRows.union(shopRows.rowsWhere("count", 2))).not.toHaveProperty("definition");
   });
@@ -134,16 +136,20 @@ describe("the rows of an index where a field holds a value given", () => {
       return [{ name }];
     });
     const queryable = await queryableHolding([open, shut]);
-    const failures = await failuresOf(namesButShut.rowsWhere("name", "open").boundTo(await queryable.snapshot()));
+    const failures = await failuresOf(
+      namesButShut.rowsWhere("name", "open").boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+    );
     expect(failures.map(({ error }) => error)).toEqual(["shut"]);
-    expect(failures).toEqual(await failuresOf(namesButShut.boundTo(await queryable.snapshot())));
+    expect(failures).toEqual(
+      await failuresOf(namesButShut.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+    );
   });
 
   it("are none where two values are asked of one field, and that is no failure", async () => {
     const queryable = await queryableHolding([open, shut]);
     const neither = shopRows.rowsWhere("name", "open").rowsWhere("name", "shut");
-    expect(await rowsOf(neither.boundTo(await queryable.snapshot()))).toEqual([]);
-    expect(await failuresOf(neither.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await rowsOf(neither.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
+    expect(await failuresOf(neither.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("are none of a row that leaves the field out", async () => {
@@ -221,7 +227,9 @@ describe("the rows of an index where a field holds a value given", () => {
       (among, name, at) => among.rowsWhere(name, at === 63 ? 1 : 0),
       heldBlobs.rowsOf(wide) as UniformCollection<Record<string, number>>,
     );
-    expect((await rowsOf(rows.boundTo(await queryable.snapshot()))).map(({ link }) => link)).toEqual([selected.link]);
+    expect(
+      (await rowsOf(rows.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(({ link }) => link),
+    ).toEqual([selected.link]);
   });
 });
 
@@ -234,7 +242,9 @@ describe("the objects of a schema among the blobs held", () => {
     functionGiving(held, ({ link }) => [{ object: new LinkValue(link) }]),
   );
   const heldShopLinksIn = async (queryable: CollectionQueryable) =>
-    (await rowsOf(heldShops.boundTo(await queryable.snapshot()))).map(({ data }) => data.object.link);
+    (await rowsOf(heldShops.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(
+      ({ data }) => data.object.link,
+    );
   const image = new TextEncoder().encode("an image");
 
   it("are those that name the schema, recorded or not, and no other blob", async () => {
@@ -250,7 +260,7 @@ describe("the objects of a schema among the blobs held", () => {
     const queryable = await queryableHolding([open]);
     await queryable.store.commit({ roots: [linkOf(misfit)], blobs: [misfit] });
     expect(await namesIn(queryable, shopNames)).toEqual(["open"]);
-    expect(await failuresOf(shopNames.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await failuresOf(shopNames.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
     expect(await heldShopLinksIn(queryable)).toContain(linkOf(misfit));
   });
 });
@@ -274,7 +284,10 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
   }
 
   it("are each one with the link it has there, one that leaves out a field that may be left out among them", async () => {
-    const rows = await rowsOf(heldBlobs.rowsOf(noted).boundTo(await (await queryableHoldingNoted()).snapshot()));
+    const queryable = await queryableHoldingNoted();
+    const rows = await rowsOf(
+      heldBlobs.rowsOf(noted).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+    );
     expect(rows.map(({ link }) => link).sort()).toEqual([bare.link, away.link].sort());
     expect(rows.map(({ data }) => data)).toEqual(expect.arrayContaining([bare.data, away.data]));
   });
@@ -285,8 +298,14 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
     await queryable.store.commit({ roots: [rootSchema.link, named.link], blobs: named.blobs });
     const schemas = heldBlobs.rowsOf(rootSchema);
     const held = [rootSchema.link, named.link].sort();
-    expect((await rowsOf(schemas.boundTo(await queryable.snapshot()))).map(({ link }) => link).sort()).toEqual(held);
-    const successes = await rowsOf(schemas.results.rowsOf(successSchema).boundTo(await queryable.snapshot()));
+    expect(
+      (await rowsOf(schemas.boundTo(queryable.collectionOf(await queryable.store.snapshot()))))
+        .map(({ link }) => link)
+        .sort(),
+    ).toEqual(held);
+    const successes = await rowsOf(
+      schemas.results.rowsOf(successSchema).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+    );
     expect(successes.map(({ data }) => [data.input.link, data.output.link]).sort()).toEqual(
       held.map((link) => [link, link]),
     );
@@ -295,7 +314,9 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
   it("are none of one that names the schema and does not fit it, which is no failure", async () => {
     const queryable = await queryableHoldingNoted();
     expect(await namesIn(queryable, heldBlobs.rowsOf(noted))).not.toContain("misfit");
-    expect(await failuresOf(heldBlobs.rowsOf(noted).boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(
+      await failuresOf(heldBlobs.rowsOf(noted).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+    ).toEqual([]);
   });
 
   it("have the fields of the schema, and no definition", () => {

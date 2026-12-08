@@ -62,7 +62,10 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
 
 async function rowsIn(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
   const rows: VerifiedSignatureData[] = [];
-  for await (const { data } of collection.boundTo(await queryable.snapshot()).orderedBy("signature")) rows.push(data);
+  for await (const { data } of collection
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+    .orderedBy("signature"))
+    rows.push(data);
   return rows;
 }
 

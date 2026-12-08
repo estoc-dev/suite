@@ -36,7 +36,7 @@ describe("the index of the people of a store", () => {
     const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
     await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
 
-    const rows = identityVersions.boundTo(await queryable.snapshot());
+    const rows = identityVersions.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     const signedIdentitiesOfRows = [];
     for await (const { data } of rows.orderedBy("identifier", "at", "signedIdentity"))
       signedIdentitiesOfRows.push(data.signedIdentity.link);
@@ -179,7 +179,7 @@ describe("an identity version received from elsewhere", () => {
     const queryable = emptyQueryable();
     await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(later));
 
-    const arrivals = earliestArrivals.boundTo(await queryable.snapshot());
+    const arrivals = earliestArrivals.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     for (const { link } of [later, first]) {
       const times: number[] = [];
       for await (const { data } of arrivals.rowsWhere("object", new LinkValue(link))) times.push(data.at);

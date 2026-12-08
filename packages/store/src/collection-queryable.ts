@@ -15,8 +15,7 @@ import { type Snapshot, Store } from "./store.ts";
 export interface CollectionQueryable {
   readonly store: Store;
   heldCollection(link: Link<unknown>): Promise<Collection>;
-  snapshot(): Promise<Collection>;
-  snapshotAt(blobCount: number): Promise<Collection>;
+  collectionOf(snapshot: Snapshot): Collection;
 }
 
 class CollectionQueryableOf implements CollectionQueryable {
@@ -31,22 +30,15 @@ class CollectionQueryableOf implements CollectionQueryable {
   }
 
   async heldCollection(link: Link<unknown>): Promise<Collection> {
-    return this.#collectionOf({ of: "listed", links: await readMembers(this.store, link) });
+    return this.#collectionOfMembers({ of: "listed", links: await readMembers(this.store, link) });
   }
 
-  async snapshot(): Promise<Collection> {
-    return this.#collectionOfFirst(await this.store.snapshot());
+  collectionOf({ store, blobCount }: Snapshot): Collection {
+    if (store !== this.store) throw new Error("the snapshot is of another store than the one this queryable reads");
+    return this.#collectionOfMembers({ of: "blobs", blobCount });
   }
 
-  async snapshotAt(blobCount: number): Promise<Collection> {
-    return this.#collectionOfFirst(await this.store.snapshotAt(blobCount));
-  }
-
-  #collectionOfFirst({ blobCount }: Snapshot): Collection {
-    return this.#collectionOf({ of: "blobs", blobCount });
-  }
-
-  #collectionOf(blobs: HeldMembersQuery): Collection {
+  #collectionOfMembers(blobs: HeldMembersQuery): Collection {
     return new Collection(expressionOf(heldBlobs), new Source(blobs, this.store, this.#backend, this.#functions));
   }
 }

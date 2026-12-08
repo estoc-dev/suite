@@ -97,7 +97,9 @@ describe("Send", () => {
 describe("the recorded Outbounds of a store", () => {
   async function outboundsIn(queryable: CollectionQueryable) {
     const listed: [bundle: unknown, mailbox: unknown, at: number][] = [];
-    for await (const { data } of recordedOutbounds.boundTo(await queryable.snapshot()).orderedBy("at"))
+    for await (const { data } of recordedOutbounds
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+      .orderedBy("at"))
       listed.push([data.bundle.link, data.mailbox.link, data.at]);
     return listed;
   }

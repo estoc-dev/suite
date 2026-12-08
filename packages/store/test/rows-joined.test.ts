@@ -64,12 +64,11 @@ async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>)
 
 type RowOf<C> = C extends UniformCollection<infer F> ? F : never;
 
-const endsByName = async (queryable: Pick<CollectionQueryable, "snapshot">) =>
+const endsByName = async (queryable: CollectionQueryable) =>
   Object.fromEntries(
-    (await rowsOf(tripEnds.boundTo(await queryable.snapshot()))).map(({ name, route, from, to }) => [
-      name,
-      [route.link, from.link, to.link],
-    ]),
+    (await rowsOf(tripEnds.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(
+      ({ name, route, from, to }) => [name, [route.link, from.link, to.link]],
+    ),
   );
 
 const tripTo = (name: string, routeLink: Link<unknown>) =>
@@ -82,7 +81,7 @@ describe("the rows of an index joined to those of the blob that a field links to
       north: [northward.link, lisbon.link, porto.link],
       south: [southward.link, lisbon.link, faro.link],
     });
-    expect(await failuresOf(tripEnds.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await failuresOf(tripEnds.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("are none of a row that links to a blob that gives no row", async () => {
@@ -94,9 +93,9 @@ describe("the rows of an index joined to those of the blob that a field links to
       roots: [toPlace.link, pictured.link],
       blobs: [toPlace.bytes, pictured.bytes, image],
     });
-    expect(await rowsOf(trips.boundTo(await queryable.snapshot()))).toHaveLength(3);
+    expect(await rowsOf(trips.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toHaveLength(3);
     expect(Object.keys(await endsByName(queryable))).toEqual(["north"]);
-    expect(await failuresOf(tripEnds.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(await failuresOf(tripEnds.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("are of a schema that has the fields of both and an empty title", () => {
@@ -121,8 +120,12 @@ describe("the rows of an index joined to those of the blob that a field links to
     const astray = tripTo("astray", linkOf(misfit));
     const queryable = await queryableHolding(north);
     await queryable.store.commit({ roots: [astray.link], blobs: [astray.bytes, misfit] });
-    expect((await rowsOf(tripEnds.boundTo(await queryable.snapshot()))).map(({ name }) => name)).toEqual(["north"]);
-    expect(await failuresOf(tripEnds.boundTo(await queryable.snapshot()))).toEqual([]);
+    expect(
+      (await rowsOf(tripEnds.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["north"]);
+    expect(await failuresOf(tripEnds.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
   });
 
   it("are joined again at a field that the join brought", async () => {
@@ -136,7 +139,7 @@ describe("the rows of an index joined to those of the blob that a field links to
           "to",
           linkedBlob.rowsTaking(schema("End", { end: string() }), { end: memberObjectOf(place).field("city") }),
         )
-        .boundTo(await queryable.snapshot()),
+        .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
     );
     expect(rows.map(({ name, city, end }) => `${name}: ${city} to ${end}`).sort()).toEqual([
       "north: Lisbon to Porto",
@@ -149,7 +152,9 @@ describe("the rows of an index joined to those of the blob that a field links to
     const toFaro = tripEnds.rowsWhere("to", new LinkValue(faro.link));
     const joinedRow = memberObjectOf(toFaro.rowSchema);
     const names = toFaro.rowsTaking(schema("Trip Name", { name: string() }), { name: joinedRow.field("name") });
-    expect(await rowsOf(names.boundTo(await queryable.snapshot()))).toEqual([{ name: "south" }]);
+    expect(await rowsOf(names.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+      { name: "south" },
+    ]);
   });
 
   it("hold in a later snapshot those of what was written since", async () => {
@@ -203,8 +208,10 @@ describe("the rows of an index joined to those of the blob that a field links to
     );
     const queryable = await queryableHolding(north, south);
     const readingOf = async (joined: UniformCollection<RowOf<typeof trips> & RowOf<typeof ofAnyObject>>) => ({
-      names: (await rowsOf(joined.boundTo(await queryable.snapshot()))).map(({ name }) => name).sort(),
-      failures: await failuresOf(joined.boundTo(await queryable.snapshot())),
+      names: (await rowsOf(joined.boundTo(queryable.collectionOf(await queryable.store.snapshot()))))
+        .map(({ name }) => name)
+        .sort(),
+      failures: await failuresOf(joined.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
     });
     const joinTo = (linked: typeof ofAnyObject) => trips.rowsJoinedAt("route", linked);
     expect(await readingOf(joinTo(ofAnyObject).union(joinTo(ofNorthward)))).toEqual({
@@ -220,9 +227,11 @@ describe("the rows of an index joined to those of the blob that a field links to
       functionGiving(sized, ({ bytes }) => [{ size: bytes.length }]),
     );
     const queryable = await queryableHolding(north);
-    expect(await rowsOf(trips.rowsJoinedAt("route", sizes).boundTo(await queryable.snapshot()))).toEqual([
-      { name: "north", route: new LinkValue(northward.link), size: northward.bytes.length },
-    ]);
+    expect(
+      await rowsOf(
+        trips.rowsJoinedAt("route", sizes).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+      ),
+    ).toEqual([{ name: "north", route: new LinkValue(northward.link), size: northward.bytes.length }]);
   });
 
   it("fail on the row that links to a blob where a function gives a row of the blob that does not fit, with the error the function fails with over the blobs held", async () => {
@@ -240,18 +249,22 @@ describe("the rows of an index joined to those of the blob that a field links to
       blobs: [toWhole.bytes, toFraction.bytes, whole, fraction],
     });
     const joined = trips.rowsJoinedAt("route", indexOver(linkedBlob, counts));
-    expect(await rowsOf(joined.boundTo(await queryable.snapshot()))).toEqual([
+    expect(await rowsOf(joined.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { name: "whole", route: new LinkValue(linkOf(whole)), count: 2 },
     ]);
-    const [overHeld] = await failuresOf(indexOver(heldBlobs, counts).boundTo(await queryable.snapshot()));
+    const [overHeld] = await failuresOf(
+      indexOver(heldBlobs, counts).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+    );
     expect(overHeld?.input).toBe(linkOf(fraction));
-    expect(await failuresOf(joined.boundTo(await queryable.snapshot()))).toEqual([
+    expect(await failuresOf(joined.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { input: encodeObject(tripRow, toFraction.data).link, error: overHeld?.error },
     ]);
   });
 
   it("fail the reading of what they are joined to, which a source gives no blob", async () => {
     const queryable = await queryableHolding(north);
-    await expect(rowsOf(routeEnds.boundTo(await queryable.snapshot()))).rejects.toThrow("a source gives it no blob");
+    await expect(rowsOf(routeEnds.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toThrow(
+      "a source gives it no blob",
+    );
   });
 });

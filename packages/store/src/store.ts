@@ -7,6 +7,7 @@ import type { BlobsBackend } from "./blobs-backend.ts";
  * so the first so many stay the same whatever is written after, and hold the closure of each of them.
  */
 export interface Snapshot {
+  readonly store: Store;
   readonly blobCount: number;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
@@ -37,20 +38,20 @@ export interface Store {
 }
 
 class SnapshotOfFirst implements Snapshot {
+  readonly store: Store;
   readonly blobCount: number;
   readonly #backend: BlobsBackend;
-  readonly #store: Store;
 
-  constructor(blobCount: number, backend: BlobsBackend, store: Store) {
+  constructor(store: Store, blobCount: number, backend: BlobsBackend) {
+    this.store = store;
     this.blobCount = blobCount;
     this.#backend = backend;
-    this.#store = store;
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.#store.get(link) : undefined;
+    return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.store.get(link) : undefined;
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
@@ -85,7 +86,7 @@ export class StoreOf implements Store {
   }
 
   async snapshot(): Promise<Snapshot> {
-    return new SnapshotOfFirst(await this.#backend.blobCount(), this.#backend, this);
+    return new SnapshotOfFirst(this, await this.#backend.blobCount(), this.#backend);
   }
 
   async snapshotAt(blobCount: number): Promise<Snapshot> {
@@ -96,7 +97,7 @@ export class StoreOf implements Store {
       throw new Error(
         `a snapshot is of blobs that the store holds, and it holds ${heldCount}, fewer than ${blobCount}`,
       );
-    return new SnapshotOfFirst(blobCount, this.#backend, this);
+    return new SnapshotOfFirst(this, blobCount, this.#backend);
   }
 }
 

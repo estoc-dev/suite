@@ -13,7 +13,7 @@ const newQueryable = () => new CollectionQueryable(new BlobsBackend(nodeDatabase
 const tasksOver = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
 
 const recordsOf = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(await queryable.snapshot()).members();
+  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
 
 describe("Generate Key", () => {
   it.each(schemes)(

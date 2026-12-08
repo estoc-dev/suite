@@ -67,7 +67,8 @@ const takenNames = indexOverObjects(recordedStatements, takenSchema, namedSchema
 
 async function namesIn(queryable: CollectionQueryable, index = takenNames): Promise<string[]> {
   const names: string[] = [];
-  for await (const { data } of index.boundTo(await queryable.snapshot()).orderedBy("at")) names.push(data.name);
+  for await (const { data } of index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at"))
+    names.push(data.name);
   return names;
 }
 
@@ -146,7 +147,7 @@ describe("records", () => {
     await queryable.store.commit(batchOf([first], [...cardSchema.blobs]));
     const heldCount = (await heldLinksIn(queryable)).length;
     recordAfterCounting = () => queryable.store.commit(batchOf([second]));
-    const snapshot = await queryable.snapshot();
+    const snapshot = queryable.collectionOf(await queryable.store.snapshot());
     expect(snapshot.blobCount).toBe(heldCount);
     expect(await recordedStatements.boundTo(snapshot).members()).toEqual([first.link]);
     expect(await recordedStatementsIn(queryable)).toEqual([first.link, second.link]);
@@ -436,10 +437,12 @@ describe("an index over records", () => {
     const alice = card("Alice");
     await queryable.store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await queryable.store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    await listOf(index.boundTo(await queryable.snapshot()));
+    await listOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     await queryable.store.commit(batchOf([taken(alice, 2)]));
     expect(
-      (await listOf(index.boundTo(await queryable.snapshot()).orderedBy("at"))).map(({ data }) => data.at),
+      (await listOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at"))).map(
+        ({ data }) => data.at,
+      ),
     ).toEqual([1, 2]);
     expect(readTimes).toEqual([1, 2]);
   });
@@ -452,7 +455,7 @@ describe("an index over records", () => {
     const alice = card("Alice");
     await queryable.store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await queryable.store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
-    expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([
+    expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { input: taken(alice, 1).link, error: "not read" },
     ]);
   });
@@ -478,7 +481,9 @@ describe("an index over written objects", () => {
     ({ data }) => [{ name: data.name, at: 0 }],
   );
   const namesByName = async (queryable: CollectionQueryable, index: typeof writtenNames) =>
-    (await listOf(index.boundTo(await queryable.snapshot()).orderedBy("name"))).map(({ data }) => data.name);
+    (await listOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("name"))).map(
+      ({ data }) => data.name,
+    );
 
   it("reads the objects that the Written Objects among the records link to", async () => {
     const { queryable } = sides();
@@ -554,7 +559,9 @@ describe("an index over written objects", () => {
 
 describe("the Written Objects among the records", () => {
   const writtenLinksIn = async (queryable: CollectionQueryable) =>
-    (await listOf(recordedWrittenObjects.boundTo(await queryable.snapshot()))).map(({ link }) => link);
+    (await listOf(recordedWrittenObjects.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(
+      ({ link }) => link,
+    );
 
   it("are rows with the links of the Written Objects, and none of a statement of another schema", async () => {
     const { queryable } = sides();
@@ -590,7 +597,9 @@ describe("the Written Objects among the records", () => {
     });
     await queryable.store.commit(writtenObjectsOf([alice.link, linkOf(image)], 1));
     await queryable.store.commit(writtenObjectsOf([alice.link], 2));
-    const links = (await listOf(readLinks.boundTo(await queryable.snapshot()))).map(({ data }) => data.card.link);
+    const links = (await listOf(readLinks.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(
+      ({ data }) => data.card.link,
+    );
     expect(links.sort()).toEqual([alice.link, linkOf(image)].sort());
   });
 });
@@ -608,7 +617,7 @@ describe("an index over blobs", () => {
       blobs: [sentStatement.bytes, alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs],
     });
     await queryable.store.commit(batchOf([taken(alice, 1)]));
-    const rows = await listOf(index.boundTo(await queryable.snapshot()).orderedBy("at"));
+    const rows = await listOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at"));
     expect(rows.map(({ data }) => data.at)).toEqual([0, 1]);
   });
 });

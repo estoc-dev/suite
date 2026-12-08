@@ -50,7 +50,9 @@ export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonl
 
 export async function writtenObjectsIn(queryable: CollectionQueryable): Promise<Link<never>[]> {
   const links: Link<never>[] = [];
-  for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
+  for (const statement of await recordedStatements
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+    .members()) {
     const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
     if (writtenObject !== undefined) links.push(writtenObject.data.object.link as Link<never>);
   }

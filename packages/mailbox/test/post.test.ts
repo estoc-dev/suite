@@ -249,7 +249,7 @@ describe("an inbox", () => {
     const keys = [];
     for await (const { data } of keysOfMailboxes
       .rowsWhere("mailbox", new LinkValue(inbox.mailbox))
-      .boundTo(await queryable.snapshot()))
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot())))
       keys.push(data.key.link);
     expect(keys).toEqual([inbox.key]);
 

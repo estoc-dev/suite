@@ -40,7 +40,10 @@ async function rowsIn(
   collection: UniformCollection<VerifiedSignatureData> = honoredSignatures,
 ) {
   const rows: VerifiedSignatureData[] = [];
-  for await (const { data } of collection.boundTo(await queryable.snapshot()).orderedBy("signature")) rows.push(data);
+  for await (const { data } of collection
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+    .orderedBy("signature"))
+    rows.push(data);
   return rows;
 }
 

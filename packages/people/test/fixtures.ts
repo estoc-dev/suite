@@ -34,7 +34,8 @@ export async function versionsHeldIn(
 ): Promise<Link<unknown>[]> {
   const ofIdentifier = identityVersions.rowsWhere("identifier", new LinkValue(identity.identifier));
   const held: Link<unknown>[] = [];
-  for await (const { data } of ofIdentifier.boundTo(await queryable.snapshot())) held.push(data.signedIdentity.link);
+  for await (const { data } of ofIdentifier.boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+    held.push(data.signedIdentity.link);
   return held.sort();
 }
 

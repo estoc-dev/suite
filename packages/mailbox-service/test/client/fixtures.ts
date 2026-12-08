@@ -40,7 +40,9 @@ export const agentOf = async (agent: Signer, root: Signer) =>
 
 export async function inboundRowsOf(queryable: CollectionQueryable) {
   const rows: (readonly [Link<never>, string])[] = [];
-  for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
+  for (const statement of await recordedStatements
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+    .members()) {
     const inbound = await readObjectNaming(queryable.store, statement, inboundSchema);
     if (inbound === undefined) continue;
     const { bundle, via } = inbound.data;

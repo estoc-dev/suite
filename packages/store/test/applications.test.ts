@@ -110,7 +110,10 @@ describe("an object slipped into a bundle", () => {
       "Mallory, a friend of Bob's",
     );
     const names: string[] = [];
-    for await (const { data } of writtenContacts.boundTo(await bob.snapshot()).orderedBy("name")) names.push(data.name);
+    for await (const { data } of writtenContacts
+      .boundTo(bob.collectionOf(await bob.store.snapshot()))
+      .orderedBy("name"))
+      names.push(data.name);
     expect(names).toEqual(["Alice"]);
   });
 });

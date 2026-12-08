@@ -566,13 +566,13 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
 
   it("has a location of the Service that the service signed", async () => {
     const { queryable, service, at } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(locations.boundTo(await queryable.snapshot()));
+    const rows = await dataOf(locations.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     expect(rows).toEqual([{ identifier, at, service: new LinkValue(service.link) }]);
   });
 
   it("has the acknowledgement by the acceptance it answers", async () => {
     const { queryable, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(acknowledgements.boundTo(await queryable.snapshot()));
+    const rows = await dataOf(acknowledgements.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     expect(rows).toEqual([
       { acceptance: new LinkValue(acceptance.signature.link), acknowledgement: new LinkValue(acknowledgement.link) },
     ]);
@@ -580,7 +580,9 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
 
   it("has the identity version that the service was set up with", async () => {
     const { queryable, signedIdentity } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(recordedIdentityVersions.boundTo(await queryable.snapshot()));
+    const rows = await dataOf(
+      recordedIdentityVersions.boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+    );
     expect(rows).toEqual([{ identifier, signedIdentity: new LinkValue(signedIdentity.link) }]);
   });
 
@@ -589,7 +591,7 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     const { object } = await signatureIn(acknowledgement, acknowledgement.link);
     const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
     const { link } = acceptance.signature.signedIdentity;
-    const arrivals = earliestArrivals.boundTo(await queryable.snapshot());
+    const arrivals = earliestArrivals.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await dataOf(arrivals.rowsWhere("object", new LinkValue(link)))).toEqual([
       { object: new LinkValue(link), at: at - 1 },
     ]);
@@ -602,7 +604,9 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     const writtenAt = async (link: Link<unknown>) =>
       (
         await dataOf(
-          recordedWrittenObjects.rowsWhere("object", new LinkValue(link)).boundTo(await queryable.snapshot()),
+          recordedWrittenObjects
+            .rowsWhere("object", new LinkValue(link))
+            .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
         )
       ).map((data) => data.at);
     expect(await writtenAt(service.link)).toEqual([at]);
@@ -690,7 +694,7 @@ describe("a mailbox service started again", () => {
       origin: "https://post.example",
       at: 2_000,
     });
-    const arrivals = earliestArrivals.boundTo(await queryable.snapshot());
+    const arrivals = earliestArrivals.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await dataOf(arrivals.rowsWhere("object", new LinkValue(later.link)))).toEqual([]);
 
     const startedAgain = await memoryService({ queryable, origin: "https://parcel.example", start: 3_000 });

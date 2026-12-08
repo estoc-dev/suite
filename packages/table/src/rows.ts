@@ -94,11 +94,25 @@ function expressionWhere({ rowSchema, expression }: ExpressedRows, field: string
 
 type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
 
+// why: SQLite takes two names of columns for one where they differ in the case of ASCII letters alone.
+const columnNameOf = (fieldName: string): string => fieldName.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+function requireColumnOfEachField({ document }: Schema): void {
+  const fieldNames = new Map<string, string>();
+  for (const fieldName of Object.keys(document.fields)) {
+    const other = fieldNames.get(columnNameOf(fieldName));
+    if (other !== undefined)
+      throw new Error(`${document.title} has the fields ${other} and ${fieldName}, which are one column of a table`);
+    fieldNames.set(columnNameOf(fieldName), fieldName);
+  }
+}
+
 export class Rows<F extends ValueMap> {
   readonly rowSchema: Schema<F>;
   readonly expression: RowsExpression;
 
   constructor(rowSchema: Schema<F>, expression: RowsExpression) {
+    requireColumnOfEachField(rowSchema);
     this.rowSchema = rowSchema;
     this.expression = expression;
   }

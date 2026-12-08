@@ -285,6 +285,34 @@ describe("rows where a field holds a value", () => {
   });
 });
 
+describe("rows of a schema with two fields named alike", () => {
+  const cased = schema("Cased", { value: integer(), VALUE: integer() });
+  const accented = schema("Accented", { é: integer(), É: integer() });
+
+  it("are not declared where the names differ in the case of ASCII letters alone, of a table or taken of others", () => {
+    const refusal = "Cased has the fields VALUE and value, which are one column of a table";
+    expect(() => tableOf(cased)).toThrow(refusal);
+    expect(() => records.linksAt("object").rowsOf(cased)).toThrow(refusal);
+    expect(() => parcels.rowsTaking(cased, (row) => ({ value: row.field("at"), VALUE: row.field("at") }))).toThrow(
+      refusal,
+    );
+  });
+
+  it("hold each field apart where the names differ in the case of other letters", async () => {
+    const store = newStore();
+    const written = encodeObject(accented, { é: 1, É: 2 });
+    await store.commit({ roots: [written.link], blobs: [written.bytes, ...accented.blobs] });
+    const snapshot = await store.snapshot();
+    const queryable = new TableQueryable(store);
+    const swapped = tableOf(accented).rowsTaking(accented, (row) => ({ é: row.field("É"), É: row.field("é") }));
+
+    expect(linksOf(await queryable.rowsOf(snapshot, tableOf(accented), ["É"]))).toEqual([written.link]);
+    expect(await queryable.rowCountOf(snapshot, tableOf(accented).rowsWhere("É", 2))).toBe(1);
+    expect(await queryable.rowCountOf(snapshot, tableOf(accented).rowsWhere("É", 1))).toBe(0);
+    expect((await queryable.rowsOf(snapshot, swapped, ["é"])).map(({ data }) => data)).toEqual([{ é: 2, É: 1 }]);
+  });
+});
+
 describe("the rows read of a queryable", () => {
   it("are refused on a snapshot of another store", async () => {
     const snapshot = await newStore().snapshot();

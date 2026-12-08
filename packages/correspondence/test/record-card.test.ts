@@ -7,10 +7,10 @@ import {
   heldWith,
   mailboxNamed,
   publish,
+  queryableHolding,
   recordedIn,
   secretKey,
   signatures,
-  storeHolding,
   tasksOver,
 } from "./fixtures.ts";
 
@@ -23,30 +23,30 @@ const request = { card: new LinkValue(signature.link) };
 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
-    const store = await storeHolding(heldWith(signature, card));
-    const { result, commits } = await perform(tasksOver(store), recordCard, request);
-    expect((await readObject(store, result.data.contact.link, contactSchema)).data).toEqual(request);
+    const queryable = await queryableHolding(heldWith(signature, card));
+    const { result, commits } = await perform(tasksOver(queryable), recordCard, request);
+    expect((await readObject(queryable.store, result.data.contact.link, contactSchema)).data).toEqual(request);
     expect(commits).toEqual([result.data.contact.link]);
-    expect(await recordedIn(store)).toEqual(commits);
+    expect(await recordedIn(queryable)).toEqual(commits);
   });
 
   it("records one Contact of a card it is asked to record twice", async () => {
-    const store = await storeHolding(heldWith(signature, card));
-    await perform(tasksOver(store), recordCard, request);
-    const { result } = await perform(tasksOver(store), recordCard, request);
-    expect(await recordedIn(store)).toEqual([result.data.contact.link]);
+    const queryable = await queryableHolding(heldWith(signature, card));
+    await perform(tasksOver(queryable), recordCard, request);
+    const { result } = await perform(tasksOver(queryable), recordCard, request);
+    expect(await recordedIn(queryable)).toEqual([result.data.contact.link]);
   });
 
   it("fails for a Signature the store does not hold, and records nothing", async () => {
-    const store = await storeHolding(alice, card);
-    await expect(perform(tasksOver(store), recordCard, request)).rejects.toThrow(signature.link);
-    expect(await recordedIn(store)).toEqual([]);
+    const queryable = await queryableHolding(alice, card);
+    await expect(perform(tasksOver(queryable), recordCard, request)).rejects.toThrow(signature.link);
+    expect(await recordedIn(queryable)).toEqual([]);
   });
 
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
-    const store = await storeHolding(alice, card);
+    const queryable = await queryableHolding(alice, card);
     // @ts-expect-error the link of a request is to a Signature, and this one is to a Card
-    await expect(perform(tasksOver(store), recordCard, { card: new LinkValue(card.link) })).rejects.toThrow();
-    expect(await recordedIn(store)).toEqual([]);
+    await expect(perform(tasksOver(queryable), recordCard, { card: new LinkValue(card.link) })).rejects.toThrow();
+    expect(await recordedIn(queryable)).toEqual([]);
   });
 });

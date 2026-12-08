@@ -1,22 +1,22 @@
 import { describe, expect, it, onTestFinished } from "vitest";
-import { SqliteBackend } from "../src/index.ts";
+import { openOutcomesBackend } from "../src/index.ts";
 import { blobsOf, describeBackend, input, keep, mapping, rowsGiven, stepsOf } from "./backend.ts";
 import { memoryDatabases } from "./databases.ts";
 
-describeBackend("a SqliteBackend in memory", async () => {
-  const backend = new SqliteBackend(memoryDatabases());
-  onTestFinished(() => backend.close());
+describeBackend("a pair of backends in memory", async () => {
+  const backend = openOutcomesBackend(memoryDatabases());
+  onTestFinished(() => backend.blobs.close());
   return backend;
 });
 
-describe("a SqliteBackend that is closed", () => {
+describe("a pair of backends that is closed", () => {
   it("rejects every call", async () => {
-    const backend = new SqliteBackend(memoryDatabases());
-    backend.close();
-    await expect(backend.get(input)).rejects.toThrow();
-    await expect(backend.has(input)).rejects.toThrow();
-    await expect(backend.put(blobsOf("one"))).rejects.toThrow();
-    await expect(backend.blobCount()).rejects.toThrow();
+    const backend = openOutcomesBackend(memoryDatabases());
+    backend.blobs.close();
+    await expect(backend.blobs.get(input)).rejects.toThrow();
+    await expect(backend.blobs.has(input)).rejects.toThrow();
+    await expect(backend.blobs.put(blobsOf("one"))).rejects.toThrow();
+    await expect(backend.blobs.blobCount()).rejects.toThrow();
     await expect(backend.keptObjectAt(input)).rejects.toThrow();
     await expect(backend.inputsLackingOutcome(stepsOf(mapping, input))).rejects.toThrow();
     await expect(backend.linksOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();

@@ -3,13 +3,13 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   type Collection,
+  CollectionQueryable,
   failureSchema,
   heldBlobs,
   indexOver,
   linkedBlob,
   memberObjectOf,
-  SqliteBackend,
-  Store,
+  openOutcomesBackend,
   successSchema,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
@@ -38,10 +38,10 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
   blobs: [...objects.map(({ bytes }) => bytes), lisbon.bytes, porto.bytes, ...schemas],
 });
 
-async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-  await store.commit(batchOf(...objects));
-  return store;
+async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
+  await queryable.store.commit(batchOf(...objects));
+  return queryable;
 }
 
 async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>): Promise<EncodedObject<F>[]> {
@@ -60,20 +60,20 @@ const citiesOf = async (rows: AsyncIterable<EncodedObject<{ readonly city: strin
 
 describe("a collection bound to a snapshot of a store", () => {
   it("gives no row of what was written since, and gives it once bound to a later snapshot", async () => {
-    const store = await storeHolding(open);
-    const bound = shopRows.boundTo(await store.snapshot());
+    const queryable = await queryableHolding(open);
+    const bound = shopRows.boundTo(await queryable.snapshot());
     expect(await namesOf(bound)).toEqual(["open"]);
-    await store.commit(batchOf(late));
+    await queryable.store.commit(batchOf(late));
     expect(await namesOf(bound)).toEqual(["open"]);
-    expect(await namesOf(bound.boundTo(await store.snapshot()))).toEqual(["late", "open"]);
+    expect(await namesOf(bound.boundTo(await queryable.snapshot()))).toEqual(["late", "open"]);
     expect(await namesOf(bound)).toEqual(["open"]);
   });
 
   it("gives the rows of an earlier snapshot after those of a later one were read", async () => {
-    const store = await storeHolding(open);
-    const earlier = await store.snapshot();
-    await store.commit(batchOf(shut, late));
-    const later = await store.snapshot();
+    const queryable = await queryableHolding(open);
+    const earlier = await queryable.snapshot();
+    await queryable.store.commit(batchOf(shut, late));
+    const later = await queryable.snapshot();
     const cities = shopRows.rowsJoinedAt("home", linkedCity);
     expect(await namesOf(shopRows.boundTo(later))).toEqual(["late", "open", "shut"]);
     expect(await citiesOf(cities.boundTo(later))).toEqual(["Lisbon", "Porto", "Porto"]);
@@ -84,60 +84,62 @@ describe("a collection bound to a snapshot of a store", () => {
   });
 
   it("orders its rows by the fields named", async () => {
-    const store = await storeHolding(open, shut, late);
-    const bound = shopRows.boundTo(await store.snapshot());
+    const queryable = await queryableHolding(open, shut, late);
+    const bound = shopRows.boundTo(await queryable.snapshot());
     const names = (await rowsOf(bound.orderedBy("count", "name"))).map(({ data }) => data.name);
     expect(names).toEqual(["late", "open", "shut"]);
   });
 
   it("counts the blobs the store held when the snapshot was taken", async () => {
-    const store = await storeHolding(open);
-    const snapshot = await store.snapshot();
-    const blobCount = (await heldLinksIn(store)).length;
-    await store.commit(batchOf(late));
+    const queryable = await queryableHolding(open);
+    const snapshot = await queryable.snapshot();
+    const blobCount = (await heldLinksIn(queryable)).length;
+    await queryable.store.commit(batchOf(late));
     expect(snapshot.blobCount).toBe(blobCount);
     expect(shopRows.boundTo(snapshot).rowsWhere("count", 2).blobCount).toBe(blobCount);
-    expect((await store.snapshot()).blobCount).toBe((await heldLinksIn(store)).length);
-    expect((await store.snapshot()).blobCount).toBeGreaterThan(blobCount);
+    expect((await queryable.snapshot()).blobCount).toBe((await heldLinksIn(queryable)).length);
+    expect((await queryable.snapshot()).blobCount).toBeGreaterThan(blobCount);
   });
 
   it("taken at the count of an earlier one, gives what that one gave", async () => {
-    const store = await storeHolding(open);
-    const { blobCount } = await store.snapshot();
-    await store.commit(batchOf(shut, late));
-    const earlier = await store.snapshotAt(blobCount);
+    const queryable = await queryableHolding(open);
+    const { blobCount } = await queryable.snapshot();
+    await queryable.store.commit(batchOf(shut, late));
+    const earlier = await queryable.snapshotAt(blobCount);
     expect(earlier.blobCount).toBe(blobCount);
     expect(await namesOf(shopRows.boundTo(earlier))).toEqual(["open"]);
     expect(await citiesOf(shopRows.linksAt("home").rowsOf(place).boundTo(earlier))).toEqual(["Lisbon"]);
-    const { blobCount: heldCount } = await store.snapshot();
-    expect(await namesOf(shopRows.boundTo(await store.snapshotAt(heldCount)))).toEqual(["late", "open", "shut"]);
+    const { blobCount: heldCount } = await queryable.snapshot();
+    expect(await namesOf(shopRows.boundTo(await queryable.snapshotAt(heldCount)))).toEqual(["late", "open", "shut"]);
   });
 
   it("is refused at a count of more blobs than the store holds", async () => {
-    const store = await storeHolding(open);
-    const { blobCount } = await store.snapshot();
-    await expect(store.snapshotAt(blobCount + 1)).rejects.toThrow(`it holds ${blobCount}, fewer than ${blobCount + 1}`);
+    const queryable = await queryableHolding(open);
+    const { blobCount } = await queryable.snapshot();
+    await expect(queryable.snapshotAt(blobCount + 1)).rejects.toThrow(
+      `it holds ${blobCount}, fewer than ${blobCount + 1}`,
+    );
   });
 
   it.each([-1, 1.5, Number.NaN])("is refused at %s, which is no count of blobs", async (blobCount) => {
-    const store = await storeHolding(open);
-    await expect(store.snapshotAt(blobCount)).rejects.toThrow(
+    const queryable = await queryableHolding(open);
+    await expect(queryable.snapshotAt(blobCount)).rejects.toThrow(
       `a snapshot is of a count of blobs, which ${blobCount} is not`,
     );
   });
 
   it("taken at a count of none, holds no blob", async () => {
-    const store = await storeHolding(open);
-    const empty = await store.snapshotAt(0);
+    const queryable = await queryableHolding(open);
+    const empty = await queryable.snapshotAt(0);
     expect(empty.blobCount).toBe(0);
     expect(await namesOf(shopRows.boundTo(empty))).toEqual([]);
   });
 
   it("is left as it was by binding it to another", async () => {
-    const store = await storeHolding(open);
-    const earlier = shopRows.boundTo(await store.snapshot());
-    await store.commit(batchOf(late));
-    const later = earlier.boundTo(await store.snapshot());
+    const queryable = await queryableHolding(open);
+    const earlier = shopRows.boundTo(await queryable.snapshot());
+    await queryable.store.commit(batchOf(late));
+    const later = earlier.boundTo(await queryable.snapshot());
     expect(later.blobCount).toBeGreaterThan(earlier.blobCount);
     expect(later.definition).toEqual(shopRows.definition);
     expect(await namesOf(earlier)).toEqual(["open"]);
@@ -146,11 +148,11 @@ describe("a collection bound to a snapshot of a store", () => {
 
 describe("the members of a collection bound to a snapshot of a store", () => {
   it("are, of the snapshot, the blobs held when it was taken, in the order they were written", async () => {
-    const store = await storeHolding(open);
-    const heldFirst = await heldLinksIn(store);
-    await store.commit(batchOf(shut));
-    const snapshot = await store.snapshot();
-    await store.commit(batchOf(late));
+    const queryable = await queryableHolding(open);
+    const heldFirst = await heldLinksIn(queryable);
+    await queryable.store.commit(batchOf(shut));
+    const snapshot = await queryable.snapshot();
+    await queryable.store.commit(batchOf(late));
     const blobs = [...heldFirst, porto.link, shut.link];
     expect(heldFirst).toContain(open.link);
     expect(await snapshot.members()).toEqual(blobs);
@@ -163,9 +165,9 @@ describe("the members of a collection bound to a snapshot of a store", () => {
   });
 
   it("are, of what rows link to, each blob once, where a row first links to it going through the blobs", async () => {
-    const store = await storeHolding(open, shut, late);
-    const homes = shopRows.linksAt("home").boundTo(await store.snapshot());
-    const blobs = await heldLinksIn(store);
+    const queryable = await queryableHolding(open, shut, late);
+    const homes = shopRows.linksAt("home").boundTo(await queryable.snapshot());
+    const blobs = await heldLinksIn(queryable);
     const inOrderWritten = [open, shut, late].sort((a, b) => blobs.indexOf(a.link) - blobs.indexOf(b.link));
     const linked = [...new Set(inOrderWritten.map(({ data }) => data.home.link))];
     expect(await homes.memberCount()).toBe(2);
@@ -174,8 +176,8 @@ describe("the members of a collection bound to a snapshot of a store", () => {
   });
 
   it("are, of rows, the rows as they come when gone through", async () => {
-    const store = await storeHolding(open, shut, late);
-    const bound = shopRows.boundTo(await store.snapshot());
+    const queryable = await queryableHolding(open, shut, late);
+    const bound = shopRows.boundTo(await queryable.snapshot());
     const links = (await rowsOf(bound)).map(({ link }) => link);
     expect(await bound.membersFrom(0, 3)).toEqual(links);
     expect(await bound.membersFrom(2, 3)).toEqual(links.slice(2));
@@ -190,16 +192,16 @@ describe("the members of a collection bound to a snapshot of a store", () => {
     [0.5, 1],
     [0, 2 ** 53],
   ])("are not read from %s for %s, which are not both counts of members", async (start, count) => {
-    const store = await storeHolding(open);
-    await expect((await store.snapshot()).membersFrom(start, count)).rejects.toThrow("is no count of members");
+    const queryable = await queryableHolding(open);
+    await expect((await queryable.snapshot()).membersFrom(start, count)).rejects.toThrow("is no count of members");
   });
 });
 
 describe("what is made of a collection bound to a snapshot", () => {
   async function snapshotBeforeLate(): Promise<Collection> {
-    const store = await storeHolding(open, shut);
-    const snapshot = await store.snapshot();
-    await store.commit(batchOf(late));
+    const queryable = await queryableHolding(open, shut);
+    const snapshot = await queryable.snapshot();
+    await queryable.store.commit(batchOf(late));
     return snapshot;
   }
 
@@ -230,8 +232,8 @@ describe("what is made of a collection bound to a snapshot", () => {
   });
 
   it("gives under `rowsWhere` the rows that are selected before it is bound, once and twice over", async () => {
-    const store = await storeHolding(open, shut, late);
-    const snapshot = await store.snapshot();
+    const queryable = await queryableHolding(open, shut, late);
+    const snapshot = await queryable.snapshot();
     const bound = shopRows.boundTo(snapshot);
     expect(await linksOf(bound.rowsWhere("count", 2))).toEqual(
       await linksOf(shopRows.rowsWhere("count", 2).boundTo(snapshot)),
@@ -244,9 +246,9 @@ describe("what is made of a collection bound to a snapshot", () => {
   });
 
   it("gives the blobs that its rows link to under a field, and none that a row written since links to", async () => {
-    const store = await storeHolding(open);
-    const bound = shopRows.boundTo(await store.snapshot());
-    await store.commit(batchOf(shut));
+    const queryable = await queryableHolding(open);
+    const bound = shopRows.boundTo(await queryable.snapshot());
+    await queryable.store.commit(batchOf(shut));
     expect(
       await citiesOf(bound.linksAt("home").rowsTaking(cityRow, { city: memberObjectOf(place).field("city") })),
     ).toEqual(["Lisbon"]);
@@ -265,19 +267,19 @@ describe("what is made of a collection bound to a snapshot", () => {
   });
 
   it("is put together with what is bound to the same snapshot, and with nothing bound to another", async () => {
-    const store = await storeHolding(open, shut);
-    const snapshot = await store.snapshot();
+    const queryable = await queryableHolding(open, shut);
+    const snapshot = await queryable.snapshot();
     const [two, three] = [shopRows.rowsWhere("count", 2), shopRows.rowsWhere("count", 3)];
     expect(await namesOf(two.boundTo(snapshot).union(three.boundTo(snapshot)))).toEqual(["open", "shut"]);
-    const other = await store.snapshot();
+    const other = await queryable.snapshot();
     expect(() => two.boundTo(snapshot).union(three.boundTo(other))).toThrow(/more than one/);
   });
 
   it("joined to the rows of an index, is read of its own source whatever that index is bound to", async () => {
-    const store = await storeHolding(open);
-    const earlier = await store.snapshot();
-    await store.commit(batchOf(shut));
-    const later = await store.snapshot();
+    const queryable = await queryableHolding(open);
+    const earlier = await queryable.snapshot();
+    await queryable.store.commit(batchOf(shut));
+    const later = await queryable.snapshot();
     const citiesJoinedTo = (linked: typeof linkedCity) => shopRows.boundTo(earlier).rowsJoinedAt("home", linked);
     expect(await citiesOf(citiesJoinedTo(linkedCity))).toEqual(["Lisbon"]);
     expect(await citiesOf(citiesJoinedTo(linkedCity.boundTo(earlier)))).toEqual(["Lisbon"]);
@@ -290,7 +292,7 @@ describe("what is made of a collection bound to a snapshot", () => {
 
 describe("a collection bound to no source", () => {
   it("throws when it is read", async () => {
-    const store = await storeHolding(open);
+    const queryable = await queryableHolding(open);
     await expect(rowsOf(shopRows)).rejects.toThrow(/has none/);
     await expect(rowsOf(shopRows.orderedBy("name"))).rejects.toThrow(/has none/);
     await expect(shopRows.orderedBy("name").rowsFrom(0, 1)).rejects.toThrow(/has none/);
@@ -298,7 +300,7 @@ describe("a collection bound to no source", () => {
     await expect(heldBlobs.membersFrom(0, 1)).rejects.toThrow(/has none/);
     expect(() => shopRows.blobCount).toThrow(/has none/);
     expect(() => heldBlobs.blobCount).toThrow(/has none/);
-    const unbound = shopRows.boundTo(await store.snapshot()).boundTo(heldBlobs);
+    const unbound = shopRows.boundTo(await queryable.snapshot()).boundTo(heldBlobs);
     await expect(rowsOf(unbound)).rejects.toThrow(/has none/);
   });
 });

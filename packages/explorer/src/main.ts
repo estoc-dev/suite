@@ -1,5 +1,5 @@
 import { Runtime } from "@estoc/app";
-import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { CollectionQueryable, FunctionTable, openOutcomesBackend } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { explorerApp } from "./app.ts";
 import { serve } from "./node.ts";
@@ -12,13 +12,13 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   // must: what the lists read of the store is kept from one run to the next, so when the packages come
   // to give other rows of the same blobs, whoever runs this deletes the file of the kept outcomes while
   // nothing has it open.
-  const store = new Store(
-    new SqliteBackend(
+  const queryable = new CollectionQueryable(
+    openOutcomesBackend(
       nodeDatabases({ blobsFile: { path: database }, keptOutcomesFile: { path: `${database}-outcomes` } }),
     ),
     new FunctionTable(explorerApp.functions),
   );
-  const runtime = new Runtime(store, explorerApp);
+  const runtime = new Runtime(queryable, explorerApp);
   const server = await serve(runtime, pages, Number(port));
   const triggersEnd = new AbortController();
   void runtime.runTriggers(triggersEnd.signal);

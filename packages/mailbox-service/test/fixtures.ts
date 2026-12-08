@@ -14,11 +14,12 @@ import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@e
 import { peopleFunctions } from "@estoc/people";
 import {
   arrivalFunctions,
+  CollectionQueryable,
   FunctionTable,
+  openOutcomesBackend,
   type Reading,
   recordedStatements,
-  SqliteBackend,
-  Store,
+  type Store,
   type Task,
   Tasks,
   writtenObjectSchema,
@@ -35,8 +36,11 @@ import { WriteIdentityVersionTask } from "../src/write-identity-version-task.ts"
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
-export const memoryStore = (backend = new SqliteBackend(nodeDatabases())): Store =>
-  new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]));
+export const memoryQueryable = (backend = openOutcomesBackend(nodeDatabases())): CollectionQueryable =>
+  new CollectionQueryable(
+    backend,
+    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
+  );
 
 export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Uint8Array[] }) {
   const bytes = blobs.find((each) => linkOf(each) === link);
@@ -44,10 +48,10 @@ export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonl
   return bytes;
 }
 
-export async function writtenObjectsIn(store: Store): Promise<Link<never>[]> {
+export async function writtenObjectsIn(queryable: CollectionQueryable): Promise<Link<never>[]> {
   const links: Link<never>[] = [];
-  for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
-    const writtenObject = await readObjectNaming(store, statement, writtenObjectSchema);
+  for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
+    const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
     if (writtenObject !== undefined) links.push(writtenObject.data.object.link as Link<never>);
   }
   return links;
@@ -70,9 +74,10 @@ export const { keys, identities, signedIdentities, signatures, publish } = ident
 export const secretKey = (scheme: CurveScheme, fill: number) =>
   identityKit.secretKeys.encode(scheme, new Uint8Array(32).fill(fill));
 
-export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
+export const tasksAt = (queryable: CollectionQueryable, at = 0): Tasks => new Tasks(queryable, () => at);
 
-export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
+export const readingOf = (queryable: CollectionQueryable, at = 0): Promise<Reading> =>
+  new Tasks(queryable, () => at).reading();
 
 export const actorSigningBy = (by: Signer, signedIdentity: SignedIdentityObject) => ({
   identifier: signedIdentity.identity.identifier,
@@ -105,27 +110,30 @@ export const serviceActor = async (start: number) =>
 export async function setUpService({
   start = 1_000,
   by = serviceSecretKey,
-  store,
+  queryable,
 }: {
   readonly start?: number;
   readonly by?: SecretKeyObject;
-  readonly store: Store;
+  readonly queryable: CollectionQueryable;
 }) {
-  await recordSecretKey(store, by);
+  await recordSecretKey(queryable.store, by);
   const signedIdentity = await publish(by.signer, { at: start });
-  await recordIdentityVersion(store, signedIdentity, start);
+  await recordIdentityVersion(queryable, signedIdentity, start);
   return signedIdentity;
 }
 
 export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
   store.commit({ statements: [link], blobs });
 
-export const recordIdentityVersion = (store: Store, signedIdentity: SignedIdentityObject, at: number) =>
-  tasksAt(store, at).run(new WriteIdentityVersionTask(signedIdentity));
+export const recordIdentityVersion = (
+  queryable: CollectionQueryable,
+  signedIdentity: SignedIdentityObject,
+  at: number,
+) => tasksAt(queryable, at).run(new WriteIdentityVersionTask(signedIdentity));
 
-async function recordsIdentityVersion(store: Store): Promise<boolean> {
-  for (const link of await writtenObjectsIn(store))
-    if ((await readObjectNaming(store, link, signedIdentities.schema)) !== undefined) return true;
+async function recordsIdentityVersion(queryable: CollectionQueryable): Promise<boolean> {
+  for (const link of await writtenObjectsIn(queryable))
+    if ((await readObjectNaming(queryable.store, link, signedIdentities.schema)) !== undefined) return true;
   return false;
 }
 
@@ -165,7 +173,7 @@ export async function memoryService({
   start = 1_000,
   by = serviceSecretKey,
   origin = "https://mail.example",
-  store = memoryStore(),
+  queryable = memoryQueryable(),
   offeredTerms = terms,
   clock,
   accounts = new MemoryAccounts(),
@@ -175,16 +183,16 @@ export async function memoryService({
   readonly start?: number;
   readonly by?: SecretKeyObject;
   readonly origin?: string;
-  readonly store?: Store;
+  readonly queryable?: CollectionQueryable;
   readonly offeredTerms?: MailboxTerms;
   readonly clock?: { now: number };
   readonly accounts?: Accounts;
   readonly mailboxes?: Mailboxes;
   readonly holder?: Pick<ReturnType<typeof taskHolder>, "tasksOver">;
 } = {}) {
-  if (!(await recordsIdentityVersion(store))) await setUpService({ start, by, store });
+  if (!(await recordsIdentityVersion(queryable))) await setUpService({ start, by, queryable });
   let now = start;
-  const tasks = new Tasks(store, clock === undefined ? () => now++ : () => clock.now);
+  const tasks = new Tasks(queryable, clock === undefined ? () => now++ : () => clock.now);
   const service = await loadMailboxService({
     origin,
     tasks: holder === undefined ? tasks : holder.tasksOver(tasks),
@@ -192,7 +200,7 @@ export async function memoryService({
     mailboxes,
     terms: offeredTerms,
   });
-  return { service, store, accounts, mailboxes };
+  return { service, queryable, accounts, mailboxes };
 }
 
 export async function startServer(

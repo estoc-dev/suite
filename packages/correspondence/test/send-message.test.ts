@@ -31,7 +31,7 @@ const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, e
   perform(from.tasks, sendMessage, written, environment);
 
 async function take(message: Link<unknown>, from: Correspondent, at: Correspondent): Promise<void> {
-  const blobs = [...(await from.store.closure(message)).values()];
+  const blobs = [...(await from.queryable.store.closure(message)).values()];
   await at.tasks.run(new ReceiveBundleTask({ link: message as Link<never>, blobs: () => blobs }));
 }
 
@@ -42,17 +42,17 @@ describe("Send Message", () => {
     await send(alice, written);
     const delivery = await bob.inbox.receive(bob.queue.takeOne());
     expect(delivery?.bundle).toBe(written.message.link);
-    const [listed] = await messagesIn(bob.store);
+    const [listed] = await messagesIn(bob.queryable);
     assert.exists(listed);
-    expect((await readObject(bob.store, listed.body, noteSchema)).data.text).toBe("hi Bob");
+    expect((await readObject(bob.queryable.store, listed.body, noteSchema)).data.text).toBe("hi Bob");
   });
 
   it("gives the Outbound that the store records of the message and of the mailbox", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const written = await write(alice, bob);
     const { outbound } = (await send(alice, written)).result.data;
-    expect(await recordedIn(alice.store)).toContain(outbound.link);
-    expect((await readObject(alice.store, outbound.link, outboundSchema)).data).toMatchObject({
+    expect(await recordedIn(alice.queryable)).toContain(outbound.link);
+    expect((await readObject(alice.queryable.store, outbound.link, outboundSchema)).data).toMatchObject({
       bundle: written.message,
       mailbox: new LinkValue(bob.inbox.mailbox),
     });
@@ -78,11 +78,11 @@ describe("Send Message", () => {
     };
     const written = await write(alice, bob);
     await expect(send(alice, written, offline)).rejects.toMatchObject({ kind: "later" });
-    const writtenMessages = await messagesIn(alice.store);
+    const writtenMessages = await messagesIn(alice.queryable);
 
     await send(alice, written);
     expect((await bob.inbox.receive(bob.queue.takeOne()))?.bundle).toBe(written.message.link);
-    expect(await messagesIn(alice.store)).toEqual(writtenMessages);
+    expect(await messagesIn(alice.queryable)).toEqual(writtenMessages);
     expect(writtenMessages).toHaveLength(1);
   });
 
@@ -93,13 +93,13 @@ describe("Send Message", () => {
     const written = await write(alice, bob);
     await send(alice, written);
     await receiveWhatWaits(bob);
-    expect(await messagesIn(bob.store)).toEqual([]);
+    expect(await messagesIn(bob.queryable)).toEqual([]);
 
     await send(alice, written);
     await send(alice, written);
     await receiveWhatWaits(bob);
-    expect((await messagesIn(bob.store)).map(({ message }) => message)).toEqual([written.message.link]);
-    expect(await messagesIn(alice.store)).toEqual(await messagesIn(bob.store));
+    expect((await messagesIn(bob.queryable)).map(({ message }) => message)).toEqual([written.message.link]);
+    expect(await messagesIn(alice.queryable)).toEqual(await messagesIn(bob.queryable));
   });
 
   it("fails for a message that the store took, to one whose card it neither recorded nor took in a message to the signer, and sends nothing", async () => {
@@ -122,7 +122,7 @@ describe("Send Message", () => {
 describe("the mailbox that Send Message sends to", () => {
   const mailboxSentTo = async (from: Correspondent, to: Correspondent, written?: Awaited<ReturnType<typeof write>>) => {
     const { outbound } = (await send(from, written ?? (await write(from, to)))).result.data;
-    return (await readObject(from.store, outbound.link, outboundSchema)).data.mailbox.link;
+    return (await readObject(from.queryable.store, outbound.link, outboundSchema)).data.mailbox.link;
   };
 
   async function bobWhoGaveAliceACard(correspondents = new Correspondents()) {

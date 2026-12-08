@@ -2,15 +2,15 @@ import type { SignatureData, SignedIdentityObject } from "@estoc/identity";
 import { type Inbox, type Options, Post } from "@estoc/mailbox";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { perform, ReceiveBundleTask, type Store, Tasks } from "@estoc/store";
+import { type CollectionQueryable, perform, ReceiveBundleTask, Tasks } from "@estoc/store";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
 import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
-import { messagesIn, newStore, publish, recordSecretKey, secretKey } from "./fixtures.ts";
+import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from "./fixtures.ts";
 
 export const noteSchema = schema("Note", { text: string() });
 
 export interface Correspondent {
-  readonly store: Store;
+  readonly queryable: CollectionQueryable;
   readonly tasks: Tasks;
   readonly signedIdentity: SignedIdentityObject;
   readonly inbox: Inbox;
@@ -21,30 +21,30 @@ export interface Correspondent {
 
 export class Correspondents {
   readonly network: MemoryNetwork;
-  readonly #emptyStore: () => Store;
+  readonly #emptyQueryable: () => CollectionQueryable;
   #now = 0;
   #keyFill = 0;
 
-  constructor(faults: Faults = {}, emptyStore: () => Store = newStore) {
+  constructor(faults: Faults = {}, emptyQueryable: () => CollectionQueryable = newQueryable) {
     this.network = new MemoryNetwork(faults);
-    this.#emptyStore = emptyStore;
+    this.#emptyQueryable = emptyQueryable;
   }
 
   async join(name: string): Promise<Correspondent> {
-    const store = this.#emptyStore();
-    const tasks = new Tasks(store, () => ++this.#now);
+    const queryable = this.#emptyQueryable();
+    const tasks = new Tasks(queryable, () => ++this.#now);
     const key = secretKey(++this.#keyFill);
     const signedIdentity = await publish(key.signer, { at: 0 });
-    await store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-    await recordSecretKey(store, key);
+    await queryable.store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+    await recordSecretKey(queryable.store, key);
     return this.makeCardFor(
-      { store, tasks, signedIdentity, environment: { transports: [this.network.transport] } },
+      { queryable, tasks, signedIdentity, environment: { transports: [this.network.transport] } },
       name,
     );
   }
 
   async makeCardFor(
-    { store, tasks, signedIdentity, environment }: Omit<Correspondent, "inbox" | "queue" | "card">,
+    { queryable, tasks, signedIdentity, environment }: Omit<Correspondent, "inbox" | "queue" | "card">,
     name: string,
   ): Promise<Correspondent> {
     const queue = this.network.queue();
@@ -55,19 +55,19 @@ export class Correspondents {
       mailbox: new LinkValue(inbox.mailbox),
     };
     const card = (await perform(tasks, makeCard, request)).result.data.card.link;
-    return { store, tasks, signedIdentity, inbox, queue, card, environment };
+    return { queryable, tasks, signedIdentity, inbox, queue, card, environment };
   }
 }
 
-export async function recordCardOf({ store, card }: Correspondent, at: Correspondent): Promise<void> {
-  const blobs = [...(await store.closure(card)).values()];
+export async function recordCardOf({ queryable, card }: Correspondent, at: Correspondent): Promise<void> {
+  const blobs = [...(await queryable.store.closure(card)).values()];
   await at.tasks.run(new ReceiveBundleTask({ link: card as Link<never>, blobs: () => blobs }));
   await perform(at.tasks, recordCard, { card: new LinkValue(card) });
 }
 
-export async function writeNote({ store }: Correspondent, text: string) {
+export async function writeNote({ queryable }: Correspondent, text: string) {
   const note = encodeObject(noteSchema, { text });
-  await store.commit({ roots: [note.link], blobs: [note.bytes, ...noteSchema.blobs] });
+  await queryable.store.commit({ roots: [note.link], blobs: [note.bytes, ...noteSchema.blobs] });
   return note;
 }
 
@@ -95,10 +95,10 @@ export async function receiveWhatWaits({ inbox, queue }: Correspondent): Promise
 
 type Line = [from: Link<unknown>, to: Link<unknown>, text: string];
 
-export async function linesIn({ store }: Correspondent): Promise<Line[]> {
+export async function linesIn({ queryable }: Correspondent): Promise<Line[]> {
   const lines: Line[] = [];
-  for (const { from, to, body } of await messagesIn(store)) {
-    const note = await readObjectNaming(store, body, noteSchema);
+  for (const { from, to, body } of await messagesIn(queryable)) {
+    const note = await readObjectNaming(queryable.store, body, noteSchema);
     if (note !== undefined) lines.push([from, to, note.data.text]);
   }
   return lines;

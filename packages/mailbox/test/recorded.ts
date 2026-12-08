@@ -1,10 +1,12 @@
 import { type Link, readObjectNaming } from "@estoc/object";
-import { recordedStatements, type Store, writtenObjectSchema } from "@estoc/store";
+import { type CollectionQueryable, recordedStatements, writtenObjectSchema } from "@estoc/store";
 
-export async function recordedIn(store: Store): Promise<Link<unknown>[]> {
+export async function recordedIn(queryable: CollectionQueryable): Promise<Link<unknown>[]> {
   const links: Link<unknown>[] = [];
-  for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
-    links.push((await readObjectNaming(store, statement, writtenObjectSchema))?.data.object.link ?? statement);
+  for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
+    links.push(
+      (await readObjectNaming(queryable.store, statement, writtenObjectSchema))?.data.object.link ?? statement,
+    );
   }
   return links;
 }

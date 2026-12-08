@@ -80,7 +80,7 @@ describe("an account offer", () => {
   it("accepted by an identity opens its account, and the store keeps the service's signature over the acknowledgement", async () => {
     const clock = { now: 7_000 };
     const { origin } = await startService({ start: 7_000, clock });
-    const { store, services } = client();
+    const { queryable, services } = client();
     const service = await services.fetch(origin);
     const [accountOffer] = service.accountOffers;
     assert.exists(accountOffer);
@@ -93,21 +93,21 @@ describe("an account offer", () => {
       at: 8_000,
       link: account.link,
     });
-    expect(await inboundRowsOf(store)).toEqual([service.link, account.link].sort().map((link) => [link, origin]));
-    const acknowledgement = await signatures.read(account.link, store);
+    expect(await inboundRowsOf(queryable)).toEqual([service.link, account.link].sort().map((link) => [link, origin]));
+    const acknowledgement = await signatures.read(account.link, queryable.store);
     expect(acknowledgement.signedIdentity.identity.link).toBe(serviceIdentity(7_000).link);
-    const { acceptance } = (await readObject(store, acknowledgement.object, acknowledgementSchema)).data;
-    const acceptanceSignature = await signatures.read(acceptance.link, store);
+    const { acceptance } = (await readObject(queryable.store, acknowledgement.object, acknowledgementSchema)).data;
+    const acceptanceSignature = await signatures.read(acceptance.link, queryable.store);
     expect(acceptanceSignature.object).toBe(offer.link);
     expect(acceptanceSignature.signedIdentity.link).toBe(account.signedIdentity.link);
   });
 
   it("accepted by an identity gives its store the acknowledgement without a row in the index of acknowledgements", async () => {
     const { origin } = await startService();
-    const { store, services } = client();
+    const { queryable, services } = client();
     const account = await (await accountAt(services, origin)).accept(await actorOf(alice));
-    expect((await signatures.read(account.link, store)).signedIdentity.link).toBe(account.service.link);
-    expect(await dataOf(acknowledgements.boundTo(await store.snapshot()))).toEqual([]);
+    expect((await signatures.read(account.link, queryable.store)).signedIdentity.link).toBe(account.service.link);
+    expect(await dataOf(acknowledgements.boundTo(await queryable.snapshot()))).toEqual([]);
   });
 
   it("accepted by an agent that an identity lists opens the account of whoever it signs for", async () => {
@@ -123,28 +123,28 @@ describe("an account offer", () => {
     const { origin } = await startService();
     const signedIdentity = await publish(wallet, { agents: [laptop.key, phone.key] });
     const first = await (await accountAt(client().services, origin)).accept(actorSigningBy(laptop, signedIdentity));
-    const { store, services } = client();
+    const { queryable, services } = client();
     const again = await (await accountAt(services, origin)).accept(actorSigningBy(phone, signedIdentity));
     expect(again.link).not.toBe(first.link);
-    expect(await inboundRowsOf(store)).toContainEqual([again.link, origin]);
+    expect(await inboundRowsOf(queryable)).toContainEqual([again.link, origin]);
     const acknowledgement = await readObject(
-      store,
-      (await signatures.read(again.link, store)).object,
+      queryable.store,
+      (await signatures.read(again.link, queryable.store)).object,
       acknowledgementSchema,
     );
-    const acceptance = await signatures.read(acknowledgement.data.acceptance.link, store);
+    const acceptance = await signatures.read(acknowledgement.data.acceptance.link, queryable.store);
     expect(acceptance.key.link).toBe(keys.encode(phone.key).link);
   });
 
   it("whose service refuses the acceptance throws what the service said, and writes nothing", async () => {
     const { origin } = await startService();
-    const { store, services } = client();
+    const { queryable, services } = client();
     const service = await services.fetch(origin);
     const [accountOffer] = service.accountOffers;
     assert.exists(accountOffer);
     const itself = await actorOf(serviceSigner);
     await expect(accountOffer.accept(itself)).rejects.toThrow(/answered 400: a service opens no account for itself/);
-    expect(await inboundRowsOf(store)).toEqual([[service.link, origin]]);
+    expect(await inboundRowsOf(queryable)).toEqual([[service.link, origin]]);
   });
 });
 
@@ -154,12 +154,12 @@ describe("accepting an account offer", () => {
       acknowledgementBy(await actorOf(mallory), request),
     );
     const { origin } = await startService({}, posts.answer);
-    const { store, services } = client();
+    const { queryable, services } = client();
     const service = await services.fetch(origin);
     const [accountOffer] = service.accountOffers;
     assert.exists(accountOffer);
     await expect(accountOffer.accept(await actorOf(alice))).rejects.toThrow(/signed for another identifier/);
-    expect(await inboundRowsOf(store)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
+    expect(await inboundRowsOf(queryable)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
   });
 
   it("refuses an acknowledgement by an agent that a later identity version of the service, which the store holds, does not list, and keeps it as come in from there", async () => {
@@ -176,12 +176,12 @@ describe("accepting an account offer", () => {
     const { origin } = await startServer(async (request, origin) =>
       request.method === "POST" ? posts.answer(request) : new Response(await signedService(origin, [offer], later)),
     );
-    const { store, services } = client();
+    const { queryable, services } = client();
     const service = await services.fetch(origin);
     const [accountOffer] = service.accountOffers;
     assert.exists(accountOffer);
     await expect(accountOffer.accept(await actorOf(alice))).rejects.toThrow(/is not honored/);
-    expect(await inboundRowsOf(store)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
+    expect(await inboundRowsOf(queryable)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
   });
 
   it("refuses the service's acknowledgement of another acceptance than the one it sent, which the store keeps as come in from there", async () => {
@@ -195,24 +195,24 @@ describe("accepting an account offer", () => {
       ),
     );
     const { origin } = await startService({}, posts.answer);
-    const { store, services } = client();
+    const { queryable, services } = client();
     const service = await services.fetch(origin);
     const [accountOffer] = service.accountOffers;
     assert.exists(accountOffer);
     await expect(accountOffer.accept(await actorOf(alice))).rejects.toThrow(/not the one sent/);
-    expect(await inboundRowsOf(store)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
+    expect(await inboundRowsOf(queryable)).toEqual(rowsFrom(origin, [service.link, ...posts.roots]));
   });
 });
 
 describe("a service's offer of mailboxes", () => {
   it("opened writes its transport object to the store, with a record of an Opened mailbox of it", async () => {
     const actor = await actorOf(alice);
-    const { store, offer } = await withAccount(actor);
+    const { queryable, offer } = await withAccount(actor);
     const transport = await offer.open(actor, keyOf(7));
-    expect(await store.get(transport.link)).toEqual(transport.bytes);
+    expect(await queryable.store.get(transport.link)).toEqual(transport.bytes);
     const openedMailboxes = [];
-    for (const statement of await recordedStatements.boundTo(await store.snapshot()).members()) {
-      const openedMailbox = await readObjectNaming(store, statement, openedMailboxSchema);
+    for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
+      const openedMailbox = await readObjectNaming(queryable.store, statement, openedMailboxSchema);
       if (openedMailbox !== undefined) openedMailboxes.push(openedMailbox);
     }
     expect(openedMailboxes.map(({ data }) => data.transport.link)).toEqual([transport.link]);
@@ -220,32 +220,32 @@ describe("a service's offer of mailboxes", () => {
 
   it("opened by an identity whose identifier has an account there gives an HTTP transport object at the service's origin, and the store keeps the acknowledgement as come in from there", async () => {
     const actor = await actorOf(alice);
-    const { run, store, offer } = await withAccount(actor);
+    const { run, queryable, offer } = await withAccount(actor);
     expect(offer.terms).toEqual(terms);
-    const before = await inboundRowsOf(store);
+    const before = await inboundRowsOf(queryable);
     const transport = await offer.open(actor, keyOf(7));
     expect(transport.schema.link).toBe(http.schema.link);
     const { pathname, origin } = new URL(transport.data.url);
     expect(origin).toBe(run.origin);
-    const newRows = (await inboundRowsOf(store)).filter(([link]) => !before.some(([held]) => held === link));
+    const newRows = (await inboundRowsOf(queryable)).filter(([link]) => !before.some(([held]) => held === link));
     expect(newRows).toHaveLength(1);
     const [[acknowledgement, from] = []] = newRows;
     assert.exists(acknowledgement);
     expect(from).toBe(run.origin);
-    const signature = await signatures.read(acknowledgement as Link<never>, store);
-    const { sendId } = (await readObject(store, signature.object, mailboxAcknowledgementSchema)).data;
+    const signature = await signatures.read(acknowledgement as Link<never>, queryable.store);
+    const { sendId } = (await readObject(queryable.store, signature.object, mailboxAcknowledgementSchema)).data;
     expect(pathname).toBe(`/${hex.encode(sendId)}`);
   });
 
   it("opened by an identity whose identifier has no account there throws what the service said, and writes nothing", async () => {
     const { origin } = await startService();
-    const { store, services } = client();
+    const { queryable, services } = client();
     const {
       link,
       mailboxOffers: [mailbox],
     } = await services.fetch(origin);
     assert.exists(mailbox);
     await expect(mailbox.open(await actorOf(alice), keyOf(7))).rejects.toThrow(/answered 403: .+ has no account here/);
-    expect(await inboundRowsOf(store)).toEqual([[link, origin]]);
+    expect(await inboundRowsOf(queryable)).toEqual([[link, origin]]);
   });
 });

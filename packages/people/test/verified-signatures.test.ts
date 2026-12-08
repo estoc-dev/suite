@@ -2,12 +2,12 @@ import { ed25519, type Signature } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import {
+  CollectionQueryable,
   FunctionTable,
   failureSchema,
   heldBlobs,
+  openOutcomesBackend,
   recordedWrittenObjects,
-  SqliteBackend,
-  Store,
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
@@ -40,10 +40,13 @@ const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureDa
   object: new LinkValue(object),
 });
 
-async function storeHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
-  await store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
-  return store;
+async function queryableHolding(
+  roots: readonly Link<unknown>[],
+  blobs: readonly Uint8Array[],
+): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(openOutcomesBackend(nodeDatabases()), new FunctionTable(peopleFunctions));
+  await queryable.store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
+  return queryable;
 }
 
 const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unknown>) =>
@@ -53,8 +56,8 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
     signature,
   });
 
-async function readingOf(store: Store, collection: UniformCollection<VerifiedSignatureData>) {
-  const rows = collection.boundTo(await store.snapshot());
+async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
+  const rows = collection.boundTo(await queryable.snapshot());
   const data: VerifiedSignatureData[] = [];
   for await (const row of rows) data.push(row.data);
   const failedInputs: Link<unknown>[] = [];
@@ -68,12 +71,12 @@ describe("the verified signatures over a collection", () => {
   it("hold the identifier that signed, the Signed Identity that signed it, the Signature and what it signs, of each Signature given, whatever it signs", async () => {
     const noteSignature = await signatureBy(31, note);
     const imageSignature = await signatureBy(32, { link: linkOf(image) });
-    const store = await storeHolding(
+    const queryable = await queryableHolding(
       [noteSignature.link, imageSignature.link],
       [...noteSignature.blobs, ...imageSignature.blobs],
     );
-    await store.commit(writtenObjectsOf([noteSignature.link, imageSignature.link], 1));
-    const { data, failedInputs } = await readingOf(store, recordedSignatures);
+    await queryable.store.commit(writtenObjectsOf([noteSignature.link, imageSignature.link], 1));
+    const { data, failedInputs } = await readingOf(queryable, recordedSignatures);
     expect(data).toHaveLength(2);
     expect(data).toEqual(expect.arrayContaining([rowOf(noteSignature), rowOf(imageSignature)]));
     expect(failedInputs).toEqual([]);
@@ -82,37 +85,46 @@ describe("the verified signatures over a collection", () => {
   it("hold none of a Signature that is held and not given", async () => {
     const recordedSignature = await signatureBy(34, note);
     const unrecordedSignature = await signatureBy(35, note);
-    const store = await storeHolding(
+    const queryable = await queryableHolding(
       [recordedSignature.link, unrecordedSignature.link],
       [...recordedSignature.blobs, ...unrecordedSignature.blobs],
     );
-    await store.commit(writtenObjectsOf([recordedSignature.link], 1));
-    expect(await readingOf(store, recordedSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedInputs: [] });
+    await queryable.store.commit(writtenObjectsOf([recordedSignature.link], 1));
+    expect(await readingOf(queryable, recordedSignatures)).toEqual({
+      data: [rowOf(recordedSignature)],
+      failedInputs: [],
+    });
   });
 
   it("hold none of what the collection gives that is not a Signature, and that is no failure", async () => {
     const recordedSignature = await signatureBy(36, note);
-    const store = await storeHolding([recordedSignature.link, linkOf(image)], recordedSignature.blobs);
-    await store.commit(writtenObjectsOf([note.link, linkOf(image), recordedSignature.link], 1));
-    expect(await readingOf(store, recordedSignatures)).toEqual({ data: [rowOf(recordedSignature)], failedInputs: [] });
+    const queryable = await queryableHolding([recordedSignature.link, linkOf(image)], recordedSignature.blobs);
+    await queryable.store.commit(writtenObjectsOf([note.link, linkOf(image), recordedSignature.link], 1));
+    expect(await readingOf(queryable, recordedSignatures)).toEqual({
+      data: [rowOf(recordedSignature)],
+      failedInputs: [],
+    });
   });
 
   it("hold none of a Signature that the identity version it carries does not verify, and fail on it", async () => {
     const imageSignature = await signatureBy(33, { link: linkOf(image) });
     const retargetedSignature = retargeted(imageSignature, note.link);
-    const store = await storeHolding(
+    const queryable = await queryableHolding(
       [retargetedSignature.link],
       [retargetedSignature.bytes, ...imageSignature.signedIdentity.blobs],
     );
-    await store.commit(writtenObjectsOf([retargetedSignature.link], 1));
-    expect(await readingOf(store, recordedSignatures)).toEqual({ data: [], failedInputs: [retargetedSignature.link] });
+    await queryable.store.commit(writtenObjectsOf([retargetedSignature.link], 1));
+    expect(await readingOf(queryable, recordedSignatures)).toEqual({
+      data: [],
+      failedInputs: [retargetedSignature.link],
+    });
   });
 
   it("hold none of an object given that names the schema of a Signature and does not fit it, and that is no failure", async () => {
     const misfit = objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }));
-    const store = await storeHolding([linkOf(misfit)], [misfit]);
-    await store.commit(writtenObjectsOf([linkOf(misfit)], 1));
-    expect(await readingOf(store, recordedSignatures)).toEqual({ data: [], failedInputs: [] });
+    const queryable = await queryableHolding([linkOf(misfit)], [misfit]);
+    await queryable.store.commit(writtenObjectsOf([linkOf(misfit)], 1));
+    expect(await readingOf(queryable, recordedSignatures)).toEqual({ data: [], failedInputs: [] });
   });
 });
 
@@ -123,23 +135,23 @@ describe("the verified signatures of a schema", () => {
     const noteSignature = await signatureBy(37, note);
     const cardSignature = await signatureBy(37, card);
     const imageSignature = await signatureBy(37, { link: linkOf(image) });
-    const store = await storeHolding(
+    const queryable = await queryableHolding(
       [noteSignature.link, cardSignature.link, imageSignature.link],
       [...noteSignature.blobs, ...cardSignature.blobs, ...imageSignature.blobs],
     );
-    expect(await readingOf(store, noteSignatures)).toEqual({ data: [rowOf(noteSignature)], failedInputs: [] });
+    expect(await readingOf(queryable, noteSignatures)).toEqual({ data: [rowOf(noteSignature)], failedInputs: [] });
   });
 
   it("hold none of a Signature over such an object that is held and that the collection does not give", async () => {
     const recordedSignature = await signatureBy(40, note);
     const unrecordedSignature = await signatureBy(41, note);
-    const store = await storeHolding(
+    const queryable = await queryableHolding(
       [recordedSignature.link, unrecordedSignature.link],
       [...recordedSignature.blobs, ...unrecordedSignature.blobs],
     );
-    await store.commit(writtenObjectsOf([recordedSignature.link], 1));
+    await queryable.store.commit(writtenObjectsOf([recordedSignature.link], 1));
     const recordedNoteSignatures = verifiedSignaturesOf(noteSchema, recordedWrittenObjects.linksAt("object"));
-    expect(await readingOf(store, recordedNoteSignatures)).toEqual({
+    expect(await readingOf(queryable, recordedNoteSignatures)).toEqual({
       data: [rowOf(recordedSignature)],
       failedInputs: [],
     });
@@ -148,11 +160,11 @@ describe("the verified signatures of a schema", () => {
   it("fail on a Signature over such an object that does not verify", async () => {
     const cardSignature = await signatureBy(38, card);
     const retargetedSignature = retargeted(cardSignature, note.link);
-    const store = await storeHolding(
+    const queryable = await queryableHolding(
       [retargetedSignature.link],
       [retargetedSignature.bytes, ...cardSignature.signedIdentity.blobs],
     );
-    expect(await readingOf(store, noteSignatures)).toEqual({ data: [], failedInputs: [retargetedSignature.link] });
+    expect(await readingOf(queryable, noteSignatures)).toEqual({ data: [], failedInputs: [retargetedSignature.link] });
   });
 
   it.each([
@@ -161,16 +173,16 @@ describe("the verified signatures of a schema", () => {
   ])("do not fail on a Signature over %s that would not verify", async (_, object) => {
     const noteSignature = await signatureBy(39, note);
     const retargetedSignature = retargeted(noteSignature, object);
-    const store = await storeHolding(
+    const queryable = await queryableHolding(
       [retargetedSignature.link],
       [retargetedSignature.bytes, ...noteSignature.signedIdentity.blobs],
     );
-    expect(await readingOf(store, noteSignatures)).toEqual({ data: [], failedInputs: [] });
+    expect(await readingOf(queryable, noteSignatures)).toEqual({ data: [], failedInputs: [] });
   });
 
   it("hold none of a Signature that does not fit its schema, whatever it signs, and that is no failure", async () => {
     const misfit = objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }));
-    const store = await storeHolding([linkOf(misfit)], [misfit]);
-    expect(await readingOf(store, noteSignatures)).toEqual({ data: [], failedInputs: [] });
+    const queryable = await queryableHolding([linkOf(misfit)], [misfit]);
+    expect(await readingOf(queryable, noteSignatures)).toEqual({ data: [], failedInputs: [] });
   });
 });

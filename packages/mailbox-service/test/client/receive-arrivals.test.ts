@@ -5,7 +5,16 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { arrivalFunctions, inboundSchema, recordedStatements, SqliteBackend, type Store, Tasks } from "@estoc/store";
+import {
+  arrivalFunctions,
+  BlobsBackend,
+  type CollectionQueryable,
+  inboundSchema,
+  OutcomesBackend,
+  openOutcomesBackend,
+  recordedStatements,
+  Tasks,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
@@ -19,7 +28,7 @@ import {
 } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { ARRIVALS_SUFFIX } from "../../src/pickup-calls.ts";
-import { memoryService, memoryStore, serviceRoot, startServer, terms } from "../fixtures.ts";
+import { memoryQueryable, memoryService, serviceRoot, startServer, terms } from "../fixtures.ts";
 import { personWithRootSecretKey } from "./fixtures.ts";
 
 const accountOffer = new LinkValue(
@@ -81,18 +90,18 @@ async function startService({ closedArrivalChannelCount = 0 } = {}) {
   };
 }
 
-async function receiverAt(origin: string, backend = new SqliteBackend(nodeDatabases())) {
-  const { store, signedIdentity } = await personWithRootSecretKey(memoryStore(backend));
+async function receiverAt(origin: string, backend = openOutcomesBackend(nodeDatabases())) {
+  const { queryable, signedIdentity } = await personWithRootSecretKey(memoryQueryable(backend));
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
-  const runtime = new Runtime(store, app);
+  const runtime = new Runtime(queryable, app);
   void runtime.serve(portChannel(port2));
   const client = new Client(portChannel(port1));
   const actor = new LinkValue(signedIdentity.link);
   await client.perform(fetchService, { origin });
   await client.perform(acceptAccountOffer, { actor, offer: accountOffer });
   return {
-    store,
+    queryable,
     openInbox: async () => (await client.perform(openInbox, { actor, offer: mailboxOffer })).result.data.mailbox.link,
     runTriggers() {
       const controller = new AbortController();
@@ -107,33 +116,38 @@ async function receiverAt(origin: string, backend = new SqliteBackend(nodeDataba
   };
 }
 
-async function sendUrlOf(store: Store, mailbox: Link<EncodedObject<MailboxData>>): Promise<URL> {
-  const { transport } = (await readObject(store, mailbox, mailboxSchema)).data;
-  return new URL((await readObject(store, transport.link, httpTransport.schema)).data.url);
+async function sendUrlOf(queryable: CollectionQueryable, mailbox: Link<EncodedObject<MailboxData>>): Promise<URL> {
+  const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
+  return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
 }
 
-async function sendNote(store: Store, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
-  const sender = memoryStore();
-  await sender.commit({
+async function sendNote(queryable: CollectionQueryable, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
+  const sender = memoryQueryable();
+  await sender.store.commit({
     roots: [mailbox, sentNote.link],
-    blobs: [...(await store.closure(mailbox)).values(), sentNote.bytes, ...noteSchema.blobs],
+    blobs: [...(await queryable.store.closure(mailbox)).values(), sentNote.bytes, ...noteSchema.blobs],
   });
   const post = new Post(new Tasks(sender, Date.now), { transports: [httpTransport] });
   await (await post.outbox(mailbox)).send(sentNote.link);
 }
 
-async function waitingCountAt(mailboxes: Mailboxes, store: Store, mailbox: Link<EncodedObject<MailboxData>>) {
+async function waitingCountAt(
+  mailboxes: Mailboxes,
+  queryable: CollectionQueryable,
+  mailbox: Link<EncodedObject<MailboxData>>,
+) {
   let count = 0;
-  for await (const _ of mailboxes.queue((await sendUrlOf(store, mailbox)).pathname.slice(1), 0)) count += 1;
+  for await (const _ of mailboxes.queue((await sendUrlOf(queryable, mailbox)).pathname.slice(1), 0)) count += 1;
   return count;
 }
 
-const statementsIn = async (store: Store) => recordedStatements.boundTo(await store.snapshot()).members();
+const statementsIn = async (queryable: CollectionQueryable) =>
+  recordedStatements.boundTo(await queryable.snapshot()).members();
 
-async function inboundCountOf(store: Store, bundle: Link<unknown>): Promise<number> {
+async function inboundCountOf(queryable: CollectionQueryable, bundle: Link<unknown>): Promise<number> {
   let count = 0;
-  for (const statement of await statementsIn(store)) {
-    const inbound = await readObjectNaming(store, statement, inboundSchema);
+  for (const statement of await statementsIn(queryable)) {
+    const inbound = await readObjectNaming(queryable.store, statement, inboundSchema);
     if (inbound?.data.bundle.link === bundle) count += 1;
   }
   return count;
@@ -142,84 +156,85 @@ async function inboundCountOf(store: Store, bundle: Link<unknown>): Promise<numb
 describe("the trigger that receives the arrivals at the mailboxes that a service opened", () => {
   it("has what waits at a mailbox received as it starts, and leaves none of it at the service", async () => {
     const { origin, mailboxes } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
-    await sendNote(store, mailbox);
-    await sendNote(store, mailbox, laterNote);
-    expect(await waitingCountAt(mailboxes, store, mailbox)).toBe(2);
+    await sendNote(queryable, mailbox);
+    await sendNote(queryable, mailbox, laterNote);
+    expect(await waitingCountAt(mailboxes, queryable, mailbox)).toBe(2);
 
     runTriggers();
-    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
-    for (const { link, bytes } of [note, laterNote]) expect(await store.get(link)).toEqual(bytes);
+    await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
+    for (const { link, bytes } of [note, laterNote]) expect(await queryable.store.get(link)).toEqual(bytes);
   });
 
   it("has what comes to wait at a mailbox while it runs received", async () => {
     const { origin, mailboxes } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
     runTriggers();
-    await sendNote(store, mailbox);
-    await expect.poll(() => store.get(note.link)).toEqual(note.bytes);
+    await sendNote(queryable, mailbox);
+    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
 
-    await sendNote(store, mailbox, laterNote);
-    await expect.poll(() => store.get(laterNote.link)).toEqual(laterNote.bytes);
-    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
+    await sendNote(queryable, mailbox, laterNote);
+    await expect.poll(() => queryable.store.get(laterNote.link)).toEqual(laterNote.bytes);
+    await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
   });
 
   it("has what comes to wait at a mailbox that was opened after it started received", async () => {
     const { origin } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     runTriggers();
     const mailbox = await openInbox();
 
-    await sendNote(store, mailbox);
-    await expect.poll(() => store.get(note.link)).toEqual(note.bytes);
+    await sendNote(queryable, mailbox);
+    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
   });
 
   it("receives at each mailbox that a service opened, and opens one channel of arrivals for each", async () => {
     const { origin, mailboxes, arrivalChannelCount } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const [first, second] = [await openInbox(), await openInbox()];
     runTriggers();
 
-    await sendNote(store, first);
-    await sendNote(store, second, laterNote);
-    await expect.poll(() => store.get(note.link)).toEqual(note.bytes);
-    await expect.poll(() => store.get(laterNote.link)).toEqual(laterNote.bytes);
-    for (const mailbox of [first, second]) await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
+    await sendNote(queryable, first);
+    await sendNote(queryable, second, laterNote);
+    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(laterNote.link)).toEqual(laterNote.bytes);
+    for (const mailbox of [first, second])
+      await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
     expect(arrivalChannelCount()).toBe(2);
   });
 
   it("passes over a mailbox whose key the store holds with no record of a service opening it", async () => {
     const { origin, arrivalChannelCount } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const elsewhere = encodeObject(httpTransport.schema, { url: `https://elsewhere.example/${"1".repeat(32)}` });
-    await new Post(new Tasks(store, Date.now), { transports: [httpTransport] }).openInbox(() => elsewhere);
+    await new Post(new Tasks(queryable, Date.now), { transports: [httpTransport] }).openInbox(() => elsewhere);
     const mailbox = await openInbox();
     runTriggers();
 
-    await sendNote(store, mailbox);
-    await expect.poll(() => store.get(note.link)).toEqual(note.bytes);
+    await sendNote(queryable, mailbox);
+    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
     expect(arrivalChannelCount()).toBe(1);
   });
 
   it("is done with what does not open with the key of the mailbox, which leaves no record", async () => {
     const { origin, mailboxes } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
-    const recordedBefore = await statementsIn(store);
-    const response = await fetch(await sendUrlOf(store, mailbox), { method: "POST", body: new Uint8Array(64) });
+    const recordedBefore = await statementsIn(queryable);
+    const response = await fetch(await sendUrlOf(queryable, mailbox), { method: "POST", body: new Uint8Array(64) });
     expect(response.status).toBe(204);
 
     runTriggers();
-    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
-    expect(await statementsIn(store)).toEqual(recordedBefore);
+    await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
+    expect(await statementsIn(queryable)).toEqual(recordedBefore);
   });
 
   it("leaves at the service what the store fails to take, and has it received once the store takes it", async () => {
     let isDiskFull = false;
     let refusedPutCount = 0;
-    const backend = new (class extends SqliteBackend {
+    const backend = new (class extends BlobsBackend {
       override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
         if (!isDiskFull) return super.put(blobs);
         refusedPutCount += 1;
@@ -227,69 +242,71 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
       }
     })(nodeDatabases());
     const { origin, mailboxes } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin, backend);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
     const mailbox = await openInbox();
     runTriggers();
 
     isDiskFull = true;
-    await sendNote(store, mailbox);
+    await sendNote(queryable, mailbox);
     await expect.poll(() => refusedPutCount).toBeGreaterThan(0);
-    expect(await waitingCountAt(mailboxes, store, mailbox)).toBe(1);
+    expect(await waitingCountAt(mailboxes, queryable, mailbox)).toBe(1);
     isDiskFull = false;
-    await expect.poll(() => store.get(note.link), pastReopening).toEqual(note.bytes);
-    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
+    await expect.poll(() => queryable.store.get(note.link), pastReopening).toEqual(note.bytes);
+    await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
   });
 
   it("keeps receiving at a mailbox while the reads of another fail, and receives at that one once they do not", async () => {
     let unreadableMailbox: Link<unknown> | undefined;
     let refusedReadCount = 0;
-    const backend = new (class extends SqliteBackend {
-      override hasAmong(...[link, members]: Parameters<SqliteBackend["hasAmong"]>): Promise<boolean> {
-        if (link !== unreadableMailbox) return super.hasAmong(link, members);
+    const backend = new (class extends BlobsBackend {
+      override hasAmongFirst(...[blobCount, link]: Parameters<BlobsBackend["hasAmongFirst"]>): Promise<boolean> {
+        if (link !== unreadableMailbox) return super.hasAmongFirst(blobCount, link);
         refusedReadCount += 1;
         return Promise.reject(new Error("the disk does not answer"));
       }
     })(nodeDatabases());
     const { origin, mailboxes } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin, backend);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
     const [first, second] = [await openInbox(), await openInbox()];
     unreadableMailbox = second;
     runTriggers();
 
-    await sendNote(store, first);
-    await expect.poll(() => waitingCountAt(mailboxes, store, first)).toBe(0);
+    await sendNote(queryable, first);
+    await expect.poll(() => waitingCountAt(mailboxes, queryable, first)).toBe(0);
     await expect.poll(() => refusedReadCount).toBeGreaterThan(0);
     unreadableMailbox = undefined;
-    await sendNote(store, second, laterNote);
-    await expect.poll(() => store.get(laterNote.link), pastReopening).toEqual(laterNote.bytes);
+    await sendNote(queryable, second, laterNote);
+    await expect.poll(() => queryable.store.get(laterNote.link), pastReopening).toEqual(laterNote.bytes);
   });
 
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
     let readsLeftToRefuse = 0;
-    const backend = new (class extends SqliteBackend {
-      override objectsOf(...[query]: Parameters<SqliteBackend["objectsOf"]>): ReturnType<SqliteBackend["objectsOf"]> {
+    const backend = new (class extends OutcomesBackend {
+      override objectsOf(
+        ...[query]: Parameters<OutcomesBackend["objectsOf"]>
+      ): ReturnType<OutcomesBackend["objectsOf"]> {
         if (readsLeftToRefuse === 0) return super.objectsOf(query);
         readsLeftToRefuse -= 1;
         return Promise.reject(new Error("the disk does not answer"));
       }
-    })(nodeDatabases());
+    })(new BlobsBackend(nodeDatabases()));
     const { origin } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin, backend);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const mailbox = await openInbox();
-    await sendNote(store, mailbox);
+    await sendNote(queryable, mailbox);
 
     readsLeftToRefuse = 1;
     runTriggers();
     await expect.poll(() => readsLeftToRefuse).toBe(0);
-    expect(await store.get(note.link)).toBeUndefined();
-    await expect.poll(() => store.get(note.link), pastReopening).toEqual(note.bytes);
+    expect(await queryable.store.get(note.link)).toBeUndefined();
+    await expect.poll(() => queryable.store.get(note.link), pastReopening).toEqual(note.bytes);
   });
 
   it("has what it was receiving received and dropped, once, though the channel of the arrivals closed meanwhile", async () => {
     const taking = Promise.withResolvers<void>();
     let isHeld = false;
     let heldPutCount = 0;
-    const backend = new (class extends SqliteBackend {
+    const backend = new (class extends BlobsBackend {
       override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
         if (isHeld) {
           heldPutCount += 1;
@@ -299,9 +316,9 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
       }
     })(nodeDatabases());
     const { origin, mailboxes, arrivalChannelCount, closeArrivalChannels } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin, backend);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
     const mailbox = await openInbox();
-    await sendNote(store, mailbox);
+    await sendNote(queryable, mailbox);
 
     isHeld = true;
     runTriggers();
@@ -311,34 +328,34 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     expect(arrivalChannelCount()).toBe(1);
     taking.resolve();
     await expect.poll(arrivalChannelCount, pastReopening).toBe(2);
-    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
-    expect(await inboundCountOf(store, note.link)).toBe(1);
+    await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
+    expect(await inboundCountOf(queryable, note.link)).toBe(1);
   });
 
   it("opens the channel of the arrivals at a mailbox again once it closed, and has what waits received", async () => {
     const { origin, arrivalChannelCount } = await startService({ closedArrivalChannelCount: 1 });
-    const { store, openInbox, runTriggers } = await receiverAt(origin);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
-    await sendNote(store, mailbox);
+    await sendNote(queryable, mailbox);
 
     runTriggers();
-    await expect.poll(() => store.get(note.link), pastReopening).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(note.link), pastReopening).toEqual(note.bytes);
     expect(arrivalChannelCount()).toBe(2);
   });
 
   it("ends once its signal aborts, and leaves at the service what comes to wait after", async () => {
     const { origin, mailboxes, arrivalChannelCount } = await startService();
-    const { store, openInbox, runTriggers } = await receiverAt(origin);
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
     const { stop } = runTriggers();
-    await sendNote(store, mailbox);
-    await expect.poll(() => store.get(note.link)).toEqual(note.bytes);
-    await expect.poll(() => waitingCountAt(mailboxes, store, mailbox)).toBe(0);
+    await sendNote(queryable, mailbox);
+    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
+    await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
 
     await stop();
-    await sendNote(store, mailbox, laterNote);
-    expect(await waitingCountAt(mailboxes, store, mailbox)).toBe(1);
-    expect(await store.get(laterNote.link)).toBeUndefined();
+    await sendNote(queryable, mailbox, laterNote);
+    expect(await waitingCountAt(mailboxes, queryable, mailbox)).toBe(1);
+    expect(await queryable.store.get(laterNote.link)).toBeUndefined();
     expect(arrivalChannelCount()).toBe(1);
   });
 });

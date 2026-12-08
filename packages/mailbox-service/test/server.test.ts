@@ -15,11 +15,12 @@ import { peopleFunctions, peopleIn } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
 import {
   arrivalFunctions,
+  BlobsBackend,
+  CollectionQueryable,
   earliestArrivals,
   FunctionTable,
+  OutcomesBackend,
   recordedWrittenObjects,
-  SqliteBackend,
-  Store,
   Tasks,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -57,8 +58,8 @@ import {
   identities,
   keys,
   makeTemporaryPath,
+  memoryQueryable,
   memoryService,
-  memoryStore,
   publish,
   readingOf,
   recordIdentityVersion,
@@ -88,11 +89,11 @@ const getRoot = (service: MailboxService) => service.fetch(request("/"));
 const post = (service: MailboxService, id: string, body: Uint8Array<ArrayBuffer>) =>
   service.fetch(request(`/${id}`, { method: "POST", body }));
 const bundleOf = async (response: Response) => decodeBundle(new Uint8Array(await response.arrayBuffer()));
-const recordedObjectsOf = async (store: Store) => (await writtenObjectsIn(store)).sort();
-async function recordedSignaturesOf(store: Store) {
+const recordedObjectsOf = async (queryable: CollectionQueryable) => (await writtenObjectsIn(queryable)).sort();
+async function recordedSignaturesOf(queryable: CollectionQueryable) {
   const links: Link<never>[] = [];
-  for (const link of await recordedObjectsOf(store))
-    if ((await readObjectNaming(store, link, signatures.schema)) !== undefined) links.push(link);
+  for (const link of await recordedObjectsOf(queryable))
+    if ((await readObjectNaming(queryable.store, link, signatures.schema)) !== undefined) links.push(link);
   return links;
 }
 const signatureIn = (bundle: Reader, link: Link<unknown>) => signatures.read(link, bundle);
@@ -177,11 +178,11 @@ describe("a mailbox service", () => {
   });
 
   it("opens an account when the options it is loaded with inherit their fields", async () => {
-    const store = memoryStore();
-    await setUpService({ store });
+    const queryable = memoryQueryable();
+    await setUpService({ queryable });
     const options: ServiceOptions = {
       origin: "https://mail.example",
-      tasks: new Tasks(store, () => 2_000),
+      tasks: new Tasks(queryable, () => 2_000),
       accounts: new MemoryAccounts(),
       mailboxes: new MemoryMailboxes(),
       terms,
@@ -192,8 +193,8 @@ describe("a mailbox service", () => {
   });
 
   it("offers mailboxes on the terms it is loaded with, where they inherit some of their fields", async () => {
-    const store = memoryStore();
-    await setUpService({ store });
+    const queryable = memoryQueryable();
+    await setUpService({ queryable });
     const inheritedTerms: MailboxTerms = Object.assign(
       Object.create({ retentionMilliseconds: 60_000, quotaBytes: 4096 }),
       {
@@ -202,7 +203,7 @@ describe("a mailbox service", () => {
     );
     const service = await loadMailboxService({
       origin: "https://mail.example",
-      tasks: new Tasks(store, () => 2_000),
+      tasks: new Tasks(queryable, () => 2_000),
       accounts: new MemoryAccounts(),
       mailboxes: new MemoryMailboxes(),
       terms: inheritedTerms,
@@ -224,14 +225,14 @@ describe("a mailbox service", () => {
   });
 
   it("answers the same acceptance again with 200 and the acknowledgement it signed for it, and signs no other", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const { file } = await directAcceptance((await rootOf(service)).offer);
     const first = new Uint8Array(await (await postAcceptance(service, file)).arrayBuffer());
-    const recordsBefore = await recordedObjectsOf(store);
+    const recordsBefore = await recordedObjectsOf(queryable);
     const again = await postAcceptance(service, file);
     expect(again.status).toBe(200);
     expect(new Uint8Array(await again.arrayBuffer())).toEqual(first);
-    expect(await recordedObjectsOf(store)).toEqual(recordsBefore);
+    expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
   });
 
   it("opens the account of someone for the signature of an agent that an identity of theirs lists", async () => {
@@ -260,20 +261,20 @@ describe("a mailbox service", () => {
   });
 
   it("answers 403 to an agent that a later identity version of its root removed, though its identifier has an account", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const { offer } = await rootOf(service);
     const first = await publish(wallet, { agents: [device.key, phone.key], at: 1_000 });
     const second = await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
     expect((await postAcceptance(service, await acceptanceBy(phone, second, offer))).status).toBe(201);
-    const recordsBefore = await recordedObjectsOf(store);
+    const recordsBefore = await recordedObjectsOf(queryable);
     const response = await postAcceptance(service, await acceptanceBy(device, first, offer));
     expect(response.status).toBe(403);
     expect(await response.text()).toMatch(/is not honored/);
-    expect(await recordedObjectsOf(store)).toEqual(recordsBefore);
+    expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
   });
 
   it("answers 403 to an agent that a later identity version removed, though the agent opened the account before it came", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const { offer } = await rootOf(service);
     const removed = await publish(wallet, { agents: [device.key], at: 1_000 });
     const removedAcceptance = await acceptanceBy(device, removed, offer);
@@ -281,7 +282,7 @@ describe("a mailbox service", () => {
     const second = await publish(wallet, { prior: removed, agents: [phone.key], at: 2_000 });
     expect((await postAcceptance(service, await acceptanceBy(phone, second, offer))).status).toBe(200);
     expect((await postAcceptance(service, removedAcceptance)).status).toBe(403);
-    const { service: again } = await memoryService({ store });
+    const { service: again } = await memoryService({ queryable });
     expect((await postAcceptance(again, removedAcceptance)).status).toBe(403);
   });
 
@@ -297,7 +298,7 @@ describe("a mailbox service", () => {
   });
 
   it("answers 403 to an agent whose body comes in only after a later identity version removed it, and signs nothing for it", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const { offer, acceptId } = await rootOf(service);
     const removed = await publish(wallet, { agents: [device.key], at: 1_000 });
     const removedAcceptance = await acceptanceBy(device, removed, offer);
@@ -322,12 +323,12 @@ describe("a mailbox service", () => {
     await firstPull;
     const second = await publish(wallet, { prior: removed, agents: [phone.key], at: 2_000 });
     expect((await postAcceptance(service, await acceptanceBy(phone, second, offer))).status).toBe(201);
-    const recordsBefore = await recordedObjectsOf(store);
+    const recordsBefore = await recordedObjectsOf(queryable);
     release();
     const response = await pendingResponse;
     expect(response.status).toBe(403);
     expect(await response.text()).toMatch(/is not honored/);
-    expect(await recordedObjectsOf(store)).toEqual(recordsBefore);
+    expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
   });
 
   it("answers two acceptances that open one account at once with 201 and 200, each acknowledged, and has seen the identity versions of both", async () => {
@@ -360,7 +361,7 @@ describe("a mailbox service", () => {
 
   it("answers one acceptance posted twice at once with 201 and 200, each acknowledging it, and later with the acknowledgement whose signature has the least link", async () => {
     const holder = taskHolder(AcknowledgeAccountTask, "outcome");
-    const { service, store } = await memoryService({ holder });
+    const { service, queryable } = await memoryService({ holder });
     const { signature: acceptance, file } = await directAcceptance((await rootOf(service)).offer);
     holder.isHolding = true;
     const opener = postAcceptance(service, file);
@@ -375,12 +376,12 @@ describe("a mailbox service", () => {
     expect([openerAnswer.status, racerAnswer.status]).toEqual([201, 200]);
     const answers = await Promise.all([openerAnswer, racerAnswer].map(acknowledgementIn));
     for (const { acknowledgement } of answers) expect(acknowledgement.data.acceptance.link).toBe(acceptance.link);
-    const recordsBefore = await recordedObjectsOf(store);
+    const recordsBefore = await recordedObjectsOf(queryable);
     const again = await postAcceptance(service, file);
     expect(again.status).toBe(200);
     const [least] = answers.map(({ signature }) => signature.link).sort();
     expect((await acknowledgementIn(again)).signature.link).toBe(least);
-    expect(await recordedObjectsOf(store)).toEqual(recordsBefore);
+    expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
   });
 
   it.each<[string, (service: MailboxService) => Promise<Uint8Array<ArrayBuffer>>]>([
@@ -411,11 +412,11 @@ describe("a mailbox service", () => {
       async (service) => (await directAcceptance((await rootOf(service)).offer, serviceSigner)).file,
     ],
   ])("answers 400 to a bundle %s, and opens no account", async (_, body) => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const response = await postAcceptance(service, await body(service));
     expect(response.status).toBe(400);
     expect(await response.text()).not.toBe("");
-    expect(await recordedSignaturesOf(store)).toEqual([(await rootOf(service)).signature.link]);
+    expect(await recordedSignaturesOf(queryable)).toEqual([(await rootOf(service)).signature.link]);
   });
 
   it("answers 413 to a body of more than 64 KiB", async () => {
@@ -458,7 +459,7 @@ describe("a mailbox service", () => {
   });
 
   it("answers 410 at the id of an offer that only an earlier Service of its lists", async () => {
-    const { service, store } = await memoryService({ start: 3_000 });
+    const { service, queryable } = await memoryService({ start: 3_000 });
     const droppedSchema = schema("Dropped offer", { identity: link() });
     const droppedOffer = encodeObject(droppedSchema, { identity: new LinkValue(serviceRoot.link) });
     const asService = await serviceActor(3_000);
@@ -469,31 +470,31 @@ describe("a mailbox service", () => {
     });
     const signature = await asService.sign(earlier);
     const blobs = [...signature.blobs, earlier.bytes, droppedOffer.bytes, ...droppedSchema.blobs];
-    await store.commit({ roots: [signature.link], blobs });
+    await queryable.store.commit({ roots: [signature.link], blobs });
     expect((await post(service, droppedOffer.link, (await directAcceptance(droppedOffer)).file)).status).toBe(410);
   });
 
   it("answers with the latest Service that its store holds, which a start elsewhere may have signed since", async () => {
-    const { service, store } = await memoryService();
-    await memoryService({ store, origin: "https://post.example", start: 9_000 });
+    const { service, queryable } = await memoryService();
+    await memoryService({ queryable, origin: "https://post.example", start: 9_000 });
     const { data, acceptId, offer } = await rootOf(service);
     expect(data).toMatchObject({ origin: "https://post.example", at: 9_000 });
     expect((await post(service, acceptId, (await directAcceptance(offer)).file)).status).toBe(201);
   });
 
   it("acknowledges as a later identity version of its root once its store holds it, without starting again", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const later = await publish(serviceSigner, { prior: (await rootOf(service)).signature.signedIdentity, at: 2_000 });
-    await store.commit({ roots: [later.link], blobs: later.blobs });
+    await queryable.store.commit({ roots: [later.link], blobs: later.blobs });
     const actor = await actorOf(alice);
     const { file } = await directAcceptance((await rootOf(service)).offer);
     const acceptanceResponse = await postAcceptance(service, file);
     expect(acceptanceResponse.status).toBe(201);
     const { signature } = await acknowledgementIn(acceptanceResponse);
     const mailbox = await openMailbox(service, actor);
-    const people = peopleIn(await readingOf(store));
+    const people = peopleIn(await readingOf(queryable));
     for (const link of [signature.link, mailbox.link]) {
-      const read = await signatures.read(link, store);
+      const read = await signatures.read(link, queryable.store);
       expect(read.signedIdentity.link).toBe(later.link);
       expect(await people.honors(read)).toBe(true);
     }
@@ -507,30 +508,30 @@ describe("a mailbox service", () => {
     assert.exists(greater);
     assert.exists(lesser);
     for (const { object, signature } of [greater, lesser])
-      await first.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await first.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
     for (const { object, signature } of [lesser, greater])
-      await second.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await second.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
     for (const { service } of [first, second])
       expect((await rootOf(service)).signature.link).toBe(greater.signature.link);
   });
 
   it("answers alike from two starts at once on one store, at two origins, though both sign the same at", async () => {
     const holder = taskHolder(SignCurrentServiceTask, "outcome");
-    const store = memoryStore();
-    await setUpService({ store, start: 10_000 });
+    const queryable = memoryQueryable();
+    await setUpService({ queryable, start: 10_000 });
     holder.isHolding = true;
     const starting = ["https://one.example", "https://two.example"].map((origin) =>
-      memoryService({ store, holder, origin, start: 10_000 }),
+      memoryService({ queryable, holder, origin, start: 10_000 }),
     );
     await vi.waitFor(() => expect(holder.pending).toHaveLength(2));
     holder.release();
     holder.release();
     const starts = await Promise.all(starting);
     const serviceSignatures = await Promise.all(
-      (await recordedSignaturesOf(store)).map((link) => signatures.read(link, store)),
+      (await recordedSignaturesOf(queryable)).map((link) => signatures.read(link, queryable.store)),
     );
     const ats = await Promise.all(
-      serviceSignatures.map(async ({ object }) => (await readObject(store, object, serviceSchema)).data.at),
+      serviceSignatures.map(async ({ object }) => (await readObject(queryable.store, object, serviceSchema)).data.at),
     );
     expect(ats).toEqual([10_000, 10_000]);
     const [one, two] = await Promise.all(starts.map(({ service }) => rootOf(service)));
@@ -542,66 +543,68 @@ describe("a mailbox service", () => {
   });
 
   it("refuses to start at an origin that its client reaches no service at, and signs no Service that names it", async () => {
-    const store = memoryStore();
-    await memoryService({ store });
-    const signed = await recordedSignaturesOf(store);
-    await expect(memoryService({ store, origin: "wss://mail.example", start: 5_000 })).rejects.toThrow(
+    const queryable = memoryQueryable();
+    await memoryService({ queryable });
+    const signed = await recordedSignaturesOf(queryable);
+    await expect(memoryService({ queryable, origin: "wss://mail.example", start: 5_000 })).rejects.toThrow(
       /reached over https/,
     );
-    expect(await recordedSignaturesOf(store)).toEqual(signed);
+    expect(await recordedSignaturesOf(queryable)).toEqual(signed);
   });
 });
 
 describe("the store of a mailbox service that acknowledged an acceptance", () => {
   async function setUpAcknowledgedAcceptance() {
-    const store = memoryStore();
-    const signedIdentity = await setUpService({ store });
-    const { service } = await memoryService({ store });
+    const queryable = memoryQueryable();
+    const signedIdentity = await setUpService({ queryable });
+    const { service } = await memoryService({ queryable });
     const { signature, data, offer, acceptId } = await rootOf(service);
     const acceptance = await directAcceptance(offer);
     const acknowledgement = await bundleOf(await post(service, acceptId, acceptance.file));
-    return { store, signedIdentity, service: signature, at: data.at, acceptance, acknowledgement };
+    return { queryable, signedIdentity, service: signature, at: data.at, acceptance, acknowledgement };
   }
   const identifier = new LinkValue(serviceRoot.link);
 
   it("has a location of the Service that the service signed", async () => {
-    const { store, service, at } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(locations.boundTo(await store.snapshot()));
+    const { queryable, service, at } = await setUpAcknowledgedAcceptance();
+    const rows = await dataOf(locations.boundTo(await queryable.snapshot()));
     expect(rows).toEqual([{ identifier, at, service: new LinkValue(service.link) }]);
   });
 
   it("has the acknowledgement by the acceptance it answers", async () => {
-    const { store, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(acknowledgements.boundTo(await store.snapshot()));
+    const { queryable, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
+    const rows = await dataOf(acknowledgements.boundTo(await queryable.snapshot()));
     expect(rows).toEqual([
       { acceptance: new LinkValue(acceptance.signature.link), acknowledgement: new LinkValue(acknowledgement.link) },
     ]);
   });
 
   it("has the identity version that the service was set up with", async () => {
-    const { store, signedIdentity } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(recordedIdentityVersions.boundTo(await store.snapshot()));
+    const { queryable, signedIdentity } = await setUpAcknowledgedAcceptance();
+    const rows = await dataOf(recordedIdentityVersions.boundTo(await queryable.snapshot()));
     expect(rows).toEqual([{ identifier, signedIdentity: new LinkValue(signedIdentity.link) }]);
   });
 
   it("has the identity version that the acceptance carried as come a reading of the clock before the at of the acknowledgement", async () => {
-    const { store, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
+    const { queryable, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
     const { object } = await signatureIn(acknowledgement, acknowledgement.link);
     const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
     const { link } = acceptance.signature.signedIdentity;
-    const arrivals = earliestArrivals.boundTo(await store.snapshot());
+    const arrivals = earliestArrivals.boundTo(await queryable.snapshot());
     expect(await dataOf(arrivals.rowsWhere("object", new LinkValue(link)))).toEqual([
       { object: new LinkValue(link), at: at - 1 },
     ]);
   });
 
   it("has each signature of the service as written at the at of what it signs", async () => {
-    const { store, service, at, acknowledgement } = await setUpAcknowledgedAcceptance();
+    const { queryable, service, at, acknowledgement } = await setUpAcknowledgedAcceptance();
     const { object } = await signatureIn(acknowledgement, acknowledgement.link);
     const acknowledged = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
     const writtenAt = async (link: Link<unknown>) =>
       (
-        await dataOf(recordedWrittenObjects.rowsWhere("object", new LinkValue(link)).boundTo(await store.snapshot()))
+        await dataOf(
+          recordedWrittenObjects.rowsWhere("object", new LinkValue(link)).boundTo(await queryable.snapshot()),
+        )
       ).map((data) => data.at);
     expect(await writtenAt(service.link)).toEqual([at]);
     expect(await writtenAt(acknowledgement.link)).toEqual([acknowledged.at]);
@@ -610,101 +613,103 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
 
 describe("a mailbox service started on a store that records one identity version of its root", () => {
   it("signs as it, so a signature by an agent it lists is still honored", async () => {
-    const store = memoryStore();
+    const queryable = memoryQueryable();
     const agent = signer(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.key], at: 500 });
-    await recordIdentityVersion(store, listing, 500);
-    await recordSecretKey(store);
-    const { service } = await memoryService({ store });
+    await recordIdentityVersion(queryable, listing, 500);
+    await recordSecretKey(queryable.store);
+    const { service } = await memoryService({ queryable });
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
-    const people = peopleIn(await readingOf(store));
+    const people = peopleIn(await readingOf(queryable));
     expect(await people.honors(await actorSigningBy(agent, listing).sign(offer))).toBe(true);
   });
 
   it("refuses to start when its store records the Secret Key of an agent that it lists and not of its root", async () => {
-    const store = memoryStore();
+    const queryable = memoryQueryable();
     const agent = secretKey(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.signer.key], at: 500 });
-    await recordIdentityVersion(store, listing, 500);
-    await recordSecretKey(store, agent);
-    await expect(memoryService({ store })).rejects.toThrow(`the store records no Secret Key of ${serviceRoot.link}`);
+    await recordIdentityVersion(queryable, listing, 500);
+    await recordSecretKey(queryable.store, agent);
+    await expect(memoryService({ queryable })).rejects.toThrow(
+      `the store records no Secret Key of ${serviceRoot.link}`,
+    );
   });
 });
 
 describe("a mailbox service started again", () => {
   it("answers with the same Service when its origin and its offer are as they were", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const first = new Uint8Array(await (await getRoot(service)).arrayBuffer());
-    const { service: again } = await memoryService({ store, start: 9_000 });
+    const { service: again } = await memoryService({ queryable, start: 9_000 });
     expect(new Uint8Array(await (await getRoot(again)).arrayBuffer())).toEqual(first);
-    expect(await recordedSignaturesOf(store)).toHaveLength(1);
+    expect(await recordedSignaturesOf(queryable)).toHaveLength(1);
   });
 
   it("at another origin signs a new Service, which lists the offers that the one before lists", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const before = await rootOf(service);
-    const { service: moved } = await memoryService({ store, origin: "https://post.example", start: 9_000 });
+    const { service: moved } = await memoryService({ queryable, origin: "https://post.example", start: 9_000 });
     const after = await rootOf(moved);
     expect(after.data).toEqual({ ...before.data, origin: "https://post.example", at: 9_000 });
-    expect(await recordedSignaturesOf(store)).toEqual([before.signature.link, after.signature.link].sort());
+    expect(await recordedSignaturesOf(queryable)).toEqual([before.signature.link, after.signature.link].sort());
     expect((await post(moved, after.acceptId, (await directAcceptance(after.offer)).file)).status).toBe(201);
   });
 
   it("signs as the current identity version of its root, and writes nothing but its signature over the new Service", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const before = await rootOf(service);
-    const recordsBefore = await recordedObjectsOf(store);
-    const { service: moved } = await memoryService({ store, origin: "https://post.example", start: 9_000 });
+    const recordsBefore = await recordedObjectsOf(queryable);
+    const { service: moved } = await memoryService({ queryable, origin: "https://post.example", start: 9_000 });
     const after = await rootOf(moved);
     expect(after.data.origin).toBe("https://post.example");
     expect(after.signature.signedIdentity.link).toBe(before.signature.signedIdentity.link);
-    expect(await recordedObjectsOf(store)).toEqual([...recordsBefore, after.signature.link].sort());
+    expect(await recordedObjectsOf(queryable)).toEqual([...recordsBefore, after.signature.link].sort());
   });
 
   it("signs a new Service as the identity version its store held when it began to start, and as a later one that the store takes in while it starts only when it next signs one", async () => {
     const first = await publish(serviceSigner, { at: 100 });
     const later = await publish(serviceSigner, { prior: first, at: 200 });
-    const store = memoryStore();
-    await recordIdentityVersion(store, first, 100);
-    await recordSecretKey(store);
-    await memoryService({ store, start: 1_000 });
+    const queryable = memoryQueryable();
+    await recordIdentityVersion(queryable, first, 100);
+    await recordSecretKey(queryable.store);
+    await memoryService({ queryable, start: 1_000 });
 
     const holder = taskHolder(SignCurrentServiceTask, "reading");
     holder.isHolding = true;
-    const starting = memoryService({ store, holder, origin: "https://post.example", start: 2_000 });
+    const starting = memoryService({ queryable, holder, origin: "https://post.example", start: 2_000 });
     await vi.waitFor(() => expect(holder.pending).toHaveLength(1));
-    await store.commit({ roots: [later.link], blobs: later.blobs });
+    await queryable.store.commit({ roots: [later.link], blobs: later.blobs });
     holder.release();
     await starting;
 
-    const signedAtStart = (await writtenObjectsIn(store)).at(-1);
+    const signedAtStart = (await writtenObjectsIn(queryable)).at(-1);
     assert.exists(signedAtStart);
-    const signature = await signatures.read(signedAtStart, store);
+    const signature = await signatures.read(signedAtStart, queryable.store);
     expect(signature.signedIdentity.link).toBe(first.link);
-    expect((await readObject(store, signature.object, serviceSchema)).data).toMatchObject({
+    expect((await readObject(queryable.store, signature.object, serviceSchema)).data).toMatchObject({
       origin: "https://post.example",
       at: 2_000,
     });
-    const arrivals = earliestArrivals.boundTo(await store.snapshot());
+    const arrivals = earliestArrivals.boundTo(await queryable.snapshot());
     expect(await dataOf(arrivals.rowsWhere("object", new LinkValue(later.link)))).toEqual([]);
 
-    const startedAgain = await memoryService({ store, origin: "https://parcel.example", start: 3_000 });
+    const startedAgain = await memoryService({ queryable, origin: "https://parcel.example", start: 3_000 });
     expect((await rootOf(startedAgain.service)).signature.signedIdentity.link).toBe(later.link);
   });
 
   it("once its root signed a later identity version, answers with the Service it signed before, and keeps the accounts and the mailboxes it opened", async () => {
-    const { service, store, accounts, mailboxes } = await memoryService();
+    const { service, queryable, accounts, mailboxes } = await memoryService();
     const actor = await actorOf(alice);
     await openAccount(service, actor);
     const mailbox = await openMailbox(service, actor);
     const before = await rootOf(service);
     const later = await publish(serviceSigner, { prior: before.signature.signedIdentity, at: 2_000 });
-    await store.commit({ roots: [later.link], blobs: later.blobs });
-    const { service: again } = await memoryService({ store, accounts, mailboxes, start: 3_000 });
+    await queryable.store.commit({ roots: [later.link], blobs: later.blobs });
+    const { service: again } = await memoryService({ queryable, accounts, mailboxes, start: 3_000 });
     const after = await rootOf(again);
     expect(after.signature.link).toBe(before.signature.link);
-    const people = peopleIn(await readingOf(store));
+    const people = peopleIn(await readingOf(queryable));
     expect(await people.honors(after.signature)).toBe(true);
     await openMailbox(again, actor, keyOf(0x22));
     expect((await post(again, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
@@ -712,7 +717,7 @@ describe("a mailbox service started again", () => {
   });
 
   it("once its root signed a later identity version, answers an acceptance and a request posted again with the acknowledgements it signed before, and writes nothing", async () => {
-    const { service, store, accounts, mailboxes } = await memoryService();
+    const { service, queryable, accounts, mailboxes } = await memoryService();
     const actor = await actorOf(alice);
     const before = await rootOf(service);
     const acceptance = await directAcceptance(before.offer);
@@ -722,9 +727,9 @@ describe("a mailbox service started again", () => {
     const sendId = hex.encode(firstMailboxAcknowledgement.acknowledgement.data.sendId);
     expect((await post(service, sendId, ciphertextOf(1))).status).toBe(204);
     const later = await publish(serviceSigner, { prior: before.signature.signedIdentity, at: 2_000 });
-    await store.commit({ roots: [later.link], blobs: later.blobs });
-    const { service: again } = await memoryService({ store, accounts, mailboxes, start: 3_000 });
-    const recordsBefore = await recordedObjectsOf(store);
+    await queryable.store.commit({ roots: [later.link], blobs: later.blobs });
+    const { service: again } = await memoryService({ queryable, accounts, mailboxes, start: 3_000 });
+    const recordsBefore = await recordedObjectsOf(queryable);
     const repeatedAcceptanceResponse = await postAcceptance(again, acceptance.file);
     expect(repeatedAcceptanceResponse.status).toBe(200);
     expect((await acknowledgementIn(repeatedAcceptanceResponse)).signature.link).toBe(
@@ -734,20 +739,20 @@ describe("a mailbox service started again", () => {
     expect(repeatedRequestResponse.status).toBe(200);
     const repeatedMailboxAcknowledgement = await mailboxAcknowledgementIn(repeatedRequestResponse);
     expect(repeatedMailboxAcknowledgement.signature.link).toBe(firstMailboxAcknowledgement.signature.link);
-    expect(await recordedObjectsOf(store)).toEqual(recordsBefore);
+    expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
     expect(await queueAt(again, openedMailboxOf(repeatedMailboxAcknowledgement), actor)).toEqual([ciphertextOf(1)]);
   });
 
   it("at another origin with its clock behind signs a Service earlier than the one before, which stays the latest", async () => {
-    const { service, store } = await memoryService({ start: 5_000 });
+    const { service, queryable } = await memoryService({ start: 5_000 });
     const before = await rootOf(service);
-    const { service: movedService } = await memoryService({ store, origin: "https://post.example", start: 1_000 });
+    const { service: movedService } = await memoryService({ queryable, origin: "https://post.example", start: 1_000 });
     expect((await rootOf(movedService)).data).toEqual(before.data);
     const serviceSignatures = await Promise.all(
-      (await recordedSignaturesOf(store)).map((link) => signatures.read(link, store)),
+      (await recordedSignaturesOf(queryable)).map((link) => signatures.read(link, queryable.store)),
     );
     const services = await Promise.all(
-      serviceSignatures.map(async ({ object }) => (await readObject(store, object, serviceSchema)).data),
+      serviceSignatures.map(async ({ object }) => (await readObject(queryable.store, object, serviceSchema)).data),
     );
     expect(services).toContainEqual({ ...before.data, origin: "https://post.example", at: 1_000 });
   });
@@ -773,7 +778,7 @@ describe("a mailbox service started again", () => {
 });
 
 function sqliteParts(path: string) {
-  const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
+  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path } }));
   const accounts = new SqliteAccounts(path);
   const mailboxes = new SqliteMailboxes(path);
   const close = () => {
@@ -782,7 +787,10 @@ function sqliteParts(path: string) {
     mailboxes.close();
   };
   return {
-    store: new Store(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions])),
+    queryable: new CollectionQueryable(
+      new OutcomesBackend(backend),
+      new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
+    ),
     accounts,
     mailboxes,
     close,
@@ -918,7 +926,7 @@ async function arrivalCallsAt(
   };
 }
 
-class WatchedBackend extends SqliteBackend {
+class WatchedBackend extends BlobsBackend {
   onGet: ((link: Link<unknown>) => void) | undefined;
 
   override async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
@@ -933,14 +941,14 @@ describe("a mailbox service whose store holds a later identity version than a re
   // version while the body comes in, for the service to read it in the task that answers.
   async function serviceHoldingLaterVersion(options: Parameters<typeof memoryService>[0] = {}) {
     const backend = new WatchedBackend(nodeDatabases());
-    const store = memoryStore(backend);
+    const queryable = memoryQueryable(new OutcomesBackend(backend));
     const actor = await actorOf(alice);
-    const { service } = await memoryService({ ...options, store });
+    const { service } = await memoryService({ ...options, queryable });
     let latest = actor.signedIdentity;
     async function holdLaterVersion(onRead: () => void) {
       const laterVersion = await publish(alice, { prior: latest, at: latest.identity.at + 1_000 });
       latest = laterVersion;
-      await store.commit({ roots: [laterVersion.link], blobs: laterVersion.blobs });
+      await queryable.store.commit({ roots: [laterVersion.link], blobs: laterVersion.blobs });
       backend.onGet = (link) => {
         if (link !== laterVersion.link) return;
         backend.onGet = undefined;
@@ -1053,16 +1061,16 @@ describe("a mailbox service's offer of mailboxes", () => {
   });
 
   it("answers the same request again with 200 and the acknowledgement it signed for it, and signs no other", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const actor = await actorOf(alice);
     await openAccount(service, actor);
     const { file } = await mailboxRequest(actor, (await rootOf(service)).mailbox.offer);
     const first = new Uint8Array(await (await postMailboxRequest(service, file)).arrayBuffer());
-    const recordsBefore = await recordedObjectsOf(store);
+    const recordsBefore = await recordedObjectsOf(queryable);
     const again = await postMailboxRequest(service, file);
     expect(again.status).toBe(200);
     expect(new Uint8Array(await again.arrayBuffer())).toEqual(first);
-    expect(await recordedObjectsOf(store)).toEqual(recordsBefore);
+    expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
   });
 
   it("answers one request posted twice at once with 201 and 200, each with the acknowledgement of the mailbox it opened", async () => {
@@ -1090,12 +1098,12 @@ describe("a mailbox service's offer of mailboxes", () => {
   });
 
   it("answers 403 to a request by someone who has no account, and opens no mailbox", async () => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const { file } = await mailboxRequest(await actorOf(alice), (await rootOf(service)).mailbox.offer);
     const response = await postMailboxRequest(service, file);
     expect(response.status).toBe(403);
     expect(await response.text()).toMatch(/has no account here/);
-    expect(await recordedSignaturesOf(store)).toEqual([(await rootOf(service)).signature.link]);
+    expect(await recordedSignaturesOf(queryable)).toEqual([(await rootOf(service)).signature.link]);
   });
 
   it("answers 403 to a request by an agent that a later identity version of its root removed, though its identifier has an account", async () => {
@@ -1137,24 +1145,24 @@ describe("a mailbox service's offer of mailboxes", () => {
       },
     ],
   ])("answers 400 to a request %s, and opens no mailbox", async (_, body) => {
-    const { service, store } = await memoryService();
+    const { service, queryable } = await memoryService();
     const actor = await actorOf(alice);
     await openAccount(service, actor);
-    const recordsBefore = await recordedObjectsOf(store);
+    const recordsBefore = await recordedObjectsOf(queryable);
     const response = await postMailboxRequest(service, await body(service, actor));
     expect(response.status).toBe(400);
     expect(await response.text()).not.toBe("");
-    expect(await recordedObjectsOf(store)).toEqual(recordsBefore);
+    expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
   });
 
   it("keeps the mailboxes it opened on the terms of their offer once it offers other terms", async () => {
-    const { service, store, accounts, mailboxes } = await memoryService();
+    const { service, queryable, accounts, mailboxes } = await memoryService();
     const actor = await actorOf(alice);
     await openAccount(service, actor);
     const before = await rootOf(service);
     const mailbox = await openMailbox(service, actor);
     const offeredTerms = { ...terms, messageLimitBytes: 100 };
-    const { service: again } = await memoryService({ store, accounts, mailboxes, offeredTerms, start: 9_000 });
+    const { service: again } = await memoryService({ queryable, accounts, mailboxes, offeredTerms, start: 9_000 });
     const after = await rootOf(again);
     expect(after.mailbox.offer.data.messageLimitBytes).toBe(100);
     expect(after.acceptId).toBe(before.acceptId);

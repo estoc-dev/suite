@@ -6,8 +6,8 @@ import type {
   KeptObject,
   KeptOutcome,
   KeptRow,
+  OutcomesBackend,
   RowsQuery,
-  SqliteBackend,
   Steps,
   Stretch,
 } from "../src/index.ts";
@@ -52,7 +52,7 @@ export const thrown: OutcomeWithObjects = {
 };
 
 export const keep = (
-  backend: SqliteBackend,
+  backend: OutcomesBackend,
   ofMapping: Link<unknown>,
   ofInput: Link<unknown>,
   { outcome, objects }: OutcomeWithObjects,
@@ -63,7 +63,7 @@ export const stepsOf = (ofMapping: Link<unknown>, ...inputs: Link<unknown>[]): S
   mapping: ofMapping,
 });
 
-export async function keptIn(backend: SqliteBackend, ofMapping: Link<unknown>, ofInput: Link<unknown>) {
+export async function keptIn(backend: OutcomesBackend, ofMapping: Link<unknown>, ofInput: Link<unknown>) {
   const steps = stepsOf(ofMapping, ofInput);
   if ((await backend.inputsLackingOutcome(steps)).length > 0) return undefined;
   return {
@@ -97,30 +97,30 @@ export async function listOf<T>(items: AsyncIterable<T>): Promise<T[]> {
   return list;
 }
 
-export const heldLinksOf = async (backend: SqliteBackend): Promise<Link<unknown>[]> =>
-  backend.linksOf({ of: "blobs", blobCount: await backend.blobCount() });
+export const heldLinksOf = async (backend: OutcomesBackend): Promise<Link<unknown>[]> =>
+  backend.linksOf({ of: "blobs", blobCount: await backend.blobs.blobCount() });
 
-export function describeBackend(name: string, openNew: () => Promise<SqliteBackend>): void {
+export function describeBackend(name: string, openNew: () => Promise<OutcomesBackend>): void {
   describe(name, () => {
     it("gives back the bytes put under a link, and nothing for a link it was not given", async () => {
       const backend = await openNew();
       const blobs = blobsOf("one", "two");
-      await backend.put(blobs);
+      await backend.blobs.put(blobs);
       for (const [link, bytes] of blobs) {
-        expect(await backend.get(link)).toEqual(bytes);
-        expect(await backend.has(link)).toBe(true);
+        expect(await backend.blobs.get(link)).toEqual(bytes);
+        expect(await backend.blobs.has(link)).toBe(true);
       }
       const missingLink = linkOf(utf8("three"));
-      expect(await backend.get(missingLink)).toBeUndefined();
-      expect(await backend.has(missingLink)).toBe(false);
+      expect(await backend.blobs.get(missingLink)).toBeUndefined();
+      expect(await backend.blobs.has(missingLink)).toBe(false);
     });
 
     it("gives the first so many blobs put, each once and in the order they were first put", async () => {
       const backend = await openNew();
       const [a, b, c] = [linkOf(utf8("a")), linkOf(utf8("b")), linkOf(utf8("c"))];
-      await backend.put(blobsOf("a", "b"));
-      await backend.put(blobsOf("c", "a"));
-      expect(await backend.blobCount()).toBe(3);
+      await backend.blobs.put(blobsOf("a", "b"));
+      await backend.blobs.put(blobsOf("c", "a"));
+      expect(await backend.blobs.blobCount()).toBe(3);
       expect(await backend.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
       expect(await backend.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
     });
@@ -129,17 +129,17 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
       const backend = await openNew();
       const blobs = blobsOf("one", "two");
       const failure = new Error("cut short");
-      await expect(backend.put(cutShort(blobs, failure))).rejects.toBe(failure);
-      for (const link of blobs.keys()) expect(await backend.has(link)).toBe(false);
+      await expect(backend.blobs.put(cutShort(blobs, failure))).rejects.toBe(failure);
+      for (const link of blobs.keys()) expect(await backend.blobs.has(link)).toBe(false);
       expect(await heldLinksOf(backend)).toEqual([]);
     });
 
     it("counts a blob put after a put that fails partway right after those put before", async () => {
       const backend = await openNew();
-      await backend.put(blobsOf("zero"));
+      await backend.blobs.put(blobsOf("zero"));
       const failure = new Error("cut short");
-      await expect(backend.put(cutShort(blobsOf("one", "two"), failure))).rejects.toBe(failure);
-      await backend.put(blobsOf("three"));
+      await expect(backend.blobs.put(cutShort(blobsOf("one", "two"), failure))).rejects.toBe(failure);
+      await backend.blobs.put(blobsOf("three"));
       expect(await backend.linksOf({ of: "blobs", blobCount: 2 })).toEqual([
         linkOf(utf8("zero")),
         linkOf(utf8("three")),
@@ -209,9 +209,9 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
     it("keeps the blobs and the rows apart, so that neither is given as the other", async () => {
       const backend = await openNew();
       const blobs = blobsOf("a blob");
-      await backend.put(blobs);
+      await backend.blobs.put(blobs);
       await keep(backend, mapping, input, rowsGiven("a row"));
-      expect(await backend.get(keptObjectOf("a row").link)).toBeUndefined();
+      expect(await backend.blobs.get(keptObjectOf("a row").link)).toBeUndefined();
       expect(await heldLinksOf(backend)).toEqual([...blobs.keys()]);
       expect(await backend.keptObjectAt(keptObjectOf("a row").link)).toEqual(utf8("a row"));
       expect(await backend.keptObjectAt(keptObjectOf("a blob").link)).toBeUndefined();
@@ -223,7 +223,7 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
       await backend.keepObjects(objects);
       for (const [link, bytes] of objects) {
         expect(await backend.keptObjectAt(link)).toEqual(bytes);
-        expect(await backend.get(link)).toBeUndefined();
+        expect(await backend.blobs.get(link)).toBeUndefined();
       }
       expect(await backend.inputsLackingOutcome(stepsOf(mapping, ...objects.keys()))).toEqual([...objects.keys()]);
     });
@@ -246,7 +246,7 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
     it("gives the links of its blobs, and is not asked for their bytes as for those of what an outcome gave", async () => {
       const backend = await openNew();
       const blobs = blobsOf("one");
-      await backend.put(blobs);
+      await backend.blobs.put(blobs);
       expect(await backend.linksOf({ of: "blobs", blobCount: 1 })).toEqual([...blobs.keys()]);
       // @ts-expect-error: the blobs of the store are kept apart from what the outcomes gave.
       await expect(backend.objectsOf({ of: "blobs", blobCount: 1 })).rejects.toThrow();
@@ -377,7 +377,7 @@ export function describeBackend(name: string, openNew: () => Promise<SqliteBacke
 
     it("gives what mappings gave of the blobs put, of the rows of another, of its results, and of what its rows link to", async () => {
       const backend = await openNew();
-      await backend.put(blobsOf("a", "b", "c"));
+      await backend.blobs.put(blobsOf("a", "b", "c"));
       const [a, b, c] = [linkOf(utf8("a")), linkOf(utf8("b")), linkOf(utf8("c"))];
       await keep(backend, mapping, a, rowsWithValues({ one: { to: c } }));
       await keep(backend, mapping, b, thrown);

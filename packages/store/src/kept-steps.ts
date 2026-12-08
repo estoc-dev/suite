@@ -2,8 +2,8 @@ import { blobsOf, type EncodedObject, type Link, linkOf, type Value, type ValueM
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 import { fieldValueOf } from "./field-value.ts";
 import type { BoundMapping } from "./mapping.ts";
+import type { FieldValue, KeptRow, OutcomesBackend } from "./outcomes-backend.ts";
 import { errorOf, failureOf, successOf } from "./result.ts";
-import type { FieldValue, KeptRow, SqliteBackend } from "./sqlite-backend.ts";
 
 const valuesByFieldOf = ({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> =>
   new Map(Object.entries<Value>(data).map(([field, value]) => [field, fieldValueOf(schema, field, value)]));
@@ -18,7 +18,7 @@ export const blobsByLinkOf = (objects: readonly EncodedObject[]): ReadonlyMap<Li
  *   the closure of `blob`, so its closure is read wherever that of `blob` is.
  */
 export async function takeStep<F extends ValueMap>(
-  backend: SqliteBackend,
+  backend: OutcomesBackend,
   definition: Link<unknown>,
   mapping: BoundMapping<F>,
   blob: BlobWithClosure,

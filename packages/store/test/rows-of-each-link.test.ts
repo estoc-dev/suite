@@ -12,11 +12,11 @@ import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   anyMemberObject,
+  CollectionQueryable,
   heldBlobs,
   indexOver,
   memberObjectOf,
-  SqliteBackend,
-  Store,
+  openOutcomesBackend,
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
@@ -46,10 +46,10 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
   blobs: [...[...objects, northward, southward, ...places].map(({ bytes }) => bytes), ...schemas],
 });
 
-async function storeHolding(...objects: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(memoryDatabases()));
-  await store.commit(batchOf(...objects));
-  return store;
+async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()));
+  await queryable.store.commit(batchOf(...objects));
+  return queryable;
 }
 
 async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>): Promise<F[]> {
@@ -62,8 +62,12 @@ type RowOf<C> = C extends UniformCollection<infer F> ? F : never;
 
 type Stop = { readonly name: string; readonly stop: LinkValue<unknown> };
 
-const stopsIn = async (store: Pick<Store, "snapshot">, index: UniformCollection<Stop>, name: string) =>
-  (await rowsOf(index.boundTo(await store.snapshot())))
+const stopsIn = async (
+  queryable: Pick<CollectionQueryable, "snapshot">,
+  index: UniformCollection<Stop>,
+  name: string,
+) =>
+  (await rowsOf(index.boundTo(await queryable.snapshot())))
     .filter((row) => row.name === name)
     .map(({ stop }) => stop.link)
     .sort();
@@ -72,32 +76,32 @@ const linksWrittenIn = (bytes: Uint8Array): Link<unknown>[] => [...objectFormat.
 
 describe("the rows of an index of each link from what a field links to", () => {
   it("are one of each link written in the object linked to, that of its schema among them, with the other fields as they are", async () => {
-    const store = await storeHolding(north, south);
-    const rows = stops.boundTo(await store.snapshot());
-    expect(await stopsIn(store, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
-    expect(await stopsIn(store, stops, "south")).toEqual([route.link, lisbon.link, faro.link].sort());
+    const queryable = await queryableHolding(north, south);
+    const rows = stops.boundTo(await queryable.snapshot());
+    expect(await stopsIn(queryable, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
+    expect(await stopsIn(queryable, stops, "south")).toEqual([route.link, lisbon.link, faro.link].sort());
     expect(await rowsOf(rows)).toHaveLength(6);
-    expect(await failuresOf(stops.boundTo(await store.snapshot()))).toEqual([]);
+    expect(await failuresOf(stops.boundTo(await queryable.snapshot()))).toEqual([]);
   });
 
   it("are none of a row that links to a blob that is not an object", async () => {
     const image = new TextEncoder().encode("an image");
     const pictured = encodeObject(trip, { name: "pictured", route: new LinkValue(linkOf(image)) });
-    const store = await storeHolding(north);
-    await store.commit({ roots: [pictured.link], blobs: [pictured.bytes, image] });
-    expect((await rowsOf(trips.boundTo(await store.snapshot()))).map(({ name }) => name).sort()).toEqual([
+    const queryable = await queryableHolding(north);
+    await queryable.store.commit({ roots: [pictured.link], blobs: [pictured.bytes, image] });
+    expect((await rowsOf(trips.boundTo(await queryable.snapshot()))).map(({ name }) => name).sort()).toEqual([
       "north",
       "pictured",
     ]);
-    expect((await rowsOf(stops.boundTo(await store.snapshot()))).map(({ name }) => name)).not.toContain("pictured");
+    expect((await rowsOf(stops.boundTo(await queryable.snapshot()))).map(({ name }) => name)).not.toContain("pictured");
   });
 
   it("are one of a link that the object holds twice", async () => {
     const around = encodeObject(route, { from: new LinkValue(lisbon.link), to: new LinkValue(lisbon.link) });
     const round = encodeObject(trip, { name: "round", route: new LinkValue(around.link) });
-    const store = await storeHolding(north);
-    await store.commit({ roots: [round.link], blobs: [round.bytes, around.bytes] });
-    expect(await stopsIn(store, stops, "round")).toEqual([route.link, lisbon.link].sort());
+    const queryable = await queryableHolding(north);
+    await queryable.store.commit({ roots: [round.link], blobs: [round.bytes, around.bytes] });
+    expect(await stopsIn(queryable, stops, "round")).toEqual([route.link, lisbon.link].sort());
   });
 
   it("are the links written in an object where the field holds its own link, and none of a blob that is not an object", async () => {
@@ -109,9 +113,9 @@ describe("the rows of an index of each link from what a field links to", () => {
       })
       .rowsOfEachLinkFrom("target");
     const image = new TextEncoder().encode("an image");
-    const store = await storeHolding(north);
-    await store.commit({ roots: [linkOf(image)], blobs: [image] });
-    const rows = await rowsOf(links.boundTo(await store.snapshot()));
+    const queryable = await queryableHolding(north);
+    await queryable.store.commit({ roots: [linkOf(image)], blobs: [image] });
+    const rows = await rowsOf(links.boundTo(await queryable.snapshot()));
     const targetsFrom = (source: Link<unknown>) =>
       rows.filter((row) => row.source.link === source).map(({ target }) => target.link);
     expect(targetsFrom(north.link).sort()).toEqual([trip.link, northward.link].sort());
@@ -120,9 +124,9 @@ describe("the rows of an index of each link from what a field links to", () => {
   });
 
   it("are of what is two links away where they are asked of one field twice", async () => {
-    const store = await storeHolding(north);
+    const queryable = await queryableHolding(north);
     const twoAway = [...new Set([...linksWrittenIn(route.bytes), place.link])].sort();
-    expect(await stopsIn(store, stops.rowsOfEachLinkFrom("stop"), "north")).toEqual(twoAway);
+    expect(await stopsIn(queryable, stops.rowsOfEachLinkFrom("stop"), "north")).toEqual(twoAway);
   });
 
   it("are every pairing where they are asked of two fields", async () => {
@@ -132,21 +136,21 @@ describe("the rows of an index of each link from what a field links to", () => {
       .rowsTaking(pair, { left: memberRoute.link, right: memberRoute.link })
       .rowsOfEachLinkFrom("left")
       .rowsOfEachLinkFrom("right");
-    const store = await storeHolding(north);
+    const queryable = await queryableHolding(north);
     const written = [route.link, lisbon.link, porto.link];
     const pairings = written.flatMap((left) => written.map((right) => `${left} ${right}`));
-    const listed = (await rowsOf(pairs.boundTo(await store.snapshot()))).map(
+    const listed = (await rowsOf(pairs.boundTo(await queryable.snapshot()))).map(
       ({ left, right }) => `${left.link} ${right.link}`,
     );
     expect(listed.sort()).toEqual(pairings.sort());
   });
 
   it("are filtered and taken links of as the rows of any index are", async () => {
-    const store = await storeHolding(north, south);
+    const queryable = await queryableHolding(north, south);
     const toPorto = stops.rowsWhere("stop", new LinkValue(porto.link));
-    expect((await rowsOf(toPorto.boundTo(await store.snapshot()))).map(({ name }) => name)).toEqual(["north"]);
+    expect((await rowsOf(toPorto.boundTo(await queryable.snapshot()))).map(({ name }) => name)).toEqual(["north"]);
     const cities = stops.linksAt("stop").rowsTaking(place, { city: memberObjectOf(place).field("city") });
-    expect((await rowsOf(cities.boundTo(await store.snapshot()))).map(({ city }) => city).sort()).toEqual([
+    expect((await rowsOf(cities.boundTo(await queryable.snapshot()))).map(({ city }) => city).sort()).toEqual([
       "Faro",
       "Lisbon",
       "Porto",
@@ -192,11 +196,11 @@ describe("the rows of an index of each link from what a field links to", () => {
   });
 
   it("hold in a later snapshot those of what was written since", async () => {
-    const store = await storeHolding(north);
-    expect(await stopsIn(store, stops, "south")).toEqual([]);
-    await store.commit(batchOf(south));
-    expect(await stopsIn(store, stops, "south")).toEqual([route.link, lisbon.link, faro.link].sort());
-    expect(await stopsIn(store, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
+    const queryable = await queryableHolding(north);
+    expect(await stopsIn(queryable, stops, "south")).toEqual([]);
+    await queryable.store.commit(batchOf(south));
+    expect(await stopsIn(queryable, stops, "south")).toEqual([route.link, lisbon.link, faro.link].sort());
+    expect(await stopsIn(queryable, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
   });
 
   it("have no definition, where the index read has one", () => {
@@ -231,23 +235,23 @@ const closureStops = trips.rowsOfEachInClosureAt("stop");
 
 describe("the rows of an index of each blob in the closure of what a field links to", () => {
   it("are one of each blob in the closure, the blob linked to and the schemas among them, with the other fields as they are", async () => {
-    const store = await storeHolding(north, south);
+    const queryable = await queryableHolding(north, south);
     const shared = [route.link, ...linksWrittenIn(route.bytes), lisbon.link, place.link];
-    expect(await stopsIn(store, closureStops, "north")).toEqual(
+    expect(await stopsIn(queryable, closureStops, "north")).toEqual(
       [...new Set([northward.link, porto.link, ...shared])].sort(),
     );
-    expect(await stopsIn(store, closureStops, "south")).toEqual(
+    expect(await stopsIn(queryable, closureStops, "south")).toEqual(
       [...new Set([southward.link, faro.link, ...shared])].sort(),
     );
-    expect(await failuresOf(closureStops.boundTo(await store.snapshot()))).toEqual([]);
+    expect(await failuresOf(closureStops.boundTo(await queryable.snapshot()))).toEqual([]);
   });
 
   it("are one, of the blob itself, where the field links to a blob that is not an object", async () => {
     const image = new TextEncoder().encode("an image");
     const pictured = encodeObject(trip, { name: "pictured", route: new LinkValue(linkOf(image)) });
-    const store = await storeHolding(north);
-    await store.commit({ roots: [pictured.link], blobs: [pictured.bytes, image] });
-    expect(await stopsIn(store, closureStops, "pictured")).toEqual([linkOf(image)]);
+    const queryable = await queryableHolding(north);
+    await queryable.store.commit({ roots: [pictured.link], blobs: [pictured.bytes, image] });
+    expect(await stopsIn(queryable, closureStops, "pictured")).toEqual([linkOf(image)]);
   });
 
   it("are the closure of an object where the field holds its own link", async () => {
@@ -255,8 +259,8 @@ describe("the rows of an index of each blob in the closure of what a field links
     const members = heldBlobs
       .rowsTaking(own, { root: memberTrip.link, member: memberTrip.link })
       .rowsOfEachInClosureAt("member");
-    const store = await storeHolding(north);
-    const rows = await rowsOf(members.boundTo(await store.snapshot()));
+    const queryable = await queryableHolding(north);
+    const rows = await rowsOf(members.boundTo(await queryable.snapshot()));
     expect(new Set(rows.map(({ root }) => root.link))).toEqual(new Set([north.link]));
     expect(rows.map(({ member }) => member.link)).toContain(north.link);
     expect(rows.map(({ member }) => member.link)).toContain(porto.link);
@@ -274,10 +278,10 @@ describe("the rows of an index of each blob in the closure of what a field links
   });
 
   it("hold in a later snapshot those of what was written since", async () => {
-    const store = await storeHolding(north);
-    expect(await stopsIn(store, closureStops, "south")).toEqual([]);
-    await store.commit(batchOf(south));
-    expect(await stopsIn(store, closureStops, "south")).toContain(faro.link);
+    const queryable = await queryableHolding(north);
+    expect(await stopsIn(queryable, closureStops, "south")).toEqual([]);
+    await queryable.store.commit(batchOf(south));
+    expect(await stopsIn(queryable, closureStops, "south")).toContain(faro.link);
   });
 
   it("have no definition, where the index read has one", () => {

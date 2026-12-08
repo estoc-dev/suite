@@ -12,7 +12,7 @@ import {
 import { any, type DataOf, link, schema } from "@estoc/schema";
 import { type CollectionObject, collectionOf, readMembers } from "./collection-object.ts";
 import { fieldValueOf } from "./field-value.ts";
-import type { FieldValue } from "./sqlite-backend.ts";
+import type { FieldValue } from "./outcomes-backend.ts";
 
 export const groupSchema = schema("Group", { key: any(), members: link<CollectionObject>() });
 

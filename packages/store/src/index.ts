@@ -6,6 +6,7 @@ export {
   earliestArrivals,
 } from "./arrival.ts";
 export { type Batch, joinedBatch, RefusedBatch } from "./batch.ts";
+export { BlobsBackend } from "./blobs-backend.ts";
 export {
   type Collection,
   type FieldNames,
@@ -21,6 +22,7 @@ export {
   type UniformCollection,
 } from "./collection.ts";
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
+export { CollectionQueryable } from "./collection-queryable.ts";
 export {
   anyMemberObject,
   memberObjectOf,
@@ -35,10 +37,6 @@ export {
   type ReceivedBundle,
 } from "./inbound.ts";
 export { type FunctionName, FunctionTable, type HeldBlob, type LinkedRow, NamedFunction } from "./mapping.ts";
-export { ReceiveBundleTask } from "./receive-bundle-task.ts";
-export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
-export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";
-export { sendableBlobs } from "./sendable-blobs.ts";
 export {
   type FieldValue,
   type KeptObject,
@@ -46,16 +44,21 @@ export {
   type KeptRow,
   type MemberQuery,
   type OutcomeRowsQuery,
+  OutcomesBackend,
+  openOutcomesBackend,
   type ResultsQuery,
   type RowOrder,
   type RowsQuery,
   type RowsUnionQuery,
   type RowsWhereQuery,
-  SqliteBackend,
   type Steps,
   type Stretch,
-} from "./sqlite-backend.ts";
-export { Store } from "./store.ts";
+} from "./outcomes-backend.ts";
+export { ReceiveBundleTask } from "./receive-bundle-task.ts";
+export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
+export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";
+export { sendableBlobs } from "./sendable-blobs.ts";
+export { type Snapshot, Store } from "./store.ts";
 export { type Reading, type Task, type TaskOutcome, Tasks } from "./task.ts";
 export {
   recordedWrittenObjects,

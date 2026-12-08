@@ -1,7 +1,14 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
-import { heldObjects, type Store, sendableBlobs, Tasks, type UniformCollection } from "@estoc/store";
+import {
+  type CollectionQueryable,
+  heldObjects,
+  type Store,
+  sendableBlobs,
+  Tasks,
+  type UniformCollection,
+} from "@estoc/store";
 import type { ListedAction } from "./action.ts";
 import type { App } from "./app.ts";
 import {
@@ -59,11 +66,12 @@ export class Runtime {
   readonly #triggers: readonly Trigger[];
 
   /**
-   * - must: `store` was made with a table of the functions of `app`.
-   * - must: what is written to `store` and is to be told to pages and triggers is written by the actions of
+   * - must: `queryable` was made with a table of the functions of `app`.
+   * - must: what is written to its store and is to be told to pages and triggers is written by the actions of
    *   this runtime, since a batch that is put another way is told to none of them.
    */
-  constructor(store: Store, { lists, actions, triggers }: App) {
+  constructor(queryable: CollectionQueryable, { lists, actions, triggers }: App) {
+    const { store } = queryable;
     this.#store = store;
     this.#triggers = triggers;
     const listsByName = new Map<string, List>();
@@ -108,10 +116,10 @@ export class Runtime {
       shownSchemas.flatMap(({ blobs }) => blobs.map((bytes) => [linkOf(bytes), bytes])),
     );
     const snapshotOf = (blobCount: number | undefined) =>
-      blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount);
+      blobCount === undefined ? queryable.snapshot() : queryable.snapshotAt(blobCount);
     // why: told as each batch is put and not as an action answers, since an action that fails may
     // have written before it did.
-    const tasks = new Tasks(store, Date.now, (blobCount) => {
+    const tasks = new Tasks(queryable, Date.now, (blobCount) => {
       for (const tell of this.#growthReceivers) tell(blobCount);
     });
     this.#tasks = tasks;

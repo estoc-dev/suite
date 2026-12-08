@@ -5,11 +5,12 @@ import { describe, expect, it } from "vitest";
 import {
   type ArrivalData,
   arrivalFunctions,
+  BlobsBackend,
+  CollectionQueryable,
   earliestArrivals,
   FunctionTable,
+  OutcomesBackend,
   ReceiveBundleTask,
-  SqliteBackend,
-  Store,
   type UniformCollection,
   writtenObjectsOf,
 } from "../src/index.ts";
@@ -37,7 +38,7 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
 ];
 
 const functions = new FunctionTable(arrivalFunctions);
-const arrivalsOf = async (store: Store) => earliestArrivals.boundTo(await store.snapshot());
+const arrivalsOf = async (queryable: CollectionQueryable) => earliestArrivals.boundTo(await queryable.snapshot());
 
 async function timesIn(arrivals: UniformCollection<ArrivalData>, link: Link<unknown>): Promise<number[]> {
   const times: number[] = [];
@@ -46,18 +47,18 @@ async function timesIn(arrivals: UniformCollection<ArrivalData>, link: Link<unkn
 }
 
 function sides() {
-  const backend = new SqliteBackend(memoryDatabases());
-  const store = new Store(backend, functions);
+  const backend = new BlobsBackend(memoryDatabases());
+  const queryable = new CollectionQueryable(new OutcomesBackend(backend), functions);
   return {
-    store,
-    arrivals: () => arrivalsOf(store),
+    queryable,
+    arrivals: () => arrivalsOf(queryable),
     async receive(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)]));
-      await tasksAt(store, at).run(new ReceiveBundleTask(bundle));
+      await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle));
     },
     async record(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
-      await store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });
-      await store.commit(writtenObjectsOf([root.link], at));
+      await queryable.store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });
+      await queryable.store.commit(writtenObjectsOf([root.link], at));
     },
   };
 }
@@ -95,10 +96,10 @@ describe("when something came to a user's devices, by the records of a store", (
   });
 
   it("is that of the root, for an object in a closure that holds a Secret as well", async () => {
-    const { store, record, arrivals } = sides();
+    const { queryable, record, arrivals } = sides();
     const ada = card("Ada");
     const secret = encodeObject(secretSchema, { bytes: Uint8Array.of(7) });
-    await store.commit({ roots: [secret.link], blobs: [secret.bytes, ...secretSchema.blobs] });
+    await queryable.store.commit({ roots: [secret.link], blobs: [secret.bytes, ...secretSchema.blobs] });
     await record(7, letter("the key is enclosed", ada, secret), ada);
 
     expect(await timesIn(await arrivals(), ada.link)).toEqual([7]);
@@ -118,7 +119,7 @@ describe("when something came to a user's devices, by the records of a store", (
   });
 
   it("is that of the root, for a blob in its closure that is not an object", async () => {
-    const { store, arrivals } = sides();
+    const { queryable, arrivals } = sides();
     const ada = card("Ada");
     const image = new TextEncoder().encode("an image");
     const hello = encodeObject(letterSchema, {
@@ -126,33 +127,33 @@ describe("when something came to a user's devices, by the records of a store", (
       from: new LinkValue(ada.link),
       enclosedNote: new LinkValue(linkOf(image)),
     });
-    await store.commit({ roots: [hello.link], blobs: [image, ...blobsWith(hello, ada)] });
-    await store.commit(writtenObjectsOf([hello.link], 7));
+    await queryable.store.commit({ roots: [hello.link], blobs: [image, ...blobsWith(hello, ada)] });
+    await queryable.store.commit(writtenObjectsOf([hello.link], 7));
 
     expect(await timesIn(await arrivals(), linkOf(image))).toEqual([7]);
   });
 
   it("is nothing for what the store holds with no record of it", async () => {
-    const { store, arrivals } = sides();
+    const { queryable, arrivals } = sides();
     const ada = card("Ada");
-    await store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
+    await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
 
     expect(await timesIn(await arrivals(), ada.link)).toEqual([]);
   });
 
   it("is read of a snapshot while the store fails to count its blobs", async () => {
     let isCountable = true;
-    const backend = new (class extends SqliteBackend {
+    const backend = new (class extends BlobsBackend {
       override async blobCount() {
         if (!isCountable) throw new Error("the count is gone");
         return super.blobCount();
       }
     })(memoryDatabases());
-    const store = new Store(backend, functions);
+    const queryable = new CollectionQueryable(new OutcomesBackend(backend), functions);
     const ada = card("Ada");
-    await store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
-    await store.commit(writtenObjectsOf([ada.link], 7));
-    const arrivalsBefore = await arrivalsOf(store);
+    await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
+    await queryable.store.commit(writtenObjectsOf([ada.link], 7));
+    const arrivalsBefore = await arrivalsOf(queryable);
     isCountable = false;
 
     expect(await timesIn(arrivalsBefore, ada.link)).toEqual([7]);

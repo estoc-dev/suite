@@ -7,13 +7,13 @@ import { Client, Growth, listedAction, Runtime } from "../src/index.ts";
 import {
   annotate,
   appListing,
+  backendWithFailingBlobCounts,
   channelEnds,
-  emptyStore,
+  emptyQueryable,
   lateNote,
   note,
   noteSchema,
-  storeOfNote,
-  storeWithFailingSnapshots,
+  queryableOfNote,
   tellTime,
   writeThenFail,
 } from "./fixtures.ts";
@@ -103,12 +103,12 @@ const blobCountOf = async (client: Client) => (await client.page("Blobs", 0, 0))
 
 describe("a runtime", () => {
   it("tells a page that joins the count of blobs the store holds", async () => {
-    const { client, growth } = pageOf(new Runtime(await storeOfNote(), appListing()));
+    const { client, growth } = pageOf(new Runtime(await queryableOfNote(), appListing()));
     expect(await growth.blobCountPast(0)).toBe(await blobCountOf(client));
   });
 
   it("tells each page the count of blobs once an action that another had performed wrote", async () => {
-    const runtime = new Runtime(await storeOfNote(), appListing([], [listedAction(annotate)]));
+    const runtime = new Runtime(await queryableOfNote(), appListing([], [listedAction(annotate)]));
     const [writer, reader] = [pageOf(runtime), pageOf(runtime)];
     const readCount = await blobCountOf(reader.client);
     const growth = reader.growth.blobCountPast(readCount);
@@ -123,7 +123,7 @@ describe("a runtime", () => {
   });
 
   it("tells a page the count of blobs once an action wrote and then failed", async () => {
-    const runtime = new Runtime(emptyStore(), appListing([], [listedAction(writeThenFail)]));
+    const runtime = new Runtime(emptyQueryable(), appListing([], [listedAction(writeThenFail)]));
     const { client, growth } = pageOf(runtime);
     const growthPastNone = growth.blobCountPast(0);
     await expect(client.perform(writeThenFail, {})).rejects.toThrow("the action failed after it wrote");
@@ -133,7 +133,7 @@ describe("a runtime", () => {
 
   it("tells a page as it joins and as an action writes, and not as one that wrote nothing answers", async () => {
     const actions = [listedAction(tellTime, { clock: () => 9_000 }), listedAction(annotate)];
-    const runtime = new Runtime(await storeOfNote(), appListing([], actions));
+    const runtime = new Runtime(await queryableOfNote(), appListing([], actions));
     const { client } = pageOf(runtime);
     const readCount = await blobCountOf(client);
     const toldCounts = countsToldBy(runtime);
@@ -143,13 +143,13 @@ describe("a runtime", () => {
   });
 
   it("closes the channel to a page that joins where the count of blobs is not read, and tells the others once it is", async () => {
-    const { store, failSnapshots, mendSnapshots } = storeWithFailingSnapshots(await storeOfNote());
-    const runtime = new Runtime(store, appListing([], [listedAction(annotate)]));
-    failSnapshots();
+    const { backend, failBlobCounts, mendBlobCounts } = backendWithFailingBlobCounts();
+    const runtime = new Runtime(await queryableOfNote(backend), appListing([], [listedAction(annotate)]));
+    failBlobCounts();
     const untold = pageOf(runtime);
     await expect(untold.growth.blobCountPast(0)).rejects.toThrow("the channel closed before the store grew");
     await untold.isDoneTelling;
-    mendSnapshots();
+    mendBlobCounts();
 
     const { client, growth } = pageOf(runtime);
     const readCount = await growth.blobCountPast(0);
@@ -158,7 +158,7 @@ describe("a runtime", () => {
   });
 
   it("is done telling a page once the channel to it closes, and performs for the others", async () => {
-    const runtime = new Runtime(await storeOfNote(), appListing([], [listedAction(annotate)]));
+    const runtime = new Runtime(await queryableOfNote(), appListing([], [listedAction(annotate)]));
     const [pageEnd, runtimeEnd] = channelEnds();
     const isDoneTelling = runtime.tellOfGrowth(runtimeEnd);
     const growth = new Growth(pageEnd);

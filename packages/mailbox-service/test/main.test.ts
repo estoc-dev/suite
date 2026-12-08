@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { isSameKey } from "@estoc/identity";
 import { signerFor } from "@estoc/keyring";
-import { SqliteBackend, Store, writtenObjectsOf } from "@estoc/store";
+import { BlobsBackend, CollectionQueryable, OutcomesBackend, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { openTestMailbox } from "../src/smoke.ts";
@@ -73,10 +73,10 @@ async function start(settings: Readonly<Record<string, string>>, workingDirector
   };
 }
 
-function openStore(path: string): Store {
-  const backend = new SqliteBackend(nodeDatabases({ blobsFile: { path } }));
+function openQueryable(path: string): CollectionQueryable {
+  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path } }));
   onTestFinished(() => backend.close());
-  return new Store(backend);
+  return new CollectionQueryable(new OutcomesBackend(backend));
 }
 
 describe("main.ts", { timeout: 20_000 }, () => {
@@ -137,7 +137,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("refuses to start with a database that records no identity version", async () => {
     const settings = await settingsAtFreePort();
-    new SqliteBackend(nodeDatabases({ blobsFile: { path: settings.MAILBOX_DATABASE } })).close();
+    new BlobsBackend(nodeDatabases({ blobsFile: { path: settings.MAILBOX_DATABASE } })).close();
     const { code, stderr } = await run(main, [], settings);
     expect(code).toBe(1);
     expect(stderr).toContain("the store records identity versions of 0 identities");
@@ -146,13 +146,13 @@ describe("main.ts", { timeout: 20_000 }, () => {
   it("refuses to start with a database that records no Secret Key of its root", async () => {
     const settings = await settingsAtFreePort();
     const { stdout } = await run(main, ["setup"], settings);
-    const setUp = openStore(settings.MAILBOX_DATABASE);
+    const setUp = openQueryable(settings.MAILBOX_DATABASE);
     const [recorded] = await writtenObjectsIn(setUp);
     assert.exists(recorded);
     const withoutKey = { ...settings, MAILBOX_DATABASE: await makeTemporaryPath() };
-    const copy = openStore(withoutKey.MAILBOX_DATABASE);
-    await copy.commit({ roots: [recorded], blobs: (await setUp.closure(recorded)).values() });
-    await copy.commit(writtenObjectsOf([recorded], 0));
+    const copy = openQueryable(withoutKey.MAILBOX_DATABASE);
+    await copy.store.commit({ roots: [recorded], blobs: (await setUp.store.closure(recorded)).values() });
+    await copy.store.commit(writtenObjectsOf([recorded], 0));
     const { code, stderr } = await run(main, [], withoutKey);
     expect(code).toBe(1);
     expect(stderr).toContain(`the store records no Secret Key of ${stdout.trim()}`);
@@ -165,13 +165,13 @@ describe("main.ts setup", { timeout: 20_000 }, () => {
     const { code, stdout } = await run(main, ["setup"], settings);
     expect(code).toBe(0);
     expect((await stat(settings.MAILBOX_DATABASE)).mode & 0o777).toBe(0o600);
-    const store = openStore(settings.MAILBOX_DATABASE);
-    const [recorded, ...others] = await writtenObjectsIn(store);
+    const queryable = openQueryable(settings.MAILBOX_DATABASE);
+    const [recorded, ...others] = await writtenObjectsIn(queryable);
     assert.exists(recorded);
     expect(others).toEqual([]);
-    const { identity } = await signedIdentities.read(recorded, store);
+    const { identity } = await signedIdentities.read(recorded, queryable.store);
     expect(stdout).toBe(`${identity.identifier}\n`);
-    const signer = await signerFor(identity.root.link, await readingOf(store));
+    const signer = await signerFor(identity.root.link, await readingOf(queryable));
     assert.exists(signer);
     expect(isSameKey(signer.key, identity.root)).toBe(true);
   });

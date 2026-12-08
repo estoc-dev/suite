@@ -1,17 +1,20 @@
 import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { LinkValue } from "@estoc/object";
-import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { CollectionQueryable, FunctionTable, openOutcomesBackend } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { notesApp, notesList } from "../src/app.ts";
 import { reviseNote, writeNote } from "../src/index.ts";
 
 function clientOfNotes(): Client {
-  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(notesApp.functions));
+  const queryable = new CollectionQueryable(
+    openOutcomesBackend(nodeDatabases()),
+    new FunctionTable(notesApp.functions),
+  );
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
-  new Runtime(store, notesApp).serve(portChannel(port2));
+  new Runtime(queryable, notesApp).serve(portChannel(port2));
   return new Client(portChannel(port1));
 }
 

@@ -1,6 +1,6 @@
 import { LinkValue, ObjectValue, objectFormat, type Schema, type Value } from "@estoc/object";
 import { fieldOf } from "./definition.ts";
-import type { FieldValue } from "./sqlite-backend.ts";
+import type { FieldValue } from "./outcomes-backend.ts";
 
 export function fieldValueOf(schema: Schema, field: string, value: Value): FieldValue {
   if (typeof value === "number" || typeof value === "string") return value;

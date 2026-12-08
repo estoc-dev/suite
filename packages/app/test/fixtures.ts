@@ -4,10 +4,12 @@ import { type DataOf, integer, link, optional, schema, string } from "@estoc/sch
 import {
   actionOver,
   type Batch,
+  BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   type NamedFunction,
-  SqliteBackend,
-  Store,
+  OutcomesBackend,
+  openOutcomesBackend,
   type Task,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -20,33 +22,30 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export const emptyStore = () => new Store(new SqliteBackend(nodeDatabases()));
+export const emptyQueryable = () => new CollectionQueryable(openOutcomesBackend(nodeDatabases()));
 
-export async function storeOfNote(backend = new SqliteBackend(nodeDatabases())): Promise<Store> {
-  const store = new Store(backend);
-  await store.commit({ roots: [note.link], blobs: noteBlobs });
-  return store;
+export async function queryableOfNote(backend = new BlobsBackend(nodeDatabases())): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(new OutcomesBackend(backend));
+  await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
+  return queryable;
 }
 
-export function storeWithFailingSnapshots(store: Store): {
-  store: Store;
-  failSnapshots(): void;
-  mendSnapshots(): void;
+export function backendWithFailingBlobCounts(): {
+  backend: BlobsBackend;
+  failBlobCounts(): void;
+  mendBlobCounts(): void;
 } {
   let isFailing = false;
   return {
-    store: {
-      get: store.get.bind(store),
-      commit: store.commit.bind(store),
-      closure: store.closure.bind(store),
-      heldCollection: store.heldCollection.bind(store),
-      snapshot: () => (isFailing ? Promise.reject(new Error("the store gave no snapshot")) : store.snapshot()),
-      snapshotAt: store.snapshotAt.bind(store),
-    },
-    failSnapshots() {
+    backend: new (class extends BlobsBackend {
+      override blobCount() {
+        return isFailing ? Promise.reject(new Error("the blobs gave no count")) : super.blobCount();
+      }
+    })(nodeDatabases()),
+    failBlobCounts() {
       isFailing = true;
     },
-    mendSnapshots() {
+    mendBlobCounts() {
       isFailing = false;
     },
   };
@@ -92,11 +91,11 @@ export const appListing = (
   triggers: readonly Trigger[] = [],
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
-export const storeOfApp = ({ functions }: App): Store =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(functions));
+export const queryableOfApp = ({ functions }: App): CollectionQueryable =>
+  new CollectionQueryable(openOutcomesBackend(nodeDatabases()), new FunctionTable(functions));
 
-export function clientOf(store: Store, app: App = appListing()): Client {
+export function clientOf(queryable: CollectionQueryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();
-  new Runtime(store, app).serve(far);
+  new Runtime(queryable, app).serve(far);
   return new Client(near);
 }

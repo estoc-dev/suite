@@ -2,16 +2,16 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
+  CollectionQueryable,
   FunctionTable,
   inboundSchema,
   indexOver,
   NamedFunction,
+  openOutcomesBackend,
   type Reading,
   ReceiveBundleTask,
   recordedStatements,
   recordSchema,
-  SqliteBackend,
-  Store,
   Tasks,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -51,7 +51,8 @@ const deliveriesOfStatement = new NamedFunction(
 );
 const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
 
-const newStore = () => new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([deliveriesOfStatement]));
+const newQueryable = () =>
+  new CollectionQueryable(openOutcomesBackend(nodeDatabases()), new FunctionTable([deliveriesOfStatement]));
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];
@@ -77,13 +78,13 @@ async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): P
 }
 
 interface Person {
-  readonly store: Store;
+  readonly queryable: CollectionQueryable;
   readonly tasks: Tasks;
   readonly post: Post;
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  const bundle = decodeBundle(encodeBundle(root, (await from.store.closure(root)).values()));
+  const bundle = decodeBundle(encodeBundle(root, (await from.queryable.store.closure(root)).values()));
   await to.tasks.run(new ReceiveBundleTask(bundle));
 }
 
@@ -92,9 +93,9 @@ async function chat(faults: Faults = {}) {
   let now = 0;
   const clock = () => ++now;
   const person = (): Person => {
-    const store = newStore();
-    const tasks = new Tasks(store, clock);
-    return { store, tasks, post: new Post(tasks, { transports: [network.transport] }) };
+    const queryable = newQueryable();
+    const tasks = new Tasks(queryable, clock);
+    return { queryable, tasks, post: new Post(tasks, { transports: [network.transport] }) };
   };
   const alice = person();
   const bob = person();
@@ -108,9 +109,9 @@ async function chat(faults: Faults = {}) {
   const atAlice = await mailboxFor(alice, bob);
   const atBob = await mailboxFor(bob, alice);
 
-  const say = async ({ store, post }: Person, to: Mailbox, text: string) => {
+  const say = async ({ queryable, post }: Person, to: Mailbox, text: string) => {
     const object = encodeObject(line, { text });
-    await store.commit({ roots: [object.link], blobs: [object.bytes, ...line.blobs] });
+    await queryable.store.commit({ roots: [object.link], blobs: [object.bytes, ...line.blobs] });
     await (await post.outbox(to)).send(object.link);
     return object;
   };
@@ -125,11 +126,11 @@ async function chat(faults: Faults = {}) {
         return [direction, data.text];
       }),
     );
-  const recorded = async ({ store }: Person, direction: Direction) =>
+  const recorded = async ({ queryable }: Person, direction: Direction) =>
     all(
       deliveries
         .rowsWhere("direction", direction)
-        .boundTo(await store.snapshot())
+        .boundTo(await queryable.snapshot())
         .orderedBy("mailbox", "at", "bundle"),
     );
 
@@ -141,7 +142,7 @@ async function chat(faults: Faults = {}) {
       show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: async (root: Link<unknown>) => (await alice.post.outbox(atBob.mailbox)).send(root),
-      store: alice.store,
+      queryable: alice.queryable,
       conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
     },
     bob: {
@@ -233,21 +234,21 @@ describe("a conversation", () => {
     await alice.receiveWhatWaits();
 
     // why: the copy writes its own Records, so those of Alice's store are left out of what it is given.
-    const copy = newStore();
-    const statements = await recordedStatements.boundTo(await alice.store.snapshot()).members();
+    const copy = newQueryable();
+    const statements = await recordedStatements.boundTo(await alice.queryable.snapshot()).members();
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [
         statement,
         encodeObject(recordSchema, { object: new LinkValue(statement) }).link,
       ]),
     );
-    const heldLinks = (await (await alice.store.snapshot()).members()).filter((link) => !written.has(link));
-    const heldBlobs = await Promise.all(heldLinks.map((link) => alice.store.get(link)));
-    await copy.commit({ roots: heldLinks, blobs: heldBlobs.filter((bytes) => bytes !== undefined) });
+    const heldLinks = (await (await alice.queryable.snapshot()).members()).filter((link) => !written.has(link));
+    const heldBlobs = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
+    await copy.store.commit({ roots: heldLinks, blobs: heldBlobs.filter((bytes) => bytes !== undefined) });
     for (const statement of [...statements, ...statements].reverse()) {
-      const bytes = await alice.store.get(statement);
+      const bytes = await alice.queryable.store.get(statement);
       assert.exists(bytes);
-      await copy.commit({ statements: [statement], blobs: [bytes] });
+      await copy.store.commit({ statements: [statement], blobs: [bytes] });
     }
     const copied = await new Tasks(copy, () => 0).reading();
     expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));

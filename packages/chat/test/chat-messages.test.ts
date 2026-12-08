@@ -57,7 +57,7 @@ describe("the chat messages of a store", () => {
     await say(alice, bob, "a note, not a text");
     await sayText(alice, bob, "hi Bob");
     await receiveWhatWaits(bob);
-    expect(await messagesIn(bob.store)).toHaveLength(2);
+    expect(await messagesIn(bob.queryable)).toHaveLength(2);
     expect(await chatMessagesIn(bob)).toEqual([[a, b, "hi Bob", false]]);
   });
 
@@ -66,10 +66,10 @@ describe("the chat messages of a store", () => {
     const { alice, bob, a, b } = await aliceAndBob(correspondents);
     const carol = await correspondents.join("Carol");
     await sayText(alice, bob, "hi Bob");
-    const [written] = await messagesIn(alice.store);
+    const [written] = await messagesIn(alice.queryable);
     assert.exists(written);
-    const blobs = [...(await alice.store.closure(written.message)).values()];
-    await receive({ link: written.message, blobs }, carol.store);
+    const blobs = [...(await alice.queryable.store.closure(written.message)).values()];
+    await receive({ link: written.message, blobs }, carol.queryable);
     expect(await chatMessagesIn(carol)).toEqual([[a, b, "hi Bob", false]]);
   });
 });

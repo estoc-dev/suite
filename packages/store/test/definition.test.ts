@@ -16,16 +16,18 @@ import { array, integer, link, optional, schema, string } from "@estoc/schema";
 import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   anyMemberObject,
+  BlobsBackend,
+  CollectionQueryable,
   heldBlobs,
   heldObjectSchema,
   heldObjects,
   indexOver,
   linkedBlob,
   memberObjectOf,
+  OutcomesBackend,
+  openOutcomesBackend,
   recordedStatements,
   recordSchema,
-  SqliteBackend,
-  Store,
   type UniformCollection,
   type ValuePath,
 } from "../src/index.ts";
@@ -51,13 +53,13 @@ const cardOf = (title: string, owned: Link<unknown> = ada.link) =>
   encodeObject(card, { title, owner: new LinkValue(owned), tags: [] });
 const closure = [lisbon.bytes, ada.bytes, ...schemas];
 
-async function storeRecording(...statements: readonly EncodedObject[]): Promise<Store> {
-  const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-  await store.commit({
+async function queryableRecording(...statements: readonly EncodedObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
+  await queryable.store.commit({
     statements: statements.map(({ link }) => link),
     blobs: [...statements.map(({ bytes }) => bytes), ...closure],
   });
-  return store;
+  return queryable;
 }
 
 async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promise<F[]> {
@@ -66,8 +68,8 @@ async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promi
   return rows;
 }
 
-const titlesIn = async (store: Store, index: UniformCollection<{ readonly title: string }>) =>
-  (await rowDataOf(index.boundTo(await store.snapshot()).orderedBy("title"))).map(({ title }) => title);
+const titlesIn = async (queryable: CollectionQueryable, index: UniformCollection<{ readonly title: string }>) =>
+  (await rowDataOf(index.boundTo(await queryable.snapshot()).orderedBy("title"))).map(({ title }) => title);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -76,18 +78,18 @@ afterEach(() => {
 describe("an index of rows taken along paths, reading the statements recorded", () => {
   it("holds a row of each statement of the schema, with what each path takes of it", async () => {
     const [first, second] = [cardOf("b"), cardOf("a")];
-    const store = await storeRecording(first, second, lisbon);
-    expect(await rowDataOf(cardRows.boundTo(await store.snapshot()).orderedBy("title"))).toEqual([
+    const queryable = await queryableRecording(first, second, lisbon);
+    expect(await rowDataOf(cardRows.boundTo(await queryable.snapshot()).orderedBy("title"))).toEqual([
       { card: new LinkValue(second.link), title: "a", owner: new LinkValue(ada.link) },
       { card: new LinkValue(first.link), title: "b", owner: new LinkValue(ada.link) },
     ]);
   });
 
   it("holds no row of a statement of the schema that the store holds and did not record", async () => {
-    const store = await storeRecording(cardOf("recorded"));
+    const queryable = await queryableRecording(cardOf("recorded"));
     const held = cardOf("held");
-    await store.commit({ roots: [held.link], blobs: [held.bytes, ...closure] });
-    expect(await titlesIn(store, cardRows)).toEqual(["recorded"]);
+    await queryable.store.commit({ roots: [held.link], blobs: [held.bytes, ...closure] });
+    expect(await titlesIn(queryable, cardRows)).toEqual(["recorded"]);
   });
 
   it.each([
@@ -96,29 +98,31 @@ describe("an index of rows taken along paths, reading the statements recorded", 
   ])("holds the value that a path reaches under a field named __proto__ that %s", async (_, field) => {
     const labeled = schema("Labeled", { ["__proto__"]: field });
     const labels = recordedStatements.rowsTaking(labeled, { ["__proto__"]: memberCard.field("title") });
-    const store = await storeRecording(cardOf("a"), cardOf("b"));
-    const rows = await rowDataOf(labels.boundTo(await store.snapshot()).orderedBy("__proto__"));
+    const queryable = await queryableRecording(cardOf("a"), cardOf("b"));
+    const rows = await rowDataOf(labels.boundTo(await queryable.snapshot()).orderedBy("__proto__"));
     expect(rows.map((row) => Object.entries(row))).toEqual([[["__proto__", "a"]], [["__proto__", "b"]]]);
   });
 
   it("reads the statements with their closures, and no other blob held", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const store = new Store(
-      new (class extends SqliteBackend {
-        override get(link: Link<unknown>) {
-          requestedLinks.push(link);
-          return super.get(link);
-        }
-      })(memoryDatabases()),
+    const queryable = new CollectionQueryable(
+      new OutcomesBackend(
+        new (class extends BlobsBackend {
+          override get(link: Link<unknown>) {
+            requestedLinks.push(link);
+            return super.get(link);
+          }
+        })(memoryDatabases()),
+      ),
     );
     const [statement, other] = [cardOf("a"), encodeObject(place, { city: "Porto" })];
-    await store.commit({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
-    await store.commit({ roots: [other.link], blobs: [other.bytes, ...closure] });
-    await recordedStatementsIn(store);
+    await queryable.store.commit({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
+    await queryable.store.commit({ roots: [other.link], blobs: [other.bytes, ...closure] });
+    await recordedStatementsIn(queryable);
     requestedLinks.length = 0;
-    expect(await titlesIn(store, cardRows)).toEqual(["a"]);
+    expect(await titlesIn(queryable, cardRows)).toEqual(["a"]);
     const requestedBlobs = [...requestedLinks];
-    const statementClosure = await store.closure(statement.link);
+    const statementClosure = await queryable.store.closure(statement.link);
     expect(requestedBlobs).toContain(statement.link);
     expect(requestedBlobs.filter((link) => !statementClosure.has(link))).toEqual([]);
   });
@@ -135,9 +139,9 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     );
     const statements = people.map((bytes) => linkOf(bytes));
     const decode = vi.spyOn(objectFormat, "decode");
-    const store = new Store(new SqliteBackend(memoryDatabases()));
-    await store.commit({ statements, blobs: [...people, ...closure] });
-    expect(await titlesIn(store, titles)).toEqual([]);
+    const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()));
+    await queryable.store.commit({ statements, blobs: [...people, ...closure] });
+    expect(await titlesIn(queryable, titles)).toEqual([]);
     const decodedLinks = decode.mock.calls.map(([bytes]) => linkOf(bytes));
     expect(decodedLinks.filter((decoded) => statements.includes(decoded)).sort()).toEqual(statements.sort());
   });
@@ -147,8 +151,8 @@ describe("an index of rows taken along paths, reading the statements recorded", 
       { title: data.title.toUpperCase() },
     ]);
     const titles = recordedStatements.rowsTaking(titled, { title: memberCard.field("title") });
-    const store = await storeRecording(cardOf("a"));
-    expect(await titlesIn(store, titles.union(shouted))).toEqual(["A", "a"]);
+    const queryable = await queryableRecording(cardOf("a"));
+    expect(await titlesIn(queryable, titles.union(shouted))).toEqual(["A", "a"]);
   });
 });
 
@@ -162,13 +166,13 @@ describe("an index of rows taken along paths from the Records", () => {
 
   it("holds under the link of a Record the link of the blob that records the statement", async () => {
     const statement = cardOf("a");
-    const store = await storeRecording(statement);
+    const queryable = await queryableRecording(statement);
     const [row, ...others] = await rowDataOf(
-      statementsOfRecords.boundTo(await store.snapshot()).orderedBy("statement"),
+      statementsOfRecords.boundTo(await queryable.snapshot()).orderedBy("statement"),
     );
     expect(others).toEqual([]);
     expect(row?.statement).toEqual(new LinkValue(statement.link));
-    const bytes = await store.get(row?.record.link as Link<unknown>);
+    const bytes = await queryable.store.get(row?.record.link as Link<unknown>);
     expect(decodeObject(bytes as Uint8Array, recordSchema).data.object).toEqual(new LinkValue(statement.link));
   });
 });
@@ -177,33 +181,33 @@ describe("an index of rows taken along paths, reading every blob held", () => {
   const heldTitles = heldBlobs.rowsTaking(titled, { title: memberCard.field("title") });
 
   it("holds a row of each object of the schema among the blobs held, recorded or not", async () => {
-    const store = await storeRecording(cardOf("recorded"));
+    const queryable = await queryableRecording(cardOf("recorded"));
     const [held, deep] = [cardOf("held"), cardOf("deep")];
     const carrying = encodeObject(person, { name: "Bo", home: new LinkValue(deep.link) });
-    await store.commit({
+    await queryable.store.commit({
       roots: [held.link, carrying.link],
       blobs: [held.bytes, carrying.bytes, deep.bytes, ...closure],
     });
-    expect(await titlesIn(store, heldTitles)).toEqual(["deep", "held", "recorded"]);
+    expect(await titlesIn(queryable, heldTitles)).toEqual(["deep", "held", "recorded"]);
   });
 
   it("holds no row of an object that names the schema and does not fit it, which is no failure", async () => {
     const untitled = objectFormat.encode(new ObjectValue(card.link, { owner: new LinkValue(ada.link), tags: [] }));
-    const store = await storeRecording(cardOf("a"));
-    await store.commit({ roots: [linkOf(untitled)], blobs: [untitled] });
-    expect(await titlesIn(store, heldTitles)).toEqual(["a"]);
-    expect(await failuresOf(heldTitles.boundTo(await store.snapshot()))).toEqual([]);
+    const queryable = await queryableRecording(cardOf("a"));
+    await queryable.store.commit({ roots: [linkOf(untitled)], blobs: [untitled] });
+    expect(await titlesIn(queryable, heldTitles)).toEqual(["a"]);
+    expect(await failuresOf(heldTitles.boundTo(await queryable.snapshot()))).toEqual([]);
   });
 
   it("holds no row where its paths take an object as two schemas, one that names either and does not fit it among them, whichever path is given first", async () => {
     const names = schema("Names", { name: string(), city: string() });
     const [name, city] = [memberObjectOf(person).field("name"), memberObjectOf(place).field("city")];
     const nameless = objectFormat.encode(new ObjectValue(person.link, { home: new LinkValue(lisbon.link) }));
-    const store = await storeRecording(cardOf("a"));
-    await store.commit({ roots: [linkOf(nameless)], blobs: [nameless] });
+    const queryable = await queryableRecording(cardOf("a"));
+    await queryable.store.commit({ roots: [linkOf(nameless)], blobs: [nameless] });
     for (const index of [heldBlobs.rowsTaking(names, { name, city }), heldBlobs.rowsTaking(names, { city, name })]) {
-      expect(await rowDataOf(index.boundTo(await store.snapshot()))).toEqual([]);
-      expect(await failuresOf(index.boundTo(await store.snapshot()))).toEqual([]);
+      expect(await rowDataOf(index.boundTo(await queryable.snapshot()))).toEqual([]);
+      expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([]);
     }
   });
 });
@@ -213,23 +217,23 @@ describe("an index of rows taken along paths, reading the rows of another index"
   const titlesOfRecordedCards = cardRows.rowsTaking(titled, rowTitle);
 
   it("holds a row of each row of that index, and none of an object of their schema that the store holds", async () => {
-    const store = await storeRecording(cardOf("recorded"));
+    const queryable = await queryableRecording(cardOf("recorded"));
     const [card, owner] = [new LinkValue(lisbon.link), new LinkValue(ada.link)];
     const held = encodeObject(cardRow, { card, title: "held", owner });
-    await store.commit({ roots: [held.link], blobs: [held.bytes, ...cardRow.blobs, ...closure] });
-    expect(await titlesIn(store, titlesOfRecordedCards)).toEqual(["recorded"]);
-    expect(await titlesIn(store, heldBlobs.rowsTaking(titled, rowTitle))).toEqual(["held"]);
+    await queryable.store.commit({ roots: [held.link], blobs: [held.bytes, ...cardRow.blobs, ...closure] });
+    expect(await titlesIn(queryable, titlesOfRecordedCards)).toEqual(["recorded"]);
+    expect(await titlesIn(queryable, heldBlobs.rowsTaking(titled, rowTitle))).toEqual(["held"]);
   });
 
   it("takes the link of a row, which the store does not hold, and is joined at it to what the row holds", async () => {
     const pointers = cardRows.rowsTaking(schema("Pointer", { row: link() }), { row: anyMemberObject.link });
-    const store = await storeRecording(cardOf("recorded"));
-    const [pointer] = await rowDataOf(pointers.boundTo(await store.snapshot()));
+    const queryable = await queryableRecording(cardOf("recorded"));
+    const [pointer] = await rowDataOf(pointers.boundTo(await queryable.snapshot()));
     assert(pointer !== undefined);
-    expect(await store.get(pointer.row.link)).toBeUndefined();
+    expect(await queryable.store.get(pointer.row.link)).toBeUndefined();
     expect(
       await rowDataOf(
-        pointers.rowsJoinedAt("row", linkedBlob.rowsTaking(titled, rowTitle)).boundTo(await store.snapshot()),
+        pointers.rowsJoinedAt("row", linkedBlob.rowsTaking(titled, rowTitle)).boundTo(await queryable.snapshot()),
       ),
     ).toEqual([{ row: pointer.row, title: "recorded" }]);
   });
@@ -244,17 +248,17 @@ describe("an index of rows taken along paths from every object held", () => {
   const image = new TextEncoder().encode("an image");
   const statement = cardOf("a");
 
-  async function storeHoldingAnImage(): Promise<Store> {
-    const store = await storeRecording(statement);
-    await store.commit({ roots: [linkOf(image)], blobs: [image] });
-    return store;
+  async function queryableHoldingAnImage(): Promise<CollectionQueryable> {
+    const queryable = await queryableRecording(statement);
+    await queryable.store.commit({ roots: [linkOf(image)], blobs: [image] });
+    return queryable;
   }
 
   it("holds a row of each object with the schema it is written to, its own link for one written to itself", async () => {
-    const store = await storeHoldingAnImage();
+    const queryable = await queryableHoldingAnImage();
     const schemaOf = async (object: Link<unknown>) =>
       (
-        await rowDataOf(schemasOfObjects.rowsWhere("object", new LinkValue(object)).boundTo(await store.snapshot()))
+        await rowDataOf(schemasOfObjects.rowsWhere("object", new LinkValue(object)).boundTo(await queryable.snapshot()))
       ).map(({ schema }) => schema.link);
     expect(await schemaOf(statement.link)).toEqual([card.link]);
     expect(await schemaOf(card.link)).toEqual([rootSchema.link]);
@@ -264,20 +268,20 @@ describe("an index of rows taken along paths from every object held", () => {
   it("holds no row of a blob that is not an object", async () => {
     const held = schema("Held", { object: link() });
     const objects = heldBlobs.rowsTaking(held, { object: anyMemberObject.link });
-    const store = await storeHoldingAnImage();
-    const links = (await rowDataOf(objects.boundTo(await store.snapshot()))).map(({ object }) => object.link);
+    const queryable = await queryableHoldingAnImage();
+    const links = (await rowDataOf(objects.boundTo(await queryable.snapshot()))).map(({ object }) => object.link);
     expect(links).toContain(statement.link);
     expect(links).not.toContain(linkOf(image));
-    expect(await failuresOf(objects.boundTo(await store.snapshot()))).toEqual([]);
+    expect(await failuresOf(objects.boundTo(await queryable.snapshot()))).toEqual([]);
   });
 
   it("decodes an object once, to write it and for its link and its schema", async () => {
     // why: written out by hand, so that nothing has decoded it before the store does.
     const braga = objectFormat.encode(new ObjectValue(place.link, { city: "Braga" }));
     const decode = vi.spyOn(objectFormat, "decode");
-    const store = await storeHoldingAnImage();
-    await store.commit({ roots: [linkOf(braga)], blobs: [braga] });
-    await rowDataOf(schemasOfObjects.boundTo(await store.snapshot()));
+    const queryable = await queryableHoldingAnImage();
+    await queryable.store.commit({ roots: [linkOf(braga)], blobs: [braga] });
+    await rowDataOf(schemasOfObjects.boundTo(await queryable.snapshot()));
     expect(decode.mock.calls.filter(([bytes]) => linkOf(bytes) === linkOf(braga))).toHaveLength(1);
   });
 });
@@ -311,9 +315,9 @@ describe("the definition of an index", () => {
 
   it("is written to a store with the schemas, where its paths are read at its link", async () => {
     const { definition, rowSchema } = heldObjects;
-    const store = new Store(new SqliteBackend(memoryDatabases()));
-    await store.commit({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
-    const written = await readObjectFitting(store, definition.link, definition.schema);
+    const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()));
+    await queryable.store.commit({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
+    const written = await readObjectFitting(queryable.store, definition.link, definition.schema);
     expect(written?.data).toEqual({
       rows: linkTo(heldObjectSchema),
       paths: { schema: { take: "schema" }, object: { take: "link" } },
@@ -355,9 +359,9 @@ describe("the definition of an index", () => {
     expectTypeOf(withSelection).not.toHaveProperty("definition");
     expect(ofIndexes).not.toHaveProperty("definition");
     expect(withSelection).not.toHaveProperty("definition");
-    const store = await storeRecording(cardOf("a"), ada);
-    expect(await titlesIn(store, ofIndexes)).toEqual(["Ada", "a"]);
-    expect(await titlesIn(store, withSelection)).toEqual(["Ada", "a"]);
+    const queryable = await queryableRecording(cardOf("a"), ada);
+    expect(await titlesIn(queryable, ofIndexes)).toEqual(["Ada", "a"]);
+    expect(await titlesIn(queryable, withSelection)).toEqual(["Ada", "a"]);
   });
 });
 

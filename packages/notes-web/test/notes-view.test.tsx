@@ -2,17 +2,20 @@ import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeNote } from "@estoc/notes";
 import { notesApp } from "@estoc/notes/app";
-import { FunctionTable, SqliteBackend, Store } from "@estoc/store";
+import { CollectionQueryable, FunctionTable, openOutcomesBackend } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type NotesSource, NotesView } from "../src/notes-view.tsx";
 
 function clientOfNotes(): Client {
-  const store = new Store(new SqliteBackend(nodeDatabases()), new FunctionTable(notesApp.functions));
+  const queryable = new CollectionQueryable(
+    openOutcomesBackend(nodeDatabases()),
+    new FunctionTable(notesApp.functions),
+  );
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
-  new Runtime(store, notesApp).serve(portChannel(port2));
+  new Runtime(queryable, notesApp).serve(portChannel(port2));
   return new Client(portChannel(port1));
 }
 

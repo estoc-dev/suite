@@ -8,6 +8,7 @@ import {
 } from "@estoc/object";
 import {
   type Collection,
+  type CollectionQueryable,
   FunctionTable,
   failureSchema,
   type HeldBlob,
@@ -16,19 +17,20 @@ import {
   NamedFunction,
   type Reading,
   recordedStatements,
-  type Store,
   Tasks,
   type UniformCollection,
 } from "../src/index.ts";
 
-export const tasksAt = (store: Store, at = 0): Tasks => new Tasks(store, () => at);
+export const tasksAt = (queryable: CollectionQueryable, at = 0): Tasks => new Tasks(queryable, () => at);
 
-export const readingOf = (store: Store, at = 0): Promise<Reading> => new Tasks(store, () => at).reading();
+export const readingOf = (queryable: CollectionQueryable, at = 0): Promise<Reading> =>
+  new Tasks(queryable, () => at).reading();
 
-export const heldLinksIn = async (store: Store): Promise<Link<unknown>[]> => (await store.snapshot()).members();
+export const heldLinksIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
+  (await queryable.snapshot()).members();
 
-export const recordedStatementsIn = async (store: Store): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(await store.snapshot()).members();
+export const recordedStatementsIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
+  recordedStatements.boundTo(await queryable.snapshot()).members();
 
 export interface Failure {
   readonly input: Link<unknown>;

@@ -8,13 +8,13 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
+  CollectionQueryable,
   FunctionTable,
   type Index,
   indexOver,
   NamedFunction,
+  openOutcomesBackend,
   recordedWrittenObjects,
-  SqliteBackend,
-  Store,
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
@@ -49,25 +49,31 @@ const headsOfEachItem = headsOfEachLineage("heads of items", ({ items, head }) =
 const headsOfSeries: HeadIndex = indexOver(writtenObjects, headsOfEachSeries);
 const headsOfItems: HeadIndex = indexOver(writtenObjects, headsOfEachItem);
 
-const newStore = (...functions: readonly NamedFunction<ValueMap>[]) =>
-  new Store(new SqliteBackend(nodeDatabases()), new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]));
+const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
+  new CollectionQueryable(
+    openOutcomesBackend(nodeDatabases()),
+    new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
+  );
 
-async function recordHeads(store: Store, ...chains: readonly Lineage[]) {
+async function recordHeads(queryable: CollectionQueryable, ...chains: readonly Lineage[]) {
   const notes = [first, second, third, other].map(({ bytes }) => bytes);
   const heads = chains.map(({ head }) => head.link);
-  await store.commit({ roots: heads, blobs: [...chains.flatMap(({ blobs }) => blobs), ...notes, ...note.blobs] });
-  await store.commit(writtenObjectsOf(heads, Date.now()));
+  await queryable.store.commit({
+    roots: heads,
+    blobs: [...chains.flatMap(({ blobs }) => blobs), ...notes, ...note.blobs],
+  });
+  await queryable.store.commit(writtenObjectsOf(heads, Date.now()));
 }
 
 async function readHeads(
-  store: Store,
+  queryable: CollectionQueryable,
   rows: UniformCollection<Head>,
   key: Link<unknown>,
 ): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];
   for await (const { data } of rows
     .rowsWhere("of", new LinkValue(key))
-    .boundTo(await store.snapshot())
+    .boundTo(await queryable.snapshot())
     .orderedBy("head"))
     heads.push(data.head.link);
   return heads;
@@ -75,32 +81,32 @@ async function readHeads(
 
 describe("a lineage written to a store", () => {
   it("is read from its head, back to its first node", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const lineage = lineages.startingWith(first).appending(second);
-    await recordHeads(store, lineage);
-    const loadedLineage = await lineages.read(lineage.head.link, store);
+    await recordHeads(queryable, lineage);
+    const loadedLineage = await lineages.read(lineage.head.link, queryable.store);
     expect(loadedLineage.first.link).toBe(lineage.first.link);
     expect(loadedLineage.items).toEqual([first.link, second.link]);
   });
 
   it("goes into an index by series with every head of the series that is recorded", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const trunk = lineages.startingWith(first);
     const branch = trunk.appending(second);
     const otherBranch = trunk.appending(third);
-    await recordHeads(store, trunk);
-    await recordHeads(store, branch, otherBranch, lineages.startingWith(other));
-    const heads = await readHeads(store, headsOfSeries, trunk.first.link);
+    await recordHeads(queryable, trunk);
+    await recordHeads(queryable, branch, otherBranch, lineages.startingWith(other));
+    const heads = await readHeads(queryable, headsOfSeries, trunk.first.link);
     expect(heads.sort()).toEqual([trunk.head.link, branch.head.link, otherBranch.head.link].sort());
   });
 
   it("goes into an index by item under each version it holds, those before its head among them", async () => {
-    const store = newStore();
+    const queryable = newQueryable();
     const lineage = lineages.startingWith(first).appending(second).appending(first);
-    await recordHeads(store, lineage, lineages.startingWith(other));
-    expect(await readHeads(store, headsOfItems, second.link)).toEqual([lineage.head.link]);
-    expect(await readHeads(store, headsOfItems, first.link)).toEqual([lineage.head.link]);
-    expect(await readHeads(store, headsOfItems, third.link)).toEqual([]);
+    await recordHeads(queryable, lineage, lineages.startingWith(other));
+    expect(await readHeads(queryable, headsOfItems, second.link)).toEqual([lineage.head.link]);
+    expect(await readHeads(queryable, headsOfItems, first.link)).toEqual([lineage.head.link]);
+    expect(await readHeads(queryable, headsOfItems, third.link)).toEqual([]);
   });
 });
 
@@ -133,18 +139,18 @@ describe("an index that reads by a schema lineage", () => {
         yield { text, title: title ?? "" };
       },
     );
-    const store = newStore(titledNotesOfBlob);
-    await recordHeads(store, lineages.startingWith(first));
+    const queryable = newQueryable(titledNotesOfBlob);
+    await recordHeads(queryable, lineages.startingWith(first));
     const untitled = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
-    await store.commit({
+    await queryable.store.commit({
       roots: [untitled.link, titledObject.link],
       blobs: [untitled.bytes, titledObject.bytes, ...notes.blobs],
     });
-    await store.commit(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
+    await queryable.store.commit(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
     const titledNotes = indexOver(writtenObjects, titledNotesOfBlob);
     const rows: DataOf<typeof titled>[] = [];
-    for await (const { data } of titledNotes.boundTo(await store.snapshot()).orderedBy("text")) rows.push(data);
+    for await (const { data } of titledNotes.boundTo(await queryable.snapshot()).orderedBy("text")) rows.push(data);
     expect(rows).toEqual([
       { text: "titled", title: "Greeting" },
       { text: "untitled", title: "" },

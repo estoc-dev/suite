@@ -2,7 +2,7 @@ import type { Bytes, Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { type Batch, closureIn } from "./batch.ts";
 import { boundSourceOf, type Collection } from "./collection.ts";
-import type { Store } from "./store.ts";
+import type { CollectionQueryable } from "./collection-queryable.ts";
 
 export interface Reading {
   readonly at: UnixMilliseconds;
@@ -65,12 +65,16 @@ class StoreReading implements Reading {
 }
 
 class StoreTasks implements Tasks {
-  readonly #store: Store;
+  readonly #queryable: CollectionQueryable;
   readonly #clock: () => UnixMilliseconds;
   readonly #tellBlobCount: (blobCount: number) => void;
 
-  constructor(store: Store, clock: () => UnixMilliseconds, tellBlobCount: (blobCount: number) => void = () => {}) {
-    this.#store = store;
+  constructor(
+    queryable: CollectionQueryable,
+    clock: () => UnixMilliseconds,
+    tellBlobCount: (blobCount: number) => void = () => {},
+  ) {
+    this.#queryable = queryable;
     this.#clock = clock;
     this.#tellBlobCount = tellBlobCount;
   }
@@ -81,13 +85,13 @@ class StoreTasks implements Tasks {
      * with the `at` of its reading, and the clock does not go back, nothing in the snapshot is stamped
      * later than `at`.
      */
-    const snapshot = await this.#store.snapshot();
+    const snapshot = await this.#queryable.snapshot();
     return new StoreReading(this.#clock(), snapshot);
   }
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
     const { output, batch } = await settledOutcomeOf(task, await this.reading());
-    if (batch !== undefined) this.#tellBlobCount(await this.#store.commit(batch));
+    if (batch !== undefined) this.#tellBlobCount(await this.#queryable.store.commit(batch));
     return output;
   }
 }
@@ -97,7 +101,7 @@ class StoreTasks implements Tasks {
  * the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
  */
 export const Tasks: new (
-  store: Store,
+  queryable: CollectionQueryable,
   clock: () => UnixMilliseconds,
   tellBlobCount?: (blobCount: number) => void,
 ) => Tasks = StoreTasks;

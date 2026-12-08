@@ -37,22 +37,20 @@ export {
   type ReceivedBundle,
 } from "./inbound.ts";
 export { type FunctionName, FunctionTable, type HeldBlob, type LinkedRow, NamedFunction } from "./mapping.ts";
-export {
-  type FieldValue,
-  type KeptObject,
-  type KeptOutcome,
-  type KeptRow,
-  type MemberQuery,
-  type OutcomeRowsQuery,
-  OutcomesBackend,
-  openOutcomesBackend,
-  type ResultsQuery,
-  type RowOrder,
-  type RowsQuery,
-  type RowsUnionQuery,
-  type RowsWhereQuery,
-  type Steps,
-  type Stretch,
+export type {
+  FieldValue,
+  KeptObject,
+  KeptOutcome,
+  KeptRow,
+  MemberQuery,
+  OutcomeRowsQuery,
+  ResultsQuery,
+  RowOrder,
+  RowsQuery,
+  RowsUnionQuery,
+  RowsWhereQuery,
+  Steps,
+  Stretch,
 } from "./outcomes-backend.ts";
 export { ReceiveBundleTask } from "./receive-bundle-task.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";

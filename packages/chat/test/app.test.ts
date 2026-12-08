@@ -12,8 +12,8 @@ import {
   openInbox,
 } from "@estoc/mailbox-service";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { CollectionQueryable, FunctionTable, openOutcomesBackend } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { BlobsBackend, CollectionQueryable, FunctionTable } from "@estoc/store";
+import { nodeDatabase } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { serviceRoot, startService, terms } from "../../mailbox-service/test/fixtures.ts";
 import { chatApp, chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "../src/app.ts";
@@ -31,7 +31,7 @@ const mailboxOffer = new LinkValue(
 );
 
 function pageOfChat(): Client {
-  const queryable = new CollectionQueryable(openOutcomesBackend(nodeDatabases()), new FunctionTable(chatApp.functions));
+  const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(chatApp.functions));
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
   const runtime = new Runtime(queryable, chatApp);

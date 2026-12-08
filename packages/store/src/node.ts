@@ -1,21 +1,29 @@
 import { DatabaseSync } from "node:sqlite";
-import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite.ts";
-
-export interface SqliteFiles {
-  readonly blobsFile?: { readonly path: string; readonly isReadOnly?: boolean };
-  /** must: give a file of its own, apart from that of any blobs. */
-  readonly keptOutcomesFile?: { readonly path: string };
-}
+import type { SqliteConnection, SqliteDatabase, SqliteValue } from "./sqlite.ts";
 
 /**
  * why: a URL made of the path would have its `..` taken out before any symbolic link is followed, and
  * so could name another file than the path does to whatever else opens it.
  */
-const sqliteNameOf = (path: string, mode: "ro" | "rwc"): string => {
+const sqliteNameOf = (path: string): string => {
   const escapedPath = path.replace(/[%?#]/g, (character) => `%${character.charCodeAt(0).toString(16)}`);
   // why: without what goes before the path, SQLite reads `:memory:` as no file and a path that starts with `//` as naming a host.
-  return `file:${path.startsWith("/") ? "//" : "./"}${escapedPath}?mode=${mode}`;
+  return `file:${path.startsWith("/") ? "//" : "./"}${escapedPath}`;
 };
+
+const memoryName = ":memory:";
+
+class NodeDatabase implements SqliteDatabase {
+  readonly name: string;
+
+  constructor(name: string) {
+    this.name = name;
+  }
+
+  open(): SqliteConnection {
+    return new NodeConnection(this.name);
+  }
+}
 
 class NodeConnection implements SqliteConnection {
   readonly #database: DatabaseSync;
@@ -29,6 +37,12 @@ class NodeConnection implements SqliteConnection {
     return this.#database.prepare(statement).all(...values) as Record<string, SqliteValue>[];
   }
 
+  attach(schemaName: string, database?: SqliteDatabase): void {
+    if (database !== undefined && !(database instanceof NodeDatabase))
+      throw new Error("the database to attach is not one that `nodeDatabase` gave");
+    this.run("ATTACH DATABASE ? AS ?", [database?.name ?? memoryName, schemaName]);
+  }
+
   get isInTransaction(): boolean {
     return this.#database.isTransaction;
   }
@@ -38,12 +52,6 @@ class NodeConnection implements SqliteConnection {
   }
 }
 
-export function nodeDatabases({ blobsFile, keptOutcomesFile }: SqliteFiles = {}): SqliteDatabases {
-  const isBlobsReadOnly = blobsFile?.isReadOnly ?? false;
-  return {
-    open: () =>
-      new NodeConnection(keptOutcomesFile === undefined ? ":memory:" : sqliteNameOf(keptOutcomesFile.path, "rwc")),
-    blobsName: blobsFile === undefined ? ":memory:" : sqliteNameOf(blobsFile.path, isBlobsReadOnly ? "ro" : "rwc"),
-    isBlobsReadOnly,
-  };
-}
+/** why: with no path it names a database in memory, which each connection that opens or attaches it has to itself. */
+export const nodeDatabase = (path?: string): SqliteDatabase =>
+  new NodeDatabase(path === undefined ? memoryName : sqliteNameOf(path));

@@ -3,20 +3,23 @@ export type SqliteValue = number | string | Uint8Array | null;
 export interface SqliteConnection {
   /** must: leave the statement holding no read lock on a file when returning, as the caller goes through the rows after. */
   run(statement: string, values: readonly SqliteValue[]): Record<string, SqliteValue>[];
+  /**
+   * - must: attach under `schemaName` the file that `database.open()` opens, and refuse a `database` whose
+   *   file this connection would look for elsewhere than `open()` does.
+   * - must: where `database` opens one in memory, or none is given, attach a database in memory that nothing
+   *   else reads.
+   */
+  attach(schemaName: string, database?: SqliteDatabase): void;
   readonly isInTransaction: boolean;
   close(): void;
 }
 
-export interface SqliteDatabases {
+export interface SqliteDatabase {
   /**
-   * - must: give a connection that nothing else runs a statement on, since the backends take the
-   *   statements of a transaction to run with none between them.
-   * - must: open the main database on the file of the outcomes and not on the blobs, which may be
-   *   read only and would leave the connection nothing it can write.
+   * must: give a connection whose main database this is, and that nothing else runs a statement on,
+   * since the backends take the statements of a transaction to run with none between them.
    */
   open(): SqliteConnection;
-  readonly blobsName: string;
-  readonly isBlobsReadOnly: boolean;
 }
 
 export class Sql {

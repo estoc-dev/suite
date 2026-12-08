@@ -1,15 +1,16 @@
 import { type EncodedObject, encodeObject, type Link, type Reader, readObjectFitting } from "@estoc/object";
 import { integer, schema, string } from "@estoc/schema";
 import {
+  type BlobsBackend,
   CollectionQueryable,
   type HeldBlob,
   heldBlobs,
   type Index,
   indexOver,
-  type OutcomesBackend,
   type Store,
   type UniformCollection,
 } from "../src/index.ts";
+import type { SqliteDatabase } from "../src/sqlite.ts";
 import { functionGiving, functionsMade } from "./objects.ts";
 
 export const note = schema("Note", { text: string() });
@@ -46,8 +47,8 @@ export async function keepIn(store: Store, ...objects: readonly EncodedObject[])
   });
 }
 
-export async function queryableIn(backend: OutcomesBackend): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(backend, functionsMade());
+export async function queryableIn(backend: BlobsBackend, database?: SqliteDatabase): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(backend, functionsMade(), database);
   await keepIn(queryable.store, first, second, wordless);
   return queryable;
 }

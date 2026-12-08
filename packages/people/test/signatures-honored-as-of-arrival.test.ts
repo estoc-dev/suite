@@ -3,16 +3,16 @@ import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
+  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
   heldBlobs,
   linkedBlob,
   memberObjectOf,
-  openOutcomesBackend,
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import {
   honoredSignaturesAmong,
@@ -40,7 +40,7 @@ interface HeldObject {
 
 const emptyQueryable = () =>
   new CollectionQueryable(
-    openOutcomesBackend(nodeDatabases()),
+    new BlobsBackend(nodeDatabase()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 

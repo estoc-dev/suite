@@ -12,6 +12,7 @@ import {
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, test } from "vitest";
 import {
+  BlobsBackend,
   CollectionQueryable,
   collectionOf,
   collectionSchema,
@@ -19,13 +20,12 @@ import {
   heldObjectsOf,
   indexOver,
   memberObjectOf,
-  openOutcomesBackend,
   recordedStatements,
   sendableBlobs,
   type UniformCollection,
 } from "../src/index.ts";
 import { recordOf } from "../src/record.ts";
-import { memoryDatabases } from "./databases.ts";
+import { memoryDatabase } from "./databases.ts";
 import { failuresOf, functionGiving, functionsMade, heldLinksIn, indexOverObjects, indexOverRows } from "./objects.ts";
 
 const noteSchema = schema("Note", { text: string(), about: optional(link()) });
@@ -49,7 +49,7 @@ const recordedTextIndexes = [
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const newQueryable = () => new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
+const newQueryable = () => new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
 
 async function keepIn(
   queryable: CollectionQueryable,

@@ -19,11 +19,10 @@ import {
   CollectionQueryable,
   earliestArrivals,
   FunctionTable,
-  OutcomesBackend,
   recordedWrittenObjects,
   Tasks,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryAccounts } from "../src/accounts.ts";
@@ -778,7 +777,7 @@ describe("a mailbox service started again", () => {
 });
 
 function sqliteParts(path: string) {
-  const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path } }));
+  const backend = new BlobsBackend(nodeDatabase(path));
   const accounts = new SqliteAccounts(path);
   const mailboxes = new SqliteMailboxes(path);
   const close = () => {
@@ -788,7 +787,7 @@ function sqliteParts(path: string) {
   };
   return {
     queryable: new CollectionQueryable(
-      new OutcomesBackend(backend),
+      backend,
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     ),
     accounts,
@@ -940,8 +939,8 @@ describe("a mailbox service whose store holds a later identity version than a re
   // that lists them reads the identity versions that snapshot holds. So the store takes a later
   // version while the body comes in, for the service to read it in the task that answers.
   async function serviceHoldingLaterVersion(options: Parameters<typeof memoryService>[0] = {}) {
-    const backend = new WatchedBackend(nodeDatabases());
-    const queryable = memoryQueryable(new OutcomesBackend(backend));
+    const backend = new WatchedBackend(nodeDatabase());
+    const queryable = memoryQueryable(backend);
     const actor = await actorOf(alice);
     const { service } = await memoryService({ ...options, queryable });
     let latest = actor.signedIdentity;

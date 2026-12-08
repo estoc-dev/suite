@@ -8,11 +8,9 @@ import {
   CollectionQueryable,
   FunctionTable,
   type NamedFunction,
-  OutcomesBackend,
-  openOutcomesBackend,
   type Task,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { onTestFinished } from "vitest";
 import { type App, Client, type List, type ListedAction, Runtime, storeLists, type Trigger } from "../src/index.ts";
 
@@ -22,10 +20,10 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export const emptyQueryable = () => new CollectionQueryable(openOutcomesBackend(nodeDatabases()));
+export const emptyQueryable = () => new CollectionQueryable(new BlobsBackend(nodeDatabase()));
 
-export async function queryableOfNote(backend = new BlobsBackend(nodeDatabases())): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new OutcomesBackend(backend));
+export async function queryableOfNote(backend = new BlobsBackend(nodeDatabase())): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(backend);
   await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
   return queryable;
 }
@@ -41,7 +39,7 @@ export function backendWithFailingBlobCounts(): {
       override blobCount() {
         return isFailing ? Promise.reject(new Error("the blobs gave no count")) : super.blobCount();
       }
-    })(nodeDatabases()),
+    })(nodeDatabase()),
     failBlobCounts() {
       isFailing = true;
     },
@@ -92,7 +90,7 @@ export const appListing = (
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
 export const queryableOfApp = ({ functions }: App): CollectionQueryable =>
-  new CollectionQueryable(openOutcomesBackend(nodeDatabases()), new FunctionTable(functions));
+  new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(functions));
 
 export function clientOf(queryable: CollectionQueryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();

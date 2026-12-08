@@ -7,14 +7,12 @@ import {
   CollectionQueryable,
   inboundSchema,
   memberObjectOf,
-  OutcomesBackend,
-  openOutcomesBackend,
   ReceiveBundleTask,
   recordedStatements,
   recordSchema,
   Tasks,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import {
   type MailboxData,
@@ -38,10 +36,7 @@ const signature = await signatures.sign(hello, alice, await publish(alice, { at:
 const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
-async function postAt(
-  network: MemoryNetwork,
-  queryable = new CollectionQueryable(openOutcomesBackend(nodeDatabases())),
-) {
+async function postAt(network: MemoryNetwork, queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()))) {
   let now = 1000;
   return { queryable, post: new Post(new Tasks(queryable, () => now++), { transports: [network.transport] }) };
 }
@@ -50,16 +45,16 @@ async function handOver({ queryable }: { readonly queryable: CollectionQueryable
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
 }
 
-async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabases())) {
-  const at = await postAt(network, new CollectionQueryable(new OutcomesBackend(backend)));
+async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
+  const at = await postAt(network, new CollectionQueryable(backend));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await handOver(at, mailbox);
   return { ...at, queue, mailbox };
 }
 
-async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabases())) {
-  const at = await postAt(network, new CollectionQueryable(new OutcomesBackend(backend)));
+async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
+  const at = await postAt(network, new CollectionQueryable(backend));
   const queue = network.queue();
   const inbox = await at.post.openInbox(() => queue.transport);
   return { ...at, queue, inbox };
@@ -157,7 +152,7 @@ describe("an outbox", () => {
       override get(link: Link<unknown>): Promise<Uint8Array | undefined> {
         return link === lostLink ? Promise.resolve(undefined) : super.get(link);
       }
-    })(nodeDatabases());
+    })(nodeDatabase());
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network, backend);
     await queryable.store.commit({ roots: [signature.link], blobs: signatureBlobs });
@@ -236,8 +231,8 @@ describe("an inbox", () => {
       override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
-    })(nodeDatabases());
-    const { queryable, post } = await postAt(network, new CollectionQueryable(new OutcomesBackend(backend)));
+    })(nodeDatabase());
+    const { queryable, post } = await postAt(network, new CollectionQueryable(backend));
 
     const inbox = await post.openInbox(() => network.queue().transport);
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox]);
@@ -305,7 +300,7 @@ describe("an inbox", () => {
       override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
         return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
       }
-    })(nodeDatabases());
+    })(nodeDatabase());
     const { queryable, queue, inbox } = await openReceiver(network, backend);
     await sendTo(network, queryable, inbox.mailbox, signatureBlobs);
     const ciphertext = queue.takeOne();

@@ -5,16 +5,16 @@ import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
+  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
-  openOutcomesBackend,
   ReceiveBundleTask,
   recordedStatements,
   type Store,
   Tasks,
   type UniformCollection,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import {
   cardSchema,
   contactSchema,
@@ -35,7 +35,7 @@ export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519
 
 export const newQueryable = (): CollectionQueryable =>
   new CollectionQueryable(
-    openOutcomesBackend(nodeDatabases()),
+    new BlobsBackend(nodeDatabase()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
   );
 

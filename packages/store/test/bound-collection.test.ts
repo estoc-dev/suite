@@ -2,6 +2,7 @@ import { type EncodedObject, encodeObject, LinkValue, type ValueMap } from "@est
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
+  BlobsBackend,
   type Collection,
   CollectionQueryable,
   failureSchema,
@@ -9,10 +10,9 @@ import {
   indexOver,
   linkedBlob,
   memberObjectOf,
-  openOutcomesBackend,
   successSchema,
 } from "../src/index.ts";
-import { memoryDatabases } from "./databases.ts";
+import { memoryDatabase } from "./databases.ts";
 import { functionGiving, functionOverObjects, functionsMade, heldLinksIn, indexOverObjects } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -39,7 +39,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
+  const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
   await queryable.store.commit(batchOf(...objects));
   return queryable;
 }

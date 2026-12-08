@@ -4,16 +4,16 @@ import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
+  BlobsBackend,
   CollectionQueryable,
   earliestArrivals,
   FunctionTable,
-  openOutcomesBackend,
   perform,
   recordedStatements,
   Tasks,
   writtenObjectSchema,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
 
@@ -24,7 +24,7 @@ const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
   new CollectionQueryable(
-    openOutcomesBackend(nodeDatabases()),
+    new BlobsBackend(nodeDatabase()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 const tasksOver = (queryable: CollectionQueryable, tellBlobCount?: (blobCount: number) => void) =>

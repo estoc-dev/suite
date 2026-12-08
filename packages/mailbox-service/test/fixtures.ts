@@ -14,9 +14,9 @@ import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@e
 import { peopleFunctions } from "@estoc/people";
 import {
   arrivalFunctions,
+  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
-  openOutcomesBackend,
   type Reading,
   recordedStatements,
   type Store,
@@ -24,7 +24,7 @@ import {
   Tasks,
   writtenObjectSchema,
 } from "@estoc/store";
-import { nodeDatabases } from "@estoc/store/node";
+import { nodeDatabase } from "@estoc/store/node";
 import { assert, onTestFinished } from "vitest";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { type MailboxTerms, mailboxServiceFunctions, type ServiceData, serviceSchema } from "../src/index.ts";
@@ -36,7 +36,7 @@ import { WriteIdentityVersionTask } from "../src/write-identity-version-task.ts"
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
-export const memoryQueryable = (backend = openOutcomesBackend(nodeDatabases())): CollectionQueryable =>
+export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): CollectionQueryable =>
   new CollectionQueryable(
     backend,
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),

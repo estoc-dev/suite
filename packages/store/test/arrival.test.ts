@@ -9,12 +9,11 @@ import {
   CollectionQueryable,
   earliestArrivals,
   FunctionTable,
-  OutcomesBackend,
   ReceiveBundleTask,
   type UniformCollection,
   writtenObjectsOf,
 } from "../src/index.ts";
-import { memoryDatabases } from "./databases.ts";
+import { memoryDatabase } from "./databases.ts";
 import { tasksAt } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -47,8 +46,8 @@ async function timesIn(arrivals: UniformCollection<ArrivalData>, link: Link<unkn
 }
 
 function sides() {
-  const backend = new BlobsBackend(memoryDatabases());
-  const queryable = new CollectionQueryable(new OutcomesBackend(backend), functions);
+  const backend = new BlobsBackend(memoryDatabase());
+  const queryable = new CollectionQueryable(backend, functions);
   return {
     queryable,
     arrivals: () => arrivalsOf(queryable),
@@ -148,8 +147,8 @@ describe("when something came to a user's devices, by the records of a store", (
         if (!isCountable) throw new Error("the count is gone");
         return super.blobCount();
       }
-    })(memoryDatabases());
-    const queryable = new CollectionQueryable(new OutcomesBackend(backend), functions);
+    })(memoryDatabase());
+    const queryable = new CollectionQueryable(backend, functions);
     const ada = card("Ada");
     await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
     await queryable.store.commit(writtenObjectsOf([ada.link], 7));

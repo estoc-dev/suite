@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue, linkOf } from "@estoc/object";
-import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { any, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
@@ -294,6 +294,18 @@ describe("rows where a field holds a value", () => {
     const { snapshot, queryable } = await storeOfVaried();
     const rows = await queryable.rowsOf(snapshot, destinations.rowsWhere("to", toThere), []);
     expect(rows.map(({ data }) => data.to.link)).toEqual([toThere.link]);
+  });
+
+  it("are those that hold it as it is written, under a field that holds a value of any type", async () => {
+    const tagged = schema("Tagged", { tag: any() });
+    const [counted, named] = [encodeObject(tagged, { tag: 1 }), encodeObject(tagged, { tag: "1" })];
+    const store = newStore();
+    await store.commit({ roots: linksOf([counted, named]), blobs: [counted.bytes, named.bytes, ...tagged.blobs] });
+    const snapshot = await store.snapshot();
+    const queryable = new TableQueryable(store);
+
+    expect(linksOf(await queryable.rowsOf(snapshot, tableOf(tagged).rowsWhere("tag", 1), []))).toEqual([counted.link]);
+    expect(linksOf(await queryable.rowsOf(snapshot, tableOf(tagged).rowsWhere("tag", "1"), []))).toEqual([named.link]);
   });
 
   it("are not declared with a field that the rows compared have not, which the types refuse as well", () => {

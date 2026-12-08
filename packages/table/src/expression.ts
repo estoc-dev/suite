@@ -41,7 +41,7 @@ export const tableExpressionOf = <F extends ValueMap>(rowSchema: Schema<F>): Tab
   rowSchema,
 });
 
-/** why: told of the expression and not of the class of the rows, which says the same only to the compiler. */
+/** why: asked of the expression and not of the class of the rows, since a statement is written from the expression alone. */
 export const givesObjects = (expression: RowsExpression): boolean =>
   expression.of === "rowsWhere" ? givesObjects(expression.rows) : expression.of !== "rowsTaking";
 

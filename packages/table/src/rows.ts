@@ -144,8 +144,9 @@ export class Rows<F extends ValueMap> {
   }
 
   /**
-   * must: the objects linked to are the store's own only as far as the rows are, since what a row
-   * that comes of a stranger's object links to is whatever the stranger named.
+   * must: take no object linked to for the store's own because the rows are, since a statement that
+   * the store recorded may link to what a stranger sent. Where it has to be a statement of the
+   * store, ask whether a Record links to it.
    */
   linksAt<N extends string>(this: Rows<LinkedRow<N>>, field: N): Links {
     fieldOf(this.rowSchema, field);

@@ -38,7 +38,6 @@ class NodeConnection implements SqliteConnection {
   }
 
   attach(schemaName: string, database?: SqliteDatabase): void {
-    // why: a name is read by the SQLite that attaches it, and another would read it as a file of its own.
     if (database !== undefined && !(database instanceof NodeDatabase))
       throw new Error("the database to attach is not one that `nodeDatabase` gave");
     this.run("ATTACH DATABASE ? AS ?", [database?.name ?? memoryName, schemaName]);

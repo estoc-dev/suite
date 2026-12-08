@@ -29,7 +29,6 @@ class WasmConnection implements SqliteConnection {
   }
 
   attach(schemaName: string, database?: SqliteDatabase): void {
-    // why: a name is read by the SQLite that attaches it, and another would read it as a file of its own.
     if (database !== undefined && !(database instanceof WasmDatabase && database.sqlite3 === this.#sqlite3))
       throw new Error("the database to attach is not one of the SQLite that opened this connection");
     this.run("ATTACH DATABASE ? AS ?", [database?.name ?? memoryName, schemaName]);

@@ -29,7 +29,7 @@ import {
 } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
 import { OutcomesBackend } from "../../src/outcomes-backend.ts";
-import type { SqliteDatabase, SqliteValue } from "../../src/sqlite.ts";
+import type { SqliteConnection, SqliteDatabase, SqliteValue } from "../../src/sqlite.ts";
 import { wasmMemoryDatabase } from "../../src/wasm.ts";
 import {
   anything,
@@ -322,29 +322,30 @@ describe("a pair of backends with its outcomes and its blobs in files", () => {
    * why: `unix-none` gives the connections to a file no memory to share, as the files of an origin that
    * workers share give none, and SQLite keeps no log beside such a file.
    */
-  const namesByDatabase = new Map<SqliteDatabase, string>();
+  class DatabaseWithoutSharedMemory implements SqliteDatabase {
+    readonly name: string;
 
-  function databaseWithoutSharedMemory(path: string): SqliteDatabase {
-    const name = `${pathToFileURL(path).href}?vfs=unix-none`;
-    const database: SqliteDatabase = {
-      open() {
-        const connection = new DatabaseSync(name);
-        const run = (statement: string, values: readonly SqliteValue[]) =>
-          connection.prepare(statement).all(...values) as Record<string, SqliteValue>[];
-        return {
-          run,
-          attach(schemaName, attached) {
-            run("ATTACH DATABASE ? AS ?", [(attached && namesByDatabase.get(attached)) ?? ":memory:", schemaName]);
-          },
-          get isInTransaction() {
-            return connection.isTransaction;
-          },
-          close: () => connection.close(),
-        };
-      },
-    };
-    namesByDatabase.set(database, name);
-    return database;
+    constructor(path: string) {
+      this.name = `${pathToFileURL(path).href}?vfs=unix-none`;
+    }
+
+    open(): SqliteConnection {
+      const connection = new DatabaseSync(this.name);
+      const run = (statement: string, values: readonly SqliteValue[]) =>
+        connection.prepare(statement).all(...values) as Record<string, SqliteValue>[];
+      return {
+        run,
+        attach(schemaName, database) {
+          if (database !== undefined && !(database instanceof DatabaseWithoutSharedMemory))
+            throw new Error("the database to attach is not one without shared memory");
+          run("ATTACH DATABASE ? AS ?", [database?.name ?? ":memory:", schemaName]);
+        },
+        get isInTransaction() {
+          return connection.isTransaction;
+        },
+        close: () => connection.close(),
+      };
+    }
   }
 
   const makeFiles = async (): Promise<Required<FilePaths>> => ({
@@ -362,9 +363,9 @@ describe("a pair of backends with its outcomes and its blobs in files", () => {
 
   it("has SQLite sync each commit to either file, where it keeps no log beside them", async () => {
     const { blobsPath, keptOutcomesPath } = await makeFiles();
-    const blobs = new BlobsBackend(databaseWithoutSharedMemory(blobsPath));
+    const blobs = new BlobsBackend(new DatabaseWithoutSharedMemory(blobsPath));
     onTestFinished(() => blobs.close());
-    expect(syncSettingsOf(new OutcomesBackend(blobs, databaseWithoutSharedMemory(keptOutcomesPath)))).toEqual({
+    expect(syncSettingsOf(new OutcomesBackend(blobs, new DatabaseWithoutSharedMemory(keptOutcomesPath)))).toEqual({
       journalOfOutcomes: "delete",
       syncOfOutcomes: full,
       syncOfBlobs: extra,

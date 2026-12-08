@@ -13,7 +13,7 @@ import {
 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { BlobsBackend, type Store } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { arrivalFunctions, type Reading, type Task, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, onTestFinished } from "vitest";
@@ -29,7 +29,7 @@ export const signer = (scheme: CurveScheme, fill: number) =>
 
 export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): CollectionQueryable =>
   new CollectionQueryable(
-    backend,
+    new Store(backend),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
 

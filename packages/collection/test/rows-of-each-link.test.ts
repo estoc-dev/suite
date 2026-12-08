@@ -9,7 +9,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -47,7 +47,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()));
+  const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())));
   await queryable.store.commit(batchOf(...objects));
   return queryable;
 }

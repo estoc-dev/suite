@@ -21,7 +21,7 @@ const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Arra
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabase());
-  return { backend, queryable: new CollectionQueryable(backend, functionsMade()) };
+  return { backend, queryable: new CollectionQueryable(new Store(backend), functionsMade()) };
 }
 
 async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
@@ -79,12 +79,14 @@ describe("records", () => {
   it("are read once: listing them again asks the store for nothing, and one recorded later is read without those before it that are not in its closure", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = new CollectionQueryable(
-      new (class extends BlobsBackend {
-        override get(link: Link<unknown>) {
-          requestedLinks.push(link);
-          return super.get(link);
-        }
-      })(memoryDatabase()),
+      new Store(
+        new (class extends BlobsBackend {
+          override get(link: Link<unknown>) {
+            requestedLinks.push(link);
+            return super.get(link);
+          }
+        })(memoryDatabase()),
+      ),
     );
     const alice = card("Alice");
     const first = taken(alice, 1);
@@ -112,7 +114,7 @@ describe("records", () => {
         return blobCount;
       }
     })(memoryDatabase());
-    const queryable = new CollectionQueryable(backend);
+    const queryable = new CollectionQueryable(new Store(backend));
     const [first, second] = [card("Alice"), card("Bob")];
     await queryable.store.commit(batchOf([first], [...cardSchema.blobs]));
     const heldCount = (await heldLinksIn(queryable)).length;
@@ -243,7 +245,7 @@ describe("a store given a batch with roots and statements", () => {
         return super.put(putBlobs);
       }
     })(memoryDatabase());
-    const queryable = new CollectionQueryable(backend, functionsMade());
+    const queryable = new CollectionQueryable(new Store(backend), functionsMade());
     await queryable.store.commit({ roots: [alice.link], statements: [statement.link], blobs });
     expect(puts).toBe(1);
     expect(await queryable.store.get(alice.link)).toEqual(alice.bytes);

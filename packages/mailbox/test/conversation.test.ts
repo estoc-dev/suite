@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { CollectionQueryable, FunctionTable, indexOver, NamedFunction, recordedStatements } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, recordSchema } from "@estoc/store";
+import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -42,7 +42,7 @@ const deliveriesOfStatement = new NamedFunction(
 const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
 
 const newQueryable = () =>
-  new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable([deliveriesOfStatement]));
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable([deliveriesOfStatement]));
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];

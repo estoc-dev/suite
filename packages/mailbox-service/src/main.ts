@@ -3,7 +3,7 @@ import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { CreateIdentityTask } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { arrivalFunctions, Tasks } from "@estoc/task";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
@@ -37,7 +37,7 @@ async function start(): Promise<void> {
   const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
   const queryable = new CollectionQueryable(
-    backend,
+    new Store(backend),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
   const service = await loadMailboxService({
@@ -82,7 +82,7 @@ async function setUp(): Promise<void> {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const queryable = new CollectionQueryable(
-      backend,
+      new Store(backend),
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     );
     const tasks = new Tasks(queryable, Date.now);

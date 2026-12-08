@@ -1,6 +1,6 @@
 import { blobsOf, encodeObject, type Link } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -27,7 +27,7 @@ import {
 } from "./words.ts";
 
 const newQueryable = (backend = new BlobsBackend(memoryDatabase())) =>
-  new CollectionQueryable(backend, functionsMade());
+  new CollectionQueryable(new Store(backend), functionsMade());
 
 describe("what an index gave of a blob", () => {
   it("is kept for a snapshot taken before the one it was read of, where it gave no row as where it gave some", async () => {

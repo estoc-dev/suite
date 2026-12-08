@@ -1,6 +1,6 @@
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { CollectionQueryable, recordedStatements } from "../src/index.ts";
@@ -20,7 +20,7 @@ async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
 
 describe("a store", () => {
   it("keeps a Secret as any blob: reads it, lists it among its blobs, and gives it in a closure", async () => {
-    const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()));
+    const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await queryable.store.commit({
@@ -33,7 +33,7 @@ describe("a store", () => {
   });
 
   it("records a statement with the Secret it links to, and gives an index over records the link of the Secret", async () => {
-    const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+    const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await queryable.store.commit({

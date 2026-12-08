@@ -3,7 +3,7 @@ import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain
 import { encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { arrivalFunctions, earliestArrivals, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -16,7 +16,7 @@ const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
   new CollectionQueryable(
-    new BlobsBackend(nodeDatabase()),
+    new Store(new BlobsBackend(nodeDatabase())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 const tasksOver = (queryable: CollectionQueryable, tellBlobCount?: (blobCount: number) => void) =>

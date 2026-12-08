@@ -3,7 +3,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { actorSigningWith, peopleFunctions } from "@estoc/people";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { arrivalFunctions, Tasks } from "@estoc/task";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
@@ -31,7 +31,7 @@ export interface TestMailbox {
 export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   const signer = SoftwareSigner.fromSecretKey(ed25519, IDENTITY_KEY);
   const queryable = new CollectionQueryable(
-    new BlobsBackend(nodeDatabase()),
+    new Store(new BlobsBackend(nodeDatabase())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
   const tasks = new Tasks(queryable, Date.now);

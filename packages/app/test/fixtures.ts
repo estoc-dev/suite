@@ -2,7 +2,7 @@ import { type Channel, portChannel } from "@estoc/channel";
 import { CollectionQueryable, FunctionTable, type NamedFunction } from "@estoc/collection";
 import { type EncodedObject, encodeObject, LinkValue, linkOf, rootSchema, type ValueMap } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
-import { type Batch, BlobsBackend } from "@estoc/store";
+import { type Batch, BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { actionOver, type Task } from "@estoc/task";
 import { onTestFinished } from "vitest";
@@ -14,10 +14,10 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export const emptyQueryable = () => new CollectionQueryable(new BlobsBackend(nodeDatabase()));
+export const emptyQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
 
 export async function queryableOfNote(backend = new BlobsBackend(nodeDatabase())): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(backend);
+  const queryable = new CollectionQueryable(new Store(backend));
   await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
   return queryable;
 }
@@ -84,7 +84,7 @@ export const appListing = (
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
 export const queryableOfApp = ({ functions }: App): CollectionQueryable =>
-  new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(functions));
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(functions));
 
 export function clientOf(queryable: CollectionQueryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();

@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -30,7 +30,7 @@ const wordOf = (text: string) => encodeObject(word, { word: text });
 const [greeting, blank, unread] = [noteOf("hello world"), noteOf(""), noteOf("almost !unread")];
 
 async function queryableHolding(...notes: readonly EncodedObject[]): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+  const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
   await queryable.store.commit({
     roots: notes.map(({ link }) => link),
     blobs: [...notes.map(({ bytes }) => bytes), ...note.blobs],

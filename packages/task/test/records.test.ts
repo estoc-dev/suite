@@ -9,7 +9,7 @@ import {
   readObjectNaming,
 } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, joinedBatch } from "@estoc/store";
+import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import {
   functionGiving,
@@ -34,7 +34,7 @@ const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Arra
   blobs: [...statements.map(({ bytes }) => bytes), ...blobs],
 });
 
-const newQueryable = () => new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
 async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
   const listed: T[] = [];

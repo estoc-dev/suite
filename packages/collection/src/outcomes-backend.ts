@@ -1,5 +1,5 @@
 import type { Link } from "@estoc/object";
-import { type BlobsBackend, firstBlobs } from "@estoc/store";
+import { firstBlobs } from "@estoc/store";
 import {
   joined,
   runInTransactionOn,
@@ -177,12 +177,11 @@ function* sqlKeeping(
 }
 
 export class OutcomesBackend {
-  readonly blobs: BlobsBackend;
   readonly #connection: SqliteConnection;
 
-  constructor(blobs: BlobsBackend, database?: SqliteDatabase) {
-    this.blobs = blobs;
-    this.#connection = blobs.connection;
+  /** must: `connection` is that of the blobs whose outcomes are kept. */
+  constructor(connection: SqliteConnection, database?: SqliteDatabase) {
+    this.#connection = connection;
     this.#connection.attach("kept", database);
     try {
       // why: the outcomes are worked out again of the blobs, so their last commits may be lost with the power.

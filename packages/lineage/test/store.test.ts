@@ -15,7 +15,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -50,7 +50,7 @@ const headsOfItems: HeadIndex = indexOver(writtenObjects, headsOfEachItem);
 
 const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
   new CollectionQueryable(
-    new BlobsBackend(nodeDatabase()),
+    new Store(new BlobsBackend(nodeDatabase())),
     new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
   );
 

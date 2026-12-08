@@ -1,6 +1,6 @@
 import { encodeObject, type Link, LinkValue, linkOf, rootSchema } from "@estoc/object";
 import { type DataOf, link, optional, schema, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, RefusedBatch } from "@estoc/store";
+import { type Batch, BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { CollectionQueryable } from "../src/index.ts";
@@ -15,7 +15,7 @@ const batchOf = (
   blobs: Iterable<Uint8Array> = [],
 ): Batch => ({ roots: objects.map(({ link }) => link), blobs: [...objects.map(({ bytes }) => bytes), ...blobs] });
 
-const newQueryable = () => new CollectionQueryable(new BlobsBackend(memoryDatabase()));
+const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())));
 
 describe("a queryable of a store", () => {
   it("lists each blob after the blobs it links to, and where it was when the blob is written again", async () => {

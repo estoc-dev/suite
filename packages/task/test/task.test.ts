@@ -1,7 +1,7 @@
 import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, linkOf, readObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend, joinedBatch, RefusedBatch } from "@estoc/store";
+import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { functionsMade, heldLinksIn, indexOverObjects } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -26,7 +26,7 @@ async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   return texts;
 }
 
-const newQueryable = () => new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
 const ticking = (start: number) => {
   let at = start;

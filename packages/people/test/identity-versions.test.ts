@@ -1,7 +1,7 @@
 import { CollectionQueryable, FunctionTable, failureSchema, type UniformCollection } from "@estoc/collection";
 import { ed25519, eip191, type SignedIdentityObject } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -47,7 +47,10 @@ async function queryableHolding(
   roots: readonly Link<unknown>[],
   blobs: readonly Uint8Array[],
 ): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+  const queryable = new CollectionQueryable(
+    new Store(new BlobsBackend(nodeDatabase())),
+    new FunctionTable(peopleFunctions),
+  );
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   return queryable;
 }

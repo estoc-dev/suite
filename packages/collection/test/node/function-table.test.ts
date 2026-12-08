@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -29,7 +29,7 @@ async function makeFilesHoldingNote(): Promise<Files> {
 }
 
 const queryableOn = ({ blobs, keptOutcomes }: Files, functions: FunctionTable) =>
-  new CollectionQueryable(openBlobs(blobs), functions, keptOutcomes);
+  new CollectionQueryable(new Store(openBlobs(blobs)), functions, keptOutcomes);
 
 async function snapshotOn(files: Files, functions: FunctionTable): Promise<Collection> {
   const queryable = queryableOn(files, functions);

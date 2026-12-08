@@ -6,11 +6,17 @@ import { OutcomesBackend } from "../../../src/outcomes-backend.ts";
 import type { Attachment, Call, Medium, Put, PutBeside, Reply } from "./calls.ts";
 
 interface OpenBackend {
-  readonly backend: OutcomesBackend;
+  readonly blobs: BlobsBackend;
+  readonly outcomes: OutcomesBackend;
   readonly otherDatabases: readonly SqliteDatabase[];
 }
 
 const openBackends = new Map<string, Promise<OpenBackend>>();
+
+const pairOn = (blobs: BlobsBackend, database?: SqliteDatabase) => ({
+  blobs,
+  outcomes: new OutcomesBackend(blobs.connection, database),
+});
 
 const open = async (
   medium: Medium,
@@ -19,12 +25,12 @@ const open = async (
   otherNames: readonly string[],
 ): Promise<OpenBackend> =>
   medium === "memory"
-    ? { backend: new OutcomesBackend(new BlobsBackend(await wasmMemoryDatabase())), otherDatabases: [] }
+    ? { ...pairOn(new BlobsBackend(await wasmMemoryDatabase())), otherDatabases: [] }
     : openOriginDirectory(
         directory,
         [`${fileNamePrefix}blobs`, `${fileNamePrefix}kept-outcomes`, ...otherNames],
         ([blobs, keptOutcomes, ...otherDatabases]) => ({
-          backend: new OutcomesBackend(new BlobsBackend(blobs), keptOutcomes),
+          ...pairOn(new BlobsBackend(blobs), keptOutcomes),
           otherDatabases,
         }),
       );
@@ -43,25 +49,24 @@ function openBackendIn(
   return backend;
 }
 
-async function putAndReadTexts(backend: OutcomesBackend, texts: readonly string[]): Promise<string[]> {
+async function putAndReadTexts({ blobs, outcomes }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   for (const text of texts) {
     const bytes = new TextEncoder().encode(text);
-    await backend.blobs.put(new Map([[linkOf(bytes), bytes]]));
+    await blobs.put(new Map([[linkOf(bytes), bytes]]));
   }
-  const links = await backend.linksOf({ of: "blobs", blobCount: await backend.blobs.blobCount() });
-  const held = await Promise.all(links.map((link) => backend.blobs.get(link)));
+  const links = await outcomes.linksOf({ of: "blobs", blobCount: await blobs.blobCount() });
+  const held = await Promise.all(links.map((link) => blobs.get(link)));
   return held.map((bytes) => new TextDecoder().decode(bytes));
 }
 
 async function putAndReadHeldTexts({ medium, directory, fileNamePrefix, texts }: Put): Promise<string[]> {
-  const { backend } = await openBackendIn(medium, directory, fileNamePrefix);
-  return putAndReadTexts(backend, texts);
+  return putAndReadTexts(await openBackendIn(medium, directory, fileNamePrefix), texts);
 }
 
 async function putAndReadTextsBeside({ heldTexts, besideTexts }: PutBeside): Promise<string[][]> {
-  const { backend, otherDatabases } = await openBackendIn("directory", "/store", "", ["beside"]);
+  const backend = await openBackendIn("directory", "/store", "", ["beside"]);
   const { connection } = backend.blobs;
-  connection.attach("beside", otherDatabases[0]);
+  connection.attach("beside", backend.otherDatabases[0]);
   try {
     runOn(connection, sql`CREATE TABLE IF NOT EXISTS beside.texts (text TEXT NOT NULL)`);
     runInTransactionOn(
@@ -76,8 +81,8 @@ async function putAndReadTextsBeside({ heldTexts, besideTexts }: PutBeside): Pro
 }
 
 async function attachAcross({ connection, directory }: Attachment): Promise<string[][]> {
-  const { backend } = await openBackendIn(connection.medium, connection.directory);
-  await openOriginDirectory(directory, ["blobs"], ([blobs]) => backend.blobs.connection.attach("across", blobs));
+  const { blobs: held } = await openBackendIn(connection.medium, connection.directory);
+  await openOriginDirectory(directory, ["blobs"], ([blobs]) => held.connection.attach("across", blobs));
   return [];
 }
 

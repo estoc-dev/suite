@@ -1,7 +1,7 @@
 import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { ed25519, eip191, identityKit, solanaOffchain, verify } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { perform, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-const newQueryable = () => new CollectionQueryable(new BlobsBackend(nodeDatabase()));
+const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
 const tasksOver = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
 
 const recordsOf = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>

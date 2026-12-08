@@ -1,6 +1,5 @@
 import type { Link } from "@estoc/object";
-import type { BlobsBackend } from "@estoc/store";
-import { type Snapshot, Store } from "@estoc/store";
+import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { readMembers } from "./collection-object.ts";
@@ -23,9 +22,9 @@ class CollectionQueryableOf implements CollectionQueryable {
   readonly #backend: OutcomesBackend;
   readonly #functions: FunctionTable;
 
-  constructor(blobs: BlobsBackend, functions: FunctionTable = new FunctionTable([]), database?: SqliteDatabase) {
-    this.store = new Store(blobs);
-    this.#backend = new OutcomesBackend(blobs, database);
+  constructor(store: SqliteStore, functions: FunctionTable = new FunctionTable([]), database?: SqliteDatabase) {
+    this.store = store;
+    this.#backend = new OutcomesBackend(store.connection, database);
     this.#functions = functions;
   }
 
@@ -45,11 +44,11 @@ class CollectionQueryableOf implements CollectionQueryable {
 }
 
 /**
- * - why: given the backend of the blobs and no store, since its database is attached to the connection of
- *   that backend, and a store passed beside it could be of another.
+ * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
+ *   blobs is built on that store to read the same snapshot.
  * - why: the outcomes kept in `database` are not tied to one file of blobs; what a mapping gives of a blob
  *   depends on the blob and its closure alone, so several of these may keep to the same file, each on a
- *   backend of its own. Left out, they are kept in memory.
+ *   store of its own.
  * - must: give `database` a file of its own, apart from that of any blobs.
  * - must: what reads an outcome kept there takes it as what the mapping gave, with nothing to check it
  *   against, so the file of the outcomes is trusted as that of the blobs is.
@@ -61,7 +60,7 @@ class CollectionQueryableOf implements CollectionQueryable {
  *   it where only its user can read it.
  */
 export const CollectionQueryable: new (
-  blobs: BlobsBackend,
+  store: SqliteStore,
   functions?: FunctionTable,
   database?: SqliteDatabase,
 ) => CollectionQueryable = CollectionQueryableOf;

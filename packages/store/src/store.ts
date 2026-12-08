@@ -1,6 +1,7 @@
 import { type Bytes, type Link, linkOf } from "@estoc/object";
 import { type Batch, closureIn, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
+import type { SqliteConnection } from "./sqlite.ts";
 
 /**
  * why: a count and not the links, since a blob is put after the blobs it links to and none is deleted,
@@ -37,6 +38,11 @@ export interface Store {
   snapshotAt(blobCount: number): Promise<Snapshot>;
 }
 
+/** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
+export interface SqliteStore extends Store {
+  readonly connection: SqliteConnection;
+}
+
 class SnapshotOfFirst implements Snapshot {
   readonly blobCount: number;
   readonly #store: Store;
@@ -63,11 +69,13 @@ class SnapshotOfFirst implements Snapshot {
   }
 }
 
-export class StoreOf implements Store {
+export class StoreOf implements SqliteStore {
+  readonly connection: SqliteConnection;
   readonly #backend: BlobsBackend;
 
   constructor(backend: BlobsBackend) {
     this.#backend = backend;
+    this.connection = backend.connection;
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
@@ -105,4 +113,4 @@ export class StoreOf implements Store {
   }
 }
 
-export const Store: new (backend: BlobsBackend) => Store = StoreOf;
+export const Store: new (backend: BlobsBackend) => SqliteStore = StoreOf;

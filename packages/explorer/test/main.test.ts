@@ -60,7 +60,7 @@ async function start(args: readonly string[]) {
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    const queryable = new CollectionQueryable(backend);
+    const queryable = new CollectionQueryable(new Store(backend));
     return await queryable.collectionOf(await queryable.store.snapshot()).members();
   } finally {
     backend.close();
@@ -98,7 +98,7 @@ async function writeSignedNote(database: string) {
 async function openInboxAt(origin: string, database: string, signedIdentity: Link<unknown>) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    const queryable = new CollectionQueryable(backend, new FunctionTable(explorerApp.functions));
+    const queryable = new CollectionQueryable(new Store(backend), new FunctionTable(explorerApp.functions));
     const tasks = new Tasks(queryable, Date.now);
     const {
       accountOffers: [accountOffer],
@@ -210,7 +210,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabase(database));
-    await new CollectionQueryable(backend).store.commit({
+    await new Store(backend).commit({
       roots: [mailbox.link, note.link],
       blobs: [...blobsOf(mailbox), ...blobsOf(transport), ...blobsOf(note)],
     });
@@ -233,7 +233,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
     const reopened = new BlobsBackend(nodeDatabase(database));
     onTestFinished(() => reopened.close());
-    const queryable = new CollectionQueryable(reopened);
+    const queryable = new CollectionQueryable(new Store(reopened));
     const outbounds: unknown[] = [];
     for (const statement of await recordedStatements
       .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
@@ -250,7 +250,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { mailbox, blobs } = await openInboxAt((await startService()).origin, database, signedIdentity.link);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
-    const sender = new CollectionQueryable(new BlobsBackend(nodeDatabase()));
+    const sender = new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
     await sender.store.commit({ roots: [mailbox, posted.link], blobs: [...blobs, ...blobsOf(posted)] });
     const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
     await outbox.send(posted.link);

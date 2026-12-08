@@ -9,7 +9,7 @@ import {
 import { ed25519, eip191 } from "@estoc/identity";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { arrivalFunctions, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -39,7 +39,7 @@ interface HeldObject {
 
 const emptyQueryable = () =>
   new CollectionQueryable(
-    new BlobsBackend(nodeDatabase()),
+    new Store(new BlobsBackend(nodeDatabase())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 

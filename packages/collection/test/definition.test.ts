@@ -13,7 +13,7 @@ import {
   type Schema,
 } from "@estoc/object";
 import { array, integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, recordSchema } from "@estoc/store";
+import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -51,7 +51,7 @@ const cardOf = (title: string, owned: Link<unknown> = ada.link) =>
 const closure = [lisbon.bytes, ada.bytes, ...schemas];
 
 async function queryableRecording(...statements: readonly EncodedObject[]): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+  const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
   await queryable.store.commit({
     statements: statements.map(({ link }) => link),
     blobs: [...statements.map(({ bytes }) => bytes), ...closure],
@@ -109,12 +109,14 @@ describe("an index of rows taken along paths, reading the statements recorded", 
   it("reads the statements with their closures, and no other blob held", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = new CollectionQueryable(
-      new (class extends BlobsBackend {
-        override get(link: Link<unknown>) {
-          requestedLinks.push(link);
-          return super.get(link);
-        }
-      })(memoryDatabase()),
+      new Store(
+        new (class extends BlobsBackend {
+          override get(link: Link<unknown>) {
+            requestedLinks.push(link);
+            return super.get(link);
+          }
+        })(memoryDatabase()),
+      ),
     );
     const [statement, other] = [cardOf("a"), encodeObject(place, { city: "Porto" })];
     await queryable.store.commit({ statements: [statement.link], blobs: [statement.bytes, ...closure] });
@@ -140,7 +142,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     );
     const statements = people.map((bytes) => linkOf(bytes));
     const decode = vi.spyOn(objectFormat, "decode");
-    const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()));
+    const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())));
     await queryable.store.commit({ statements, blobs: [...people, ...closure] });
     expect(await titlesIn(queryable, titles)).toEqual([]);
     const decodedLinks = decode.mock.calls.map(([bytes]) => linkOf(bytes));
@@ -324,7 +326,7 @@ describe("the definition of an index", () => {
 
   it("is written to a store with the schemas, where its paths are read at its link", async () => {
     const { definition, rowSchema } = heldObjects;
-    const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()));
+    const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())));
     await queryable.store.commit({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
     const written = await readObjectFitting(queryable.store, definition.link, definition.schema);
     expect(written?.data).toEqual({

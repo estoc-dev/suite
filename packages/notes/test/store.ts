@@ -1,6 +1,6 @@
 import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { perform, Tasks } from "@estoc/task";
 import {
@@ -13,7 +13,7 @@ import {
 } from "../src/index.ts";
 
 export const newQueryable = () =>
-  new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(notesFunctions));
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(notesFunctions));
 
 export const tasksAt = (queryable: CollectionQueryable, at: number) => new Tasks(queryable, () => at);
 

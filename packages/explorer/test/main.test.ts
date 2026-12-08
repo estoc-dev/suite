@@ -210,7 +210,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabase(database));
-    await new CollectionQueryable(new Store(backend)).store.commit({
+    await new Store(backend).commit({
       roots: [mailbox.link, note.link],
       blobs: [...blobsOf(mailbox), ...blobsOf(transport), ...blobsOf(note)],
     });

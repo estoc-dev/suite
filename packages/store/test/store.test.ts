@@ -1,6 +1,6 @@
 import { digestOf, encodeObject, type Link, LinkValue, linkOf, rootSchema } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
 
@@ -181,6 +181,14 @@ describe("a store", () => {
     const outer = object({ inner: new LinkValue(inner.link) });
     await store.commit(batchOf([outer], [inner.bytes, image, ...anything.blobs]));
     expect(order).toEqual([rootSchema.link, anything.link, linkOf(image), inner.link, outer.link]);
+  });
+});
+
+describe("a store just made", () => {
+  it("gives the connection of its backend, which the type of a store that is handed on leaves out", () => {
+    const backend = new BlobsBackend(memoryDatabase());
+    expect(new Store(backend).connection).toBe(backend.connection);
+    expectTypeOf<Store>().not.toHaveProperty("connection");
   });
 });
 

@@ -13,6 +13,7 @@ import {
   ObjectValue,
   objectFormat,
   readObjectFitting,
+  rootSchema,
 } from "@estoc/object";
 import { any, array, boolean, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -29,9 +30,9 @@ import {
   NamedFunction,
   successSchema,
 } from "../../src/index.ts";
-import { OutcomesBackend } from "../../src/outcomes-backend.ts";
 import {
   anything,
+  type BackendPair,
   blobsOf,
   describeBackend,
   failureKept,
@@ -45,6 +46,7 @@ import {
   object,
   otherInput,
   otherMapping,
+  pairOn,
   rowsGiven,
   rowsKept,
   rowsWithValues,
@@ -71,13 +73,13 @@ interface FilePaths {
   readonly keptOutcomesPath?: string;
 }
 
-const openPair = ({ blobsPath, keptOutcomesPath }: FilePaths = {}): OutcomesBackend =>
-  new OutcomesBackend(
+const openPair = ({ blobsPath, keptOutcomesPath }: FilePaths = {}): BackendPair =>
+  pairOn(
     new BlobsBackend(nodeDatabase(blobsPath)),
     keptOutcomesPath === undefined ? undefined : nodeDatabase(keptOutcomesPath),
   );
 
-function open(files?: FilePaths): OutcomesBackend {
+function open(files?: FilePaths): BackendPair {
   const backend = openPair(files);
   onTestFinished(() => backend.blobs.close());
   return backend;
@@ -139,8 +141,8 @@ describe("a pair of backends with its blobs in a file", () => {
     database.close();
     const reader = openBlobsAt(path);
     expect(await reader.blobs.blobCount()).toBe(3);
-    expect(await reader.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
-    expect(await reader.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
+    expect(await reader.outcomes.linksOf({ of: "blobs", blobCount: 3 })).toEqual([a, b, c]);
+    expect(await reader.outcomes.linksOf({ of: "blobs", blobCount: 2 })).toEqual([a, b]);
   });
 });
 
@@ -195,7 +197,7 @@ describe("a pair of backends given the paths of its files", () => {
     process.chdir(join(folder, "blobs"));
     const [blobs, keptOutcomes] = [nodeDatabase("blobs.db"), nodeDatabase("kept.db")];
     process.chdir(join(folder, "kept"));
-    const backend = new OutcomesBackend(new BlobsBackend(blobs), keptOutcomes);
+    const backend = pairOn(new BlobsBackend(blobs), keptOutcomes);
     onTestFinished(() => backend.blobs.close());
     await backend.blobs.put(blobsOf("one"));
     await keep(backend, mapping, input, rowsGiven());
@@ -308,7 +310,7 @@ describe("a pair of backends with its outcomes and its blobs in files", () => {
   const [normal, full, extra] = [1, 2, 3];
 
   /** why: SQLite holds how it syncs for one connection, so it is read on the one the backends run on. */
-  function syncSettingsOf({ blobs }: OutcomesBackend) {
+  function syncSettingsOf({ blobs }: BackendPair) {
     const settingOf = (name: string) => Object.values(blobs.connection.run(`PRAGMA ${name}`, [])[0] ?? {})[0];
     return {
       journalOfOutcomes: settingOf("kept.journal_mode"),
@@ -364,7 +366,7 @@ describe("a pair of backends with its outcomes and its blobs in files", () => {
     const { blobsPath, keptOutcomesPath } = await makeFiles();
     const blobs = new BlobsBackend(new DatabaseWithoutSharedMemory(blobsPath));
     onTestFinished(() => blobs.close());
-    expect(syncSettingsOf(new OutcomesBackend(blobs, new DatabaseWithoutSharedMemory(keptOutcomesPath)))).toEqual({
+    expect(syncSettingsOf(pairOn(blobs, new DatabaseWithoutSharedMemory(keptOutcomesPath)))).toEqual({
       journalOfOutcomes: "delete",
       syncOfOutcomes: full,
       syncOfBlobs: extra,
@@ -395,7 +397,7 @@ describe("a pair of backends on files that another connection is writing", () =>
     await once(writer, "message");
   }
 
-  async function openFiles(): Promise<{ backend: OutcomesBackend; files: Required<FilePaths> }> {
+  async function openFiles(): Promise<{ backend: BackendPair; files: Required<FilePaths> }> {
     const files = {
       blobsPath: await makeTemporaryPath(),
       keptOutcomesPath: await makeTemporaryPath(),
@@ -426,14 +428,12 @@ describe("a pair of backends whose outcomes fail to open", () => {
     const fileOfOutcomes = openDatabaseAt(keptOutcomesPath);
     // why: SQLite makes no table under the name of an index, though told to make it only where there is none.
     fileOfOutcomes.exec("CREATE TABLE other (value); CREATE INDEX outcomes ON other (value)");
-    expect(() => new OutcomesBackend(blobs, nodeDatabase(keptOutcomesPath))).toThrow(
-      "there is already an index named outcomes",
-    );
+    expect(() => pairOn(blobs, nodeDatabase(keptOutcomesPath))).toThrow("there is already an index named outcomes");
     const held = blobsOf("one");
     await blobs.put(held);
 
     fileOfOutcomes.exec("DROP INDEX outcomes");
-    const backend = new OutcomesBackend(blobs, nodeDatabase(keptOutcomesPath));
+    const backend = pairOn(blobs, nodeDatabase(keptOutcomesPath));
     await keep(backend, mapping, input, rowsGiven("a row"));
     expect(await heldLinksOf(backend)).toEqual([...held.keys()]);
     expect(await keptIn(backend, mapping, input)).toEqual(rowsKept("a row"));
@@ -441,24 +441,32 @@ describe("a pair of backends whose outcomes fail to open", () => {
 });
 
 describe("a collection queryable given a database of another SQLite than its blobs are opened by", () => {
-  it("is refused where the blobs are in the memory of SQLite in WASM, with no file made at the path given", async () => {
+  const note = object({ text: "hello" });
+  const linksWithNote = [rootSchema.link, anything.link, note.link];
+
+  async function storeHoldingNote(blobs: BlobsBackend) {
+    const store = new Store(blobs);
+    await store.commit({ roots: [note.link], blobs: [note.bytes, ...anything.blobs] });
+    return { store, snapshot: await store.snapshot() };
+  }
+
+  it("is refused where the blobs are in the memory of SQLite in WASM, with no file made at the path given, and one made on the store after reads a snapshot taken before", async () => {
     const blobs = new BlobsBackend(await wasmMemoryDatabase());
     onTestFinished(() => blobs.close());
+    const { store, snapshot } = await storeHoldingNote(blobs);
     const path = await makeTemporaryPath();
-    expect(() => new CollectionQueryable(new Store(blobs), functionsMade(), nodeDatabase(path))).toThrow(
+    expect(() => new CollectionQueryable(store, functionsMade(), nodeDatabase(path))).toThrow(
       "not one that `wasmMemoryDatabase` or `openOriginDirectory` gave",
     );
     await expect(access(path)).rejects.toThrow(/ENOENT/);
-    await new CollectionQueryable(new Store(blobs)).store.snapshot();
+    expect(await new CollectionQueryable(store).collectionOf(snapshot).members()).toEqual(linksWithNote);
   });
 
-  it("is refused where the blobs are in a file of Node", async () => {
-    const blobs = openBlobs(await makeTemporaryPath());
+  it("is refused where the blobs are in a file of Node, and one made on the store after reads a snapshot taken before", async () => {
+    const { store, snapshot } = await storeHoldingNote(openBlobs(await makeTemporaryPath()));
     const database = await wasmMemoryDatabase();
-    expect(() => new CollectionQueryable(new Store(blobs), functionsMade(), database)).toThrow(
-      "not one that `nodeDatabase` gave",
-    );
-    await new CollectionQueryable(new Store(blobs)).store.snapshot();
+    expect(() => new CollectionQueryable(store, functionsMade(), database)).toThrow("not one that `nodeDatabase` gave");
+    expect(await new CollectionQueryable(store).collectionOf(snapshot).members()).toEqual(linksWithNote);
   });
 });
 

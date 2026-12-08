@@ -1,6 +1,7 @@
 import { type Bytes, type Link, linkOf } from "@estoc/object";
 import { type Batch, closureIn, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
+import type { SqliteConnection } from "./sqlite.ts";
 
 /**
  * why: a count and not the links, since a blob is put after the blobs it links to and none is deleted,
@@ -29,14 +30,17 @@ export interface Snapshot {
  *   same object, with the same link.
  */
 export interface Store {
-  /** why: what queries the blobs is built on a store, and attaches a database of its own to the connection of its backend. */
-  readonly backend: BlobsBackend;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   commit(batch: Batch): Promise<number>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
   snapshot(): Promise<Snapshot>;
   snapshotAt(blobCount: number): Promise<Snapshot>;
+}
+
+/** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
+export interface SqliteStore extends Store {
+  readonly connection: SqliteConnection;
 }
 
 class SnapshotOfFirst implements Snapshot {
@@ -65,17 +69,19 @@ class SnapshotOfFirst implements Snapshot {
   }
 }
 
-export class StoreOf implements Store {
-  readonly backend: BlobsBackend;
+export class StoreOf implements SqliteStore {
+  readonly connection: SqliteConnection;
+  readonly #backend: BlobsBackend;
 
   constructor(backend: BlobsBackend) {
-    this.backend = backend;
+    this.#backend = backend;
+    this.connection = backend.connection;
   }
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    const bytes = await this.backend.get(link);
+    const bytes = await this.#backend.get(link);
     if (bytes !== undefined && linkOf(bytes) !== link) throw new Error(`the backend holds another blob under ${link}`);
     return bytes;
   }
@@ -84,7 +90,7 @@ export class StoreOf implements Store {
     const givenBlobs = hashedBlobs(blobs);
     const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
     // why: each Record goes after the closure of its statement, so the blobs listed up to a Record hold its statement whole.
-    return this.backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.backend));
+    return this.#backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend));
   }
 
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
@@ -92,19 +98,19 @@ export class StoreOf implements Store {
   }
 
   async snapshot(): Promise<Snapshot> {
-    return new SnapshotOfFirst(this, await this.backend.blobCount(), this.backend);
+    return new SnapshotOfFirst(this, await this.#backend.blobCount(), this.#backend);
   }
 
   async snapshotAt(blobCount: number): Promise<Snapshot> {
     if (!Number.isInteger(blobCount) || blobCount < 0)
       throw new Error(`a snapshot is of a count of blobs, which ${blobCount} is not`);
-    const heldCount = await this.backend.blobCount();
+    const heldCount = await this.#backend.blobCount();
     if (blobCount > heldCount)
       throw new Error(
         `a snapshot is of blobs that the store holds, and it holds ${heldCount}, fewer than ${blobCount}`,
       );
-    return new SnapshotOfFirst(this, blobCount, this.backend);
+    return new SnapshotOfFirst(this, blobCount, this.#backend);
   }
 }
 
-export const Store: new (backend: BlobsBackend) => Store = StoreOf;
+export const Store: new (backend: BlobsBackend) => SqliteStore = StoreOf;

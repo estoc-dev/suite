@@ -15,7 +15,7 @@ if (database === undefined || rest.length > 0) {
   console.error("Usage: sample.ts <database>");
   process.exitCode = 1;
 } else {
-  const backend = new BlobsBackend(nodeDatabase({ path: database }));
+  const backend = new BlobsBackend(nodeDatabase(database));
   try {
     await writeSample(new Store(backend));
   } finally {

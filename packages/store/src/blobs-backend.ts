@@ -34,14 +34,9 @@ export class BlobsBackend {
     this.connection = database.open();
     try {
       this.#run(sql`PRAGMA busy_timeout = 10000`);
-      if (database.isReadOnly) {
-        // why: SQLite reads a file at the first statement, so one without the blobs table is refused here and not at the first read.
-        this.#run(sql`SELECT link, bytes FROM blobs LIMIT 0`);
-      } else {
-        // why: FULL, the default, leaves the journal's removal unsynced, so a write followed closely by a power loss can be rolled back.
-        this.#run(sql`PRAGMA main.synchronous = EXTRA`);
-        this.#run(sql`CREATE TABLE IF NOT EXISTS blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)`);
-      }
+      // why: FULL, the default, leaves the journal's removal unsynced, so a write followed closely by a power loss can be rolled back.
+      this.#run(sql`PRAGMA main.synchronous = EXTRA`);
+      this.#run(sql`CREATE TABLE IF NOT EXISTS blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)`);
     } catch (error) {
       this.connection.close();
       throw error;

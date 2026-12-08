@@ -13,9 +13,9 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   // to give other rows of the same blobs, whoever runs this deletes the file of the kept outcomes while
   // nothing has it open.
   const queryable = new CollectionQueryable(
-    new BlobsBackend(nodeDatabase({ path: database })),
+    new BlobsBackend(nodeDatabase(database)),
     new FunctionTable(explorerApp.functions),
-    nodeDatabase({ path: `${database}-outcomes` }),
+    nodeDatabase(`${database}-outcomes`),
   );
   const runtime = new Runtime(queryable, explorerApp);
   const server = await serve(runtime, pages, Number(port));

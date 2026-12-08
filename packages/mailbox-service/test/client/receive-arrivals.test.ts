@@ -281,7 +281,6 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     let readsLeftToRefuse = 0;
     const database = nodeDatabase();
     const backend = new BlobsBackend({
-      ...database,
       open() {
         const connection = database.open();
         return {
@@ -291,6 +290,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
             readsLeftToRefuse -= 1;
             throw new Error("the disk does not answer");
           },
+          attach: (schemaName, attached) => connection.attach(schemaName, attached),
           get isInTransaction() {
             return connection.isInTransaction;
           },

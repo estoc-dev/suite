@@ -22,9 +22,9 @@ function openBlobs(database: SqliteDatabase): BlobsBackend {
 async function makeFilesHoldingNote(): Promise<Files> {
   const folder = await mkdtemp(join(tmpdir(), "function-table-"));
   onTestFinished(() => rm(folder, { recursive: true }));
-  const blobs = nodeDatabase({ path: join(folder, "blobs.db") });
+  const blobs = nodeDatabase(join(folder, "blobs.db"));
   await putNoteIn(openBlobs(blobs));
-  return { blobs, keptOutcomes: nodeDatabase({ path: join(folder, "outcomes.db") }) };
+  return { blobs, keptOutcomes: nodeDatabase(join(folder, "outcomes.db")) };
 }
 
 const queryableOn = ({ blobs, keptOutcomes }: Files, functions: FunctionTable) =>

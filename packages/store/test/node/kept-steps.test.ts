@@ -41,7 +41,7 @@ function openBlobs(database = nodeDatabase()): BlobsBackend {
 
 describe("what a store kept of a blob", () => {
   it("is given to another store that keeps to the same file, where the index gave rows, gave none, or failed", async () => {
-    const keptOutcomes = nodeDatabase({ path: join(await makeFolder(), "outcomes.db") });
+    const keptOutcomes = nodeDatabase(join(await makeFolder(), "outcomes.db"));
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
     const [queryable, laterQueryable] = [
@@ -58,7 +58,7 @@ describe("what a store kept of a blob", () => {
   });
 
   it("is read by an index over its rows of another store that keeps to the same file, with the schema of the rows", async () => {
-    const keptOutcomes = nodeDatabase({ path: join(await makeFolder(), "outcomes.db") });
+    const keptOutcomes = nodeDatabase(join(await makeFolder(), "outcomes.db"));
     const words = wordsCalling(() => {});
     const lengths = indexOverRows(words, lengthSchema, ({ data }) => [{ length: data.word.length }]);
     const [queryable, laterQueryable] = [
@@ -73,7 +73,7 @@ describe("what a store kept of a blob", () => {
   });
 
   it("is given to another store that keeps to the same file, whose function of the same name and rows is made apart", async () => {
-    const keptOutcomes = nodeDatabase({ path: join(await makeFolder(), "outcomes.db") });
+    const keptOutcomes = nodeDatabase(join(await makeFolder(), "outcomes.db"));
     const name = crypto.randomUUID();
     const givenLinks: Link<unknown>[] = [];
     const wordsNamedCalling = (onRead: (link: Link<unknown>) => void) =>
@@ -91,7 +91,7 @@ describe("what a store kept of a blob", () => {
   });
 
   it("is not given for a function of another name, or one of the same name with rows of another schema", async () => {
-    const keptOutcomes = nodeDatabase({ path: join(await makeFolder(), "outcomes.db") });
+    const keptOutcomes = nodeDatabase(join(await makeFolder(), "outcomes.db"));
     const name = crypto.randomUUID();
     const words = new NamedFunction(
       name,
@@ -123,14 +123,14 @@ describe("what a store kept of a blob", () => {
 describe("two queryables of one file of blobs", () => {
   it("read the same rows of it, each keeping to a file of its own", async () => {
     const folder = await makeFolder();
-    const blobs = nodeDatabase({ path: join(folder, "blobs.db") });
+    const blobs = nodeDatabase(join(folder, "blobs.db"));
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
-    const queryable = await queryableIn(openBlobs(blobs), nodeDatabase({ path: join(folder, "outcomes.db") }));
+    const queryable = await queryableIn(openBlobs(blobs), nodeDatabase(join(folder, "outcomes.db")));
     const other = new CollectionQueryable(
       openBlobs(blobs),
       functionsMade(),
-      nodeDatabase({ path: join(folder, "other-outcomes.db") }),
+      nodeDatabase(join(folder, "other-outcomes.db")),
     );
     expect(await wordsOf(words.boundTo(await queryable.snapshot()))).toEqual(["a", "b", "c"]);
     givenLinks.length = 0;

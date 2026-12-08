@@ -23,7 +23,7 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-const newQueryable = (database = nodeDatabase()) => new CollectionQueryable(new BlobsBackend(database));
+const newQueryable = () => new CollectionQueryable(new BlobsBackend(nodeDatabase()));
 
 function keysOver(queryable = newQueryable()) {
   const tasks = new Tasks(queryable, () => 0);
@@ -71,17 +71,17 @@ describe("the signer for a key", () => {
 
   it("is given for each key that the store records the Secret Key of, by a store opened again on its file", async () => {
     const folder = await mkdtemp(join(tmpdir(), "keyring-"));
-    const backends = [0, 1].map(() => new BlobsBackend(nodeDatabase({ path: join(folder, "blobs.db") })));
-    onTestFinished(async () => {
-      for (const backend of backends) backend.close();
-      await rm(folder, { recursive: true });
-    });
-    const [first, again] = backends.map((backend) => keysOver(new CollectionQueryable(backend)));
-    assert.exists(first);
-    assert.exists(again);
-    const generatedKeys = [await first.generate(ed25519), await first.generate(ed25519)];
+    onTestFinished(() => rm(folder, { recursive: true }));
+    const open = () => new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
+    const first = open();
+    const storedKeys = keysOver(new CollectionQueryable(first));
+    const generatedKeys = [await storedKeys.generate(ed25519), await storedKeys.generate(ed25519)];
+    first.close();
+    const again = open();
+    onTestFinished(() => again.close());
+    const keysOpenedAgain = keysOver(new CollectionQueryable(again));
     for (const key of generatedKeys) {
-      const signer = await again.signerFor(key.link);
+      const signer = await keysOpenedAgain.signerFor(key.link);
       assert.exists(signer);
       expect(verify(key, digest, await signer.sign(digest))).toBe(true);
     }

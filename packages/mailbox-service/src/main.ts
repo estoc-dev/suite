@@ -31,7 +31,7 @@ async function start(): Promise<void> {
   };
   // why: SQLite makes a file that is missing, which would be a service that is not set up.
   await access(database);
-  const backend = new BlobsBackend(nodeDatabase({ path: database }));
+  const backend = new BlobsBackend(nodeDatabase(database));
   const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
   const queryable = new CollectionQueryable(
@@ -77,7 +77,7 @@ async function setUp(): Promise<void> {
   // why: the database holds the key of the service, and SQLite gives the files it makes beside a
   // database the database's mode.
   await (await open(database, "wx", 0o600)).close();
-  const backend = new BlobsBackend(nodeDatabase({ path: database }));
+  const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const queryable = new CollectionQueryable(
       backend,

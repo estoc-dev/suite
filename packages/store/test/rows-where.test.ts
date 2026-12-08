@@ -102,14 +102,13 @@ describe("the rows of an index where a field holds a value given", () => {
 
   it("are found among the rows kept, with no step taken for a value asked", async () => {
     const backend = new BlobsBackend(memoryDatabase());
-    const keptStepCount = () =>
-      runOn(backend.connection, sql`SELECT count(*) AS stepCount FROM kept.outcomes`)[0]?.stepCount;
+    const changeCount = () => runOn(backend.connection, sql`SELECT total_changes() AS changeCount`)[0]?.changeCount;
     const queryable = await queryableHolding([open, shut, late], backend);
     await rowsOf(shopRows.boundTo(await queryable.snapshot()));
-    const stepCount = keptStepCount();
+    const changeCountOnceRead = changeCount();
     expect(await namesIn(queryable, shopRows.rowsWhere("count", 2))).toEqual(["late", "open"]);
     expect(await namesIn(queryable, shopRows.rowsWhere("count", 3).rowsWhere("isOpen", false))).toEqual(["shut"]);
-    expect(keptStepCount()).toBe(stepCount);
+    expect(changeCount()).toBe(changeCountOnceRead);
   });
 
   it("are read by an index over them, which is given those rows and no other", async () => {

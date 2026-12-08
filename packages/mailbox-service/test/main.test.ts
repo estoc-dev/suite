@@ -74,7 +74,7 @@ async function start(settings: Readonly<Record<string, string>>, workingDirector
 }
 
 function openQueryable(path: string): CollectionQueryable {
-  const backend = new BlobsBackend(nodeDatabase({ path }));
+  const backend = new BlobsBackend(nodeDatabase(path));
   onTestFinished(() => backend.close());
   return new CollectionQueryable(backend);
 }
@@ -137,7 +137,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("refuses to start with a database that records no identity version", async () => {
     const settings = await settingsAtFreePort();
-    new BlobsBackend(nodeDatabase({ path: settings.MAILBOX_DATABASE })).close();
+    new BlobsBackend(nodeDatabase(settings.MAILBOX_DATABASE)).close();
     const { code, stderr } = await run(main, [], settings);
     expect(code).toBe(1);
     expect(stderr).toContain("the store records identity versions of 0 identities");

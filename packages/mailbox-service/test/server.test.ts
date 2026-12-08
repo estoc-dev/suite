@@ -777,7 +777,7 @@ describe("a mailbox service started again", () => {
 });
 
 function sqliteParts(path: string) {
-  const backend = new BlobsBackend(nodeDatabase({ path }));
+  const backend = new BlobsBackend(nodeDatabase(path));
   const accounts = new SqliteAccounts(path);
   const mailboxes = new SqliteMailboxes(path);
   const close = () => {

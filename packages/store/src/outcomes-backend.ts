@@ -158,11 +158,10 @@ export class OutcomesBackend {
   readonly blobs: BlobsBackend;
   readonly #connection: SqliteConnection;
 
-  /** why: the outcomes are attached to the connection of `blobs`, so a statement reads both. */
   constructor(blobs: BlobsBackend, database?: SqliteDatabase) {
     this.blobs = blobs;
     this.#connection = blobs.connection;
-    this.#run(sql`ATTACH DATABASE ${database?.name ?? ":memory:"} AS kept`);
+    this.#connection.attach("kept", database);
     try {
       // why: the outcomes are worked out again of the blobs, so their last commits may be lost with the power.
       // In a log they are synced as SQLite copies the log into the file, and not one by one.

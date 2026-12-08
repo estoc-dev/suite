@@ -2,7 +2,14 @@ import { identityKit, signedIdentitySchema } from "@estoc/identity";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
-import { inboundSchema, perform, type Queryable, recordedStatements, Tasks, writtenObjectSchema } from "@estoc/store";
+import {
+  type CollectionQueryable,
+  inboundSchema,
+  perform,
+  recordedStatements,
+  Tasks,
+  writtenObjectSchema,
+} from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import {
   acceptAccountOffer,
@@ -25,7 +32,8 @@ const mailboxOffer = new LinkValue(
   encodeObject(mailboxOfferSchema, { identity: new LinkValue(serviceRoot.link), ...terms }).link,
 );
 const clock = () => 9_000;
-const tasksOf = (queryable: Queryable, tasksClock: () => number = Date.now) => new Tasks(queryable, tasksClock);
+const tasksOf = (queryable: CollectionQueryable, tasksClock: () => number = Date.now) =>
+  new Tasks(queryable, tasksClock);
 
 async function clientAtService() {
   let postCount = 0;
@@ -52,9 +60,10 @@ async function clientWithAccount() {
   return client;
 }
 
-const statementsIn = async (queryable: Queryable) => recordedStatements.boundTo(await queryable.snapshot()).members();
+const statementsIn = async (queryable: CollectionQueryable) =>
+  recordedStatements.boundTo(await queryable.snapshot()).members();
 
-function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
+function schemasAt(queryable: CollectionQueryable, links: readonly Link<unknown>[]) {
   return Promise.all(
     links.map(async (link) => {
       const bytes = await queryable.store.get(link);
@@ -64,7 +73,7 @@ function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
   );
 }
 
-async function inboundAt(queryable: Queryable, link: Link<unknown> | undefined) {
+async function inboundAt(queryable: CollectionQueryable, link: Link<unknown> | undefined) {
   assert.exists(link);
   return (await readObject(queryable.store, link, inboundSchema)).data;
 }

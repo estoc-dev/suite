@@ -1,7 +1,7 @@
 import { ed25519 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { type Queryable, writtenObjectsOf } from "@estoc/store";
+import { type CollectionQueryable, writtenObjectsOf } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { acknowledgementSchema, acknowledgements } from "../src/index.ts";
 import { actorOf, dataOf, memoryQueryable, signatures, signer, unverifiedSignatureOver } from "./fixtures.ts";
@@ -27,7 +27,7 @@ interface HeldSignature {
 async function queryableRecording(
   recordedSignatures: readonly HeldSignature[],
   unrecordedSignatures: readonly HeldSignature[] = [],
-): Promise<Queryable> {
+): Promise<CollectionQueryable> {
   const queryable = memoryQueryable();
   const all = [...recordedSignatures, ...unrecordedSignatures];
   await queryable.store.commit({
@@ -43,7 +43,8 @@ async function queryableRecording(
   return queryable;
 }
 
-const acknowledgementsIn = async (queryable: Queryable) => dataOf(acknowledgements.boundTo(await queryable.snapshot()));
+const acknowledgementsIn = async (queryable: CollectionQueryable) =>
+  dataOf(acknowledgements.boundTo(await queryable.snapshot()));
 
 describe("the acknowledgements", () => {
   it("hold the acceptance and the Signature of an Acknowledgement that was signed and recorded, and none of a Signature recorded over anything else", async () => {

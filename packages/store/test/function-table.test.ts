@@ -3,13 +3,13 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   heldBlobs,
   indexOver,
   linkedBlob,
   NamedFunction,
   OutcomesBackend,
-  Queryable,
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
@@ -26,7 +26,7 @@ const textsNamed = (name = crypto.randomUUID(), text = "read") =>
 
 async function backendHoldingNote(): Promise<BlobsBackend> {
   const backend = new BlobsBackend(memoryDatabases());
-  await new Queryable(new OutcomesBackend(backend)).store.commit({
+  await new CollectionQueryable(new OutcomesBackend(backend)).store.commit({
     roots: [note.link],
     blobs: [note.bytes, ...noteSchema.blobs],
   });
@@ -70,7 +70,7 @@ describe("a queryable", () => {
   it("runs the function its table holds under the name of an index, whichever function the index was made of", async () => {
     const [texts, others] = [textsNamed(), textsNamed(undefined, "other")];
     const ofTable = textsNamed(texts.name, "table");
-    const queryable = new Queryable(
+    const queryable = new CollectionQueryable(
       new OutcomesBackend(await backendHoldingNote()),
       new FunctionTable([ofTable, others]),
     );
@@ -82,7 +82,10 @@ describe("a queryable", () => {
     const sizeSchema = schema("Size", { size: integer() });
     const sizes = new NamedFunction(crypto.randomUUID(), "sizes", sizeSchema, ({ bytes }) => [{ size: bytes.length }]);
     const texts = textsNamed();
-    const queryable = new Queryable(new OutcomesBackend(await backendHoldingNote()), new FunctionTable([texts, sizes]));
+    const queryable = new CollectionQueryable(
+      new OutcomesBackend(await backendHoldingNote()),
+      new FunctionTable([texts, sizes]),
+    );
     expect(await rowsOf(indexOver(heldBlobs, texts).boundTo(await queryable.snapshot()))).toEqual([{ text: "read" }]);
     expect(await rowsOf(indexOver(heldBlobs.rowsOf(noteSchema), sizes).boundTo(await queryable.snapshot()))).toEqual([
       { size: note.bytes.length },
@@ -94,13 +97,13 @@ describe("a queryable", () => {
     const backend = await backendHoldingNote();
     const index = indexOver(heldBlobs, texts);
     for (const queryable of [
-      new Queryable(new OutcomesBackend(backend)),
-      new Queryable(new OutcomesBackend(backend), new FunctionTable([textsNamed()])),
+      new CollectionQueryable(new OutcomesBackend(backend)),
+      new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([textsNamed()])),
     ])
       await expect(textsOf(index.boundTo(await queryable.snapshot()))).rejects.toThrow(
         `an index reads rows of Text of the function named ${texts.name}, and the table of functions holds none`,
       );
-    const queryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([texts]));
+    const queryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([texts]));
     expect(await textsOf(index.boundTo(await queryable.snapshot()))).toEqual(["read"]);
     expect(await failuresOf(index.boundTo(await queryable.snapshot()))).toEqual([]);
   });
@@ -108,7 +111,10 @@ describe("a queryable", () => {
   it("refuses to read an index where its function of that name gives rows of another schema", async () => {
     const texts = textsNamed();
     const titles = new NamedFunction(texts.name, "titles", schema("Title", { text: string() }), () => []);
-    const queryable = new Queryable(new OutcomesBackend(await backendHoldingNote()), new FunctionTable([titles]));
+    const queryable = new CollectionQueryable(
+      new OutcomesBackend(await backendHoldingNote()),
+      new FunctionTable([titles]),
+    );
     await expect(textsOf(indexOver(heldBlobs, texts).boundTo(await queryable.snapshot()))).rejects.toThrow(
       `an index reads rows of Text of the function named ${texts.name}, and the table of functions holds none`,
     );
@@ -118,18 +124,18 @@ describe("a queryable", () => {
     const texts = textsNamed();
     const backend = await backendHoldingNote();
     const index = indexOver(heldBlobs, texts);
-    const queryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([texts]));
+    const queryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([texts]));
     expect(await textsOf(index.boundTo(await queryable.snapshot()))).toEqual(["read"]);
-    await expect(textsOf(index.boundTo(await new Queryable(new OutcomesBackend(backend)).snapshot()))).rejects.toThrow(
-      "the table of functions holds none",
-    );
+    await expect(
+      textsOf(index.boundTo(await new CollectionQueryable(new OutcomesBackend(backend)).snapshot())),
+    ).rejects.toThrow("the table of functions holds none");
   });
 
   it("refuses to read rows joined to those of a function its table lacks", async () => {
     const pointerSchema = schema("Pointer", { to: link() });
     const pointer = encodeObject(pointerSchema, { to: new LinkValue(note.link as Link<unknown>) });
     const backend = await backendHoldingNote();
-    const queryable = new Queryable(new OutcomesBackend(backend));
+    const queryable = new CollectionQueryable(new OutcomesBackend(backend));
     await queryable.store.commit({ roots: [pointer.link], blobs: [pointer.bytes, ...pointerSchema.blobs] });
     const joined = heldBlobs.rowsOf(pointerSchema).rowsJoinedAt("to", indexOver(linkedBlob, textsNamed()));
     const read = async () => {

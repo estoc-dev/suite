@@ -10,7 +10,7 @@ import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { fetchService, openInbox } from "@estoc/mailbox-service";
 import { type EncodedObject, type Link, readObject } from "@estoc/object";
-import { BlobsBackend, FunctionTable, OutcomesBackend, Queryable } from "@estoc/store";
+import { BlobsBackend, CollectionQueryable, FunctionTable, OutcomesBackend } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
@@ -157,7 +157,7 @@ describe("the pages of a chat that two browsers keep", () => {
  * and these are two of one identity that name a mailbox each.
  */
 async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier: string, later: string]) {
-  const queryable = new Queryable(
+  const queryable = new CollectionQueryable(
     new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable(chatApp.functions),
   );

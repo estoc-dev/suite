@@ -15,9 +15,9 @@ import { peopleFunctions } from "@estoc/people";
 import {
   arrivalFunctions,
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   OutcomesBackend,
-  Queryable,
   type Reading,
   recordedStatements,
   type Task,
@@ -36,8 +36,13 @@ import { WriteIdentityVersionTask } from "../src/write-identity-version-task.ts"
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
-export const memoryQueryable = (backend = new OutcomesBackend(new BlobsBackend(nodeDatabases()))): Queryable =>
-  new Queryable(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]));
+export const memoryQueryable = (
+  backend = new OutcomesBackend(new BlobsBackend(nodeDatabases())),
+): CollectionQueryable =>
+  new CollectionQueryable(
+    backend,
+    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
+  );
 
 export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Uint8Array[] }) {
   const bytes = blobs.find((each) => linkOf(each) === link);
@@ -45,7 +50,7 @@ export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonl
   return bytes;
 }
 
-export async function writtenObjectsIn(queryable: Queryable): Promise<Link<never>[]> {
+export async function writtenObjectsIn(queryable: CollectionQueryable): Promise<Link<never>[]> {
   const links: Link<never>[] = [];
   for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
     const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
@@ -71,9 +76,10 @@ export const { keys, identities, signedIdentities, signatures, publish } = ident
 export const secretKey = (scheme: CurveScheme, fill: number) =>
   identityKit.secretKeys.encode(scheme, new Uint8Array(32).fill(fill));
 
-export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);
+export const tasksAt = (queryable: CollectionQueryable, at = 0): Tasks => new Tasks(queryable, () => at);
 
-export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new Tasks(queryable, () => at).reading();
+export const readingOf = (queryable: CollectionQueryable, at = 0): Promise<Reading> =>
+  new Tasks(queryable, () => at).reading();
 
 export const actorSigningBy = (by: Signer, signedIdentity: SignedIdentityObject) => ({
   identifier: signedIdentity.identity.identifier,
@@ -110,7 +116,7 @@ export async function setUpService({
 }: {
   readonly start?: number;
   readonly by?: SecretKeyObject;
-  readonly queryable: Queryable;
+  readonly queryable: CollectionQueryable;
 }) {
   await recordSecretKey(queryable, by);
   const signedIdentity = await publish(by.signer, { at: start });
@@ -118,13 +124,16 @@ export async function setUpService({
   return signedIdentity;
 }
 
-export const recordSecretKey = (queryable: Queryable, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
+export const recordSecretKey = (queryable: CollectionQueryable, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
   queryable.store.commit({ statements: [link], blobs });
 
-export const recordIdentityVersion = (queryable: Queryable, signedIdentity: SignedIdentityObject, at: number) =>
-  tasksAt(queryable, at).run(new WriteIdentityVersionTask(signedIdentity));
+export const recordIdentityVersion = (
+  queryable: CollectionQueryable,
+  signedIdentity: SignedIdentityObject,
+  at: number,
+) => tasksAt(queryable, at).run(new WriteIdentityVersionTask(signedIdentity));
 
-async function recordsIdentityVersion(queryable: Queryable): Promise<boolean> {
+async function recordsIdentityVersion(queryable: CollectionQueryable): Promise<boolean> {
   for (const link of await writtenObjectsIn(queryable))
     if ((await readObjectNaming(queryable.store, link, signedIdentities.schema)) !== undefined) return true;
   return false;
@@ -176,7 +185,7 @@ export async function memoryService({
   readonly start?: number;
   readonly by?: SecretKeyObject;
   readonly origin?: string;
-  readonly queryable?: Queryable;
+  readonly queryable?: CollectionQueryable;
   readonly offeredTerms?: MailboxTerms;
   readonly clock?: { now: number };
   readonly accounts?: Accounts;

@@ -22,6 +22,7 @@ export {
   type UniformCollection,
 } from "./collection.ts";
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
+export { CollectionQueryable } from "./collection-queryable.ts";
 export {
   anyMemberObject,
   memberObjectOf,
@@ -52,7 +53,6 @@ export {
   type Steps,
   type Stretch,
 } from "./outcomes-backend.ts";
-export { Queryable } from "./queryable.ts";
 export { ReceiveBundleTask } from "./receive-bundle-task.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";

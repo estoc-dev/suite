@@ -1,6 +1,6 @@
 import { ed25519, eip191, identityKit, solanaOffchain, verify } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { BlobsBackend, OutcomesBackend, perform, Queryable, recordedStatements, Tasks } from "@estoc/store";
+import { BlobsBackend, CollectionQueryable, OutcomesBackend, perform, recordedStatements, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { generateKey, signerFor } from "../src/index.ts";
@@ -9,10 +9,10 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
-const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => 0);
+const newQueryable = () => new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
+const tasksOver = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
 
-const recordsOf = async (queryable: Queryable): Promise<Link<unknown>[]> =>
+const recordsOf = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
   recordedStatements.boundTo(await queryable.snapshot()).members();
 
 describe("Generate Key", () => {

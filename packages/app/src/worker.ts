@@ -1,11 +1,11 @@
-import { FunctionTable, Queryable } from "@estoc/store";
+import { CollectionQueryable, FunctionTable } from "@estoc/store";
 import { type OriginFiles, wasmBackend } from "@estoc/store/wasm";
 import type { App } from "./app.ts";
 import { Runtime } from "./runtime.ts";
 import { serveRuntimeChannels } from "./worker-channels.ts";
 
 async function openRuntime(app: App, files: OriginFiles): Promise<Runtime> {
-  const queryable = new Queryable(await wasmBackend(files), new FunctionTable(app.functions));
+  const queryable = new CollectionQueryable(await wasmBackend(files), new FunctionTable(app.functions));
   const runtime = new Runtime(queryable, app);
   // why: a page ends the triggers by terminating the worker, so nothing here aborts their signal.
   void runtime.runTriggers(new AbortController().signal);

@@ -8,9 +8,9 @@ import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   BlobsBackend,
+  type CollectionQueryable,
   inboundSchema,
   OutcomesBackend,
-  type Queryable,
   recordedStatements,
   Tasks,
 } from "@estoc/store";
@@ -115,12 +115,12 @@ async function receiverAt(origin: string, backend = new OutcomesBackend(new Blob
   };
 }
 
-async function sendUrlOf(queryable: Queryable, mailbox: Link<EncodedObject<MailboxData>>): Promise<URL> {
+async function sendUrlOf(queryable: CollectionQueryable, mailbox: Link<EncodedObject<MailboxData>>): Promise<URL> {
   const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
   return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
 }
 
-async function sendNote(queryable: Queryable, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
+async function sendNote(queryable: CollectionQueryable, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
   const sender = memoryQueryable();
   await sender.store.commit({
     roots: [mailbox, sentNote.link],
@@ -130,15 +130,20 @@ async function sendNote(queryable: Queryable, mailbox: Link<EncodedObject<Mailbo
   await (await post.outbox(mailbox)).send(sentNote.link);
 }
 
-async function waitingCountAt(mailboxes: Mailboxes, queryable: Queryable, mailbox: Link<EncodedObject<MailboxData>>) {
+async function waitingCountAt(
+  mailboxes: Mailboxes,
+  queryable: CollectionQueryable,
+  mailbox: Link<EncodedObject<MailboxData>>,
+) {
   let count = 0;
   for await (const _ of mailboxes.queue((await sendUrlOf(queryable, mailbox)).pathname.slice(1), 0)) count += 1;
   return count;
 }
 
-const statementsIn = async (queryable: Queryable) => recordedStatements.boundTo(await queryable.snapshot()).members();
+const statementsIn = async (queryable: CollectionQueryable) =>
+  recordedStatements.boundTo(await queryable.snapshot()).members();
 
-async function inboundCountOf(queryable: Queryable, bundle: Link<unknown>): Promise<number> {
+async function inboundCountOf(queryable: CollectionQueryable, bundle: Link<unknown>): Promise<number> {
   let count = 0;
   for (const statement of await statementsIn(queryable)) {
     const inbound = await readObjectNaming(queryable.store, statement, inboundSchema);

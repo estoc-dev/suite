@@ -3,6 +3,7 @@ import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
+  CollectionQueryable,
   collectionOf,
   FunctionTable,
   heldBlobs,
@@ -11,7 +12,6 @@ import {
   memberObjectOf,
   NamedFunction,
   OutcomesBackend,
-  Queryable,
   type RowOrder,
   type UniformCollection,
 } from "../src/index.ts";
@@ -32,7 +32,7 @@ import {
 } from "./words.ts";
 
 const newQueryable = (backend = new BlobsBackend(memoryDatabases())) =>
-  new Queryable(new OutcomesBackend(backend), functionsMade());
+  new CollectionQueryable(new OutcomesBackend(backend), functionsMade());
 
 describe("what an index gave of a blob", () => {
   it("is kept for a snapshot taken before the one it was read of, where it gave no row as where it gave some", async () => {
@@ -102,10 +102,10 @@ describe("what an index gave of a blob", () => {
     const wordsNamedCalling = (onRead: (link: Link<unknown>) => void) =>
       new NamedFunction(name, "words", wordSchema, wordsOfBlobCalling(onRead));
     const [words, wordsMadeApart] = [wordsNamedCalling(() => {}), wordsNamedCalling((link) => givenLinks.push(link))];
-    const queryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([words]));
+    const queryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([words]));
     await keepIn(queryable, first, wordless);
     await wordsOf(indexOver(heldBlobs, words).boundTo(await queryable.snapshot()));
-    const otherQueryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([wordsMadeApart]));
+    const otherQueryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([wordsMadeApart]));
     const wordsAgain = indexOver(heldBlobs, wordsMadeApart).boundTo(await otherQueryable.snapshot());
     expect(await wordsOf(wordsAgain)).toEqual(["a"]);
     expect(await failuresOf(wordsAgain)).toEqual([{ input: wordless.link, error: "no words" }]);
@@ -121,7 +121,7 @@ describe("what an index gave of a blob", () => {
       wordSchema,
       wordsOfBlobCalling(() => {}),
     );
-    const queryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([words]));
+    const queryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([words]));
     await keepIn(queryable, first);
     await wordsOf(indexOver(heldBlobs, words).boundTo(await queryable.snapshot()));
     const termSchema = schema("Term", { word: string() });
@@ -134,7 +134,7 @@ describe("what an index gave of a blob", () => {
         givenLinks.push(link);
         return [{ word: "term" }];
       });
-      const otherQueryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([terms]));
+      const otherQueryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([terms]));
       expect(await wordsOf(indexOver(heldBlobs, terms).boundTo(await otherQueryable.snapshot()))).toEqual(["term"]);
       expect(givenLinks).toContain(first.link);
     }
@@ -168,7 +168,7 @@ describe("what rows that paths or a schema give took of a blob", () => {
   const text = memberObjectOf(note).field("text");
   const textSchema = schema("Text", { text: string() });
 
-  async function queryableCalling(onRequest: (link: Link<unknown>) => void): Promise<Queryable> {
+  async function queryableCalling(onRequest: (link: Link<unknown>) => void): Promise<CollectionQueryable> {
     const queryable = newQueryable(
       new (class extends BlobsBackend {
         override get(link: Link<unknown>) {

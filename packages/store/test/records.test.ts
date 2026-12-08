@@ -11,11 +11,11 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
+  CollectionQueryable,
   heldObjectsOf,
   indexOver,
   joinedBatch,
   OutcomesBackend,
-  Queryable,
   RefusedBatch,
   recordedStatements,
   recordedWrittenObjects,
@@ -51,7 +51,7 @@ const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Arra
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabases());
-  return { backend, queryable: new Queryable(new OutcomesBackend(backend), functionsMade()) };
+  return { backend, queryable: new CollectionQueryable(new OutcomesBackend(backend), functionsMade()) };
 }
 
 async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
@@ -65,7 +65,7 @@ const takenNames = indexOverObjects(recordedStatements, takenSchema, namedSchema
   yield { name: (await readObject(reader, data.card.link, cardSchema)).data.name, at: data.at };
 });
 
-async function namesIn(queryable: Queryable, index = takenNames): Promise<string[]> {
+async function namesIn(queryable: CollectionQueryable, index = takenNames): Promise<string[]> {
   const names: string[] = [];
   for await (const { data } of index.boundTo(await queryable.snapshot()).orderedBy("at")) names.push(data.name);
   return names;
@@ -102,12 +102,12 @@ describe("records", () => {
     const alice = card("Alice");
     const statement = taken(alice, 1);
     await queryable.store.commit(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
-    expect(await recordedStatementsIn(new Queryable(new OutcomesBackend(backend)))).toEqual([statement.link]);
+    expect(await recordedStatementsIn(new CollectionQueryable(new OutcomesBackend(backend)))).toEqual([statement.link]);
   });
 
   it("are read once: listing them again asks the store for nothing, and one recorded later is read without those before it that are not in its closure", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const queryable = new Queryable(
+    const queryable = new CollectionQueryable(
       new OutcomesBackend(
         new (class extends BlobsBackend {
           override get(link: Link<unknown>) {
@@ -144,8 +144,8 @@ describe("records", () => {
       }
     })(memoryDatabases());
     const [writer, queryable] = [
-      new Queryable(new OutcomesBackend(backend)),
-      new Queryable(new OutcomesBackend(backend)),
+      new CollectionQueryable(new OutcomesBackend(backend)),
+      new CollectionQueryable(new OutcomesBackend(backend)),
     ];
     const [first, second] = [card("Alice"), card("Bob")];
     await writer.store.commit(batchOf([first], [...cardSchema.blobs]));
@@ -302,7 +302,7 @@ describe("a store given a batch with roots and statements", () => {
         return super.put(putBlobs);
       }
     })(memoryDatabases());
-    const queryable = new Queryable(new OutcomesBackend(backend), functionsMade());
+    const queryable = new CollectionQueryable(new OutcomesBackend(backend), functionsMade());
     await queryable.store.commit({ roots: [alice.link], statements: [statement.link], blobs });
     expect(puts).toBe(1);
     expect(await queryable.store.get(alice.link)).toEqual(alice.bytes);
@@ -482,7 +482,7 @@ describe("an index over written objects", () => {
     namedSchema,
     ({ data }) => [{ name: data.name, at: 0 }],
   );
-  const namesByName = async (queryable: Queryable, index: typeof writtenNames) =>
+  const namesByName = async (queryable: CollectionQueryable, index: typeof writtenNames) =>
     (await listOf(index.boundTo(await queryable.snapshot()).orderedBy("name"))).map(({ data }) => data.name);
 
   it("reads the objects that the Written Objects among the records link to", async () => {
@@ -558,7 +558,7 @@ describe("an index over written objects", () => {
 });
 
 describe("the Written Objects among the records", () => {
-  const writtenLinksIn = async (queryable: Queryable) =>
+  const writtenLinksIn = async (queryable: CollectionQueryable) =>
     (await listOf(recordedWrittenObjects.boundTo(await queryable.snapshot()))).map(({ link }) => link);
 
   it("are rows with the links of the Written Objects, and none of a statement of another schema", async () => {

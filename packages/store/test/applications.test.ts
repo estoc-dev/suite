@@ -11,7 +11,13 @@ import {
 } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
-import { BlobsBackend, OutcomesBackend, Queryable, recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
+import {
+  BlobsBackend,
+  CollectionQueryable,
+  OutcomesBackend,
+  recordedWrittenObjects,
+  writtenObjectsOf,
+} from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
 import { functionsMade, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
@@ -21,9 +27,13 @@ const receivedSchema = schema("Received", { bundle: link<never>() });
 const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
-const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () =>
+  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
 
-async function recordsOf<F extends ValueMap>(queryable: Queryable, schema: Schema<F>): Promise<EncodedObject<F>[]> {
+async function recordsOf<F extends ValueMap>(
+  queryable: CollectionQueryable,
+  schema: Schema<F>,
+): Promise<EncodedObject<F>[]> {
   const statements: EncodedObject<F>[] = [];
   for (const link of await recordedStatementsIn(queryable)) {
     const statement = await readObjectNaming(queryable.store, link, schema);
@@ -32,7 +42,7 @@ async function recordsOf<F extends ValueMap>(queryable: Queryable, schema: Schem
   return statements;
 }
 
-async function receive(queryable: Queryable, file: Uint8Array) {
+async function receive(queryable: CollectionQueryable, file: Uint8Array) {
   const bundle = decodeBundle(file);
   await queryable.store.commit({ roots: [bundle.link], blobs: [...schemas, ...bundle.blobs()] });
   const received = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.link) });

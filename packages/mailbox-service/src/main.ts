@@ -2,7 +2,14 @@ import { access, open } from "node:fs/promises";
 import { ed25519 } from "@estoc/identity";
 import { CreateIdentityTask } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions, BlobsBackend, FunctionTable, OutcomesBackend, Queryable, Tasks } from "@estoc/store";
+import {
+  arrivalFunctions,
+  BlobsBackend,
+  CollectionQueryable,
+  FunctionTable,
+  OutcomesBackend,
+  Tasks,
+} from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serve } from "./node.ts";
@@ -34,7 +41,7 @@ async function start(): Promise<void> {
   const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
   const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
-  const queryable = new Queryable(
+  const queryable = new CollectionQueryable(
     new OutcomesBackend(backend),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
   );
@@ -79,7 +86,7 @@ async function setUp(): Promise<void> {
   await (await open(database, "wx", 0o600)).close();
   const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
-    const queryable = new Queryable(
+    const queryable = new CollectionQueryable(
       new OutcomesBackend(backend),
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     );

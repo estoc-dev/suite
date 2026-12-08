@@ -4,12 +4,12 @@ import { link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   heldBlobs,
   linkedBlob,
   memberObjectOf,
   OutcomesBackend,
-  Queryable,
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
@@ -40,19 +40,19 @@ interface HeldObject {
 }
 
 const emptyQueryable = () =>
-  new Queryable(
+  new CollectionQueryable(
     new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 
-async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
+async function write(queryable: CollectionQueryable, ...held: readonly HeldObject[]): Promise<void> {
   await queryable.store.commit({
     roots: held.map(({ link }) => link),
     blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
   });
 }
 
-async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {
+async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<CollectionQueryable> {
   const queryable = emptyQueryable();
   for (const [held, at] of arrivals) {
     await write(queryable, held);
@@ -61,14 +61,14 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
   return queryable;
 }
 
-async function rowsIn(queryable: Queryable, collection: UniformCollection<VerifiedSignatureData>) {
+async function rowsIn(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
   const rows: VerifiedSignatureData[] = [];
   for await (const { data } of collection.boundTo(await queryable.snapshot()).orderedBy("signature")) rows.push(data);
   return rows;
 }
 
 const signaturesIn = async (
-  queryable: Queryable,
+  queryable: CollectionQueryable,
   collection: UniformCollection<VerifiedSignatureData> = signaturesHonoredAsOfArrival,
 ) => (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
 

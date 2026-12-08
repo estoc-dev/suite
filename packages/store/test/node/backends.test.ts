@@ -18,13 +18,13 @@ import { any, array, boolean, integer, link, schema, string } from "@estoc/schem
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import {
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   failureSchema,
   heldBlobs,
   indexOver,
   NamedFunction,
   OutcomesBackend,
-  Queryable,
   Store,
   successSchema,
 } from "../../src/index.ts";
@@ -458,9 +458,9 @@ describe("a store whose backend has its blobs in a file", () => {
     const path = await makeTemporaryPath();
     const note = object({ text: "hello" });
     const reply = object({ text: "hi", to: new LinkValue(note.link) });
-    const writer = new Queryable(openBlobsAt(path));
+    const writer = new CollectionQueryable(openBlobsAt(path));
     await writer.store.commit({ roots: [reply.link], blobs: [note.bytes, reply.bytes, ...anything.blobs] });
-    const reader = new Queryable(openBlobsAt(path));
+    const reader = new CollectionQueryable(openBlobsAt(path));
     expect(await heldLinksIn(reader)).toEqual(await heldLinksIn(writer));
     expect(await reader.store.closure(reply.link)).toEqual(await writer.store.closure(reply.link));
   });
@@ -519,7 +519,7 @@ describe("a store whose backend has its outcomes in a file", () => {
 
   async function readOf(backend: OutcomesBackend, onRead: (link: Link<unknown>) => void) {
     const textsOfBlob = textsCalling(onRead);
-    const queryable = new Queryable(backend, new FunctionTable([textsOfBlob]));
+    const queryable = new CollectionQueryable(backend, new FunctionTable([textsOfBlob]));
     const rows = indexOver(heldBlobs, textsOfBlob).boundTo(await queryable.snapshot());
     const texts: string[] = [];
     for await (const { data } of rows.orderedBy("text")) texts.push(data.text);
@@ -588,7 +588,7 @@ describe("a store whose backend has its outcomes in a file", () => {
         : [],
     );
     const backend = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
-    const queryable = new Queryable(backend, functionsMade());
+    const queryable = new CollectionQueryable(backend, functionsMade());
     const rows = await listOf(indexOver(heldBlobs, summaries).boundTo(await queryable.snapshot()));
     backend.blobs.close();
     const database = openDatabaseAt(files.keptOutcomesFile.path);
@@ -626,7 +626,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     const rowOf = (rank: LinkValue<unknown> | string) => encodeObject(rankSchema, { rank });
     const [ofLink, ofItsText, ofOtherText] = [rowOf(new LinkValue(note.link)), rowOf(note.link), rowOf("zzz")];
     const backend = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
-    const queryable = new Queryable(backend);
+    const queryable = new CollectionQueryable(backend);
     await queryable.store.commit({
       roots: [ofLink.link, ofItsText.link, ofOtherText.link],
       blobs: [note.bytes, ...anything.blobs, ofLink.bytes, ofItsText.bytes, ofOtherText.bytes, ...rankSchema.blobs],

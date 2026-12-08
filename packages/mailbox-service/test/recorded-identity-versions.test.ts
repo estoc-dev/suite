@@ -1,6 +1,6 @@
 import { ed25519 } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
-import { type Queryable, writtenObjectsOf } from "@estoc/store";
+import { type CollectionQueryable, writtenObjectsOf } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { recordedIdentityVersions } from "../src/index.ts";
 import { dataOf, keys, memoryQueryable, publish, signedIdentities, signer } from "./fixtures.ts";
@@ -9,14 +9,14 @@ async function queryableRecording(
   recordedLinks: readonly Link<unknown>[],
   roots: readonly Link<unknown>[],
   blobs: readonly Uint8Array[],
-): Promise<Queryable> {
+): Promise<CollectionQueryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   await queryable.store.commit(writtenObjectsOf(recordedLinks, 1));
   return queryable;
 }
 
-const recordedIdentityVersionsIn = async (queryable: Queryable) =>
+const recordedIdentityVersionsIn = async (queryable: CollectionQueryable) =>
   dataOf(recordedIdentityVersions.boundTo(await queryable.snapshot()));
 
 describe("the recorded identity versions", () => {

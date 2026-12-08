@@ -9,12 +9,12 @@ import {
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   type Index,
   indexOver,
   NamedFunction,
   OutcomesBackend,
-  Queryable,
   recordedWrittenObjects,
   type UniformCollection,
   writtenObjectsOf,
@@ -51,12 +51,12 @@ const headsOfSeries: HeadIndex = indexOver(writtenObjects, headsOfEachSeries);
 const headsOfItems: HeadIndex = indexOver(writtenObjects, headsOfEachItem);
 
 const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
-  new Queryable(
+  new CollectionQueryable(
     new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
   );
 
-async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) {
+async function recordHeads(queryable: CollectionQueryable, ...chains: readonly Lineage[]) {
   const notes = [first, second, third, other].map(({ bytes }) => bytes);
   const heads = chains.map(({ head }) => head.link);
   await queryable.store.commit({
@@ -67,7 +67,7 @@ async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) 
 }
 
 async function readHeads(
-  queryable: Queryable,
+  queryable: CollectionQueryable,
   rows: UniformCollection<Head>,
   key: Link<unknown>,
 ): Promise<Link<LineageNodeObject>[]> {

@@ -1,7 +1,7 @@
 import { signatureSchema } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { failureSchema, type Queryable, writtenObjectsOf } from "@estoc/store";
+import { type CollectionQueryable, failureSchema, writtenObjectsOf } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { recordedSignatures } from "../src/index.ts";
 import { dataOf, memoryQueryable } from "./fixtures.ts";
@@ -16,13 +16,13 @@ const signature = encodeObject(signatureSchema, {
 });
 const blobs = [signature.bytes, note.bytes, signer.bytes, ...signatureSchema.blobs, ...noteSchema.blobs];
 
-async function queryableHolding(more: readonly Uint8Array[] = []): Promise<Queryable> {
+async function queryableHolding(more: readonly Uint8Array[] = []): Promise<CollectionQueryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots: [signature.link, ...more.map(linkOf)], blobs: [...blobs, ...more] });
   return queryable;
 }
 
-const failuresIn = async (queryable: Queryable) =>
+const failuresIn = async (queryable: CollectionQueryable) =>
   dataOf(recordedSignatures.results.rowsOf(failureSchema).boundTo(await queryable.snapshot()));
 
 describe("the recorded signatures", () => {

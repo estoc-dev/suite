@@ -4,10 +4,10 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } fr
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import {
   BlobsBackend,
+  CollectionQueryable,
   inboundSchema,
   memberObjectOf,
   OutcomesBackend,
-  Queryable,
   ReceiveBundleTask,
   recordedStatements,
   recordSchema,
@@ -39,18 +39,18 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(
   network: MemoryNetwork,
-  queryable = new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases()))),
+  queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases()))),
 ) {
   let now = 1000;
   return { queryable, post: new Post(new Tasks(queryable, () => now++), { transports: [network.transport] }) };
 }
 
-async function handOver({ queryable }: { readonly queryable: Queryable }, mailbox: Bundle) {
+async function handOver({ queryable }: { readonly queryable: CollectionQueryable }, mailbox: Bundle) {
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabases())) {
-  const at = await postAt(network, new Queryable(new OutcomesBackend(backend)));
+  const at = await postAt(network, new CollectionQueryable(new OutcomesBackend(backend)));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await handOver(at, mailbox);
@@ -58,7 +58,7 @@ async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(
 }
 
 async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabases())) {
-  const at = await postAt(network, new Queryable(new OutcomesBackend(backend)));
+  const at = await postAt(network, new CollectionQueryable(new OutcomesBackend(backend)));
   const queue = network.queue();
   const inbox = await at.post.openInbox(() => queue.transport);
   return { ...at, queue, inbox };
@@ -66,7 +66,7 @@ async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(n
 
 async function sendTo(
   network: MemoryNetwork,
-  queryable: Queryable,
+  queryable: CollectionQueryable,
   mailbox: Link<EncodedObject<MailboxData>>,
   blobs: Uint8Array[],
 ) {
@@ -236,7 +236,7 @@ describe("an inbox", () => {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeDatabases());
-    const { queryable, post } = await postAt(network, new Queryable(new OutcomesBackend(backend)));
+    const { queryable, post } = await postAt(network, new CollectionQueryable(new OutcomesBackend(backend)));
 
     const inbox = await post.openInbox(() => network.queue().transport);
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox]);

@@ -16,10 +16,10 @@ import { link, schema } from "@estoc/schema";
 import {
   arrivalFunctions,
   BlobsBackend,
+  CollectionQueryable,
   earliestArrivals,
   FunctionTable,
   OutcomesBackend,
-  Queryable,
   recordedWrittenObjects,
   Tasks,
 } from "@estoc/store";
@@ -89,8 +89,8 @@ const getRoot = (service: MailboxService) => service.fetch(request("/"));
 const post = (service: MailboxService, id: string, body: Uint8Array<ArrayBuffer>) =>
   service.fetch(request(`/${id}`, { method: "POST", body }));
 const bundleOf = async (response: Response) => decodeBundle(new Uint8Array(await response.arrayBuffer()));
-const recordedObjectsOf = async (queryable: Queryable) => (await writtenObjectsIn(queryable)).sort();
-async function recordedSignaturesOf(queryable: Queryable) {
+const recordedObjectsOf = async (queryable: CollectionQueryable) => (await writtenObjectsIn(queryable)).sort();
+async function recordedSignaturesOf(queryable: CollectionQueryable) {
   const links: Link<never>[] = [];
   for (const link of await recordedObjectsOf(queryable))
     if ((await readObjectNaming(queryable.store, link, signatures.schema)) !== undefined) links.push(link);
@@ -787,7 +787,7 @@ function sqliteParts(path: string) {
     mailboxes.close();
   };
   return {
-    queryable: new Queryable(
+    queryable: new CollectionQueryable(
       new OutcomesBackend(backend),
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     ),

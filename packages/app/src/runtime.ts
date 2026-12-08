@@ -1,7 +1,14 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
-import { heldObjects, type Queryable, type Store, sendableBlobs, Tasks, type UniformCollection } from "@estoc/store";
+import {
+  type CollectionQueryable,
+  heldObjects,
+  type Store,
+  sendableBlobs,
+  Tasks,
+  type UniformCollection,
+} from "@estoc/store";
 import type { ListedAction } from "./action.ts";
 import type { App } from "./app.ts";
 import {
@@ -63,7 +70,7 @@ export class Runtime {
    * - must: what is written to its store and is to be told to pages and triggers is written by the actions of
    *   this runtime, since a batch that is put another way is told to none of them.
    */
-  constructor(queryable: Queryable, { lists, actions, triggers }: App) {
+  constructor(queryable: CollectionQueryable, { lists, actions, triggers }: App) {
     const { store } = queryable;
     this.#store = store;
     this.#triggers = triggers;

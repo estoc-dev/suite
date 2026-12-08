@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, OutcomesBackend, Queryable, Tasks } from "@estoc/store";
+import { BlobsBackend, CollectionQueryable, OutcomesBackend, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { afterAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { httpTransport as http } from "../src/http.ts";
@@ -125,7 +125,7 @@ describe("an HTTP mailbox", () => {
 describe("an HTTP outbox", () => {
   it("records nothing of a send that the server timed out on, and records the same root once sent again", async () => {
     const backend = new BlobsBackend(nodeDatabases());
-    const queryable = new Queryable(new OutcomesBackend(backend));
+    const queryable = new CollectionQueryable(new OutcomesBackend(backend));
     const post = new Post(new Tasks(queryable, Date.now), options);
     const mailbox = mailboxBundleAt(`http://127.0.0.1:${port}/late-once`);
     await queryable.store.commit({

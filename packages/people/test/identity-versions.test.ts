@@ -2,10 +2,10 @@ import { ed25519, eip191, type SignedIdentityObject } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
 import {
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   failureSchema,
   OutcomesBackend,
-  Queryable,
   recordedWrittenObjects,
   type UniformCollection,
   writtenObjectsOf,
@@ -41,7 +41,7 @@ describe("the identity version of a signed identity", () => {
   });
 });
 
-async function readingOf(queryable: Queryable, collection: UniformCollection<IdentityVersionData>) {
+async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<IdentityVersionData>) {
   const rows = collection.boundTo(await queryable.snapshot());
   const data: IdentityVersionData[] = [];
   for await (const row of rows) data.push(row.data);
@@ -50,8 +50,11 @@ async function readingOf(queryable: Queryable, collection: UniformCollection<Ide
   return { data, failedInputs };
 }
 
-async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Queryable> {
-  const queryable = new Queryable(
+async function queryableHolding(
+  roots: readonly Link<unknown>[],
+  blobs: readonly Uint8Array[],
+): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(
     new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable(peopleFunctions),
   );

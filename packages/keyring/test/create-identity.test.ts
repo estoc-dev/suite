@@ -5,11 +5,11 @@ import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   BlobsBackend,
+  CollectionQueryable,
   earliestArrivals,
   FunctionTable,
   OutcomesBackend,
   perform,
-  Queryable,
   recordedStatements,
   Tasks,
   writtenObjectSchema,
@@ -24,14 +24,14 @@ const note = encodeObject(schema("Note", { text: string() }), { text: "hello" })
 const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
-  new Queryable(
+  new CollectionQueryable(
     new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
-const tasksOver = (queryable: Queryable, tellBlobCount?: (blobCount: number) => void) =>
+const tasksOver = (queryable: CollectionQueryable, tellBlobCount?: (blobCount: number) => void) =>
   new Tasks(queryable, () => NOW, tellBlobCount);
 
-const recordsOf = async (queryable: Queryable): Promise<Link<unknown>[]> =>
+const recordsOf = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
   recordedStatements.boundTo(await queryable.snapshot()).members();
 
 describe("Create Identity", () => {

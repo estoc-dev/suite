@@ -1,12 +1,12 @@
 import { type EncodedObject, encodeObject, type Link, type Reader, readObjectFitting } from "@estoc/object";
 import { integer, schema, string } from "@estoc/schema";
 import {
+  CollectionQueryable,
   type HeldBlob,
   heldBlobs,
   type Index,
   indexOver,
   type OutcomesBackend,
-  Queryable,
   type UniformCollection,
 } from "../src/index.ts";
 import { functionGiving, functionsMade } from "./objects.ts";
@@ -38,15 +38,15 @@ export async function wordsOf(rows: UniformCollection<WordRow>): Promise<string[
   return words;
 }
 
-export async function keepIn(queryable: Queryable, ...objects: readonly EncodedObject[]): Promise<void> {
+export async function keepIn(queryable: CollectionQueryable, ...objects: readonly EncodedObject[]): Promise<void> {
   await queryable.store.commit({
     roots: objects.map(({ link }) => link),
     blobs: [...objects.map(({ bytes }) => bytes), ...note.blobs],
   });
 }
 
-export async function queryableIn(backend: OutcomesBackend): Promise<Queryable> {
-  const queryable = new Queryable(backend, functionsMade());
+export async function queryableIn(backend: OutcomesBackend): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(backend, functionsMade());
   await keepIn(queryable, first, second, wordless);
   return queryable;
 }

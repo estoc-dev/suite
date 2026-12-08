@@ -1,7 +1,7 @@
 import { ed25519, eip191, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { heldBlobs, linkedBlob, memberObjectOf, type Queryable, type UniformCollection } from "@estoc/store";
+import { type CollectionQueryable, heldBlobs, linkedBlob, memberObjectOf, type UniformCollection } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import {
   honoredSignaturesAmong,
@@ -19,26 +19,32 @@ const card = encodeObject(cardSchema, { name: "hello" });
 
 const honoredSignatures = honoredSignaturesAmong(verifiedSignaturesOver(heldBlobs));
 
-async function queryableHolding(...held: readonly (Signature | SignedIdentityObject)[]): Promise<Queryable> {
+async function queryableHolding(...held: readonly (Signature | SignedIdentityObject)[]): Promise<CollectionQueryable> {
   const queryable = await queryableHavingSeen();
   await write(queryable, ...held);
   return queryable;
 }
 
-async function write(queryable: Queryable, ...held: readonly (Signature | SignedIdentityObject)[]): Promise<void> {
+async function write(
+  queryable: CollectionQueryable,
+  ...held: readonly (Signature | SignedIdentityObject)[]
+): Promise<void> {
   await queryable.store.commit({
     roots: held.map(({ link }) => link),
     blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
   });
 }
 
-async function rowsIn(queryable: Queryable, collection: UniformCollection<VerifiedSignatureData> = honoredSignatures) {
+async function rowsIn(
+  queryable: CollectionQueryable,
+  collection: UniformCollection<VerifiedSignatureData> = honoredSignatures,
+) {
   const rows: VerifiedSignatureData[] = [];
   for await (const { data } of collection.boundTo(await queryable.snapshot()).orderedBy("signature")) rows.push(data);
   return rows;
 }
 
-const signaturesIn = async (queryable: Queryable, collection?: UniformCollection<VerifiedSignatureData>) =>
+const signaturesIn = async (queryable: CollectionQueryable, collection?: UniformCollection<VerifiedSignatureData>) =>
   (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
 
 describe("the honored signatures among verified ones", () => {

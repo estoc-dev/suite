@@ -3,12 +3,12 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, rea
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import {
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   inboundSchema,
   indexOver,
   NamedFunction,
   OutcomesBackend,
-  Queryable,
   type Reading,
   ReceiveBundleTask,
   recordedStatements,
@@ -53,7 +53,10 @@ const deliveriesOfStatement = new NamedFunction(
 const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
 
 const newQueryable = () =>
-  new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())), new FunctionTable([deliveriesOfStatement]));
+  new CollectionQueryable(
+    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
+    new FunctionTable([deliveriesOfStatement]),
+  );
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];
@@ -79,7 +82,7 @@ async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): P
 }
 
 interface Person {
-  readonly queryable: Queryable;
+  readonly queryable: CollectionQueryable;
   readonly tasks: Tasks;
   readonly post: Post;
 }

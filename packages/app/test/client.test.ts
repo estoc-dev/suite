@@ -14,12 +14,12 @@ import {
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
   BlobsBackend,
+  CollectionQueryable,
   heldObjectSchema,
   indexOver,
   memberObjectOf,
   NamedFunction,
   OutcomesBackend,
-  Queryable,
   recordedStatements,
   writtenObjectSchema,
   writtenObjectsOf,
@@ -193,7 +193,7 @@ describe("a client of a runtime", () => {
     })(nodeDatabases());
     const writer = await queryableOfNote(backend);
     await writer.store.commit(writtenObjectsOf([note.link], 1));
-    const client = clientOf(new Queryable(new OutcomesBackend(backend)));
+    const client = clientOf(new CollectionQueryable(new OutcomesBackend(backend)));
     const earlier = await client.page("Records", -1, 1);
     const later = writtenObjectsOf([linkOf(image)], 2);
     recordAfterCounting = () => writer.store.commit(later);
@@ -389,13 +389,13 @@ describe("a client of a runtime that is given the list of an index", () => {
   const notesList = listOf(notedTexts, "Notes by text", ["text"]);
   const notesApp = appListing([notesList], [], [notedTextsOfNote]);
 
-  async function queryableRecording(...texts: readonly string[]): Promise<Queryable> {
+  async function queryableRecording(...texts: readonly string[]): Promise<CollectionQueryable> {
     const queryable = queryableOfApp(notesApp);
     await recordNotes(queryable, ...texts);
     return queryable;
   }
 
-  async function recordNotes(queryable: Queryable, ...texts: readonly string[]): Promise<void> {
+  async function recordNotes(queryable: CollectionQueryable, ...texts: readonly string[]): Promise<void> {
     const notes = texts.map((text) => encodeObject(noteSchema, { text }));
     await queryable.store.commit({
       statements: notes.map(({ link }) => link),
@@ -403,7 +403,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     });
   }
 
-  const blobCountOf = async (queryable: Queryable): Promise<number> =>
+  const blobCountOf = async (queryable: CollectionQueryable): Promise<number> =>
     (await (await queryable.snapshot()).members()).length;
 
   const textsIn = (rows: readonly Uint8Array[]) => rows.map((bytes) => decodeObject(bytes, notedTextSchema).data.text);

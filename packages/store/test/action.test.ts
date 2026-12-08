@@ -7,11 +7,11 @@ import {
   type Batch,
   BlobsBackend,
   type Collection,
+  CollectionQueryable,
   heldObjectsOf,
   joinedBatch,
   OutcomesBackend,
   perform,
-  Queryable,
   RefusedBatch,
   type Task,
   Tasks,
@@ -34,8 +34,9 @@ async function cardNamesIn(snapshot: Collection): Promise<string[]> {
   return names;
 }
 
-const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
-const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => 0);
+const newQueryable = () =>
+  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const tasksOver = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
 
 const OtherRealmPromise = runInNewContext("Promise") as PromiseConstructor;
 
@@ -414,7 +415,7 @@ const jokerSchema = schema("Joker", { name: string() });
 const joker = encodeObject(jokerSchema, { name: "joker" });
 const unheldLink = card("unheld").link;
 
-async function queryableOfCards(): Promise<Queryable> {
+async function queryableOfCards(): Promise<CollectionQueryable> {
   const queryable = newQueryable();
   const cards = [card("ace"), card("king"), card("queen")];
   await queryable.store.commit({

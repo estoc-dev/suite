@@ -13,6 +13,7 @@ import { array, type DataOf, link, optional, schema, string } from "@estoc/schem
 import { assert, describe, expect, it, test } from "vitest";
 import {
   BlobsBackend,
+  CollectionQueryable,
   collectionOf,
   collectionSchema,
   heldBlobs,
@@ -20,7 +21,6 @@ import {
   indexOver,
   memberObjectOf,
   OutcomesBackend,
-  Queryable,
   recordedStatements,
   sendableBlobs,
   type UniformCollection,
@@ -50,16 +50,21 @@ const recordedTextIndexes = [
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () =>
+  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
 
-async function keepIn(queryable: Queryable, objects: readonly EncodedObject[], blobs: Iterable<Uint8Array> = []) {
+async function keepIn(
+  queryable: CollectionQueryable,
+  objects: readonly EncodedObject[],
+  blobs: Iterable<Uint8Array> = [],
+) {
   await queryable.store.commit({
     roots: objects.map(({ link }) => link),
     blobs: [...objects.flatMap(blobsOf), ...blobs],
   });
 }
 
-async function collectionIn(queryable: Queryable, members: readonly Link<unknown>[]) {
+async function collectionIn(queryable: CollectionQueryable, members: readonly Link<unknown>[]) {
   const collection = collectionOf(members);
   await keepIn(queryable, [collection]);
   return queryable.heldCollection(collection.link);

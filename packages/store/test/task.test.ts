@@ -3,9 +3,9 @@ import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
+  CollectionQueryable,
   joinedBatch,
   OutcomesBackend,
-  Queryable,
   type Reading,
   RefusedBatch,
   recordedWrittenObjects,
@@ -35,7 +35,8 @@ async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   return texts;
 }
 
-const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () =>
+  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
 
 const ticking = (start: number) => {
   let at = start;
@@ -57,7 +58,7 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
   },
 });
 
-async function record(queryable: Queryable, text: string, at: number): Promise<void> {
+async function record(queryable: CollectionQueryable, text: string, at: number): Promise<void> {
   const { link, bytes } = note(text);
   await queryable.store.commit({ roots: [link], blobs: [bytes, ...noteSchema.blobs] });
   await queryable.store.commit(writtenObjectsOf([link], at));

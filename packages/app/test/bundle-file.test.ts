@@ -1,7 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { blobsOf, encodeObject, LinkValue, linkOf, readObject, rootSchema } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
-import { inboundSchema, perform, type Queryable, recordedStatements, Tasks } from "@estoc/store";
+import { type CollectionQueryable, inboundSchema, perform, recordedStatements, Tasks } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { listedAction, receiveBundleFile } from "../src/index.ts";
 import {
@@ -17,7 +17,7 @@ import {
 
 const sortedLinksOf = (blobs: Iterable<Uint8Array>) => Array.from(blobs, (bytes) => linkOf(bytes)).sort();
 
-const blobCountOf = async (queryable: Queryable) => (await queryable.snapshot()).blobCount;
+const blobCountOf = async (queryable: CollectionQueryable) => (await queryable.snapshot()).blobCount;
 
 describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {

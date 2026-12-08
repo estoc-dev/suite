@@ -17,6 +17,7 @@ import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vites
 import {
   anyMemberObject,
   BlobsBackend,
+  CollectionQueryable,
   heldBlobs,
   heldObjectSchema,
   heldObjects,
@@ -24,7 +25,6 @@ import {
   linkedBlob,
   memberObjectOf,
   OutcomesBackend,
-  Queryable,
   recordedStatements,
   recordSchema,
   type UniformCollection,
@@ -52,8 +52,8 @@ const cardOf = (title: string, owned: Link<unknown> = ada.link) =>
   encodeObject(card, { title, owner: new LinkValue(owned), tags: [] });
 const closure = [lisbon.bytes, ada.bytes, ...schemas];
 
-async function queryableRecording(...statements: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+async function queryableRecording(...statements: readonly EncodedObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   await queryable.store.commit({
     statements: statements.map(({ link }) => link),
     blobs: [...statements.map(({ bytes }) => bytes), ...closure],
@@ -67,7 +67,7 @@ async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promi
   return rows;
 }
 
-const titlesIn = async (queryable: Queryable, index: UniformCollection<{ readonly title: string }>) =>
+const titlesIn = async (queryable: CollectionQueryable, index: UniformCollection<{ readonly title: string }>) =>
   (await rowDataOf(index.boundTo(await queryable.snapshot()).orderedBy("title"))).map(({ title }) => title);
 
 afterEach(() => {
@@ -104,7 +104,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
 
   it("reads the statements with their closures, and no other blob held", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const queryable = new Queryable(
+    const queryable = new CollectionQueryable(
       new OutcomesBackend(
         new (class extends BlobsBackend {
           override get(link: Link<unknown>) {
@@ -138,7 +138,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     );
     const statements = people.map((bytes) => linkOf(bytes));
     const decode = vi.spyOn(objectFormat, "decode");
-    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     await queryable.store.commit({ statements, blobs: [...people, ...closure] });
     expect(await titlesIn(queryable, titles)).toEqual([]);
     const decodedLinks = decode.mock.calls.map(([bytes]) => linkOf(bytes));
@@ -247,7 +247,7 @@ describe("an index of rows taken along paths from every object held", () => {
   const image = new TextEncoder().encode("an image");
   const statement = cardOf("a");
 
-  async function queryableHoldingAnImage(): Promise<Queryable> {
+  async function queryableHoldingAnImage(): Promise<CollectionQueryable> {
     const queryable = await queryableRecording(statement);
     await queryable.store.commit({ roots: [linkOf(image)], blobs: [image] });
     return queryable;
@@ -314,7 +314,7 @@ describe("the definition of an index", () => {
 
   it("is written to a store with the schemas, where its paths are read at its link", async () => {
     const { definition, rowSchema } = heldObjects;
-    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     await queryable.store.commit({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
     const written = await readObjectFitting(queryable.store, definition.link, definition.schema);
     expect(written?.data).toEqual({

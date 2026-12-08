@@ -1,7 +1,7 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, inboundSchema, OutcomesBackend, perform, Queryable, Tasks } from "@estoc/store";
+import { BlobsBackend, CollectionQueryable, inboundSchema, OutcomesBackend, perform, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { mailboxAt, mailboxKeySchema, Post, receive } from "../src/index.ts";
@@ -16,7 +16,7 @@ const signature = await signatures.sign(hello, alice, await publish(alice, { at:
 const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 
 async function openReceiver(network = new MemoryNetwork()) {
-  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
+  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
   let latestTime = 1000;
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();

@@ -6,9 +6,9 @@ import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   OutcomesBackend,
-  Queryable,
   ReceiveBundleTask,
   recordedStatements,
   Tasks,
@@ -33,13 +33,13 @@ export const { publish, signatures } = identityKit;
 
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
 
-export const newQueryable = (): Queryable =>
-  new Queryable(
+export const newQueryable = (): CollectionQueryable =>
+  new CollectionQueryable(
     new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
   );
 
-export const tasksOver = (queryable: Queryable, at = 1_000): Tasks => new Tasks(queryable, () => at);
+export const tasksOver = (queryable: CollectionQueryable, at = 1_000): Tasks => new Tasks(queryable, () => at);
 
 const transportSchema = schema("Test Transport", { name: string() });
 
@@ -76,22 +76,23 @@ export function contactOf(card: HeldSignature): HeldObject {
   return heldWith({ link: contact.link, blobs: blobsOf(contact) }, card);
 }
 
-export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
+export async function queryableHolding(...held: readonly HeldObject[]): Promise<CollectionQueryable> {
   const queryable = newQueryable();
   await queryable.store.commit({ roots: held.map(({ link }) => link), blobs: held.flatMap(({ blobs }) => blobs) });
   return queryable;
 }
 
-export const recordSecretKey = (queryable: Queryable, { link, blobs }: SecretKeyObject) =>
+export const recordSecretKey = (queryable: CollectionQueryable, { link, blobs }: SecretKeyObject) =>
   queryable.store.commit({ statements: [link], blobs });
 
-export const receive = ({ link, blobs }: HeldObject, queryable: Queryable, at?: number) =>
+export const receive = ({ link, blobs }: HeldObject, queryable: CollectionQueryable, at?: number) =>
   tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
 
-export const recordedIn = async (queryable: Queryable): Promise<Link<unknown>[]> =>
+export const recordedIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
   recordedStatements.boundTo(await queryable.snapshot()).members();
 
-export const blobCountOf = async (queryable: Queryable): Promise<number> => (await queryable.snapshot()).blobCount;
+export const blobCountOf = async (queryable: CollectionQueryable): Promise<number> =>
+  (await queryable.snapshot()).blobCount;
 
 export interface ListedContact {
   readonly identifier: Link<unknown>;
@@ -101,7 +102,10 @@ export interface ListedContact {
   readonly at: number;
 }
 
-export async function contactsIn(queryable: Queryable, rows: UniformCollection<RecordedContactData> = contacts) {
+export async function contactsIn(
+  queryable: CollectionQueryable,
+  rows: UniformCollection<RecordedContactData> = contacts,
+) {
   const listed: ListedContact[] = [];
   for await (const { data } of rows
     .boundTo(await queryable.snapshot())
@@ -120,7 +124,10 @@ export interface ListedWrittenCard extends ListedContact {
   readonly signedIdentity: Link<unknown>;
 }
 
-export async function writtenCardsIn(queryable: Queryable, rows: UniformCollection<WrittenCardData> = writtenCards) {
+export async function writtenCardsIn(
+  queryable: CollectionQueryable,
+  rows: UniformCollection<WrittenCardData> = writtenCards,
+) {
   const listed: ListedWrittenCard[] = [];
   for await (const { data } of rows
     .boundTo(await queryable.snapshot())
@@ -145,7 +152,7 @@ export interface ListedMessage {
 }
 
 export async function messagesIn(
-  queryable: Queryable,
+  queryable: CollectionQueryable,
   rows: UniformCollection<SignedMessageData> = messages,
 ): Promise<ListedMessage[]> {
   const listed: ListedMessage[] = [];
@@ -161,7 +168,7 @@ export async function messagesIn(
 }
 
 export async function messagesWithOutboundIn(
-  queryable: Queryable,
+  queryable: CollectionQueryable,
 ): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
   const listed: [message: Link<unknown>, hasOutbound: boolean][] = [];
   for await (const { data } of messages.boundTo(await queryable.snapshot()).orderedBy("at", "message"))
@@ -181,7 +188,7 @@ export interface ListedGivenCard {
 }
 
 export async function givenCardsIn(
-  queryable: Queryable,
+  queryable: CollectionQueryable,
   rows: UniformCollection<GivenCardData> = givenCards,
 ): Promise<ListedGivenCard[]> {
   const listed: ListedGivenCard[] = [];

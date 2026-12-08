@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
   type Collection,
+  CollectionQueryable,
   failureSchema,
   heldBlobs,
   OutcomesBackend,
-  Queryable,
   successSchema,
   type UniformCollection,
 } from "../src/index.ts";
@@ -30,8 +30,8 @@ const noteOf = (text: string) => encodeObject(note, { text });
 const wordOf = (text: string) => encodeObject(word, { word: text });
 const [greeting, blank, unread] = [noteOf("hello world"), noteOf(""), noteOf("almost !unread")];
 
-async function queryableHolding(...notes: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+async function queryableHolding(...notes: readonly EncodedObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   await queryable.store.commit({
     roots: notes.map(({ link }) => link),
     blobs: [...notes.map(({ bytes }) => bytes), ...note.blobs],

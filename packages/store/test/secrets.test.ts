@@ -4,8 +4,8 @@ import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
+  CollectionQueryable,
   OutcomesBackend,
-  Queryable,
   ReceiveBundleTask,
   recordedStatements,
   sendableBlobs,
@@ -27,7 +27,7 @@ async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
 
 describe("a store", () => {
   it("keeps a Secret as any blob: reads it, lists it among its blobs, and gives it in a closure", async () => {
-    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await queryable.store.commit({
@@ -40,7 +40,10 @@ describe("a store", () => {
   });
 
   it("records a statement with the Secret it links to, and gives an index over records the link of the Secret", async () => {
-    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+    const queryable = new CollectionQueryable(
+      new OutcomesBackend(new BlobsBackend(memoryDatabases())),
+      functionsMade(),
+    );
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await queryable.store.commit({
@@ -55,7 +58,10 @@ describe("a store", () => {
 
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
-    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+    const queryable = new CollectionQueryable(
+      new OutcomesBackend(new BlobsBackend(memoryDatabases())),
+      functionsMade(),
+    );
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(

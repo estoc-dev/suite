@@ -1,6 +1,6 @@
 import { type CurveScheme, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend, FunctionTable, OutcomesBackend, Queryable, type Reading, Tasks } from "@estoc/store";
+import { BlobsBackend, CollectionQueryable, FunctionTable, OutcomesBackend, type Reading, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
 
@@ -10,12 +10,13 @@ export const signer = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 
-export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);
+export const tasksAt = (queryable: CollectionQueryable, at = 0): Tasks => new Tasks(queryable, () => at);
 
-export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new Tasks(queryable, () => at).reading();
+export const readingOf = (queryable: CollectionQueryable, at = 0): Promise<Reading> =>
+  new Tasks(queryable, () => at).reading();
 
-export async function queryableHavingSeen(...versions: readonly SignedIdentityObject[]): Promise<Queryable> {
-  const queryable = new Queryable(
+export async function queryableHavingSeen(...versions: readonly SignedIdentityObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(
     new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable(peopleFunctions),
   );
@@ -31,7 +32,7 @@ export const peopleHavingSeen = async (...versions: readonly SignedIdentityObjec
 
 /** why: the rows come in no order that says anything, so the links are sorted. */
 export async function versionsHeldIn(
-  queryable: Queryable,
+  queryable: CollectionQueryable,
   { identity }: SignedIdentityObject,
 ): Promise<Link<unknown>[]> {
   const ofIdentifier = identityVersions.rowsWhere("identifier", new LinkValue(identity.identifier));

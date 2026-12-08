@@ -1,5 +1,5 @@
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import type { Queryable } from "@estoc/store";
+import type { CollectionQueryable } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import {
   currentNoteVersions,
@@ -11,9 +11,9 @@ import {
 } from "../src/index.ts";
 import { newQueryable, noteAt, record, revise, write } from "./store.ts";
 
-const currentIn = async (queryable: Queryable) => currentNoteVersions.boundTo(await queryable.snapshot());
+const currentIn = async (queryable: CollectionQueryable) => currentNoteVersions.boundTo(await queryable.snapshot());
 
-async function currentVersions(queryable: Queryable): Promise<Link<NoteVersionObject>[]> {
+async function currentVersions(queryable: CollectionQueryable): Promise<Link<NoteVersionObject>[]> {
   const versions: Link<NoteVersionObject>[] = [];
   for await (const { link } of await currentIn(queryable)) versions.push(link);
   return versions.sort();

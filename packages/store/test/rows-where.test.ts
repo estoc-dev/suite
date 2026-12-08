@@ -14,13 +14,13 @@ import { array, boolean, integer, link, optional, schema, string } from "@estoc/
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   BlobsBackend,
+  CollectionQueryable,
   heldBlobs,
   heldObjectsOf,
   type Index,
   indexOver,
   memberObjectOf,
   OutcomesBackend,
-  Queryable,
   successSchema,
   type UniformCollection,
 } from "../src/index.ts";
@@ -56,8 +56,8 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 async function queryableHolding(
   objects: readonly EncodedObject[],
   backend = new OutcomesBackend(new BlobsBackend(memoryDatabases())),
-): Promise<Queryable> {
-  const queryable = new Queryable(backend, functionsMade());
+): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(backend, functionsMade());
   await queryable.store.commit(batchOf(...objects));
   return queryable;
 }
@@ -68,8 +68,10 @@ async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>)
   return listed;
 }
 
-const namesIn = async (queryable: Pick<Queryable, "snapshot">, index: UniformCollection<{ readonly name: string }>) =>
-  (await rowsOf(index.boundTo(await queryable.snapshot()))).map(({ data }) => data.name).sort();
+const namesIn = async (
+  queryable: Pick<CollectionQueryable, "snapshot">,
+  index: UniformCollection<{ readonly name: string }>,
+) => (await rowsOf(index.boundTo(await queryable.snapshot()))).map(({ data }) => data.name).sort();
 
 describe("the rows of an index where a field holds a value given", () => {
   it.each([
@@ -216,7 +218,7 @@ describe("the rows of an index where a field holds a value given", () => {
     const holding = (last: number) =>
       encodeObject(wide, Object.fromEntries(names.map((name, at) => [name, at === 63 ? last : 0])));
     const [selected, other] = [holding(1), holding(2)];
-    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     await queryable.store.commit({
       roots: [selected.link, other.link],
       blobs: [selected.bytes, other.bytes, ...wide.blobs],
@@ -237,12 +239,15 @@ describe("the objects of a schema among the blobs held", () => {
     heldObjectsOf(shop),
     functionGiving(held, ({ link }) => [{ object: new LinkValue(link) }]),
   );
-  const heldShopLinksIn = async (queryable: Queryable) =>
+  const heldShopLinksIn = async (queryable: CollectionQueryable) =>
     (await rowsOf(heldShops.boundTo(await queryable.snapshot()))).map(({ data }) => data.object.link);
   const image = new TextEncoder().encode("an image");
 
   it("are those that name the schema, recorded or not, and no other blob", async () => {
-    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+    const queryable = new CollectionQueryable(
+      new OutcomesBackend(new BlobsBackend(memoryDatabases())),
+      functionsMade(),
+    );
     await queryable.store.commit({ statements: [open.link], blobs: batchOf(open).blobs });
     await queryable.store.commit({ roots: [shut.link, linkOf(image)], blobs: [...batchOf(shut).blobs, image] });
     expect((await heldShopLinksIn(queryable)).sort()).toEqual([open.link, shut.link].sort());
@@ -268,7 +273,7 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
   const misfit = objectFormat.encode(new ObjectValue(noted.link, { name: "misfit", note: 1 }));
   const image = new TextEncoder().encode("an image");
 
-  async function queryableHoldingNoted(): Promise<Queryable> {
+  async function queryableHoldingNoted(): Promise<CollectionQueryable> {
     const queryable = await queryableHolding([open]);
     await queryable.store.commit({
       roots: [bare.link, away.link, linkOf(misfit), linkOf(image)],
@@ -285,7 +290,7 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
 
   it("are, of the schema that schemas are written to, the one written to itself and one that names it by link, each with its own link", async () => {
     const named = encodeSchema(rootSchema.document);
-    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     await queryable.store.commit({ roots: [rootSchema.link, named.link], blobs: named.blobs });
     const schemas = heldBlobs.rowsOf(rootSchema);
     const held = [rootSchema.link, named.link].sort();

@@ -2,7 +2,7 @@ import type { Bytes, Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { type Batch, closureIn } from "./batch.ts";
 import { boundSourceOf, type Collection } from "./collection.ts";
-import type { Queryable } from "./queryable.ts";
+import type { CollectionQueryable } from "./collection-queryable.ts";
 
 export interface Reading {
   readonly at: UnixMilliseconds;
@@ -65,12 +65,12 @@ class StoreReading implements Reading {
 }
 
 class StoreTasks implements Tasks {
-  readonly #queryable: Queryable;
+  readonly #queryable: CollectionQueryable;
   readonly #clock: () => UnixMilliseconds;
   readonly #tellBlobCount: (blobCount: number) => void;
 
   constructor(
-    queryable: Queryable,
+    queryable: CollectionQueryable,
     clock: () => UnixMilliseconds,
     tellBlobCount: (blobCount: number) => void = () => {},
   ) {
@@ -101,7 +101,7 @@ class StoreTasks implements Tasks {
  * the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
  */
 export const Tasks: new (
-  queryable: Queryable,
+  queryable: CollectionQueryable,
   clock: () => UnixMilliseconds,
   tellBlobCount?: (blobCount: number) => void,
 ) => Tasks = StoreTasks;

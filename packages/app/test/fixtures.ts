@@ -5,10 +5,10 @@ import {
   actionOver,
   type Batch,
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   type NamedFunction,
   OutcomesBackend,
-  Queryable,
   type Task,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -21,16 +21,16 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export const emptyQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
+export const emptyQueryable = () => new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
 
-export async function queryableOfNote(backend = new BlobsBackend(nodeDatabases())): Promise<Queryable> {
-  const queryable = new Queryable(new OutcomesBackend(backend));
+export async function queryableOfNote(backend = new BlobsBackend(nodeDatabases())): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(new OutcomesBackend(backend));
   await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
   return queryable;
 }
 
-export function queryableWithFailingSnapshots(queryable: Queryable): {
-  queryable: Queryable;
+export function queryableWithFailingSnapshots(queryable: CollectionQueryable): {
+  queryable: CollectionQueryable;
   failSnapshots(): void;
   mendSnapshots(): void;
 } {
@@ -98,10 +98,10 @@ export const appListing = (
   triggers: readonly Trigger[] = [],
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
-export const queryableOfApp = ({ functions }: App): Queryable =>
-  new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(functions));
+export const queryableOfApp = ({ functions }: App): CollectionQueryable =>
+  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(functions));
 
-export function clientOf(queryable: Queryable, app: App = appListing()): Client {
+export function clientOf(queryable: CollectionQueryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();
   new Runtime(queryable, app).serve(far);
   return new Client(near);

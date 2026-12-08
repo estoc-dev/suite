@@ -1,10 +1,10 @@
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { perform, type Queryable, recordedStatements } from "@estoc/store";
+import { type CollectionQueryable, perform, recordedStatements } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { noteSchema, noteVersionSchema, reviseNote, writeNote } from "../src/index.ts";
 import { newQueryable, tasksAt, write } from "./store.ts";
 
-const recordsOf = async (queryable: Queryable): Promise<Link<unknown>[]> =>
+const recordsOf = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
   recordedStatements.boundTo(await queryable.snapshot()).members();
 
 describe("Write Note", () => {

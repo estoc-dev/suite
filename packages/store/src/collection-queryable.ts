@@ -10,14 +10,14 @@ import { type Snapshot, Store } from "./store.ts";
  * why: it carries its store and stands for none, so a blob is written, or read outside a snapshot, in
  * one place, and a caller is handed either a store or this.
  */
-export interface Queryable {
+export interface CollectionQueryable {
   readonly store: Store;
   heldCollection(link: Link<unknown>): Promise<Collection>;
   snapshot(): Promise<Collection>;
   snapshotAt(blobCount: number): Promise<Collection>;
 }
 
-class QueryableOf implements Queryable {
+class CollectionQueryableOf implements CollectionQueryable {
   readonly store: Store;
   readonly #backend: OutcomesBackend;
   readonly #functions: FunctionTable;
@@ -61,4 +61,5 @@ class QueryableOf implements Queryable {
  * why: given the backend of the outcomes and no store, since that backend reads the blobs of one
  * connection, and a store passed beside it could be of another.
  */
-export const Queryable: new (backend: OutcomesBackend, functions?: FunctionTable) => Queryable = QueryableOf;
+export const CollectionQueryable: new (backend: OutcomesBackend, functions?: FunctionTable) => CollectionQueryable =
+  CollectionQueryableOf;

@@ -3,11 +3,11 @@ import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat }
 import { schema, string } from "@estoc/schema";
 import {
   BlobsBackend,
+  CollectionQueryable,
   FunctionTable,
   failureSchema,
   heldBlobs,
   OutcomesBackend,
-  Queryable,
   recordedWrittenObjects,
   type UniformCollection,
   writtenObjectsOf,
@@ -41,8 +41,11 @@ const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureDa
   object: new LinkValue(object),
 });
 
-async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Queryable> {
-  const queryable = new Queryable(
+async function queryableHolding(
+  roots: readonly Link<unknown>[],
+  blobs: readonly Uint8Array[],
+): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(
     new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable(peopleFunctions),
   );
@@ -57,7 +60,7 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
     signature,
   });
 
-async function readingOf(queryable: Queryable, collection: UniformCollection<VerifiedSignatureData>) {
+async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
   const rows = collection.boundTo(await queryable.snapshot());
   const data: VerifiedSignatureData[] = [];
   for await (const row of rows) data.push(row.data);

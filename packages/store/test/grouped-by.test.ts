@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
   type Collection,
+  CollectionQueryable,
   heldBlobs,
   indexOver,
   OutcomesBackend,
-  Queryable,
   readGroupOfRows,
   type UniformCollection,
 } from "../src/index.ts";
@@ -66,27 +66,27 @@ const refusedGroups = functionGiving(shopsOfCity, () => {
   throw new Error("no group is read");
 });
 
-async function queryableHolding(...objects: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   await add(queryable, ...objects);
   return queryable;
 }
 
-async function add(queryable: Queryable, ...objects: readonly EncodedObject[]): Promise<void> {
+async function add(queryable: CollectionQueryable, ...objects: readonly EncodedObject[]): Promise<void> {
   await queryable.store.commit({
     roots: objects.map(({ link }) => link),
     blobs: [...objects.map(({ bytes }) => bytes), lisbon.bytes, porto.bytes, faro.bytes, ...schemas],
   });
 }
 
-async function namesIn(grouped: Collection, queryable: Queryable): Promise<Map<Value, readonly string[]>> {
+async function namesIn(grouped: Collection, queryable: CollectionQueryable): Promise<Map<Value, readonly string[]>> {
   const names = new Map<Value, readonly string[]>();
   for await (const { data } of indexOver(grouped, namesOfGroup).boundTo(await queryable.snapshot()))
     names.set(data.key instanceof LinkValue ? data.key.link : data.key, data.names);
   return names;
 }
 
-async function citiesBySize(queryable: Queryable): Promise<Record<number, readonly string[]>> {
+async function citiesBySize(queryable: CollectionQueryable): Promise<Record<number, readonly string[]>> {
   const sizes = indexOver(shopRows.groupedBy("home"), sizeOfHome);
   const cities: Record<number, readonly string[]> = {};
   for await (const { data } of indexOver(sizes.groupedBy("size"), citiesOfGroup).boundTo(await queryable.snapshot()))

@@ -2,7 +2,7 @@ import { ed25519, identityKit, isSameKey, type SignedIdentityObject, SoftwareSig
 import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, FunctionTable, OutcomesBackend, Queryable, type Reading, Tasks } from "@estoc/store";
+import { BlobsBackend, CollectionQueryable, FunctionTable, OutcomesBackend, type Reading, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { actorFor, GenerateKeyTask, signerFor } from "../src/index.ts";
@@ -14,18 +14,18 @@ const walletRoot = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill
 const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key;
 
 const newQueryable = () =>
-  new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(peopleFunctions));
+  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(peopleFunctions));
 
-const tasksOf = (queryable: Queryable) => new Tasks(queryable, () => 0);
+const tasksOf = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
 
-const readingOf = (queryable: Queryable): Promise<Reading> => tasksOf(queryable).reading();
+const readingOf = (queryable: CollectionQueryable): Promise<Reading> => tasksOf(queryable).reading();
 
-const hold = (queryable: Queryable, { link, blobs }: SignedIdentityObject) =>
+const hold = (queryable: CollectionQueryable, { link, blobs }: SignedIdentityObject) =>
   queryable.store.commit({ roots: [link], blobs });
 
-const generateKey = (queryable: Queryable) => tasksOf(queryable).run(new GenerateKeyTask(ed25519));
+const generateKey = (queryable: CollectionQueryable) => tasksOf(queryable).run(new GenerateKeyTask(ed25519));
 
-async function generateSigner(queryable: Queryable) {
+async function generateSigner(queryable: CollectionQueryable) {
   const key = await generateKey(queryable);
   const signer = await signerFor(key.link, await readingOf(queryable));
   if (signer === undefined) throw new Error(`the store records no Secret Key of ${key.link}, which was just generated`);

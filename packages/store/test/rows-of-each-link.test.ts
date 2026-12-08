@@ -13,11 +13,11 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   anyMemberObject,
   BlobsBackend,
+  CollectionQueryable,
   heldBlobs,
   indexOver,
   memberObjectOf,
   OutcomesBackend,
-  Queryable,
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
@@ -47,8 +47,8 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
   blobs: [...[...objects, northward, southward, ...places].map(({ bytes }) => bytes), ...schemas],
 });
 
-async function queryableHolding(...objects: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
+async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
   await queryable.store.commit(batchOf(...objects));
   return queryable;
 }
@@ -63,7 +63,11 @@ type RowOf<C> = C extends UniformCollection<infer F> ? F : never;
 
 type Stop = { readonly name: string; readonly stop: LinkValue<unknown> };
 
-const stopsIn = async (queryable: Pick<Queryable, "snapshot">, index: UniformCollection<Stop>, name: string) =>
+const stopsIn = async (
+  queryable: Pick<CollectionQueryable, "snapshot">,
+  index: UniformCollection<Stop>,
+  name: string,
+) =>
   (await rowsOf(index.boundTo(await queryable.snapshot())))
     .filter((row) => row.name === name)
     .map(({ stop }) => stop.link)

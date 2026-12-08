@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
   type Collection,
+  CollectionQueryable,
   failureSchema,
   heldBlobs,
   indexOver,
   linkedBlob,
   memberObjectOf,
   OutcomesBackend,
-  Queryable,
   successSchema,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
@@ -39,8 +39,8 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
   blobs: [...objects.map(({ bytes }) => bytes), lisbon.bytes, porto.bytes, ...schemas],
 });
 
-async function queryableHolding(...objects: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
+  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   await queryable.store.commit(batchOf(...objects));
   return queryable;
 }

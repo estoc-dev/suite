@@ -15,9 +15,9 @@ import {
   BlobsBackend,
   heldBlobs,
   indexOver,
-  KeptBackend,
   linkedBlob,
   memberObjectOf,
+  OutcomesBackend,
   Queryable,
   type UniformCollection,
 } from "../src/index.ts";
@@ -52,7 +52,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function queryableHolding(...objects: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   await queryable.store.commit(batchOf(...objects));
   return queryable;
 }

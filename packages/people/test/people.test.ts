@@ -7,7 +7,7 @@ import {
   earliestArrivals,
   FunctionTable,
   failureSchema,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -35,7 +35,7 @@ describe("the index of the people of a store", () => {
       signature: new Uint8Array(64),
     });
     const queryable = new Queryable(
-      new KeptBackend(new BlobsBackend(nodeDatabases())),
+      new OutcomesBackend(new BlobsBackend(nodeDatabases())),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
@@ -60,7 +60,7 @@ describe("a person of a store, found by their identifier", () => {
     const published = await publish(root, { at: 1_000 });
     const later = await publish(root, { prior: published, at: 2_000 });
     const queryable = new Queryable(
-      new KeptBackend(new BlobsBackend(nodeDatabases())),
+      new OutcomesBackend(new BlobsBackend(nodeDatabases())),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [later.link], blobs: [...later.blobs] });
@@ -77,7 +77,7 @@ describe("a person of a store, found by their identifier", () => {
     const published = await publish(root, { at: 1_000 });
     const ofOther = await publish(other, { at: 2_000 });
     const queryable = new Queryable(
-      new KeptBackend(new BlobsBackend(nodeDatabases())),
+      new OutcomesBackend(new BlobsBackend(nodeDatabases())),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [ofOther.link], blobs: [...ofOther.blobs] });
@@ -95,7 +95,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const queryable = new Queryable(
-      new KeptBackend(new BlobsBackend(nodeDatabases())),
+      new OutcomesBackend(new BlobsBackend(nodeDatabases())),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
@@ -108,7 +108,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
     const queryable = new Queryable(
-      new KeptBackend(new BlobsBackend(nodeDatabases())),
+      new OutcomesBackend(new BlobsBackend(nodeDatabases())),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
@@ -132,7 +132,7 @@ describe("an actor signing with a signer", () => {
   it("signs by the identity version that is current in the reading it signs in", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const queryable = new Queryable(
-      new KeptBackend(new BlobsBackend(nodeDatabases())),
+      new OutcomesBackend(new BlobsBackend(nodeDatabases())),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
@@ -152,7 +152,7 @@ describe("an actor signing with a signer", () => {
   it("signs nothing in a reading whose current identity version does not list its key", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const queryable = new Queryable(
-      new KeptBackend(new BlobsBackend(nodeDatabases())),
+      new OutcomesBackend(new BlobsBackend(nodeDatabases())),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
@@ -171,7 +171,7 @@ describe("an identity version received from elsewhere", () => {
   const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
   const emptyQueryable = () =>
     new Queryable(
-      new KeptBackend(new BlobsBackend(nodeDatabases())),
+      new OutcomesBackend(new BlobsBackend(nodeDatabases())),
       new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
     );
 

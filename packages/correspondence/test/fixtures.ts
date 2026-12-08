@@ -7,7 +7,7 @@ import {
   arrivalFunctions,
   BlobsBackend,
   FunctionTable,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   ReceiveBundleTask,
   recordedStatements,
@@ -35,7 +35,7 @@ export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519
 
 export const newQueryable = (): Queryable =>
   new Queryable(
-    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
   );
 

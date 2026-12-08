@@ -6,7 +6,7 @@ import {
   type Collection,
   heldBlobs,
   indexOver,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   readGroupOfRows,
   type UniformCollection,
@@ -67,7 +67,7 @@ const refusedGroups = functionGiving(shopsOfCity, () => {
 });
 
 async function queryableHolding(...objects: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   await add(queryable, ...objects);
   return queryable;
 }

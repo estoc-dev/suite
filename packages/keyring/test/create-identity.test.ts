@@ -7,7 +7,7 @@ import {
   BlobsBackend,
   earliestArrivals,
   FunctionTable,
-  KeptBackend,
+  OutcomesBackend,
   perform,
   Queryable,
   recordedStatements,
@@ -25,7 +25,7 @@ const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
   new Queryable(
-    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 const tasksOver = (queryable: Queryable, tellBlobCount?: (blobCount: number) => void) =>

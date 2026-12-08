@@ -16,9 +16,9 @@ import {
   BlobsBackend,
   heldObjectSchema,
   indexOver,
-  KeptBackend,
   memberObjectOf,
   NamedFunction,
+  OutcomesBackend,
   Queryable,
   recordedStatements,
   writtenObjectSchema,
@@ -193,7 +193,7 @@ describe("a client of a runtime", () => {
     })(nodeDatabases());
     const writer = await queryableOfNote(backend);
     await writer.store.commit(writtenObjectsOf([note.link], 1));
-    const client = clientOf(new Queryable(new KeptBackend(backend)));
+    const client = clientOf(new Queryable(new OutcomesBackend(backend)));
     const earlier = await client.page("Records", -1, 1);
     const later = writtenObjectsOf([linkOf(image)], 2);
     recordAfterCounting = () => writer.store.commit(later);

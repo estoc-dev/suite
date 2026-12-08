@@ -6,7 +6,7 @@ import {
   FunctionTable,
   failureSchema,
   heldBlobs,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   recordedWrittenObjects,
   type UniformCollection,
@@ -43,7 +43,7 @@ const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureDa
 
 async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Queryable> {
   const queryable = new Queryable(
-    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable(peopleFunctions),
   );
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });

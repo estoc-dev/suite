@@ -18,7 +18,7 @@ import {
   BlobsBackend,
   earliestArrivals,
   FunctionTable,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   recordedStatements,
   Tasks,
@@ -67,7 +67,7 @@ async function start(args: readonly string[]) {
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
-    return await (await new Queryable(new KeptBackend(backend)).snapshot()).members();
+    return await (await new Queryable(new OutcomesBackend(backend)).snapshot()).members();
   } finally {
     backend.close();
   }
@@ -89,7 +89,7 @@ async function writeSignedNote(database: string) {
   const signature = await signatures.sign(note, agentKey.signer, signedIdentity);
   const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
-    const queryable = new Queryable(new KeptBackend(backend));
+    const queryable = new Queryable(new OutcomesBackend(backend));
     await queryable.store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
     await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
     await queryable.store.commit(writtenObjectsOf([note.link], 2));
@@ -104,7 +104,7 @@ async function writeSignedNote(database: string) {
 async function openInboxAt(origin: string, database: string, signedIdentity: Link<unknown>) {
   const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
-    const queryable = new Queryable(new KeptBackend(backend), new FunctionTable(explorerApp.functions));
+    const queryable = new Queryable(new OutcomesBackend(backend), new FunctionTable(explorerApp.functions));
     const tasks = new Tasks(queryable, Date.now);
     const {
       accountOffers: [accountOffer],
@@ -216,7 +216,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
-    await new Queryable(new KeptBackend(backend)).store.commit({
+    await new Queryable(new OutcomesBackend(backend)).store.commit({
       roots: [mailbox.link, note.link],
       blobs: [...blobsOf(mailbox), ...blobsOf(transport), ...blobsOf(note)],
     });
@@ -239,7 +239,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
     const reopened = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
     onTestFinished(() => reopened.close());
-    const queryable = new Queryable(new KeptBackend(reopened));
+    const queryable = new Queryable(new OutcomesBackend(reopened));
     const outbounds: unknown[] = [];
     for (const statement of await recordedStatements.boundTo(await queryable.snapshot()).members()) {
       const outbound = await readObjectNaming(queryable.store, statement, outboundSchema);
@@ -254,7 +254,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { mailbox, blobs } = await openInboxAt((await startService()).origin, database, signedIdentity.link);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
-    const sender = new Queryable(new KeptBackend(new BlobsBackend(nodeDatabases())));
+    const sender = new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
     await sender.store.commit({ roots: [mailbox, posted.link], blobs: [...blobs, ...blobsOf(posted)] });
     const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
     await outbox.send(posted.link);

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
   joinedBatch,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   type Reading,
   RefusedBatch,
@@ -35,7 +35,7 @@ async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   return texts;
 }
 
-const newQueryable = () => new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
 
 const ticking = (start: number) => {
   let at = start;

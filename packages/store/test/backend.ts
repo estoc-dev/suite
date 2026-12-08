@@ -3,10 +3,10 @@ import { type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import type {
   FieldValue,
-  KeptBackend,
   KeptObject,
   KeptOutcome,
   KeptRow,
+  OutcomesBackend,
   RowsQuery,
   Steps,
   Stretch,
@@ -52,7 +52,7 @@ export const thrown: OutcomeWithObjects = {
 };
 
 export const keep = (
-  backend: KeptBackend,
+  backend: OutcomesBackend,
   ofMapping: Link<unknown>,
   ofInput: Link<unknown>,
   { outcome, objects }: OutcomeWithObjects,
@@ -63,7 +63,7 @@ export const stepsOf = (ofMapping: Link<unknown>, ...inputs: Link<unknown>[]): S
   mapping: ofMapping,
 });
 
-export async function keptIn(backend: KeptBackend, ofMapping: Link<unknown>, ofInput: Link<unknown>) {
+export async function keptIn(backend: OutcomesBackend, ofMapping: Link<unknown>, ofInput: Link<unknown>) {
   const steps = stepsOf(ofMapping, ofInput);
   if ((await backend.inputsLackingOutcome(steps)).length > 0) return undefined;
   return {
@@ -97,10 +97,10 @@ export async function listOf<T>(items: AsyncIterable<T>): Promise<T[]> {
   return list;
 }
 
-export const heldLinksOf = async (backend: KeptBackend): Promise<Link<unknown>[]> =>
+export const heldLinksOf = async (backend: OutcomesBackend): Promise<Link<unknown>[]> =>
   backend.linksOf({ of: "blobs", blobCount: await backend.blobs.blobCount() });
 
-export function describeBackend(name: string, openNew: () => Promise<KeptBackend>): void {
+export function describeBackend(name: string, openNew: () => Promise<OutcomesBackend>): void {
   describe(name, () => {
     it("gives back the bytes put under a link, and nothing for a link it was not given", async () => {
       const backend = await openNew();

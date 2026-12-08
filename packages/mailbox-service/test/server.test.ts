@@ -18,7 +18,7 @@ import {
   BlobsBackend,
   earliestArrivals,
   FunctionTable,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   recordedWrittenObjects,
   Tasks,
@@ -788,7 +788,7 @@ function sqliteParts(path: string) {
   };
   return {
     queryable: new Queryable(
-      new KeptBackend(backend),
+      new OutcomesBackend(backend),
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     ),
     accounts,
@@ -941,7 +941,7 @@ describe("a mailbox service whose store holds a later identity version than a re
   // version while the body comes in, for the service to read it in the task that answers.
   async function serviceHoldingLaterVersion(options: Parameters<typeof memoryService>[0] = {}) {
     const backend = new WatchedBackend(nodeDatabases());
-    const queryable = memoryQueryable(new KeptBackend(backend));
+    const queryable = memoryQueryable(new OutcomesBackend(backend));
     const actor = await actorOf(alice);
     const { service } = await memoryService({ ...options, queryable });
     let latest = actor.signedIdentity;

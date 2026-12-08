@@ -154,26 +154,26 @@ export interface KeptRow {
 export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly failure: Link<unknown> };
 
 /**
- * - why: what is kept is not tied to one file of blobs; what a mapping gives of a blob depends on the
+ * - why: the outcomes are not tied to one file of blobs; what a mapping gives of a blob depends on the
  *   blob and its closure alone, so several backends may keep to the same file.
  * - must: what reads an outcome kept here takes it as what the mapping gave, with nothing to check it
- *   against, so the file of what is kept is trusted as that of the blobs is.
- * - must: nothing in the file of what is kept says which code gave it. Where a mapping comes to give
+ *   against, so the file of the outcomes is trusted as that of the blobs is.
+ * - must: nothing in the file of the outcomes says which code gave it. Where a mapping comes to give
  *   something else under the same definition, as after a change to what the package does with a blob
  *   or to a function given under a name, or where the package comes to keep an outcome otherwise,
  *   delete the file while nothing has it open; what finds no outcome there reads the blob again.
  * - must: the file is not encrypted, and the rows kept may hold what was taken out of Secrets, so put
  *   it where only its user can read it.
  */
-export class KeptBackend {
+export class OutcomesBackend {
   readonly blobs: BlobsBackend;
   readonly #connection: SqliteConnection;
 
-  /** why: what is kept goes in the main database of the connection of `blobs`, so a statement reads both. */
+  /** why: the outcomes go in the main database of the connection of `blobs`, so a statement reads both. */
   constructor(blobs: BlobsBackend) {
     this.blobs = blobs;
     this.#connection = blobs.connection;
-    // why: what is kept is worked out again of the blobs, so its last commits may be lost with the power.
+    // why: the outcomes are worked out again of the blobs, so their last commits may be lost with the power.
     // In a log they are synced as SQLite copies the log into the file, and not one by one.
     const [journal] = this.#run(sql`PRAGMA main.journal_mode = WAL`);
     // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power

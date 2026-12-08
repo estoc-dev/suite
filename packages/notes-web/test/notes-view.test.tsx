@@ -2,7 +2,7 @@ import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeNote } from "@estoc/notes";
 import { notesApp } from "@estoc/notes/app";
-import { BlobsBackend, FunctionTable, KeptBackend, Queryable } from "@estoc/store";
+import { BlobsBackend, FunctionTable, OutcomesBackend, Queryable } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -10,7 +10,7 @@ import { type NotesSource, NotesView } from "../src/notes-view.tsx";
 
 function clientOfNotes(): Client {
   const queryable = new Queryable(
-    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable(notesApp.functions),
   );
   const { port1, port2 } = new MessageChannel();

@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
-import { BlobsBackend, KeptBackend, Queryable, recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
+import { BlobsBackend, OutcomesBackend, Queryable, recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
 import { functionsMade, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
@@ -21,7 +21,7 @@ const receivedSchema = schema("Received", { bundle: link<never>() });
 const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
-const newQueryable = () => new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
 
 async function recordsOf<F extends ValueMap>(queryable: Queryable, schema: Schema<F>): Promise<EncodedObject<F>[]> {
   const statements: EncodedObject<F>[] = [];

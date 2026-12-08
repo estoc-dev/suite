@@ -8,7 +8,7 @@ import {
   BlobsBackend,
   earliestArrivals,
   FunctionTable,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   ReceiveBundleTask,
   type UniformCollection,
@@ -48,7 +48,7 @@ async function timesIn(arrivals: UniformCollection<ArrivalData>, link: Link<unkn
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabases());
-  const queryable = new Queryable(new KeptBackend(backend), functions);
+  const queryable = new Queryable(new OutcomesBackend(backend), functions);
   return {
     queryable,
     arrivals: () => arrivalsOf(queryable),
@@ -149,7 +149,7 @@ describe("when something came to a user's devices, by the records of a store", (
         return super.blobCount();
       }
     })(memoryDatabases());
-    const queryable = new Queryable(new KeptBackend(backend), functions);
+    const queryable = new Queryable(new OutcomesBackend(backend), functions);
     const ada = card("Ada");
     await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
     await queryable.store.commit(writtenObjectsOf([ada.link], 7));

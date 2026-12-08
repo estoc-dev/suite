@@ -12,8 +12,8 @@ import {
   FunctionTable,
   type Index,
   indexOver,
-  KeptBackend,
   NamedFunction,
+  OutcomesBackend,
   Queryable,
   recordedWrittenObjects,
   type UniformCollection,
@@ -52,7 +52,7 @@ const headsOfItems: HeadIndex = indexOver(writtenObjects, headsOfEachItem);
 
 const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
   new Queryable(
-    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
   );
 

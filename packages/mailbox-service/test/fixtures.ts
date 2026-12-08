@@ -16,7 +16,7 @@ import {
   arrivalFunctions,
   BlobsBackend,
   FunctionTable,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   type Reading,
   recordedStatements,
@@ -36,7 +36,7 @@ import { WriteIdentityVersionTask } from "../src/write-identity-version-task.ts"
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
-export const memoryQueryable = (backend = new KeptBackend(new BlobsBackend(nodeDatabases()))): Queryable =>
+export const memoryQueryable = (backend = new OutcomesBackend(new BlobsBackend(nodeDatabases()))): Queryable =>
   new Queryable(backend, new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]));
 
 export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Uint8Array[] }) {

@@ -6,8 +6,8 @@ import {
   FunctionTable,
   inboundSchema,
   indexOver,
-  KeptBackend,
   NamedFunction,
+  OutcomesBackend,
   Queryable,
   type Reading,
   ReceiveBundleTask,
@@ -53,7 +53,7 @@ const deliveriesOfStatement = new NamedFunction(
 const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
 
 const newQueryable = () =>
-  new Queryable(new KeptBackend(new BlobsBackend(nodeDatabases())), new FunctionTable([deliveriesOfStatement]));
+  new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())), new FunctionTable([deliveriesOfStatement]));
 
 async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
   const values: T[] = [];

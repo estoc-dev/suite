@@ -11,7 +11,7 @@ export interface SqliteDatabases {
   /**
    * - must: give a connection that nothing else runs a statement on, since the backends take the
    *   statements of a transaction to run with none between them.
-   * - must: open the main database on the file of what is kept and not on the blobs, which may be
+   * - must: open the main database on the file of the outcomes and not on the blobs, which may be
    *   read only and would leave the connection nothing it can write.
    */
   open(): SqliteConnection;

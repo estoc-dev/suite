@@ -2,9 +2,9 @@ import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, typ
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { Derivation, Expression, RowsExpression } from "./collection.ts";
 import { groupsOfRows } from "./group.ts";
-import type { KeptBackend, KeptObject, MemberQuery, OutcomeRowsQuery, Steps, Stretch } from "./kept-backend.ts";
 import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
 import type { FunctionTable } from "./mapping.ts";
+import type { KeptObject, MemberQuery, OutcomeRowsQuery, OutcomesBackend, Steps, Stretch } from "./outcomes-backend.ts";
 
 export interface MemberBlobs {
   readonly blobCount: number;
@@ -16,7 +16,7 @@ export class Source {
   readonly blobCount: number;
   readonly #memberBlobs: MemberBlobs;
   readonly #heldBlobs: Reader;
-  readonly #backend: KeptBackend;
+  readonly #backend: OutcomesBackend;
   readonly #functions: FunctionTable;
 
   /**
@@ -27,7 +27,7 @@ export class Source {
     blobs: MemberQuery,
     memberBlobs: MemberBlobs,
     heldBlobs: Reader,
-    backend: KeptBackend,
+    backend: OutcomesBackend,
     functions: FunctionTable,
   ) {
     this.blobs = blobs;

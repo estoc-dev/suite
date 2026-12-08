@@ -7,10 +7,10 @@ import {
   FunctionTable,
   heldBlobs,
   indexOver,
-  KeptBackend,
   type KeptOutcome,
   memberObjectOf,
   NamedFunction,
+  OutcomesBackend,
   Queryable,
   type RowOrder,
   type UniformCollection,
@@ -32,7 +32,7 @@ import {
 } from "./words.ts";
 
 const newQueryable = (backend = new BlobsBackend(memoryDatabases())) =>
-  new Queryable(new KeptBackend(backend), functionsMade());
+  new Queryable(new OutcomesBackend(backend), functionsMade());
 
 describe("what an index gave of a blob", () => {
   it("is kept for a snapshot taken before the one it was read of, where it gave no row as where it gave some", async () => {
@@ -102,10 +102,10 @@ describe("what an index gave of a blob", () => {
     const wordsNamedCalling = (onRead: (link: Link<unknown>) => void) =>
       new NamedFunction(name, "words", wordSchema, wordsOfBlobCalling(onRead));
     const [words, wordsMadeApart] = [wordsNamedCalling(() => {}), wordsNamedCalling((link) => givenLinks.push(link))];
-    const queryable = new Queryable(new KeptBackend(backend), new FunctionTable([words]));
+    const queryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([words]));
     await keepIn(queryable, first, wordless);
     await wordsOf(indexOver(heldBlobs, words).boundTo(await queryable.snapshot()));
-    const otherQueryable = new Queryable(new KeptBackend(backend), new FunctionTable([wordsMadeApart]));
+    const otherQueryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([wordsMadeApart]));
     const wordsAgain = indexOver(heldBlobs, wordsMadeApart).boundTo(await otherQueryable.snapshot());
     expect(await wordsOf(wordsAgain)).toEqual(["a"]);
     expect(await failuresOf(wordsAgain)).toEqual([{ input: wordless.link, error: "no words" }]);
@@ -121,7 +121,7 @@ describe("what an index gave of a blob", () => {
       wordSchema,
       wordsOfBlobCalling(() => {}),
     );
-    const queryable = new Queryable(new KeptBackend(backend), new FunctionTable([words]));
+    const queryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([words]));
     await keepIn(queryable, first);
     await wordsOf(indexOver(heldBlobs, words).boundTo(await queryable.snapshot()));
     const termSchema = schema("Term", { word: string() });
@@ -134,7 +134,7 @@ describe("what an index gave of a blob", () => {
         givenLinks.push(link);
         return [{ word: "term" }];
       });
-      const otherQueryable = new Queryable(new KeptBackend(backend), new FunctionTable([terms]));
+      const otherQueryable = new Queryable(new OutcomesBackend(backend), new FunctionTable([terms]));
       expect(await wordsOf(indexOver(heldBlobs, terms).boundTo(await otherQueryable.snapshot()))).toEqual(["term"]);
       expect(givenLinks).toContain(first.link);
     }
@@ -214,7 +214,7 @@ describe("what a store kept of a blob", () => {
       functionGiving(lengthSchema, () => [{ length: 1 }]),
     );
     const queryable = await queryableIn(
-      new (class extends KeptBackend {
+      new (class extends OutcomesBackend {
         override async keptObjectAt(link: Link<unknown>) {
           return isDamaged && link === rowOf("c").link ? rowOf("d").bytes : super.keptObjectAt(link);
         }
@@ -234,7 +234,7 @@ describe("what a store kept of a blob", () => {
   it("is refused where no bytes are kept for a row of it", async () => {
     const words = wordsCalling(() => {});
     const queryable = await queryableIn(
-      new (class extends KeptBackend {
+      new (class extends OutcomesBackend {
         override async keep(
           mapping: Link<unknown>,
           input: Link<unknown>,
@@ -254,7 +254,7 @@ describe("what a store kept of a blob", () => {
   it("is refused where the bytes kept for a row of it are those of another row", async () => {
     const words = wordsCalling(() => {});
     const queryable = await queryableIn(
-      new (class extends KeptBackend {
+      new (class extends OutcomesBackend {
         override async rowsInOrder(order: RowOrder) {
           const objects = await super.rowsInOrder(order);
           return objects.map((kept) => (kept.link === rowOf("c").link ? { ...kept, bytes: rowOf("d").bytes } : kept));

@@ -14,7 +14,7 @@ import {
   heldObjectsOf,
   indexOver,
   joinedBatch,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   RefusedBatch,
   recordedStatements,
@@ -51,7 +51,7 @@ const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Arra
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabases());
-  return { backend, queryable: new Queryable(new KeptBackend(backend), functionsMade()) };
+  return { backend, queryable: new Queryable(new OutcomesBackend(backend), functionsMade()) };
 }
 
 async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
@@ -102,13 +102,13 @@ describe("records", () => {
     const alice = card("Alice");
     const statement = taken(alice, 1);
     await queryable.store.commit(batchOf([statement], [alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs]));
-    expect(await recordedStatementsIn(new Queryable(new KeptBackend(backend)))).toEqual([statement.link]);
+    expect(await recordedStatementsIn(new Queryable(new OutcomesBackend(backend)))).toEqual([statement.link]);
   });
 
   it("are read once: listing them again asks the store for nothing, and one recorded later is read without those before it that are not in its closure", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = new Queryable(
-      new KeptBackend(
+      new OutcomesBackend(
         new (class extends BlobsBackend {
           override get(link: Link<unknown>) {
             requestedLinks.push(link);
@@ -143,7 +143,10 @@ describe("records", () => {
         return blobCount;
       }
     })(memoryDatabases());
-    const [writer, queryable] = [new Queryable(new KeptBackend(backend)), new Queryable(new KeptBackend(backend))];
+    const [writer, queryable] = [
+      new Queryable(new OutcomesBackend(backend)),
+      new Queryable(new OutcomesBackend(backend)),
+    ];
     const [first, second] = [card("Alice"), card("Bob")];
     await writer.store.commit(batchOf([first], [...cardSchema.blobs]));
     const heldCount = (await heldLinksIn(writer)).length;
@@ -299,7 +302,7 @@ describe("a store given a batch with roots and statements", () => {
         return super.put(putBlobs);
       }
     })(memoryDatabases());
-    const queryable = new Queryable(new KeptBackend(backend), functionsMade());
+    const queryable = new Queryable(new OutcomesBackend(backend), functionsMade());
     await queryable.store.commit({ roots: [alice.link], statements: [statement.link], blobs });
     expect(puts).toBe(1);
     expect(await queryable.store.get(alice.link)).toEqual(alice.bytes);

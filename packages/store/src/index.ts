@@ -35,14 +35,15 @@ export {
   inboundSchema,
   type ReceivedBundle,
 } from "./inbound.ts";
+export { type FunctionName, FunctionTable, type HeldBlob, type LinkedRow, NamedFunction } from "./mapping.ts";
 export {
   type FieldValue,
-  KeptBackend,
   type KeptObject,
   type KeptOutcome,
   type KeptRow,
   type MemberQuery,
   type OutcomeRowsQuery,
+  OutcomesBackend,
   type ResultsQuery,
   type RowOrder,
   type RowsQuery,
@@ -50,8 +51,7 @@ export {
   type RowsWhereQuery,
   type Steps,
   type Stretch,
-} from "./kept-backend.ts";
-export { type FunctionName, FunctionTable, type HeldBlob, type LinkedRow, NamedFunction } from "./mapping.ts";
+} from "./outcomes-backend.ts";
 export { Queryable } from "./queryable.ts";
 export { ReceiveBundleTask } from "./receive-bundle-task.ts";
 export { type RecordData, type RecordObject, recordSchema } from "./record.ts";

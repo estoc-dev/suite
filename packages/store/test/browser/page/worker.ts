@@ -1,13 +1,13 @@
 import { linkOf } from "@estoc/object";
-import { BlobsBackend, KeptBackend } from "../../../src/index.ts";
+import { BlobsBackend, OutcomesBackend } from "../../../src/index.ts";
 import { wasmBackend, wasmMemoryDatabases } from "../../../src/wasm.ts";
 import type { Medium, Put, Reply } from "./calls.ts";
 
-const backends = new Map<string, Promise<KeptBackend>>();
+const backends = new Map<string, Promise<OutcomesBackend>>();
 
 const open = async (medium: Medium, fileNamePrefix: string) =>
   medium === "memory"
-    ? new KeptBackend(new BlobsBackend(await wasmMemoryDatabases()))
+    ? new OutcomesBackend(new BlobsBackend(await wasmMemoryDatabases()))
     : wasmBackend({
         fileSystem: medium,
         directory: "/store",
@@ -15,7 +15,7 @@ const open = async (medium: Medium, fileNamePrefix: string) =>
         keptOutcomesName: `${fileNamePrefix}kept-outcomes`,
       });
 
-function openBackendIn(medium: Medium, fileNamePrefix: string): Promise<KeptBackend> {
+function openBackendIn(medium: Medium, fileNamePrefix: string): Promise<OutcomesBackend> {
   const name = `${fileNamePrefix}${medium}`;
   const backend = backends.get(name) ?? open(medium, fileNamePrefix);
   backends.set(name, backend);

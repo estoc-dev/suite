@@ -18,8 +18,8 @@ import {
   heldObjectsOf,
   type Index,
   indexOver,
-  KeptBackend,
   memberObjectOf,
+  OutcomesBackend,
   Queryable,
   successSchema,
   type UniformCollection,
@@ -55,7 +55,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 
 async function queryableHolding(
   objects: readonly EncodedObject[],
-  backend = new KeptBackend(new BlobsBackend(memoryDatabases())),
+  backend = new OutcomesBackend(new BlobsBackend(memoryDatabases())),
 ): Promise<Queryable> {
   const queryable = new Queryable(backend, functionsMade());
   await queryable.store.commit(batchOf(...objects));
@@ -101,8 +101,8 @@ describe("the rows of an index where a field holds a value given", () => {
 
   it("are found among the rows kept, with no step taken for a value asked", async () => {
     const inputsOfStepsKept: Link<unknown>[] = [];
-    const backend = new (class extends KeptBackend {
-      override keep(...kept: Parameters<KeptBackend["keep"]>) {
+    const backend = new (class extends OutcomesBackend {
+      override keep(...kept: Parameters<OutcomesBackend["keep"]>) {
         inputsOfStepsKept.push(kept[1]);
         return super.keep(...kept);
       }
@@ -216,7 +216,7 @@ describe("the rows of an index where a field holds a value given", () => {
     const holding = (last: number) =>
       encodeObject(wide, Object.fromEntries(names.map((name, at) => [name, at === 63 ? last : 0])));
     const [selected, other] = [holding(1), holding(2)];
-    const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     await queryable.store.commit({
       roots: [selected.link, other.link],
       blobs: [selected.bytes, other.bytes, ...wide.blobs],
@@ -242,7 +242,7 @@ describe("the objects of a schema among the blobs held", () => {
   const image = new TextEncoder().encode("an image");
 
   it("are those that name the schema, recorded or not, and no other blob", async () => {
-    const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
     await queryable.store.commit({ statements: [open.link], blobs: batchOf(open).blobs });
     await queryable.store.commit({ roots: [shut.link, linkOf(image)], blobs: [...batchOf(shut).blobs, image] });
     expect((await heldShopLinksIn(queryable)).sort()).toEqual([open.link, shut.link].sort());
@@ -285,7 +285,7 @@ describe("the blobs of a collection that are objects of a schema, as rows", () =
 
   it("are, of the schema that schemas are written to, the one written to itself and one that names it by link, each with its own link", async () => {
     const named = encodeSchema(rootSchema.document);
-    const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     await queryable.store.commit({ roots: [rootSchema.link, named.link], blobs: named.blobs });
     const schemas = heldBlobs.rowsOf(rootSchema);
     const held = [rootSchema.link, named.link].sort();

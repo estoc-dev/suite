@@ -5,8 +5,8 @@ import { link, schema, secretSchema, string } from "@estoc/schema";
 import {
   BlobsBackend,
   inboundSchema,
-  KeptBackend,
   memberObjectOf,
+  OutcomesBackend,
   Queryable,
   ReceiveBundleTask,
   recordedStatements,
@@ -39,7 +39,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(
   network: MemoryNetwork,
-  queryable = new Queryable(new KeptBackend(new BlobsBackend(nodeDatabases()))),
+  queryable = new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases()))),
 ) {
   let now = 1000;
   return { queryable, post: new Post(new Tasks(queryable, () => now++), { transports: [network.transport] }) };
@@ -50,7 +50,7 @@ async function handOver({ queryable }: { readonly queryable: Queryable }, mailbo
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabases())) {
-  const at = await postAt(network, new Queryable(new KeptBackend(backend)));
+  const at = await postAt(network, new Queryable(new OutcomesBackend(backend)));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await handOver(at, mailbox);
@@ -58,7 +58,7 @@ async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(
 }
 
 async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabases())) {
-  const at = await postAt(network, new Queryable(new KeptBackend(backend)));
+  const at = await postAt(network, new Queryable(new OutcomesBackend(backend)));
   const queue = network.queue();
   const inbox = await at.post.openInbox(() => queue.transport);
   return { ...at, queue, inbox };
@@ -236,7 +236,7 @@ describe("an inbox", () => {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeDatabases());
-    const { queryable, post } = await postAt(network, new Queryable(new KeptBackend(backend)));
+    const { queryable, post } = await postAt(network, new Queryable(new OutcomesBackend(backend)));
 
     const inbox = await post.openInbox(() => network.queue().transport);
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox]);

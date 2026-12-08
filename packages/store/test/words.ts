@@ -5,7 +5,7 @@ import {
   heldBlobs,
   type Index,
   indexOver,
-  type KeptBackend,
+  type OutcomesBackend,
   Queryable,
   type UniformCollection,
 } from "../src/index.ts";
@@ -45,7 +45,7 @@ export async function keepIn(queryable: Queryable, ...objects: readonly EncodedO
   });
 }
 
-export async function queryableIn(backend: KeptBackend): Promise<Queryable> {
+export async function queryableIn(backend: OutcomesBackend): Promise<Queryable> {
   const queryable = new Queryable(backend, functionsMade());
   await keepIn(queryable, first, second, wordless);
   return queryable;

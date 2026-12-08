@@ -21,9 +21,9 @@ import {
   heldObjectSchema,
   heldObjects,
   indexOver,
-  KeptBackend,
   linkedBlob,
   memberObjectOf,
+  OutcomesBackend,
   Queryable,
   recordedStatements,
   recordSchema,
@@ -53,7 +53,7 @@ const cardOf = (title: string, owned: Link<unknown> = ada.link) =>
 const closure = [lisbon.bytes, ada.bytes, ...schemas];
 
 async function queryableRecording(...statements: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   await queryable.store.commit({
     statements: statements.map(({ link }) => link),
     blobs: [...statements.map(({ bytes }) => bytes), ...closure],
@@ -105,7 +105,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
   it("reads the statements with their closures, and no other blob held", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = new Queryable(
-      new KeptBackend(
+      new OutcomesBackend(
         new (class extends BlobsBackend {
           override get(link: Link<unknown>) {
             requestedLinks.push(link);
@@ -138,7 +138,7 @@ describe("an index of rows taken along paths, reading the statements recorded", 
     );
     const statements = people.map((bytes) => linkOf(bytes));
     const decode = vi.spyOn(objectFormat, "decode");
-    const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     await queryable.store.commit({ statements, blobs: [...people, ...closure] });
     expect(await titlesIn(queryable, titles)).toEqual([]);
     const decodedLinks = decode.mock.calls.map(([bytes]) => linkOf(bytes));
@@ -314,7 +314,7 @@ describe("the definition of an index", () => {
 
   it("is written to a store with the schemas, where its paths are read at its link", async () => {
     const { definition, rowSchema } = heldObjects;
-    const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())));
+    const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())));
     await queryable.store.commit({ roots: [definition.link], blobs: [...blobsOf(definition), ...rowSchema.blobs] });
     const written = await readObjectFitting(queryable.store, definition.link, definition.schema);
     expect(written?.data).toEqual({

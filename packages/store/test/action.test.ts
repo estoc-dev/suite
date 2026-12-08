@@ -9,7 +9,7 @@ import {
   type Collection,
   heldObjectsOf,
   joinedBatch,
-  KeptBackend,
+  OutcomesBackend,
   perform,
   Queryable,
   RefusedBatch,
@@ -34,7 +34,7 @@ async function cardNamesIn(snapshot: Collection): Promise<string[]> {
   return names;
 }
 
-const newQueryable = () => new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
 const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
 const OtherRealmPromise = runInNewContext("Promise") as PromiseConstructor;

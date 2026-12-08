@@ -6,9 +6,9 @@ import {
   BlobsBackend,
   FunctionTable,
   heldBlobs,
-  KeptBackend,
   linkedBlob,
   memberObjectOf,
+  OutcomesBackend,
   Queryable,
   type UniformCollection,
   writtenObjectsOf,
@@ -41,7 +41,7 @@ interface HeldObject {
 
 const emptyQueryable = () =>
   new Queryable(
-    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 

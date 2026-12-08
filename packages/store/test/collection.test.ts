@@ -18,8 +18,8 @@ import {
   heldBlobs,
   heldObjectsOf,
   indexOver,
-  KeptBackend,
   memberObjectOf,
+  OutcomesBackend,
   Queryable,
   recordedStatements,
   sendableBlobs,
@@ -50,7 +50,7 @@ const recordedTextIndexes = [
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const newQueryable = () => new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
 
 async function keepIn(queryable: Queryable, objects: readonly EncodedObject[], blobs: Iterable<Uint8Array> = []) {
   await queryable.store.commit({

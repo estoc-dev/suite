@@ -6,7 +6,7 @@ import {
   type Collection,
   failureSchema,
   heldBlobs,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   successSchema,
   type UniformCollection,
@@ -31,7 +31,7 @@ const wordOf = (text: string) => encodeObject(word, { word: text });
 const [greeting, blank, unread] = [noteOf("hello world"), noteOf(""), noteOf("almost !unread")];
 
 async function queryableHolding(...notes: readonly EncodedObject[]): Promise<Queryable> {
-  const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   await queryable.store.commit({
     roots: notes.map(({ link }) => link),
     blobs: [...notes.map(({ bytes }) => bytes), ...note.blobs],

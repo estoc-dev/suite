@@ -1,7 +1,7 @@
 import { digestOf, encodeObject, type Link, LinkValue, linkOf, rootSchema } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { type Batch, BlobsBackend, KeptBackend, Queryable, RefusedBatch, Store } from "../src/index.ts";
+import { type Batch, BlobsBackend, OutcomesBackend, Queryable, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
 import { heldLinksIn } from "./objects.ts";
 
@@ -30,7 +30,7 @@ const batchOf = (
 const newStore = (backend = new BlobsBackend(memoryDatabases())) => new Store(backend);
 
 // why: a store lists none of its blobs, so a test that asks which it holds, and in what order, reads them of a queryable.
-const newQueryable = (backend = new BlobsBackend(memoryDatabases())) => new Queryable(new KeptBackend(backend));
+const newQueryable = (backend = new BlobsBackend(memoryDatabases())) => new Queryable(new OutcomesBackend(backend));
 
 const backendGiving = (under: Link<unknown>, other: Link<unknown>): BlobsBackend =>
   new (class extends BlobsBackend {

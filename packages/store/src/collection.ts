@@ -9,7 +9,6 @@ import {
   type ValuePath,
 } from "./definition.ts";
 import { fieldValueOf } from "./field-value.ts";
-import type { FieldValue, MemberQuery, RowsQuery, Stretch } from "./kept-backend.ts";
 import {
   type LinkedRow,
   type Mapping,
@@ -21,6 +20,7 @@ import {
   mappingTaking,
   type NamedFunction,
 } from "./mapping.ts";
+import type { FieldValue, MemberQuery, RowsQuery, Stretch } from "./outcomes-backend.ts";
 import { type RecordData, recordSchema } from "./record.ts";
 import type { Source } from "./source.ts";
 

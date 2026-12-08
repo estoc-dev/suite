@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { isSameKey } from "@estoc/identity";
 import { signerFor } from "@estoc/keyring";
-import { BlobsBackend, KeptBackend, Queryable, writtenObjectsOf } from "@estoc/store";
+import { BlobsBackend, OutcomesBackend, Queryable, writtenObjectsOf } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { openTestMailbox } from "../src/smoke.ts";
@@ -76,7 +76,7 @@ async function start(settings: Readonly<Record<string, string>>, workingDirector
 function openQueryable(path: string): Queryable {
   const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path } }));
   onTestFinished(() => backend.close());
-  return new Queryable(new KeptBackend(backend));
+  return new Queryable(new OutcomesBackend(backend));
 }
 
 describe("main.ts", { timeout: 20_000 }, () => {

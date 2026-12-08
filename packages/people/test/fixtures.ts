@@ -1,6 +1,6 @@
 import { type CurveScheme, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend, FunctionTable, KeptBackend, Queryable, type Reading, Tasks } from "@estoc/store";
+import { BlobsBackend, FunctionTable, OutcomesBackend, Queryable, type Reading, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
 
@@ -16,7 +16,7 @@ export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new
 
 export async function queryableHavingSeen(...versions: readonly SignedIdentityObject[]): Promise<Queryable> {
   const queryable = new Queryable(
-    new KeptBackend(new BlobsBackend(nodeDatabases())),
+    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
     new FunctionTable(peopleFunctions),
   );
   await queryable.store.commit({

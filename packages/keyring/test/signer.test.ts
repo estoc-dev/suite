@@ -11,7 +11,7 @@ import {
   verify,
 } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { BlobsBackend, KeptBackend, Queryable, recordedStatements, Tasks } from "@estoc/store";
+import { BlobsBackend, OutcomesBackend, Queryable, recordedStatements, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { assert, describe, expect, it } from "vitest";
 import { GenerateKeyTask, signerFor } from "../src/index.ts";
@@ -21,7 +21,7 @@ const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
 function keysOver(backend = new BlobsBackend(nodeDatabases())) {
-  const tasks = new Tasks(new Queryable(new KeptBackend(backend)), () => 0);
+  const tasks = new Tasks(new Queryable(new OutcomesBackend(backend)), () => 0);
   return {
     generate: (scheme: CurveScheme) => tasks.run(new GenerateKeyTask(scheme)),
     signerFor: async (key: Link<unknown>) => signerFor(key, await tasks.reading()),
@@ -34,13 +34,13 @@ describe("GenerateKeyTask", () => {
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
     await expect(keysOver(backend).generate(elsewhere)).rejects.toThrow(/not one written here/);
     expect(
-      await recordedStatements.boundTo(await new Queryable(new KeptBackend(backend)).snapshot()).members(),
+      await recordedStatements.boundTo(await new Queryable(new OutcomesBackend(backend)).snapshot()).members(),
     ).toEqual([]);
   });
 
   it("records the Secret Key of the key it gives, and writes the Secret with it", async () => {
     const backend = new BlobsBackend(nodeDatabases());
-    const queryable = new Queryable(new KeptBackend(backend));
+    const queryable = new Queryable(new OutcomesBackend(backend));
     const key = await keysOver(backend).generate(ed25519);
     const statements = await recordedStatements.boundTo(await queryable.snapshot()).members();
     expect(statements).toHaveLength(1);
@@ -82,7 +82,7 @@ describe("the signer for a key", () => {
   it("is undefined where the Secret Key only came to the store, with its Secret", async () => {
     const backend = new BlobsBackend(nodeDatabases());
     const { link, key, blobs } = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
-    await new Queryable(new KeptBackend(backend)).store.commit({ roots: [link], blobs });
+    await new Queryable(new OutcomesBackend(backend)).store.commit({ roots: [link], blobs });
     expect(await keysOver(backend).signerFor(key.link)).toBeUndefined();
   });
 });

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   BlobsBackend,
   inboundSchema,
-  KeptBackend,
+  OutcomesBackend,
   Queryable,
   ReceiveBundleTask,
   type ReceivedBundle,
@@ -29,7 +29,7 @@ const bundleOf = (root: EncodedObject, blobs: Iterable<Uint8Array> = [...anythin
   decodeBundle(encodeBundle(root.link, [root.bytes, ...blobs]));
 
 function sides() {
-  const queryable = new Queryable(new KeptBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+  const queryable = new Queryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
   return {
     queryable,
     receive: async (bundle: ReceivedBundle, at: number, via?: EncodedObject) =>

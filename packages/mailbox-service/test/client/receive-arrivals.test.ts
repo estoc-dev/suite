@@ -9,7 +9,7 @@ import {
   arrivalFunctions,
   BlobsBackend,
   inboundSchema,
-  KeptBackend,
+  OutcomesBackend,
   type Queryable,
   recordedStatements,
   Tasks,
@@ -89,7 +89,7 @@ async function startService({ closedArrivalChannelCount = 0 } = {}) {
   };
 }
 
-async function receiverAt(origin: string, backend = new KeptBackend(new BlobsBackend(nodeDatabases()))) {
+async function receiverAt(origin: string, backend = new OutcomesBackend(new BlobsBackend(nodeDatabases()))) {
   const { queryable, signedIdentity } = await personWithRootSecretKey(memoryQueryable(backend));
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
@@ -236,7 +236,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
       }
     })(nodeDatabases());
     const { origin, mailboxes } = await startService();
-    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new KeptBackend(backend));
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
     const mailbox = await openInbox();
     runTriggers();
 
@@ -260,7 +260,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
       }
     })(nodeDatabases());
     const { origin, mailboxes } = await startService();
-    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new KeptBackend(backend));
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
     const [first, second] = [await openInbox(), await openInbox()];
     unreadableMailbox = second;
     runTriggers();
@@ -275,8 +275,10 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
 
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
     let readsLeftToRefuse = 0;
-    const backend = new (class extends KeptBackend {
-      override objectsOf(...[query]: Parameters<KeptBackend["objectsOf"]>): ReturnType<KeptBackend["objectsOf"]> {
+    const backend = new (class extends OutcomesBackend {
+      override objectsOf(
+        ...[query]: Parameters<OutcomesBackend["objectsOf"]>
+      ): ReturnType<OutcomesBackend["objectsOf"]> {
         if (readsLeftToRefuse === 0) return super.objectsOf(query);
         readsLeftToRefuse -= 1;
         return Promise.reject(new Error("the disk does not answer"));
@@ -308,7 +310,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
       }
     })(nodeDatabases());
     const { origin, mailboxes, arrivalChannelCount, closeArrivalChannels } = await startService();
-    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new KeptBackend(backend));
+    const { queryable, openInbox, runTriggers } = await receiverAt(origin, new OutcomesBackend(backend));
     const mailbox = await openInbox();
     await sendNote(queryable, mailbox);
 

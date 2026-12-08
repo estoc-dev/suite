@@ -22,8 +22,8 @@ import {
   failureSchema,
   heldBlobs,
   indexOver,
-  KeptBackend,
   NamedFunction,
+  OutcomesBackend,
   Queryable,
   Store,
   successSchema,
@@ -66,8 +66,8 @@ async function makeTemporaryPath(): Promise<string> {
   return join(folder, "store.db");
 }
 
-function open(files?: SqliteFiles): KeptBackend {
-  const backend = new KeptBackend(new BlobsBackend(nodeDatabases(files)));
+function open(files?: SqliteFiles): OutcomesBackend {
+  const backend = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
   onTestFinished(() => backend.blobs.close());
   return backend;
 }
@@ -83,7 +83,7 @@ describe("a pair of backends with its blobs in a file", () => {
   it("reads what was put before, when the file is opened again", async () => {
     const path = await makeTemporaryPath();
     const blobs = blobsOf("one", "two");
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path } })));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path } })));
     await writer.blobs.put(blobs);
     writer.blobs.close();
     const reader = openBlobsAt(path);
@@ -102,7 +102,7 @@ describe("a pair of backends with its blobs in a file", () => {
 
   it("keeps none of its outcomes in the file", async () => {
     const path = await makeTemporaryPath();
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path } })));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path } })));
     await keep(writer, mapping, input, rowsGiven("one"));
     writer.blobs.close();
     expect(await keptIn(openBlobsAt(path), mapping, input)).toBeUndefined();
@@ -125,7 +125,7 @@ describe("a pair of backends given the paths of its files", () => {
 
   async function expectFilesHoldingWhatIsPut(files: Required<SqliteFiles>): Promise<void> {
     const blobs = blobsOf("one");
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases(files)));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
     await writer.blobs.put(blobs);
     await keep(writer, mapping, input, rowsGiven());
     writer.blobs.close();
@@ -162,7 +162,7 @@ describe("a pair of backends given the paths of its files", () => {
     process.chdir(join(folder, "blobs"));
     const databases = nodeDatabases({ blobsFile: { path: "blobs.db" }, keptOutcomesFile: { path: "kept.db" } });
     process.chdir(join(folder, "kept"));
-    const backend = new KeptBackend(new BlobsBackend(databases));
+    const backend = new OutcomesBackend(new BlobsBackend(databases));
     onTestFinished(() => backend.blobs.close());
     await backend.blobs.put(blobsOf("one"));
     await keep(backend, mapping, input, rowsGiven());
@@ -179,7 +179,7 @@ describe("a pair of backends given the paths of its files", () => {
       blobsFile: { path: `${folder}/active/../blobs.db` },
       keptOutcomesFile: { path: `${folder}/active/../kept.db` },
     };
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases(files)));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
     await writer.blobs.put(blobsOf("one"));
     await keep(writer, mapping, input, rowsGiven());
     writer.blobs.close();
@@ -195,7 +195,7 @@ describe("a pair of backends given the paths of its files", () => {
 describe("a pair of backends whose blobs are read only", () => {
   async function pathOfBlobs(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<string> {
     const path = await makeTemporaryPath();
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path } })));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path } })));
     await writer.blobs.put(blobs);
     writer.blobs.close();
     return path;
@@ -238,9 +238,9 @@ describe("a pair of backends whose blobs are read only", () => {
 
   it("refuses a file that is missing, and does not make it", async () => {
     const path = await makeTemporaryPath();
-    expect(() => new KeptBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path, isReadOnly: true } })))).toThrow(
-      "unable to open database",
-    );
+    expect(
+      () => new OutcomesBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path, isReadOnly: true } }))),
+    ).toThrow("unable to open database");
     await expect(access(path)).rejects.toThrow(/ENOENT/);
   });
 
@@ -249,9 +249,9 @@ describe("a pair of backends whose blobs are read only", () => {
     const database = new DatabaseSync(path);
     onTestFinished(() => database.close());
     database.exec("CREATE TABLE notes (text TEXT)");
-    expect(() => new KeptBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path, isReadOnly: true } })))).toThrow(
-      "no such table: store.blobs",
-    );
+    expect(
+      () => new OutcomesBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path, isReadOnly: true } }))),
+    ).toThrow("no such table: store.blobs");
     expect(database.prepare("SELECT name FROM sqlite_schema").all()).toEqual([{ name: "notes" }]);
   });
 });
@@ -259,7 +259,7 @@ describe("a pair of backends whose blobs are read only", () => {
 describe("a pair of backends with its outcomes in a file", () => {
   it("gives what was kept before, when the file is opened again", async () => {
     const path = await makeTemporaryPath();
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases({ keptOutcomesFile: { path } })));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases({ keptOutcomesFile: { path } })));
     await keep(writer, mapping, input, rowsGiven("one", "two"));
     await keep(writer, mapping, otherInput, thrown);
     writer.blobs.close();
@@ -279,7 +279,7 @@ describe("a pair of backends with its outcomes in a file", () => {
 
   it("keeps the values of the rows where a statement selects the rows of a mapping and orders them", async () => {
     const path = await makeTemporaryPath();
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases({ keptOutcomesFile: { path } })));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases({ keptOutcomesFile: { path } })));
     const letters = rowsWithValues({
       "of bytes": { kind: "letter", rank: utf8("last") },
       "of a string": { kind: "letter", rank: "second" },
@@ -309,7 +309,7 @@ describe("a pair of backends with its outcomes in a file", () => {
 
   it("keeps the results where a statement selects those of a mapping", async () => {
     const path = await makeTemporaryPath();
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases({ keptOutcomesFile: { path } })));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases({ keptOutcomesFile: { path } })));
     await keep(writer, mapping, input, rowsGiven("one", "two"));
     await keep(writer, mapping, otherInput, thrown);
     await keep(writer, otherMapping, input, rowsGiven("three"));
@@ -328,7 +328,7 @@ describe("a pair of backends with its outcomes in a file", () => {
 
   it("keeps none of its blobs in the file", async () => {
     const path = await makeTemporaryPath();
-    const writer = new KeptBackend(new BlobsBackend(nodeDatabases({ keptOutcomesFile: { path } })));
+    const writer = new OutcomesBackend(new BlobsBackend(nodeDatabases({ keptOutcomesFile: { path } })));
     await writer.blobs.put(blobsOf("one"));
     writer.blobs.close();
     expect(await heldLinksOf(openKeptOutcomesAt(path))).toEqual([]);
@@ -341,7 +341,7 @@ describe("a pair of backends with its outcomes and its blobs in files", () => {
   /** why: SQLite holds how it syncs for one connection, so it is read on the one the backend runs on. */
   function syncSettingsUnder(databases: SqliteDatabases) {
     const connections: SqliteConnection[] = [];
-    const backend = new KeptBackend(
+    const backend = new OutcomesBackend(
       new BlobsBackend({
         ...databases,
         open: () => {
@@ -429,7 +429,7 @@ describe("a pair of backends on files that another connection is writing", () =>
     await once(writer, "message");
   }
 
-  async function openFiles(): Promise<{ backend: KeptBackend; files: Required<SqliteFiles> }> {
+  async function openFiles(): Promise<{ backend: OutcomesBackend; files: Required<SqliteFiles> }> {
     const files = {
       blobsFile: { path: await makeTemporaryPath() },
       keptOutcomesFile: { path: await makeTemporaryPath() },
@@ -476,7 +476,7 @@ describe("a store whose backend has its blobs in a file", () => {
 });
 
 describe("a store with nothing made to query it", () => {
-  it("takes batches and gives their blobs, and leaves the file for what is kept with no table", async () => {
+  it("takes batches and gives their blobs, and leaves the file for the outcomes with no table", async () => {
     const files = {
       blobsFile: { path: await makeTemporaryPath() },
       keptOutcomesFile: { path: await makeTemporaryPath() },
@@ -509,7 +509,7 @@ describe("a store whose backend has its outcomes in a file", () => {
   }
 
   async function writeNotes(path: string): Promise<void> {
-    const backend = new KeptBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path } })));
+    const backend = new OutcomesBackend(new BlobsBackend(nodeDatabases({ blobsFile: { path } })));
     await new Store(backend.blobs).commit({
       roots: [note.link, reply.link, textless.link],
       blobs: [note.bytes, reply.bytes, textless.bytes, ...anything.blobs],
@@ -517,7 +517,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     backend.blobs.close();
   }
 
-  async function readOf(backend: KeptBackend, onRead: (link: Link<unknown>) => void) {
+  async function readOf(backend: OutcomesBackend, onRead: (link: Link<unknown>) => void) {
     const textsOfBlob = textsCalling(onRead);
     const queryable = new Queryable(backend, new FunctionTable([textsOfBlob]));
     const rows = indexOver(heldBlobs, textsOfBlob).boundTo(await queryable.snapshot());
@@ -537,7 +537,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       keptOutcomesFile: { path: await makeTemporaryPath() },
     };
     await writeNotes(files.blobsFile.path);
-    const backend = new KeptBackend(new BlobsBackend(nodeDatabases(files)));
+    const backend = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
     const read = await readOf(backend, () => {});
     backend.blobs.close();
     const textOf = (text: string) => encodeObject(textSchema, { text }).link;
@@ -560,7 +560,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       keptOutcomesFile: { path: await makeTemporaryPath() },
     };
     await writeNotes(files.blobsFile.path);
-    const backend = new KeptBackend(new BlobsBackend(nodeDatabases(files)));
+    const backend = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
     const read = await readOf(backend, () => {});
     backend.blobs.close();
     await rm(files.keptOutcomesFile.path);
@@ -587,7 +587,7 @@ describe("a store whose backend has its outcomes in a file", () => {
         ? [{ length: 5, text: "hello", note: new LinkValue(link), isLong: false, words: ["hello"] }]
         : [],
     );
-    const backend = new KeptBackend(new BlobsBackend(nodeDatabases(files)));
+    const backend = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
     const queryable = new Queryable(backend, functionsMade());
     const rows = await listOf(indexOver(heldBlobs, summaries).boundTo(await queryable.snapshot()));
     backend.blobs.close();
@@ -625,7 +625,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     const rankSchema = schema("Rank", { rank: any() });
     const rowOf = (rank: LinkValue<unknown> | string) => encodeObject(rankSchema, { rank });
     const [ofLink, ofItsText, ofOtherText] = [rowOf(new LinkValue(note.link)), rowOf(note.link), rowOf("zzz")];
-    const backend = new KeptBackend(new BlobsBackend(nodeDatabases(files)));
+    const backend = new OutcomesBackend(new BlobsBackend(nodeDatabases(files)));
     const queryable = new Queryable(backend);
     await queryable.store.commit({
       roots: [ofLink.link, ofItsText.link, ofOtherText.link],

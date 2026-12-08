@@ -1,8 +1,8 @@
 import type { Link } from "@estoc/object";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { readMembers } from "./collection-object.ts";
-import type { KeptBackend, MemberQuery } from "./kept-backend.ts";
 import { FunctionTable } from "./mapping.ts";
+import type { MemberQuery, OutcomesBackend } from "./outcomes-backend.ts";
 import { type MemberBlobs, Source } from "./source.ts";
 import { type Snapshot, Store } from "./store.ts";
 
@@ -19,10 +19,10 @@ export interface Queryable {
 
 class QueryableOf implements Queryable {
   readonly store: Store;
-  readonly #backend: KeptBackend;
+  readonly #backend: OutcomesBackend;
   readonly #functions: FunctionTable;
 
-  constructor(backend: KeptBackend, functions: FunctionTable = new FunctionTable([])) {
+  constructor(backend: OutcomesBackend, functions: FunctionTable = new FunctionTable([])) {
     this.store = new Store(backend.blobs);
     this.#backend = backend;
     this.#functions = functions;
@@ -58,7 +58,7 @@ class QueryableOf implements Queryable {
 }
 
 /**
- * why: given the backend of what is kept and no store, since that backend reads the blobs of one
+ * why: given the backend of the outcomes and no store, since that backend reads the blobs of one
  * connection, and a store passed beside it could be of another.
  */
-export const Queryable: new (backend: KeptBackend, functions?: FunctionTable) => Queryable = QueryableOf;
+export const Queryable: new (backend: OutcomesBackend, functions?: FunctionTable) => Queryable = QueryableOf;

@@ -6,8 +6,8 @@ import {
   type Batch,
   BlobsBackend,
   FunctionTable,
-  KeptBackend,
   type NamedFunction,
+  OutcomesBackend,
   Queryable,
   type Task,
 } from "@estoc/store";
@@ -21,10 +21,10 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export const emptyQueryable = () => new Queryable(new KeptBackend(new BlobsBackend(nodeDatabases())));
+export const emptyQueryable = () => new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
 
 export async function queryableOfNote(backend = new BlobsBackend(nodeDatabases())): Promise<Queryable> {
-  const queryable = new Queryable(new KeptBackend(backend));
+  const queryable = new Queryable(new OutcomesBackend(backend));
   await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
   return queryable;
 }
@@ -99,7 +99,7 @@ export const appListing = (
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
 export const queryableOfApp = ({ functions }: App): Queryable =>
-  new Queryable(new KeptBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(functions));
+  new Queryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(functions));
 
 export function clientOf(queryable: Queryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();

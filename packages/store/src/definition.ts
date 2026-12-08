@@ -2,12 +2,12 @@ import {
   type EncodedObject,
   type Field,
   hasLoneSurrogate,
-  type Item,
   type Link,
   LinkValue,
   memberOf,
   type Schema,
   type SchemaDocument,
+  typeNameOf,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -69,12 +69,8 @@ export function pathValueOf(valuePath: ValuePath<unknown>): ValueMap {
   return memberSchema === undefined ? taken : { ...taken, memberSchema: new LinkValue(memberSchema.link) };
 }
 
-const nameOf = (type: Item): string => (type.type === "array" ? `array of ${nameOf(type.items)}` : type.type);
-
 export const fieldOf = ({ fields }: SchemaDocument, name: string): Field | undefined =>
   Object.hasOwn(fields, name) ? fields[name] : undefined;
-
-const typeOf = ({ optional: _, ...type }: Field): Item => type;
 
 function fieldTakenBy(path: Path, refuse: (reason: string) => never): Field {
   if (path.take !== "field") return { type: "link" };
@@ -100,7 +96,7 @@ function requirePathsToFit(rows: Schema, paths: readonly (readonly [rowField: st
     // why: what a row takes of a field that an object left out is not settled.
     if (path.take === "field" && field.optional === true)
       refuse(`takes the field ${path.name}, which an object of ${path.memberSchema.document.title} may leave out`);
-    const [type, rowType] = [nameOf(typeOf(field)), nameOf(typeOf(rowField))];
+    const [type, rowType] = [typeNameOf(field), typeNameOf(rowField)];
     if (type !== rowType) refuse(`gives ${type}, and the row takes ${rowType}`);
   }
 }
@@ -125,7 +121,7 @@ const comparedTypeOf = (value: ComparedValue): string =>
 export function requireFieldComparedWith({ document }: Schema, name: string, value: ComparedValue): void {
   const field = fieldOf(document, name);
   if (field === undefined) throw new Error(`a row of ${document.title} has no field ${name}`);
-  const type = nameOf(typeOf(field));
+  const type = typeNameOf(field);
   const refuse = (reason: string): never => {
     throw new Error(`a row of ${document.title} holds ${type} under ${name}, and ${reason}`);
   };

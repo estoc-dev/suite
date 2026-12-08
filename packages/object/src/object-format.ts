@@ -70,9 +70,14 @@ export function memberOf(map: ValueMap, name: string): Value | undefined {
  * why: the bound is that of this implementation, and not one the format sets: an integer is held in
  * a number, and beyond 2^53 - 1 either way a number does not tell an integer from the one next to it.
  */
+export function isInteger(value: unknown): boolean {
+  return Number.isSafeInteger(value);
+}
+
 function integerOf(value: number | bigint): number {
-  if (!Number.isSafeInteger(value)) throw new Error("a number is an integer of magnitude up to 2^53 - 1");
-  return value as number;
+  if (typeof value !== "number" || !isInteger(value))
+    throw new Error("a number is an integer of magnitude up to 2^53 - 1");
+  return value;
 }
 
 const loneSurrogate = /\p{Surrogate}/u;
@@ -135,6 +140,10 @@ function objectValueOf(value: unknown): ObjectValue {
   if (!(schemaValue instanceof LinkValue))
     throw new Error('an object names its schema by link, or "self" when it is its own');
   return new ObjectValue(schemaValue.link, dataMapOf(data));
+}
+
+export function encodeValue(value: Value): Uint8Array {
+  return encode(cborValueOf(value), rfc8949EncodeOptions);
 }
 
 export function* linksIn(value: Value): Generator<Link<unknown>> {

@@ -9,6 +9,7 @@ import {
   objectFormat,
   readObject,
   rootSchema,
+  type Schema,
 } from "@estoc/object";
 import { array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -36,12 +37,12 @@ import {
 } from "./objects.ts";
 
 const fields = {
-  names: optional(array(string())),
+  names: array(string()),
   name: optional(string()),
   n: optional(integer()),
   number: optional(string()),
   of: optional(link()),
-  attachments: optional(array(link())),
+  attachments: array(link()),
   card: optional(link()),
   about: optional(link()),
   shared: optional(link()),
@@ -49,11 +50,14 @@ const fields = {
 const note = schema("Note", fields);
 const tag = schema("Tag", fields);
 type Entry = DataOf<typeof note>;
+type DefaultedField = "names" | "attachments";
+const entryOf = (written: Schema<Entry>, data: Omit<Entry, DefaultedField> & Partial<Pick<Entry, DefaultedField>>) =>
+  encodeObject(written, { names: [], attachments: [], ...data });
 const schemas = [note, tag].flatMap(({ blobs }) => blobs);
 const named = schema("Named", { name: string() });
 type Named = DataOf<typeof named>;
 type NameIndex = Index<Named>;
-const namedOf = ({ data }: { readonly data: Entry }): Named[] => (data.names ?? []).map((name) => ({ name }));
+const namedOf = ({ data }: { readonly data: Entry }): Named[] => data.names.map((name) => ({ name }));
 
 const noteNames: NameIndex = indexOverObjects(recordedStatements, note, named, namedOf);
 
@@ -100,13 +104,10 @@ async function recordIn(store: Store, objects: readonly KeptObject[], blobs?: It
 describe("an index over records", () => {
   it("holds the rows of the objects that its records link to, of the schemas it reads", async () => {
     const store = newStore();
-    const unlistedNote = encodeObject(note, { names: ["unlisted"] });
+    const unlistedNote = entryOf(note, { names: ["unlisted"] });
     await recordIn(
       store,
-      [
-        encodeObject(note, { names: ["b", "a"] }),
-        encodeObject(tag, { names: ["tag"], of: new LinkValue(unlistedNote.link) }),
-      ],
+      [entryOf(note, { names: ["b", "a"] }), entryOf(tag, { names: ["tag"], of: new LinkValue(unlistedNote.link) })],
       [unlistedNote.bytes, ...schemas],
     );
     expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
@@ -114,11 +115,7 @@ describe("an index over records", () => {
 
   it("holds a row once, however many objects give it", async () => {
     const store = newStore();
-    await recordIn(
-      store,
-      [encodeObject(note, { names: ["a"], n: 1 }), encodeObject(note, { names: ["a", "a"], n: 2 })],
-      schemas,
-    );
+    await recordIn(store, [entryOf(note, { names: ["a"], n: 1 }), entryOf(note, { names: ["a", "a"], n: 2 })], schemas);
     expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
   });
 
@@ -130,7 +127,7 @@ describe("an index over records", () => {
       const rows = indexOverObjects(recordedStatements, note, entry, () => entries);
       const store = newStore();
       const attachments = linkedObjects.map(({ link }) => new LinkValue(link));
-      await recordIn(store, [encodeObject(note, { attachments })], batchOf(linkedObjects, schemas).blobs);
+      await recordIn(store, [entryOf(note, { attachments })], batchOf(linkedObjects, schemas).blobs);
       return rows.boundTo(await store.snapshot());
     }
 
@@ -147,7 +144,7 @@ describe("an index over records", () => {
     });
 
     it("orders links by their bytes, and rows that hold the same in its fields by their own links", async () => {
-      const linkedObjects = ["x", "y", "z"].map((name) => encodeObject(note, { name }));
+      const linkedObjects = ["x", "y", "z"].map((name) => entryOf(note, { name }));
       const links = linkedObjects.map(({ link }) => link).sort();
       const entries = links.flatMap((link) => ["b", "a"].map((name) => ({ name, of: new LinkValue(link) })));
       const rows = (await rowsOf(entries, linkedObjects)).orderedBy("of");
@@ -168,7 +165,7 @@ describe("an index over records", () => {
         const entries = [{ id: "with", [field]: "a" }, { id: "without" }];
         const labeledRows = indexOverObjects(recordedStatements, note, labeled, () => entries);
         const store = newStore();
-        await recordIn(store, [encodeObject(note, {})], schemas);
+        await recordIn(store, [entryOf(note, {})], schemas);
         const rows = labeledRows.boundTo(await store.snapshot()).orderedBy(field);
         expect((await rowDataOf(rows)).map(({ id }) => id)).toEqual(["without", "with"]);
       },
@@ -200,7 +197,7 @@ describe("an index over records", () => {
       );
       const wideRows = indexOverObjects(recordedStatements, note, wide, () => entries);
       const store = newStore();
-      await recordIn(store, [encodeObject(note, {})], schemas);
+      await recordIn(store, [entryOf(note, {})], schemas);
       const rows = wideRows.boundTo(await store.snapshot()).orderedBy(...names);
       const byLink = entries.map((each) => encodeObject(wide, each)).sort((a, b) => (a.link < b.link ? -1 : 1));
       expect(byLink.map(({ data }) => data.field63)).not.toEqual([1, 2, 3, 4]);
@@ -236,13 +233,13 @@ describe("an index over records", () => {
   });
 
   it("gives its rows the blobs of an object's closure, and no other blob that the store holds", async () => {
-    const [inside, outside] = [encodeObject(tag, { name: "inside" }), encodeObject(tag, { name: "outside" })];
+    const [inside, outside] = [entryOf(tag, { name: "inside" }), entryOf(tag, { name: "outside" })];
     const givenNames = indexOverObjects(recordedStatements, note, named, async function* (_, reader) {
       for (const { link, data } of [inside, outside])
         if ((await reader.get(link)) !== undefined && data.name !== undefined) yield { name: data.name };
     });
     const store = newStore();
-    await recordIn(store, [encodeObject(note, { card: new LinkValue(inside.link) })], [inside.bytes, ...schemas]);
+    await recordIn(store, [entryOf(note, { card: new LinkValue(inside.link) })], [inside.bytes, ...schemas]);
     await store.commit(batchOf([outside]));
     expect(await namesOf(givenNames.boundTo(await store.snapshot()))).toEqual(["inside"]);
   });
@@ -253,11 +250,11 @@ describe("an index over records", () => {
       const { name } = (await readObject(reader, data.card.link, tag)).data;
       if (name !== undefined) yield { name };
     });
-    const cards = ["Bob", "Alice"].map((name) => encodeObject(tag, { name }));
+    const cards = ["Bob", "Alice"].map((name) => entryOf(tag, { name }));
     const store = newStore();
     await recordIn(
       store,
-      cards.map(({ link }) => encodeObject(note, { card: new LinkValue(link) })),
+      cards.map(({ link }) => entryOf(note, { card: new LinkValue(link) })),
       [...cards.map(({ bytes }) => bytes), ...schemas],
     );
     expect(await namesOf(cardNames.boundTo(await store.snapshot()))).toEqual(["Alice", "Bob"]);
@@ -266,18 +263,14 @@ describe("an index over records", () => {
   it("holds the rows of each index that it is a union of, each row once", async () => {
     const noteOrTagNames = noteNames.union(indexOverObjects(recordedStatements, tag, named, namedOf));
     const store = newStore();
-    await recordIn(
-      store,
-      [encodeObject(note, { names: ["a", "b"] }), encodeObject(tag, { names: ["b", "c"] })],
-      schemas,
-    );
+    await recordIn(store, [entryOf(note, { names: ["a", "b"] }), entryOf(tag, { names: ["b", "c"] })], schemas);
     expect(await namesOf(noteOrTagNames.boundTo(await store.snapshot()))).toEqual(["a", "b", "c"]);
   });
 });
 
 describe("an index whose rows read a blob of a recorded object's closure", () => {
-  const about = encodeObject(note, { names: ["a"] });
-  const record = encodeObject(note, { about: new LinkValue(about.link) });
+  const about = entryOf(note, { names: ["a"] });
+  const record = entryOf(note, { about: new LinkValue(about.link) });
   const aboutNamesNoting = (givenObjects: Link<unknown>[]) =>
     indexOverObjects(recordedStatements, note, named, async function* ({ link, data }, reader) {
       givenObjects.push(link);
@@ -323,7 +316,7 @@ describe("an index whose rows read a blob of a recorded object's closure", () =>
 });
 
 describe("an index that fails on something it reads", () => {
-  const [unreadable, readable] = [encodeObject(note, { names: ["unreadable"] }), encodeObject(note, { names: ["a"] })];
+  const [unreadable, readable] = [entryOf(note, { names: ["unreadable"] }), entryOf(note, { names: ["a"] })];
   const readError = new Error("does not read");
   const readableNamedOf = (object: { readonly data: Entry }) => {
     const rows = namedOf(object);
@@ -358,7 +351,7 @@ describe("an index that fails on something it reads", () => {
 
   it("fails on a recorded object when the data of a row does not fit its schema", async () => {
     const index = indexOverObjects(recordedStatements, note, named, (object) =>
-      object.data.names?.[0] === "unreadable" ? [{ name: 1 as unknown as string }] : namedOf(object),
+      object.data.names[0] === "unreadable" ? [{ name: 1 as unknown as string }] : namedOf(object),
     );
     const store = await storeRecording(unreadable, readable);
     expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["a"]);
@@ -387,15 +380,15 @@ describe("an index that fails on something it reads", () => {
     await recordIn(store, [unreadable]);
     expect(await failuresOf(readableNames.boundTo(await store.snapshot()))).toHaveLength(1);
     requestedLinks.length = 0;
-    await recordIn(store, [encodeObject(note, { names: ["b"] })]);
+    await recordIn(store, [entryOf(note, { names: ["b"] })]);
     expect(await namesOf(readableNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
     expect(requestedLinks).not.toContain(unreadable.link);
     expect(await failuresOf(readableNames.boundTo(await store.snapshot()))).toHaveLength(1);
   });
 
   it("has no failure where the store failed to give what its rows read, and a later reading reads that again", async () => {
-    const about = encodeObject(note, { names: ["a"] });
-    const record = encodeObject(note, { about: new LinkValue(about.link) });
+    const about = entryOf(note, { names: ["a"] });
+    const record = entryOf(note, { about: new LinkValue(about.link) });
     const aboutNames = indexOverObjects(recordedStatements, note, named, async function* ({ data }, reader) {
       if (data.about !== undefined) yield* namedOf(await readObject(reader, data.about.link, note));
     });
@@ -441,7 +434,7 @@ describe("an index that fails on something it reads", () => {
 });
 
 describe("an index over records, read of a later snapshot", () => {
-  const [first, second] = [encodeObject(note, { names: ["a"] }), encodeObject(note, { names: ["b"] })];
+  const [first, second] = [entryOf(note, { names: ["a"] }), entryOf(note, { names: ["b"] })];
 
   it("reads only the objects recorded since the last reading", async () => {
     const requestedLinks: Link<unknown>[] = [];
@@ -458,7 +451,7 @@ describe("an index over records, read of a later snapshot", () => {
   it("holds the rows of all the recorded objects for another index", async () => {
     const tagNames = indexOverObjects(recordedStatements, tag, named, namedOf);
     const store = newStore();
-    await recordIn(store, [first, encodeObject(tag, { names: ["t"] })], schemas);
+    await recordIn(store, [first, entryOf(tag, { names: ["t"] })], schemas);
     expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a"]);
     expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["t"]);
   });
@@ -511,9 +504,9 @@ describe("the rows of an index", () => {
     name === undefined || n === undefined ? [] : [{ name, n }];
   const countedNotes = indexOverObjects(recordedStatements, note, counted, countedOf);
   const [first, second, third] = [
-    encodeObject(note, { name: "a", n: 3 }),
-    encodeObject(note, { name: "c", n: 1 }),
-    encodeObject(note, { name: "b", n: 2 }),
+    entryOf(note, { name: "a", n: 3 }),
+    entryOf(note, { name: "c", n: 1 }),
+    entryOf(note, { name: "b", n: 2 }),
   ];
   const sortedNamesOf = async (rows: UniformCollection<DataOf<typeof counted>>) =>
     (await rowDataOf(rows.orderedBy("name"))).map(({ name }) => name);
@@ -583,11 +576,11 @@ describe("an index", () => {
 describe("an index over blobs", () => {
   const tagNames: NameIndex = indexOverObjects(heldObjectsOf(tag), tag, named, namedOf);
   const carrying = (...blobs: readonly Uint8Array[]) =>
-    encodeObject(note, { attachments: blobs.map((blob) => new LinkValue(linkOf(blob))) });
+    entryOf(note, { attachments: blobs.map((blob) => new LinkValue(linkOf(blob))) });
 
   it("holds the rows of a blob of its schema that is not recorded, however deep in a recorded object's closure", async () => {
-    const deep = encodeObject(tag, { names: ["deep"] });
-    const near = encodeObject(tag, { names: ["near"], of: new LinkValue(deep.link) });
+    const deep = entryOf(tag, { names: ["deep"] });
+    const near = entryOf(tag, { names: ["near"], of: new LinkValue(deep.link) });
     const recordedTagNames = indexOverObjects(recordedStatements, tag, named, namedOf);
     const store = newStore();
     await recordIn(store, [carrying(near.bytes)], [deep.bytes, near.bytes, ...schemas]);
@@ -597,16 +590,14 @@ describe("an index over blobs", () => {
 
   it("holds the rows of a root of its schema, and of no blob of another schema", async () => {
     const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-    await store.commit(
-      batchOf([encodeObject(tag, { names: ["tag"] }), encodeObject(note, { names: ["note"] })], schemas),
-    );
+    await store.commit(batchOf([entryOf(tag, { names: ["tag"] }), entryOf(note, { names: ["note"] })], schemas));
     expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["tag"]);
   });
 
   it("holds no rows of a blob of the batch that the write did not keep", async () => {
     const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
     await store.commit(
-      batchOf([encodeObject(note, {})], [encodeObject(tag, { names: ["outside the closure"] }).bytes, ...schemas]),
+      batchOf([entryOf(note, {})], [entryOf(tag, { names: ["outside the closure"] }).bytes, ...schemas]),
     );
     expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual([]);
   });
@@ -617,7 +608,7 @@ describe("an index over blobs", () => {
     ["CBOR that is not an object", Uint8Array.of(0x82, 1, 2)],
     ["a map under no tag of an object", Uint8Array.of(0xa1, 0x61, 0x61, 1)],
   ])("holds no rows of %s, which it does not fail on", async (_, blob) => {
-    const other = encodeObject(tag, { names: ["other"] });
+    const other = entryOf(tag, { names: ["other"] });
     const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
     await store.commit(batchOf([carrying(blob, other.bytes)], [blob, other.bytes, ...schemas]));
     expect(await namesOf(tagNames.boundTo(await store.snapshot()))).toEqual(["other"]);
@@ -625,9 +616,12 @@ describe("an index over blobs", () => {
   });
 
   it("gives no row of a blob that names its schema and does not fit it, which is no failure", async () => {
-    const strict = encodeSchema<Entry>({ title: "Named", fields: { name: string(), names: array(string()) } });
+    const strict = encodeSchema<Entry>({
+      title: "Named",
+      fields: { name: string(), names: array(string()), attachments: array(link()) },
+    });
     const misfit = objectFormat.encode(new ObjectValue(strict.link, { names: ["misfit"] }));
-    const fitting = encodeObject(strict, { name: "a", names: ["fitting"] });
+    const fitting = entryOf(strict, { name: "a", names: ["fitting"] });
     const index = indexOverObjects(heldObjectsOf(strict), strict, named, namedOf);
     const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
     await store.commit(batchOf([carrying(misfit, fitting.bytes)], [misfit, fitting.bytes, strict.bytes, ...schemas]));
@@ -636,7 +630,7 @@ describe("an index over blobs", () => {
   });
 
   describe("whose rows throw on a blob", () => {
-    const [unreadable, readable] = [encodeObject(tag, { names: ["unreadable"] }), encodeObject(tag, { names: ["a"] })];
+    const [unreadable, readable] = [entryOf(tag, { names: ["unreadable"] }), entryOf(tag, { names: ["a"] })];
     const readableNamedOf = (object: { readonly data: Entry }) => {
       const rows = namedOf(object);
       if (rows[0]?.name === "unreadable") throw new Error("does not read");
@@ -668,22 +662,22 @@ describe("an index over blobs", () => {
   });
 
   it("fails on a blob when the data of a row of it does not fit the schema of the index", async () => {
-    const misfit = encodeObject(tag, { n: 1 });
+    const misfit = entryOf(tag, { n: 1 });
     const index = indexOverObjects(heldObjectsOf(tag), tag, named, (object) => [
       ...namedOf(object),
       ...(object.data.n === undefined ? [] : [{ name: object.data.n as unknown as string }]),
     ]);
     const store = new Store(new SqliteBackend(memoryDatabases()), functionsMade());
-    await store.commit(batchOf([encodeObject(tag, { names: ["a"] }), misfit], schemas));
+    await store.commit(batchOf([entryOf(tag, { names: ["a"] }), misfit], schemas));
     expect(await namesOf(index.boundTo(await store.snapshot()))).toEqual(["a"]);
     expect((await failuresOf(index.boundTo(await store.snapshot()))).map(({ input }) => input)).toEqual([misfit.link]);
   });
 
   describe("on a store that fails", () => {
     const attachment = new TextEncoder().encode("an attachment");
-    const other = encodeObject(tag, { names: ["other"] });
-    const nested = encodeObject(tag, { names: ["nested"] });
-    const reaching = encodeObject(tag, { names: ["reaching"], of: new LinkValue(nested.link) });
+    const other = entryOf(tag, { names: ["other"] });
+    const nested = entryOf(tag, { names: ["nested"] });
+    const reaching = entryOf(tag, { names: ["reaching"], of: new LinkValue(nested.link) });
     const carrier = carrying(attachment, other.bytes, reaching.bytes);
 
     async function storeGiving(failingLink: Link<unknown>, give: () => Promise<Uint8Array | undefined>) {
@@ -736,10 +730,10 @@ describe("an index over blobs", () => {
   });
 
   describe("read of a later snapshot", () => {
-    const [firstTag, secondTag] = [encodeObject(tag, { names: ["x"] }), encodeObject(tag, { names: ["y"] })];
+    const [firstTag, secondTag] = [entryOf(tag, { names: ["x"] }), entryOf(tag, { names: ["y"] })];
     const [first, second] = [
-      encodeObject(note, { names: ["a"], of: new LinkValue(firstTag.link) }),
-      encodeObject(note, { names: ["b"], of: new LinkValue(secondTag.link) }),
+      entryOf(note, { names: ["a"], of: new LinkValue(firstTag.link) }),
+      entryOf(note, { names: ["b"], of: new LinkValue(secondTag.link) }),
     ];
 
     it("reads the blobs put since the last reading with their closures, and no other blob", async () => {
@@ -817,8 +811,8 @@ describe("an index over every blob held", () => {
   const sizesOf = (...blobs: readonly Uint8Array[]) =>
     [...new Map(blobs.map((blob) => [linkOf(blob), blob.length]))].sort();
   const text = new TextEncoder().encode("an image");
-  const first = encodeObject(tag, { names: ["a"] });
-  const second = encodeObject(note, { attachments: [new LinkValue(linkOf(text))] });
+  const first = entryOf(tag, { names: ["a"] });
+  const second = entryOf(note, { attachments: [new LinkValue(linkOf(text))] });
 
   it("holds the rows of each blob by its link and bytes, an object of any schema and what is not an object", async () => {
     const store = newStore();
@@ -842,10 +836,10 @@ describe("an index over every blob held", () => {
 
 describe("the rows of an index bound to a snapshot", () => {
   const tagNames: NameIndex = indexOverObjects(heldObjectsOf(tag), tag, named, namedOf);
-  const [firstTag, secondTag] = [encodeObject(tag, { names: ["x"] }), encodeObject(tag, { names: ["y"] })];
+  const [firstTag, secondTag] = [entryOf(tag, { names: ["x"] }), entryOf(tag, { names: ["y"] })];
   const [first, second] = [
-    encodeObject(note, { names: ["a"], of: new LinkValue(firstTag.link) }),
-    encodeObject(note, { names: ["b"], of: new LinkValue(secondTag.link) }),
+    entryOf(note, { names: ["a"], of: new LinkValue(firstTag.link) }),
+    entryOf(note, { names: ["b"], of: new LinkValue(secondTag.link) }),
   ];
 
   it("say how many blobs the store held when the snapshot was taken", async () => {
@@ -888,11 +882,11 @@ describe("the rows of an index bound to a snapshot", () => {
 
 describe("an index over another index", () => {
   const upperNames: NameIndex = indexOverRows(noteNames, named, ({ data }) => [{ name: data.name.toUpperCase() }]);
-  const [first, second] = [encodeObject(note, { names: ["a"] }), encodeObject(note, { names: ["b"] })];
+  const [first, second] = [entryOf(note, { names: ["a"] }), entryOf(note, { names: ["b"] })];
 
   it("holds the rows that its rows give of each row of the other index", async () => {
     const store = newStore();
-    await recordIn(store, [encodeObject(note, { names: ["b", "a"] })], schemas);
+    await recordIn(store, [entryOf(note, { names: ["b", "a"] })], schemas);
     expect(await namesOf(upperNames.boundTo(await store.snapshot()))).toEqual(["A", "B"]);
     expect(await namesOf(noteNames.boundTo(await store.snapshot()))).toEqual(["a", "b"]);
   });
@@ -902,7 +896,7 @@ describe("an index over another index", () => {
     const store = newStore();
     await recordIn(
       store,
-      [first, listed, encodeObject(note, { of: new LinkValue(unlisted.link) })],
+      [first, listed, entryOf(note, { of: new LinkValue(unlisted.link) })],
       [unlisted.bytes, named.bytes, ...schemas],
     );
     expect(await namesOf(upperNames.boundTo(await store.snapshot()))).toEqual(["A"]);
@@ -920,7 +914,7 @@ describe("an index over another index", () => {
   it("reads through the indexes it is over: their rows by link, and what those link to from the store", async () => {
     const traced = schema("Traced", { name: string(), from: link() });
     const tracedNotes = indexOverObjects(recordedStatements, note, traced, ({ link, data }) =>
-      (data.names ?? []).map((name) => ({ name, from: new LinkValue(link) })),
+      data.names.map((name) => ({ name, from: new LinkValue(link) })),
     );
     const tracedRows = indexOverRows(tracedNotes, traced, ({ link, data }) => [
       { name: data.name.toUpperCase(), from: new LinkValue(link) },
@@ -931,7 +925,7 @@ describe("an index over another index", () => {
       yield { name: `${data.name} from ${row.data.name} of ${record.data.n}` };
     });
     const store = newStore();
-    await recordIn(store, [encodeObject(note, { names: ["a", "b"], n: 1 })], schemas);
+    await recordIn(store, [entryOf(note, { names: ["a", "b"], n: 1 })], schemas);
     expect(await namesOf(sources.boundTo(await store.snapshot()))).toEqual(["A from a of 1", "B from b of 1"]);
   });
 
@@ -939,7 +933,7 @@ describe("an index over another index", () => {
     const traced = schema("Traced", { name: string(), from: link() });
     const retraced = schema("Retraced", { name: string(), from: link() });
     const tracedNotes = indexOverObjects(recordedStatements, note, traced, ({ link, data }) =>
-      (data.names ?? []).map((name) => ({ name, from: new LinkValue(link) })),
+      data.names.map((name) => ({ name, from: new LinkValue(link) })),
     );
     const retracedRows = indexOverRows(tracedNotes, retraced, ({ link, data }) => [
       { name: data.name.toUpperCase(), from: new LinkValue(link) },
@@ -969,7 +963,7 @@ describe("an index over another index", () => {
   it("holds its rows with those of an index of records, in a union", async () => {
     const union = upperNames.union(indexOverObjects(recordedStatements, tag, named, namedOf));
     const store = newStore();
-    await recordIn(store, [first, encodeObject(tag, { names: ["t"] })], schemas);
+    await recordIn(store, [first, entryOf(tag, { names: ["t"] })], schemas);
     expect(await namesOf(union.boundTo(await store.snapshot()))).toEqual(["A", "t"]);
   });
 
@@ -1009,7 +1003,7 @@ describe("an index over another index", () => {
 describe("an index over the blobs that the rows of another index link to", () => {
   const cardSchema = schema("Card Link", { card: link(), by: string() });
   const noteCards = indexOverObjects(recordedStatements, note, cardSchema, ({ data }) =>
-    data.card === undefined ? [] : [{ card: data.card, by: data.names?.[0] ?? "" }],
+    data.card === undefined ? [] : [{ card: data.card, by: data.names[0] ?? "" }],
   );
   const blobSizeSchema = schema("Sized", { blob: link(), size: integer() });
   const blobSizes = functionGiving(blobSizeSchema, ({ link, bytes }) => [
@@ -1021,9 +1015,8 @@ describe("an index over the blobs that the rows of another index link to", () =>
     (await rowDataOf(index.boundTo(await store.snapshot()))).map(({ blob, size }) => [blob.link, size]).sort();
   const sizesOf = (...blobs: readonly Uint8Array[]) => blobs.map((blob) => [linkOf(blob), blob.length]).sort();
   const image = new TextEncoder().encode("an image");
-  const card = encodeObject(tag, { name: "Alice" });
-  const noteOf = (target: Link<unknown>, by: string) =>
-    encodeObject(note, { card: new LinkValue(target), names: [by] });
+  const card = entryOf(tag, { name: "Alice" });
+  const noteOf = (target: Link<unknown>, by: string) => entryOf(note, { card: new LinkValue(target), names: [by] });
 
   it("holds the rows of each blob linked to, an object of any schema and what is not an object", async () => {
     const store = newStore();
@@ -1036,7 +1029,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const store = newStore();
     const unrecorded = noteOf(linkOf(image), "sent");
     await store.commit(batchOf([unrecorded, card], [image, ...schemas]));
-    await recordIn(store, [encodeObject(note, { about: new LinkValue(card.link) })]);
+    await recordIn(store, [entryOf(note, { about: new LinkValue(card.link) })]);
     expect(await sizesIn(store)).toEqual([]);
   });
 
@@ -1111,7 +1104,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
       if (data.card === undefined) throw new Error("does not read");
       return [{ card: data.card, by: "" }];
     });
-    const unreadable = encodeObject(note, { names: ["unreadable"] });
+    const unreadable = entryOf(note, { names: ["unreadable"] });
     const store = newStore();
     await recordIn(store, [unreadable, noteOf(card.link, "a")], [card.bytes, ...schemas]);
     expect(await failuresOf(sizesOver(readableCards).boundTo(await store.snapshot()))).toEqual([]);
@@ -1127,14 +1120,14 @@ describe("an index over the blobs that the rows of another index link to", () =>
     ]);
     const index = indexOver(tracedNames.linksAt("row"), blobSizes);
     const store = newStore();
-    await recordIn(store, [encodeObject(note, { names: ["a"] })], schemas);
+    await recordIn(store, [entryOf(note, { names: ["a"] })], schemas);
     const row = encodeObject(named, { name: "a" });
     expect(await sizesIn(store, index)).toEqual(sizesOf(row.bytes));
     expect(await store.get(row.link)).toBeUndefined();
   });
 
   describe("where a row links to a blob outside the closure of what it is read of", () => {
-    const read = encodeObject(note, { names: ["a"] });
+    const read = entryOf(note, { names: ["a"] });
     const failure = {
       input: read.link,
       error: `a row of ${read.link} links to ${linkOf(image)}, which is not in its closure`,

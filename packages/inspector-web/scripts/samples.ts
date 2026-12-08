@@ -2,8 +2,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, rootSchema } from "@estoc/object";
-import { any, array, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
+import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, rootSchema, setOf } from "@estoc/object";
+import { any, array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 // why: the files to open in the page by hand are written beside the package and kept out of git, as
 // this script writes them again.
@@ -15,6 +15,7 @@ const noteSchema = schema("Note", {
   isDraft: boolean(),
   key: bytes(),
   replies: array(link()),
+  tags: set(string()),
   more: optional(any()),
   summary: optional(string()),
 });
@@ -25,6 +26,7 @@ const reply = encodeObject(noteSchema, {
   isDraft: true,
   key: Uint8Array.of(),
   replies: [],
+  tags: setOf([]),
 });
 const note = encodeObject(noteSchema, {
   text: 'a note\nof two lines, with a <b>tag</b> and a "quote"',
@@ -32,12 +34,14 @@ const note = encodeObject(noteSchema, {
   isDraft: false,
   key: Uint8Array.from({ length: 32 }, (_, index) => index * 7),
   replies: [new LinkValue(reply.link)],
+  tags: setOf(["second", "first", "third"]),
   more: { tags: ["first", "second"], files: [{ name: "photo.jpg", photo: new LinkValue(linkOf(photo)) }], empty: {} },
 });
 const misfit = objectFormat.encode(
   new ObjectValue(noteSchema.link, {
     text: 7,
     replies: [new LinkValue(reply.link), "a reply", [new LinkValue(reply.link)]],
+    tags: ["second", "first", "first"],
     title: "Hello",
   }),
 );

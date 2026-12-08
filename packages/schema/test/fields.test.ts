@@ -1,14 +1,14 @@
-import type { EncodedObject, LinkValue, Value } from "@estoc/object";
+import { type EncodedObject, type LinkValue, type SetValue, setOf, type Value } from "@estoc/object";
 import { describe, expectTypeOf, it } from "vitest";
-import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, string } from "../src/index.ts";
+import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "../src/index.ts";
 
 const note = schema("Note", {
   text: string(),
   at: integer(),
   key: bytes(),
-  rows: array(array(integer())),
+  counts: array(integer()),
   isDraft: optional(boolean()),
-  tags: optional(array(string())),
+  tags: set(string()),
   more: optional(any()),
 });
 
@@ -23,9 +23,9 @@ describe("DataOf", () => {
       readonly text: string;
       readonly at: number;
       readonly key: Uint8Array;
-      readonly rows: readonly (readonly number[])[];
+      readonly counts: readonly number[];
       readonly isDraft?: boolean;
-      readonly tags?: readonly string[];
+      readonly tags: SetValue<string>;
       readonly more?: Value;
     }>();
   });
@@ -40,10 +40,44 @@ describe("DataOf", () => {
 });
 
 describe("optional", () => {
-  it("marks a field, and not the items of an array or a field twice", () => {
+  it("marks a field once, and not the items of an array or a set", () => {
     // @ts-expect-error: the items of an array are not optional.
     array(optional(string()));
+    // @ts-expect-error: the items of a set are not optional.
+    set(optional(string()));
     // @ts-expect-error: a field is optional once.
     optional(optional(string()));
+  });
+
+  it("marks no array or set, which holds nothing where another field is left out", () => {
+    // @ts-expect-error: an array is not optional.
+    optional(array(string()));
+    // @ts-expect-error: a set is not optional.
+    optional(set(string()));
+  });
+});
+
+describe.each([
+  ["array", array],
+  ["set", set],
+] as const)("%s", (_, holding) => {
+  it("holds items of one type that is no array, set or value of any type", () => {
+    // @ts-expect-error: the items are not arrays.
+    holding(array(integer()));
+    // @ts-expect-error: the items are not sets.
+    holding(set(integer()));
+    // @ts-expect-error: the items are not of any type.
+    holding(any());
+  });
+});
+
+describe("a set", () => {
+  it("is written from what setOf put in order, and not from an array as it comes", () => {
+    const tagged = schema("Tagged", { tags: set(string()) });
+    const data: DataOf<typeof tagged> = { tags: setOf(["b", "a"]) };
+    expectTypeOf(data.tags).toExtend<readonly string[]>();
+    // @ts-expect-error: an array is in no order that a set keeps.
+    const unordered: DataOf<typeof tagged> = { tags: ["b", "a"] };
+    expectTypeOf(unordered).toExtend<{ readonly tags: readonly string[] }>();
   });
 });

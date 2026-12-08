@@ -6,11 +6,11 @@ import {
   type NamedSchema,
   type Slot,
 } from "@estoc/inspector";
-import { AbsentBlob, isValueMap, LinkValue, type Value } from "@estoc/object";
+import { AbsentBlob, isValueMap, LinkValue, typeNameOf, type Value } from "@estoc/object";
 import { type Child, h, mono, muted } from "./dom.ts";
 import { linkView } from "./link-view.ts";
 import type { Reading } from "./reading.ts";
-import { hexOf, messageOf, sizeOf, typeNameOf } from "./text.ts";
+import { hexOf, messageOf, sizeOf } from "./text.ts";
 
 const quantityOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 

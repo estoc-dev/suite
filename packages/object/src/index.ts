@@ -18,6 +18,8 @@ export {
   schemaOf,
 } from "./object.ts";
 export {
+  decodeValue,
+  encodeValue,
   hasLoneSurrogate,
   type Itself,
   isValueMap,

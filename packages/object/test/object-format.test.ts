@@ -3,8 +3,10 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
   decodeObject,
+  decodeValue,
   encodeObject,
   encodeSchema,
+  encodeValue,
   isLink,
   itself,
   type Link,
@@ -34,6 +36,68 @@ const objectHex = (fields: string, schema = linkHex(anything.link)) => `${object
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 const decodeHex = (hex: string) => decodeObject(hexToBytes(hex), anything);
 
+const valuesWritten: [string, Value, string][] = [
+  ["zero", 0, "00"],
+  ["23", 23, "17"],
+  ["24", 24, "1818"],
+  ["255", 255, "18ff"],
+  ["256", 256, "190100"],
+  ["65535", 65535, "19ffff"],
+  ["65536", 65536, "1a00010000"],
+  ["2^32", 2 ** 32, "1b0000000100000000"],
+  ["2^53 - 1", 2 ** 53 - 1, "1b001fffffffffffff"],
+  ["-1", -1, "20"],
+  ["-24", -24, "37"],
+  ["-25", -25, "3818"],
+  ["-(2^53 - 1)", -(2 ** 53 - 1), "3b001ffffffffffffe"],
+  ["bytes", Uint8Array.of(1, 2), "420102"],
+  ["no bytes", new Uint8Array(), "40"],
+  ["a string", "hello", "6568656c6c6f"],
+  ["a string beyond ASCII", "簽", "63e7b0bd"],
+  ["an empty string", "", "60"],
+  ["true", true, "f5"],
+  ["false", false, "f4"],
+  ["an array", [1, "a", [true]], "8301616181f5"],
+  ["a map, its keys in the order of their bytes", { b: 1, aa: 3, a: 2 }, "a361610261620162616103"],
+  ["a link", new LinkValue(a), linkHex(a)],
+  ["a hash that is bytes", hexToBytes(a.slice("sha256:".length)), `5820${a.slice("sha256:".length)}`],
+];
+
+const sha512Tag = "d94850";
+
+const valuesRefused: [string, string][] = [
+  ["an integer in a longer head", "1801"],
+  ["a length in a longer head", "780161"],
+  ["the tag of a link in a longer head", `da0000486c5820${a.slice("sha256:".length)}`],
+  ["a map with its keys out of order", "a2616201616101"],
+  ["a map with a longer key before a shorter one", "a262616101616201"],
+  ["a map with a repeated key", "a2616101616101"],
+  ["a map with a key that is not a string", "a10101"],
+  ["an array of indefinite length", "9f01ff"],
+  ["a map of indefinite length", "bf616101ff"],
+  ["a string of indefinite length", "7f6161ff"],
+  ["bytes of indefinite length", "5f4101ff"],
+  ["a float", "f93e00"],
+  ["an integer written as a float", "f93c00"],
+  ["negative zero", "f98000"],
+  ["NaN", "f97e00"],
+  ["Infinity", "f97c00"],
+  ["null", "f6"],
+  ["undefined", "f7"],
+  ["a simple value", "f0"],
+  ["2^53", "1b0020000000000000"],
+  ["-(2^53)", "3b001fffffffffffff"],
+  ["a bignum", "c249010000000000000000"],
+  ["a tag other than that of a link", "d82a4100"],
+  ["a hash under the tag of SHA-512", `${sha512Tag}5840${"00".repeat(64)}`],
+  ["a link of 31 bytes", `d9486c581f${"00".repeat(31)}`],
+  ["a link of 33 bytes", `d9486c5821${"00".repeat(33)}`],
+  ["a link around a string", "d9486c6161"],
+  ["an object", objectHex("a0")],
+  ["invalid UTF-8 in a string", "61ff"],
+  ["a surrogate written in UTF-8", "63eda080"],
+];
+
 describe("an object", () => {
   it("is the tag of the format, around its schema and the map of its fields", () => {
     const object = encodeObject(anything, { text: "hello" });
@@ -44,32 +108,7 @@ describe("an object", () => {
     expect(object.link).toBe(`sha256:${createHash("sha256").update(object.bytes).digest("hex")}`);
   });
 
-  it.each<[string, Value, string]>([
-    ["zero", 0, "00"],
-    ["23", 23, "17"],
-    ["24", 24, "1818"],
-    ["255", 255, "18ff"],
-    ["256", 256, "190100"],
-    ["65535", 65535, "19ffff"],
-    ["65536", 65536, "1a00010000"],
-    ["2^32", 2 ** 32, "1b0000000100000000"],
-    ["2^53 - 1", 2 ** 53 - 1, "1b001fffffffffffff"],
-    ["-1", -1, "20"],
-    ["-24", -24, "37"],
-    ["-25", -25, "3818"],
-    ["-(2^53 - 1)", -(2 ** 53 - 1), "3b001ffffffffffffe"],
-    ["bytes", Uint8Array.of(1, 2), "420102"],
-    ["no bytes", new Uint8Array(), "40"],
-    ["a string", "hello", "6568656c6c6f"],
-    ["a string beyond ASCII", "簽", "63e7b0bd"],
-    ["an empty string", "", "60"],
-    ["true", true, "f5"],
-    ["false", false, "f4"],
-    ["an array", [1, "a", [true]], "8301616181f5"],
-    ["a map, its keys in the order of their bytes", { b: 1, aa: 3, a: 2 }, "a361610261620162616103"],
-    ["a link", new LinkValue(a), linkHex(a)],
-    ["a hash that is bytes", hexToBytes(a.slice("sha256:".length)), `5820${a.slice("sha256:".length)}`],
-  ])("writes %s one way, and reads it back", (_, value, hex) => {
+  it.each(valuesWritten)("writes %s one way, and reads it back", (_, value, hex) => {
     expect(bytesToHex(encodeObject(anything, { v: value }).bytes)).toBe(objectHexHolding(hex));
     expect(decodeHex(objectHexHolding(hex)).data).toEqual({ v: value });
   });
@@ -93,42 +132,34 @@ describe("an object", () => {
   });
 });
 
-describe("strict decoding", () => {
-  const sha512Tag = "d94850";
+describe("a value alone", () => {
+  it.each(valuesWritten)("is written as %s is within an object, and reads back", (_, value, hex) => {
+    expect(bytesToHex(encodeValue(value))).toBe(hex);
+    expect(decodeValue(hexToBytes(hex))).toEqual(value);
+  });
 
   it.each([
-    ["an integer in a longer head", objectHexHolding("1801")],
-    ["a length in a longer head", objectHexHolding("780161")],
+    ...valuesRefused,
+    ["a byte after the value", "0100"],
+    ["a second value after the first", "0101"],
+    ["no bytes", ""],
+  ])("is refused when it is %s", (_, hex) => {
+    expect(() => decodeValue(hexToBytes(hex))).toThrow();
+  });
+});
+
+describe("strict decoding", () => {
+  it.each(valuesRefused)("refuses %s in the data of an object", (_, hex) => {
+    expect(() => objectFormat.decode(hexToBytes(objectHexHolding(hex)))).toThrow();
+  });
+
+  it.each([
     ["the tag of the format in a longer head", `db00000000656f663f82${linkHex(anything.link)}a0`],
-    ["the tag of a link in a longer head", objectHexHolding(`da0000486c5820${a.slice("sha256:".length)}`)],
     ["keys out of order", objectHex("a2616201616101")],
     ["a longer key before a shorter one", objectHex("a262616101616201")],
     ["a repeated key", objectHex("a2616101616101")],
-    ["an array of indefinite length", objectHexHolding("9f01ff")],
-    ["a map of indefinite length", objectHexHolding("bf616101ff")],
-    ["a string of indefinite length", objectHexHolding("7f6161ff")],
-    ["bytes of indefinite length", objectHexHolding("5f4101ff")],
-    ["a float", objectHexHolding("f93e00")],
-    ["an integer written as a float", objectHexHolding("f93c00")],
-    ["negative zero", objectHexHolding("f98000")],
-    ["NaN", objectHexHolding("f97e00")],
-    ["Infinity", objectHexHolding("f97c00")],
-    ["null", objectHexHolding("f6")],
-    ["undefined", objectHexHolding("f7")],
-    ["a simple value", objectHexHolding("f0")],
-    ["2^53", objectHexHolding("1b0020000000000000")],
-    ["-(2^53)", objectHexHolding("3b001fffffffffffff")],
-    ["a bignum", objectHexHolding("c249010000000000000000")],
-    ["a tag other than that of a link", objectHexHolding("d82a4100")],
-    ["a hash under the tag of SHA-512", objectHexHolding(`${sha512Tag}5840${"00".repeat(64)}`)],
-    ["a link of 31 bytes", objectHexHolding(`d9486c581f${"00".repeat(31)}`)],
-    ["a link of 33 bytes", objectHexHolding(`d9486c5821${"00".repeat(33)}`)],
-    ["a link around a string", objectHexHolding("d9486c6161")],
-    ["an object inside its data", objectHexHolding(objectHex("a0"))],
     ["a key that is not a string", objectHex("a10101")],
-    ["invalid UTF-8 in a string", objectHexHolding("61ff")],
     ["invalid UTF-8 in a key", objectHex("a161ff01")],
-    ["a surrogate written in UTF-8", objectHexHolding("63eda080")],
     ["a byte after the object", `${objectHex("a0")}00`],
     ["a second object after the first", objectHex("a0").repeat(2)],
     ["no bytes", ""],
@@ -169,6 +200,7 @@ describe("encoding", () => {
     ["a Map", new Map([["a", 1]])],
     ["an object inside data", new ObjectValue(anything.link, {})],
   ])("refuses %s", (_, value) => {
+    expect(() => encodeValue(value as Value)).toThrow();
     expect(() => encodeObject(anything, { v: value as Value })).toThrow();
     expect(() => encodeObject(anything, { v: [{ nested: value as Value }] })).toThrow();
   });
@@ -176,6 +208,7 @@ describe("encoding", () => {
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
     const bytes = objectFormat.encode(new ObjectValue(anything.link, { v: new Uint8Array(length) }));
     expect(Buffer.isBuffer(bytes)).toBe(false);
+    expect(Buffer.isBuffer(encodeValue(new Uint8Array(length)))).toBe(false);
     expect(objectFormat.decode(bytes)).toEqual(new ObjectValue(anything.link, { v: new Uint8Array(length) }));
   });
 

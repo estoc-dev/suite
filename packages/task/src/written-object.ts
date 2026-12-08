@@ -1,0 +1,31 @@
+import { type Index, memberObjectOf, recordedStatements } from "@estoc/collection";
+import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type DataOf, link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
+import type { Batch } from "@estoc/store";
+
+export const writtenObjectSchema = schema("Written Object", { object: link(), at: unixMilliseconds() });
+
+export type WrittenObjectData = DataOf<typeof writtenObjectSchema>;
+
+export type WrittenObject = EncodedObject<WrittenObjectData>;
+
+export function writtenObjectsOf(
+  objects: Iterable<Link<unknown>>,
+  at: UnixMilliseconds,
+): Required<Pick<Batch, "statements" | "blobs">> {
+  const statements = Array.from(objects, (object) =>
+    encodeObject(writtenObjectSchema, { object: new LinkValue(object), at }),
+  );
+  return {
+    statements: statements.map(({ link }) => link),
+    blobs: [...statements.map(({ bytes }) => bytes), ...writtenObjectSchema.blobs],
+  };
+}
+
+const writtenObject = memberObjectOf(writtenObjectSchema);
+
+/** why: a row is encoded to the same bytes as the Written Object it comes of, so the rows are those Written Objects. */
+export const recordedWrittenObjects: Index<WrittenObjectData> = recordedStatements.rowsTaking(writtenObjectSchema, {
+  object: writtenObject.field("object"),
+  at: writtenObject.field("at"),
+});

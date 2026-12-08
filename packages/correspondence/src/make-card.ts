@@ -3,7 +3,7 @@ import { actorFor } from "@estoc/keyring";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { actionOver } from "@estoc/store";
+import { actionOver } from "@estoc/task";
 import { MakeCardTask } from "./make-card-task.ts";
 
 export const makeCard = actionOver(

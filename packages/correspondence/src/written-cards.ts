@@ -1,8 +1,9 @@
+import { memberObjectOf } from "@estoc/collection";
 import type { SignatureData, SignedIdentityData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import type { EncodedObject } from "@estoc/object";
 import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
-import { memberObjectOf, recordedWrittenObjects } from "@estoc/store";
+import { recordedWrittenObjects } from "@estoc/task";
 import { honoredCardsAmong } from "./honored-cards.ts";
 
 const writtenCardSchema = schema("Written Card", {
@@ -22,8 +23,8 @@ const honoredCard = memberObjectOf(honoredCards.rowSchema);
 /**
  * - why: not only the cards of an identity that the store records a Secret Key of, as `actorFor`
  *   of `@estoc/keyring` tells whether the store signs for an identity when an action is performed.
- * - must: the function table of a store that reads this index holds the `peopleFunctions` of
- *   `@estoc/people` and the `arrivalFunctions` of `@estoc/store`.
+ * - must: the function table of a collection queryable that reads this index holds the `peopleFunctions` of
+ *   `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
 export const writtenCards = honoredCards.rowsTaking(writtenCardSchema, {
   signedIdentity: honoredCard.field("signedIdentity"),

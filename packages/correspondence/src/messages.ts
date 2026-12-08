@@ -1,8 +1,3 @@
-import type { SignatureData } from "@estoc/identity";
-import { outboundSchema, recordedOutbounds } from "@estoc/mailbox";
-import { type EncodedObject, readObjectNaming } from "@estoc/object";
-import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
-import { boolean, type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import {
   heldBlobs,
   type Index,
@@ -11,7 +6,12 @@ import {
   memberObjectOf,
   NamedFunction,
   readGroupOfRows,
-} from "@estoc/store";
+} from "@estoc/collection";
+import type { SignatureData } from "@estoc/identity";
+import { outboundSchema, recordedOutbounds } from "@estoc/mailbox";
+import { type EncodedObject, readObjectNaming } from "@estoc/object";
+import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
+import { boolean, type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import { messageSchema } from "./message.ts";
 
 const messageOfSignerFields = {
@@ -80,8 +80,8 @@ export const signedMessageOfMessage = new NamedFunction(
  * - must: a row says who signed a message and not that the signer is a contact, nor that the message
  *   is to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows
  *   checks each where it matters.
- * - must: the function table of a store that reads this index holds `correspondenceFunctions`, the
- *   `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of `@estoc/store`.
+ * - must: the function table of a collection queryable that reads this index holds `correspondenceFunctions`, the
+ *   `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
 export const messages: Index<SignedMessageData> = indexOver(
   rowsOfMessages.groupedBy("message"),

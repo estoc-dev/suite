@@ -1,8 +1,9 @@
 import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { writeNote } from "@estoc/notes";
 import { notesApp } from "@estoc/notes/app";
-import { BlobsBackend, CollectionQueryable, FunctionTable } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";

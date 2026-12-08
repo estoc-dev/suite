@@ -1,3 +1,4 @@
+import { anyMemberObject, type Collection, heldBlobs, heldObjects, recordedStatements } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -9,7 +10,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema } from "@estoc/schema";
-import { anyMemberObject, type Collection, heldBlobs, heldObjects, recordedStatements, type Store } from "@estoc/store";
+import type { Store } from "@estoc/store";
 import { type List, listOf, stretchIn } from "./list.ts";
 
 async function heldBytesOf(store: Store, blob: Link<unknown>): Promise<Uint8Array> {

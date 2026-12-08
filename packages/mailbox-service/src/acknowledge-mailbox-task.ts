@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
-import type { Reading, Task, TaskOutcome } from "@estoc/store";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
 import { Refusal } from "./answer.ts";

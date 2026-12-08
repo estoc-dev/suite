@@ -13,9 +13,11 @@
   "dependencies": {
     "@estoc/bundle": "workspace:*",
     "@estoc/channel": "workspace:*",
+    "@estoc/collection": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/schema": "workspace:*",
-    "@estoc/store": "workspace:*"
+    "@estoc/store": "workspace:*",
+    "@estoc/task": "workspace:*"
   },
   "devDependencies": {
     "@estoc/identity": "workspace:*",

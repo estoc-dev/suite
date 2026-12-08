@@ -1,5 +1,5 @@
 import type { ValueMap } from "@estoc/object";
-import type { Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
 
 export interface TriggerHost<Q extends ValueMap> {

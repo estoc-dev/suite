@@ -1,5 +1,5 @@
 import { LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { earliestArrivals, perform, writtenObjectSchema } from "@estoc/store";
+import { earliestArrivals, perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {

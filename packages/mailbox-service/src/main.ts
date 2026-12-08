@@ -1,9 +1,11 @@
 import { access, open } from "node:fs/promises";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { CreateIdentityTask } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions, BlobsBackend, CollectionQueryable, FunctionTable, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { arrivalFunctions, Tasks } from "@estoc/task";
 import { mailboxServiceFunctions } from "./acknowledgements.ts";
 import { serve } from "./node.ts";
 import { loadMailboxService } from "./server.ts";

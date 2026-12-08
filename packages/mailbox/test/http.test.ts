@@ -1,9 +1,11 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, CollectionQueryable, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { Tasks } from "@estoc/task";
 import { afterAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { httpTransport as http } from "../src/http.ts";
 import { MailboxKey, mailboxAt, Post, UndeliveredMessage } from "../src/index.ts";

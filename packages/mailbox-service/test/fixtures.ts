@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CollectionQueryable, FunctionTable, recordedStatements } from "@estoc/collection";
 import {
   type CurveScheme,
   ed25519,
@@ -12,19 +13,9 @@ import {
 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import {
-  arrivalFunctions,
-  BlobsBackend,
-  CollectionQueryable,
-  FunctionTable,
-  type Reading,
-  recordedStatements,
-  type Store,
-  type Task,
-  Tasks,
-  writtenObjectSchema,
-} from "@estoc/store";
+import { BlobsBackend, type Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { arrivalFunctions, type Reading, type Task, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, onTestFinished } from "vitest";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { type MailboxTerms, mailboxServiceFunctions, type ServiceData, serviceSchema } from "../src/index.ts";

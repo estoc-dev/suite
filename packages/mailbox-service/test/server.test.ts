@@ -1,5 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519, eip191, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import {
   type EncodedObject,
@@ -13,16 +14,9 @@ import {
 } from "@estoc/object";
 import { peopleFunctions, peopleIn } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import {
-  arrivalFunctions,
-  BlobsBackend,
-  CollectionQueryable,
-  earliestArrivals,
-  FunctionTable,
-  recordedWrittenObjects,
-  Tasks,
-} from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { arrivalFunctions, earliestArrivals, recordedWrittenObjects, Tasks } from "@estoc/task";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryAccounts } from "../src/accounts.ts";

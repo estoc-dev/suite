@@ -1,5 +1,5 @@
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import type { Reading, Task, TaskOutcome } from "@estoc/store";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import type { Delivery } from "./post.ts";
 import { type MailboxData, outboundSchema } from "./schema.ts";
 

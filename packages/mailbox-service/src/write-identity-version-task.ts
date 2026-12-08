@@ -1,5 +1,6 @@
 import type { SignedIdentityObject } from "@estoc/identity";
-import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
+import { joinedBatch } from "@estoc/store";
+import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 
 export class WriteIdentityVersionTask implements Task<void> {
   readonly #signedIdentity: SignedIdentityObject;

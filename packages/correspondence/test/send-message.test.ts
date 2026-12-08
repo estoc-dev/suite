@@ -1,7 +1,7 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
 import { type Link, LinkValue, readObject } from "@estoc/object";
-import { perform, ReceiveBundleTask } from "@estoc/store";
+import { perform, ReceiveBundleTask } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { sendMessage, writeMessage } from "../src/index.ts";
 import {

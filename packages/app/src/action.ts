@@ -1,5 +1,5 @@
 import type { Schema, ValueMap } from "@estoc/object";
-import { type Action, type ActionOutcome, perform, type Tasks } from "@estoc/store";
+import { type Action, type ActionOutcome, perform, type Tasks } from "@estoc/task";
 
 /** why: `perform` takes any `ValueMap` and validates it, as a request is read with no schema in hand. */
 export interface ListedAction<Q extends ValueMap = ValueMap, R extends ValueMap = ValueMap> {

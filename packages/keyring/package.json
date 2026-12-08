@@ -10,11 +10,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/collection": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/people": "workspace:*",
     "@estoc/schema": "workspace:*",
-    "@estoc/store": "workspace:*"
+    "@estoc/store": "workspace:*",
+    "@estoc/task": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",

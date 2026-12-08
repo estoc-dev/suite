@@ -1,7 +1,7 @@
 import { identityKit, type SignedIdentityObject } from "@estoc/identity";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { type EncodedObject, type Link, readObject } from "@estoc/object";
-import type { Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import { acknowledgementOpening } from "../acknowledgements.ts";
 import { mailboxAcknowledgementSchema, mailboxRequestSchema } from "../schemas.ts";
 

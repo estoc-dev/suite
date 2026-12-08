@@ -2,7 +2,7 @@ import type { Signature, Signer } from "@estoc/identity";
 import { signerFor } from "@estoc/keyring";
 import type { Bytes, EncodedObject, Link } from "@estoc/object";
 import { type Actor, actorSigningWith } from "@estoc/people";
-import type { Reading, Task } from "@estoc/store";
+import type { Reading, Task } from "@estoc/task";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
 import { SignTask } from "./sign-task.ts";
 

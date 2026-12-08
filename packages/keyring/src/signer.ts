@@ -1,6 +1,6 @@
 import { identityKit, type Signer } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import type { Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import { heldKeys } from "./held-keys.ts";
 
 /**

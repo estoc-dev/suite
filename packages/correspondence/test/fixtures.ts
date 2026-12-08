@@ -1,20 +1,12 @@
+import { CollectionQueryable, FunctionTable, recordedStatements, type UniformCollection } from "@estoc/collection";
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import {
-  arrivalFunctions,
-  BlobsBackend,
-  CollectionQueryable,
-  FunctionTable,
-  ReceiveBundleTask,
-  recordedStatements,
-  type Store,
-  Tasks,
-  type UniformCollection,
-} from "@estoc/store";
+import { BlobsBackend, type Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { arrivalFunctions, ReceiveBundleTask, Tasks } from "@estoc/task";
 import {
   cardSchema,
   contactSchema,

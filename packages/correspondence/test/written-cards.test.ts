@@ -1,5 +1,6 @@
+import type { CollectionQueryable } from "@estoc/collection";
 import { LinkValue } from "@estoc/object";
-import { type CollectionQueryable, perform } from "@estoc/store";
+import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { makeCard, writtenCards } from "../src/index.ts";
 import { Correspondents, recordCardOf, say } from "./correspondents.ts";

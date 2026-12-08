@@ -6,14 +6,6 @@ export default defineConfig({
     projects: [
       { test: { name: "node", include: ["test/*.test.ts", "test/node/*.test.ts"], provide: { sqlite: "node" } } },
       { test: { name: "wasm", include: ["test/*.test.ts", "test/wasm/*.test.ts"], provide: { sqlite: "wasm" } } },
-      {
-        test: {
-          name: "chromium",
-          include: ["test/browser/*.test.ts"],
-          testTimeout: 60_000,
-          hookTimeout: 60_000,
-        },
-      },
     ],
   },
 });

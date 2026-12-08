@@ -1,8 +1,8 @@
+import type { Collection } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import type { EncodedObject, Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import type { Collection } from "@estoc/store";
 import { contacts, type RecordedContactData } from "./contacts.ts";
 import { type GivenCardData, givenCards } from "./given-cards.ts";
 

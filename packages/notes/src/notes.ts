@@ -1,5 +1,5 @@
+import { type Index, indexOver, NamedFunction, readGroupOfRows, recordedStatements } from "@estoc/collection";
 import type { ValueMap } from "@estoc/object";
-import { type Index, indexOver, NamedFunction, readGroupOfRows, recordedStatements } from "@estoc/store";
 import { type NoteVersionData, noteSchema, noteVersionSchema } from "./schema.ts";
 
 export const notes = recordedStatements.rowsOf(noteSchema);
@@ -17,7 +17,7 @@ const latestVersionOfNote = new NamedFunction(
   },
 );
 
-/** must: the function table of a store that reads the indexes made here holds each of these. */
+/** must: the function table of a collection queryable that reads the indexes made here holds each of these. */
 export const notesFunctions: readonly NamedFunction<ValueMap>[] = [latestVersionOfNote];
 
 export const currentNoteVersions: Index<NoteVersionData> = indexOver(

@@ -1,7 +1,7 @@
 import { identityKit } from "@estoc/identity";
 import type { Link } from "@estoc/object";
 import { type Actor, peopleIn } from "@estoc/people";
-import type { Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import { signerFor } from "./signer.ts";
 
 const { signatures, signedIdentities } = identityKit;

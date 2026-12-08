@@ -1,5 +1,5 @@
+import type { NamedFunction } from "@estoc/collection";
 import type { ValueMap } from "@estoc/object";
-import type { NamedFunction } from "@estoc/store";
 import type { ListedAction } from "./action.ts";
 import type { List } from "./list.ts";
 import type { Trigger } from "./trigger.ts";

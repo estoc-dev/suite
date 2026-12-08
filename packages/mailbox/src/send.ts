@@ -1,6 +1,6 @@
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { actionOver } from "@estoc/store";
+import { actionOver } from "@estoc/task";
 import type { Options } from "./mailbox.ts";
 import { Post } from "./post.ts";
 import { type MailboxData, mailboxSchema } from "./schema.ts";

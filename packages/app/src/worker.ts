@@ -1,4 +1,4 @@
-import { CollectionQueryable, FunctionTable } from "@estoc/store";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { type OriginFiles, openOriginFiles } from "@estoc/store/wasm";
 import type { App } from "./app.ts";
 import { Runtime } from "./runtime.ts";

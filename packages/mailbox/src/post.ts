@@ -1,7 +1,8 @@
 import type { Bundle } from "@estoc/bundle";
 import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
-import { RefusedBatch, type Tasks } from "@estoc/store";
+import { RefusedBatch } from "@estoc/store";
+import type { Tasks } from "@estoc/task";
 import { heldMailboxKeys } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, mailboxAt, type Options, type Transport } from "./mailbox.ts";

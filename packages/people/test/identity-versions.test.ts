@@ -1,15 +1,9 @@
+import { CollectionQueryable, FunctionTable, failureSchema, type UniformCollection } from "@estoc/collection";
 import { ed25519, eip191, type SignedIdentityObject } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
-import {
-  BlobsBackend,
-  CollectionQueryable,
-  FunctionTable,
-  failureSchema,
-  recordedWrittenObjects,
-  type UniformCollection,
-  writtenObjectsOf,
-} from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   type IdentityVersionData,

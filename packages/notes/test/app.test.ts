@@ -1,7 +1,8 @@
 import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { LinkValue } from "@estoc/object";
-import { BlobsBackend, CollectionQueryable, FunctionTable } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { notesApp, notesList } from "../src/app.ts";

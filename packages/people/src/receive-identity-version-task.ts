@@ -1,6 +1,6 @@
 import type { SignedIdentityObject } from "@estoc/identity";
 import type { Link } from "@estoc/object";
-import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/store";
+import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/task";
 
 /**
  * must: people answer by the identity versions a reading holds, so receive one that comes from

@@ -1,18 +1,17 @@
-import { ed25519, eip191 } from "@estoc/identity";
-import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { link, schema, string } from "@estoc/schema";
 import {
-  arrivalFunctions,
-  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
   heldBlobs,
   linkedBlob,
   memberObjectOf,
   type UniformCollection,
-  writtenObjectsOf,
-} from "@estoc/store";
+} from "@estoc/collection";
+import { ed25519, eip191 } from "@estoc/identity";
+import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { link, schema, string } from "@estoc/schema";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { arrivalFunctions, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   honoredSignaturesAmong,

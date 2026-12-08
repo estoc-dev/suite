@@ -2,8 +2,9 @@ import { markdownBodyOf, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { blobsOf, encodeObject, LinkValue, linkOf } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend, joinedBatch, Store, writtenObjectsOf } from "@estoc/store";
+import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { writtenObjectsOf } from "@estoc/task";
 
 const photoSchema = schema("Photo", { caption: string(), image: link() });
 

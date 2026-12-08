@@ -2,14 +2,14 @@ import { type SignatureData, type SignedIdentityData, signedIdentitySchema } fro
 import { actorFor } from "@estoc/keyring";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { actionOver } from "@estoc/store";
+import { actionOver } from "@estoc/task";
 import { WriteMessageTask } from "./write-message-task.ts";
 
 /**
  * - why: the message is written here and not sent. One action that also sent it and failed over the
  *   sending would have written a message and given no link to it; `sendMessage` takes what this gives.
- * - must: the function table of the store holds `correspondenceFunctions`, the `peopleFunctions` of
- *   `@estoc/people` and the `arrivalFunctions` of `@estoc/store`.
+ * - must: the function table of the collection queryable holds `correspondenceFunctions`, the `peopleFunctions` of
+ *   `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
 export const writeMessage = actionOver(
   schema("Write Message", {

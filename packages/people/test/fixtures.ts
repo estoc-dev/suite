@@ -1,7 +1,9 @@
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { type CurveScheme, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend, CollectionQueryable, FunctionTable, type Reading, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { type Reading, Tasks } from "@estoc/task";
 import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
 
 export const { keys, signatures, signedIdentities, publish } = identityKit;

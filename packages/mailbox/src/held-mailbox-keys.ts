@@ -1,6 +1,6 @@
+import { memberObjectOf, recordedStatements } from "@estoc/collection";
 import type { EncodedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { memberObjectOf, recordedStatements } from "@estoc/store";
 import { type MailboxData, type MailboxKeyData, mailboxKeySchema } from "./schema.ts";
 
 const heldMailboxKeySchema = schema("Held Mailbox Key", {

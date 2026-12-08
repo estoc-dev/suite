@@ -57,12 +57,16 @@ export const joined = (pieces: readonly Sql[], separator: string): Sql =>
 export const runOn = (connection: SqliteConnection, { text, values }: Sql): Record<string, SqliteValue>[] =>
   connection.run(text, values);
 
-export function inTransactionOn<T>(connection: SqliteConnection, write: () => T): T {
+export function runInTransactionOn(
+  connection: SqliteConnection,
+  statements: Iterable<Sql>,
+): Record<string, SqliteValue>[] {
   runOn(connection, sql`BEGIN`);
   try {
-    const written = write();
+    let rowsOfLast: Record<string, SqliteValue>[] = [];
+    for (const statement of statements) rowsOfLast = runOn(connection, statement);
     runOn(connection, sql`COMMIT`);
-    return written;
+    return rowsOfLast;
   } catch (error) {
     // why: SQLite rolls back by itself on some errors, such as a full disk.
     if (connection.isInTransaction) runOn(connection, sql`ROLLBACK`);

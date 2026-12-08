@@ -1,6 +1,6 @@
 import { type App, type Client, listedAction, receiveBundleFile } from "@estoc/app";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions } from "@estoc/store";
+import { arrivalFunctions } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { clientOf } from "../../app/test/fixtures.ts";
 import { correspondenceFunctions, recordCard } from "../src/index.ts";

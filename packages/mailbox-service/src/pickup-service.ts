@@ -1,6 +1,6 @@
 import { answerCalls, answerTo, type ChannelService } from "@estoc/channel";
 import type { LinkValue, Schema, ValueMap } from "@estoc/object";
-import type { Tasks } from "@estoc/store";
+import type { Tasks } from "@estoc/task";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { dropCall, pickUpCall } from "./pickup-calls.ts";
 import { receiveSignedRequest } from "./received-request.ts";

@@ -1,7 +1,7 @@
 import { decodeBundle } from "@estoc/bundle";
 import { LinkValue } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
-import { actionOver, type InboundObject, ReceiveBundleTask } from "@estoc/store";
+import { actionOver, type InboundObject, ReceiveBundleTask } from "@estoc/task";
 
 /**
  * must: perform this on a file that was handed over out of band, as the Inbound it records names

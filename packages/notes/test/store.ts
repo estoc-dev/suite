@@ -1,6 +1,8 @@
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend, CollectionQueryable, FunctionTable, perform, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { perform, Tasks } from "@estoc/task";
 import {
   type NoteObject,
   type NoteVersionObject,

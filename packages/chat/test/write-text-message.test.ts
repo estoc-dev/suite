@@ -1,7 +1,7 @@
 import { messageSchema, sendMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
 import { readObject } from "@estoc/object";
-import { perform } from "@estoc/store";
+import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { blobCountOf, signatures } from "../../correspondence/test/fixtures.ts";

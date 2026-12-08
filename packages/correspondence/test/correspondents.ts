@@ -1,8 +1,9 @@
+import type { CollectionQueryable } from "@estoc/collection";
 import type { SignatureData, SignedIdentityObject } from "@estoc/identity";
 import { type Inbox, type Options, Post } from "@estoc/mailbox";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { type CollectionQueryable, perform, ReceiveBundleTask, Tasks } from "@estoc/store";
+import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
 import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
 import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from "./fixtures.ts";

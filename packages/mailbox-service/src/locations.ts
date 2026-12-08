@@ -1,8 +1,9 @@
+import { heldBlobs, linkedBlob, memberObjectOf } from "@estoc/collection";
 import { identityKit, type Signature } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import { honoredSignaturesAmong, verifiedSignaturesOf } from "@estoc/people";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
-import { heldBlobs, linkedBlob, memberObjectOf, type Reading } from "@estoc/store";
+import type { Reading } from "@estoc/task";
 import { serviceSchema } from "./schemas.ts";
 
 const { signatures } = identityKit;

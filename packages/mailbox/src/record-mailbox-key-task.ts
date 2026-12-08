@@ -1,5 +1,6 @@
 import { blobsOf, type EncodedObject } from "@estoc/object";
-import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/store";
+import { joinedBatch } from "@estoc/store";
+import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 import type { MailboxData, MailboxKeyData } from "./schema.ts";
 
 export class RecordMailboxKeyTask implements Task<void> {

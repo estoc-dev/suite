@@ -1,7 +1,7 @@
 import type { SignedIdentityObject } from "@estoc/identity";
 import { type EncodedObject, type Link, type LinkValue, readObject, type Schema, type ValueMap } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { type Reading, ReceiveBundleTask, type Tasks } from "@estoc/store";
+import { type Reading, ReceiveBundleTask, type Tasks } from "@estoc/task";
 import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
 import { ServiceOrigin } from "../service-origin.ts";
 import { AccountOffer, MailboxOffer, OfferingService } from "./offers.ts";

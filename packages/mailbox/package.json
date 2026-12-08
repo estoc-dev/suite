@@ -12,9 +12,11 @@
   },
   "dependencies": {
     "@estoc/bundle": "workspace:*",
+    "@estoc/collection": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
+    "@estoc/task": "workspace:*",
     "@hpke/core": "1.9.0",
     "@scure/base": "^2.4.0"
   },

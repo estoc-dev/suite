@@ -1,5 +1,5 @@
+import type { CollectionQueryable } from "@estoc/collection";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import type { CollectionQueryable } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import {
   currentNoteVersions,

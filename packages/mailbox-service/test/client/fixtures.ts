@@ -1,10 +1,11 @@
 import { type Bundle, encodeBundle } from "@estoc/bundle";
+import { type CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { ed25519, eip191, identityKit, type SignedIdentityObject, type Signer, solanaOffchain } from "@estoc/identity";
 import { GenerateKeyTask, signerFor } from "@estoc/keyring";
 import { mailboxSchema } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { type CollectionQueryable, inboundSchema, ReceiveBundleTask, recordedStatements, Tasks } from "@estoc/store";
+import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert } from "vitest";
 import {
   accountOfferSchema,

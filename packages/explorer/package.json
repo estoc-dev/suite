@@ -12,6 +12,7 @@
   "dependencies": {
     "@estoc/app": "workspace:*",
     "@estoc/blog": "workspace:*",
+    "@estoc/collection": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@estoc/mailbox": "workspace:*",
@@ -20,6 +21,7 @@
     "@estoc/people": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
+    "@estoc/task": "workspace:*",
     "@estoc/websocket": "workspace:*"
   },
   "devDependencies": {

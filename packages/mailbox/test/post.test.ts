@@ -1,18 +1,11 @@
 import type { Bundle } from "@estoc/bundle";
+import { CollectionQueryable, memberObjectOf, recordedStatements } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import {
-  BlobsBackend,
-  CollectionQueryable,
-  inboundSchema,
-  memberObjectOf,
-  ReceiveBundleTask,
-  recordedStatements,
-  recordSchema,
-  Tasks,
-} from "@estoc/store";
+import { BlobsBackend, recordSchema } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import {
   type MailboxData,

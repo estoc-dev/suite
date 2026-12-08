@@ -1,12 +1,13 @@
 import { getEventListeners, once } from "node:events";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
+import type { CollectionQueryable } from "@estoc/collection";
 import { ed25519, type Signer } from "@estoc/identity";
 import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { type CollectionQueryable, ReceiveBundleTask, Tasks } from "@estoc/store";
+import { ReceiveBundleTask, Tasks } from "@estoc/task";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type ServicePickup, serviceMailboxAt } from "../../src/client/service-mailbox.ts";

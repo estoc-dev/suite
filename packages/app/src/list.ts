@@ -1,5 +1,6 @@
+import type { Collection, FieldNames, UniformCollection } from "@estoc/collection";
 import type { Schema, ValueMap } from "@estoc/object";
-import type { Collection, FieldNames, Store, UniformCollection } from "@estoc/store";
+import type { Store } from "@estoc/store";
 import type { Page } from "./calls.ts";
 
 export interface List<F extends ValueMap = ValueMap> {

@@ -1,5 +1,5 @@
 import { type CurveScheme, identityKit, type KeyObject } from "@estoc/identity";
-import type { Task, TaskOutcome } from "@estoc/store";
+import type { Task, TaskOutcome } from "@estoc/task";
 
 export class GenerateKeyTask implements Task<KeyObject> {
   readonly #scheme: CurveScheme;

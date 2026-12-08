@@ -1,7 +1,9 @@
+import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, CollectionQueryable, perform, ReceiveBundleTask, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   MailboxKey,

@@ -1,6 +1,3 @@
-import { identityKit } from "@estoc/identity";
-import { readObjectFitting } from "@estoc/object";
-import { link, schema } from "@estoc/schema";
 import {
   type Index,
   indexOver,
@@ -8,7 +5,10 @@ import {
   NamedFunction,
   readGroupOfRows,
   type UniformCollection,
-} from "@estoc/store";
+} from "@estoc/collection";
+import { identityKit } from "@estoc/identity";
+import { readObjectFitting } from "@estoc/object";
+import { link, schema } from "@estoc/schema";
 import { type IdentityVersionData, identityVersions, isHonored } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureRowsOf, verifiedSignatureSchema } from "./verified-signatures.ts";
 

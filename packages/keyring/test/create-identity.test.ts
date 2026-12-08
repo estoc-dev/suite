@@ -1,19 +1,11 @@
+import { CollectionQueryable, FunctionTable, recordedStatements } from "@estoc/collection";
 import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import {
-  arrivalFunctions,
-  BlobsBackend,
-  CollectionQueryable,
-  earliestArrivals,
-  FunctionTable,
-  perform,
-  recordedStatements,
-  Tasks,
-  writtenObjectSchema,
-} from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { arrivalFunctions, earliestArrivals, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
 

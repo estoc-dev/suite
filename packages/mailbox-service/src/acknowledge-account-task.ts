@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import type { Reading, Task, TaskOutcome } from "@estoc/store";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { acknowledgementOfAcceptance } from "./acknowledgements.ts";
 import { Refusal } from "./answer.ts";
 import type { Notary } from "./notary.ts";

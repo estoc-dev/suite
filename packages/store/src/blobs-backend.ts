@@ -1,6 +1,6 @@
 import type { Link } from "@estoc/object";
 import {
-  inTransactionOn,
+  runInTransactionOn,
   runOn,
   type Sql,
   type SqliteConnection,
@@ -15,6 +15,15 @@ import {
  */
 export const firstBlobs = (blobCount: number): Sql =>
   sql`SELECT link, rowid AS place FROM blobs ORDER BY rowid LIMIT ${blobCount}`;
+
+const countOfBlobs = sql`SELECT count(*) AS blobCount FROM blobs`;
+
+function* sqlPutting(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Iterable<Sql> {
+  for (const [link, bytes] of blobs) yield sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`;
+  // why: counted in the transaction that puts them, so the count is of the blobs held once these
+  // were put, with none that another connection put since, and a count that fails leaves none put.
+  yield countOfBlobs;
+}
 
 /**
  * - why: the bytes of a blob are kept as given and not hashed here; the store hashes what it reads
@@ -62,12 +71,8 @@ export class BlobsBackend {
    * they do.
    */
   async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
-    return inTransactionOn(this.connection, () => {
-      for (const [link, bytes] of blobs) this.#run(sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`);
-      // why: counted in the transaction that puts them, so the count is of the blobs held once these
-      // were put, with none that another connection put since, and a count that fails leaves none put.
-      return this.#blobCount();
-    });
+    const [counted] = runInTransactionOn(this.connection, sqlPutting(blobs));
+    return counted?.blobCount as number;
   }
 
   async blobCount(): Promise<number> {
@@ -83,7 +88,7 @@ export class BlobsBackend {
   }
 
   #blobCount(): number {
-    const [counted] = this.#run(sql`SELECT count(*) AS blobCount FROM blobs`);
+    const [counted] = this.#run(countOfBlobs);
     return counted?.blobCount as number;
   }
 }

@@ -1,9 +1,11 @@
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519, identityKit, isSameKey, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, CollectionQueryable, FunctionTable, type Reading, Tasks } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { type Reading, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { actorFor, GenerateKeyTask, signerFor } from "../src/index.ts";
 

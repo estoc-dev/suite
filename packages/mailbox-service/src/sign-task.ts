@@ -1,7 +1,7 @@
 import type { Signature } from "@estoc/identity";
 import { type Bytes, blobsOf, type EncodedObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
-import type { Reading, Task, TaskOutcome } from "@estoc/store";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { batchWriting } from "./batch-writing.ts";
 
 export class SignTask implements Task<Signature> {

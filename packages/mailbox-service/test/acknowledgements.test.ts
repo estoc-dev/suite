@@ -1,7 +1,8 @@
+import type { CollectionQueryable } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { type CollectionQueryable, writtenObjectsOf } from "@estoc/store";
+import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { acknowledgementSchema, acknowledgements } from "../src/index.ts";
 import { actorOf, dataOf, memoryQueryable, signatures, signer, unverifiedSignatureOver } from "./fixtures.ts";

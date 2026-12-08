@@ -4,7 +4,7 @@ import { type MailboxData, type MailboxKeyData, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, LinkValue } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
-import { actionOver } from "@estoc/store";
+import { actionOver } from "@estoc/task";
 import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
 import { Services } from "./services.ts";
 

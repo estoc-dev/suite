@@ -1,7 +1,8 @@
+import type { CollectionQueryable } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { type CollectionQueryable, perform } from "@estoc/store";
+import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { cardSchema, contacts, makeCard, recordCard } from "../src/index.ts";
 import {

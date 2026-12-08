@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/node.ts",
+    "./sqlite": "./src/sqlite.ts",
     "./wasm": "./src/wasm.ts"
   },
   "scripts": {
@@ -17,11 +18,8 @@
     "@sqlite.org/sqlite-wasm": "3.54.1-build1"
   },
   "devDependencies": {
-    "@estoc/bundle": "workspace:*",
     "@types/node": "^26.6.2",
-    "playwright": "1.65.1",
     "typescript": "~7.0.0",
-    "vite": "^8.3.8",
     "vitest": "^5.1.1"
   }
 }

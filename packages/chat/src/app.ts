@@ -20,7 +20,7 @@ import {
   receiveArrivals,
 } from "@estoc/mailbox-service";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions } from "@estoc/store";
+import { arrivalFunctions } from "@estoc/task";
 import { chatMessages } from "./chat-messages.ts";
 import { writeTextMessage } from "./write-text-message.ts";
 

@@ -1,15 +1,10 @@
+import { CollectionQueryable, FunctionTable, failureSchema } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import {
-  arrivalFunctions,
-  BlobsBackend,
-  CollectionQueryable,
-  earliestArrivals,
-  FunctionTable,
-  failureSchema,
-} from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { arrivalFunctions, earliestArrivals } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   actorSigningWith,

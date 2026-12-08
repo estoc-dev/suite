@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { CollectionQueryable, FunctionTable, type UniformCollection } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -46,7 +46,7 @@ async function timesIn(arrivals: UniformCollection<ArrivalData>, link: Link<unkn
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabase());
-  const queryable = new CollectionQueryable(backend, functions);
+  const queryable = new CollectionQueryable(new Store(backend), functions);
   return {
     queryable,
     arrivals: () => arrivalsOf(queryable),
@@ -147,7 +147,7 @@ describe("when something came to a user's devices, by the records of a store", (
         return super.blobCount();
       }
     })(memoryDatabase());
-    const queryable = new CollectionQueryable(backend, functions);
+    const queryable = new CollectionQueryable(new Store(backend), functions);
     const ada = card("Ada");
     await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
     await queryable.store.commit(writtenObjectsOf([ada.link], 7));

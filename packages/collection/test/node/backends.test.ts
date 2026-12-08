@@ -445,18 +445,20 @@ describe("a collection queryable given a database of another SQLite than its blo
     const blobs = new BlobsBackend(await wasmMemoryDatabase());
     onTestFinished(() => blobs.close());
     const path = await makeTemporaryPath();
-    expect(() => new CollectionQueryable(blobs, functionsMade(), nodeDatabase(path))).toThrow(
+    expect(() => new CollectionQueryable(new Store(blobs), functionsMade(), nodeDatabase(path))).toThrow(
       "not one that `wasmMemoryDatabase` or `openOriginDirectory` gave",
     );
     await expect(access(path)).rejects.toThrow(/ENOENT/);
-    await new CollectionQueryable(blobs).store.snapshot();
+    await new CollectionQueryable(new Store(blobs)).store.snapshot();
   });
 
   it("is refused where the blobs are in a file of Node", async () => {
     const blobs = openBlobs(await makeTemporaryPath());
     const database = await wasmMemoryDatabase();
-    expect(() => new CollectionQueryable(blobs, functionsMade(), database)).toThrow("not one that `nodeDatabase` gave");
-    await new CollectionQueryable(blobs).store.snapshot();
+    expect(() => new CollectionQueryable(new Store(blobs), functionsMade(), database)).toThrow(
+      "not one that `nodeDatabase` gave",
+    );
+    await new CollectionQueryable(new Store(blobs)).store.snapshot();
   });
 });
 
@@ -465,9 +467,9 @@ describe("a store whose backend has its blobs in a file", () => {
     const path = await makeTemporaryPath();
     const note = object({ text: "hello" });
     const reply = object({ text: "hi", to: new LinkValue(note.link) });
-    const writer = new CollectionQueryable(openBlobs(path));
+    const writer = new CollectionQueryable(new Store(openBlobs(path)));
     await writer.store.commit({ roots: [reply.link], blobs: [note.bytes, reply.bytes, ...anything.blobs] });
-    const reader = new CollectionQueryable(openBlobs(path));
+    const reader = new CollectionQueryable(new Store(openBlobs(path)));
     expect(await heldLinksIn(reader)).toEqual(await heldLinksIn(writer));
     expect(await reader.store.closure(reply.link)).toEqual(await writer.store.closure(reply.link));
   });
@@ -503,7 +505,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     const backend = new BlobsBackend(nodeDatabase(blobsPath));
     try {
       const queryable = new CollectionQueryable(
-        backend,
+        new Store(backend),
         new FunctionTable([textsOfBlob]),
         nodeDatabase(keptOutcomesPath),
       );
@@ -574,7 +576,11 @@ describe("a store whose backend has its outcomes in a file", () => {
         : [],
     );
     const backend = new BlobsBackend(nodeDatabase(files.blobsPath));
-    const queryable = new CollectionQueryable(backend, functionsMade(), nodeDatabase(files.keptOutcomesPath));
+    const queryable = new CollectionQueryable(
+      new Store(backend),
+      functionsMade(),
+      nodeDatabase(files.keptOutcomesPath),
+    );
     const rows = await listOf(
       indexOver(heldBlobs, summaries).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
     );
@@ -614,7 +620,11 @@ describe("a store whose backend has its outcomes in a file", () => {
     const rowOf = (rank: LinkValue<unknown> | string) => encodeObject(rankSchema, { rank });
     const [ofLink, ofItsText, ofOtherText] = [rowOf(new LinkValue(note.link)), rowOf(note.link), rowOf("zzz")];
     const backend = new BlobsBackend(nodeDatabase(files.blobsPath));
-    const queryable = new CollectionQueryable(backend, functionsMade(), nodeDatabase(files.keptOutcomesPath));
+    const queryable = new CollectionQueryable(
+      new Store(backend),
+      functionsMade(),
+      nodeDatabase(files.keptOutcomesPath),
+    );
     await queryable.store.commit({
       roots: [ofLink.link, ofItsText.link, ofOtherText.link],
       blobs: [note.bytes, ...anything.blobs, ofLink.bytes, ofItsText.bytes, ofOtherText.bytes, ...rankSchema.blobs],

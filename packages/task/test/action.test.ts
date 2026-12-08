@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { type Collection, CollectionQueryable, heldObjectsOf } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, joinedBatch, RefusedBatch } from "@estoc/store";
+import { type Batch, BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";
 import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -21,7 +21,7 @@ async function cardNamesIn(snapshot: Collection): Promise<string[]> {
   return names;
 }
 
-const newQueryable = () => new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 const tasksOver = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
 
 const OtherRealmPromise = runInNewContext("Promise") as PromiseConstructor;

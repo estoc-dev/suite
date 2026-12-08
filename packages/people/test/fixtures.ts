@@ -1,7 +1,7 @@
 import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { type CurveScheme, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { type Reading, Tasks } from "@estoc/task";
 import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
@@ -18,7 +18,10 @@ export const readingOf = (queryable: CollectionQueryable, at = 0): Promise<Readi
   new Tasks(queryable, () => at).reading();
 
 export async function queryableHavingSeen(...versions: readonly SignedIdentityObject[]): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+  const queryable = new CollectionQueryable(
+    new Store(new BlobsBackend(nodeDatabase())),
+    new FunctionTable(peopleFunctions),
+  );
   await queryable.store.commit({
     roots: versions.map(({ link }) => link),
     blobs: versions.flatMap(({ blobs }) => blobs),

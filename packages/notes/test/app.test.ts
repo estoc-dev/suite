@@ -2,14 +2,17 @@ import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { LinkValue } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { notesApp, notesList } from "../src/app.ts";
 import { reviseNote, writeNote } from "../src/index.ts";
 
 function clientOfNotes(): Client {
-  const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(notesApp.functions));
+  const queryable = new CollectionQueryable(
+    new Store(new BlobsBackend(nodeDatabase())),
+    new FunctionTable(notesApp.functions),
+  );
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
   new Runtime(queryable, notesApp).serve(portChannel(port2));

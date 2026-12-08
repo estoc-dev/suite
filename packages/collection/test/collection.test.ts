@@ -10,7 +10,7 @@ import {
   readObject,
 } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, recordSchema, sendableBlobs } from "@estoc/store";
+import { BlobsBackend, recordSchema, Store, sendableBlobs } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -48,7 +48,7 @@ const recordedTextIndexes = [
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const recordOf = (statement: Link<EncodedObject>) => encodeObject(recordSchema, { object: new LinkValue(statement) });
 
-const newQueryable = () => new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
 async function keepIn(
   queryable: CollectionQueryable,

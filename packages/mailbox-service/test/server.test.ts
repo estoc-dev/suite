@@ -14,7 +14,7 @@ import {
 } from "@estoc/object";
 import { peopleFunctions, peopleIn } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { arrivalFunctions, earliestArrivals, recordedWrittenObjects, Tasks } from "@estoc/task";
 import { hex } from "@scure/base";
@@ -785,7 +785,7 @@ function sqliteParts(path: string) {
   };
   return {
     queryable: new CollectionQueryable(
-      backend,
+      new Store(backend),
       new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
     ),
     accounts,

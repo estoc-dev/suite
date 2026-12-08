@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, LinkValue, type Reader, readObject, type Value } from "@estoc/object";
 import { any, array, boolean, integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -66,7 +66,7 @@ const refusedGroups = functionGiving(shopsOfCity, () => {
 });
 
 async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+  const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
   await add(queryable, ...objects);
   return queryable;
 }

@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -39,7 +39,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+  const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
   await queryable.store.commit(batchOf(...objects));
   return queryable;
 }
@@ -118,6 +118,20 @@ describe("a collection bound to a snapshot of a store", () => {
     expect(
       await namesOf(shopRows.boundTo(queryable.collectionOf(await queryable.store.snapshotAt(heldCount)))),
     ).toEqual(["late", "open", "shut"]);
+  });
+
+  it("is made of a snapshot that the store given to the queryable took, of what was written through that store", async () => {
+    const store = new Store(new BlobsBackend(memoryDatabase()));
+    const queryable = new CollectionQueryable(store, functionsMade());
+    await store.commit(batchOf(open));
+    expect(await namesOf(shopRows.boundTo(queryable.collectionOf(await store.snapshot())))).toEqual(["open"]);
+  });
+
+  it("is not made of a snapshot of another store on the same backend than the one given to the queryable", async () => {
+    const backend = new BlobsBackend(memoryDatabase());
+    const queryable = new CollectionQueryable(new Store(backend), functionsMade());
+    const snapshot = await new Store(backend).snapshot();
+    expect(() => queryable.collectionOf(snapshot)).toThrow("the snapshot is of another store");
   });
 
   it("is not made of a snapshot of another store than the one the queryable reads", async () => {

@@ -13,7 +13,7 @@ import {
   openInbox,
 } from "@estoc/mailbox-service";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { serviceRoot, startService, terms } from "../../mailbox-service/test/fixtures.ts";
@@ -32,7 +32,10 @@ const mailboxOffer = new LinkValue(
 );
 
 function pageOfChat(): Client {
-  const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(chatApp.functions));
+  const queryable = new CollectionQueryable(
+    new Store(new BlobsBackend(nodeDatabase())),
+    new FunctionTable(chatApp.functions),
+  );
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());
   const runtime = new Runtime(queryable, chatApp);

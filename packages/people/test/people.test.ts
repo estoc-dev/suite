@@ -2,7 +2,7 @@ import { CollectionQueryable, FunctionTable, failureSchema } from "@estoc/collec
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { arrivalFunctions, earliestArrivals } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -28,7 +28,10 @@ describe("the index of the people of a store", () => {
       identity: new LinkValue(second.identity.link),
       signature: new Uint8Array(64),
     });
-    const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+    const queryable = new CollectionQueryable(
+      new Store(new BlobsBackend(nodeDatabase())),
+      new FunctionTable(peopleFunctions),
+    );
     await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
 
     const rows = identityVersions.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
@@ -50,7 +53,10 @@ describe("a person of a store, found by their identifier", () => {
   it("has as current the latest identity version the store holds", async () => {
     const published = await publish(root, { at: 1_000 });
     const later = await publish(root, { prior: published, at: 2_000 });
-    const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+    const queryable = new CollectionQueryable(
+      new Store(new BlobsBackend(nodeDatabase())),
+      new FunctionTable(peopleFunctions),
+    );
     await queryable.store.commit({ roots: [later.link], blobs: [...later.blobs] });
 
     const people = peopleIn(await readingOf(queryable));
@@ -64,7 +70,10 @@ describe("a person of a store, found by their identifier", () => {
     const other = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(9));
     const published = await publish(root, { at: 1_000 });
     const ofOther = await publish(other, { at: 2_000 });
-    const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+    const queryable = new CollectionQueryable(
+      new Store(new BlobsBackend(nodeDatabase())),
+      new FunctionTable(peopleFunctions),
+    );
     await queryable.store.commit({ roots: [ofOther.link], blobs: [...ofOther.blobs] });
 
     const people = peopleIn(await readingOf(queryable));
@@ -79,7 +88,10 @@ describe("a signature by an agent, checked against the people of a store", () =>
   it("is honored when the current identity version the store holds lists the agent", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
-    const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+    const queryable = new CollectionQueryable(
+      new Store(new BlobsBackend(nodeDatabase())),
+      new FunctionTable(peopleFunctions),
+    );
     await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
 
     await expect(checkHonors(peopleIn(await readingOf(queryable)), byAgent)).resolves.toBeUndefined();
@@ -89,7 +101,10 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
-    const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+    const queryable = new CollectionQueryable(
+      new Store(new BlobsBackend(nodeDatabase())),
+      new FunctionTable(peopleFunctions),
+    );
     await queryable.store.commit({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
 
     await expect(checkHonors(peopleIn(await readingOf(queryable)), byAgent)).rejects.toThrow(
@@ -110,7 +125,10 @@ describe("an actor signing with a signer", () => {
 
   it("signs by the identity version that is current in the reading it signs in", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
-    const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+    const queryable = new CollectionQueryable(
+      new Store(new BlobsBackend(nodeDatabase())),
+      new FunctionTable(peopleFunctions),
+    );
     await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
     const actor = actorSigningWith(agent, listing.identity.identifier);
     const earlier = await readingOf(queryable);
@@ -127,7 +145,10 @@ describe("an actor signing with a signer", () => {
 
   it("signs nothing in a reading whose current identity version does not list its key", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
-    const queryable = new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+    const queryable = new CollectionQueryable(
+      new Store(new BlobsBackend(nodeDatabase())),
+      new FunctionTable(peopleFunctions),
+    );
     await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
     const actor = actorSigningWith(agent, listing.identity.identifier);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
@@ -144,7 +165,7 @@ describe("an identity version received from elsewhere", () => {
   const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
   const emptyQueryable = () =>
     new CollectionQueryable(
-      new BlobsBackend(nodeDatabase()),
+      new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
     );
 

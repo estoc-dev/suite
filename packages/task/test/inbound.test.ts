@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { functionsMade, indexOverObjects, recordedStatementsIn } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -23,7 +23,7 @@ const bundleOf = (root: EncodedObject, blobs: Iterable<Uint8Array> = [...anythin
   decodeBundle(encodeBundle(root.link, [root.bytes, ...blobs]));
 
 function sides() {
-  const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+  const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
   return {
     queryable,
     receive: async (bundle: ReceivedBundle, at: number, via?: EncodedObject) =>

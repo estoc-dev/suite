@@ -1,7 +1,7 @@
 import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { sendMessage } from "@estoc/correspondence";
 import { type Link, LinkValue } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { perform } from "@estoc/task";
 import { type Correspondent, Correspondents } from "../../correspondence/test/correspondents.ts";
@@ -9,7 +9,7 @@ import { chatApp } from "../src/app.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
 
 const emptyQueryable = (): CollectionQueryable =>
-  new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(chatApp.functions));
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(chatApp.functions));
 
 export const chatters = (): Correspondents => new Correspondents({}, emptyQueryable);
 

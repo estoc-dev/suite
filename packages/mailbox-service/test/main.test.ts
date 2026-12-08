@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { CollectionQueryable } from "@estoc/collection";
 import { isSameKey } from "@estoc/identity";
 import { signerFor } from "@estoc/keyring";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
@@ -78,7 +78,7 @@ async function start(settings: Readonly<Record<string, string>>, workingDirector
 function openQueryable(path: string): CollectionQueryable {
   const backend = new BlobsBackend(nodeDatabase(path));
   onTestFinished(() => backend.close());
-  return new CollectionQueryable(backend);
+  return new CollectionQueryable(new Store(backend));
 }
 
 describe("main.ts", { timeout: 20_000 }, () => {

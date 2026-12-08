@@ -1,6 +1,6 @@
 import { Runtime } from "@estoc/app";
 import { CollectionQueryable, FunctionTable } from "@estoc/collection";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { explorerApp } from "./app.ts";
 import { serve } from "./node.ts";
@@ -14,7 +14,7 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   // to give other rows of the same blobs, whoever runs this deletes the file of the kept outcomes while
   // nothing has it open.
   const queryable = new CollectionQueryable(
-    new BlobsBackend(nodeDatabase(database)),
+    new Store(new BlobsBackend(nodeDatabase(database))),
     new FunctionTable(explorerApp.functions),
     nodeDatabase(`${database}-outcomes`),
   );

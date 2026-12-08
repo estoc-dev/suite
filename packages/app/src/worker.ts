@@ -1,5 +1,5 @@
 import { CollectionQueryable, FunctionTable } from "@estoc/collection";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { openOriginDirectory } from "@estoc/store/wasm";
 import type { App } from "./app.ts";
 import { Runtime } from "./runtime.ts";
@@ -16,7 +16,7 @@ async function openRuntime(app: App, { directory, blobsName, keptOutcomesName }:
   const queryable = await openOriginDirectory(
     directory,
     [blobsName, keptOutcomesName],
-    ([blobs, keptOutcomes]) => new CollectionQueryable(new BlobsBackend(blobs), functions, keptOutcomes),
+    ([blobs, keptOutcomes]) => new CollectionQueryable(new Store(new BlobsBackend(blobs)), functions, keptOutcomes),
   );
   const runtime = new Runtime(queryable, app);
   // why: a page ends the triggers by terminating the worker, so nothing here aborts their signal.

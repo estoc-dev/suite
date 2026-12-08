@@ -4,7 +4,7 @@ import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, type Store } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { arrivalFunctions, ReceiveBundleTask, Tasks } from "@estoc/task";
 import {
@@ -27,7 +27,7 @@ export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519
 
 export const newQueryable = (): CollectionQueryable =>
   new CollectionQueryable(
-    new BlobsBackend(nodeDatabase()),
+    new Store(new BlobsBackend(nodeDatabase())),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
   );
 

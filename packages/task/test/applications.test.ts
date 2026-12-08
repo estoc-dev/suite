@@ -11,7 +11,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, indexOverObjects, recordedStatementsIn } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -23,7 +23,7 @@ const receivedSchema = schema("Received", { bundle: link<never>() });
 const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
-const newQueryable = () => new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
 async function recordsOf<F extends ValueMap>(
   queryable: CollectionQueryable,

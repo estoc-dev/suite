@@ -15,7 +15,7 @@ import {
   verify,
 } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
@@ -25,7 +25,7 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-const newQueryable = () => new CollectionQueryable(new BlobsBackend(nodeDatabase()));
+const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
 
 function keysOver(queryable = newQueryable()) {
   const tasks = new Tasks(queryable, () => 0);
@@ -80,12 +80,12 @@ describe("the signer for a key", () => {
     onTestFinished(() => rm(folder, { recursive: true }));
     const open = () => new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
     const first = open();
-    const storedKeys = keysOver(new CollectionQueryable(first));
+    const storedKeys = keysOver(new CollectionQueryable(new Store(first)));
     const generatedKeys = [await storedKeys.generate(ed25519), await storedKeys.generate(ed25519)];
     first.close();
     const again = open();
     onTestFinished(() => again.close());
-    const keysOpenedAgain = keysOver(new CollectionQueryable(again));
+    const keysOpenedAgain = keysOver(new CollectionQueryable(new Store(again)));
     for (const key of generatedKeys) {
       const signer = await keysOpenedAgain.signerFor(key.link);
       assert.exists(signer);

@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { functionsMade, indexOverObjects } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -23,7 +23,7 @@ async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
 
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
-    const queryable = new CollectionQueryable(new BlobsBackend(memoryDatabase()), functionsMade());
+    const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(

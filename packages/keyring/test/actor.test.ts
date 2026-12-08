@@ -3,7 +3,7 @@ import { ed25519, identityKit, isSameKey, type SignedIdentityObject, SoftwareSig
 import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { type Reading, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -16,7 +16,7 @@ const walletRoot = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill
 const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key;
 
 const newQueryable = () =>
-  new CollectionQueryable(new BlobsBackend(nodeDatabase()), new FunctionTable(peopleFunctions));
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
 const tasksOf = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
 

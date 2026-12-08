@@ -116,7 +116,7 @@ const problemOf: { readonly [T in Field["type"]]: (value: Value) => string | und
     isInteger(value)
       ? undefined
       : Number.isInteger(value)
-        ? "of magnitude beyond 2^53 - 1, which no integer of an object is"
+        ? "of magnitude beyond 2^53 - 1, the bound of the integers this implementation holds"
         : "not an integer",
   string: (value) =>
     typeof value !== "string"

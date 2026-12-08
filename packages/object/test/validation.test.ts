@@ -98,9 +98,14 @@ describe("a set", () => {
   });
 
   it.each<[string, Item, Value, string]>([
-    ["an integer", integer, 2 ** 53, "of magnitude beyond 2^53 - 1, which no integer of an object is"],
+    [
+      "an integer",
+      integer,
+      2 ** 53,
+      "of magnitude beyond 2^53 - 1, the bound of the integers this implementation holds",
+    ],
     ["a string", string, "\ud800", "holds a lone surrogate, which no string of an object does"],
-  ])("says where %s that no object holds is, alone or among others", (_, items, unheld, problem) => {
+  ])("says where %s that has no encoding is, alone or among others", (_, items, unheld, problem) => {
     const holder = schema("Holder", { value: setHolding(items), more: string });
     expect(holder.problemsIn({ value: [unheld] })).toEqual(["#/more: left out", `#/value/0: ${problem}`]);
     const fitting = items.type === "integer" ? 0 : "";

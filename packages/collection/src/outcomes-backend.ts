@@ -10,12 +10,12 @@ import {
   type SqliteConnection,
   type SqliteDatabase,
   type SqliteValue,
-  type Stretch,
+  Stretch,
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
 
-export type { Stretch };
+export { Stretch };
 
 export type FieldValue = NonNullable<SqliteValue>;
 

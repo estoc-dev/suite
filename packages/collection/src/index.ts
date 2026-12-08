@@ -35,6 +35,6 @@ export type {
   RowsUnionQuery,
   RowsWhereQuery,
   Steps,
-  Stretch,
 } from "./outcomes-backend.ts";
+export { Stretch } from "./outcomes-backend.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";

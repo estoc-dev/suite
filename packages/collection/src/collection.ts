@@ -21,7 +21,7 @@ import {
   mappingTaking,
   type NamedFunction,
 } from "./mapping.ts";
-import type { FieldValue, MemberQuery, RowsQuery, Stretch } from "./outcomes-backend.ts";
+import { type FieldValue, type MemberQuery, type RowsQuery, Stretch } from "./outcomes-backend.ts";
 import type { Source } from "./source.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
@@ -165,7 +165,7 @@ export class Collection {
   }
 
   async membersFrom(start: number, count: number): Promise<Link<unknown>[]> {
-    return boundSourceOf(this).membersOf(this.#expression, { start, count });
+    return boundSourceOf(this).membersOf(this.#expression, new Stretch(start, count));
   }
 
   rowsTaking<F extends ValueMap>(schema: Schema<F>, paths: { readonly [N in keyof F]-?: ValuePath<F[N]> }): Index<F> {
@@ -306,7 +306,7 @@ export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObj
   }
 
   async rowsFrom(start: number, count: number): Promise<EncodedObject<F>[]> {
-    return this.#read({ start, count });
+    return this.#read(new Stretch(start, count));
   }
 
   #read(stretch?: Stretch): Promise<EncodedObject<F>[]> {

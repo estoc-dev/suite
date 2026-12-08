@@ -76,21 +76,28 @@ export function runInTransactionOn(
 
 export const quoted = (name: string): Sql => verbatim(`"${name.replaceAll('"', '""')}"`);
 
-export interface Stretch {
-  readonly start: number;
-  readonly count: number;
-}
-
 function requireCount(value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count`);
 }
 
-/** why: SQLite takes a count below zero for no limit, and a start below zero for the first row, so neither goes into a statement. */
+declare const marksStretch: unique symbol;
+
+export class Stretch {
+  // why: keeps an object with a `start` and a `count` from passing as a stretch where the types are checked.
+  declare readonly [marksStretch]: true;
+  readonly start: number;
+  readonly count: number;
+
+  constructor(start: number, count: number) {
+    requireCount(start);
+    requireCount(count);
+    this.start = start;
+    this.count = count;
+  }
+}
+
 export function limitOf(stretch: Stretch | undefined): Sql {
-  if (stretch === undefined) return verbatim("");
-  requireCount(stretch.start);
-  requireCount(stretch.count);
-  return sql`LIMIT ${stretch.count} OFFSET ${stretch.start}`;
+  return stretch === undefined ? verbatim("") : sql`LIMIT ${stretch.count} OFFSET ${stretch.start}`;
 }
 
 /**

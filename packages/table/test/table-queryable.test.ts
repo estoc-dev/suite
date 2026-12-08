@@ -16,7 +16,7 @@ import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { CollectionQueryable, heldObjectsOf } from "../../collection/src/index.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { TableQueryable, tableOf } from "../src/index.ts";
+import { Stretch, TableQueryable, tableOf } from "../src/index.ts";
 
 const card = schema("Card", {
   at: integer(),
@@ -87,7 +87,7 @@ describe("the rows of a table of a schema", () => {
     for (const by of orders) {
       const ordered = collection.orderedBy(...by);
       expect(linksOf(await queryable.rowsOf(snapshot, cards, by))).toEqual(linksOf(await ordered.rowsFrom(0, 10)));
-      expect(linksOf(await queryable.rowsOf(snapshot, cards, by, { start: 2, count: 3 }))).toEqual(
+      expect(linksOf(await queryable.rowsOf(snapshot, cards, by, new Stretch(2, 3)))).toEqual(
         linksOf(await ordered.rowsFrom(2, 3)),
       );
     }
@@ -127,27 +127,15 @@ describe("the rows of a table of a schema", () => {
     const snapshot = await store.snapshot();
     await queryable.rowsOf(snapshot, cards, []);
     runOn(store.connection, sql`UPDATE tables.${quoted(cards.definition.link)} SET "at" = ${encodeValue(6)}`);
-    await expect(queryable.rowsOf(snapshot, cards, [])).rejects.toThrow("is that of another object");
+    await expect(queryable.rowsOf(snapshot, cards, [])).rejects.toThrow("is another blob");
   });
 
   it("are none in a stretch that counts none", async () => {
     const store = newStore();
     await write(store, ...varied);
-    expect(
-      await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"], { start: 1, count: 0 }),
-    ).toEqual([]);
-  });
-
-  it.each([
-    [-1, 1],
-    [1, -1],
-    [0.5, 1],
-    [0, 2 ** 53],
-  ])("are not read from %s for %s, which are not both counts", async (start, count) => {
-    const store = newStore();
-    await write(store, ...varied);
-    const reading = new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"], { start, count });
-    await expect(reading).rejects.toThrow("is no count");
+    expect(await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"], new Stretch(1, 0))).toEqual(
+      [],
+    );
   });
 
   it("go by a string in the order of the bytes it is written to, the shorter first", async () => {

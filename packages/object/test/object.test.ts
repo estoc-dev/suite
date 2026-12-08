@@ -126,9 +126,7 @@ describe("an object written at a link", () => {
   });
 
   it("is refused where the data is not that of the blob the link names", () => {
-    expect(() => encodeObjectAt(object.link, login, { ...greeting, nonce: "9a2e" })).toThrow(
-      /is that of another object/,
-    );
+    expect(() => encodeObjectAt(object.link, login, { ...greeting, nonce: "9a2e" })).toThrow(/is another blob/);
   });
 });
 

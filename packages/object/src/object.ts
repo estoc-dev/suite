@@ -85,8 +85,7 @@ export function encodeObjectAt<F extends ValueMap>(
   data: F,
 ): EncodedObject<F> & { readonly bytes: Uint8Array<ArrayBuffer> } {
   const bytes = objectFormat.encode(new ObjectValue(link === schema.link ? itself : schema.link, data));
-  if (linkOf(bytes) !== link) throw new Error(`the data given for ${link} is that of another object`);
-  return { ...encodedObjectAt(link, bytes, schema), bytes };
+  return { ...decodeObjectAt(link, bytes, schema), bytes };
 }
 
 export function blobsOf(object: EncodedObject): Uint8Array[] {

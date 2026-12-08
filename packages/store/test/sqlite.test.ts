@@ -5,7 +5,7 @@ import {
   runInTransactionOn,
   runOn,
   type SqliteConnection,
-  type Stretch,
+  Stretch,
   sql,
 } from "../src/sqlite.ts";
 import { memoryDatabase } from "./databases.ts";
@@ -67,9 +67,9 @@ describe("a stretch of the rows a statement gives", () => {
   };
 
   it("starts after as many rows as it says, and counts as many", () => {
-    expect(idsIn({ start: 1, count: 1 })).toEqual([2]);
-    expect(idsIn({ start: 1, count: 5 })).toEqual([2, 3]);
-    expect(idsIn({ start: 1, count: 0 })).toEqual([]);
+    expect(idsIn(new Stretch(1, 1))).toEqual([2]);
+    expect(idsIn(new Stretch(1, 5))).toEqual([2, 3]);
+    expect(idsIn(new Stretch(1, 0))).toEqual([]);
   });
 
   it("is all of them where none is given", () => {
@@ -83,8 +83,13 @@ describe("a stretch of the rows a statement gives", () => {
     [0, Number.NaN],
     [0, 2 ** 53],
     [2 ** 53, 1],
-  ])("is refused from %s for %s, which are not both counts", (start, count) => {
-    expect(() => idsIn({ start, count })).toThrow("is no count");
+  ])("is not made from %s for %s, which are not both counts", (start, count) => {
+    expect(() => new Stretch(start, count)).toThrow("is no count");
+  });
+
+  it("is made by its class alone, where the types are checked", () => {
+    // @ts-expect-error: an object that holds a start and a count has had neither checked.
+    idsIn({ start: 1, count: 1 });
   });
 });
 

@@ -1,8 +1,8 @@
-import { type EncodedObject, encodeObject, readObjectFitting, type ValueMap } from "@estoc/object";
+import { type EncodedObject, encodeObjectAt, readObjectFitting, type ValueMap } from "@estoc/object";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
-import type { SqliteDatabase } from "@estoc/store/sqlite";
+import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
 import type { Table } from "./table.ts";
-import { type PlacedObject, type Stretch, TablesBackend } from "./tables-backend.ts";
+import { type PlacedObject, TablesBackend } from "./tables-backend.ts";
 
 /**
  * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
@@ -11,8 +11,8 @@ import { type PlacedObject, type Stretch, TablesBackend } from "./tables-backend
  *   does nothing here, and no table is set up before it is read.
  * - must: give `database` a file of its own that no queryable of another store fills, since a row says
  *   which blob of its store it came of.
- * - must: what reads a row kept there takes it as an object the store holds, with nothing to check it
- *   against, so the file of the tables is trusted as that of the blobs is.
+ * - must: which objects a table holds, where each is placed and how far the table is filled are taken
+ *   from the file and checked against nothing, so the file of the tables is trusted as that of the blobs is.
  * - must: nothing in the file says which code filled it. Where the package comes to keep a table
  *   otherwise under the same definition, delete the file while nothing has it open; a table that is
  *   not found there is filled again.
@@ -39,7 +39,7 @@ export class TableQueryable {
     await this.#fill(table, snapshot.blobCount);
     return this.#backend
       .rowsInOrder(table, snapshot.blobCount, by, stretch)
-      .map((data) => encodeObject(table.rowSchema, table.rowSchema.validate(data)));
+      .map(({ source, data }) => encodeObjectAt(source, table.rowSchema, table.rowSchema.validate(data)));
   }
 
   async #fill<F extends ValueMap>(table: Table<F>, blobCount: number): Promise<void> {

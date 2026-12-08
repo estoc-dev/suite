@@ -11,20 +11,22 @@ import { firstBlobs } from "@estoc/store";
 import {
   attachDerivedDatabase,
   joined,
+  limitOf,
+  quoted,
   runInTransactionOn,
   runOn,
   type Sql,
   type SqliteConnection,
   type SqliteDatabase,
   type SqliteValue,
+  type Stretch,
   sql,
-  verbatim,
 } from "@estoc/store/sqlite";
 import type { Table } from "./table.ts";
 
-export interface Stretch {
-  readonly start: number;
-  readonly count: number;
+export interface Row {
+  readonly source: Link<unknown>;
+  readonly data: ValueMap;
 }
 
 export interface PlacedObject<F extends ValueMap> {
@@ -32,8 +34,6 @@ export interface PlacedObject<F extends ValueMap> {
   /** why: its count among the blobs in their order and not its rowid, since a snapshot is of a count of blobs. */
   readonly place: number;
 }
-
-const quoted = (name: string): Sql => verbatim(`"${name.replaceAll('"', '""')}"`);
 
 const nameOf = ({ definition }: Table<ValueMap>): Sql => sql`tables.${quoted(definition.link)}`;
 
@@ -79,12 +79,14 @@ function* sqlFilling<F extends ValueMap>(
   for (const placedObject of placedObjects) yield sqlPlacing(table, placedObject);
 }
 
-function dataOf(table: Table<ValueMap>, row: Record<string, SqliteValue>): ValueMap {
+function rowOf(table: Table<ValueMap>, kept: Record<string, SqliteValue>): Row {
+  const source = decodeValue(kept._source as Uint8Array);
+  if (!(source instanceof LinkValue)) throw new Error("the source of a row is a link");
   const members = fieldNamesOf(table).flatMap((fieldName) => {
-    const value = row[fieldName];
+    const value = kept[fieldName];
     return value instanceof Uint8Array ? [[fieldName, decodeValue(value)] as const] : [];
   });
-  return Object.fromEntries(members);
+  return { source: source.link, data: Object.fromEntries(members) };
 }
 
 export class TablesBackend {
@@ -125,15 +127,15 @@ export class TablesBackend {
   }
 
   /** must: fill `table` with the first `blobCount` blobs before. */
-  rowsInOrder(table: Table<ValueMap>, blobCount: number, by: readonly string[], stretch?: Stretch): ValueMap[] {
+  rowsInOrder(table: Table<ValueMap>, blobCount: number, by: readonly string[], stretch?: Stretch): Row[] {
     // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
     const order = joined([...by.map((fieldName) => sql`row.${quoted(fieldName)}`), sql`row._source`], ", ");
     const rows = this.#run(sql`
       SELECT * FROM ${nameOf(table)} row
       WHERE row._place <= ${blobCount}
       ORDER BY ${order}
-      ${stretch === undefined ? verbatim("") : sql`LIMIT ${stretch.count} OFFSET ${stretch.start}`}`);
-    return rows.map((row) => dataOf(table, row));
+      ${limitOf(stretch)}`);
+    return rows.map((row) => rowOf(table, row));
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

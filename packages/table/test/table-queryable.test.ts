@@ -1,7 +1,18 @@
-import { type EncodedObject, encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, setOf } from "@estoc/object";
+import {
+  type EncodedObject,
+  encodeObject,
+  encodeSchema,
+  encodeValue,
+  LinkValue,
+  linkOf,
+  ObjectValue,
+  objectFormat,
+  rootSchema,
+  setOf,
+} from "@estoc/object";
 import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
-import { runOn, sql } from "@estoc/store/sqlite";
+import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it, vi } from "vitest";
 import { CollectionQueryable, heldObjectsOf } from "../../collection/src/index.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -62,7 +73,7 @@ const varied: readonly Card[] = [
 ];
 
 describe("the rows of a table of a schema", () => {
-  it("are the objects that name the schema and fit it, in the order a collection of the same snapshot gives them", async () => {
+  it("are the objects that name the schema and fit it, and go by counts, links, booleans and absent values as the rows of a collection of the same snapshot do", async () => {
     const store = newStore();
     const misfit = { bytes: objectFormat.encode(new ObjectValue(card.link, { at: "soon" })) };
     await write(store, ...varied.slice(0, 3), encodeObject(other, { at: 1 }), misfit, { bytes: utf8("no object") });
@@ -88,6 +99,55 @@ describe("the rows of a table of a schema", () => {
     const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"]);
     expect(rows).toHaveLength(varied.length);
     for (const row of rows) expect(row.bytes).toEqual(await store.get(row.link));
+  });
+
+  it("hold a schema that is an object of its own as the blob it is, beside one written to it with the same fields", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const schemas = tableOf(rootSchema);
+    await store.commit({ roots: [rootSchema.link], blobs: [rootSchema.bytes] });
+    const alone = await store.snapshot();
+    const written = encodeSchema(rootSchema.document);
+    await store.commit({ roots: [written.link], blobs: [written.bytes] });
+
+    for (const [snapshot, links] of [
+      [alone, [rootSchema.link]],
+      [await store.snapshot(), [rootSchema.link, written.link]],
+    ] as const) {
+      const rows = await queryable.rowsOf(snapshot, schemas, []);
+      expect(linksOf(rows).toSorted()).toEqual(links.toSorted());
+      for (const row of rows) expect(row.bytes).toEqual(await snapshot.get(row.link));
+    }
+  });
+
+  it("are refused where the file holds under a field another value than the blob does", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    await write(store, cardOf({ at: 5 }));
+    const snapshot = await store.snapshot();
+    await queryable.rowsOf(snapshot, cards, []);
+    runOn(store.connection, sql`UPDATE tables.${quoted(cards.definition.link)} SET "at" = ${encodeValue(6)}`);
+    await expect(queryable.rowsOf(snapshot, cards, [])).rejects.toThrow("is that of another object");
+  });
+
+  it("are none in a stretch that counts none", async () => {
+    const store = newStore();
+    await write(store, ...varied);
+    expect(
+      await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"], { start: 1, count: 0 }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [-1, 1],
+    [1, -1],
+    [0.5, 1],
+    [0, 2 ** 53],
+  ])("are not read from %s for %s, which are not both counts", async (start, count) => {
+    const store = newStore();
+    await write(store, ...varied);
+    const reading = new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"], { start, count });
+    await expect(reading).rejects.toThrow("is no count");
   });
 
   it("go by a string in the order of the bytes it is written to, the shorter first", async () => {

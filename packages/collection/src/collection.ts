@@ -107,10 +107,6 @@ class RowsUnion<F extends ValueMap> extends RowsExpression<F> {
   }
 }
 
-function requireCountOf(counted: "members" | "rows", value: number): void {
-  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count of ${counted}`);
-}
-
 // why: a queryable reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
 export let expressionOf: (collection: Collection) => Expression;
 let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
@@ -169,8 +165,6 @@ export class Collection {
   }
 
   async membersFrom(start: number, count: number): Promise<Link<unknown>[]> {
-    requireCountOf("members", start);
-    requireCountOf("members", count);
     return boundSourceOf(this).membersOf(this.#expression, { start, count });
   }
 
@@ -312,8 +306,6 @@ export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObj
   }
 
   async rowsFrom(start: number, count: number): Promise<EncodedObject<F>[]> {
-    requireCountOf("rows", start);
-    requireCountOf("rows", count);
     return this.#read({ start, count });
   }
 

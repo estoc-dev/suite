@@ -74,10 +74,28 @@ export function runInTransactionOn(
   }
 }
 
+export const quoted = (name: string): Sql => verbatim(`"${name.replaceAll('"', '""')}"`);
+
+export interface Stretch {
+  readonly start: number;
+  readonly count: number;
+}
+
+function requireCount(value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${value} is no count`);
+}
+
+/** why: SQLite takes a count below zero for no limit, and a start below zero for the first row, so neither goes into a statement. */
+export function limitOf(stretch: Stretch | undefined): Sql {
+  if (stretch === undefined) return verbatim("");
+  requireCount(stretch.start);
+  requireCount(stretch.count);
+  return sql`LIMIT ${stretch.count} OFFSET ${stretch.start}`;
+}
+
 /**
- * - must: what `database` comes to hold is worked out of what else the connection reads, and is worked out
- *   again where it is lost, since its last commits may be lost with the power.
- * - must: `schemaName` is a name written in the code, as it goes into the statements as it is.
+ * must: what `database` comes to hold is worked out of what else the connection reads, and is worked out
+ * again where it is lost, since its last commits may be lost with the power.
  */
 export function attachDerivedDatabase(
   connection: SqliteConnection,
@@ -88,14 +106,14 @@ export function attachDerivedDatabase(
   connection.attach(schemaName, database);
   try {
     // why: in a log the commits are synced as SQLite copies the log into the file, and not one by one.
-    const [journal] = runOn(connection, verbatim(`PRAGMA ${schemaName}.journal_mode = WAL`));
+    const [journal] = runOn(connection, sql`PRAGMA ${quoted(schemaName)}.journal_mode = WAL`);
     // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power
     // is lost, and a damaged file may fail to open, with nothing read again.
-    if (journal?.journal_mode === "wal") runOn(connection, verbatim(`PRAGMA ${schemaName}.synchronous = NORMAL`));
+    if (journal?.journal_mode === "wal") runOn(connection, sql`PRAGMA ${quoted(schemaName)}.synchronous = NORMAL`);
     for (const table of tables) runOn(connection, table);
   } catch (error) {
     // why: the connection stays open with what else it reads, so the database is detached for one to be attached once it is mended.
-    runOn(connection, verbatim(`DETACH DATABASE ${schemaName}`));
+    runOn(connection, sql`DETACH DATABASE ${schemaName}`);
     throw error;
   }
 }

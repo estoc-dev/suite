@@ -3,15 +3,19 @@ import { firstBlobs } from "@estoc/store";
 import {
   attachDerivedDatabase,
   joined,
+  limitOf,
   runInTransactionOn,
   runOn,
   type Sql,
   type SqliteConnection,
   type SqliteDatabase,
   type SqliteValue,
+  type Stretch,
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
+
+export type { Stretch };
 
 export type FieldValue = NonNullable<SqliteValue>;
 
@@ -54,11 +58,6 @@ export type MemberQuery =
 export interface RowOrder {
   readonly rows: RowsQuery;
   readonly by: readonly string[];
-}
-
-export interface Stretch {
-  readonly start: number;
-  readonly count: number;
 }
 
 const givenBy = ({ inputs }: Steps, at: number, given: Sql): Sql => sql`
@@ -130,9 +129,6 @@ function membersOf(query: MemberQuery): Sql {
         GROUP BY held.value`;
   }
 }
-
-const stretchOf = (stretch: Stretch | undefined): Sql =>
-  stretch === undefined ? verbatim("") : sql`LIMIT ${stretch.count} OFFSET ${stretch.start}`;
 
 function membersInOrder({ rows, by }: RowOrder): Sql {
   // why: rows that hold the same under every field of `by` go by their links, so no two are at one place.
@@ -217,7 +213,7 @@ export class OutcomesBackend {
   }
 
   async linksOf(query: MemberQuery, stretch?: Stretch): Promise<Link<unknown>[]> {
-    const members = this.#run(sql`SELECT link FROM (${membersOf(query)}) ORDER BY place ${stretchOf(stretch)}`);
+    const members = this.#run(sql`SELECT link FROM (${membersOf(query)}) ORDER BY place ${limitOf(stretch)}`);
     return members.map(({ link }) => link as Link<unknown>);
   }
 
@@ -272,7 +268,7 @@ export class OutcomesBackend {
       FROM (${members}) member
       LEFT JOIN kept.objects object ON object.link = member.link
       ORDER BY member.place
-      ${stretchOf(stretch)}`);
+      ${limitOf(stretch)}`);
     return objects.map(({ link, bytes }) => {
       if (bytes === null) throw new Error(`an outcome kept gives ${link}, and no bytes are kept for it`);
       return { link: link as Link<unknown>, bytes: bytes as Uint8Array };

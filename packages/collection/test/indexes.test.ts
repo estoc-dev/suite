@@ -225,7 +225,7 @@ describe("an index over records", () => {
       [2 ** 53, 1],
     ])("is refused from %s for %s, which are not both counts of rows", async (start, count) => {
       const rows = (await rowsOf([{ name: "a" }])).orderedBy("name");
-      await expect(rows.rowsFrom(start, count)).rejects.toThrow("is no count of rows");
+      await expect(rows.rowsFrom(start, count)).rejects.toThrow("is no count");
     });
 
     it("is by fields of its rows, and by none where the order is that of their links", async () => {

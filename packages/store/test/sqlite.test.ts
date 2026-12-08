@@ -1,5 +1,13 @@
 import { describe, expect, it, onTestFinished } from "vitest";
-import { runInTransactionOn, runOn, type SqliteConnection, sql } from "../src/sqlite.ts";
+import {
+  attachDerivedDatabase,
+  limitOf,
+  runInTransactionOn,
+  runOn,
+  type SqliteConnection,
+  type Stretch,
+  sql,
+} from "../src/sqlite.ts";
 import { memoryDatabase } from "./databases.ts";
 
 function connectionWithItems(): SqliteConnection {
@@ -48,5 +56,59 @@ describe("statements run in a transaction", () => {
     expect(() => runInTransactionOn(connection, givenLater())).toThrow(TypeError);
     expect(itemsOn(connection)).toEqual([]);
     expect(connection.isInTransaction).toBe(false);
+  });
+});
+
+describe("a stretch of the rows a statement gives", () => {
+  const idsIn = (stretch?: Stretch) => {
+    const connection = connectionWithItems();
+    runInTransactionOn(connection, [item(1), item(2), item(3)]);
+    return runOn(connection, sql`SELECT id FROM items ORDER BY id ${limitOf(stretch)}`).map(({ id }) => id);
+  };
+
+  it("starts after as many rows as it says, and counts as many", () => {
+    expect(idsIn({ start: 1, count: 1 })).toEqual([2]);
+    expect(idsIn({ start: 1, count: 5 })).toEqual([2, 3]);
+    expect(idsIn({ start: 1, count: 0 })).toEqual([]);
+  });
+
+  it("is all of them where none is given", () => {
+    expect(idsIn()).toEqual([1, 2, 3]);
+  });
+
+  it.each([
+    [-1, 1],
+    [1, -1],
+    [0.5, 1],
+    [0, Number.NaN],
+    [0, 2 ** 53],
+    [2 ** 53, 1],
+  ])("is refused from %s for %s, which are not both counts", (start, count) => {
+    expect(() => idsIn({ start, count })).toThrow("is no count");
+  });
+});
+
+describe("a derived database", () => {
+  const namesAttachedTo = (connection: SqliteConnection) =>
+    runOn(connection, sql`PRAGMA database_list`).map(({ name }) => name);
+
+  it("is attached under a name that is no plain word of SQL, with its tables", () => {
+    const connection = connectionWithItems();
+    attachDerivedDatabase(connection, 'worked-out "twice"', undefined, [
+      sql`CREATE TABLE IF NOT EXISTS "worked-out ""twice""".sums (sum INTEGER NOT NULL)`,
+    ]);
+    expect(namesAttachedTo(connection)).toEqual(["main", 'worked-out "twice"']);
+    expect(runOn(connection, sql`SELECT sum FROM "worked-out ""twice""".sums`)).toEqual([]);
+  });
+
+  it("is detached where one of its tables is refused, by the error of that table, and attached anew after", () => {
+    const connection = connectionWithItems();
+    const refused = [sql`CREATE TABLE "worked-out".sums (sum INTEGER NOT NULL, sum TEXT)`];
+    expect(() => attachDerivedDatabase(connection, "worked-out", undefined, refused)).toThrow("duplicate column name");
+    expect(namesAttachedTo(connection)).toEqual(["main"]);
+    attachDerivedDatabase(connection, "worked-out", undefined, [
+      sql`CREATE TABLE "worked-out".sums (sum INTEGER NOT NULL)`,
+    ]);
+    expect(namesAttachedTo(connection)).toEqual(["main", "worked-out"]);
   });
 });

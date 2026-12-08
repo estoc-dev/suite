@@ -206,7 +206,7 @@ describe("the members of a collection bound to a snapshot of a store", () => {
   ])("are not read from %s for %s, which are not both counts of members", async (start, count) => {
     const queryable = await queryableHolding(open);
     await expect(queryable.collectionOf(await queryable.store.snapshot()).membersFrom(start, count)).rejects.toThrow(
-      "is no count of members",
+      "is no count",
     );
   });
 });

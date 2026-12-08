@@ -1,0 +1,56 @@
+import { type EncodedObject, encodeObject, readObjectFitting, type ValueMap } from "@estoc/object";
+import type { Snapshot, SqliteStore, Store } from "@estoc/store";
+import type { SqliteDatabase } from "@estoc/store/sqlite";
+import type { Table } from "./table.ts";
+import { type PlacedObject, type Stretch, TablesBackend } from "./tables-backend.ts";
+
+/**
+ * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
+ *   blobs is built on that store to read the same snapshot.
+ * - why: a table is made and filled as it is read, up to the snapshot read, so a write to the store
+ *   does nothing here, and no table is set up before it is read.
+ * - must: give `database` a file of its own that no queryable of another store fills, since a row says
+ *   which blob of its store it came of.
+ * - must: what reads a row kept there takes it as an object the store holds, with nothing to check it
+ *   against, so the file of the tables is trusted as that of the blobs is.
+ * - must: nothing in the file says which code filled it. Where the package comes to keep a table
+ *   otherwise under the same definition, delete the file while nothing has it open; a table that is
+ *   not found there is filled again.
+ * - must: the file is not encrypted, and the rows hold what Secrets hold, so put it where only its
+ *   user can read it.
+ */
+export class TableQueryable {
+  readonly store: Store;
+  readonly #backend: TablesBackend;
+
+  constructor(store: SqliteStore, database?: SqliteDatabase) {
+    this.store = store;
+    this.#backend = new TablesBackend(store.connection, database);
+  }
+
+  async rowsOf<F extends ValueMap, N extends keyof F & string>(
+    snapshot: Snapshot,
+    table: Table<F>,
+    by: readonly N[],
+    stretch?: Stretch,
+  ): Promise<EncodedObject<F>[]> {
+    if (!snapshot.isOf(this.store))
+      throw new Error("the snapshot is of another store than the one this queryable reads");
+    await this.#fill(table, snapshot.blobCount);
+    return this.#backend
+      .rowsInOrder(table, snapshot.blobCount, by, stretch)
+      .map((data) => encodeObject(table.rowSchema, table.rowSchema.validate(data)));
+  }
+
+  async #fill<F extends ValueMap>(table: Table<F>, blobCount: number): Promise<void> {
+    const filledBlobCount = this.#backend.blobCountFilledOf(table);
+    if (filledBlobCount !== undefined && filledBlobCount >= blobCount) return;
+    const skippedBlobCount = filledBlobCount ?? 0;
+    const placedObjects: PlacedObject<F>[] = [];
+    for (const [at, link] of this.#backend.linksAmongFirst(blobCount, skippedBlobCount).entries()) {
+      const object = await readObjectFitting(this.store, link, table.rowSchema);
+      if (object !== undefined) placedObjects.push({ object, place: skippedBlobCount + at + 1 });
+    }
+    this.#backend.fill(table, placedObjects, blobCount);
+  }
+}

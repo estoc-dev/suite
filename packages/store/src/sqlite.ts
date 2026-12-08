@@ -73,3 +73,29 @@ export function runInTransactionOn(
     throw error;
   }
 }
+
+/**
+ * - must: what `database` comes to hold is worked out of what else the connection reads, and is worked out
+ *   again where it is lost, since its last commits may be lost with the power.
+ * - must: `schemaName` is a name written in the code, as it goes into the statements as it is.
+ */
+export function attachDerivedDatabase(
+  connection: SqliteConnection,
+  schemaName: string,
+  database: SqliteDatabase | undefined,
+  tables: readonly Sql[],
+): void {
+  connection.attach(schemaName, database);
+  try {
+    // why: in a log the commits are synced as SQLite copies the log into the file, and not one by one.
+    const [journal] = runOn(connection, verbatim(`PRAGMA ${schemaName}.journal_mode = WAL`));
+    // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power
+    // is lost, and a damaged file may fail to open, with nothing read again.
+    if (journal?.journal_mode === "wal") runOn(connection, verbatim(`PRAGMA ${schemaName}.synchronous = NORMAL`));
+    for (const table of tables) runOn(connection, table);
+  } catch (error) {
+    // why: the connection stays open with what else it reads, so the database is detached for one to be attached once it is mended.
+    runOn(connection, verbatim(`DETACH DATABASE ${schemaName}`));
+    throw error;
+  }
+}

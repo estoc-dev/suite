@@ -1,6 +1,7 @@
 import type { Link } from "@estoc/object";
 import { firstBlobs } from "@estoc/store";
 import {
+  attachDerivedDatabase,
   joined,
   runInTransactionOn,
   runOn,
@@ -182,22 +183,15 @@ export class OutcomesBackend {
   /** must: `connection` is that of the blobs whose outcomes are kept. */
   constructor(connection: SqliteConnection, database?: SqliteDatabase) {
     this.#connection = connection;
-    this.#connection.attach("kept", database);
-    try {
-      // why: the outcomes are worked out again of the blobs, so their last commits may be lost with the power.
-      // In a log they are synced as SQLite copies the log into the file, and not one by one.
-      const [journal] = this.#run(sql`PRAGMA kept.journal_mode = WAL`);
-      // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power
-      // is lost, and a damaged file may fail to open, with nothing read again.
-      if (journal?.journal_mode === "wal") this.#run(sql`PRAGMA kept.synchronous = NORMAL`);
-      this.#run(sql`
+    attachDerivedDatabase(connection, "kept", database, [
+      sql`
         CREATE TABLE IF NOT EXISTS kept.outcomes (
           mapping TEXT NOT NULL,
           input TEXT NOT NULL,
           failure TEXT,
           PRIMARY KEY (mapping, input)
-        ) WITHOUT ROWID`);
-      this.#run(sql`
+        ) WITHOUT ROWID`,
+      sql`
         CREATE TABLE IF NOT EXISTS kept.outcome_rows (
           mapping TEXT NOT NULL,
           input TEXT NOT NULL,
@@ -205,22 +199,16 @@ export class OutcomesBackend {
           row TEXT NOT NULL,
           success TEXT NOT NULL,
           PRIMARY KEY (mapping, input, position)
-        ) WITHOUT ROWID`);
-      this.#run(
-        sql`CREATE TABLE IF NOT EXISTS kept.objects (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`,
-      );
-      this.#run(sql`
+        ) WITHOUT ROWID`,
+      sql`CREATE TABLE IF NOT EXISTS kept.objects (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`,
+      sql`
         CREATE TABLE IF NOT EXISTS kept.row_values (
           row TEXT NOT NULL,
           field TEXT NOT NULL,
           value NOT NULL,
           PRIMARY KEY (row, field)
-        ) WITHOUT ROWID`);
-    } catch (error) {
-      // why: the connection stays open with the blobs, so the database is detached for one to be attached once it is mended.
-      this.#run(sql`DETACH DATABASE kept`);
-      throw error;
-    }
+        ) WITHOUT ROWID`,
+    ]);
   }
 
   async keptObjectAt(link: Link<unknown>): Promise<Uint8Array | undefined> {

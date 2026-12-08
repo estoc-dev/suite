@@ -11,6 +11,7 @@ import {
   type CollectionQueryable,
   inboundSchema,
   OutcomesBackend,
+  openOutcomesBackend,
   recordedStatements,
   Tasks,
 } from "@estoc/store";
@@ -89,7 +90,7 @@ async function startService({ closedArrivalChannelCount = 0 } = {}) {
   };
 }
 
-async function receiverAt(origin: string, backend = new OutcomesBackend(new BlobsBackend(nodeDatabases()))) {
+async function receiverAt(origin: string, backend = openOutcomesBackend(nodeDatabases())) {
   const { queryable, signedIdentity } = await personWithRootSecretKey(memoryQueryable(backend));
   const { port1, port2 } = new MessageChannel();
   onTestFinished(() => port1.close());

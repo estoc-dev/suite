@@ -39,9 +39,9 @@ describe("what an index gave of a blob", () => {
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
     const queryable = newQueryable();
-    await keepIn(queryable, first);
+    await keepIn(queryable.store, first);
     const earlier = await queryable.snapshot();
-    await keepIn(queryable, second);
+    await keepIn(queryable.store, second);
     expect(await wordsOf(words.boundTo(await queryable.snapshot()))).toEqual(["a", "b", "c"]);
     expect(givenLinks).toContain(note.link);
     givenLinks.length = 0;
@@ -53,9 +53,9 @@ describe("what an index gave of a blob", () => {
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
     const queryable = newQueryable();
-    await keepIn(queryable, wordless);
+    await keepIn(queryable.store, wordless);
     const earlier = await queryable.snapshot();
-    await keepIn(queryable, first);
+    await keepIn(queryable.store, first);
     await wordsOf(words.boundTo(await queryable.snapshot()));
     givenLinks.length = 0;
     expect(await failuresOf(words.boundTo(earlier))).toEqual([{ input: wordless.link, error: "no words" }]);
@@ -66,7 +66,7 @@ describe("what an index gave of a blob", () => {
     const givenLinks: Link<unknown>[] = [];
     const words = wordsCalling((link) => givenLinks.push(link));
     const queryable = newQueryable();
-    await keepIn(queryable, first, second);
+    await keepIn(queryable.store, first, second);
     const collection = collectionOf([first.link]);
     await queryable.store.commit({ roots: [collection.link], blobs: blobsOf(collection) });
     expect(await wordsOf(words.boundTo(await queryable.heldCollection(collection.link)))).toEqual(["a"]);
@@ -87,7 +87,7 @@ describe("what an index gave of a blob", () => {
       { word: data.text.toUpperCase() },
     ]);
     const queryable = newQueryable();
-    await keepIn(queryable, first);
+    await keepIn(queryable.store, first);
     const snapshot = await queryable.snapshot();
     await wordsOf(words.boundTo(snapshot));
     givenLinks.length = 0;
@@ -103,7 +103,7 @@ describe("what an index gave of a blob", () => {
       new NamedFunction(name, "words", wordSchema, wordsOfBlobCalling(onRead));
     const [words, wordsMadeApart] = [wordsNamedCalling(() => {}), wordsNamedCalling((link) => givenLinks.push(link))];
     const queryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([words]));
-    await keepIn(queryable, first, wordless);
+    await keepIn(queryable.store, first, wordless);
     await wordsOf(indexOver(heldBlobs, words).boundTo(await queryable.snapshot()));
     const otherQueryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([wordsMadeApart]));
     const wordsAgain = indexOver(heldBlobs, wordsMadeApart).boundTo(await otherQueryable.snapshot());
@@ -122,7 +122,7 @@ describe("what an index gave of a blob", () => {
       wordsOfBlobCalling(() => {}),
     );
     const queryable = new CollectionQueryable(new OutcomesBackend(backend), new FunctionTable([words]));
-    await keepIn(queryable, first);
+    await keepIn(queryable.store, first);
     await wordsOf(indexOver(heldBlobs, words).boundTo(await queryable.snapshot()));
     const termSchema = schema("Term", { word: string() });
     for (const [rows, termsName] of [
@@ -152,8 +152,8 @@ describe("what an index gave of a blob", () => {
         }
       })(memoryDatabases()),
     );
-    await keepIn(queryable, first);
-    await keepIn(queryable, second);
+    await keepIn(queryable.store, first);
+    await keepIn(queryable.store, second);
     isGone = true;
     await expect(wordsOf(words.boundTo(await queryable.snapshot()))).rejects.toBe(diskError);
     expect(givenLinks).toContain(first.link);
@@ -177,7 +177,7 @@ describe("what rows that paths or a schema give took of a blob", () => {
         }
       })(memoryDatabases()),
     );
-    await keepIn(queryable, first, second);
+    await keepIn(queryable.store, first, second);
     return queryable;
   }
 

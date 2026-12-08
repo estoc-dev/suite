@@ -20,7 +20,9 @@ import {
   earliestArrivals,
   FunctionTable,
   OutcomesBackend,
+  openOutcomesBackend,
   recordedStatements,
+  Store,
   Tasks,
   writtenObjectsOf,
 } from "@estoc/store";
@@ -89,12 +91,12 @@ async function writeSignedNote(database: string) {
   const signature = await signatures.sign(note, agentKey.signer, signedIdentity);
   const backend = new BlobsBackend(nodeDatabases({ blobsFile: { path: database } }));
   try {
-    const queryable = new CollectionQueryable(new OutcomesBackend(backend));
-    await queryable.store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
-    await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
-    await queryable.store.commit(writtenObjectsOf([note.link], 2));
-    await queryable.store.commit({ roots: [signature.link], blobs: signature.blobs });
-    await queryable.store.commit(writtenObjectsOf([signature.link], 3));
+    const store = new Store(backend);
+    await store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
+    await store.commit({ roots: [note.link], blobs: noteBlobs });
+    await store.commit(writtenObjectsOf([note.link], 2));
+    await store.commit({ roots: [signature.link], blobs: signature.blobs });
+    await store.commit(writtenObjectsOf([signature.link], 3));
   } finally {
     backend.close();
   }
@@ -254,7 +256,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { mailbox, blobs } = await openInboxAt((await startService()).origin, database, signedIdentity.link);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
-    const sender = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
+    const sender = new CollectionQueryable(openOutcomesBackend(nodeDatabases()));
     await sender.store.commit({ roots: [mailbox, posted.link], blobs: [...blobs, ...blobsOf(posted)] });
     const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
     await outbox.send(posted.link);

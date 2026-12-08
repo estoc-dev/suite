@@ -617,7 +617,7 @@ describe("a mailbox service started on a store that records one identity version
     const agent = signer(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.key], at: 500 });
     await recordIdentityVersion(queryable, listing, 500);
-    await recordSecretKey(queryable);
+    await recordSecretKey(queryable.store);
     const { service } = await memoryService({ queryable });
     const { signature, offer } = await rootOf(service);
     expect(signature.signedIdentity.link).toBe(listing.link);
@@ -630,7 +630,7 @@ describe("a mailbox service started on a store that records one identity version
     const agent = secretKey(ed25519, 21);
     const listing = await publish(serviceSigner, { agents: [agent.signer.key], at: 500 });
     await recordIdentityVersion(queryable, listing, 500);
-    await recordSecretKey(queryable, agent);
+    await recordSecretKey(queryable.store, agent);
     await expect(memoryService({ queryable })).rejects.toThrow(
       `the store records no Secret Key of ${serviceRoot.link}`,
     );
@@ -672,7 +672,7 @@ describe("a mailbox service started again", () => {
     const later = await publish(serviceSigner, { prior: first, at: 200 });
     const queryable = memoryQueryable();
     await recordIdentityVersion(queryable, first, 100);
-    await recordSecretKey(queryable);
+    await recordSecretKey(queryable.store);
     await memoryService({ queryable, start: 1_000 });
 
     const holder = taskHolder(SignCurrentServiceTask, "reading");

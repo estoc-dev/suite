@@ -1,5 +1,5 @@
 import { linkOf } from "@estoc/object";
-import { BlobsBackend, OutcomesBackend } from "../../../src/index.ts";
+import { type OutcomesBackend, openOutcomesBackend } from "../../../src/index.ts";
 import { wasmBackend, wasmMemoryDatabases } from "../../../src/wasm.ts";
 import type { Medium, Put, Reply } from "./calls.ts";
 
@@ -7,7 +7,7 @@ const backends = new Map<string, Promise<OutcomesBackend>>();
 
 const open = async (medium: Medium, fileNamePrefix: string) =>
   medium === "memory"
-    ? new OutcomesBackend(new BlobsBackend(await wasmMemoryDatabases()))
+    ? openOutcomesBackend(await wasmMemoryDatabases())
     : wasmBackend({
         fileSystem: medium,
         directory: "/store",

@@ -8,13 +8,12 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import {
-  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
   type Index,
   indexOver,
   NamedFunction,
-  OutcomesBackend,
+  openOutcomesBackend,
   recordedWrittenObjects,
   type UniformCollection,
   writtenObjectsOf,
@@ -52,7 +51,7 @@ const headsOfItems: HeadIndex = indexOver(writtenObjects, headsOfEachItem);
 
 const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
   new CollectionQueryable(
-    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
+    openOutcomesBackend(nodeDatabases()),
     new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
   );
 

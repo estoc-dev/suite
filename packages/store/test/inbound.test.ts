@@ -3,10 +3,9 @@ import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type Va
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
-  BlobsBackend,
   CollectionQueryable,
   inboundSchema,
-  OutcomesBackend,
+  openOutcomesBackend,
   ReceiveBundleTask,
   type ReceivedBundle,
   RefusedBatch,
@@ -29,7 +28,7 @@ const bundleOf = (root: EncodedObject, blobs: Iterable<Uint8Array> = [...anythin
   decodeBundle(encodeBundle(root.link, [root.bytes, ...blobs]));
 
 function sides() {
-  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+  const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
   return {
     queryable,
     receive: async (bundle: ReceivedBundle, at: number, via?: EncodedObject) =>

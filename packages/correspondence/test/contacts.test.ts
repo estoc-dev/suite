@@ -43,7 +43,7 @@ describe("the contacts of a store", () => {
 
   it("list the signer, the name and the mailbox of a card that another store made and this one recorded", async () => {
     const [aliceQueryable, bobQueryable] = [await queryableHolding(alice, home), newQueryable()];
-    await recordSecretKey(aliceQueryable, aliceKey);
+    await recordSecretKey(aliceQueryable.store, aliceKey);
     const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(home.link) };
     const card = (await perform(tasksOver(aliceQueryable), makeCard, request)).result.data.card.link;
     await receive({ link: card, blobs: [...(await aliceQueryable.store.closure(card)).values()] }, bobQueryable);

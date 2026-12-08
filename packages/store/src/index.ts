@@ -45,6 +45,7 @@ export {
   type MemberQuery,
   type OutcomeRowsQuery,
   OutcomesBackend,
+  openOutcomesBackend,
   type ResultsQuery,
   type RowOrder,
   type RowsQuery,

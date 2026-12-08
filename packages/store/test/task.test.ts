@@ -2,10 +2,9 @@ import { encodeObject, LinkValue, linkOf, readObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
-  BlobsBackend,
   CollectionQueryable,
   joinedBatch,
-  OutcomesBackend,
+  openOutcomesBackend,
   type Reading,
   RefusedBatch,
   recordedWrittenObjects,
@@ -35,8 +34,7 @@ async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   return texts;
 }
 
-const newQueryable = () =>
-  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () => new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
 
 const ticking = (start: number) => {
   let at = start;

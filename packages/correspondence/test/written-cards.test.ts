@@ -21,7 +21,7 @@ const [home, work] = [mailboxNamed("home"), mailboxNamed("work")];
 
 async function aliceQueryable(signedIdentity = alice): Promise<CollectionQueryable> {
   const queryable = await queryableHolding(alice, signedIdentity, home, work);
-  await recordSecretKey(queryable, aliceKey);
+  await recordSecretKey(queryable.store, aliceKey);
   return queryable;
 }
 
@@ -67,7 +67,7 @@ describe("the written cards of a store", () => {
     const [rootKey, deviceKey] = [secretKey(11), secretKey(12)];
     const withDevice = await publish(rootKey.signer, { agents: [deviceKey.signer.key], at: 0 });
     const queryable = await queryableHolding(withDevice, home);
-    await recordSecretKey(queryable, deviceKey);
+    await recordSecretKey(queryable.store, deviceKey);
     const { card } = (
       await perform(tasksOver(queryable), makeCard, {
         actor: new LinkValue(withDevice.link),

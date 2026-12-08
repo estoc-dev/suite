@@ -7,13 +7,13 @@ import { Client, Growth, listedAction, Runtime } from "../src/index.ts";
 import {
   annotate,
   appListing,
+  backendWithFailingBlobCounts,
   channelEnds,
   emptyQueryable,
   lateNote,
   note,
   noteSchema,
   queryableOfNote,
-  queryableWithFailingSnapshots,
   tellTime,
   writeThenFail,
 } from "./fixtures.ts";
@@ -143,13 +143,13 @@ describe("a runtime", () => {
   });
 
   it("closes the channel to a page that joins where the count of blobs is not read, and tells the others once it is", async () => {
-    const { queryable, failSnapshots, mendSnapshots } = queryableWithFailingSnapshots(await queryableOfNote());
-    const runtime = new Runtime(queryable, appListing([], [listedAction(annotate)]));
-    failSnapshots();
+    const { backend, failBlobCounts, mendBlobCounts } = backendWithFailingBlobCounts();
+    const runtime = new Runtime(await queryableOfNote(backend), appListing([], [listedAction(annotate)]));
+    failBlobCounts();
     const untold = pageOf(runtime);
     await expect(untold.growth.blobCountPast(0)).rejects.toThrow("the channel closed before the store grew");
     await untold.isDoneTelling;
-    mendSnapshots();
+    mendBlobCounts();
 
     const { client, growth } = pageOf(runtime);
     const readCount = await growth.blobCountPast(0);

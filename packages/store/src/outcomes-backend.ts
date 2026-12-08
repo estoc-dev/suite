@@ -1,11 +1,12 @@
 import type { Link } from "@estoc/object";
-import { type BlobsBackend, firstBlobs } from "./blobs-backend.ts";
+import { BlobsBackend, firstBlobs } from "./blobs-backend.ts";
 import {
   inTransactionOn,
   joined,
   runOn,
   type Sql,
   type SqliteConnection,
+  type SqliteDatabases,
   type SqliteValue,
   sql,
   verbatim,
@@ -290,5 +291,16 @@ export class OutcomesBackend {
 
   #run(statement: Sql): Record<string, SqliteValue>[] {
     return runOn(this.#connection, statement);
+  }
+}
+
+/** why: until the outcomes open, nothing but this holds the blobs it opened, so it closes them where those fail. */
+export function openOutcomesBackend(databases: SqliteDatabases): OutcomesBackend {
+  const blobs = new BlobsBackend(databases);
+  try {
+    return new OutcomesBackend(blobs);
+  } catch (error) {
+    blobs.close();
+    throw error;
   }
 }

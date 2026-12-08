@@ -29,7 +29,6 @@ const batchOf = (
 
 const newStore = (backend = new BlobsBackend(memoryDatabases())) => new Store(backend);
 
-// why: a store lists none of its blobs, so a test that asks which it holds, and in what order, reads them of a queryable.
 const newQueryable = (backend = new BlobsBackend(memoryDatabases())) =>
   new CollectionQueryable(new OutcomesBackend(backend));
 
@@ -88,19 +87,17 @@ describe("a store", () => {
   });
 
   it("refuses a root that neither the batch nor it holds, and keeps none of the batch", async () => {
-    const queryable = newQueryable();
-    const { store } = queryable;
+    const store = newStore();
     const [note, other] = [object({ text: "hello" }), object({ text: "not given" })];
     const batch = { roots: [note.link, other.link], blobs: [note.bytes, ...anything.blobs] };
     await expect(store.commit(batch)).rejects.toThrow(
       `neither the batch nor the store holds ${other.link}, which the batch is to keep`,
     );
-    expect(await heldLinksIn(queryable)).toEqual([]);
+    expect((await store.snapshot()).blobCount).toBe(0);
   });
 
   it("refuses a batch in which a blob links to one that neither the batch nor the store holds, and keeps none of it", async () => {
-    const queryable = newQueryable();
-    const { store } = queryable;
+    const store = newStore();
     const image = utf8("an image");
     const note = object({ text: "hello", image: new LinkValue(linkOf(image)) });
     const carriedObject = object({ text: "carried" });
@@ -112,19 +109,18 @@ describe("a store", () => {
     await expect(store.commit(batchOf([writtenObject]))).rejects.toThrow(
       `${writtenObject.link} links to ${unheldSchema.link}`,
     );
-    expect(await heldLinksIn(queryable)).toEqual([]);
+    expect((await store.snapshot()).blobCount).toBe(0);
   });
 
   it("adds no blob to a batch without statements: it refuses one that leaves out the root schema, and takes one that gives it", async () => {
-    const queryable = newQueryable();
-    const { store } = queryable;
+    const store = newStore();
     const note = object({ text: "hello" });
     await expect(store.commit(batchOf([note], [anything.bytes]))).rejects.toThrow(
       `${anything.link} links to ${rootSchema.link}, which neither the batch nor the store holds`,
     );
-    expect(await heldLinksIn(queryable)).toEqual([]);
+    expect((await store.snapshot()).blobCount).toBe(0);
     await store.commit(batchOf([note], [anything.bytes, rootSchema.bytes]));
-    expect(await heldLinksIn(queryable)).toEqual([rootSchema.link, anything.link, note.link]);
+    expect((await store.snapshot()).blobCount).toBe(3);
   });
 
   it("refuses a batch for what it is with a RefusedBatch, and passes on a backend's own failure as it is", async () => {
@@ -190,7 +186,9 @@ describe("a store", () => {
     await store.commit(batchOf([outer], [inner.bytes, image, ...anything.blobs]));
     expect(order).toEqual([rootSchema.link, anything.link, linkOf(image), inner.link, outer.link]);
   });
+});
 
+describe("a queryable of a store", () => {
   it("lists each blob after the blobs it links to, and where it was when the blob is written again", async () => {
     const queryable = newQueryable();
     const { store } = queryable;
@@ -208,7 +206,7 @@ describe("a store", () => {
     ]);
   });
 
-  it("lists the blobs it holds, each once", async () => {
+  it("lists the blobs its store holds, each once", async () => {
     const queryable = newQueryable();
     const { store } = queryable;
     expect(await heldLinksIn(queryable)).toEqual([]);
@@ -226,7 +224,7 @@ describe("a store", () => {
     ]);
   });
 
-  it("lists among its blobs none that a write dropped or refused", async () => {
+  it("lists among the blobs none that a write dropped or refused", async () => {
     const queryable = newQueryable();
     const { store } = queryable;
     const stray = utf8("led to by nothing written");

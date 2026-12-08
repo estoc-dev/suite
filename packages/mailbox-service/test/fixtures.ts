@@ -14,12 +14,12 @@ import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@e
 import { peopleFunctions } from "@estoc/people";
 import {
   arrivalFunctions,
-  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
-  OutcomesBackend,
+  openOutcomesBackend,
   type Reading,
   recordedStatements,
+  type Store,
   type Task,
   Tasks,
   writtenObjectSchema,
@@ -36,9 +36,7 @@ import { WriteIdentityVersionTask } from "../src/write-identity-version-task.ts"
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
-export const memoryQueryable = (
-  backend = new OutcomesBackend(new BlobsBackend(nodeDatabases())),
-): CollectionQueryable =>
+export const memoryQueryable = (backend = openOutcomesBackend(nodeDatabases())): CollectionQueryable =>
   new CollectionQueryable(
     backend,
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
@@ -118,14 +116,14 @@ export async function setUpService({
   readonly by?: SecretKeyObject;
   readonly queryable: CollectionQueryable;
 }) {
-  await recordSecretKey(queryable, by);
+  await recordSecretKey(queryable.store, by);
   const signedIdentity = await publish(by.signer, { at: start });
   await recordIdentityVersion(queryable, signedIdentity, start);
   return signedIdentity;
 }
 
-export const recordSecretKey = (queryable: CollectionQueryable, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
-  queryable.store.commit({ statements: [link], blobs });
+export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
+  store.commit({ statements: [link], blobs });
 
 export const recordIdentityVersion = (
   queryable: CollectionQueryable,

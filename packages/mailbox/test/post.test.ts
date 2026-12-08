@@ -8,6 +8,7 @@ import {
   inboundSchema,
   memberObjectOf,
   OutcomesBackend,
+  openOutcomesBackend,
   ReceiveBundleTask,
   recordedStatements,
   recordSchema,
@@ -39,7 +40,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(
   network: MemoryNetwork,
-  queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases()))),
+  queryable = new CollectionQueryable(openOutcomesBackend(nodeDatabases())),
 ) {
   let now = 1000;
   return { queryable, post: new Post(new Tasks(queryable, () => now++), { transports: [network.transport] }) };

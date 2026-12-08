@@ -9,6 +9,7 @@ import {
   FunctionTable,
   type NamedFunction,
   OutcomesBackend,
+  openOutcomesBackend,
   type Task,
 } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
@@ -21,7 +22,7 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export const emptyQueryable = () => new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
+export const emptyQueryable = () => new CollectionQueryable(openOutcomesBackend(nodeDatabases()));
 
 export async function queryableOfNote(backend = new BlobsBackend(nodeDatabases())): Promise<CollectionQueryable> {
   const queryable = new CollectionQueryable(new OutcomesBackend(backend));
@@ -29,30 +30,22 @@ export async function queryableOfNote(backend = new BlobsBackend(nodeDatabases()
   return queryable;
 }
 
-export function queryableWithFailingSnapshots(queryable: CollectionQueryable): {
-  queryable: CollectionQueryable;
-  failSnapshots(): void;
-  mendSnapshots(): void;
+export function backendWithFailingBlobCounts(): {
+  backend: BlobsBackend;
+  failBlobCounts(): void;
+  mendBlobCounts(): void;
 } {
   let isFailing = false;
-  const { store } = queryable;
   return {
-    queryable: {
-      store: {
-        get: store.get.bind(store),
-        commit: store.commit.bind(store),
-        closure: store.closure.bind(store),
-        snapshot: () => (isFailing ? Promise.reject(new Error("the store gave no snapshot")) : store.snapshot()),
-        snapshotAt: store.snapshotAt.bind(store),
-      },
-      heldCollection: queryable.heldCollection.bind(queryable),
-      snapshot: queryable.snapshot.bind(queryable),
-      snapshotAt: queryable.snapshotAt.bind(queryable),
-    },
-    failSnapshots() {
+    backend: new (class extends BlobsBackend {
+      override blobCount() {
+        return isFailing ? Promise.reject(new Error("the blobs gave no count")) : super.blobCount();
+      }
+    })(nodeDatabases()),
+    failBlobCounts() {
       isFailing = true;
     },
-    mendSnapshots() {
+    mendBlobCounts() {
       isFailing = false;
     },
   };
@@ -99,7 +92,7 @@ export const appListing = (
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
 export const queryableOfApp = ({ functions }: App): CollectionQueryable =>
-  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())), new FunctionTable(functions));
+  new CollectionQueryable(openOutcomesBackend(nodeDatabases()), new FunctionTable(functions));
 
 export function clientOf(queryable: CollectionQueryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();

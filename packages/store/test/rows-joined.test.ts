@@ -12,13 +12,12 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   anyMemberObject,
-  BlobsBackend,
   CollectionQueryable,
   heldBlobs,
   indexOver,
   linkedBlob,
   memberObjectOf,
-  OutcomesBackend,
+  openOutcomesBackend,
   type UniformCollection,
 } from "../src/index.ts";
 import { memoryDatabases } from "./databases.ts";
@@ -52,7 +51,7 @@ const batchOf = (...objects: readonly EncodedObject[]) => ({
 });
 
 async function queryableHolding(...objects: readonly EncodedObject[]): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+  const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
   await queryable.store.commit(batchOf(...objects));
   return queryable;
 }

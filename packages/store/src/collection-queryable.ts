@@ -28,7 +28,6 @@ class CollectionQueryableOf implements CollectionQueryable {
     this.#functions = functions;
   }
 
-  /** must: the store holds the closures of the members that the collection at `link` lists. */
   async heldCollection(link: Link<unknown>): Promise<Collection> {
     const members = await readMembers(this.store, link);
     return this.#collectionOf(

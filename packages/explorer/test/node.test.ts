@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client, Runtime } from "@estoc/app";
-import { BlobsBackend, CollectionQueryable, OutcomesBackend } from "@estoc/store";
+import { CollectionQueryable, openOutcomesBackend } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { socketChannel } from "@estoc/websocket";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -19,7 +19,7 @@ async function startServer() {
   await writeFile(join(pages, "assets", "page.js"), "export {};");
   await writeFile(join(pages, "assets", "font.woff2"), "a font");
   await writeFile(join(folder, "beside.txt"), "beside the pages");
-  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
+  const queryable = new CollectionQueryable(openOutcomesBackend(nodeDatabases()));
   await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
   const server = await serve(new Runtime(queryable, { lists: [], actions: [], triggers: [], functions: [] }), pages, 0);
   onTestFinished(() => server.close());

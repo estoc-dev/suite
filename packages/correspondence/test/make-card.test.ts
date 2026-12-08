@@ -22,7 +22,7 @@ const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new 
 
 async function aliceQueryable(...held: readonly HeldObject[]) {
   const queryable = await queryableHolding(alice, ...held);
-  await recordSecretKey(queryable, aliceKey);
+  await recordSecretKey(queryable.store, aliceKey);
   return queryable;
 }
 

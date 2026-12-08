@@ -5,12 +5,12 @@ import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
-  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
-  OutcomesBackend,
+  openOutcomesBackend,
   ReceiveBundleTask,
   recordedStatements,
+  type Store,
   Tasks,
   type UniformCollection,
 } from "@estoc/store";
@@ -35,7 +35,7 @@ export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519
 
 export const newQueryable = (): CollectionQueryable =>
   new CollectionQueryable(
-    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
+    openOutcomesBackend(nodeDatabases()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
   );
 
@@ -82,8 +82,8 @@ export async function queryableHolding(...held: readonly HeldObject[]): Promise<
   return queryable;
 }
 
-export const recordSecretKey = (queryable: CollectionQueryable, { link, blobs }: SecretKeyObject) =>
-  queryable.store.commit({ statements: [link], blobs });
+export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject) =>
+  store.commit({ statements: [link], blobs });
 
 export const receive = ({ link, blobs }: HeldObject, queryable: CollectionQueryable, at?: number) =>
   tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));

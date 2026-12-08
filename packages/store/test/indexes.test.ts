@@ -23,6 +23,7 @@ import {
   type Index,
   indexOver,
   OutcomesBackend,
+  openOutcomesBackend,
   recordedStatements,
   type UniformCollection,
 } from "../src/index.ts";
@@ -599,10 +600,7 @@ describe("an index over blobs", () => {
   });
 
   it("holds the rows of a root of its schema, and of no blob of another schema", async () => {
-    const queryable = new CollectionQueryable(
-      new OutcomesBackend(new BlobsBackend(memoryDatabases())),
-      functionsMade(),
-    );
+    const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
     await queryable.store.commit(
       batchOf([entryOf(tag, { names: ["tag"] }), entryOf(note, { names: ["note"] })], schemas),
     );
@@ -610,10 +608,7 @@ describe("an index over blobs", () => {
   });
 
   it("holds no rows of a blob of the batch that the write did not keep", async () => {
-    const queryable = new CollectionQueryable(
-      new OutcomesBackend(new BlobsBackend(memoryDatabases())),
-      functionsMade(),
-    );
+    const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
     await queryable.store.commit(
       batchOf([entryOf(note, {})], [entryOf(tag, { names: ["outside the closure"] }).bytes, ...schemas]),
     );
@@ -627,10 +622,7 @@ describe("an index over blobs", () => {
     ["a map under no tag of an object", Uint8Array.of(0xa1, 0x61, 0x61, 1)],
   ])("holds no rows of %s, which it does not fail on", async (_, blob) => {
     const other = entryOf(tag, { names: ["other"] });
-    const queryable = new CollectionQueryable(
-      new OutcomesBackend(new BlobsBackend(memoryDatabases())),
-      functionsMade(),
-    );
+    const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
     await queryable.store.commit(batchOf([carrying(blob, other.bytes)], [blob, other.bytes, ...schemas]));
     expect(await namesOf(tagNames.boundTo(await queryable.snapshot()))).toEqual(["other"]);
     expect(await failuresOf(tagNames.boundTo(await queryable.snapshot()))).toEqual([]);
@@ -644,10 +636,7 @@ describe("an index over blobs", () => {
     const misfit = objectFormat.encode(new ObjectValue(strict.link, { names: ["misfit"] }));
     const fitting = entryOf(strict, { name: "a", names: ["fitting"] });
     const index = indexOverObjects(heldObjectsOf(strict), strict, named, namedOf);
-    const queryable = new CollectionQueryable(
-      new OutcomesBackend(new BlobsBackend(memoryDatabases())),
-      functionsMade(),
-    );
+    const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
     await queryable.store.commit(
       batchOf([carrying(misfit, fitting.bytes)], [misfit, fitting.bytes, strict.bytes, ...schemas]),
     );
@@ -664,10 +653,7 @@ describe("an index over blobs", () => {
     };
 
     async function queryableHoldingBoth() {
-      const queryable = new CollectionQueryable(
-        new OutcomesBackend(new BlobsBackend(memoryDatabases())),
-        functionsMade(),
-      );
+      const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
       await queryable.store.commit(batchOf([unreadable, readable], schemas));
       return queryable;
     }
@@ -696,10 +682,7 @@ describe("an index over blobs", () => {
       ...namedOf(object),
       ...(object.data.n === undefined ? [] : [{ name: object.data.n as unknown as string }]),
     ]);
-    const queryable = new CollectionQueryable(
-      new OutcomesBackend(new BlobsBackend(memoryDatabases())),
-      functionsMade(),
-    );
+    const queryable = new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
     await queryable.store.commit(batchOf([entryOf(tag, { names: ["a"] }), misfit], schemas));
     expect(await namesOf(index.boundTo(await queryable.snapshot()))).toEqual(["a"]);
     expect((await failuresOf(index.boundTo(await queryable.snapshot()))).map(({ input }) => input)).toEqual([

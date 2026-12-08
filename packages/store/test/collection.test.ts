@@ -12,7 +12,6 @@ import {
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, test } from "vitest";
 import {
-  BlobsBackend,
   CollectionQueryable,
   collectionOf,
   collectionSchema,
@@ -20,7 +19,7 @@ import {
   heldObjectsOf,
   indexOver,
   memberObjectOf,
-  OutcomesBackend,
+  openOutcomesBackend,
   recordedStatements,
   sendableBlobs,
   type UniformCollection,
@@ -50,8 +49,7 @@ const recordedTextIndexes = [
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-const newQueryable = () =>
-  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () => new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
 
 async function keepIn(
   queryable: CollectionQueryable,

@@ -4,11 +4,10 @@ import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
-  BlobsBackend,
   CollectionQueryable,
   earliestArrivals,
   FunctionTable,
-  OutcomesBackend,
+  openOutcomesBackend,
   perform,
   recordedStatements,
   Tasks,
@@ -25,7 +24,7 @@ const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
   new CollectionQueryable(
-    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
+    openOutcomesBackend(nodeDatabases()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 const tasksOver = (queryable: CollectionQueryable, tellBlobCount?: (blobCount: number) => void) =>

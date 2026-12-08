@@ -1,6 +1,5 @@
 import sqlite3InitModule, { type Database, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { BlobsBackend } from "./blobs-backend.ts";
-import { OutcomesBackend } from "./outcomes-backend.ts";
+import { type OutcomesBackend, openOutcomesBackend } from "./outcomes-backend.ts";
 import type { SqliteConnection, SqliteDatabases, SqliteValue } from "./sqlite.ts";
 
 class WasmConnection implements SqliteConnection {
@@ -159,13 +158,7 @@ function openBackend(
   sqliteNameOf: (fileName: string) => string,
   open: OpenConnection,
 ): OutcomesBackend {
-  const blobsBackend = new BlobsBackend(databasesNamed(sqlite3, sqliteNameOf(keptOutcomes), sqliteNameOf(blobs), open));
-  try {
-    return new OutcomesBackend(blobsBackend);
-  } catch (error) {
-    blobsBackend.close();
-    throw error;
-  }
+  return openOutcomesBackend(databasesNamed(sqlite3, sqliteNameOf(keptOutcomes), sqliteNameOf(blobs), open));
 }
 
 function openBackendInPool(sqlite3: Sqlite3Static, names: StoreFileNames): Promise<OutcomesBackend> {

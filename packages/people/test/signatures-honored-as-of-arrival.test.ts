@@ -3,13 +3,12 @@ import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import {
   arrivalFunctions,
-  BlobsBackend,
   CollectionQueryable,
   FunctionTable,
   heldBlobs,
   linkedBlob,
   memberObjectOf,
-  OutcomesBackend,
+  openOutcomesBackend,
   type UniformCollection,
   writtenObjectsOf,
 } from "@estoc/store";
@@ -41,7 +40,7 @@ interface HeldObject {
 
 const emptyQueryable = () =>
   new CollectionQueryable(
-    new OutcomesBackend(new BlobsBackend(nodeDatabases())),
+    openOutcomesBackend(nodeDatabases()),
     new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
   );
 

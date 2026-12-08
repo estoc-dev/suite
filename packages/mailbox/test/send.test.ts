@@ -1,6 +1,6 @@
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, CollectionQueryable, OutcomesBackend, perform, ReceiveBundleTask, Tasks } from "@estoc/store";
+import { CollectionQueryable, openOutcomesBackend, perform, ReceiveBundleTask, Tasks } from "@estoc/store";
 import { nodeDatabases } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,7 +21,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function prepareSender() {
   const network = new MemoryNetwork();
-  const queryable = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
+  const queryable = new CollectionQueryable(openOutcomesBackend(nodeDatabases()));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
@@ -133,7 +133,7 @@ describe("the recorded Outbounds of a store", () => {
     queue.take();
     await perform(tasks, send, { root: outbound, mailbox: request.mailbox }, environment);
 
-    const receiver = new CollectionQueryable(new OutcomesBackend(new BlobsBackend(nodeDatabases())));
+    const receiver = new CollectionQueryable(openOutcomesBackend(nodeDatabases()));
     await tasksAt(receiver).run(new ReceiveBundleTask(await bob.open(queue.takeOne())));
     expect((await readObject(receiver.store, outbound.link, outboundSchema)).data.bundle.link).toBe(hello.link);
     expect(await outboundsIn(receiver)).toEqual([]);

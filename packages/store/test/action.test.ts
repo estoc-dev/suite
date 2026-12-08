@@ -5,12 +5,11 @@ import { assert, describe, expect, it, test } from "vitest";
 import {
   actionOver,
   type Batch,
-  BlobsBackend,
   type Collection,
   CollectionQueryable,
   heldObjectsOf,
   joinedBatch,
-  OutcomesBackend,
+  openOutcomesBackend,
   perform,
   RefusedBatch,
   type Task,
@@ -34,8 +33,7 @@ async function cardNamesIn(snapshot: Collection): Promise<string[]> {
   return names;
 }
 
-const newQueryable = () =>
-  new CollectionQueryable(new OutcomesBackend(new BlobsBackend(memoryDatabases())), functionsMade());
+const newQueryable = () => new CollectionQueryable(openOutcomesBackend(memoryDatabases()), functionsMade());
 const tasksOver = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
 
 const OtherRealmPromise = runInNewContext("Promise") as PromiseConstructor;

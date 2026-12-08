@@ -36,7 +36,7 @@ export class Correspondents {
     const key = secretKey(++this.#keyFill);
     const signedIdentity = await publish(key.signer, { at: 0 });
     await queryable.store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
-    await recordSecretKey(queryable, key);
+    await recordSecretKey(queryable.store, key);
     return this.makeCardFor(
       { queryable, tasks, signedIdentity, environment: { transports: [this.network.transport] } },
       name,

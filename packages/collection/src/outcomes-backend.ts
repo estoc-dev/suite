@@ -154,11 +154,11 @@ export interface KeptRow {
 
 export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly failure: Link<unknown> };
 
-function* statementsKeepingObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Iterable<Sql> {
+function* sqlKeepingObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Iterable<Sql> {
   for (const [link, bytes] of objects) yield sql`INSERT OR IGNORE INTO kept.objects VALUES (${link}, ${bytes})`;
 }
 
-function* statementsKeeping(
+function* sqlKeeping(
   mapping: Link<unknown>,
   input: Link<unknown>,
   outcome: KeptOutcome,
@@ -167,7 +167,7 @@ function* statementsKeeping(
   const failure = "failure" in outcome ? outcome.failure : null;
   const rows = "rows" in outcome ? outcome.rows : [];
   yield sql`DELETE FROM kept.outcome_rows WHERE mapping = ${mapping} AND input = ${input}`;
-  yield* statementsKeepingObjects(objects);
+  yield* sqlKeepingObjects(objects);
   yield sql`INSERT OR REPLACE INTO kept.outcomes VALUES (${mapping}, ${input}, ${failure})`;
   for (const [position, { row, success, valuesByField }] of rows.entries()) {
     yield sql`INSERT INTO kept.outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`;
@@ -268,7 +268,7 @@ export class OutcomesBackend {
     outcome: KeptOutcome,
     objects: ReadonlyMap<Link<unknown>, Uint8Array>,
   ): Promise<void> {
-    runInTransactionOn(this.#connection, statementsKeeping(mapping, input, outcome, objects));
+    runInTransactionOn(this.#connection, sqlKeeping(mapping, input, outcome, objects));
   }
 
   /**
@@ -276,7 +276,7 @@ export class OutcomesBackend {
    * already or is a blob of the store.
    */
   async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    runInTransactionOn(this.#connection, statementsKeepingObjects(objects));
+    runInTransactionOn(this.#connection, sqlKeepingObjects(objects));
   }
 
   #objectsAmong(members: Sql, stretch?: Stretch): KeptObject[] {

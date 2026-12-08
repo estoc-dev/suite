@@ -99,9 +99,7 @@ describe("a reading", () => {
     expect([...(await reading.closure(soup.link)).keys()].sort()).toEqual(
       [soup.link, ...noteSchema.blobs.map((bytes) => linkOf(bytes))].sort(),
     );
-    await expect(reading.closure(salad.link)).rejects.toThrow(
-      `the snapshot of the reading does not hold ${salad.link}`,
-    );
+    await expect(reading.closure(salad.link)).rejects.toThrow(`the snapshot does not hold ${salad.link}`);
   });
 
   it("is followed by one at a later time, which reads what a task proposed between them", async () => {

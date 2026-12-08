@@ -3,8 +3,8 @@ import type { BlobsBackend } from "./blobs-backend.ts";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { readMembers } from "./collection-object.ts";
 import { FunctionTable } from "./mapping.ts";
-import { type MemberQuery, OutcomesBackend } from "./outcomes-backend.ts";
-import { type MemberBlobs, Source } from "./source.ts";
+import { OutcomesBackend } from "./outcomes-backend.ts";
+import { type HeldMembersQuery, Source } from "./source.ts";
 import type { SqliteDatabase } from "./sqlite.ts";
 import { type Snapshot, Store } from "./store.ts";
 
@@ -31,11 +31,7 @@ class CollectionQueryableOf implements CollectionQueryable {
   }
 
   async heldCollection(link: Link<unknown>): Promise<Collection> {
-    const members = await readMembers(this.store, link);
-    return this.#collectionOf(
-      { of: "listed", links: members },
-      { blobCount: members.size, get: async (member) => (members.has(member) ? this.store.get(member) : undefined) },
-    );
+    return this.#collectionOf({ of: "listed", links: await readMembers(this.store, link) });
   }
 
   async snapshot(): Promise<Collection> {
@@ -46,15 +42,12 @@ class CollectionQueryableOf implements CollectionQueryable {
     return this.#collectionOfFirst(await this.store.snapshotAt(blobCount));
   }
 
-  #collectionOfFirst(snapshot: Snapshot): Collection {
-    return this.#collectionOf({ of: "blobs", blobCount: snapshot.blobCount }, snapshot);
+  #collectionOfFirst({ blobCount }: Snapshot): Collection {
+    return this.#collectionOf({ of: "blobs", blobCount });
   }
 
-  #collectionOf(blobs: MemberQuery, memberBlobs: MemberBlobs): Collection {
-    return new Collection(
-      expressionOf(heldBlobs),
-      new Source(blobs, memberBlobs, this.store, this.#backend, this.#functions),
-    );
+  #collectionOf(blobs: HeldMembersQuery): Collection {
+    return new Collection(expressionOf(heldBlobs), new Source(blobs, this.store, this.#backend, this.#functions));
   }
 }
 

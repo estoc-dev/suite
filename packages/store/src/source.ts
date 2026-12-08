@@ -6,36 +6,24 @@ import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
 import type { FunctionTable } from "./mapping.ts";
 import type { KeptObject, MemberQuery, OutcomeRowsQuery, OutcomesBackend, Steps, Stretch } from "./outcomes-backend.ts";
 
-export interface MemberBlobs {
-  readonly blobCount: number;
-  get(link: Link<unknown>): Promise<Uint8Array | undefined>;
-}
+export type HeldMembersQuery = Extract<MemberQuery, { readonly of: "blobs" | "listed" }>;
 
 export class Source {
-  readonly blobs: MemberQuery;
-  readonly blobCount: number;
-  readonly #memberBlobs: MemberBlobs;
+  readonly blobs: HeldMembersQuery;
   readonly #heldBlobs: Reader;
   readonly #backend: OutcomesBackend;
   readonly #functions: FunctionTable;
 
-  /**
-   * must: `blobs` gives the links that `memberBlobs` gives blobs for, and `heldBlobs` gives the blobs
-   * of the file that `backend` reads.
-   */
-  constructor(
-    blobs: MemberQuery,
-    memberBlobs: MemberBlobs,
-    heldBlobs: Reader,
-    backend: OutcomesBackend,
-    functions: FunctionTable,
-  ) {
+  /** must: `heldBlobs` gives the blobs of the file that `backend` reads. */
+  constructor(blobs: HeldMembersQuery, heldBlobs: Reader, backend: OutcomesBackend, functions: FunctionTable) {
     this.blobs = blobs;
-    this.blobCount = memberBlobs.blobCount;
-    this.#memberBlobs = memberBlobs;
     this.#heldBlobs = heldBlobs;
     this.#backend = backend;
     this.#functions = functions;
+  }
+
+  get blobCount(): number {
+    return this.blobs.of === "blobs" ? this.blobs.blobCount : this.blobs.links.size;
   }
 
   /** why: the mapping is bound whether or not a step is taken, so whether a function is missing does not turn on what is kept. */
@@ -75,10 +63,6 @@ export class Source {
 
   async membersOf(expression: Expression, stretch?: Stretch): Promise<Link<unknown>[]> {
     return this.#backend.linksOf(await expression.membersIn(this), stretch);
-  }
-
-  get(link: Link<unknown>): Promise<Uint8Array | undefined> {
-    return this.#memberBlobs.get(link);
   }
 
   /**

@@ -141,7 +141,7 @@ describe("an outbox", () => {
     const network = new MemoryNetwork();
     const { post, queue, mailbox } = await prepareSender(network);
     await expect((await post.outbox(mailbox.link)).send(signature.link)).rejects.toThrow(
-      `the snapshot of the reading does not hold ${signature.link}`,
+      `the snapshot does not hold ${signature.link}`,
     );
     expect(queue.take()).toEqual([]);
   });
@@ -160,9 +160,7 @@ describe("an outbox", () => {
     const before = await recordedIn(queryable);
 
     lostLink = hello.link;
-    await expect(outbox.send(signature.link)).rejects.toThrow(
-      `the snapshot of the reading does not hold ${hello.link}`,
-    );
+    await expect(outbox.send(signature.link)).rejects.toThrow(`the snapshot does not hold ${hello.link}`);
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(queryable)).toEqual(before);
   });

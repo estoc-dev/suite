@@ -87,9 +87,16 @@ describe("a stretch of the rows a statement gives", () => {
     expect(() => new Stretch(start, count)).toThrow("is no count");
   });
 
-  it("is made by its class alone, where the types are checked", () => {
-    // @ts-expect-error: an object that holds a start and a count has had neither checked.
-    idsIn({ start: 1, count: 1 });
+  it("is not read of an object that holds a start and a count, which the types refuse as well", () => {
+    // @ts-expect-error: the start and the count of a stretch are held where no other object has them.
+    expect(() => idsIn({ start: 1, count: 1 })).toThrow(TypeError);
+  });
+
+  it("is not read of a copy given another count, which the types refuse as well where it is spread", () => {
+    const stretch = new Stretch(1, 1);
+    // @ts-expect-error: a copy holds neither the start nor the count of the stretch.
+    expect(() => idsIn({ ...stretch, count: -1 })).toThrow(TypeError);
+    expect(() => idsIn(Object.assign({}, stretch, { count: -1 }))).toThrow(TypeError);
   });
 });
 

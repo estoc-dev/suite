@@ -446,7 +446,7 @@ describe("a collection queryable given a database of another SQLite than its blo
     onTestFinished(() => blobs.close());
     const path = await makeTemporaryPath();
     expect(() => new CollectionQueryable(blobs, functionsMade(), nodeDatabase(path))).toThrow(
-      "not one of the SQLite that opened this connection",
+      "not one that `wasmMemoryDatabase` or `databaseNamed` gave",
     );
     await expect(access(path)).rejects.toThrow(/ENOENT/);
     await new CollectionQueryable(blobs).store.snapshot();

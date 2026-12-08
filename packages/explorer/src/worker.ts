@@ -2,8 +2,7 @@ import { serveInWorker } from "@estoc/app/worker";
 import { explorerApp } from "./app.ts";
 
 serveInWorker(explorerApp, {
-  fileSystem: "opfs-sahpool",
-  directory: "/store",
+  directory: { fileSystem: "opfs-sahpool", path: "/store" },
   blobsName: "blobs",
   keptOutcomesName: "kept-outcomes",
 });

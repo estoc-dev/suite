@@ -1,15 +1,25 @@
 import { CollectionQueryable, FunctionTable } from "@estoc/collection";
-import { type OriginFiles, openOriginFiles } from "@estoc/store/wasm";
+import { BlobsBackend } from "@estoc/store";
+import { type OriginDirectory, openOriginDirectory } from "@estoc/store/wasm";
 import type { App } from "./app.ts";
 import { Runtime } from "./runtime.ts";
 import { serveRuntimeChannels } from "./worker-channels.ts";
 
-async function openRuntime(app: App, files: OriginFiles): Promise<Runtime> {
+export interface AppFiles {
+  readonly directory: OriginDirectory;
+  readonly blobsName: string;
+  readonly keptOutcomesName: string;
+}
+
+async function openRuntime(app: App, { directory, blobsName, keptOutcomesName }: AppFiles): Promise<Runtime> {
   const functions = new FunctionTable(app.functions);
-  const queryable = await openOriginFiles(
-    files,
-    (blobs, keptOutcomes) => new CollectionQueryable(blobs, functions, keptOutcomes),
-  );
+  const queryable = await openOriginDirectory(directory, async (databases) => {
+    const [blobs, keptOutcomes] = [
+      await databases.databaseNamed(blobsName),
+      await databases.databaseNamed(keptOutcomesName),
+    ];
+    return new CollectionQueryable(new BlobsBackend(blobs), functions, keptOutcomes);
+  });
   const runtime = new Runtime(queryable, app);
   // why: a page ends the triggers by terminating the worker, so nothing here aborts their signal.
   void runtime.runTriggers(new AbortController().signal);
@@ -27,6 +37,6 @@ async function openRuntime(app: App, files: OriginFiles): Promise<Runtime> {
  * - must: what the lists read of the store is kept from one load of a page to the next, so when the
  *   app comes to give other rows of the same blobs, give the kept outcomes a name that names no file yet.
  */
-export function serveInWorker(app: App, files: OriginFiles): void {
+export function serveInWorker(app: App, files: AppFiles): void {
   serveRuntimeChannels(self, openRuntime(app, files));
 }

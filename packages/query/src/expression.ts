@@ -107,12 +107,12 @@ export type FieldTaking<G extends ValueMap, T> = {
 export class TakenFields<R extends RowsGiven, G extends ValueMap> {
   readonly #rowsRead: R;
   readonly #rowSchema: Schema<G>;
-  readonly #fields: readonly TakenField[];
+  // why: not a parameter of the constructor, where a list would be taken that nothing held to the rows read.
+  #fields: readonly TakenField[] = [];
 
-  constructor(rowsRead: R, rowSchema: Schema<G>, fields: readonly TakenField[] = []) {
+  constructor(rowsRead: R, rowSchema: Schema<G>) {
     this.#rowsRead = rowsRead;
     this.#rowSchema = rowSchema;
-    this.#fields = fields;
   }
 
   takingField(rowField: string, field: string): TakenFields<R, G> {
@@ -126,6 +126,10 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
     return this.#taking(rowField, { take: "field", name: field }, fieldRead);
   }
 
+  /**
+   * must: the queryable that reads the expression keeps an object for each of the rows read, since
+   * the link taken is that of the object. One may keep none for rows that are taken of others.
+   */
   takingLink(rowField: string): TakenFields<R, G> {
     return this.#taking(rowField, { take: "link" }, { type: "link" });
   }
@@ -150,7 +154,9 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
     const [type, rowType] = [typeNameOf(given), typeNameOf(fieldOf(this.#rowSchema, rowField))];
     if (this.#isTold(rowField)) throw new Error(`${this.#told(rowField)} is told twice what it takes`);
     if (type !== rowType) throw new Error(`${this.#told(rowField)} holds ${rowType}, and is given ${type}`);
-    return new TakenFields(this.#rowsRead, this.#rowSchema, [...this.#fields, [rowField, taken]]);
+    const told = new TakenFields(this.#rowsRead, this.#rowSchema);
+    told.#fields = [...this.#fields, [rowField, taken]];
+    return told;
   }
 }
 

@@ -304,7 +304,7 @@ describe("the rows of the objects among the blobs held", () => {
   });
 });
 
-describe("a union of indexes", () => {
+describe("a union of collections", () => {
   const aliased = schema("Aliased", { title: string(), alias: optional(string()) });
   const refusal = "the collections in a union hold rows of one schema, and one of these holds rows of another";
 

@@ -165,7 +165,9 @@ function mappingOfLinkedBlob(rows: RowsExpression): Mapping<ValueMap> {
   }
   const isOfLinkedBlob = (rows.of === "rowsOf" || rows.of === "rowsMapped") && rows.members.of === "linkedBlob";
   if (!isOfLinkedBlob)
-    throw new Error("rows are joined to those read of linkedBlob, and these are read of something else");
+    throw new Error(
+      "rows are joined to those that a schema or a mapping gives of linkedBlob, or to what is taken of them, and these are neither",
+    );
   return rows.of === "rowsOf" ? mappingOf(rows.rowSchema) : rows.mapping;
 }
 

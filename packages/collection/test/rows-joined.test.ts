@@ -73,7 +73,8 @@ const tripTo = (name: string, routeLink: Link<unknown>) =>
   encodeObject(trip, { name, route: new LinkValue(routeLink) });
 
 describe("the rows of an index joined to those of the blob that a field links to", () => {
-  const refusal = "rows are joined to those read of linkedBlob, and these are read of something else";
+  const refusal =
+    "rows are joined to those that a schema or a mapping gives of linkedBlob, or to what is taken of them, and these are neither";
 
   it("hold what the row holds and what the row of the blob linked to holds", async () => {
     const queryable = await queryableHolding(north, south);

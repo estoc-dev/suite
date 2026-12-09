@@ -1,7 +1,7 @@
 import { type EncodedObject, LinkValue, type Schema } from "@estoc/object";
 import { any, array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { heldBlobs, type ObjectRows, type Rows } from "../src/index.ts";
+import { heldBlobs, type ObjectRows, type Rows, type TakenField, TakenFields } from "../src/index.ts";
 
 const parcel = schema("Parcel", {
   at: integer(),
@@ -86,6 +86,13 @@ describe("rows taken of others", () => {
   it("are not declared with a field told twice what it takes", () => {
     const partial = parcels.rowsTaking(takenParcel).field("to", "to");
     expect(() => partial.field("to", "to")).toThrow("the field to of Taken Parcel is told twice what it takes");
+  });
+
+  it("are told what they take one field at a time and by no list of fields, which the types say", () => {
+    const taken: readonly TakenField[] = [["to", { take: "field", name: "note" }]];
+    // @ts-expect-error the fields are told one at a time, each held to the rows read.
+    const fields = new TakenFields(parcels.expression, destination, taken);
+    expect(() => fields.rowsExpression()).toThrow("rows of Destination are not told what they take for to");
   });
 
   it("are not declared with a field that the rows read have not, which the types refuse as well", () => {

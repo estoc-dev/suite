@@ -1,4 +1,4 @@
-import { memberObjectOf, recordedStatements } from "@estoc/collection";
+import { recordedStatements } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import type { EncodedObject } from "@estoc/object";
@@ -18,16 +18,15 @@ export type RecordedContactData = DataOf<typeof recordedContactSchema>;
 
 const honoredCards = honoredCardsAmong(recordedStatements.rowsOf(contactSchema).linksAt("card"));
 
-const honoredCard = memberObjectOf(honoredCards.rowSchema);
-
 /**
- * must: the function table of a collection queryable that reads this index holds the `peopleFunctions` of
+ * must: the function table of a collection queryable that reads these rows holds the `peopleFunctions` of
  * `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
-export const contacts = honoredCards.rowsTaking(recordedContactSchema, {
-  identifier: honoredCard.field("identifier"),
-  card: honoredCard.field("signature"),
-  name: honoredCard.field("name"),
-  mailbox: honoredCard.field("mailbox"),
-  at: honoredCard.field("at"),
-});
+export const contacts = honoredCards
+  .rowsTaking(recordedContactSchema)
+  .field("identifier", "identifier")
+  .field("card", "signature")
+  .field("name", "name")
+  .field("mailbox", "mailbox")
+  .field("at", "at")
+  .rows();

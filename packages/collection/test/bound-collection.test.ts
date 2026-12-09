@@ -10,7 +10,6 @@ import {
   heldBlobs,
   indexOver,
   linkedBlob,
-  memberObjectOf,
   successSchema,
 } from "../src/index.ts";
 import { functionGiving, functionOverObjects, functionsMade, heldLinksIn, indexOverObjects } from "./objects.ts";
@@ -22,10 +21,18 @@ const shopRow = schema("Shop Row", fields);
 const cityRow = schema("City Row", { city: string() });
 const schemas = [place, shop].flatMap(({ blobs }) => blobs);
 
-const member = memberObjectOf(shop);
-const shopPaths = { name: member.field("name"), count: member.field("count"), home: member.field("home") };
-const shopRows = heldBlobs.rowsTaking(shopRow, shopPaths);
-const linkedCity = linkedBlob.rowsTaking(cityRow, { city: memberObjectOf(place).field("city") });
+const shopRowsAmong = (collection: Collection) =>
+  collection
+    .rowsOf(shop)
+    .rowsTaking(shopRow)
+    .field("name", "name")
+    .field("count", "count")
+    .field("home", "home")
+    .rows();
+const cityRowsAmong = (collection: Collection) =>
+  collection.rowsOf(place).rowsTaking(cityRow).field("city", "city").rows();
+const shopRows = shopRowsAmong(heldBlobs);
+const linkedCity = cityRowsAmong(linkedBlob);
 
 const lisbon = encodeObject(place, { city: "Lisbon" });
 const porto = encodeObject(place, { city: "Porto" });
@@ -153,7 +160,6 @@ describe("a collection bound to a snapshot of a store", () => {
     await queryable.store.commit(batchOf(late));
     const later = earlier.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(later.blobCount).toBeGreaterThan(earlier.blobCount);
-    expect(later.definition).toEqual(shopRows.definition);
     expect(await namesOf(earlier)).toEqual(["open"]);
   });
 });
@@ -224,7 +230,7 @@ describe("what is made of a collection bound to a snapshot", () => {
     const oneCity = functionGiving(cityRow, () => [{ city: "any" }]);
     const snapshot = await snapshotBeforeLate();
     expect(await namesOf(snapshot.rowsOf(shop))).toEqual(["open", "shut"]);
-    expect(await namesOf(snapshot.rowsTaking(shopRow, shopPaths))).toEqual(["open", "shut"]);
+    expect(await namesOf(shopRowsAmong(snapshot))).toEqual(["open", "shut"]);
     expect(await namesOf(snapshot.rowsOf(shop).rowsWhere("count", 2))).toEqual(["open"]);
     expect(await namesOf(indexOver(snapshot, upperShops))).toEqual(["OPEN", "SHUT"]);
     expect(await rowsOf(indexOver(snapshot, oneCity))).toHaveLength(1);
@@ -263,9 +269,7 @@ describe("what is made of a collection bound to a snapshot", () => {
     const queryable = await queryableHolding(open);
     const bound = shopRows.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     await queryable.store.commit(batchOf(shut));
-    expect(
-      await citiesOf(bound.linksAt("home").rowsTaking(cityRow, { city: memberObjectOf(place).field("city") })),
-    ).toEqual(["Lisbon"]);
+    expect(await citiesOf(cityRowsAmong(bound.linksAt("home")))).toEqual(["Lisbon"]);
   });
 
   it("reads the results of the rows in the snapshot", async () => {

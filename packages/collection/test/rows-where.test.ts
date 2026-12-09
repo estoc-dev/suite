@@ -17,10 +17,10 @@ import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   CollectionQueryable,
   heldBlobs,
+  heldObjects,
   heldObjectsOf,
   type Index,
   indexOver,
-  memberObjectOf,
   successSchema,
   type UniformCollection,
 } from "../src/index.ts";
@@ -32,14 +32,15 @@ const shop = schema("Shop", fields);
 const shopRow = schema("Shop Row", fields);
 const schemas = [place, shop].flatMap(({ blobs }) => blobs);
 
-const member = memberObjectOf(shop);
-const shopRows = heldBlobs.rowsTaking(shopRow, {
-  name: member.field("name"),
-  count: member.field("count"),
-  isOpen: member.field("isOpen"),
-  home: member.field("home"),
-  tags: member.field("tags"),
-});
+const shopRows = heldBlobs
+  .rowsOf(shop)
+  .rowsTaking(shopRow)
+  .field("name", "name")
+  .field("count", "count")
+  .field("isOpen", "isOpen")
+  .field("home", "home")
+  .field("tags", "tags")
+  .rows();
 
 const lisbon = encodeObject(place, { city: "Lisbon" });
 const porto = encodeObject(place, { city: "Porto" });
@@ -170,8 +171,8 @@ describe("the rows of an index where a field holds a value given", () => {
   });
 
   it("have no definition, where the index read has one", () => {
-    expect(shopRows.definition).toBeDefined();
-    expectTypeOf(shopRows.rowsWhere("name", "open")).not.toHaveProperty("definition");
+    expect(heldObjects.definition).toBeDefined();
+    expectTypeOf(heldObjects.rowsWhere("schema", new LinkValue(shop.link))).not.toHaveProperty("definition");
   });
 
   it("are refused where the rows have no such field", () => {
@@ -235,7 +236,7 @@ describe("the rows of an index where a field holds a value given", () => {
 
 describe("the objects of a schema among the blobs held", () => {
   const named = schema("Named", { name: string() });
-  const shopNames = heldObjectsOf(shop).rowsTaking(named, { name: member.field("name") });
+  const shopNames = heldObjectsOf(shop).rowsOf(shop).rowsTaking(named).field("name", "name").rows();
   const held = schema("Held", { object: link() });
   const heldShops = indexOver(
     heldObjectsOf(shop),

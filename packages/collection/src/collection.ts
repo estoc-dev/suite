@@ -1,15 +1,28 @@
 import { type EncodedObject, encodeSchema, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
-import { type LinkedRow, linksAt, requireLinkAt, rowsOfSchema, rowsWhere, type ValueComparedWith } from "@estoc/query";
-import { link, schema } from "@estoc/schema";
-import { type RecordData, recordSchema } from "@estoc/store";
-import { anyMemberObject, fieldOf, type ValuePath } from "./definition.ts";
-import { isMonotone, type MembersExpression, type RowsExpression, type RowsMapped } from "./expression.ts";
 import {
+  type FieldGiving,
+  type FieldTaking,
+  type LinkedRow,
+  linksAt,
+  requireLinkAt,
+  rowsOfSchema,
+  rowsWhere,
+  TakenFields,
+  type ValueComparedWith,
+} from "@estoc/query";
+import type { DataOf } from "@estoc/schema";
+import { type RecordData, recordSchema } from "@estoc/store";
+import { isMonotone, type MembersExpression, type RowsExpression, type RowsMapped } from "./expression.ts";
+import { fieldOf } from "./field-value.ts";
+import {
+  heldObjectSchema,
   type Mapping,
   mappingJoinedAt,
   mappingNamed,
+  mappingOf,
   mappingOfEachInClosureAt,
   mappingOfEachLinkFrom,
+  mappingOfObjects,
   mappingTaking,
   type NamedFunction,
 } from "./mapping.ts";
@@ -27,7 +40,6 @@ const rowsMapped = <F extends ValueMap>(
 // why: a queryable reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
 export let expressionOf: (collection: Collection) => MembersExpression;
 let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
-let mappedRowsOf: <F extends ValueMap>(index: Index<F>) => RowsMapped<F>;
 let sourceOf: (collection: Collection) => Source | undefined;
 
 function boundSourceOf(collection: Collection): Source {
@@ -85,8 +97,8 @@ export class Collection {
     return boundSourceOf(this).membersOf(this.#expression, new Stretch(start, count));
   }
 
-  rowsTaking<F extends ValueMap>(schema: Schema<F>, paths: { readonly [N in keyof F]-?: ValuePath<F[N]> }): Index<F> {
-    return new Index(rowsMapped(schema, this.#expression, mappingTaking(schema, paths)), this.#source);
+  rowsOfObjects(): Index<DataOf<typeof heldObjectSchema>> {
+    return new Index(rowsMapped(heldObjectSchema, this.#expression, mappingOfObjects), this.#source);
   }
 
   rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {
@@ -138,6 +150,51 @@ function sharedSchemaOf<F extends ValueMap>(
   if (others.some((other) => other.rowSchema.link !== schema.link))
     throw new Error("the collections in a union hold rows of one schema, and one of these holds rows of another");
   return schema;
+}
+
+/**
+ * why: what rows are joined to is worked out of the blob linked to within the one step of the join,
+ * where nothing keeps a row for another step to read. So it is the object linked to or what one
+ * mapping gives of it, or what is taken of those, and the link of nothing but that object is taken.
+ */
+function mappingOfLinkedBlob(rows: RowsExpression): Mapping<ValueMap> {
+  if (rows.of === "rowsTaking") {
+    if (rows.rows.of !== "rowsOf" && rows.taken.some(([, taken]) => taken.take === "link"))
+      throw new Error("rows joined take the link of the object linked to alone, and these take that of a row");
+    return mappingTaking(mappingOfLinkedBlob(rows.rows), rows);
+  }
+  const isOfLinkedBlob = (rows.of === "rowsOf" || rows.of === "rowsMapped") && rows.members.of === "linkedBlob";
+  if (!isOfLinkedBlob)
+    throw new Error(
+      "rows are joined to those that a schema or a mapping gives of linkedBlob, or to what is taken of them, and these are neither",
+    );
+  return rows.of === "rowsOf" ? mappingOf(rows.rowSchema) : rows.mapping;
+}
+
+export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
+  readonly #taken: TakenFields<RowsExpression<F>, G>;
+  readonly #source: Source | undefined;
+
+  constructor(taken: TakenFields<RowsExpression<F>, G>, source: Source | undefined) {
+    this.#taken = taken;
+    this.#source = source;
+  }
+
+  field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(
+    rowField: N,
+    field: M,
+  ): PartialUniformCollection<F, G> {
+    return new PartialUniformCollection(this.#taken.takingField(rowField, field), this.#source);
+  }
+
+  /** why: a source keeps every row as an object, one taken of others as well, so the link of any is taken. */
+  link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): PartialUniformCollection<F, G> {
+    return new PartialUniformCollection(this.#taken.takingLink(rowField), this.#source);
+  }
+
+  rows(): UniformCollection<G> {
+    return new UniformCollection(this.#taken.rowsExpression(), this.#source);
+  }
 }
 
 export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObject<F>> {
@@ -220,6 +277,10 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     return new UniformCollection(rowsWhere(this.#rows, field, value), sourceOf(this));
   }
 
+  rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialUniformCollection<F, G> {
+    return new PartialUniformCollection(new TakenFields(this.#rows, rowSchema), sourceOf(this));
+  }
+
   rowsOfEachLinkFrom<N extends string>(
     this: UniformCollection<LinkedRow<N>>,
     field: N,
@@ -237,7 +298,7 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   rowsJoinedAt<N extends string, G extends ValueMap>(
     this: UniformCollection<LinkedRow<N>>,
     field: N,
-    linked: Index<G>,
+    linked: UniformCollection<G>,
   ): UniformCollection<F & G> {
     const rows = this.#rows;
     const { document } = rows.rowSchema;
@@ -245,13 +306,12 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     const linkedFields = linked.rowSchema.document.fields;
     const sharedName = Object.keys(linkedFields).find((name) => fieldOf(document, name) !== undefined);
     if (sharedName !== undefined) throw new Error(`the rows joined both have a field ${sharedName}`);
-    const { members, mapping } = mappedRowsOf(linked);
-    if (members.of !== "linkedBlob")
-      throw new Error("rows are joined to those of an index that reads linkedBlob, and this one reads something else");
     const schema = encodeSchema({ title: "", fields: { ...document.fields, ...linkedFields } });
-    const joined = rowsMapped(schema, rows, mappingJoinedAt(rows.rowSchema, field, mapping, schema));
+    const mapping = mappingJoinedAt(rows.rowSchema, field, mappingOfLinkedBlob(linked.#rows), schema);
     // why: `linked` reads the blob each row links to and no blob of a source, so a source it is bound to is none of the join's.
-    return new UniformCollection<ValueMap>(joined, sourceOf(this)) as UniformCollection<F & G>;
+    return new UniformCollection<ValueMap>(rowsMapped(schema, rows, mapping), sourceOf(this)) as UniformCollection<
+      F & G
+    >;
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {
@@ -272,10 +332,6 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
 
 export class Index<F extends ValueMap> extends UniformCollection<F> {
   readonly #rows: RowsMapped<F>;
-
-  static {
-    mappedRowsOf = (index) => index.#rows;
-  }
 
   constructor(rows: RowsMapped<F>, source?: Source) {
     super(rows, source);
@@ -299,12 +355,7 @@ export function indexOver<F extends ValueMap>(collection: Collection, { name, ro
   return new Index(rowsMapped(rows, expressionOf(collection), mappingNamed(name, rows)), sourceOf(collection));
 }
 
-export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), object: link() });
-
-export const heldObjects = heldBlobs.rowsTaking(heldObjectSchema, {
-  schema: anyMemberObject.schema,
-  object: anyMemberObject.link,
-});
+export const heldObjects = heldBlobs.rowsOfObjects();
 
 /**
  * must: a member names `schema` and may not fit it, and may come from anywhere, since anyone can

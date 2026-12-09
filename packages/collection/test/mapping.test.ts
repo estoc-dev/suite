@@ -1,15 +1,17 @@
 import { encodeSchema, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
+import { rowsOfSchema, TakenFields } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { anyMemberObject, memberObjectOf } from "../src/index.ts";
 import {
   type FunctionName,
+  heldObjectSchema,
   type Mapping,
   mappingJoinedAt,
   mappingNamed,
   mappingOf,
   mappingOfEachInClosureAt,
   mappingOfEachLinkFrom,
+  mappingOfObjects,
   mappingTaking,
 } from "../src/mapping.ts";
 
@@ -18,28 +20,30 @@ const cardRow = schema("Card Row", { card: link(), title: string() });
 const titled = schema("Titled", { title: string() });
 const owned = schema("Owned", { owner: link() });
 
-const memberCard = memberObjectOf(card);
-const cardPaths = { card: memberCard.link, title: memberCard.field("title") };
+const fieldsTakenOf = <F extends ValueMap>(rowsRead: Schema, rowSchema: Schema<F>) =>
+  new TakenFields(rowsOfSchema({ of: "blobs" }, rowsRead), rowSchema);
+const titlesOf = <F extends ValueMap>(rowsRead: Schema, rowSchema: Schema<F>, field = "title") =>
+  mappingTaking(mappingOf(rowsRead), fieldsTakenOf(rowsRead, rowSchema).takingField("title", field).rowsExpression());
+const cardRowsOf = (rowsRead: Mapping<ValueMap>) =>
+  mappingTaking(
+    rowsRead,
+    fieldsTakenOf(card, cardRow).takingLink("card").takingField("title", "title").rowsExpression(),
+  );
 
 const linkTo = ({ link }: { readonly link: Link<unknown> }) => new LinkValue(link);
 const [noTitles, titles] = [crypto.randomUUID(), crypto.randomUUID()];
 
 describe("the definition of a mapping", () => {
-  it("holds, where paths give the rows, the schema of the rows and what each path takes", () => {
-    const memberSchema = linkTo(card);
-    expect(mappingTaking(cardRow, cardPaths).definition.data).toEqual({
+  it("holds, where rows are taken of others, their schema, a link to the definition of what gives the rows read and what each field takes", () => {
+    expect(cardRowsOf(mappingOf(card)).definition.data).toEqual({
       rows: linkTo(cardRow),
-      paths: { card: { take: "link", memberSchema }, title: { take: "field", name: "title", memberSchema } },
+      rowsRead: linkTo(mappingOf(card).definition),
+      taken: { card: { take: "link" }, title: { take: "field", name: "title" } },
     });
   });
 
-  it("holds no schema in a path that says none of the object read", () => {
-    const written = schema("Written", { object: link(), schema: link<Schema>() });
-    const schemasOfObjects = mappingTaking(written, { object: anyMemberObject.link, schema: anyMemberObject.schema });
-    expect(schemasOfObjects.definition.data).toEqual({
-      rows: linkTo(written),
-      paths: { object: { take: "link" }, schema: { take: "schema" } },
-    });
+  it("holds, where each object gives a row with the schema it names, the schema of the rows", () => {
+    expect(mappingOfObjects.definition.data).toEqual({ rows: linkTo(heldObjectSchema) });
   });
 
   it("holds, where the objects of a schema are the rows, the schema", () => {
@@ -53,7 +57,7 @@ describe("the definition of a mapping", () => {
   });
 
   it("holds, where rows are joined, the schema of the rows read, the field and a link to the definition of what gives the others", () => {
-    const titles = mappingTaking(titled, { title: memberCard.field("title") });
+    const titles = titlesOf(card, titled);
     const joinedRows = encodeSchema({ title: "", fields: { ...owned.document.fields, ...titled.document.fields } });
     expect(mappingJoinedAt(owned, "owner", titles, joinedRows).definition.data).toEqual({
       rows: linkTo(owned),
@@ -68,11 +72,11 @@ describe("the definition of a mapping", () => {
 
   it("has the same link for mappings made apart of the same things", () => {
     const linksOfMappings = () => {
-      const titles = mappingTaking(titled, { title: memberObjectOf(card).field("title") });
+      const titles = titlesOf(card, titled);
       const joinedRows = encodeSchema({ title: "", fields: { ...owned.document.fields, ...titled.document.fields } });
       return [
         titles,
-        mappingTaking(cardRow, { title: memberObjectOf(card).field("title"), card: memberObjectOf(card).link }),
+        cardRowsOf(mappingOf(card)),
         mappingOf(titled),
         mappingOfEachLinkFrom(owned, "owner"),
         mappingOfEachInClosureAt(owned, "owner"),
@@ -85,13 +89,15 @@ describe("the definition of a mapping", () => {
     expect(new Set(links).size).toBe(links.length);
   });
 
-  it("has another link for other rows, another path, another field or another name", () => {
+  it("has another link for other rows, other rows read, another field taken, another field or another name", () => {
     const retitled = schema("Retitled", { title: string() });
     const reowned = schema("Reowned", { owner: link(), keeper: link() });
-    const title = memberCard.field("title");
+    const named = schema("Named", { title: string(), name: string() });
     const differing: readonly (readonly [Mapping<ValueMap>, Mapping<ValueMap>])[] = [
-      [mappingTaking(titled, { title }), mappingTaking(retitled, { title })],
-      [mappingTaking(titled, { title }), mappingTaking(titled, { title: memberObjectOf(titled).field("title") })],
+      [titlesOf(card, titled), titlesOf(card, retitled)],
+      [titlesOf(card, titled), titlesOf(titled, titled)],
+      [titlesOf(named, titled), titlesOf(named, titled, "name")],
+      [cardRowsOf(mappingOf(card)), cardRowsOf(mappingNamed(noTitles, card))],
       [mappingOf(titled), mappingOf(retitled)],
       [mappingOfEachLinkFrom(reowned, "owner"), mappingOfEachLinkFrom(reowned, "keeper")],
       [mappingOfEachLinkFrom(owned, "owner"), mappingOfEachLinkFrom(reowned, "owner")],

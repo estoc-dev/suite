@@ -14,13 +14,13 @@ import { BlobsBackend, recordSchema, Store, sendableBlobs } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  type Collection,
   CollectionQueryable,
   collectionOf,
   collectionSchema,
   heldBlobs,
   heldObjectsOf,
   indexOver,
-  memberObjectOf,
   recordedStatements,
   type UniformCollection,
 } from "../src/index.ts";
@@ -35,11 +35,12 @@ type Text = DataOf<typeof textSchema>;
 
 type TextRows = UniformCollection<Text>;
 
-const textPaths = { text: memberObjectOf(noteSchema).field("text"), note: memberObjectOf(noteSchema).link };
-const texts = heldBlobs.rowsTaking(textSchema, textPaths);
+const textsAmong = (collection: Collection): TextRows =>
+  collection.rowsOf(noteSchema).rowsTaking(textSchema).field("text", "text").link("note").rows();
+const texts = textsAmong(heldBlobs);
 
 const recordedTextIndexes = [
-  recordedStatements.rowsTaking(textSchema, textPaths),
+  textsAmong(recordedStatements),
   indexOverObjects(recordedStatements, noteSchema, textSchema, ({ link, data }) => [
     { text: data.text, note: new LinkValue(link) },
   ]),
@@ -220,7 +221,7 @@ describe("an index bound to a collection that a store holds", () => {
 
     expect(await textsOf(subjects.boundTo(collection))).toEqual(["soup"]);
     expect(await textsOf(texts.boundTo(collection))).toEqual(["a remark"]);
-    expect(await textsOf(collection.rowsTaking(textSchema, textPaths))).toEqual(["a remark"]);
+    expect(await textsOf(textsAmong(collection))).toEqual(["a remark"]);
   });
 
   it("reads what a row links to in the closure of a member, and has a failure of a member whose row links to any other blob held", async () => {
@@ -231,7 +232,7 @@ describe("an index bound to a collection that a store holds", () => {
         { text: data.text, note: new LinkValue(target) },
       ]);
     const [toSoup, toSalad] = [rowsLinkedTo(soup.link), rowsLinkedTo(salad.link)];
-    const textsLinkedFrom = (rows: typeof toSoup) => rows.linksAt("note").rowsTaking(textSchema, textPaths);
+    const textsLinkedFrom = (rows: typeof toSoup) => textsAmong(rows.linksAt("note"));
     const queryable = newQueryable();
     await keepIn(queryable, [remark, soup, salad]);
     const collection = await collectionIn(queryable, [remark.link]);

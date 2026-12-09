@@ -1,74 +1,15 @@
-import { type EncodedObject, type Field, type LinkValue, type Schema, typeNameOf, type ValueMap } from "@estoc/object";
+import type { EncodedObject, LinkValue, Schema, ValueMap } from "@estoc/object";
 import {
   type ComparedValue,
-  fieldOf,
+  type FieldGiving,
+  type FieldTaking,
   linksAt,
   type MembersExpression,
   type RowsExpression,
   rowsOfSchema,
   rowsWhere,
-  type TakenField,
-  type TakenValue,
+  TakenFields,
 } from "./expression.ts";
-
-type FieldGiving<F extends ValueMap, T> = { [M in keyof F & string]: [F[M]] extends [T] ? M : never }[keyof F & string];
-
-type FieldTaking<G extends ValueMap, T> = { [N in keyof G & string]: [T] extends [G[N]] ? N : never }[keyof G & string];
-
-export class TakenFields<R extends Rows<ValueMap>, G extends ValueMap> {
-  readonly rowsRead: R;
-  readonly #rowSchema: Schema<G>;
-  readonly #fields: readonly TakenField[];
-
-  constructor(rowsRead: R, rowSchema: Schema<G>, fields: readonly TakenField[] = []) {
-    this.rowsRead = rowsRead;
-    this.#rowSchema = rowSchema;
-    this.#fields = fields;
-  }
-
-  takingField(rowField: string, field: string): TakenFields<R, G> {
-    const { rowSchema } = this.rowsRead;
-    const fieldRead = fieldOf(rowSchema, field);
-    // why: what a row takes of a field that the row it is taken of left out is not settled.
-    if (fieldRead.optional === true)
-      throw new Error(
-        `${this.#told(rowField)} takes the field ${field}, which a row of ${rowSchema.document.title} may leave out`,
-      );
-    return this.#taking(rowField, { take: "field", name: field }, fieldRead);
-  }
-
-  takingLink(rowField: string): TakenFields<R, G> {
-    return this.#taking(rowField, { take: "link" }, { type: "link" });
-  }
-
-  rows(): Rows<G> {
-    const { title, fields } = this.#rowSchema.document;
-    const untold = Object.keys(fields).filter((name) => !this.#isTold(name));
-    if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
-    if (this.#fields.length === 0) throw new Error(`rows of ${title} take no field, and so read nothing`);
-    return new Rows({
-      of: "rowsTaking",
-      rows: this.rowsRead.expression,
-      rowSchema: this.#rowSchema,
-      taken: this.#fields,
-    });
-  }
-
-  #told(rowField: string): string {
-    return `the field ${rowField} of ${this.#rowSchema.document.title}`;
-  }
-
-  #isTold(rowField: string): boolean {
-    return this.#fields.some(([told]) => told === rowField);
-  }
-
-  #taking(rowField: string, taken: TakenValue, given: Field): TakenFields<R, G> {
-    const [type, rowType] = [typeNameOf(given), typeNameOf(fieldOf(this.#rowSchema, rowField))];
-    if (this.#isTold(rowField)) throw new Error(`${this.#told(rowField)} is told twice what it takes`);
-    if (type !== rowType) throw new Error(`${this.#told(rowField)} holds ${rowType}, and is given ${type}`);
-    return new TakenFields(this.rowsRead, this.#rowSchema, [...this.#fields, [rowField, taken]]);
-  }
-}
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
@@ -76,9 +17,9 @@ export class TakenFields<R extends Rows<ValueMap>, G extends ValueMap> {
  * have keys that the schema has not.
  */
 export class PartialRows<F extends ValueMap, G extends ValueMap> {
-  readonly #taken: TakenFields<Rows<F>, G>;
+  readonly #taken: TakenFields<RowsExpression<F>, G>;
 
-  constructor(taken: TakenFields<Rows<F>, G>) {
+  constructor(taken: TakenFields<RowsExpression<F>, G>) {
     this.#taken = taken;
   }
 
@@ -91,14 +32,14 @@ export class PartialRows<F extends ValueMap, G extends ValueMap> {
    * since the types may see fewer fields of a schema than it has, and so cannot say which is the last.
    */
   rows(): Rows<G> {
-    return this.#taken.rows();
+    return new Rows(this.#taken.rowsExpression());
   }
 }
 
 export class PartialObjectRows<F extends ValueMap, G extends ValueMap> extends PartialRows<F, G> {
-  readonly #taken: TakenFields<ObjectRows<F>, G>;
+  readonly #taken: TakenFields<RowsExpression<F>, G>;
 
-  constructor(taken: TakenFields<ObjectRows<F>, G>) {
+  constructor(taken: TakenFields<RowsExpression<F>, G>) {
     super(taken);
     this.#taken = taken;
   }
@@ -133,7 +74,7 @@ export class Rows<F extends ValueMap> {
   }
 
   rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialRows<F, G> {
-    return new PartialRows(new TakenFields(this, rowSchema));
+    return new PartialRows(new TakenFields(this.expression, rowSchema));
   }
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
@@ -153,7 +94,7 @@ export class Rows<F extends ValueMap> {
 /** why: set apart from rows that are taken of others, since the store may hold no blob of such a row, so its link is not taken. */
 export class ObjectRows<F extends ValueMap> extends Rows<F> {
   override rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialObjectRows<F, G> {
-    return new PartialObjectRows(new TakenFields(this, rowSchema));
+    return new PartialObjectRows(new TakenFields(this.expression, rowSchema));
   }
 
   override rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): ObjectRows<F> {

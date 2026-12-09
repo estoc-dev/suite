@@ -1,10 +1,7 @@
-import { type Collection, linkedBlob, memberObjectOf } from "@estoc/collection";
+import { type Collection, linkedBlob } from "@estoc/collection";
 import { mailboxSchema } from "@estoc/mailbox";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
 import { cardSchema } from "./card.ts";
-
-const card = memberObjectOf(cardSchema);
-const mailbox = memberObjectOf(mailboxSchema);
 
 /**
  * - why: by the signatures honored as of when each came and not by the ones honored now, so a card
@@ -14,16 +11,6 @@ const mailbox = memberObjectOf(mailboxSchema);
  */
 export function honoredCardsAmong(collection: Collection) {
   return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, collection))
-    .rowsJoinedAt(
-      "object",
-      linkedBlob.rowsTaking(cardSchema, {
-        name: card.field("name"),
-        mailbox: card.field("mailbox"),
-        at: card.field("at"),
-      }),
-    )
-    .rowsJoinedAt(
-      "mailbox",
-      linkedBlob.rowsTaking(mailboxSchema, { key: mailbox.field("key"), transport: mailbox.field("transport") }),
-    );
+    .rowsJoinedAt("object", linkedBlob.rowsOf(cardSchema))
+    .rowsJoinedAt("mailbox", linkedBlob.rowsOf(mailboxSchema));
 }

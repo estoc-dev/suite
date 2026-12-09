@@ -1,4 +1,4 @@
-import { anyMemberObject, type Collection, heldBlobs, heldObjects, recordedStatements } from "@estoc/collection";
+import { type Collection, heldBlobs, heldObjects, recordedStatements } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -66,8 +66,11 @@ const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, heldBlobs, (blob, 
 
 export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
 
-export const heldLinks = heldBlobs
-  .rowsTaking(heldLinkSchema, { target: anyMemberObject.link, source: anyMemberObject.link })
+export const heldLinks = heldObjects
+  .rowsTaking(heldLinkSchema)
+  .field("target", "object")
+  .field("source", "object")
+  .rows()
   .rowsOfEachLinkFrom("target");
 
 export const storeLists: readonly List[] = [

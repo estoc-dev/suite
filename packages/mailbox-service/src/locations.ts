@@ -1,4 +1,4 @@
-import { heldBlobs, linkedBlob, memberObjectOf } from "@estoc/collection";
+import { heldBlobs, linkedBlob } from "@estoc/collection";
 import { identityKit, type Signature } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import { honoredSignaturesAmong, verifiedSignaturesOf } from "@estoc/people";
@@ -18,20 +18,19 @@ const serviceTimeSchema = schema("Service Time", { at: unixMilliseconds() });
 
 const signedServices = honoredSignaturesAmong(verifiedSignaturesOf(serviceSchema, heldBlobs)).rowsJoinedAt(
   "object",
-  linkedBlob.rowsTaking(serviceTimeSchema, { at: memberObjectOf(serviceSchema).field("at") }),
+  linkedBlob.rowsOf(serviceSchema).rowsTaking(serviceTimeSchema).field("at", "at").rows(),
 );
-
-const signedService = memberObjectOf(signedServices.rowSchema);
 
 /**
  * why: a Service carries its authority in the signature, so one that came in at a mailbox is
  * honored as one fetched.
  */
-export const locations = signedServices.rowsTaking(locationSchema, {
-  identifier: signedService.field("identifier"),
-  at: signedService.field("at"),
-  service: signedService.field("signature"),
-});
+export const locations = signedServices
+  .rowsTaking(locationSchema)
+  .field("identifier", "identifier")
+  .field("at", "at")
+  .field("service", "signature")
+  .rows();
 
 export async function servicesOf(identifier: Link<unknown>, reading: Reading): Promise<Signature[]> {
   const services: Signature[] = [];

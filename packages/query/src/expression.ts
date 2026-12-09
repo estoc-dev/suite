@@ -96,6 +96,70 @@ function requireFieldComparedWith(rowSchema: Schema, name: string, value: Compar
     refuse("the value given holds a lone surrogate, which no string of an object does");
 }
 
+export type FieldGiving<F extends ValueMap, T> = {
+  [M in keyof F & string]: [F[M]] extends [T] ? M : never;
+}[keyof F & string];
+
+export type FieldTaking<G extends ValueMap, T> = {
+  [N in keyof G & string]: [T] extends [G[N]] ? N : never;
+}[keyof G & string];
+
+export class TakenFields<R extends RowsGiven, G extends ValueMap> {
+  readonly #rowsRead: R;
+  readonly #rowSchema: Schema<G>;
+  // why: not a parameter of the constructor, where a list would be taken that nothing held to the rows read.
+  #fields: readonly TakenField[] = [];
+
+  constructor(rowsRead: R, rowSchema: Schema<G>) {
+    this.#rowsRead = rowsRead;
+    this.#rowSchema = rowSchema;
+  }
+
+  takingField(rowField: string, field: string): TakenFields<R, G> {
+    const { rowSchema } = this.#rowsRead;
+    const fieldRead = fieldOf(rowSchema, field);
+    // why: what a row takes of a field that the row it is taken of left out is not settled.
+    if (fieldRead.optional === true)
+      throw new Error(
+        `${this.#told(rowField)} takes the field ${field}, which a row of ${rowSchema.document.title} may leave out`,
+      );
+    return this.#taking(rowField, { take: "field", name: field }, fieldRead);
+  }
+
+  /**
+   * must: the queryable that reads the expression keeps an object for each of the rows read, since
+   * the link taken is that of the object. One may keep none for rows that are taken of others.
+   */
+  takingLink(rowField: string): TakenFields<R, G> {
+    return this.#taking(rowField, { take: "link" }, { type: "link" });
+  }
+
+  rowsExpression(): RowsTaking<R, G> {
+    const { title, fields } = this.#rowSchema.document;
+    const untold = Object.keys(fields).filter((name) => !this.#isTold(name));
+    if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
+    if (this.#fields.length === 0) throw new Error(`rows of ${title} take no field, and so read nothing`);
+    return { of: "rowsTaking", rows: this.#rowsRead, rowSchema: this.#rowSchema, taken: this.#fields };
+  }
+
+  #told(rowField: string): string {
+    return `the field ${rowField} of ${this.#rowSchema.document.title}`;
+  }
+
+  #isTold(rowField: string): boolean {
+    return this.#fields.some(([told]) => told === rowField);
+  }
+
+  #taking(rowField: string, taken: TakenValue, given: Field): TakenFields<R, G> {
+    const [type, rowType] = [typeNameOf(given), typeNameOf(fieldOf(this.#rowSchema, rowField))];
+    if (this.#isTold(rowField)) throw new Error(`${this.#told(rowField)} is told twice what it takes`);
+    if (type !== rowType) throw new Error(`${this.#told(rowField)} holds ${rowType}, and is given ${type}`);
+    const nextFields = new TakenFields(this.#rowsRead, this.#rowSchema);
+    nextFields.#fields = [...this.#fields, [rowField, taken]];
+    return nextFields;
+  }
+}
+
 export const rowsOfSchema = <M, F extends ValueMap>(members: M, rowSchema: Schema<F>): RowsOfSchema<M, F> => ({
   of: "rowsOf",
   members,

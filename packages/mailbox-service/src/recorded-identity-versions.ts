@@ -1,4 +1,3 @@
-import { memberObjectOf } from "@estoc/collection";
 import { identityVersionsOver } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
 import { recordedWrittenObjects } from "@estoc/task";
@@ -10,9 +9,8 @@ const recordedIdentityVersionSchema = schema("Recorded identity version", {
 
 const recordedVersions = identityVersionsOver(recordedWrittenObjects.linksAt("object"));
 
-const recordedVersion = memberObjectOf(recordedVersions.rowSchema);
-
-export const recordedIdentityVersions = recordedVersions.rowsTaking(recordedIdentityVersionSchema, {
-  identifier: recordedVersion.field("identifier"),
-  signedIdentity: recordedVersion.field("signedIdentity"),
-});
+export const recordedIdentityVersions = recordedVersions
+  .rowsTaking(recordedIdentityVersionSchema)
+  .field("identifier", "identifier")
+  .field("signedIdentity", "signedIdentity")
+  .rows();

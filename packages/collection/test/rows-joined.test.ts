@@ -13,12 +13,11 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
-  anyMemberObject,
+  type Collection,
   CollectionQueryable,
   heldBlobs,
   indexOver,
   linkedBlob,
-  memberObjectOf,
   type UniformCollection,
 } from "../src/index.ts";
 import { failuresOf, functionGiving, functionsMade } from "./objects.ts";
@@ -30,11 +29,10 @@ const schemas = [place, route, trip].flatMap(({ blobs }) => blobs);
 
 const tripRow = schema("Trip Row", { name: string(), route: link() });
 const ends = schema("Ends", { from: link(), to: link() });
-const memberTrip = memberObjectOf(trip);
-const memberRoute = memberObjectOf(route);
-const trips = heldBlobs.rowsTaking(tripRow, { name: memberTrip.field("name"), route: memberTrip.field("route") });
-const endPaths = { from: memberRoute.field("from"), to: memberRoute.field("to") };
-const routeEnds = linkedBlob.rowsTaking(ends, endPaths);
+const trips = heldBlobs.rowsOf(trip).rowsTaking(tripRow).field("name", "name").field("route", "route").rows();
+const routeEndsAmong = (collection: Collection) =>
+  collection.rowsOf(route).rowsTaking(ends).field("from", "from").field("to", "to").rows();
+const routeEnds = routeEndsAmong(linkedBlob);
 const tripEnds = trips.rowsJoinedAt("route", routeEnds);
 
 const lisbon = encodeObject(place, { city: "Lisbon" });
@@ -75,6 +73,9 @@ const tripTo = (name: string, routeLink: Link<unknown>) =>
   encodeObject(trip, { name, route: new LinkValue(routeLink) });
 
 describe("the rows of an index joined to those of the blob that a field links to", () => {
+  const refusal =
+    "rows are joined to those that a schema or a mapping gives of linkedBlob, or to what is taken of them, and these are neither";
+
   it("hold what the row holds and what the row of the blob linked to holds", async () => {
     const queryable = await queryableHolding(north, south);
     expect(await endsByName(queryable)).toEqual({
@@ -110,8 +111,12 @@ describe("the rows of an index joined to those of the blob that a field links to
     const named = schema("Named", { name: string(), from: link() });
     const tos = schema("To", { to: link(), route: link() });
     const joined = heldBlobs
-      .rowsTaking(named, { name: memberTrip.field("name"), from: memberTrip.field("route") })
-      .rowsJoinedAt("from", linkedBlob.rowsTaking(tos, { to: memberRoute.field("to"), route: memberRoute.link }));
+      .rowsOf(trip)
+      .rowsTaking(named)
+      .field("name", "name")
+      .field("from", "route")
+      .rows()
+      .rowsJoinedAt("from", linkedBlob.rowsOf(route).rowsTaking(tos).field("to", "to").link("route").rows());
     expect(joined.rowSchema.link).toBe(tripEnds.rowSchema.link);
   });
 
@@ -130,14 +135,18 @@ describe("the rows of an index joined to those of the blob that a field links to
 
   it("are joined again at a field that the join brought", async () => {
     const origin = schema("Origin", { city: string() });
-    const origins = linkedBlob.rowsTaking(origin, { city: memberObjectOf(place).field("city") });
+    const origins = linkedBlob.rowsOf(place).rowsTaking(origin).field("city", "city").rows();
     const queryable = await queryableHolding(north, south);
     const rows = await rowsOf(
       tripEnds
         .rowsJoinedAt("from", origins)
         .rowsJoinedAt(
           "to",
-          linkedBlob.rowsTaking(schema("End", { end: string() }), { end: memberObjectOf(place).field("city") }),
+          linkedBlob
+            .rowsOf(place)
+            .rowsTaking(schema("End", { end: string() }))
+            .field("end", "city")
+            .rows(),
         )
         .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
     );
@@ -150,8 +159,10 @@ describe("the rows of an index joined to those of the blob that a field links to
   it("are filtered, and have fields taken of them, as the rows of any index", async () => {
     const queryable = await queryableHolding(north, south);
     const toFaro = tripEnds.rowsWhere("to", new LinkValue(faro.link));
-    const joinedRow = memberObjectOf(toFaro.rowSchema);
-    const names = toFaro.rowsTaking(schema("Trip Name", { name: string() }), { name: joinedRow.field("name") });
+    const names = toFaro
+      .rowsTaking(schema("Trip Name", { name: string() }))
+      .field("name", "name")
+      .rows();
     expect(await rowsOf(names.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
       { name: "south" },
     ]);
@@ -164,15 +175,27 @@ describe("the rows of an index joined to those of the blob that a field links to
     expect(Object.keys(await endsByName(queryable)).sort()).toEqual(["north", "south"]);
   });
 
-  it("have no definition, where both of those joined have one", () => {
-    expect(trips.definition).toBeDefined();
-    expect(routeEnds.definition).toBeDefined();
+  it("have no definition, which the types say", () => {
     expectTypeOf(tripEnds).not.toHaveProperty("definition");
+    expect(tripEnds).not.toHaveProperty("definition");
+  });
+
+  it("hold every field of the object linked to where the objects of a schema are what they are joined to", async () => {
+    const named = schema("Named", { name: string(), end: link() });
+    const namedEnds = heldBlobs.rowsOf(trip).rowsTaking(named).field("name", "name").field("end", "route").rows();
+    const queryable = await queryableHolding(north);
+    expect(
+      await rowsOf(
+        namedEnds
+          .rowsJoinedAt("end", linkedBlob.rowsOf(route))
+          .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+      ),
+    ).toEqual([{ name: "north", end: new LinkValue(northward.link), ...northward.data }]);
   });
 
   it("are refused where both have a field of one name", () => {
     const routed = schema("Routed", { route: link(), to: link() });
-    const routes = linkedBlob.rowsTaking(routed, { route: memberRoute.link, to: memberRoute.field("to") });
+    const routes = linkedBlob.rowsOf(route).rowsTaking(routed).link("route").field("to", "to").rows();
     expect(() => trips.rowsJoinedAt("route", routes)).toThrow("the rows joined both have a field route");
   });
 
@@ -182,23 +205,30 @@ describe("the rows of an index joined to those of the blob that a field links to
   });
 
   it("are refused where what they are joined to reads anything but linkedBlob", () => {
-    expect(() => trips.rowsJoinedAt("route", heldBlobs.rowsTaking(ends, endPaths))).toThrow(
-      "this one reads something else",
-    );
+    expect(() => trips.rowsJoinedAt("route", routeEndsAmong(heldBlobs))).toThrow(refusal);
   });
 
-  it("are refused where what they are joined to is no index", () => {
+  it("are refused where what they are joined to is a selection or a union of what is read of linkedBlob", () => {
     const selection = routeEnds.rowsWhere("to", new LinkValue(faro.link));
-    // @ts-expect-error: a selection of the rows of an index is not an index.
-    expect(() => trips.rowsJoinedAt("route", selection)).toThrow();
-    const turned = linkedBlob.rowsTaking(ends, { from: memberRoute.field("to"), to: memberRoute.field("from") });
-    // @ts-expect-error: a union of indexes is not an index.
-    expect(() => trips.rowsJoinedAt("route", routeEnds.union(turned))).toThrow();
+    expect(() => trips.rowsJoinedAt("route", selection)).toThrow(refusal);
+    const turned = linkedBlob.rowsOf(route).rowsTaking(ends).field("from", "to").field("to", "from").rows();
+    expect(() => trips.rowsJoinedAt("route", routeEnds.union(turned))).toThrow(refusal);
+  });
+
+  it("are refused where what they are joined to takes the link of a row that is worked out of the blob linked to", () => {
+    const reference = schema("Reference", { reference: link() });
+    const refusal = "rows joined take the link of the object linked to alone, and these take that of a row";
+    expect(() =>
+      trips.rowsJoinedAt("route", linkedBlob.rowsOfObjects().rowsTaking(reference).link("reference").rows()),
+    ).toThrow(refusal);
+    expect(() => trips.rowsJoinedAt("route", routeEnds.rowsTaking(reference).link("reference").rows())).toThrow(
+      refusal,
+    );
   });
 
   it("hold, in a union of joins where what one is joined to throws on the blob linked to, the rows of the others and that failure", async () => {
     const reference = schema("Reference", { reference: link() });
-    const ofAnyObject = linkedBlob.rowsTaking(reference, { reference: anyMemberObject.link });
+    const ofAnyObject = linkedBlob.rowsOfObjects().rowsTaking(reference).field("reference", "object").rows();
     const ofNorthward: typeof ofAnyObject = indexOver(
       linkedBlob,
       functionGiving(reference, ({ link }) => {

@@ -1,4 +1,4 @@
-import { type Index, indexOver, memberObjectOf, NamedFunction, readGroupOfRows } from "@estoc/collection";
+import { type Index, indexOver, NamedFunction, readGroupOfRows } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import { type EncodedObject, readObjectNaming } from "@estoc/object";
@@ -23,12 +23,12 @@ const honoredCards = honoredCardsAmong(messages.linksAt("body"));
 
 const rowOfCardSchema = schema("Row Of Card", { card: link(), row: link() });
 
-const message = memberObjectOf(messages.rowSchema);
-const honoredCard = memberObjectOf(honoredCards.rowSchema);
-
 const rowsOfCards = messages
-  .rowsTaking(rowOfCardSchema, { card: message.field("body"), row: message.link })
-  .union(honoredCards.rowsTaking(rowOfCardSchema, { card: honoredCard.field("signature"), row: honoredCard.link }));
+  .rowsTaking(rowOfCardSchema)
+  .field("card", "body")
+  .link("row")
+  .rows()
+  .union(honoredCards.rowsTaking(rowOfCardSchema).field("card", "signature").link("row").rows());
 
 /**
  * why: a message whose body is a card that another identity signed gives no row, as its signer shows

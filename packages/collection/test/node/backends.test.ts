@@ -5,16 +5,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import {
-  encodeObject,
-  type Link,
-  LinkValue,
-  linkOf,
-  ObjectValue,
-  objectFormat,
-  readObjectFitting,
-  rootSchema,
-} from "@estoc/object";
+import { decodeValue, encodeObject, type Link, LinkValue, linkOf, readObjectFitting, rootSchema } from "@estoc/object";
 import { any, array, boolean, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -600,14 +591,14 @@ describe("a store whose backend has its outcomes in a file", () => {
     expect(
       values.map(({ field, value }) => ({
         field,
-        value: value instanceof Uint8Array ? objectFormat.decode(value) : value,
+        value: value instanceof Uint8Array ? decodeValue(value) : value,
       })),
     ).toEqual([
-      { field: "isLong", value: new ObjectValue(summarySchema.link, { isLong: false }) },
+      { field: "isLong", value: false },
       { field: "length", value: 5 },
       { field: "note", value: note.link },
       { field: "text", value: "hello" },
-      { field: "words", value: new ObjectValue(summarySchema.link, { words: ["hello"] }) },
+      { field: "words", value: ["hello"] },
     ]);
     const rowsOfTheirInput = database
       .prepare(`

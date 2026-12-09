@@ -1,10 +1,4 @@
-import {
-  type CollectionQueryable,
-  heldBlobs,
-  linkedBlob,
-  memberObjectOf,
-  type UniformCollection,
-} from "@estoc/collection";
+import { type CollectionQueryable, heldBlobs, linkedBlob, type UniformCollection } from "@estoc/collection";
 import { ed25519, eip191, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -118,7 +112,7 @@ describe("the honored signatures among verified ones", () => {
     ];
     const queryable = await queryableHolding(second, byLaptop, byPhone);
     const verifiedNoteSignatures = verifiedSignaturesOf(noteSchema, heldBlobs);
-    const notes = linkedBlob.rowsTaking(noteSchema, { text: memberObjectOf(noteSchema).field("text") });
+    const notes = linkedBlob.rowsOf(noteSchema);
     const honoredAmongJoined = honoredSignaturesAmong(verifiedNoteSignatures.rowsJoinedAt("object", notes));
     const honoredThenJoined = honoredSignaturesAmong(verifiedNoteSignatures).rowsJoinedAt("object", notes);
     expect(await signaturesIn(queryable, honoredAmongJoined)).toEqual([byPhone.link]);

@@ -181,7 +181,7 @@ describe("rows joined at a link to others", () => {
   });
 
   it("are entries as those of any rows joined are, so the types alone tell those of two joins apart", () => {
-    const parcelsOfThemselves = parcels.rowsJoinedWhere("at", parcels, "at");
+    const parcelsOfThemselves = parcels.rowsJoinedAt("to", parcels);
     // @ts-expect-error the entries link to rows of other schemas.
     expect(receiptsOfParcels.union(parcelsOfThemselves).rowSchema).toBe(entrySchema);
   });
@@ -201,55 +201,6 @@ describe("rows joined at a link to others", () => {
     const joined = rowsJoinedAt(light, "to", held);
     expectTypeOf(joined.left).toEqualTypeOf<typeof light | typeof held>();
     expect([joined.left, joined.right]).toEqual([light, held]);
-  });
-});
-
-describe("rows joined where a field of each holds the same", () => {
-  it("are entries, which the types say link to a row of each side", () => {
-    const joined = parcels.rowsJoinedWhere("to", receipts, "parcel");
-    expect(joined.rowSchema).toBe(entrySchema);
-    expectTypeOf(joined).toEqualTypeOf<Rows<EntryData<DataOf<typeof parcel>, DataOf<typeof receipt>>>>();
-    expect(joined.expression).toMatchObject({ of: "rowsJoinedWhere", field: "to", rightField: "parcel" });
-  });
-
-  it("are declared by a field that a row may leave out, and by fields that hold a value of any type", () => {
-    const tagged = heldBlobs.rowsOf(schema("Tagged", { tag: any() }));
-    expect(parcels.rowsJoinedWhere("weight", receipts, "at").rowSchema).toBe(entrySchema);
-    expect(parcels.rowsJoinedWhere("from", parcels, "to").rowSchema).toBe(entrySchema);
-    expect(tagged.rowsJoinedWhere("tag", tagged, "tag").rowSchema).toBe(entrySchema);
-  });
-
-  it("are not declared by fields that hold different types, which the types refuse as well", () => {
-    const refusal =
-      "and rows are joined where both hold a link, a string, an integer, a boolean or a value of any type";
-    // @ts-expect-error an integer is joined to no string.
-    expect(() => parcels.rowsJoinedWhere("at", parcels, "note")).toThrow(
-      `a row of Parcel holds integer under at and one of Parcel holds string under note, ${refusal}`,
-    );
-    // @ts-expect-error a link is joined to no integer.
-    expect(() => parcels.rowsJoinedWhere("to", receipts, "at")).toThrow(refusal);
-  });
-
-  it("are not declared by a field of any type and one of a single type, which the types refuse as well", () => {
-    const tagged = heldBlobs.rowsOf(schema("Tagged", { tag: any() }));
-    // @ts-expect-error a value of any type is joined to one of the same alone.
-    expect(() => tagged.rowsJoinedWhere("tag", parcels, "to")).toThrow(
-      "a row of Tagged holds any under tag and one of Parcel holds link under to",
-    );
-  });
-
-  it("are not declared by fields that hold what is not compared, which the types refuse as well", () => {
-    // @ts-expect-error an array is not compared.
-    expect(() => parcels.rowsJoinedWhere("stops", parcels, "stops")).toThrow(
-      "a row of Parcel holds array of string under stops and one of Parcel holds array of string under stops",
-    );
-  });
-
-  it("are not declared by a field that a side has not, which the types refuse as well", () => {
-    // @ts-expect-error a parcel has no field `sender`.
-    expect(() => parcels.rowsJoinedWhere("sender", parcels, "to")).toThrow("a row of Parcel has no field sender");
-    // @ts-expect-error a receipt has no field `to`.
-    expect(() => parcels.rowsJoinedWhere("to", receipts, "to")).toThrow("a row of Receipt has no field to");
   });
 });
 

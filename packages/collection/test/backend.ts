@@ -340,61 +340,6 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       );
     });
 
-    it("gives each pair of rows that hold the same under a field of each, in the order of the first and then of the second", async () => {
-      const backend = await openNew();
-      await keep(
-        backend,
-        mapping,
-        input,
-        rowsWithValues({ one: { size: 2 }, two: { size: "2" }, three: { size: 2 }, four: {}, five: { size: 7 } }),
-      );
-      await keep(
-        backend,
-        otherMapping,
-        input,
-        rowsWithValues({ six: { count: "2" }, seven: { count: 2 }, eight: { count: utf8("2") }, nine: { count: 2 } }),
-      );
-      const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
-      const others: RowsQuery = { of: "outcomeRows", steps: stepsOf(otherMapping, input) };
-      const linkTo = (row: string) => linkOf(utf8(row));
-      const pairsOf = (left: RowsQuery, right: RowsQuery) =>
-        backend.outcomes.pairsHoldingSame({ rows: left, field: "size" }, { rows: right, field: "count" });
-      expect(await pairsOf(rows, others)).toEqual(
-        [
-          ["one", "seven"],
-          ["one", "nine"],
-          ["two", "six"],
-          ["three", "seven"],
-          ["three", "nine"],
-        ].map(([left, right]) => [linkTo(left as string), linkTo(right as string)]),
-      );
-      expect(await pairsOf({ of: "rowsWhere", rows, field: "size", value: 7 }, others)).toEqual([]);
-      expect(await pairsOf(others, others)).toEqual([]);
-    });
-
-    it("keeps rows given with no outcome with what each holds, which are listed and read as rows are", async () => {
-      const backend = await openNew();
-      const kept = ["one", "two", "three"].map(keptObjectOf);
-      const [one, two, three] = kept.map(({ link }) => link) as [Link<unknown>, Link<unknown>, Link<unknown>];
-      await backend.outcomes.keepRows(
-        [
-          { row: one, valuesByField: new Map([["size", 2]]) },
-          { row: two, valuesByField: new Map([["size", 1]]) },
-          { row: three, valuesByField: new Map([["size", 2]]) },
-        ],
-        blobsOf("one", "two", "three"),
-      );
-      const listed: RowsQuery = { of: "listed", links: new Set([three, one, two]) };
-      const ofSizeTwo: RowsQuery = { of: "rowsWhere", rows: listed, field: "size", value: 2 };
-      const namesOf = (objects: readonly KeptObject[]) => objects.map(({ bytes }) => textOf(bytes));
-      expect(namesOf(await backend.outcomes.objectsOf(listed))).toEqual(["three", "one", "two"]);
-      expect(namesOf(await backend.outcomes.objectsOf(ofSizeTwo))).toEqual(["three", "one"]);
-      const [least, ...others] = namesOf(await backend.outcomes.rowsInOrder({ rows: listed, by: ["size"] }));
-      expect([least, others.toSorted()]).toEqual(["two", ["one", "three"]]);
-      expect(await backend.outcomes.objectsOf({ of: "results", rows: ofSizeTwo })).toEqual([]);
-      expect(await backend.blobs.get(one)).toBeUndefined();
-    });
-
     it("gives the rows of several put together each once, where it first comes going through them in turn", async () => {
       const backend = await openNew();
       await keep(backend, mapping, input, rowsWithValues({ one: { size: 1 }, two: { size: 2 }, three: { size: 1 } }));

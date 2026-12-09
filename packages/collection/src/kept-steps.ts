@@ -5,7 +5,7 @@ import type { BoundMapping } from "./mapping.ts";
 import type { KeptRow, OutcomesBackend } from "./outcomes-backend.ts";
 import { errorOf, failureOf, successOf } from "./result.ts";
 
-export const valuesByFieldOf = ({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> =>
+const valuesByFieldOf = ({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> =>
   new Map(Object.entries<Value>(data).map(([field, value]) => [field, fieldValueOf(schema, field, value)]));
 
 export const blobsByLinkOf = (objects: readonly EncodedObject[]): ReadonlyMap<Link<unknown>, Uint8Array> =>

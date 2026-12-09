@@ -11,7 +11,6 @@ import {
   fieldValueOf,
   type RowsExpression,
   type RowsJoinedAt,
-  type RowsJoinedWhere,
   type RowsUnion,
   type TakenValue,
   valueKeptAs,
@@ -113,10 +112,7 @@ function columnTakenBy(taken: TakenValue): Sql {
  * the same statement. A link that the statement has not is left out, and so is a field of a side
  * that is one.
  */
-function sqlRowsJoined(
-  expression: RowsJoinedAt<RowsExpression> | RowsJoinedWhere<RowsExpression>,
-  blobCount: number,
-): Sql {
+function sqlRowsJoined(expression: RowsJoinedAt<RowsExpression>, blobCount: number): Sql {
   const columnsOn = (side: Side) => {
     const [rows, row] = [expression[side], verbatim(`${side}Row`)];
     const fieldNames = fieldNamesOf(rows.rowSchema).filter((fieldName) => holdsColumnOf(rows, fieldName));
@@ -125,12 +121,11 @@ function sqlRowsJoined(
       ...fieldNames.map((fieldName) => sql`${row}.${quoted(fieldName)} AS ${quoted(columnNameOn(side, fieldName))}`),
     ];
   };
-  const linked = expression.of === "rowsJoinedAt" ? sql`_source` : quoted(expression.rightField);
   return sql`
     SELECT ${joined([...columnsOn("left"), ...columnsOn("right")], ", ")}
     FROM (${sqlRowsOf(expression.left, blobCount)}) leftRow
     JOIN (${sqlRowsOf(expression.right, blobCount)}) rightRow
-      ON leftRow.${quoted(expression.field)} = rightRow.${linked}`;
+      ON leftRow.${quoted(expression.field)} = rightRow._source`;
 }
 
 function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
@@ -155,8 +150,7 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
       " UNION ",
     );
   }
-  if (expression.of === "rowsJoinedAt" || expression.of === "rowsJoinedWhere")
-    return sqlRowsJoined(expression, blobCount);
+  if (expression.of === "rowsJoinedAt") return sqlRowsJoined(expression, blobCount);
   const rows = sqlRowsOf(expression.rows, blobCount);
   if (expression.of === "rowsWhere") {
     const { rowSchema, field, value } = expression;

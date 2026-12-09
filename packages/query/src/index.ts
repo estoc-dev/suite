@@ -13,14 +13,12 @@ export {
   type RowsExpression,
   type RowsGiven,
   type RowsJoinedAt,
-  type RowsJoinedWhere,
   type RowsOfSchema,
   type RowsTaking,
   type RowsUnion,
   type RowsWhere,
   requireLinkAt,
   rowsJoinedAt,
-  rowsJoinedWhere,
   rowsLinkedAt,
   rowsOfSchema,
   rowsOnSide,
@@ -34,7 +32,6 @@ export { type FieldValue, fieldValueOf, valueKeptAs } from "./field-value.ts";
 export type { Queryable } from "./queryable.ts";
 export {
   type FieldGivingAt,
-  type FieldJoinedWith,
   heldBlobs,
   type LinkedRow,
   type Links,

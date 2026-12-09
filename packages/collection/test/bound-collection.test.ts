@@ -248,7 +248,6 @@ describe("what is made of a collection bound to a snapshot", () => {
       ...Array(closureSizeOfPlace).fill("shut"),
     ]);
     expect(await citiesOf(cityOfShop(bound.rowsJoinedAt("home", places)))).toEqual(["Lisbon", "Porto"]);
-    expect(await bound.rowsJoinedWhere("home", shopRows, "home").memberCount()).toBe(2);
     expect(await namesOf(bound.union(shopRows.rowsWhere("count", 3)))).toEqual(["open", "shut"]);
     expect(await namesOf(shopRows.rowsWhere("count", 3).union(bound))).toEqual(["open", "shut"]);
   });
@@ -304,9 +303,7 @@ describe("what is made of a collection bound to a snapshot", () => {
     expect(await citiesOf(cityOfShop(bound.rowsJoinedAt("home", places)))).toEqual(["Lisbon"]);
     expect(await citiesOf(cityOfShop(bound.rowsJoinedAt("home", places.boundTo(earlier))))).toEqual(["Lisbon"]);
     expect(await citiesOf(cityOfShop(shopRows.rowsJoinedAt("home", places.boundTo(earlier))))).toEqual(["Lisbon"]);
-    expect(await bound.rowsJoinedWhere("home", shopRows.boundTo(earlier), "home").memberCount()).toBe(1);
     expect(() => bound.rowsJoinedAt("home", places.boundTo(later))).toThrow(/more than one/);
-    expect(() => bound.rowsJoinedWhere("home", shopRows.boundTo(later), "home")).toThrow(/more than one/);
     const unbound = cityOfShop(shopRows.rowsJoinedAt("home", places));
     await expect(rowsOf(unbound)).rejects.toThrow(/has none/);
     expect(await citiesOf(unbound.boundTo(later))).toEqual(["Lisbon", "Porto"]);

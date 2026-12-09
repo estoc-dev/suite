@@ -47,18 +47,7 @@ export interface RowsLinkingAmongQuery {
   readonly members: MemberQuery;
 }
 
-export interface ListedQuery {
-  readonly of: "listed";
-  readonly links: ReadonlySet<Link<unknown>>;
-}
-
-/** must: the rows listed were kept with what each holds under its fields. */
-export type RowsQuery = OutcomeRowsQuery | RowsWhereQuery | RowsUnionQuery | RowsLinkingAmongQuery | ListedQuery;
-
-export interface FieldOfRows {
-  readonly rows: RowsQuery;
-  readonly field: string;
-}
+export type RowsQuery = OutcomeRowsQuery | RowsWhereQuery | RowsUnionQuery | RowsLinkingAmongQuery;
 
 export interface ResultsQuery {
   readonly of: "results";
@@ -67,7 +56,7 @@ export interface ResultsQuery {
 
 export type MemberQuery =
   | { readonly of: "blobs"; readonly blobCount: number }
-  | ListedQuery
+  | { readonly of: "listed"; readonly links: ReadonlySet<Link<unknown>> }
   | RowsQuery
   | ResultsQuery
   | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
@@ -90,12 +79,7 @@ const failuresGivenBy = (steps: Steps, at: number): Sql => sql`
   JOIN kept.outcomes outcome ON outcome.mapping = ${steps.mapping} AND outcome.input = input.link
   WHERE outcome.failure IS NOT NULL`;
 
-const noMembers = sql`SELECT NULL AS link, 0 AS place WHERE 0`;
-
-const firstAmong = (given: readonly Sql[], order: string): Sql =>
-  given.length === 0
-    ? noMembers
-    : sql`
+const firstAmong = (given: readonly Sql[], order: string): Sql => sql`
   SELECT link, min(givenPlace) AS place
   FROM (
     SELECT link, row_number() OVER (ORDER BY ${verbatim(order)}) AS givenPlace
@@ -114,8 +98,6 @@ function stepsOf(query: RowsQuery): readonly Steps[] {
       return stepsOf(query.rows);
     case "rowsUnion":
       return query.rows.flatMap(stepsOf);
-    case "listed":
-      return [];
   }
 }
 
@@ -160,11 +142,6 @@ function membersOf(query: MemberQuery): Sql {
   }
 }
 
-const valuedRowsOf = ({ rows, field }: FieldOfRows): Sql => sql`
-  SELECT row.link AS link, row.place AS place, held.value AS value
-  FROM (${membersOf(rows)}) row
-  JOIN kept.row_values held ON held.row = row.link AND held.field = ${field}`;
-
 function membersInOrder({ rows, by }: RowOrder): Sql {
   // why: rows that hold the same under every field of `by` go by their links, so no two are at one place.
   const order = joined([...by.map((field) => valueHeldUnder(rowLink, field)), rowLink], ", ");
@@ -178,24 +155,16 @@ export interface KeptObject {
   readonly bytes: Uint8Array;
 }
 
-export interface ValuedRow {
+export interface KeptRow {
   readonly row: Link<unknown>;
-  readonly valuesByField: ReadonlyMap<string, FieldValue>;
-}
-
-export interface KeptRow extends ValuedRow {
   readonly success: Link<unknown>;
+  readonly valuesByField: ReadonlyMap<string, FieldValue>;
 }
 
 export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly failure: Link<unknown> };
 
 function* sqlKeepingObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Iterable<Sql> {
   for (const [link, bytes] of objects) yield sql`INSERT OR IGNORE INTO kept.objects VALUES (${link}, ${bytes})`;
-}
-
-function* sqlKeepingValues({ row, valuesByField }: ValuedRow): Iterable<Sql> {
-  for (const [field, value] of valuesByField)
-    yield sql`INSERT OR REPLACE INTO kept.row_values VALUES (${row}, ${field}, ${value})`;
 }
 
 function* sqlKeeping(
@@ -209,15 +178,11 @@ function* sqlKeeping(
   yield sql`DELETE FROM kept.outcome_rows WHERE mapping = ${mapping} AND input = ${input}`;
   yield* sqlKeepingObjects(objects);
   yield sql`INSERT OR REPLACE INTO kept.outcomes VALUES (${mapping}, ${input}, ${failure})`;
-  for (const [position, row] of rows.entries()) {
-    yield sql`INSERT INTO kept.outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row.row}, ${row.success})`;
-    yield* sqlKeepingValues(row);
+  for (const [position, { row, success, valuesByField }] of rows.entries()) {
+    yield sql`INSERT INTO kept.outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`;
+    for (const [field, value] of valuesByField)
+      yield sql`INSERT OR REPLACE INTO kept.row_values VALUES (${row}, ${field}, ${value})`;
   }
-}
-
-function* sqlKeepingRows(rows: readonly ValuedRow[], objects: ReadonlyMap<Link<unknown>, Uint8Array>): Iterable<Sql> {
-  yield* sqlKeepingObjects(objects);
-  for (const row of rows) yield* sqlKeepingValues(row);
 }
 
 export class OutcomesBackend {
@@ -301,27 +266,12 @@ export class OutcomesBackend {
     runInTransactionOn(this.#connection, sqlKeeping(mapping, input, outcome, objects));
   }
 
-  /** why: in the order of the rows on the left, and under each in that of those on the right, so the pairs come alike each time. */
-  async pairsHoldingSame(left: FieldOfRows, right: FieldOfRows): Promise<(readonly [Link<unknown>, Link<unknown>])[]> {
-    const pairs = this.#run(sql`
-      SELECT leftRow.link AS left, rightRow.link AS right
-      FROM (${valuedRowsOf(left)}) leftRow
-      JOIN (${valuedRowsOf(right)}) rightRow ON leftRow.value = rightRow.value
-      ORDER BY leftRow.place, rightRow.place`);
-    return pairs.map(({ left, right }) => [left as Link<unknown>, right as Link<unknown>] as const);
-  }
-
   /**
    * must: `objects` holds the blobs of the schema of each, and what each links to besides is kept
    * already or is a blob of the store.
    */
   async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
     runInTransactionOn(this.#connection, sqlKeepingObjects(objects));
-  }
-
-  /** must: `objects` holds each of `rows`, and is what `keepObjects` takes. */
-  async keepRows(rows: readonly ValuedRow[], objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
-    runInTransactionOn(this.#connection, sqlKeepingRows(rows, objects));
   }
 
   #objectsAmong(members: Sql, stretch?: Stretch): KeptObject[] {

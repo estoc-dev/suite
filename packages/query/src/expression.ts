@@ -79,14 +79,6 @@ export interface RowsJoinedAt<R, F extends ValueMap = ValueMap> extends RowsGive
   readonly right: R;
 }
 
-export interface RowsJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsJoinedWhere";
-  readonly left: R;
-  readonly field: string;
-  readonly right: R;
-  readonly rightField: string;
-}
-
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
 
 /**
@@ -98,8 +90,7 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
-  | RowsJoinedAt<RowsExpression, F>
-  | RowsJoinedWhere<RowsExpression, F>;
+  | RowsJoinedAt<RowsExpression, F>;
 
 export const rowsOnSide = <R>(
   { left, right }: { readonly left: R; readonly right: R },
@@ -113,7 +104,6 @@ export const rowsOnSide = <R>(
 export function rowsLinkedAt(rows: RowsExpression, field: string): RowsExpression | undefined {
   switch (rows.of) {
     case "rowsJoinedAt":
-    case "rowsJoinedWhere":
       return rowsOnSide(rows, field);
     case "rowsWhere":
       return rowsLinkedAt(rows.rows, field);
@@ -142,15 +132,6 @@ export function requireLinkAt({ document }: Schema, name: string): void {
 }
 
 const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
-
-function requireFieldsJoined(left: Schema, field: string, right: Schema, rightField: string): void {
-  const [type, rightType] = [typeNameOf(fieldOf(left, field)), typeNameOf(fieldOf(right, rightField))];
-  // why: a link is kept otherwise under a field that takes any value than under one that takes a link, so the two are not compared.
-  if (type !== rightType || !(type === "any" || comparedTypes.includes(type)))
-    throw new Error(
-      `a row of ${left.document.title} holds ${type} under ${field} and one of ${right.document.title} holds ${rightType} under ${rightField}, and rows are joined where both hold a link, a string, an integer, a boolean or a value of any type`,
-    );
-}
 
 const comparedTypeOf = (value: ComparedValue): string =>
   value instanceof LinkValue ? "link" : typeof value === "number" ? "integer" : typeof value;
@@ -286,14 +267,4 @@ export function rowsJoinedAt<L extends ValueMap, G extends ValueMap, A extends R
 ): RowsJoinedAt<A | B, EntryData<L, G>> {
   requireLinkAt(left.rowSchema, field);
   return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, right };
-}
-
-export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
-  left: A & RowsGiven<L>,
-  field: string,
-  right: B & RowsGiven<G>,
-  rightField: string,
-): RowsJoinedWhere<A | B, EntryData<L, G>> {
-  requireFieldsJoined(left.rowSchema, field, right.rowSchema, rightField);
-  return { of: "rowsJoinedWhere", rowSchema: entrySchemaOf(), left, field, right, rightField };
 }

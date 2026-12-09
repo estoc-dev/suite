@@ -133,8 +133,6 @@ describe("the rows a table queryable reads", () => {
       ofTaken.rowsTaking(pointer).field("to", "left").rows(),
       ofTaken.union(ofTaken),
       ofTaken.rowsJoinedAt("left", cards),
-      ofTaken.rowsJoinedWhere("left", cards, "to"),
-      cards.rowsJoinedWhere("to", ofTaken, "left"),
     ];
     for (const rows of reading) {
       await expect(queryable.rowsOf(snapshot, rows, [])).rejects.toThrow(refusal);

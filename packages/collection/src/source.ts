@@ -1,26 +1,16 @@
-import {
-  decodeObjectAt,
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  linkOf,
-  type Reader,
-  type ValueMap,
-} from "@estoc/object";
+import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
 import {
   entrySchema,
   fieldsOrderingRows,
   fieldValueOf,
   type RowsJoinedAt,
-  type RowsJoinedWhere,
   type RowsTaking,
   TakenFields,
 } from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import { type MembersExpression, type RowsExpression, rowsLinkedAt } from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
-import { blobsByLinkOf, takeStep, valuesByFieldOf } from "./kept-steps.ts";
+import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
 import { type FunctionTable, type Mapping, mappingOf, mappingTaking } from "./mapping.ts";
 import type {
   KeptObject,
@@ -125,29 +115,7 @@ export class Source {
           field: "right",
           members: await this.#rowsQueryOf(rows.right),
         };
-      case "rowsJoinedWhere":
-        return this.#entriesOf(rows);
     }
-  }
-
-  /**
-   * why: an entry holds the links of two rows, and which rows hold the same turns on all the rows of
-   * both sides, so the entries are worked out each time they are read and are kept as the outcome of
-   * no step.
-   */
-  async #entriesOf({ left, field, right, rightField }: RowsJoinedWhere<RowsExpression>): Promise<RowsQuery> {
-    const pairs = await this.#backend.pairsHoldingSame(
-      { rows: await this.#rowsQueryOf(left), field },
-      { rows: await this.#rowsQueryOf(right), field: rightField },
-    );
-    const entries = pairs.map(([leftRow, rightRow]) =>
-      encodeObject(entrySchema, { left: new LinkValue(leftRow), right: new LinkValue(rightRow) }),
-    );
-    await this.#backend.keepRows(
-      entries.map((entry) => ({ row: entry.link, valuesByField: valuesByFieldOf(entry) })),
-      blobsByLinkOf(entries),
-    );
-    return { of: "listed", links: new Set(entries.map(({ link }) => link)) };
   }
 
   /** why: the mapping is bound whether or not a step is taken, so whether a function is missing does not turn on what is kept. */

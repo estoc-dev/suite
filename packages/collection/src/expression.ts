@@ -3,7 +3,6 @@ import {
   type HeldBlobs,
   type LinksAt,
   type RowsJoinedAt,
-  type RowsJoinedWhere,
   type RowsOfSchema,
   type RowsTaking,
   type RowsUnion,
@@ -36,7 +35,6 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
   | RowsJoinedAt<RowsExpression, F>
-  | RowsJoinedWhere<RowsExpression, F>
   | RowsMapped<F>;
 
 /** why: rows are members as well, each by the link of the object it is kept as. */
@@ -45,7 +43,6 @@ export type MembersExpression = HeldBlobs | LinksAt<RowsExpression> | ResultsBeh
 export function rowsLinkedAt(rows: RowsExpression, field: string): RowsExpression | undefined {
   switch (rows.of) {
     case "rowsJoinedAt":
-    case "rowsJoinedWhere":
       return rowsOnSide(rows, field);
     case "rowsWhere":
       return rowsLinkedAt(rows.rows, field);
@@ -67,7 +64,6 @@ export function isMonotone(members: MembersExpression): boolean {
     case "rowsUnion":
       return members.rows.every(isMonotone);
     case "rowsJoinedAt":
-    case "rowsJoinedWhere":
       return isMonotone(members.left) && isMonotone(members.right);
     default:
       return isMonotone(members.rows);

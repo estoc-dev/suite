@@ -21,8 +21,7 @@ export function givesObjects(expression: RowsExpression): boolean {
  */
 export function holdsColumnOf(expression: RowsExpression, fieldName: string): boolean {
   switch (expression.of) {
-    case "rowsJoinedAt":
-    case "rowsJoinedWhere": {
+    case "rowsJoinedAt": {
       const side = rowsOnSide(expression, fieldName);
       return side !== undefined && givesObjects(side);
     }
@@ -40,7 +39,6 @@ function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
     case "rowsUnion":
       return expression.rows;
     case "rowsJoinedAt":
-    case "rowsJoinedWhere":
       return [expression.left, expression.right];
     default:
       return [expression.rows];
@@ -116,10 +114,6 @@ function requireStatementOf(expression: RowsExpression): void {
     case "rowsJoinedAt":
       requireFieldRead(expression.left, expression.field);
       requireObjects(expression.right, "rows are joined at a link to");
-      break;
-    case "rowsJoinedWhere":
-      requireFieldRead(expression.left, expression.field);
-      requireFieldRead(expression.right, expression.rightField);
       break;
   }
 }

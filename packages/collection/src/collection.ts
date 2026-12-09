@@ -3,13 +3,11 @@ import {
   type EntryData,
   type FieldGiving,
   type FieldGivingAt,
-  type FieldJoinedWith,
   type FieldTaking,
   type LinkedRow,
   linksAt,
   requireLinkAt,
   rowsJoinedAt,
-  rowsJoinedWhere,
   rowsOfSchema,
   rowsUnion,
   rowsWhere,
@@ -286,15 +284,6 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     right: UniformCollection<G>,
   ): UniformCollection<EntryData<F, G>> {
     const rows = rowsJoinedAt(this.#rows, field, right.#rows);
-    return new UniformCollection(rows, sharedSourceOf([this, right]));
-  }
-
-  rowsJoinedWhere<N extends keyof F & string, G extends ValueMap, M extends FieldJoinedWith<G, F[N]>>(
-    field: N,
-    right: UniformCollection<G>,
-    rightField: M,
-  ): UniformCollection<EntryData<F, G>> {
-    const rows = rowsJoinedWhere(this.#rows, field, right.#rows, rightField);
     return new UniformCollection(rows, sharedSourceOf([this, right]));
   }
 

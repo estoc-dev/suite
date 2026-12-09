@@ -8,7 +8,6 @@ import {
   type MembersExpression,
   type RowsExpression,
   rowsJoinedAt,
-  rowsJoinedWhere,
   rowsLinkedAt,
   rowsOfSchema,
   rowsUnion,
@@ -24,16 +23,6 @@ export type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>
 /** why: asked of the link and not of `FieldGiving` over what it leads to, which takes any name where the link leads to no rows. */
 export type FieldGivingAt<F extends ValueMap, K extends keyof F, T> =
   F[K] extends LinkValue<EncodedObject<infer L extends ValueMap>> ? FieldGiving<L, T> : never;
-
-export type FieldJoinedWith<G extends ValueMap, T> = [ValueComparedWith<T>] extends [never]
-  ? never
-  : {
-      [M in keyof G & string]: [ValueComparedWith<G[M]>] extends [ValueComparedWith<T>]
-        ? [ValueComparedWith<T>] extends [ValueComparedWith<G[M]>]
-          ? M
-          : never
-        : never;
-    }[keyof G & string];
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
@@ -103,14 +92,6 @@ export class Rows<F extends ValueMap> {
     right: Rows<G>,
   ): Rows<EntryData<F, G>> {
     return new Rows(rowsJoinedAt(this.expression, field, right.expression));
-  }
-
-  rowsJoinedWhere<N extends keyof F & string, G extends ValueMap, M extends FieldJoinedWith<G, F[N]>>(
-    field: N,
-    right: Rows<G>,
-    rightField: M,
-  ): Rows<EntryData<F, G>> {
-    return new Rows(rowsJoinedWhere(this.expression, field, right.expression, rightField));
   }
 
   /**

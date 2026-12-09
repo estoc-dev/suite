@@ -7,7 +7,6 @@ import {
   type Collection,
   CollectionQueryable,
   heldBlobs,
-  indexOver,
   readGroupOfRows,
   type UniformCollection,
 } from "../src/index.ts";
@@ -80,19 +79,20 @@ async function add(queryable: CollectionQueryable, ...objects: readonly EncodedO
 
 async function namesIn(grouped: Collection, queryable: CollectionQueryable): Promise<Map<Value, readonly string[]>> {
   const names = new Map<Value, readonly string[]>();
-  for await (const { data } of indexOver(grouped, namesOfGroup).boundTo(
-    queryable.collectionOf(await queryable.store.snapshot()),
-  ))
+  for await (const { data } of grouped
+    .rowsOfFunction(namesOfGroup)
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot())))
     names.set(data.key instanceof LinkValue ? data.key.link : data.key, data.names);
   return names;
 }
 
 async function citiesBySize(queryable: CollectionQueryable): Promise<Record<number, readonly string[]>> {
-  const sizes = indexOver(shopRows.groupedBy("home"), sizeOfHome);
+  const sizes = shopRows.groupedBy("home").rowsOfFunction(sizeOfHome);
   const cities: Record<number, readonly string[]> = {};
-  for await (const { data } of indexOver(sizes.groupedBy("size"), citiesOfGroup).boundTo(
-    queryable.collectionOf(await queryable.store.snapshot()),
-  ))
+  for await (const { data } of sizes
+    .groupedBy("size")
+    .rowsOfFunction(citiesOfGroup)
+    .boundTo(queryable.collectionOf(await queryable.store.snapshot())))
     cities[data.size as number] = data.cities;
   return cities;
 }
@@ -157,7 +157,7 @@ describe("a collection grouped by a field", () => {
     const queryable = await queryableHolding(open, shut);
     const earlier = queryable.collectionOf(await queryable.store.snapshot());
     await add(queryable, late);
-    const shops = indexOver(shopRows.groupedBy("home"), shopsOfHome);
+    const shops = shopRows.groupedBy("home").rowsOfFunction(shopsOfHome);
     expect(await shopsByCity(shops.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual({
       Lisbon: ["open"],
       Porto: ["late", "shut"],
@@ -187,15 +187,16 @@ describe("a collection grouped by a field", () => {
 describe("an index over groups", () => {
   it("reads, in the closure of a group, its rows and what the rows link to", async () => {
     const queryable = await queryableHolding(open, shut, late);
-    const shops = indexOver(shopRows.groupedBy("home"), shopsOfHome).boundTo(
-      queryable.collectionOf(await queryable.store.snapshot()),
-    );
+    const shops = shopRows
+      .groupedBy("home")
+      .rowsOfFunction(shopsOfHome)
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await shopsByCity(shops)).toEqual({ Lisbon: ["open"], Porto: ["late", "shut"] });
   });
 
   it("reads again only the group that another row came into", async () => {
     const queryable = await queryableHolding(open, shut);
-    const shops = indexOver(shopRows.groupedBy("home"), shopsOfHome);
+    const shops = shopRows.groupedBy("home").rowsOfFunction(shopsOfHome);
     await shopsByCity(shops.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     citiesRead.length = 0;
     await shopsByCity(shops.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
@@ -207,7 +208,7 @@ describe("an index over groups", () => {
 
   it("holds its rows for a value to be asked of them", async () => {
     const queryable = await queryableHolding(open, shut, late);
-    const shops = indexOver(shopRows.groupedBy("home"), shopsOfHome);
+    const shops = shopRows.groupedBy("home").rowsOfFunction(shopsOfHome);
     const ofPorto = shops.rowsWhere("city", "Porto").boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     expect(await shopsByCity(ofPorto)).toEqual({ Porto: ["late", "shut"] });
   });
@@ -215,7 +216,7 @@ describe("an index over groups", () => {
   it("keeps that its function threw on a group as a failure of that group", async () => {
     const queryable = await queryableHolding(open, shut);
     const grouped = shopRows.groupedBy("home").boundTo(queryable.collectionOf(await queryable.store.snapshot()));
-    const failures = await failuresOf(indexOver(grouped, refusedGroups));
+    const failures = await failuresOf(grouped.rowsOfFunction(refusedGroups));
     expect(failures.map(({ input }) => input).sort()).toEqual([...(await grouped.members())].sort());
     expect(new Set(failures.map(({ error }) => error))).toEqual(new Set(["no group is read"]));
   });
@@ -232,11 +233,11 @@ describe("whether a collection is monotone", () => {
 
   it("is not so for groups, nor for what is read of them", () => {
     const grouped = shopRows.groupedBy("home");
-    const shops = indexOver(grouped, shopsOfHome);
+    const shops = grouped.rowsOfFunction(shopsOfHome);
     expect(grouped.isMonotone).toBe(false);
     expect(shops.isMonotone).toBe(false);
     expect(shops.rowsWhere("city", "Porto").isMonotone).toBe(false);
     expect(shops.results.isMonotone).toBe(false);
-    expect(shops.union(indexOver(heldBlobs, shopsOfHome)).isMonotone).toBe(false);
+    expect(shops.union(heldBlobs.rowsOfFunction(shopsOfHome)).isMonotone).toBe(false);
   });
 });

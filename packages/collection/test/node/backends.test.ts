@@ -17,7 +17,6 @@ import {
   FunctionTable,
   failureSchema,
   heldBlobs,
-  indexOver,
   NamedFunction,
   successSchema,
 } from "../../src/index.ts";
@@ -508,7 +507,9 @@ describe("a store whose backend has its outcomes in a file", () => {
         new FunctionTable([textsOfBlob]),
         nodeDatabase(keptOutcomesPath),
       );
-      const rows = indexOver(heldBlobs, textsOfBlob).boundTo(queryable.collectionOf(await queryable.store.snapshot()));
+      const rows = heldBlobs
+        .rowsOfFunction(textsOfBlob)
+        .boundTo(queryable.collectionOf(await queryable.store.snapshot()));
       const texts: string[] = [];
       for await (const { data } of rows.orderedBy("text")) texts.push(data.text);
       const failures: string[] = [];
@@ -581,7 +582,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       nodeDatabase(files.keptOutcomesPath),
     );
     const rows = await listOf(
-      indexOver(heldBlobs, summaries).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+      heldBlobs.rowsOfFunction(summaries).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
     );
     backend.close();
     const database = openDatabaseAt(files.keptOutcomesPath);

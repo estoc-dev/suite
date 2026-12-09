@@ -6,7 +6,7 @@ import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { CollectionQueryable, FunctionTable, heldBlobs, indexOver, NamedFunction } from "../../src/index.ts";
+import { CollectionQueryable, FunctionTable, heldBlobs, NamedFunction } from "../../src/index.ts";
 import { failuresOf, functionsMade, indexOverRows } from "../objects.ts";
 import {
   first,
@@ -78,16 +78,16 @@ describe("what a store kept of a blob", () => {
     const [words, wordsMadeApart] = [wordsNamedCalling(() => {}), wordsNamedCalling((link) => givenLinks.push(link))];
     const queryable = new CollectionQueryable(new Store(openBlobs()), new FunctionTable([words]), keptOutcomes);
     await keepIn(queryable.store, first, wordless);
-    await wordsOf(indexOver(heldBlobs, words).boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await wordsOf(heldBlobs.rowsOfFunction(words).boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     const otherQueryable = new CollectionQueryable(
       new Store(openBlobs()),
       new FunctionTable([wordsMadeApart]),
       keptOutcomes,
     );
     await keepIn(otherQueryable.store, first, wordless);
-    const wordsAgain = indexOver(heldBlobs, wordsMadeApart).boundTo(
-      otherQueryable.collectionOf(await otherQueryable.store.snapshot()),
-    );
+    const wordsAgain = heldBlobs
+      .rowsOfFunction(wordsMadeApart)
+      .boundTo(otherQueryable.collectionOf(await otherQueryable.store.snapshot()));
     expect(await wordsOf(wordsAgain)).toEqual(["a"]);
     expect(await failuresOf(wordsAgain)).toEqual([{ input: wordless.link, error: "no words" }]);
     expect(givenLinks).toEqual([]);
@@ -104,7 +104,7 @@ describe("what a store kept of a blob", () => {
     );
     const queryable = new CollectionQueryable(new Store(openBlobs()), new FunctionTable([words]), keptOutcomes);
     await keepIn(queryable.store, first);
-    await wordsOf(indexOver(heldBlobs, words).boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await wordsOf(heldBlobs.rowsOfFunction(words).boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     const termSchema = schema("Term", { word: string() });
     for (const [rows, termsName] of [
       [wordSchema, crypto.randomUUID()],
@@ -119,7 +119,7 @@ describe("what a store kept of a blob", () => {
       await keepIn(otherQueryable.store, first);
       expect(
         await wordsOf(
-          indexOver(heldBlobs, terms).boundTo(otherQueryable.collectionOf(await otherQueryable.store.snapshot())),
+          heldBlobs.rowsOfFunction(terms).boundTo(otherQueryable.collectionOf(await otherQueryable.store.snapshot())),
         ),
       ).toEqual(["term"]);
       expect(givenLinks).toContain(first.link);

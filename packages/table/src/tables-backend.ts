@@ -32,7 +32,7 @@ import {
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
-import { givesObjects, holdsColumnOf, isMembers } from "./expression.ts";
+import { givesObjects, holdsColumnOf, isMembers, refuseRowsOfFunction } from "./expression.ts";
 
 export interface Row {
   readonly source: Link<unknown>;
@@ -202,6 +202,7 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
     );
   }
   if (expression.of === "rowsJoinedAt") return sqlRowsJoined(expression, blobCount);
+  if (expression.of === "rowsOfFunction") return refuseRowsOfFunction(expression);
   const rows = sqlRowsOf(expression.rows, blobCount);
   if (expression.of === "rowsWhere") {
     const { rowSchema, field, value } = expression;

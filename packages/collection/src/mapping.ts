@@ -13,7 +13,9 @@ import {
 } from "@estoc/object";
 import {
   entrySchema,
+  type FunctionName,
   type JoinReach,
+  type NamedFunction,
   type RowsJoinedAt,
   type RowsTaking,
   rowsLinkedAt,
@@ -21,7 +23,7 @@ import {
 } from "@estoc/query";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import type { RowsExpression } from "./expression.ts";
+import type { IndexRows, RowsExpression } from "./expression.ts";
 
 /**
  * must: the definition says all that the rows depend on besides the blob and its closure, but for a
@@ -39,11 +41,6 @@ export interface Mapping<F extends ValueMap> {
 
 export interface BoundMapping<F extends ValueMap> {
   rowsOf(blob: BlobWithClosure): AsyncIterable<EncodedObject<F>>;
-}
-
-export interface HeldBlob {
-  readonly link: Link<unknown>;
-  readonly bytes: Uint8Array;
 }
 
 const linkTo = <T>({ link }: { readonly link: Link<T> }): LinkValue<T> => new LinkValue(link);
@@ -172,41 +169,6 @@ export function mappingOfEntries({
   return { definition: encodeObject(entriesOfRowsSchema, { rows: linkTo(rows), field, reach }), boundTo: () => bound };
 }
 
-/** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
-export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
-
-type RowsOfBlob<F extends ValueMap> = (blob: HeldBlob, reader: Reader) => Iterable<F> | AsyncIterable<F>;
-
-let rowsFunctionOf: <F extends ValueMap>(named: NamedFunction<F>) => RowsOfBlob<F>;
-
-/**
- * - must: the rows depend on the closure of what is read alone, which is all that `reader` gives,
- *   as the rows of a blob are kept for wherever it is read. What depends on what else is written,
- *   such as whether something replaced an object, is worked out from the rows when they are read.
- * - must: what `rowsOf` did with a blob is kept under `name` and `rows`, and a function of that name
- *   is taken to do the same with that blob each time. Nothing checks that it does, so give another
- *   name to a function that would give other rows of some blob or the same in another order, throw
- *   where the other gave rows, or throw with another message, as after a change to what it calls.
- */
-export class NamedFunction<F extends ValueMap> {
-  readonly name: FunctionName;
-  readonly label: string;
-  readonly rows: Schema<F>;
-  readonly #rowsOf: RowsOfBlob<F>;
-
-  static {
-    rowsFunctionOf = (named) => named.#rowsOf;
-  }
-
-  // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a table holds functions of any rows.
-  constructor(name: FunctionName, label: string, rows: Schema<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
-    this.name = name;
-    this.label = label;
-    this.rows = rows;
-    this.#rowsOf = rowsOf;
-  }
-}
-
 let functionIn: <F extends ValueMap>(functions: FunctionTable, name: FunctionName, rows: Schema<F>) => NamedFunction<F>;
 
 export class FunctionTable {
@@ -239,10 +201,10 @@ export function mappingNamed<F extends ValueMap>(name: FunctionName, rows: Schem
   return {
     definition: encodeObject(rowsNamedSchema, { name, rows: linkTo(rows) }),
     boundTo(functions) {
-      const rowsOf = rowsFunctionOf(functionIn(functions, name, rows));
+      const named = functionIn(functions, name, rows);
       return {
         async *rowsOf({ link, bytes, reader, closure }) {
-          for await (const row of rowsOf({ link, bytes }, reader)) {
+          for await (const row of named.rowsOfBlob({ link, bytes }, reader)) {
             const object = encodeObject(rows, row);
             for (const linked of linksIn(object.data))
               if (!closure.has(linked))
@@ -254,3 +216,6 @@ export function mappingNamed<F extends ValueMap>(name: FunctionName, rows: Schem
     },
   };
 }
+
+export const mappingOfIndex = (rows: IndexRows): Mapping<ValueMap> =>
+  rows.of === "rowsOfObjects" ? mappingOfObjects : mappingNamed(rows.name, rows.rowSchema);

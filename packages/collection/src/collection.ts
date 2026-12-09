@@ -8,8 +8,10 @@ import {
   type LinkedRow,
   linksAt,
   type MemberOf,
+  type NamedFunction,
   rowsJoinedAt,
   rowsLinkedAt,
+  rowsOfFunction,
   rowsOfSchema,
   rowsUnion,
   rowsWhere,
@@ -18,18 +20,12 @@ import {
 } from "@estoc/query";
 import type { DataOf } from "@estoc/schema";
 import { type RecordData, recordSchema } from "@estoc/store";
-import { isMonotone, type MembersExpression, type RowsExpression, type RowsMapped } from "./expression.ts";
-import { heldObjectSchema, type Mapping, mappingNamed, mappingOfObjects, type NamedFunction } from "./mapping.ts";
+import { type IndexRows, isMonotone, type MembersExpression, type RowsExpression } from "./expression.ts";
+import { heldObjectSchema, mappingOfIndex } from "./mapping.ts";
 import { Stretch } from "./outcomes-backend.ts";
 import type { Source } from "./source.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
-
-const rowsMapped = <F extends ValueMap>(
-  rowSchema: Schema<F>,
-  members: MembersExpression,
-  mapping: Mapping<F>,
-): RowsMapped<F> => ({ of: "rowsMapped", rowSchema, members, mapping });
 
 // why: a queryable reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
 export let expressionOf: (collection: Collection) => MembersExpression;
@@ -92,7 +88,11 @@ export class Collection {
   }
 
   rowsOfObjects(): Index<DataOf<typeof heldObjectSchema>> {
-    return new Index(rowsMapped(heldObjectSchema, this.#expression, mappingOfObjects), this.#source);
+    return new Index({ of: "rowsOfObjects", members: this.#expression, rowSchema: heldObjectSchema }, this.#source);
+  }
+
+  rowsOfFunction<F extends ValueMap>(named: NamedFunction<F>): Index<F> {
+    return new Index(rowsOfFunction(this.#expression, named), this.#source);
   }
 
   rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {
@@ -282,9 +282,9 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
 }
 
 export class Index<F extends ValueMap> extends UniformCollection<F> {
-  readonly #rows: RowsMapped<F>;
+  readonly #rows: IndexRows<F>;
 
-  constructor(rows: RowsMapped<F>, source?: Source) {
+  constructor(rows: IndexRows<F>, source?: Source) {
     super(rows, source);
     this.#rows = rows;
   }
@@ -294,16 +294,12 @@ export class Index<F extends ValueMap> extends UniformCollection<F> {
    * the same one; it does not tell indexes apart.
    */
   get definition(): EncodedObject {
-    return this.#rows.mapping.definition;
+    return mappingOfIndex(this.#rows).definition;
   }
 
   override boundTo(sourced: Collection): Index<F> {
     return new Index(this.#rows, sourceOf(sourced));
   }
-}
-
-export function indexOver<F extends ValueMap>(collection: Collection, { name, rows }: NamedFunction<F>): Index<F> {
-  return new Index(rowsMapped(rows, expressionOf(collection), mappingNamed(name, rows)), sourceOf(collection));
 }
 
 export const heldObjects = heldBlobs.rowsOfObjects();

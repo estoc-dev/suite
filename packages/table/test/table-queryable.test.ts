@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import { heldBlobs, type Rows } from "@estoc/query";
+import { heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
@@ -67,6 +67,30 @@ describe("the rows a table queryable reads", () => {
     }
     const linkedByCased = heldBlobs.rowsOf(cased).rowsTaking(schema("Count", { count: integer() }));
     await expect(queryable.rowCountOf(snapshot, linkedByCased.field("count", "value").rows())).rejects.toThrow(refusal);
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are refused where a function gives them or any rows they read, and no table is made", async () => {
+    const cardsOfBlob = new NamedFunction(crypto.randomUUID(), "cards", card, () => []);
+    const given = heldBlobs.rowsOfFunction(cardsOfBlob);
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal = `rows of Card are given by the function named ${cardsOfBlob.name}, and tables read no rows that a function gives`;
+
+    const reading: readonly Rows<ValueMap>[] = [
+      given,
+      given.rowsWhere("at", 1),
+      given.rowsTaking(other).field("at", "at").rows(),
+      given.linksAt("to").rowsOf(other),
+      cards.union(given),
+      cards.rowsJoinedAt("to", given),
+      given.rowsJoinedAtClosureOf("to", heldBlobs),
+    ];
+    for (const rows of reading) {
+      await expect(queryable.rowsOf(snapshot, rows, [])).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+    }
     expect(tablesKeptOn(store)).toEqual([]);
   });
 

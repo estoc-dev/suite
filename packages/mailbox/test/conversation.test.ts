@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable, FunctionTable, indexOver, NamedFunction, recordedStatements } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, NamedFunction, recordedStatements } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
@@ -39,7 +39,7 @@ const deliveriesOfStatement = new NamedFunction(
     }
   },
 );
-const deliveries = indexOver(recordedStatements, deliveriesOfStatement);
+const deliveries = recordedStatements.rowsOfFunction(deliveriesOfStatement);
 
 const newQueryable = () =>
   new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable([deliveriesOfStatement]));

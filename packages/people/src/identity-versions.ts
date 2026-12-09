@@ -1,4 +1,4 @@
-import { type Collection, heldBlobs, type Index, indexOver, NamedFunction } from "@estoc/collection";
+import { type Collection, heldBlobs, type Index, NamedFunction } from "@estoc/collection";
 import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
@@ -26,7 +26,7 @@ export const identityVersionsOfBlob = new NamedFunction(
 );
 
 export function identityVersionsOver(collection: Collection): Index<IdentityVersionData> {
-  return indexOver(collection, identityVersionsOfBlob);
+  return collection.rowsOfFunction(identityVersionsOfBlob);
 }
 
 /**

@@ -11,11 +11,13 @@ import {
   type RowsExpression,
   rowsJoinedAt,
   rowsLinkedAt,
+  rowsOfFunction,
   rowsOfSchema,
   rowsUnion,
   rowsWhere,
   TakenFields,
 } from "./expression.ts";
+import type { NamedFunction } from "./named-function.ts";
 
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
@@ -131,6 +133,10 @@ export class Links {
 
   rowsOf<F extends ValueMap>(rowSchema: Schema<F>): Rows<F> {
     return new Rows(rowsOfSchema(this.members, rowSchema));
+  }
+
+  rowsOfFunction<F extends ValueMap>(named: NamedFunction<F>): Rows<F> {
+    return new Rows(rowsOfFunction(this.members, named));
   }
 }
 

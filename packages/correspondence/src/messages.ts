@@ -1,4 +1,4 @@
-import { heldBlobs, type Index, indexOver, NamedFunction, readGroupOfRows } from "@estoc/collection";
+import { heldBlobs, type Index, NamedFunction, readGroupOfRows } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import { outboundSchema, recordedOutbounds } from "@estoc/mailbox";
 import { type EncodedObject, readObjectNaming } from "@estoc/object";
@@ -68,7 +68,6 @@ export const signedMessageOfMessage = new NamedFunction(
  * - must: the function table of a collection queryable that reads this index holds `correspondenceFunctions`, the
  *   `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
-export const messages: Index<SignedMessageData> = indexOver(
-  rowsOfMessages.groupedBy("message"),
-  signedMessageOfMessage,
-);
+export const messages: Index<SignedMessageData> = rowsOfMessages
+  .groupedBy("message")
+  .rowsOfFunction(signedMessageOfMessage);

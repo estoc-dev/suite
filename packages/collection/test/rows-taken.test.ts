@@ -21,7 +21,6 @@ import {
   heldBlobs,
   heldObjectSchema,
   heldObjects,
-  indexOver,
   recordedStatements,
   type UniformCollection,
 } from "../src/index.ts";
@@ -356,7 +355,7 @@ describe("the definition of an index", () => {
 
   it("says, of rows that a function gives, its name and the schema of the rows", () => {
     const untitled = functionGiving(titled, () => []);
-    const { definition } = indexOver(recordedStatements, untitled);
+    const { definition } = recordedStatements.rowsOfFunction(untitled);
     expect(definition.link).toBe(mappingNamed(untitled.name, titled).definition.link);
     expect(definition.data).toEqual({ name: untitled.name, rows: linkTo(titled) });
   });

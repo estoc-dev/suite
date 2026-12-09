@@ -1,4 +1,4 @@
-import { type FunctionName, heldBlobs, indexOver, NamedFunction, readGroupOfRows } from "@estoc/collection";
+import { type FunctionName, heldBlobs, NamedFunction, readGroupOfRows } from "@estoc/collection";
 import { type EncodedObject, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
 import { verifiedSignaturesOf } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
@@ -52,15 +52,13 @@ export const mailboxServiceFunctions: readonly NamedFunction<ValueMap>[] = [
   leastAcknowledgementOfTransport,
 ];
 
-const acknowledgementOfEachAcceptance = indexOver(
-  acknowledgements.groupedBy("acceptance"),
-  leastAcknowledgementOfAcceptance,
-);
+const acknowledgementOfEachAcceptance = acknowledgements
+  .groupedBy("acceptance")
+  .rowsOfFunction(leastAcknowledgementOfAcceptance);
 
-const acknowledgementOfEachTransport = indexOver(
-  openedMailboxes.groupedBy("transport"),
-  leastAcknowledgementOfTransport,
-);
+const acknowledgementOfEachTransport = openedMailboxes
+  .groupedBy("transport")
+  .rowsOfFunction(leastAcknowledgementOfTransport);
 
 /**
  * why: requests of one acceptance at once can each sign an acknowledgement, and every service

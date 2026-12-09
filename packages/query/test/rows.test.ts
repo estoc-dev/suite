@@ -7,6 +7,7 @@ import {
   fieldsOrderingRows,
   type HeldBlobs,
   heldBlobs,
+  NamedFunction,
   type Rows,
   type RowsExpression,
   type RowsGiven,
@@ -177,6 +178,40 @@ describe("rows taken of others", () => {
     expect(() => receiptsOfParcels.rowsTaking(moment).fieldAt("at", "left", "note")).toThrow(
       "a row of Receipt has no field note",
     );
+  });
+});
+
+describe("the rows a function gives of each member", () => {
+  const destinationOfBlob = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
+
+  it("are of the schema that the function gives rows of, which the types say", () => {
+    const given = heldBlobs.rowsOfFunction(destinationOfBlob);
+    expect(given.rowSchema).toBe(destination);
+    expectTypeOf(given).toEqualTypeOf<Rows<DataOf<typeof destination>>>();
+  });
+
+  it("are told by the name of the function, and the expression holds nothing else of it", () => {
+    expect(parcels.linksAt("to").rowsOfFunction(destinationOfBlob).expression).toEqual({
+      of: "rowsOfFunction",
+      members: { of: "linksAt", rows: parcels.expression, field: "to" },
+      name: destinationOfBlob.name,
+      rowSchema: destination,
+    });
+  });
+
+  it("are, to the compiler, given by what `NamedFunction` made and by no object that holds the same", () => {
+    const { name, label, rows } = destinationOfBlob;
+    // @ts-expect-error: the function is told by what `NamedFunction` made.
+    heldBlobs.rowsOfFunction({ name, label, rows, rowsOfBlob: () => [] });
+  });
+
+  it("are rows as those of a schema are: compared, taken of, joined and put together, which the types take", () => {
+    const given = heldBlobs.rowsOfFunction(destinationOfBlob);
+    expectTypeOf(given.rowsWhere("to", new LinkValue(parcel.link)).union(destinations)).toEqualTypeOf(destinations);
+    expectTypeOf(given.rowsJoinedAt("to", parcels)).toEqualTypeOf<
+      Rows<EntryData<DataOf<typeof destination>, Parcel>>
+    >();
+    expect(given.rowsTaking(destination).field("to", "to").rows().rowSchema).toBe(destination);
   });
 });
 

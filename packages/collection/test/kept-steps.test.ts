@@ -4,7 +4,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { CollectionQueryable, collectionOf, heldBlobs, indexOver, type UniformCollection } from "../src/index.ts";
+import { CollectionQueryable, collectionOf, heldBlobs, type UniformCollection } from "../src/index.ts";
 import { failuresOf, functionGiving, functionsMade, indexOverObjects } from "./objects.ts";
 import {
   first,
@@ -168,10 +168,7 @@ describe("what a store kept of a blob", () => {
 
   it("is not read by an index over its rows where the bytes kept for a row are those of another", async () => {
     const words = wordsCalling(() => {});
-    const lengths = indexOver(
-      words,
-      functionGiving(lengthSchema, () => [{ length: 1 }]),
-    );
+    const lengths = words.rowsOfFunction(functionGiving(lengthSchema, () => [{ length: 1 }]));
     const backend = new BlobsBackend(memoryDatabase());
     const queryable = await queryableIn(backend);
     const lengthsRead = async () => {

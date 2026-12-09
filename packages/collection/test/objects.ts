@@ -13,7 +13,6 @@ import {
   failureSchema,
   type HeldBlob,
   type Index,
-  indexOver,
   NamedFunction,
   recordedStatements,
   type UniformCollection,
@@ -69,7 +68,7 @@ export function indexOverObjects<S extends ValueMap, F extends ValueMap>(
   rowSchema: Schema<F>,
   rows: (object: EncodedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Index<F> {
-  return indexOver(collection, functionOverObjects(objectSchema, rowSchema, rows));
+  return collection.rowsOfFunction(functionOverObjects(objectSchema, rowSchema, rows));
 }
 
 export function indexOverRows<S extends ValueMap, F extends ValueMap>(

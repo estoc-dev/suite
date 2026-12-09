@@ -1,3 +1,4 @@
+export { type FunctionName, type HeldBlob, NamedFunction } from "@estoc/query";
 export {
   type Collection,
   type FieldNames,
@@ -5,7 +6,6 @@ export {
   heldObjects,
   heldObjectsOf,
   type Index,
-  indexOver,
   type OrderedRows,
   type PartialUniformCollection,
   recordedStatements,
@@ -14,7 +14,7 @@ export {
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
 export { CollectionQueryable } from "./collection-queryable.ts";
 export { type GroupData, type GroupObject, type GroupOfRows, groupSchema, readGroupOfRows } from "./group.ts";
-export { type FunctionName, FunctionTable, type HeldBlob, heldObjectSchema, NamedFunction } from "./mapping.ts";
+export { FunctionTable, heldObjectSchema } from "./mapping.ts";
 export type {
   KeptObject,
   KeptOutcome,

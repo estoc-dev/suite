@@ -10,6 +10,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
+import type { FunctionName, NamedFunction } from "./named-function.ts";
 
 export interface RowsGiven<F extends ValueMap = ValueMap> {
   readonly rowSchema: Schema<F>;
@@ -32,6 +33,16 @@ export interface LinksAt<R> {
 export interface RowsOfSchema<M, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsOf";
   readonly members: M;
+}
+
+/**
+ * why: the function is told by its name alone, so an expression is data, and a queryable that runs
+ * functions looks the name up among those it was given.
+ */
+export interface RowsOfFunction<M, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsOfFunction";
+  readonly members: M;
+  readonly name: FunctionName;
 }
 
 export type ComparedValue = LinkValue<unknown> | string | number | boolean;
@@ -94,6 +105,7 @@ export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
  */
 export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOfSchema<MembersExpression, F>
+  | RowsOfFunction<MembersExpression, F>
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
@@ -245,6 +257,11 @@ export const rowsOfSchema = <M, F extends ValueMap>(members: M, rowSchema: Schem
   members,
   rowSchema,
 });
+
+export const rowsOfFunction = <M, F extends ValueMap>(
+  members: M,
+  { name, rows }: NamedFunction<F>,
+): RowsOfFunction<M, F> => ({ of: "rowsOfFunction", members, name, rowSchema: rows });
 
 export function linksAt<R extends RowsGiven>(rows: R, field: string): LinksAt<R> {
   requireLinkAt(rows.rowSchema, field);

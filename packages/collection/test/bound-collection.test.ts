@@ -3,14 +3,7 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import {
-  type Collection,
-  CollectionQueryable,
-  failureSchema,
-  heldBlobs,
-  indexOver,
-  successSchema,
-} from "../src/index.ts";
+import { type Collection, CollectionQueryable, failureSchema, heldBlobs, successSchema } from "../src/index.ts";
 import { functionGiving, functionOverObjects, functionsMade, heldLinksIn, indexOverObjects } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -233,8 +226,8 @@ describe("what is made of a collection bound to a snapshot", () => {
     expect(await namesOf(snapshot.rowsOf(shop))).toEqual(["open", "shut"]);
     expect(await namesOf(shopRowsAmong(snapshot))).toEqual(["open", "shut"]);
     expect(await namesOf(snapshot.rowsOf(shop).rowsWhere("count", 2))).toEqual(["open"]);
-    expect(await namesOf(indexOver(snapshot, upperShops))).toEqual(["OPEN", "SHUT"]);
-    expect(await rowsOf(indexOver(snapshot, oneCity))).toHaveLength(1);
+    expect(await namesOf(snapshot.rowsOfFunction(upperShops))).toEqual(["OPEN", "SHUT"]);
+    expect(await rowsOf(snapshot.rowsOfFunction(oneCity))).toHaveLength(1);
   });
 
   it("reads the rows of the snapshot, whether they are selected, followed, joined or put together", async () => {

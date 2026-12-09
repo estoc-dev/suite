@@ -25,7 +25,8 @@ const note = encodeObject(noteSchema, { text: "signed" });
 const image = new TextEncoder().encode("an image");
 const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "signed" });
-const signedBlobs = [note.bytes, card.bytes, image, ...noteSchema.blobs, ...cardSchema.blobs];
+const misfitNote = objectFormat.encode(new ObjectValue(noteSchema.link, { text: 1 }));
+const signedBlobs = [note.bytes, misfitNote, card.bytes, image, ...noteSchema.blobs, ...cardSchema.blobs];
 
 async function signatureBy(fill: number, object: { readonly link: Link<unknown> }): Promise<Signature> {
   const by = signer(ed25519, fill);
@@ -133,7 +134,7 @@ describe("the verified signatures over a collection", () => {
 describe("the verified signatures of a schema", () => {
   const noteSignatures = verifiedSignaturesOf(noteSchema, heldBlobs);
 
-  it("hold the row of each Signature held that signs an object that names the schema", async () => {
+  it("hold the row of each Signature held that signs an object that fits the schema", async () => {
     const noteSignature = await signatureBy(37, note);
     const cardSignature = await signatureBy(37, card);
     const imageSignature = await signatureBy(37, { link: linkOf(image) });
@@ -171,6 +172,7 @@ describe("the verified signatures of a schema", () => {
 
   it.each([
     ["an object of another schema", card.link],
+    ["an object that names the schema and does not fit it", linkOf(misfitNote)],
     ["what is not an object", linkOf(image)],
   ])("do not fail on a Signature over %s that would not verify", async (_, object) => {
     const noteSignature = await signatureBy(39, note);
@@ -179,6 +181,12 @@ describe("the verified signatures of a schema", () => {
       [retargetedSignature.link],
       [retargetedSignature.bytes, ...noteSignature.signedIdentity.blobs],
     );
+    expect(await readingOf(queryable, noteSignatures)).toEqual({ data: [], failedInputs: [] });
+  });
+
+  it("hold none of a Signature that verifies and signs an object that names the schema and does not fit it", async () => {
+    const misfitSignature = await signatureBy(42, { link: linkOf(misfitNote) });
+    const queryable = await queryableHolding([misfitSignature.link], misfitSignature.blobs);
     expect(await readingOf(queryable, noteSignatures)).toEqual({ data: [], failedInputs: [] });
   });
 

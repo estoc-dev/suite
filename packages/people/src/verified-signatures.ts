@@ -1,6 +1,6 @@
 import {
   type Collection,
-  heldObjects,
+  heldBlobs,
   type Index,
   indexOver,
   NamedFunction,
@@ -63,14 +63,11 @@ export function verifiedSignatureRowsOf(
 }
 
 /**
- * why: a Signature that signs anything but an object that names `schema` is left out before it is
- * verified, so the index does not fail on one that would not verify.
+ * why: a Signature that signs anything but a row of `schema` is left out before it is verified, so
+ * the index does not fail on one that would not verify.
  */
 export function verifiedSignaturesOf(schema: Schema, collection: Collection): Index<VerifiedSignatureData> {
   return verifiedSignaturesOver(
-    collection
-      .rowsOf(signatures.schema)
-      .rowsJoinedWhere("object", heldObjects.rowsWhere("schema", new LinkValue(schema.link)), "object")
-      .linksAt("left"),
+    collection.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).linksAt("left"),
   );
 }

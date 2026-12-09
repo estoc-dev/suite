@@ -1,4 +1,5 @@
 import {
+  blobsOf,
   type EncodedObject,
   encodeObject,
   type Link,
@@ -16,7 +17,9 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   CollectionQueryable,
+  collectionOf,
   heldBlobs,
+  heldObjects,
   indexOver,
   readGroupOfRows,
   successSchema,
@@ -219,7 +222,63 @@ describe("rows joined at a link to others, read of a source", () => {
   });
 
   it("are refused where the field is not a link", () => {
+    const refusal = "a row of Trip Row may hold no link under name";
     // @ts-expect-error: a string links to nothing.
-    expect(() => trips.rowsJoinedAt("name", routes)).toThrow("a row of Trip Row may hold no link under name");
+    expect(() => trips.rowsJoinedAt("name", routes)).toThrow(refusal);
+    // @ts-expect-error: a string links to nothing.
+    expect(() => trips.rowsJoinedAtLinksOf("name", heldBlobs)).toThrow(refusal);
+    // @ts-expect-error: a string links to nothing.
+    expect(() => trips.rowsJoinedAtClosureOf("name", heldBlobs)).toThrow(refusal);
+  });
+});
+
+describe("rows joined at the links and at the closure of what a link leads to, read of a source", () => {
+  const linked = schema("Linked", { source: link(), target: link() });
+  const linksOfObjects = heldObjects
+    .rowsJoinedAtLinksOf("object", heldBlobs)
+    .rowsTaking(linked)
+    .fieldAt("source", "left", "object")
+    .field("target", "right")
+    .rows();
+  const closureOfTrips = trips.rowsJoinedAtClosureOf("route", heldBlobs);
+
+  it("are of each object and a link written in it where the rows are those of the objects held, and none of a blob that is no object", async () => {
+    const image = new TextEncoder().encode("an image");
+    const queryable = await queryableHolding(north);
+    await queryable.store.commit({ roots: [linkOf(image)], blobs: [image] });
+    const rows = await readOf(queryable, linksOfObjects);
+    const targetsFrom = (source: Link<unknown>) =>
+      rows.filter((row) => row.source.link === source).map(({ target }) => target.link);
+    expect(targetsFrom(north.link).toSorted()).toEqual([trip.link, northward.link].toSorted());
+    expect(targetsFrom(lisbon.link)).toEqual([place.link]);
+    expect(targetsFrom(linkOf(image))).toEqual([]);
+  });
+
+  it("have no failure where a row links to a blob that is no object, which has no link and is its own closure", async () => {
+    const image = new TextEncoder().encode("an image");
+    const pictured = tripTo("pictured", linkOf(image));
+    const queryable = await queryableHolding(north);
+    await queryable.store.commit({ roots: [pictured.link], blobs: [pictured.bytes, image] });
+    const ofPictured = new LinkValue(tripRowOf(pictured).link);
+    const ofLinks = trips.rowsJoinedAtLinksOf("route", heldBlobs);
+    expect(await readOf(queryable, ofLinks.rowsWhere("left", ofPictured))).toEqual([]);
+    expect(
+      (await readOf(queryable, closureOfTrips.rowsWhere("left", ofPictured))).map(({ right }) => right.link),
+    ).toEqual([linkOf(image)]);
+    expect(await failuresOf(await boundIn(queryable, ofLinks))).toEqual([]);
+    expect(await failuresOf(await boundIn(queryable, closureOfTrips))).toEqual([]);
+  });
+
+  it("hold no entry to a blob that is none of the members read, where a collection lists them", async () => {
+    const queryable = await queryableHolding(north, south);
+    const listed = collectionOf([north.link, porto.link, faro.link]);
+    await queryable.store.commit({ roots: [listed.link], blobs: blobsOf(listed) });
+    const entries = await rowsOf(closureOfTrips.boundTo(await queryable.heldCollection(listed.link)));
+    expect(entries.map(({ left, right }) => [left.link, right.link])).toEqual([[tripRowOf(north).link, porto.link]]);
+  });
+
+  it("are monotone where the rows on the left and the members on the right are", () => {
+    expect(closureOfTrips.isMonotone).toBe(true);
+    expect(trips.rowsJoinedAtLinksOf("route", routes.groupedBy("from")).isMonotone).toBe(false);
   });
 });

@@ -11,7 +11,7 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import { type LinkedRow, type RowsTaking, rowsLinkedAt, type TakenValue } from "@estoc/query";
+import { entrySchema, type JoinReach, type RowsTaking, rowsLinkedAt, type TakenValue } from "@estoc/query";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -131,36 +131,36 @@ export const mappingOfObjects: Mapping<DataOf<typeof heldObjectSchema>> = {
   }),
 };
 
-const linkedRowFields = { rows: link<Schema>(), field: string() };
-const rowsOfEachLinkSchema = schema("Rows Of Each Link", linkedRowFields);
-const rowsOfEachInClosureSchema = schema("Rows Of Each In Closure", linkedRowFields);
+const entriesOfRowsSchema = schema("Entries Of Rows", { rows: link<Schema>(), field: string(), reach: string() });
 
-function mappingOfEachLinked<N extends string>(
-  definitionSchema: Schema<DataOf<typeof rowsOfEachLinkSchema>>,
-  rows: Schema<LinkedRow<N>>,
-  field: N,
-  linksOf: (linkedBlob: BlobWithClosure) => Iterable<Link<unknown>>,
-): Mapping<ValueMap> {
-  const bound: BoundMapping<ValueMap> = {
-    async *rowsOf(blob) {
-      const row = await blob.objectOf(rows);
-      if (row === undefined) return;
-      for (const link of linksOf(await blob.blobAt(row.data[field].link)))
-        yield encodeObject(rows, { ...row.data, [field]: new LinkValue(link) });
-    },
-  };
-  return { definition: encodeObject(definitionSchema, { rows: linkTo(rows), field }), boundTo: () => bound };
+async function linksReachedOf(
+  row: BlobWithClosure,
+  linked: Link<unknown>,
+  reach: JoinReach,
+): Promise<Iterable<Link<unknown>>> {
+  if (reach === "itself") return [linked];
+  const linkedBlob = await row.blobAt(linked);
+  return reach === "links" ? linkedBlob.links : linkedBlob.closure.keys();
 }
 
 /**
- * why: a schema says that a field holds a link, and not what the link leads to, so the rows given are
- * of the schema of the rows read.
+ * - why: a row on the left alone tells every link that an entry of it may hold on the right, so its
+ *   entries are given of that row in a step that is kept, whatever is on the right. Those whose right
+ *   is no member there are left out as the rows are read.
+ * - must: `rows` may hold no value but a link under `field`.
  */
-export const mappingOfEachLinkFrom = <N extends string>(rows: Schema<LinkedRow<N>>, field: N): Mapping<ValueMap> =>
-  mappingOfEachLinked(rowsOfEachLinkSchema, rows, field, (linkedBlob) => linkedBlob.links);
-
-export const mappingOfEachInClosureAt = <N extends string>(rows: Schema<LinkedRow<N>>, field: N): Mapping<ValueMap> =>
-  mappingOfEachLinked(rowsOfEachInClosureSchema, rows, field, (linkedBlob) => linkedBlob.closure.keys());
+export function mappingOfEntries(rows: Schema, field: string, reach: JoinReach): Mapping<DataOf<typeof entrySchema>> {
+  const bound: BoundMapping<DataOf<typeof entrySchema>> = {
+    async *rowsOf(blob) {
+      const row = await blob.objectOf(rows);
+      if (row === undefined) return;
+      const linked = memberOf(row.data, field) as LinkValue<unknown>;
+      for (const link of await linksReachedOf(blob, linked.link, reach))
+        yield encodeObject(entrySchema, { left: linkTo(row), right: new LinkValue(link) });
+    },
+  };
+  return { definition: encodeObject(entriesOfRowsSchema, { rows: linkTo(rows), field, reach }), boundTo: () => bound };
+}
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;

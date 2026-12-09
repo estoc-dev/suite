@@ -67,16 +67,23 @@ export interface RowsUnion<R, F extends ValueMap = ValueMap> extends RowsGiven<F
  */
 export const entrySchema = schema("Entry", { left: link(), right: link() });
 
-export type EntryData<L extends ValueMap = ValueMap, R extends ValueMap = ValueMap> = {
+export type EntryData<L extends ValueMap = ValueMap, T = EncodedObject> = {
   readonly left: LinkValue<EncodedObject<L>>;
-  readonly right: LinkValue<EncodedObject<R>>;
+  readonly right: LinkValue<T>;
 };
 
-export interface RowsJoinedAt<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export type JoinReach = "itself" | "links" | "closure";
+
+/**
+ * why: what stands on the right is a parameter apart from the rows, since an entry is given of any
+ * member there and not of a row alone.
+ */
+export interface RowsJoinedAt<R, M, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsJoinedAt";
   readonly left: R;
   readonly field: string;
-  readonly right: R;
+  readonly reach: JoinReach;
+  readonly right: M;
 }
 
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
@@ -90,12 +97,16 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
-  | RowsJoinedAt<RowsExpression, F>;
+  | RowsJoinedAt<RowsExpression, RowsExpression | MembersExpression, F>;
 
-export const rowsOnSide = <R>(
-  { left, right }: { readonly left: R; readonly right: R },
+/** must: of what may stand on the right of a join, the rows alone hold a `rowSchema`. */
+export function rowsOnSide<R extends RowsGiven, M extends object>(
+  { left, right }: { readonly left: R; readonly right: R | M },
   field: string,
-): R | undefined => (field === "left" ? left : field === "right" ? right : undefined);
+): R | undefined {
+  if (field === "left") return left;
+  return field === "right" && "rowSchema" in right ? (right as R) : undefined;
+}
 
 type RowsOfAnyKind = RowsGiven & { readonly of: string };
 
@@ -112,7 +123,7 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
 export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined {
   switch (rows.of) {
     case "rowsJoinedAt":
-      return rowsOnSide(rows as RowsJoinedAt<RowsOfAnyKind>, field);
+      return rowsOnSide(rows as RowsJoinedAt<RowsOfAnyKind, object>, field);
     case "rowsWhere":
       return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind>).rows, field);
     default:
@@ -264,15 +275,18 @@ export function rowsUnion<F extends ValueMap, Rs extends readonly [RowsGiven<F>,
   return { of: "rowsUnion", rowSchema, rows };
 }
 
-// why: the compiler is told which rows each side links to, and the one schema of entries says it of neither.
-const entrySchemaOf = <L extends ValueMap, G extends ValueMap>(): Schema<EntryData<L, G>> =>
-  entrySchema as Schema<ValueMap> as Schema<EntryData<L, G>>;
+// why: the compiler is told what each side links to, and the one schema of entries says it of neither.
+const entrySchemaOf = <L extends ValueMap, T>(): Schema<EntryData<L, T>> =>
+  entrySchema as Schema<ValueMap> as Schema<EntryData<L, T>>;
 
-export function rowsJoinedAt<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
+export type MemberOf<M> = M extends RowsGiven<infer G> ? EncodedObject<G> : unknown;
+
+export function rowsJoinedAt<L extends ValueMap, A extends RowsGiven<L>, M extends object>(
   left: A & RowsGiven<L>,
   field: string,
-  right: B & RowsGiven<G>,
-): RowsJoinedAt<A | B, EntryData<L, G>> {
+  reach: JoinReach,
+  right: M,
+): RowsJoinedAt<A, M, EntryData<L, MemberOf<M>>> {
   requireLinkAt(left.rowSchema, field);
-  return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, right };
+  return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, reach, right };
 }

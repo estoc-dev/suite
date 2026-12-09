@@ -13,6 +13,7 @@ export {
   namedSchemaOf,
   objectValueAt,
   type Reader,
+  readBlob,
   readObject,
   readObjectFitting,
   readObjectNaming,

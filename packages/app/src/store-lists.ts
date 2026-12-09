@@ -67,11 +67,11 @@ const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, heldBlobs, (blob, 
 export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
 
 export const heldLinks = heldObjects
+  .rowsJoinedAtLinksOf("object", heldBlobs)
   .rowsTaking(heldLinkSchema)
-  .field("target", "object")
-  .field("source", "object")
-  .rows()
-  .rowsOfEachLinkFrom("target");
+  .field("target", "right")
+  .fieldAt("source", "left", "object")
+  .rows();
 
 export const storeLists: readonly List[] = [
   recordsList,

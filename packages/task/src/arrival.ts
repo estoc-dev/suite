@@ -1,4 +1,11 @@
-import { type Index, indexOver, NamedFunction, readGroupOfRows, recordedStatements } from "@estoc/collection";
+import {
+  heldBlobs,
+  type Index,
+  indexOver,
+  NamedFunction,
+  readGroupOfRows,
+  recordedStatements,
+} from "@estoc/collection";
 import type { ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import { inboundSchema } from "./inbound.ts";
@@ -34,6 +41,12 @@ export const arrivalFunctions: readonly NamedFunction<ValueMap>[] = [earliestArr
  * by someone else change no time unless they are recorded as coming in.
  */
 export const earliestArrivals: Index<ArrivalData> = indexOver(
-  rootArrivals.rowsOfEachInClosureAt("object").groupedBy("object"),
+  rootArrivals
+    .rowsJoinedAtClosureOf("object", heldBlobs)
+    .rowsTaking(arrivalSchema)
+    .field("object", "right")
+    .fieldAt("at", "left", "at")
+    .rows()
+    .groupedBy("object"),
   earliestArrivalOfObject,
 );

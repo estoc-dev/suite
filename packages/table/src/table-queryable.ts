@@ -2,14 +2,22 @@ import {
   type EncodedObject,
   encodeObject,
   encodeObjectAt,
+  type Link,
+  readBlob,
   readObjectFitting,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
 import { fieldsOrderingRows, type Queryable, type Rows, type RowsExpression } from "@estoc/query";
-import type { Snapshot, SqliteStore, Store } from "@estoc/store";
+import { linksIn, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
 import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
-import { givesObjects, requireEachFieldReadOf, requireReadOfTables, schemasOfTablesReadBy } from "./expression.ts";
+import {
+  givesObjects,
+  readsLinksOfBlobs,
+  requireEachFieldReadOf,
+  requireReadOfTables,
+  schemasOfTablesReadBy,
+} from "./expression.ts";
 import { type PlacedObject, TablesBackend } from "./tables-backend.ts";
 
 /**
@@ -70,6 +78,16 @@ export class TableQueryable implements Queryable {
 
   async #fillFor(snapshot: Snapshot, expression: RowsExpression): Promise<void> {
     for (const rowSchema of schemasOfTablesReadBy(expression)) await this.#fill(rowSchema, snapshot.blobCount);
+    if (readsLinksOfBlobs(expression)) await this.#fillLinks(snapshot.blobCount);
+  }
+
+  async #fillLinks(blobCount: number): Promise<void> {
+    const filledBlobCount = this.#backend.blobCountFilledOfLinks();
+    if (filledBlobCount !== undefined && filledBlobCount >= blobCount) return;
+    const linksByBlob = new Map<Link<unknown>, Iterable<Link<unknown>>>();
+    for (const link of this.#backend.linksAmongFirst(blobCount, filledBlobCount ?? 0))
+      linksByBlob.set(link, linksIn(link, await readBlob(this.store, link)));
+    this.#backend.fillLinks(linksByBlob, blobCount);
   }
 
   async #fill<F extends ValueMap>(rowSchema: Schema<F>, blobCount: number): Promise<void> {

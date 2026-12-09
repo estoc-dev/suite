@@ -25,7 +25,7 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
-  | RowsJoinedAt<RowsExpression, F>
+  | RowsJoinedAt<RowsExpression, MembersExpression, F>
   | RowsMapped<F>;
 
 /** why: rows are members as well, each by the link of the object it is kept as. */

@@ -1,5 +1,5 @@
 import type { Schema } from "@estoc/object";
-import { type RowsExpression, type RowsUnion, rowsLinkedAt, rowsOnSide } from "@estoc/query";
+import { type MembersExpression, type RowsExpression, type RowsUnion, rowsLinkedAt, rowsOnSide } from "@estoc/query";
 
 /** why: asked of the expression and not of the class of the rows, since a statement is written from the expression alone. */
 export function givesObjects(expression: RowsExpression): boolean {
@@ -15,6 +15,9 @@ export function givesObjects(expression: RowsExpression): boolean {
   }
 }
 
+export const isMembers = (joinedTo: RowsExpression | MembersExpression): joinedTo is MembersExpression =>
+  joinedTo.of === "blobs" || joinedTo.of === "linksAt";
+
 /**
  * why: an entry holds the link of the row on each side, and a statement has the link of an object
  * alone, since it works out no link of a row that is taken of others.
@@ -22,6 +25,7 @@ export function givesObjects(expression: RowsExpression): boolean {
 export function holdsColumnOf(expression: RowsExpression, fieldName: string): boolean {
   switch (expression.of) {
     case "rowsJoinedAt": {
+      if (fieldName === "right" && isMembers(expression.right)) return true;
       const side = rowsOnSide(expression, fieldName);
       return side !== undefined && givesObjects(side);
     }
@@ -32,14 +36,19 @@ export function holdsColumnOf(expression: RowsExpression, fieldName: string): bo
   }
 }
 
+const rowsReadByMembers = (members: MembersExpression): readonly RowsExpression[] =>
+  members.of === "linksAt" ? [members.rows] : [];
+
 function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
   switch (expression.of) {
     case "rowsOf":
-      return expression.members.of === "linksAt" ? [expression.members.rows] : [];
+      return rowsReadByMembers(expression.members);
     case "rowsUnion":
       return expression.rows;
-    case "rowsJoinedAt":
-      return [expression.left, expression.right];
+    case "rowsJoinedAt": {
+      const { left, right } = expression;
+      return [left, ...(isMembers(right) ? rowsReadByMembers(right) : [right])];
+    }
     default:
       return [expression.rows];
   }
@@ -49,6 +58,9 @@ export const schemasOfTablesReadBy = (expression: RowsExpression): Schema[] => [
   ...(expression.of === "rowsOf" ? [expression.rowSchema] : []),
   ...rowsReadBy(expression).flatMap(schemasOfTablesReadBy),
 ];
+
+export const readsLinksOfBlobs = (expression: RowsExpression): boolean =>
+  (expression.of === "rowsJoinedAt" && expression.reach !== "itself") || rowsReadBy(expression).some(readsLinksOfBlobs);
 
 // why: SQLite takes two names of columns for one where they differ in the case of ASCII letters alone.
 const columnNameOf = (fieldName: string): string => fieldName.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
@@ -92,10 +104,14 @@ function requireOneKindIn(union: RowsUnion<RowsExpression>): void {
     );
 }
 
+function requireMembersRead(members: MembersExpression): void {
+  if (members.of === "linksAt") requireFieldRead(members.rows, members.field);
+}
+
 function requireStatementOf(expression: RowsExpression): void {
   switch (expression.of) {
     case "rowsOf":
-      if (expression.members.of === "linksAt") requireFieldRead(expression.members.rows, expression.members.field);
+      requireMembersRead(expression.members);
       break;
     case "rowsWhere":
       requireFieldRead(expression.rows, expression.field);
@@ -113,7 +129,8 @@ function requireStatementOf(expression: RowsExpression): void {
       break;
     case "rowsJoinedAt":
       requireFieldRead(expression.left, expression.field);
-      requireObjects(expression.right, "rows are joined at a link to");
+      if (isMembers(expression.right)) requireMembersRead(expression.right);
+      else requireObjects(expression.right, "rows are joined at a link to");
       break;
   }
 }

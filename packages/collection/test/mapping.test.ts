@@ -8,8 +8,7 @@ import {
   type Mapping,
   mappingNamed,
   mappingOf,
-  mappingOfEachInClosureAt,
-  mappingOfEachLinkFrom,
+  mappingOfEntries,
   mappingOfObjects,
   mappingTaking,
 } from "../src/mapping.ts";
@@ -30,7 +29,7 @@ const cardRowsOf = (rowsRead: Schema) =>
   );
 const titlesOfOwners = (linked: Schema) =>
   mappingTaking(
-    fieldsTakenOf(rowsJoinedAt(heldRowsOf(owned), "owner", heldRowsOf(linked)), titled)
+    fieldsTakenOf(rowsJoinedAt(heldRowsOf(owned), "owner", "itself", heldRowsOf(linked)), titled)
       .takingFieldAt("title", "right", "title")
       .rowsExpression(),
   );
@@ -55,10 +54,12 @@ describe("the definition of a mapping", () => {
     expect(mappingOf(titled).definition.data).toEqual({ rows: linkTo(titled) });
   });
 
-  it("holds, where each link gives a row, the schema of the rows read and the field", () => {
-    const definition = { rows: linkTo(owned), field: "owner" };
-    expect(mappingOfEachLinkFrom(owned, "owner").definition.data).toEqual(definition);
-    expect(mappingOfEachInClosureAt(owned, "owner").definition.data).toEqual(definition);
+  it("holds, where rows give the entries of a join, the schema of the rows, the field and how far the entries reach", () => {
+    expect(mappingOfEntries(owned, "owner", "links").definition.data).toEqual({
+      rows: linkTo(owned),
+      field: "owner",
+      reach: "links",
+    });
   });
 
   it("holds, where a field is taken of what an entry links to, the link it is taken through and the schema of the rows linked to", () => {
@@ -79,8 +80,9 @@ describe("the definition of a mapping", () => {
         titlesOf(card, titled),
         cardRowsOf(card),
         mappingOf(titled),
-        mappingOfEachLinkFrom(owned, "owner"),
-        mappingOfEachInClosureAt(owned, "owner"),
+        mappingOfEntries(owned, "owner", "itself"),
+        mappingOfEntries(owned, "owner", "links"),
+        mappingOfEntries(owned, "owner", "closure"),
         titlesOfOwners(card),
         mappingNamed(noTitles, titled),
       ].map(({ definition }) => definition.link);
@@ -90,7 +92,7 @@ describe("the definition of a mapping", () => {
     expect(new Set(links).size).toBe(links.length);
   });
 
-  it("has another link for other rows, other rows read, another field taken, another field or another name", () => {
+  it("has another link for other rows, other rows read, another field taken, another field, another reach or another name", () => {
     const retitled = schema("Retitled", { title: string() });
     const reowned = schema("Reowned", { owner: link(), keeper: link() });
     const named = schema("Named", { title: string(), name: string() });
@@ -101,8 +103,8 @@ describe("the definition of a mapping", () => {
       [cardRowsOf(card), cardRowsOf(named)],
       [titlesOfOwners(card), titlesOfOwners(named)],
       [mappingOf(titled), mappingOf(retitled)],
-      [mappingOfEachLinkFrom(reowned, "owner"), mappingOfEachLinkFrom(reowned, "keeper")],
-      [mappingOfEachLinkFrom(owned, "owner"), mappingOfEachLinkFrom(reowned, "owner")],
+      [mappingOfEntries(reowned, "owner", "links"), mappingOfEntries(reowned, "keeper", "links")],
+      [mappingOfEntries(owned, "owner", "links"), mappingOfEntries(reowned, "owner", "links")],
       [mappingNamed(noTitles, titled), mappingNamed(titles, titled)],
       [mappingNamed(noTitles, titled), mappingNamed(noTitles, retitled)],
     ];

@@ -4,9 +4,10 @@ import {
   type FieldGiving,
   type FieldGivingAt,
   type FieldTaking,
+  type JoinReach,
   type LinkedRow,
   linksAt,
-  requireLinkAt,
+  type MemberOf,
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfSchema,
@@ -18,15 +19,7 @@ import {
 import type { DataOf } from "@estoc/schema";
 import { type RecordData, recordSchema } from "@estoc/store";
 import { isMonotone, type MembersExpression, type RowsExpression, type RowsMapped } from "./expression.ts";
-import {
-  heldObjectSchema,
-  type Mapping,
-  mappingNamed,
-  mappingOfEachInClosureAt,
-  mappingOfEachLinkFrom,
-  mappingOfObjects,
-  type NamedFunction,
-} from "./mapping.ts";
+import { heldObjectSchema, type Mapping, mappingNamed, mappingOfObjects, type NamedFunction } from "./mapping.ts";
 import { Stretch } from "./outcomes-backend.ts";
 import type { Source } from "./source.ts";
 
@@ -110,27 +103,17 @@ export class Collection {
 /** must: a member may be an attachment or what a stranger sent as well as an object of the store's own. */
 export const heldBlobs: Collection = new Collection({ of: "blobs" });
 
-/**
- * why: the field that the links are put under is told by its name, and a name is not always one key
- * to the compiler, as a field named `10` or one of a schema made with names that are worked out. So
- * the type says of no link in the rows what it leads to.
- */
-type WithLinksToAnything<F> = {
-  readonly [K in keyof F]: F[K] extends LinkValue<unknown> ? LinkValue<unknown> : F[K];
-};
-
-function rowsMappedAt<N extends string>(
-  rows: UniformCollection<LinkedRow<N>>,
-  field: N,
-  mappingAt: (schema: Schema<LinkedRow<N>>, field: N) => Mapping<ValueMap>,
-): UniformCollection<ValueMap> {
-  const expression = rowsExpressionOf(rows);
-  const { rowSchema } = expression;
-  requireLinkAt(rowSchema, field);
-  return new UniformCollection<ValueMap>(
-    rowsMapped(rowSchema, expression, mappingAt(rowSchema, field)),
-    sourceOf(rows),
-  );
+function entriesOf<F extends ValueMap, C extends Collection>(
+  left: UniformCollection<F>,
+  field: string,
+  reach: JoinReach,
+  right: C,
+): UniformCollection<EntryData<F, MemberOf<C>>> {
+  const rows = rowsJoinedAt(rowsExpressionOf(left), field, reach, expressionOf(right));
+  // why: the compiler works out what a member is of every collection together, and so of none.
+  return new UniformCollection(rows, sharedSourceOf([left, right])) as UniformCollection<
+    EntryData<F>
+  > as UniformCollection<EntryData<F, MemberOf<C>>>;
 }
 
 function requireValueUnder({ document }: Schema, field: string): void {
@@ -259,27 +242,28 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     return new PartialUniformCollection(taken, sourceOf(this));
   }
 
-  rowsOfEachLinkFrom<N extends string>(
-    this: UniformCollection<LinkedRow<N>>,
-    field: N,
-  ): UniformCollection<WithLinksToAnything<F>> {
-    return rowsMappedAt(this, field, mappingOfEachLinkFrom) as UniformCollection<WithLinksToAnything<F>>;
-  }
-
-  rowsOfEachInClosureAt<N extends string>(
-    this: UniformCollection<LinkedRow<N>>,
-    field: N,
-  ): UniformCollection<WithLinksToAnything<F>> {
-    return rowsMappedAt(this, field, mappingOfEachInClosureAt) as UniformCollection<WithLinksToAnything<F>>;
-  }
-
-  rowsJoinedAt<N extends string, G extends ValueMap>(
+  rowsJoinedAt<N extends string, C extends Collection>(
     this: UniformCollection<F & LinkedRow<N>>,
     field: N,
-    right: UniformCollection<G>,
-  ): UniformCollection<EntryData<F, G>> {
-    const rows = rowsJoinedAt(this.#rows, field, right.#rows);
-    return new UniformCollection(rows, sharedSourceOf([this, right]));
+    right: C,
+  ): UniformCollection<EntryData<F, MemberOf<C>>> {
+    return entriesOf(this, field, "itself", right);
+  }
+
+  rowsJoinedAtLinksOf<N extends string, C extends Collection>(
+    this: UniformCollection<F & LinkedRow<N>>,
+    field: N,
+    right: C,
+  ): UniformCollection<EntryData<F, MemberOf<C>>> {
+    return entriesOf(this, field, "links", right);
+  }
+
+  rowsJoinedAtClosureOf<N extends string, C extends Collection>(
+    this: UniformCollection<F & LinkedRow<N>>,
+    field: N,
+    right: C,
+  ): UniformCollection<EntryData<F, MemberOf<C>>> {
+    return entriesOf(this, field, "closure", right);
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {

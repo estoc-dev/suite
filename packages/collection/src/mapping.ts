@@ -11,7 +11,14 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import { entrySchema, type JoinReach, type RowsTaking, rowsLinkedAt, type TakenValue } from "@estoc/query";
+import {
+  entrySchema,
+  type JoinReach,
+  type RowsJoinedAt,
+  type RowsTaking,
+  rowsLinkedAt,
+  type TakenValue,
+} from "@estoc/query";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -144,12 +151,15 @@ async function linksReachedOf(
 }
 
 /**
- * - why: a row on the left alone tells every link that an entry of it may hold on the right, so its
- *   entries are given of that row in a step that is kept, whatever is on the right. Those whose right
- *   is no member there are left out as the rows are read.
- * - must: `rows` may hold no value but a link under `field`.
+ * why: a row on the left alone tells every link that an entry of it may hold on the right, so its
+ * entries are given of that row in a step that is kept, whatever is on the right. Those whose right
+ * is no member there are left out as the rows are read.
  */
-export function mappingOfEntries(rows: Schema, field: string, reach: JoinReach): Mapping<DataOf<typeof entrySchema>> {
+export function mappingOfEntries({
+  left: { rowSchema: rows },
+  field,
+  reach,
+}: RowsJoinedAt<RowsExpression, unknown>): Mapping<DataOf<typeof entrySchema>> {
   const bound: BoundMapping<DataOf<typeof entrySchema>> = {
     async *rowsOf(blob) {
       const row = await blob.objectOf(rows);

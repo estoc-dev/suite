@@ -1,5 +1,5 @@
 import { type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
-import { entrySchema, rowsJoinedAt, rowsLinkedAt, rowsOfSchema, TakenFields } from "@estoc/query";
+import { entrySchema, type JoinReach, rowsJoinedAt, rowsLinkedAt, rowsOfSchema, TakenFields } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import type { RowsExpression } from "../src/expression.ts";
@@ -34,6 +34,9 @@ const titlesOfOwners = (linked: Schema) =>
       .rowsExpression(),
   );
 
+const entriesOf = (rowsRead: Schema, field: string, reach: JoinReach) =>
+  mappingOfEntries(rowsJoinedAt(heldRowsOf(rowsRead), field, reach, heldRowsOf(titled)));
+
 const linkTo = ({ link }: { readonly link: Link<unknown> }) => new LinkValue(link);
 const [noTitles, titles] = [crypto.randomUUID(), crypto.randomUUID()];
 
@@ -55,7 +58,7 @@ describe("the definition of a mapping", () => {
   });
 
   it("holds, where rows give the entries of a join, the schema of the rows, the field and how far the entries reach", () => {
-    expect(mappingOfEntries(owned, "owner", "links").definition.data).toEqual({
+    expect(entriesOf(owned, "owner", "links").definition.data).toEqual({
       rows: linkTo(owned),
       field: "owner",
       reach: "links",
@@ -80,9 +83,9 @@ describe("the definition of a mapping", () => {
         titlesOf(card, titled),
         cardRowsOf(card),
         mappingOf(titled),
-        mappingOfEntries(owned, "owner", "itself"),
-        mappingOfEntries(owned, "owner", "links"),
-        mappingOfEntries(owned, "owner", "closure"),
+        entriesOf(owned, "owner", "itself"),
+        entriesOf(owned, "owner", "links"),
+        entriesOf(owned, "owner", "closure"),
         titlesOfOwners(card),
         mappingNamed(noTitles, titled),
       ].map(({ definition }) => definition.link);
@@ -103,8 +106,8 @@ describe("the definition of a mapping", () => {
       [cardRowsOf(card), cardRowsOf(named)],
       [titlesOfOwners(card), titlesOfOwners(named)],
       [mappingOf(titled), mappingOf(retitled)],
-      [mappingOfEntries(reowned, "owner", "links"), mappingOfEntries(reowned, "keeper", "links")],
-      [mappingOfEntries(owned, "owner", "links"), mappingOfEntries(reowned, "owner", "links")],
+      [entriesOf(reowned, "owner", "links"), entriesOf(reowned, "keeper", "links")],
+      [entriesOf(owned, "owner", "links"), entriesOf(reowned, "owner", "links")],
       [mappingNamed(noTitles, titled), mappingNamed(titles, titled)],
       [mappingNamed(noTitles, titled), mappingNamed(noTitles, retitled)],
     ];

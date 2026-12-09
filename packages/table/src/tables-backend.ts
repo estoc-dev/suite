@@ -122,7 +122,7 @@ const columnNamesOf = (union: RowsUnion<RowsExpression>): string[] => [
 
 type Side = "left" | "right";
 
-type Joined = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
+type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
 
 const columnNameOn = (linkName: string, fieldName: string): string => `${linkName}.${fieldName}`;
 
@@ -136,7 +136,7 @@ function columnTakenBy(taken: TakenValue): Sql {
  * the same statement. A link that the statement has not is left out, and so is a field of a side
  * that is one.
  */
-function sqlRowsJoined(expression: Joined, blobCount: number): Sql {
+function sqlRowsJoined(expression: JoinedRows, blobCount: number): Sql {
   const { left, field, reach, right } = expression;
   const columnsOf = (rows: RowsExpression, side: Side) => {
     const row = verbatim(`${side}Row`);

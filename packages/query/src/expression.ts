@@ -99,15 +99,6 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsUnion<RowsExpression, F>
   | RowsJoinedAt<RowsExpression, RowsExpression | MembersExpression, F>;
 
-/** must: of what may stand on the right of a join, the rows alone hold a `rowSchema`. */
-export function rowsOnSide<R extends RowsGiven, M extends object>(
-  { left, right }: { readonly left: R; readonly right: R | M },
-  field: string,
-): R | undefined {
-  if (field === "left") return left;
-  return field === "right" && "rowSchema" in right ? (right as R) : undefined;
-}
-
 type RowsOfAnyKind = RowsGiven & { readonly of: string };
 
 /**
@@ -117,13 +108,17 @@ type RowsOfAnyKind = RowsGiven & { readonly of: string };
  *   no more is told than the schema they give.
  * - must: such a queryable gives no kind of its own a name declared here, and makes the kinds declared
  *   here by what this module gives, which holds the rows they read to give a schema.
+ * - must: of what such a queryable lets stand on the right of a join, the rows alone hold a `rowSchema`.
  */
 export function rowsLinkedAt(rows: RowsExpression, field: string): RowsExpression | undefined;
 export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined;
 export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined {
   switch (rows.of) {
-    case "rowsJoinedAt":
-      return rowsOnSide(rows as RowsJoinedAt<RowsOfAnyKind, object>, field);
+    case "rowsJoinedAt": {
+      const { left, right } = rows as RowsJoinedAt<RowsOfAnyKind, object>;
+      if (field === "left") return left;
+      return field === "right" && "rowSchema" in right ? (right as RowsGiven) : undefined;
+    }
     case "rowsWhere":
       return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind>).rows, field);
     default:

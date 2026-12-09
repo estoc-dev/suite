@@ -94,7 +94,7 @@ export class Source {
       case "rowsJoinedAt":
         return {
           of: "rowsLinkingAmong",
-          rows: await this.#outcomeRowsOf(rows.left, mappingOfEntries(rows.left.rowSchema, rows.field, rows.reach)),
+          rows: await this.#outcomeRowsOf(rows.left, mappingOfEntries(rows)),
           field: "right",
           members: await this.#membersQueryOf(rows.right),
         };

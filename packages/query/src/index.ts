@@ -23,7 +23,6 @@ export {
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfSchema,
-  rowsOnSide,
   rowsUnion,
   rowsWhere,
   type TakenField,

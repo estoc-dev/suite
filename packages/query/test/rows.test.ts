@@ -334,6 +334,15 @@ describe("the rows that rows link to under a field", () => {
     expect(linked?.left).toBeUndefined();
   });
 
+  it("are those on the right as they stand there, whatever kind of rows is on the left, and the types say no kind of them", () => {
+    const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
+    const linked = rowsLinkedAt(rowsJoinedAt(rowsWhere(held, "weight", 2), "to", "closure", held), "right");
+    expect(linked).toBe(held);
+    expectTypeOf(linked).toEqualTypeOf<RowsExpression | undefined>();
+    // @ts-expect-error the rows on the right are not told to be of the kind of those on the left.
+    expect(linked?.field).toBeUndefined();
+  });
+
   it("are told to give a schema and no more where the rows are of a kind that is not declared here", () => {
     const counted = { of: "rowsCounted", rowSchema: parcel } as const;
     const linked = rowsLinkedAt(

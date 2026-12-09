@@ -1,5 +1,5 @@
 import type { Schema } from "@estoc/object";
-import { type MembersExpression, type RowsExpression, type RowsUnion, rowsLinkedAt, rowsOnSide } from "@estoc/query";
+import { type MembersExpression, type RowsExpression, type RowsUnion, rowsLinkedAt } from "@estoc/query";
 
 /** why: asked of the expression and not of the class of the rows, since a statement is written from the expression alone. */
 export function givesObjects(expression: RowsExpression): boolean {
@@ -26,7 +26,7 @@ export function holdsColumnOf(expression: RowsExpression, fieldName: string): bo
   switch (expression.of) {
     case "rowsJoinedAt": {
       if (fieldName === "right" && isMembers(expression.right)) return true;
-      const side = rowsOnSide(expression, fieldName);
+      const side = rowsLinkedAt(expression, fieldName);
       return side !== undefined && givesObjects(side);
     }
     case "rowsWhere":

@@ -1,5 +1,7 @@
-import sqlite3InitModule, { type Database, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
+import sqlite3InitModule, { type Database, type PreparedStatement, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import type { SqliteConnection, SqliteDatabase, SqliteValue } from "./sqlite.ts";
+
+const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 let sqliteOfWorker: Promise<Sqlite3Static> | undefined;
 
@@ -36,12 +38,21 @@ class WasmConnection implements SqliteConnection {
           this.#database.checkRc(this.#sqlite3.capi.sqlite3_bind_double(prepared, at + 1, value));
         else prepared.bind(at + 1, value);
       }
+      const columnNames = prepared.columnCount > 0 ? prepared.getColumnNames() : [];
       const rows: Record<string, SqliteValue>[] = [];
-      while (prepared.step()) rows.push(prepared.get({}) as Record<string, SqliteValue>);
+      while (prepared.step())
+        rows.push(Object.fromEntries(columnNames.map((name, at) => [name, this.#valueAt(prepared, at)])));
       return rows;
     } finally {
       prepared.finalize();
     }
+  }
+
+  #valueAt(prepared: PreparedStatement, at: number): SqliteValue {
+    const { capi } = this.#sqlite3;
+    if (capi.sqlite3_column_type(prepared, at) !== capi.SQLITE_TEXT) return prepared.get(at) as SqliteValue;
+    // why: left to the library, a string is read by a decoder that leaves out a U+FEFF it starts with.
+    return utf8.decode(prepared.get(at, capi.SQLITE_BLOB) as Uint8Array);
   }
 
   attach(schemaName: string, database?: SqliteDatabase): void {

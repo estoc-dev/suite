@@ -1,4 +1,5 @@
 import type { Link } from "@estoc/object";
+import type { FieldValue } from "@estoc/query";
 import { firstBlobs } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -16,8 +17,6 @@ import {
 } from "@estoc/store/sqlite";
 
 export { Stretch };
-
-export type FieldValue = NonNullable<SqliteValue>;
 
 export interface Steps {
   readonly inputs: MemberQuery;

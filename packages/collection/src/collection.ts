@@ -1,4 +1,13 @@
-import { type EncodedObject, encodeSchema, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
+import {
+  type EncodedObject,
+  encodeSchema,
+  type Field,
+  type Link,
+  LinkValue,
+  type Schema,
+  type SchemaDocument,
+  type ValueMap,
+} from "@estoc/object";
 import {
   type FieldGiving,
   type FieldTaking,
@@ -13,7 +22,6 @@ import {
 import type { DataOf } from "@estoc/schema";
 import { type RecordData, recordSchema } from "@estoc/store";
 import { isMonotone, type MembersExpression, type RowsExpression, type RowsMapped } from "./expression.ts";
-import { fieldOf } from "./field-value.ts";
 import {
   heldObjectSchema,
   type Mapping,
@@ -133,6 +141,9 @@ function rowsMappedAt<N extends string>(
     sourceOf(rows),
   );
 }
+
+const fieldOf = ({ fields }: SchemaDocument, name: string): Field | undefined =>
+  Object.hasOwn(fields, name) ? fields[name] : undefined;
 
 function requireValueUnder({ document }: Schema, field: string): void {
   const rowField = fieldOf(document, field);

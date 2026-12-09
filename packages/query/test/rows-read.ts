@@ -97,15 +97,23 @@ const linksOf = (rows: readonly EncodedObject[]) => rows.map(({ link }) => link)
 
 type Rank = number | string | boolean | undefined;
 
-const comparedRanks = (one: Rank, other: Rank): number =>
-  one === other ? 0 : one === undefined ? -1 : other === undefined ? 1 : one < other ? -1 : 1;
+function comparedRanks(one: Rank, other: Rank): number {
+  if (one === other) return 0;
+  if (one === undefined || other === undefined) return one === undefined ? -1 : 1;
+  // why: `<` puts strings in the order of their UTF-16 code units, where one outside the BMP comes before U+FFFF.
+  if (typeof one === "string" && typeof other === "string") return Buffer.compare(utf8(one), utf8(other));
+  return one < other ? -1 : 1;
+}
 
 function inOrder<T extends EncodedObject>(rows: readonly T[], ...ranksOf: readonly ((row: T) => Rank)[]): T[] {
-  const ranks = [...ranksOf, ({ link }: T) => link];
-  return rows.toSorted(
-    (one, other) =>
-      ranks.map((rankOf) => comparedRanks(rankOf(one), rankOf(other))).find((compared) => compared !== 0) ?? 0,
-  );
+  const compared = (one: T, other: T) =>
+    ranksOf.map((rankOf) => comparedRanks(rankOf(one), rankOf(other))).find((difference) => difference !== 0) ?? 0;
+  const sorted = rows.toSorted(compared);
+  for (const [at, row] of sorted.entries()) {
+    const next = sorted[at + 1];
+    if (next !== undefined && compared(row, next) === 0) throw new Error("two rows are equal in every rank");
+  }
+  return sorted;
 }
 
 const rankUnder =
@@ -136,18 +144,145 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       expect(await queryable.rowCountOf(snapshot, cards)).toBe(variedCards.length);
     });
 
-    it("go by counts, links, booleans and absent values, the absent first, and those equal in them by their links", async () => {
+    it("go by counts, links, booleans and absent values, the absent first", async () => {
       const store = newStore();
       await hold(store, ...variedCards);
       const snapshot = await store.snapshot();
       const queryable = queryableOn(store);
 
-      const orders = [[], ["at"], ["rank", "at"], ["to", "rank"], ["isOpen", "rank"], ["rank"]] as const;
+      const orders = [
+        ["at", "isOpen"],
+        ["rank", "at", "isOpen"],
+        ["to", "rank", "at"],
+        ["isOpen", "rank", "at"],
+      ] as const;
       for (const by of orders) {
         const ordered = linksOf(inOrder(variedCards, ...by.map((field) => rankUnder<Card["data"]>(field))));
         expect(linksOf(await queryable.rowsOf(snapshot, cards, by))).toEqual(ordered);
         expect(linksOf(await queryable.rowsOf(snapshot, cards, by, new Stretch(2, 3)))).toEqual(ordered.slice(2, 5));
       }
+    });
+
+    it("go by a string in the order of its code points, a longer one before a shorter where it has the lesser", async () => {
+      const store = newStore();
+      const names = ["alice", "\u{1F600}", "Bob", "Al", "Zoë", "\uFFFF", "Bobby", "", "Alice"];
+      await hold(store, ...names.map((name) => cardOf({ name })));
+      const rows = await queryableOn(store).rowsOf(await store.snapshot(), cards, ["name"]);
+      expect(rows.map(({ data }) => data.name)).toEqual([
+        "",
+        "Al",
+        "Alice",
+        "Bob",
+        "Bobby",
+        "Zoë",
+        "alice",
+        "\uFFFF",
+        "\u{1F600}",
+      ]);
+    });
+
+    it("go by an integer in the order of the numbers, those below zero first", async () => {
+      const store = newStore();
+      const [least, greatest] = [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER];
+      await hold(store, ...[-24, greatest, 24, -1, least, 0, greatest - 1, -2, 1].map((at) => cardOf({ at })));
+      const rows = await queryableOn(store).rowsOf(await store.snapshot(), cards, ["at"]);
+      expect(rows.map(({ data }) => data.at)).toEqual([least, -24, -2, -1, 0, 1, 24, greatest - 1, greatest]);
+    });
+
+    it("go under a field that holds a value of any type by integers, then strings, then the rest in the order of the bytes each is written to", async () => {
+      const tagged = schema("Tagged", { tag: optional(any()) });
+      const tags = [true, "b", 3, [1], toHere, "", Uint8Array.of(1), -1, { a: 1 }, "10", false, toHere.link];
+      const written = [encodeObject(tagged, {}), ...tags.map((tag) => encodeObject(tagged, { tag }))];
+      const store = newStore();
+      await store.commit({ roots: linksOf(written), blobs: [...blobsWith(written), ...tagged.blobs] });
+
+      const rows = await queryableOn(store).rowsOf(await store.snapshot(), heldBlobs.rowsOf(tagged), ["tag"]);
+      expect(rows.map(({ data }) => data.tag)).toEqual([
+        undefined,
+        -1,
+        3,
+        "",
+        "10",
+        "b",
+        toHere.link,
+        Uint8Array.of(1),
+        [1],
+        { a: 1 },
+        toHere,
+        false,
+        true,
+      ]);
+    });
+
+    it("go by the other fields in the order their names are written to the schema, where they are equal in those asked for", async () => {
+      const crate = schema("Crate", { weight: integer(), tier: integer(), aisle: string(), from: link() });
+      const load = schema("Load", { weight: integer(), tier: integer(), aisle: string() });
+      const crates = heldBlobs.rowsOf(crate);
+      const loads = crates.rowsTaking(load).field("aisle", "aisle").field("weight", "weight").field("tier", "tier");
+      const written = [
+        { weight: 2, tier: 9, aisle: "" },
+        { weight: 2, tier: 4, aisle: "b" },
+        { weight: 2, tier: 4, aisle: "a" },
+        { weight: 1, tier: 8, aisle: "" },
+      ].map((data) => encodeObject(crate, { ...data, from: toHere }));
+      const store = newStore();
+      await store.commit({ roots: linksOf(written), blobs: [...blobsWith(written), ...crate.blobs] });
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+
+      const read = async (by: readonly "weight"[]) =>
+        [await queryable.rowsOf(snapshot, crates, by), await queryable.rowsOf(snapshot, loads.rows(), by)].map((rows) =>
+          rows.map(({ data }) => [data.weight, data.tier, data.aisle]),
+        );
+      const byWeight = [
+        [1, 8, ""],
+        [2, 4, "a"],
+        [2, 4, "b"],
+        [2, 9, ""],
+      ];
+      const byTier = [
+        [2, 4, "a"],
+        [2, 4, "b"],
+        [1, 8, ""],
+        [2, 9, ""],
+      ];
+      expect(await read(["weight"])).toEqual([byWeight, byWeight]);
+      expect(await read([])).toEqual([byTier, byTier]);
+    });
+
+    it("hold a string with U+0000 in it as it was written, and go by it and are found by it", async () => {
+      const store = newStore();
+      const names = ["a\u0000b", "a", "a\u0000", "\u0000"];
+      await hold(store, ...names.map((name) => cardOf({ name })));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+
+      const rows = await queryable.rowsOf(snapshot, cards, ["name"]);
+      expect(rows.map(({ data }) => data.name)).toEqual(["\u0000", "a", "a\u0000", "a\u0000b"]);
+      for (const row of rows) expect(row.bytes).toEqual(await store.get(row.link));
+      const found = await queryable.rowsOf(snapshot, cards.rowsWhere("name", "a\u0000"), []);
+      expect(found.map(({ data }) => data.name)).toEqual(["a\u0000"]);
+    });
+
+    it("hold a string that starts with U+FEFF as it was written, apart from the one without it", async () => {
+      const store = newStore();
+      const names = ["draft", "\uFEFFdraft", "\uFEFF"];
+      await hold(store, ...names.map((name) => cardOf({ name })));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+
+      const rows = await queryable.rowsOf(snapshot, cards, ["name"]);
+      expect(rows.map(({ data }) => data.name)).toEqual(["draft", "\uFEFF", "\uFEFFdraft"]);
+      for (const row of rows) expect(row.bytes).toEqual(await store.get(row.link));
+
+      const labels = cards
+        .rowsTaking(schema("Label", { name: string() }))
+        .field("name", "name")
+        .rows();
+      const taken = await queryable.rowsOf(snapshot, labels, ["name"]);
+      expect(taken.map(({ data }) => data.name)).toEqual(["draft", "\uFEFF", "\uFEFFdraft"]);
+      expect(new Set(linksOf(taken)).size).toBe(names.length);
+      expect(await queryable.rowCountOf(snapshot, labels)).toBe(names.length);
     });
 
     it("are each written to the bytes of the blob it came of", async () => {
@@ -172,7 +307,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
         [await store.snapshot(), [rootSchema.link, written.link]],
       ] as const) {
         const rows = await queryable.rowsOf(snapshot, schemas, []);
-        expect(linksOf(rows).toSorted()).toEqual(links.toSorted());
+        expect(linksOf(rows)).toEqual(links.toSorted());
         for (const row of rows) expect(row.bytes).toEqual(await snapshot.get(row.link));
       }
     });
@@ -235,8 +370,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       const queryable = queryableOn(store);
       const cardsOfSchemaRead = heldBlobs.rowsOf(decodeSchema(card.bytes));
 
-      expect(linksOf(await queryable.rowsOf(snapshot, cardsOfSchemaRead, ["at"]))).toEqual(
-        linksOf(inOrder(variedCards, ({ data }) => data.at)),
+      expect(linksOf(await queryable.rowsOf(snapshot, cardsOfSchemaRead, ["at", "isOpen"]))).toEqual(
+        linksOf(inOrder(variedCards, rankUnder("at"), rankUnder("isOpen"))),
       );
       await expect(queryable.rowsOf(snapshot, cardsOfSchemaRead, ["AT"])).rejects.toThrow(
         "a row of Card has no field AT",

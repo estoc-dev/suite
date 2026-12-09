@@ -1,7 +1,14 @@
 import { type EncodedObject, LinkValue, type Schema } from "@estoc/object";
 import { any, array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { heldBlobs, type ObjectRows, type Rows, type TakenField, TakenFields } from "../src/index.ts";
+import {
+  fieldsOrderingRows,
+  heldBlobs,
+  type ObjectRows,
+  type Rows,
+  type TakenField,
+  TakenFields,
+} from "../src/index.ts";
 
 const parcel = schema("Parcel", {
   at: integer(),
@@ -163,5 +170,18 @@ describe("the links that rows hold under a field", () => {
     expect(() => parcels.linksAt("from")).toThrow("a row of Parcel may hold no link under from");
     // @ts-expect-error a parcel has no field `sender`.
     expect(() => parcels.linksAt("sender")).toThrow("a row of Parcel may hold no link under sender");
+  });
+});
+
+describe("the fields that rows go by", () => {
+  it("are those asked for, then the others in the order their names are written to the schema, a shorter one before one of digits", () => {
+    expect(fieldsOrderingRows(parcel, [])).toEqual(["at", "to", "from", "note", "stops", "weight"]);
+    expect(fieldsOrderingRows(parcel, ["weight", "to"])).toEqual(["weight", "to", "at", "from", "note", "stops"]);
+    const numbered = schema("Numbered", { 100: integer(), ab: integer(), 7: integer() });
+    expect(fieldsOrderingRows(numbered, [])).toEqual(["7", "ab", "100"]);
+  });
+
+  it("are refused where the schema has not one asked for", () => {
+    expect(() => fieldsOrderingRows(parcel, ["at", "sender"])).toThrow("a row of Parcel has no field sender");
   });
 });

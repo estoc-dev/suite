@@ -8,7 +8,10 @@ import {
   type HeldBlobs,
   heldBlobs,
   type Rows,
+  type RowsExpression,
+  type RowsGiven,
   rowsJoinedAt,
+  rowsLinkedAt,
   rowsOfSchema,
   rowsUnion,
   rowsWhere,
@@ -281,6 +284,38 @@ describe("the links that rows hold under a field", () => {
     expect(() => parcels.linksAt("from")).toThrow("a row of Parcel may hold no link under from");
     // @ts-expect-error a parcel has no field `sender`.
     expect(() => parcels.linksAt("sender")).toThrow("a row of Parcel may hold no link under sender");
+  });
+});
+
+describe("the rows that rows link to under a field", () => {
+  it("are those on that side of a join, also of entries that were compared, and the types say no kind of them", () => {
+    const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
+    const light = rowsWhere(held, "weight", 2);
+    const entries = rowsJoinedAt(light, "to", held);
+    const toParcel = new LinkValue(parcel.link);
+    const compared = rowsWhere(rowsWhere(entries, "right", toParcel), "left", toParcel);
+    expect(rowsLinkedAt(entries, "right")).toBe(held);
+    const linked = rowsLinkedAt(compared, "left");
+    expect(linked).toBe(light);
+    expectTypeOf(linked).toEqualTypeOf<RowsExpression | undefined>();
+    // @ts-expect-error the rows on a side are told to be of no one kind.
+    expect(linked?.left).toBeUndefined();
+  });
+
+  it("are told to give a schema and no more where the rows are of a kind that is not declared here", () => {
+    const counted = { of: "rowsCounted", rowSchema: parcel } as const;
+    const linked = rowsLinkedAt(
+      rowsWhere(rowsJoinedAt(counted, "to", counted), "left", new LinkValue(parcel.link)),
+      "left",
+    );
+    expect(linked).toBe(counted);
+    expectTypeOf(linked).toEqualTypeOf<RowsGiven | undefined>();
+  });
+
+  it("are none where the expression tells no rows there", () => {
+    expect(rowsLinkedAt(parcels.expression, "to")).toBeUndefined();
+    expect(rowsLinkedAt(receiptsOfParcels.expression, "parcel")).toBeUndefined();
+    expect(rowsLinkedAt(receiptsOfParcels.union(receiptsOfParcels).expression, "left")).toBeUndefined();
   });
 });
 

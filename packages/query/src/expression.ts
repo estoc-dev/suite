@@ -97,20 +97,24 @@ export const rowsOnSide = <R>(
   field: string,
 ): R | undefined => (field === "left" ? left : field === "right" ? right : undefined);
 
+type RowsOfAnyKind = RowsGiven & { readonly of: string };
+
 /**
- * - why: `R` is any rows of a tree that holds the kinds declared here, as a queryable may put kinds of
- *   its own among them, and such a tree says of `of` no more than that it is a string.
- * - must: a kind that a queryable declares of its own takes the name of none declared here.
+ * - why: the rows linked to are told as any rows of the tree, and not as a type inferred of the rows
+ *   given, which is narrower than what they link to: rows compared over a join are no side of it.
+ * - why: a queryable may put kinds of its own among those declared here, and of the rows of such a tree
+ *   no more is told than the schema they give.
+ * - must: such a queryable gives no kind of its own a name declared here, and makes the kinds declared
+ *   here by what this module gives, which holds the rows they read to give a schema.
  */
-export function rowsLinkedAt<R extends { readonly of: string }>(
-  rows: R | RowsJoinedAt<R> | RowsWhere<R>,
-  field: string,
-): R | undefined {
+export function rowsLinkedAt(rows: RowsExpression, field: string): RowsExpression | undefined;
+export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined;
+export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined {
   switch (rows.of) {
     case "rowsJoinedAt":
-      return rowsOnSide(rows as RowsJoinedAt<R>, field);
+      return rowsOnSide(rows as RowsJoinedAt<RowsOfAnyKind>, field);
     case "rowsWhere":
-      return rowsLinkedAt<R>((rows as RowsWhere<R>).rows, field);
+      return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind>).rows, field);
     default:
       return undefined;
   }

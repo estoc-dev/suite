@@ -100,8 +100,8 @@ export const rowsOnSide = <R>(
 type RowsOfAnyKind = RowsGiven & { readonly of: string };
 
 /**
- * - why: the rows linked to are told as any rows of the tree, and not as a type inferred of the rows
- *   given, which is narrower than what they link to: rows compared over a join are no side of it.
+ * - why: the rows linked to are told as any rows of the tree. Were their type inferred of the rows given,
+ *   a side of a join would be told to be of the kind of the rows compared over that join.
  * - why: a queryable may put kinds of its own among those declared here, and of the rows of such a tree
  *   no more is told than the schema they give.
  * - must: such a queryable gives no kind of its own a name declared here, and makes the kinds declared

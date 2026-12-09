@@ -314,7 +314,7 @@ describe("the rows that rows link to under a field", () => {
 
   it("are none where the expression tells no rows there", () => {
     expect(rowsLinkedAt(parcels.expression, "to")).toBeUndefined();
-    expect(rowsLinkedAt(receiptsOfParcels.expression, "parcel")).toBeUndefined();
+    expect(rowsLinkedAt(receipts.expression, "parcel")).toBeUndefined();
     expect(rowsLinkedAt(receiptsOfParcels.union(receiptsOfParcels).expression, "left")).toBeUndefined();
   });
 });

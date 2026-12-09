@@ -1,19 +1,15 @@
+import { type EncodedObject, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
 import {
-  type EncodedObject,
-  encodeSchema,
-  type Field,
-  type Link,
-  LinkValue,
-  type Schema,
-  type SchemaDocument,
-  type ValueMap,
-} from "@estoc/object";
-import {
+  type EntryData,
   type FieldGiving,
+  type FieldGivingAt,
+  type FieldJoinedWith,
   type FieldTaking,
   type LinkedRow,
   linksAt,
   requireLinkAt,
+  rowsJoinedAt,
+  rowsJoinedWhere,
   rowsOfSchema,
   rowsUnion,
   rowsWhere,
@@ -22,17 +18,20 @@ import {
 } from "@estoc/query";
 import type { DataOf } from "@estoc/schema";
 import { type RecordData, recordSchema } from "@estoc/store";
-import { isMonotone, type MembersExpression, type RowsExpression, type RowsMapped } from "./expression.ts";
+import {
+  isMonotone,
+  type MembersExpression,
+  type RowsExpression,
+  type RowsMapped,
+  rowsLinkedAt,
+} from "./expression.ts";
 import {
   heldObjectSchema,
   type Mapping,
-  mappingJoinedAt,
   mappingNamed,
-  mappingOf,
   mappingOfEachInClosureAt,
   mappingOfEachLinkFrom,
   mappingOfObjects,
-  mappingTaking,
   type NamedFunction,
 } from "./mapping.ts";
 import { Stretch } from "./outcomes-backend.ts";
@@ -118,8 +117,6 @@ export class Collection {
 /** must: a member may be an attachment or what a stranger sent as well as an object of the store's own. */
 export const heldBlobs: Collection = new Collection({ of: "blobs" });
 
-export const linkedBlob: Collection = new Collection({ of: "linkedBlob" });
-
 /**
  * why: the field that the links are put under is told by its name, and a name is not always one key
  * to the compiler, as a field named `10` or one of a schema made with names that are worked out. So
@@ -143,33 +140,11 @@ function rowsMappedAt<N extends string>(
   );
 }
 
-const fieldOf = ({ fields }: SchemaDocument, name: string): Field | undefined =>
-  Object.hasOwn(fields, name) ? fields[name] : undefined;
-
 function requireValueUnder({ document }: Schema, field: string): void {
-  const rowField = fieldOf(document, field);
+  const rowField = Object.hasOwn(document.fields, field) ? document.fields[field] : undefined;
   if (rowField === undefined) throw new Error(`a row of ${document.title} has no field ${field}`);
   if (rowField.optional === true)
     throw new Error(`a row of ${document.title} may leave out ${field}, and each row grouped has a key`);
-}
-
-/**
- * why: what rows are joined to is worked out of the blob linked to within the one step of the join,
- * where nothing keeps a row for another step to read. So it is the object linked to or what one
- * mapping gives of it, or what is taken of those, and the link of nothing but that object is taken.
- */
-function mappingOfLinkedBlob(rows: RowsExpression): Mapping<ValueMap> {
-  if (rows.of === "rowsTaking") {
-    if (rows.rows.of !== "rowsOf" && rows.taken.some(([, taken]) => taken.take === "link"))
-      throw new Error("rows joined take the link of the object linked to alone, and these take that of a row");
-    return mappingTaking(mappingOfLinkedBlob(rows.rows), rows);
-  }
-  const isOfLinkedBlob = (rows.of === "rowsOf" || rows.of === "rowsMapped") && rows.members.of === "linkedBlob";
-  if (!isOfLinkedBlob)
-    throw new Error(
-      "rows are joined to those that a schema or a mapping gives of linkedBlob, or to what is taken of them, and these are neither",
-    );
-  return rows.of === "rowsOf" ? mappingOf(rows.rowSchema) : rows.mapping;
 }
 
 export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
@@ -188,7 +163,14 @@ export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
     return new PartialUniformCollection(this.#taken.takingField(rowField, field), this.#source);
   }
 
-  /** why: a source keeps every row as an object, one taken of others as well, so the link of any is taken. */
+  fieldAt<N extends keyof G & string, K extends keyof F & string, M extends FieldGivingAt<F, K, G[N]>>(
+    rowField: N,
+    link: K,
+    field: M,
+  ): PartialUniformCollection<F, G> {
+    return new PartialUniformCollection(this.#taken.takingFieldAt(rowField, link, field), this.#source);
+  }
+
   link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): PartialUniformCollection<F, G> {
     return new PartialUniformCollection(this.#taken.takingLink(rowField), this.#source);
   }
@@ -279,7 +261,9 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   }
 
   rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialUniformCollection<F, G> {
-    return new PartialUniformCollection(new TakenFields(this.#rows, rowSchema), sourceOf(this));
+    const rows = this.#rows;
+    const taken = new TakenFields(rows, rowSchema, (field) => rowsLinkedAt(rows, field));
+    return new PartialUniformCollection(taken, sourceOf(this));
   }
 
   rowsOfEachLinkFrom<N extends string>(
@@ -297,22 +281,21 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   }
 
   rowsJoinedAt<N extends string, G extends ValueMap>(
-    this: UniformCollection<LinkedRow<N>>,
+    this: UniformCollection<F & LinkedRow<N>>,
     field: N,
-    linked: UniformCollection<G>,
-  ): UniformCollection<F & G> {
-    const rows = this.#rows;
-    const { document } = rows.rowSchema;
-    requireLinkAt(rows.rowSchema, field);
-    const linkedFields = linked.rowSchema.document.fields;
-    const sharedName = Object.keys(linkedFields).find((name) => fieldOf(document, name) !== undefined);
-    if (sharedName !== undefined) throw new Error(`the rows joined both have a field ${sharedName}`);
-    const schema = encodeSchema({ title: "", fields: { ...document.fields, ...linkedFields } });
-    const mapping = mappingJoinedAt(rows.rowSchema, field, mappingOfLinkedBlob(linked.#rows), schema);
-    // why: `linked` reads the blob each row links to and no blob of a source, so a source it is bound to is none of the join's.
-    return new UniformCollection<ValueMap>(rowsMapped(schema, rows, mapping), sourceOf(this)) as UniformCollection<
-      F & G
-    >;
+    right: UniformCollection<G>,
+  ): UniformCollection<EntryData<F, G>> {
+    const rows = rowsJoinedAt(this.#rows, field, right.#rows);
+    return new UniformCollection(rows, sharedSourceOf([this, right]));
+  }
+
+  rowsJoinedWhere<N extends keyof F & string, G extends ValueMap, M extends FieldJoinedWith<G, F[N]>>(
+    field: N,
+    right: UniformCollection<G>,
+    rightField: M,
+  ): UniformCollection<EntryData<F, G>> {
+    const rows = rowsJoinedWhere(this.#rows, field, right.#rows, rightField);
+    return new UniformCollection(rows, sharedSourceOf([this, right]));
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {

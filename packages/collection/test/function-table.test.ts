@@ -3,7 +3,7 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { CollectionQueryable, FunctionTable, heldBlobs, indexOver, linkedBlob, NamedFunction } from "../src/index.ts";
+import { CollectionQueryable, FunctionTable, heldBlobs, indexOver, NamedFunction } from "../src/index.ts";
 import { note, noteSchema, putNoteIn, rowsOf, textSchema, textsNamed, textsOf } from "./texts.ts";
 
 async function backendHoldingNote(): Promise<BlobsBackend> {
@@ -87,7 +87,7 @@ describe("a queryable", () => {
     const backend = await backendHoldingNote();
     const queryable = new CollectionQueryable(new Store(backend));
     await queryable.store.commit({ roots: [pointer.link], blobs: [pointer.bytes, ...pointerSchema.blobs] });
-    const joined = heldBlobs.rowsOf(pointerSchema).rowsJoinedAt("to", indexOver(linkedBlob, textsNamed()));
+    const joined = heldBlobs.rowsOf(pointerSchema).rowsJoinedAt("to", indexOver(heldBlobs, textsNamed()));
     const read = async () => {
       for await (const _ of joined.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     };

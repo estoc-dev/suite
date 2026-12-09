@@ -1,16 +1,39 @@
 import type { EncodedObject, LinkValue, Schema, ValueMap } from "@estoc/object";
 import {
   type ComparedValue,
+  type EntryData,
   type FieldGiving,
   type FieldTaking,
   linksAt,
   type MembersExpression,
   type RowsExpression,
+  rowsJoinedAt,
+  rowsJoinedWhere,
+  rowsLinkedAt,
   rowsOfSchema,
   rowsUnion,
   rowsWhere,
   TakenFields,
 } from "./expression.ts";
+
+/** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
+export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
+
+export type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
+
+/** why: asked of the link and not of `FieldGiving` over what it leads to, which takes any name where the link leads to no rows. */
+export type FieldGivingAt<F extends ValueMap, K extends keyof F, T> =
+  F[K] extends LinkValue<EncodedObject<infer L extends ValueMap>> ? FieldGiving<L, T> : never;
+
+export type FieldJoinedWith<G extends ValueMap, T> = [ValueComparedWith<T>] extends [never]
+  ? never
+  : {
+      [M in keyof G & string]: [ValueComparedWith<G[M]>] extends [ValueComparedWith<T>]
+        ? [ValueComparedWith<T>] extends [ValueComparedWith<G[M]>]
+          ? M
+          : never
+        : never;
+    }[keyof G & string];
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
@@ -28,6 +51,18 @@ export class PartialRows<F extends ValueMap, G extends ValueMap> {
     return new PartialRows(this.#taken.takingField(rowField, field));
   }
 
+  fieldAt<N extends keyof G & string, K extends keyof F & string, M extends FieldGivingAt<F, K, G[N]>>(
+    rowField: N,
+    link: K,
+    field: M,
+  ): PartialRows<F, G> {
+    return new PartialRows(this.#taken.takingFieldAt(rowField, link, field));
+  }
+
+  link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): PartialRows<F, G> {
+    return new PartialRows(this.#taken.takingLink(rowField));
+  }
+
   /**
    * why: the rows are made in a step of their own and not as the last field is told what it takes,
    * since the types may see fewer fields of a schema than it has, and so cannot say which is the last.
@@ -36,31 +71,6 @@ export class PartialRows<F extends ValueMap, G extends ValueMap> {
     return new Rows(this.#taken.rowsExpression());
   }
 }
-
-export class PartialObjectRows<F extends ValueMap, G extends ValueMap> extends PartialRows<F, G> {
-  readonly #taken: TakenFields<RowsExpression<F>, G>;
-
-  constructor(taken: TakenFields<RowsExpression<F>, G>) {
-    super(taken);
-    this.#taken = taken;
-  }
-
-  override field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(
-    rowField: N,
-    field: M,
-  ): PartialObjectRows<F, G> {
-    return new PartialObjectRows(this.#taken.takingField(rowField, field));
-  }
-
-  link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): PartialObjectRows<F, G> {
-    return new PartialObjectRows(this.#taken.takingLink(rowField));
-  }
-}
-
-/** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
-export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
-
-export type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
 
 /** why: it is bound to no store, so a module declares the rows it reads with no queryable at hand. */
 export class Rows<F extends ValueMap> {
@@ -75,20 +85,32 @@ export class Rows<F extends ValueMap> {
   }
 
   rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialRows<F, G> {
-    return new PartialRows(new TakenFields(this.expression, rowSchema));
+    const { expression } = this;
+    return new PartialRows(new TakenFields(expression, rowSchema, (field) => rowsLinkedAt(expression, field)));
   }
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
     return new Rows(rowsWhere(this.expression, field, value));
   }
 
-  /**
-   * why: it gives no `ObjectRows` where each of those put together is one, since a method that took
-   * those alone would still be given other rows through the type `Rows`. The link of each is taken
-   * before they are put together, which gives the same rows.
-   */
   union(...others: readonly Rows<F>[]): Rows<F> {
     return new Rows(rowsUnion([this.expression, ...others.map(({ expression }) => expression)]));
+  }
+
+  rowsJoinedAt<N extends string, G extends ValueMap>(
+    this: Rows<F & LinkedRow<N>>,
+    field: N,
+    right: Rows<G>,
+  ): Rows<EntryData<F, G>> {
+    return new Rows(rowsJoinedAt(this.expression, field, right.expression));
+  }
+
+  rowsJoinedWhere<N extends keyof F & string, G extends ValueMap, M extends FieldJoinedWith<G, F[N]>>(
+    field: N,
+    right: Rows<G>,
+    rightField: M,
+  ): Rows<EntryData<F, G>> {
+    return new Rows(rowsJoinedWhere(this.expression, field, right.expression, rightField));
   }
 
   /**
@@ -101,17 +123,6 @@ export class Rows<F extends ValueMap> {
   }
 }
 
-/** why: set apart from rows that are taken of others, since the store may hold no blob of such a row, so its link is not taken. */
-export class ObjectRows<F extends ValueMap> extends Rows<F> {
-  override rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialObjectRows<F, G> {
-    return new PartialObjectRows(new TakenFields(this.expression, rowSchema));
-  }
-
-  override rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): ObjectRows<F> {
-    return new ObjectRows(rowsWhere(this.expression, field, value));
-  }
-}
-
 export class Links {
   readonly #members: MembersExpression;
 
@@ -119,8 +130,8 @@ export class Links {
     this.#members = members;
   }
 
-  rowsOf<F extends ValueMap>(rowSchema: Schema<F>): ObjectRows<F> {
-    return new ObjectRows(rowsOfSchema(this.#members, rowSchema));
+  rowsOf<F extends ValueMap>(rowSchema: Schema<F>): Rows<F> {
+    return new Rows(rowsOfSchema(this.#members, rowSchema));
   }
 }
 

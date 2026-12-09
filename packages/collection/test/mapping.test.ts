@@ -1,12 +1,11 @@
-import { encodeSchema, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
-import { rowsOfSchema, TakenFields } from "@estoc/query";
+import { type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
+import { entrySchema, rowsJoinedAt, rowsOfSchema, TakenFields } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { type RowsExpression, rowsLinkedAt } from "../src/expression.ts";
 import {
-  type FunctionName,
   heldObjectSchema,
   type Mapping,
-  mappingJoinedAt,
   mappingNamed,
   mappingOf,
   mappingOfEachInClosureAt,
@@ -20,14 +19,20 @@ const cardRow = schema("Card Row", { card: link(), title: string() });
 const titled = schema("Titled", { title: string() });
 const owned = schema("Owned", { owner: link() });
 
-const fieldsTakenOf = <F extends ValueMap>(rowsRead: Schema, rowSchema: Schema<F>) =>
-  new TakenFields(rowsOfSchema({ of: "blobs" }, rowsRead), rowSchema);
+const heldRowsOf = (rowSchema: Schema): RowsExpression => rowsOfSchema({ of: "blobs" }, rowSchema);
+const fieldsTakenOf = <F extends ValueMap>(rowsRead: RowsExpression, rowSchema: Schema<F>) =>
+  new TakenFields(rowsRead, rowSchema, (field) => rowsLinkedAt(rowsRead, field));
 const titlesOf = <F extends ValueMap>(rowsRead: Schema, rowSchema: Schema<F>, field = "title") =>
-  mappingTaking(mappingOf(rowsRead), fieldsTakenOf(rowsRead, rowSchema).takingField("title", field).rowsExpression());
-const cardRowsOf = (rowsRead: Mapping<ValueMap>) =>
+  mappingTaking(fieldsTakenOf(heldRowsOf(rowsRead), rowSchema).takingField("title", field).rowsExpression());
+const cardRowsOf = (rowsRead: Schema) =>
   mappingTaking(
-    rowsRead,
-    fieldsTakenOf(card, cardRow).takingLink("card").takingField("title", "title").rowsExpression(),
+    fieldsTakenOf(heldRowsOf(rowsRead), cardRow).takingLink("card").takingField("title", "title").rowsExpression(),
+  );
+const titlesOfOwners = (linked: Schema) =>
+  mappingTaking(
+    fieldsTakenOf(rowsJoinedAt(heldRowsOf(owned), "owner", heldRowsOf(linked)), titled)
+      .takingFieldAt("title", "right", "title")
+      .rowsExpression(),
   );
 
 const linkTo = ({ link }: { readonly link: Link<unknown> }) => new LinkValue(link);
@@ -35,7 +40,7 @@ const [noTitles, titles] = [crypto.randomUUID(), crypto.randomUUID()];
 
 describe("the definition of a mapping", () => {
   it("holds, where rows are taken of others, their schema, a link to the definition of what gives the rows read and what each field takes", () => {
-    expect(cardRowsOf(mappingOf(card)).definition.data).toEqual({
+    expect(cardRowsOf(card).definition.data).toEqual({
       rows: linkTo(cardRow),
       rowsRead: linkTo(mappingOf(card).definition),
       taken: { card: { take: "link" }, title: { take: "field", name: "title" } },
@@ -56,13 +61,11 @@ describe("the definition of a mapping", () => {
     expect(mappingOfEachInClosureAt(owned, "owner").definition.data).toEqual(definition);
   });
 
-  it("holds, where rows are joined, the schema of the rows read, the field and a link to the definition of what gives the others", () => {
-    const titles = titlesOf(card, titled);
-    const joinedRows = encodeSchema({ title: "", fields: { ...owned.document.fields, ...titled.document.fields } });
-    expect(mappingJoinedAt(owned, "owner", titles, joinedRows).definition.data).toEqual({
-      rows: linkTo(owned),
-      field: "owner",
-      linked: linkTo(titles.definition),
+  it("holds, where a field is taken of what an entry links to, the link it is taken through and the schema of the rows linked to", () => {
+    expect(titlesOfOwners(card).definition.data).toEqual({
+      rows: linkTo(titled),
+      rowsRead: linkTo(mappingOf(entrySchema).definition),
+      taken: { title: { take: "fieldAt", link: "right", name: "title", rows: linkTo(card) } },
     });
   });
 
@@ -72,15 +75,13 @@ describe("the definition of a mapping", () => {
 
   it("has the same link for mappings made apart of the same things", () => {
     const linksOfMappings = () => {
-      const titles = titlesOf(card, titled);
-      const joinedRows = encodeSchema({ title: "", fields: { ...owned.document.fields, ...titled.document.fields } });
       return [
-        titles,
-        cardRowsOf(mappingOf(card)),
+        titlesOf(card, titled),
+        cardRowsOf(card),
         mappingOf(titled),
         mappingOfEachLinkFrom(owned, "owner"),
         mappingOfEachInClosureAt(owned, "owner"),
-        mappingJoinedAt(owned, "owner", titles, joinedRows),
+        titlesOfOwners(card),
         mappingNamed(noTitles, titled),
       ].map(({ definition }) => definition.link);
     };
@@ -97,7 +98,8 @@ describe("the definition of a mapping", () => {
       [titlesOf(card, titled), titlesOf(card, retitled)],
       [titlesOf(card, titled), titlesOf(titled, titled)],
       [titlesOf(named, titled), titlesOf(named, titled, "name")],
-      [cardRowsOf(mappingOf(card)), cardRowsOf(mappingNamed(noTitles, card))],
+      [cardRowsOf(card), cardRowsOf(named)],
+      [titlesOfOwners(card), titlesOfOwners(named)],
       [mappingOf(titled), mappingOf(retitled)],
       [mappingOfEachLinkFrom(reowned, "owner"), mappingOfEachLinkFrom(reowned, "keeper")],
       [mappingOfEachLinkFrom(owned, "owner"), mappingOfEachLinkFrom(reowned, "owner")],
@@ -105,12 +107,5 @@ describe("the definition of a mapping", () => {
       [mappingNamed(noTitles, titled), mappingNamed(noTitles, retitled)],
     ];
     for (const [one, other] of differing) expect(one.definition.link).not.toBe(other.definition.link);
-  });
-
-  it("has, where rows are joined, another link for another mapping that gives the others", () => {
-    const joinedRows = encodeSchema({ title: "", fields: { ...owned.document.fields, ...titled.document.fields } });
-    const joinedTo = (name: FunctionName) => mappingJoinedAt(owned, "owner", mappingNamed(name, titled), joinedRows);
-    expect(joinedTo(titles).definition.link).toBe(joinedTo(titles).definition.link);
-    expect(joinedTo(titles).definition.link).not.toBe(joinedTo(noTitles).definition.link);
   });
 });

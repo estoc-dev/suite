@@ -6,12 +6,15 @@ import {
   linksIn,
   memberOf,
   type Reader,
+  readObjectFitting,
   type Schema,
+  type Value,
   type ValueMap,
 } from "@estoc/object";
-import type { LinkedRow, RowsGiven, RowsTaking, TakenValue } from "@estoc/query";
+import type { LinkedRow, RowsTaking, TakenValue } from "@estoc/query";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
+import { type RowsExpression, rowsLinkedAt } from "./expression.ts";
 
 /**
  * must: the definition says all that the rows depend on besides the blob and its closure, but for a
@@ -40,27 +43,61 @@ const linkTo = <T>({ link }: { readonly link: Link<T> }): LinkValue<T> => new Li
 
 const rowsTakenSchema = schema("Rows Taken", { rows: link<Schema>(), rowsRead: link(), taken: any() });
 
-/** must: `rowsRead` gives rows of the schema of those that `taking` reads. */
-export function mappingTaking<F extends ValueMap>(
-  rowsRead: Mapping<ValueMap>,
-  { rowSchema, taken }: RowsTaking<RowsGiven, F>,
-): Mapping<F> {
-  const valueTakenOf = ({ link, data }: EncodedObject, value: TakenValue) =>
-    value.take === "link" ? new LinkValue(link) : memberOf(data, value.name);
+type ValueTaking = (rowRead: EncodedObject, reader: Reader) => Promise<Value | undefined>;
+
+interface ValueTaken {
+  readonly definition: ValueMap;
+  readonly valueTakenOf: ValueTaking;
+}
+
+function valueTakenBy(rowsRead: RowsExpression, taken: TakenValue): ValueTaken {
+  if (taken.take === "link") return { definition: { ...taken }, valueTakenOf: async ({ link }) => new LinkValue(link) };
+  if (taken.take === "field")
+    return { definition: { ...taken }, valueTakenOf: async ({ data }) => memberOf(data, taken.name) };
+  const rowsLinked = rowsLinkedAt(rowsRead, taken.link);
+  if (rowsLinked === undefined)
+    throw new Error(
+      `nothing tells which rows a row of ${rowsRead.rowSchema.document.title} links to under ${taken.link}`,
+    );
+  const { rowSchema } = rowsLinked;
+  return {
+    // why: the schema of the rows linked to is part of it, as a blob that names another is no row of them.
+    definition: { ...taken, rows: linkTo(rowSchema) },
+    async valueTakenOf({ link, data }, reader) {
+      const linked = memberOf(data, taken.link) as LinkValue<unknown>;
+      const rowLinked = await readObjectFitting(reader, linked.link, rowSchema);
+      if (rowLinked === undefined)
+        throw new Error(
+          `${link} links under ${taken.link} to ${linked.link}, which is no row of ${rowSchema.document.title}`,
+        );
+      return memberOf(rowLinked.data, taken.name);
+    },
+  };
+}
+
+export function mappingTaking<F extends ValueMap>({
+  rows,
+  rowSchema,
+  taken,
+}: RowsTaking<RowsExpression, F>): Mapping<F> {
+  const rowsRead = mappingOf(rows.rowSchema);
+  const valuesTaken = taken.map(([rowField, value]) => [rowField, valueTakenBy(rows, value)] as const);
   return {
     definition: encodeObject(rowsTakenSchema, {
       rows: linkTo(rowSchema),
       rowsRead: linkTo(rowsRead.definition),
-      taken: Object.fromEntries(taken.map(([rowField, value]) => [rowField, { ...value }])),
+      taken: Object.fromEntries(valuesTaken.map(([rowField, { definition }]) => [rowField, definition])),
     }),
     boundTo(functions) {
       const boundRowsRead = rowsRead.boundTo(functions);
       return {
         async *rowsOf(blob) {
           for await (const rowRead of boundRowsRead.rowsOf(blob)) {
+            const members: (readonly [string, Value | undefined])[] = [];
+            for (const [rowField, { valueTakenOf }] of valuesTaken)
+              members.push([rowField, await valueTakenOf(rowRead, blob.reader)]);
             // why: a row may hold a field named `__proto__`, which assigning to an object would leave out.
-            const row = Object.fromEntries(taken.map(([rowField, value]) => [rowField, valueTakenOf(rowRead, value)]));
-            yield encodeObject(rowSchema, row as F);
+            yield encodeObject(rowSchema, Object.fromEntries(members) as F);
           }
         },
       };
@@ -124,32 +161,6 @@ export const mappingOfEachLinkFrom = <N extends string>(rows: Schema<LinkedRow<N
 
 export const mappingOfEachInClosureAt = <N extends string>(rows: Schema<LinkedRow<N>>, field: N): Mapping<ValueMap> =>
   mappingOfEachLinked(rowsOfEachInClosureSchema, rows, field, (linkedBlob) => linkedBlob.closure.keys());
-
-const rowsJoinedSchema = schema("Rows Joined", { rows: link<Schema>(), field: string(), linked: link() });
-
-/** must: `joinedRows` holds the fields of `rows` and those of what `linked` gives. */
-export function mappingJoinedAt<N extends string>(
-  rows: Schema<LinkedRow<N>>,
-  field: N,
-  linked: Mapping<ValueMap>,
-  joinedRows: Schema<ValueMap>,
-): Mapping<ValueMap> {
-  return {
-    definition: encodeObject(rowsJoinedSchema, { rows: linkTo(rows), field, linked: linkTo(linked.definition) }),
-    boundTo(functions) {
-      const boundLinked = linked.boundTo(functions);
-      return {
-        async *rowsOf(blob) {
-          const row = await blob.objectOf(rows);
-          if (row === undefined) return;
-          const linkedBlob = await blob.blobAt(row.data[field].link);
-          for await (const linkedRow of boundLinked.rowsOf(linkedBlob))
-            yield encodeObject(joinedRows, { ...row.data, ...linkedRow.data });
-        },
-      };
-    },
-  };
-}
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;

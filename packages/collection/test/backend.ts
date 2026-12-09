@@ -4,7 +4,15 @@ import { type DataOf, link, optional, schema, string } from "@estoc/schema";
 import type { BlobsBackend } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
-import { type KeptObject, type KeptOutcome, type KeptRow, type RowsQuery, type Steps, Stretch } from "../src/index.ts";
+import {
+  type KeptObject,
+  type KeptOutcome,
+  type KeptRow,
+  type MemberQuery,
+  type RowsQuery,
+  type Steps,
+  Stretch,
+} from "../src/index.ts";
 import { OutcomesBackend } from "../src/outcomes-backend.ts";
 
 export const anything = schema("Anything", { text: string(), to: optional(link()) });
@@ -291,6 +299,100 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       expect(await namesOf(where("other", 2))).toEqual([]);
       expect(await backend.outcomes.countOf(where("size", 2))).toBe(2);
       expect(await backend.outcomes.countOf(rows)).toBe(5);
+    });
+
+    it("gives those of the rows that hold under a field the link of one among others, in the order they have among them all", async () => {
+      const backend = await openNew();
+      const linkTo = (row: string) => linkOf(utf8(row));
+      await keep(
+        backend,
+        mapping,
+        input,
+        rowsWithValues({
+          one: { to: linkTo("far") },
+          two: { to: linkTo("near") },
+          three: { to: linkTo("nowhere") },
+          four: { from: linkTo("near") },
+          five: { to: linkTo("near") },
+        }),
+      );
+      await keep(backend, otherMapping, input, rowsWithValues({ near: { size: 1 }, far: { size: 2 }, apart: {} }));
+      const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
+      const others: RowsQuery = { of: "outcomeRows", steps: stepsOf(otherMapping, input) };
+      const linkingAmong = (members: MemberQuery, field = "to"): RowsQuery => ({
+        of: "rowsLinkingAmong",
+        rows,
+        field,
+        members,
+      });
+      const namesOf = async (query: RowsQuery) =>
+        (await backend.outcomes.objectsOf(query)).map(({ bytes }) => textOf(bytes));
+      expect(await namesOf(linkingAmong(others))).toEqual(["one", "two", "five"]);
+      expect(await namesOf(linkingAmong({ of: "rowsWhere", rows: others, field: "size", value: 1 }))).toEqual([
+        "two",
+        "five",
+      ]);
+      expect(await namesOf(linkingAmong({ of: "listed", links: new Set([linkTo("nowhere")]) }))).toEqual(["three"]);
+      expect(await namesOf(linkingAmong(others, "from"))).toEqual(["four"]);
+      expect(await backend.outcomes.countOf(linkingAmong(others))).toBe(3);
+      expect(await backend.outcomes.objectsOf({ of: "results", rows: linkingAmong(others) })).toEqual(
+        ["one", "two", "three", "four", "five"].map((row) => keptObjectOf(successOf(row))),
+      );
+    });
+
+    it("gives each pair of rows that hold the same under a field of each, in the order of the first and then of the second", async () => {
+      const backend = await openNew();
+      await keep(
+        backend,
+        mapping,
+        input,
+        rowsWithValues({ one: { size: 2 }, two: { size: "2" }, three: { size: 2 }, four: {}, five: { size: 7 } }),
+      );
+      await keep(
+        backend,
+        otherMapping,
+        input,
+        rowsWithValues({ six: { count: "2" }, seven: { count: 2 }, eight: { count: utf8("2") }, nine: { count: 2 } }),
+      );
+      const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
+      const others: RowsQuery = { of: "outcomeRows", steps: stepsOf(otherMapping, input) };
+      const linkTo = (row: string) => linkOf(utf8(row));
+      const pairsOf = (left: RowsQuery, right: RowsQuery) =>
+        backend.outcomes.pairsHoldingSame({ rows: left, field: "size" }, { rows: right, field: "count" });
+      expect(await pairsOf(rows, others)).toEqual(
+        [
+          ["one", "seven"],
+          ["one", "nine"],
+          ["two", "six"],
+          ["three", "seven"],
+          ["three", "nine"],
+        ].map(([left, right]) => [linkTo(left as string), linkTo(right as string)]),
+      );
+      expect(await pairsOf({ of: "rowsWhere", rows, field: "size", value: 7 }, others)).toEqual([]);
+      expect(await pairsOf(others, others)).toEqual([]);
+    });
+
+    it("keeps rows given with no outcome with what each holds, which are listed and read as rows are", async () => {
+      const backend = await openNew();
+      const kept = ["one", "two", "three"].map(keptObjectOf);
+      const [one, two, three] = kept.map(({ link }) => link) as [Link<unknown>, Link<unknown>, Link<unknown>];
+      await backend.outcomes.keepRows(
+        [
+          { row: one, valuesByField: new Map([["size", 2]]) },
+          { row: two, valuesByField: new Map([["size", 1]]) },
+          { row: three, valuesByField: new Map([["size", 2]]) },
+        ],
+        blobsOf("one", "two", "three"),
+      );
+      const listed: RowsQuery = { of: "listed", links: new Set([three, one, two]) };
+      const ofSizeTwo: RowsQuery = { of: "rowsWhere", rows: listed, field: "size", value: 2 };
+      const namesOf = (objects: readonly KeptObject[]) => objects.map(({ bytes }) => textOf(bytes));
+      expect(namesOf(await backend.outcomes.objectsOf(listed))).toEqual(["three", "one", "two"]);
+      expect(namesOf(await backend.outcomes.objectsOf(ofSizeTwo))).toEqual(["three", "one"]);
+      const [least, ...others] = namesOf(await backend.outcomes.rowsInOrder({ rows: listed, by: ["size"] }));
+      expect([least, others.toSorted()]).toEqual(["two", ["one", "three"]]);
+      expect(await backend.outcomes.objectsOf({ of: "results", rows: ofSizeTwo })).toEqual([]);
+      expect(await backend.blobs.get(one)).toBeUndefined();
     });
 
     it("gives the rows of several put together each once, where it first comes going through them in turn", async () => {

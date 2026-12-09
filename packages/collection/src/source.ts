@@ -1,9 +1,26 @@
-import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
-import { fieldsOrderingRows, fieldValueOf } from "@estoc/query";
+import {
+  decodeObjectAt,
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  linkOf,
+  type Reader,
+  type ValueMap,
+} from "@estoc/object";
+import {
+  entrySchema,
+  fieldsOrderingRows,
+  fieldValueOf,
+  type RowsJoinedAt,
+  type RowsJoinedWhere,
+  type RowsTaking,
+  TakenFields,
+} from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import type { MembersExpression, RowsExpression } from "./expression.ts";
+import { type MembersExpression, type RowsExpression, rowsLinkedAt } from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
-import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
+import { blobsByLinkOf, takeStep, valuesByFieldOf } from "./kept-steps.ts";
 import { type FunctionTable, type Mapping, mappingOf, mappingTaking } from "./mapping.ts";
 import type {
   KeptObject,
@@ -16,6 +33,16 @@ import type {
 } from "./outcomes-backend.ts";
 
 export type HeldMembersQuery = Extract<MemberQuery, { readonly of: "blobs" | "listed" }>;
+
+/**
+ * why: an entry of rows joined at a link holds what its row on the left does and no more, so it is
+ * taken of that row in a step that is kept, whatever rows are on the right.
+ */
+const entriesLinkingAt = ({ left, field }: RowsJoinedAt<RowsExpression>): RowsTaking<RowsExpression> =>
+  new TakenFields(left, entrySchema, (linkField) => rowsLinkedAt(left, linkField))
+    .takingLink("left")
+    .takingField("right", field)
+    .rowsExpression();
 
 export class Source {
   readonly blobs: HeldMembersQuery;
@@ -63,8 +90,6 @@ export class Source {
     switch (members.of) {
       case "blobs":
         return this.blobs;
-      case "linkedBlob":
-        throw new Error("an index that reads linkedBlob is what rows are joined to, and a source gives it no blob");
       case "linksAt":
         return { of: "linksAt", rows: await this.#rowsQueryOf(members.rows), field: members.field };
       case "results":
@@ -81,7 +106,7 @@ export class Source {
       case "rowsOf":
         return this.#outcomeRowsOf(rows.members, mappingOf(rows.rowSchema));
       case "rowsTaking":
-        return this.#outcomeRowsOf(rows.rows, mappingTaking(mappingOf(rows.rows.rowSchema), rows));
+        return this.#outcomeRowsOf(rows.rows, mappingTaking(rows));
       case "rowsMapped":
         return this.#outcomeRowsOf(rows.members, rows.mapping);
       case "rowsWhere": {
@@ -93,7 +118,36 @@ export class Source {
         for (const each of rows.rows) united.push(await this.#rowsQueryOf(each));
         return { of: "rowsUnion", rows: united };
       }
+      case "rowsJoinedAt":
+        return {
+          of: "rowsLinkingAmong",
+          rows: await this.#rowsQueryOf(entriesLinkingAt(rows)),
+          field: "right",
+          members: await this.#rowsQueryOf(rows.right),
+        };
+      case "rowsJoinedWhere":
+        return this.#entriesOf(rows);
     }
+  }
+
+  /**
+   * why: an entry holds the links of two rows, and which rows hold the same turns on all the rows of
+   * both sides, so the entries are worked out each time they are read and are kept as the outcome of
+   * no step.
+   */
+  async #entriesOf({ left, field, right, rightField }: RowsJoinedWhere<RowsExpression>): Promise<RowsQuery> {
+    const pairs = await this.#backend.pairsHoldingSame(
+      { rows: await this.#rowsQueryOf(left), field },
+      { rows: await this.#rowsQueryOf(right), field: rightField },
+    );
+    const entries = pairs.map(([leftRow, rightRow]) =>
+      encodeObject(entrySchema, { left: new LinkValue(leftRow), right: new LinkValue(rightRow) }),
+    );
+    await this.#backend.keepRows(
+      entries.map((entry) => ({ row: entry.link, valuesByField: valuesByFieldOf(entry) })),
+      blobsByLinkOf(entries),
+    );
+    return { of: "listed", links: new Set(entries.map(({ link }) => link)) };
   }
 
   /** why: the mapping is bound whether or not a step is taken, so whether a function is missing does not turn on what is kept. */

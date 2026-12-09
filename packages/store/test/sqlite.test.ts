@@ -100,6 +100,21 @@ describe("a stretch of the rows a statement gives", () => {
   });
 });
 
+describe("a string that a statement gives", () => {
+  it("is the one the statement was given, also with a U+FEFF or a U+0000 that comes first", () => {
+    const connection = memoryDatabase().open();
+    onTestFinished(() => connection.close());
+    runOn(connection, sql`CREATE TABLE notes (text)`);
+    const texts = ["", "draft", "\uFEFFdraft", "\uFEFF", "dr\uFEFFaft", "\uFEFF\uFEFF", "\u0000draft", "\u{1F600}"];
+    for (const text of texts) {
+      expect(runOn(connection, sql`SELECT ${text} AS text`)).toEqual([{ text }]);
+      runOn(connection, sql`INSERT INTO notes VALUES (${text})`);
+    }
+    const kept = runOn(connection, sql`SELECT text FROM notes ORDER BY rowid`);
+    expect(kept.map(({ text }) => text)).toEqual(texts);
+  });
+});
+
 describe("a derived database", () => {
   const namesAttachedTo = (connection: SqliteConnection) =>
     runOn(connection, sql`PRAGMA database_list`).map(({ name }) => name);

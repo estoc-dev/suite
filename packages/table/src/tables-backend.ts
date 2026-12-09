@@ -48,7 +48,8 @@ const fieldNamesOf = ({ document }: Schema): string[] => Object.keys(document.fi
 const columnsOf = (rowSchema: Schema, column: (fieldName: string) => Sql): Sql =>
   joined(fieldNamesOf(rowSchema).map(column), "");
 
-// why: the column of a field is given no type, as SQLite would turn what is kept there to the type of its column.
+// why: the column of a field is given no type, so that a number, a string and bytes are each kept as what
+// they are, and SQLite puts them in the order of their kind.
 const sqlMaking = (rowSchema: Schema): Sql => sql`
   CREATE TABLE IF NOT EXISTS ${nameOf(rowSchema)} (
     _source TEXT PRIMARY KEY,

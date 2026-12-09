@@ -105,12 +105,16 @@ function comparedRanks(one: Rank, other: Rank): number {
   return one < other ? -1 : 1;
 }
 
-/** must: no two of `rows` are equal in every rank, since nothing else tells which comes first. */
-const inOrder = <T extends EncodedObject>(rows: readonly T[], ...ranksOf: readonly ((row: T) => Rank)[]): T[] =>
-  rows.toSorted(
-    (one, other) =>
-      ranksOf.map((rankOf) => comparedRanks(rankOf(one), rankOf(other))).find((compared) => compared !== 0) ?? 0,
-  );
+function inOrder<T extends EncodedObject>(rows: readonly T[], ...ranksOf: readonly ((row: T) => Rank)[]): T[] {
+  const compared = (one: T, other: T) =>
+    ranksOf.map((rankOf) => comparedRanks(rankOf(one), rankOf(other))).find((difference) => difference !== 0) ?? 0;
+  const sorted = rows.toSorted(compared);
+  for (const [at, row] of sorted.entries()) {
+    const next = sorted[at + 1];
+    if (next !== undefined && compared(row, next) === 0) throw new Error("two rows are equal in every rank");
+  }
+  return sorted;
+}
 
 const rankUnder =
   <F extends ValueMap>(field: keyof F & string) =>
@@ -260,6 +264,27 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       expect(found.map(({ data }) => data.name)).toEqual(["a\u0000"]);
     });
 
+    it("hold a string that starts with U+FEFF as it was written, apart from the one without it", async () => {
+      const store = newStore();
+      const names = ["draft", "\uFEFFdraft", "\uFEFF"];
+      await hold(store, ...names.map((name) => cardOf({ name })));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+
+      const rows = await queryable.rowsOf(snapshot, cards, ["name"]);
+      expect(rows.map(({ data }) => data.name)).toEqual(["draft", "\uFEFF", "\uFEFFdraft"]);
+      for (const row of rows) expect(row.bytes).toEqual(await store.get(row.link));
+
+      const labels = cards
+        .rowsTaking(schema("Label", { name: string() }))
+        .field("name", "name")
+        .rows();
+      const taken = await queryable.rowsOf(snapshot, labels, ["name"]);
+      expect(taken.map(({ data }) => data.name)).toEqual(["draft", "\uFEFF", "\uFEFFdraft"]);
+      expect(new Set(linksOf(taken)).size).toBe(names.length);
+      expect(await queryable.rowCountOf(snapshot, labels)).toBe(names.length);
+    });
+
     it("are each written to the bytes of the blob it came of", async () => {
       const store = newStore();
       await hold(store, ...variedCards);
@@ -282,7 +307,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
         [await store.snapshot(), [rootSchema.link, written.link]],
       ] as const) {
         const rows = await queryable.rowsOf(snapshot, schemas, []);
-        expect(linksOf(rows).toSorted()).toEqual(links.toSorted());
+        expect(linksOf(rows)).toEqual(links.toSorted());
         for (const row of rows) expect(row.bytes).toEqual(await snapshot.get(row.link));
       }
     });

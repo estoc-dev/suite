@@ -178,12 +178,11 @@ const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
 
 /** why: the link goes last, as the root schema holds the same under every field as an object written to it does. */
 function sqlRowsOrdered({ rows, by }: OrderedRows, blobCount: number): Sql {
-  const columnNames = [...fieldsOrderingRows(rows.rowSchema, by), ...(givesObjects(rows) ? ["_source"] : [])];
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
-  const order = joined(
-    columnNames.map((columnName) => sql`ordered.${quoted(columnName)}`),
-    ", ",
+  const values = fieldsOrderingRows(rows.rowSchema, by).map(({ field, direction }) =>
+    direction === "descending" ? sql`ordered.${quoted(field)} DESC` : sql`ordered.${quoted(field)}`,
   );
+  const order = joined([...values, ...(givesObjects(rows) ? [sql`ordered._source`] : [])], ", ");
   const columns = [
     sql`row_number() OVER (ORDER BY ${order}) - 1 AS "index"`,
     ...columnsLinkedAt("row", rows, verbatim("ordered")),

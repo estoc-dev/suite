@@ -1,5 +1,5 @@
 import type { Link } from "@estoc/object";
-import type { FieldValue } from "@estoc/query";
+import type { FieldValue, OrderingField } from "@estoc/query";
 import { firstBlobs } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -82,7 +82,7 @@ export type MemberQuery =
 
 export interface RowOrder {
   readonly rows: RowsQuery;
-  readonly by: readonly string[];
+  readonly by: readonly OrderingField[];
 }
 
 const givenBy = ({ inputs }: Steps, at: number, given: Sql): Sql => sql`
@@ -176,7 +176,10 @@ function membersOf(query: MemberQuery): Sql {
 
 function membersInOrder({ rows, by }: RowOrder): Sql {
   // why: rows that hold the same under every field of `by` go by their links, so no two are at one place.
-  const order = joined([...by.map((field) => valueHeldUnder(rowLink, field)), rowLink], ", ");
+  const values = by.map(({ field, direction }) =>
+    direction === "descending" ? sql`${valueHeldUnder(rowLink, field)} DESC` : valueHeldUnder(rowLink, field),
+  );
+  const order = joined([...values, rowLink], ", ");
   return sql`
     SELECT row.link AS link, row_number() OVER (ORDER BY ${order}) AS place
     FROM (${membersOf(rows)}) row`;

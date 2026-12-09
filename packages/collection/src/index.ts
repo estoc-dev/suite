@@ -1,4 +1,11 @@
-export { type FunctionName, type HeldBlob, NamedFunction, type OrderedRowData } from "@estoc/query";
+export {
+  descending,
+  type FunctionName,
+  type HeldBlob,
+  NamedFunction,
+  type OrderedRowData,
+  type OrderingField,
+} from "@estoc/query";
 export {
   type Collection,
   type FieldNames,

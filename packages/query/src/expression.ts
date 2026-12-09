@@ -108,6 +108,16 @@ export type OrderedRowData<F extends ValueMap = ValueMap> = {
   readonly row: LinkValue<EncodedObject<F>>;
 };
 
+export interface OrderingField<N extends string = string> {
+  readonly field: N;
+  readonly direction: "ascending" | "descending";
+}
+
+export const descending = <N extends string>(field: N): OrderingField<N> => ({ field, direction: "descending" });
+
+const orderingFieldOf = (given: string | OrderingField): OrderingField =>
+  typeof given === "string" ? { field: given, direction: "ascending" } : given;
+
 /**
  * why: the order is held by the rows it gives, each under `index`, and not by the place a row is read
  * at, so what reads a part of the order compares that field as any other.
@@ -115,7 +125,7 @@ export type OrderedRowData<F extends ValueMap = ValueMap> = {
 export interface RowsOrderedBy<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsOrderedBy";
   readonly rows: R;
-  readonly by: readonly string[];
+  readonly by: readonly OrderingField[];
 }
 
 export interface RowsWithin<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
@@ -182,11 +192,12 @@ export function fieldOf({ document }: Schema, name: string): Field {
  * why: rows that hold the same under each field of `by` go by their other fields, so a row is at the
  * same index whichever queryable reads it and whenever it is read.
  */
-export function fieldsOrderingRows(rowSchema: Schema, by: readonly string[]): string[] {
-  for (const name of by) fieldOf(rowSchema, name);
-  const others = Object.keys(rowSchema.document.fields).filter((name) => !by.includes(name));
+export function fieldsOrderingRows(rowSchema: Schema, by: readonly (string | OrderingField)[]): OrderingField[] {
+  const asked = by.map(orderingFieldOf);
+  for (const { field } of asked) fieldOf(rowSchema, field);
+  const others = Object.keys(rowSchema.document.fields).filter((name) => asked.every(({ field }) => field !== name));
   // why: put in order here, as a document lists the names that are digits before the others.
-  return [...by, ...others.toSorted(encodedOrderOf)];
+  return [...asked, ...others.toSorted(encodedOrderOf).map(orderingFieldOf)];
 }
 
 export function requireLinkAt({ document }: Schema, name: string): void {
@@ -353,10 +364,11 @@ const orderedRowSchemaOf = <F extends ValueMap>(): Schema<OrderedRowData<F>> =>
 
 export function rowsOrderedBy<F extends ValueMap, R extends RowsGiven<F>>(
   rows: R & RowsGiven<F>,
-  by: readonly string[],
+  by: readonly (string | OrderingField)[],
 ): RowsOrderedBy<R, OrderedRowData<F>> {
-  for (const name of by) fieldOf(rows.rowSchema, name);
-  return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by };
+  const asked = by.map(orderingFieldOf);
+  for (const { field } of asked) fieldOf(rows.rowSchema, field);
+  return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by: asked };
 }
 
 export function rowsWithin<F extends ValueMap, R extends RowsGiven<F>>(

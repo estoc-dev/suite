@@ -2,6 +2,7 @@ import { type EncodedObject, encodeObject, LinkValue, type Schema } from "@estoc
 import { any, array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+  descending,
   type EntryData,
   entrySchema,
   fieldsOrderingRows,
@@ -9,6 +10,7 @@ import {
   heldBlobs,
   NamedFunction,
   type OrderedRowData,
+  type OrderingField,
   orderedRowSchema,
   type Rows,
   type RowsExpression,
@@ -368,13 +370,33 @@ describe("rows put in order", () => {
     const ordered = parcels.orderedBy("weight", "at");
     expect(ordered.rowSchema).toBe(orderedRowSchema);
     expectTypeOf(ordered).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
-    expect(ordered.expression).toMatchObject({ of: "rowsOrderedBy", rows: parcels.expression, by: ["weight", "at"] });
+    expect(ordered.expression).toMatchObject({
+      of: "rowsOrderedBy",
+      rows: parcels.expression,
+      by: [
+        { field: "weight", direction: "ascending" },
+        { field: "at", direction: "ascending" },
+      ],
+    });
     expectTypeOf(destinations.orderedBy()).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof destination>>>>();
+  });
+
+  it("go the other way by a field that is told to be descending, and are of the same type", () => {
+    const ordered = parcels.orderedBy(descending("weight"), "at");
+    expectTypeOf(ordered).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
+    expect(ordered.expression).toMatchObject({
+      by: [
+        { field: "weight", direction: "descending" },
+        { field: "at", direction: "ascending" },
+      ],
+    });
   });
 
   it("are not declared by a field that the rows have not, which the types refuse as well", () => {
     // @ts-expect-error a parcel has no field `sender`.
     expect(() => parcels.orderedBy("at", "sender")).toThrow("a row of Parcel has no field sender");
+    // @ts-expect-error a parcel has no field `sender`, descending or not.
+    expect(() => parcels.orderedBy("at", descending("sender"))).toThrow("a row of Parcel has no field sender");
     // @ts-expect-error an ordered row has the fields `index` and `row`, and none of the row it is of.
     expect(() => parcels.orderedBy("at").orderedBy("at")).toThrow("a row of Ordered Row has no field at");
   });
@@ -536,10 +558,31 @@ describe("the rows that rows link to under a field", () => {
 
 describe("the fields that rows go by", () => {
   it("are those asked for, then the others in the order their names are written to the schema, a shorter one before one of digits", () => {
-    expect(fieldsOrderingRows(parcel, [])).toEqual(["at", "to", "from", "note", "stops", "weight"]);
-    expect(fieldsOrderingRows(parcel, ["weight", "to"])).toEqual(["weight", "to", "at", "from", "note", "stops"]);
+    const namesOf = (fields: readonly OrderingField[]) => fields.map(({ field }) => field);
+    expect(namesOf(fieldsOrderingRows(parcel, []))).toEqual(["at", "to", "from", "note", "stops", "weight"]);
+    expect(namesOf(fieldsOrderingRows(parcel, ["weight", "to"]))).toEqual([
+      "weight",
+      "to",
+      "at",
+      "from",
+      "note",
+      "stops",
+    ]);
     const numbered = schema("Numbered", { 100: integer(), ab: integer(), 7: integer() });
-    expect(fieldsOrderingRows(numbered, [])).toEqual(["7", "ab", "100"]);
+    expect(namesOf(fieldsOrderingRows(numbered, []))).toEqual(["7", "ab", "100"]);
+  });
+
+  it("are descending where they were asked for so, and ascending otherwise, as the others are", () => {
+    expect(fieldsOrderingRows(destination, [descending("to")])).toEqual([{ field: "to", direction: "descending" }]);
+    expect(fieldsOrderingRows(destination, [])).toEqual([{ field: "to", direction: "ascending" }]);
+    expect(fieldsOrderingRows(parcel, [descending("weight"), "to"]).map(({ direction }) => direction)).toEqual([
+      "descending",
+      "ascending",
+      "ascending",
+      "ascending",
+      "ascending",
+      "ascending",
+    ]);
   });
 
   it("are refused where the schema has not one asked for", () => {

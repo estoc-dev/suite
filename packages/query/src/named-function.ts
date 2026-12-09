@@ -11,9 +11,9 @@ export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 type RowsOfBlob<F extends ValueMap> = (blob: HeldBlob, reader: Reader) => Iterable<F> | AsyncIterable<F>;
 
 /**
- * - must: the rows depend on the closure of what is read alone, which is all that `reader` gives,
- *   as the rows of a blob are kept for wherever it is read. What depends on what else is written,
- *   such as whether something replaced an object, is worked out from the rows when they are read.
+ * - must: the rows depend on the closure of the blob alone, as the rows of a blob are kept for
+ *   wherever it is read. What depends on what else is written, such as whether something replaced
+ *   an object, is worked out from the rows when they are read.
  * - must: a queryable keeps what `rowsOf` did with a blob under `name` and `rows`, and a function of
  *   that name is taken to do the same with that blob each time. Nothing checks that it does, so give
  *   another name to a function that would give other rows of some blob or the same in another order,
@@ -34,7 +34,10 @@ export class NamedFunction<F extends ValueMap> {
     this.#rowsOf = rowsOf;
   }
 
+  /** must: give a reader of the closure of `blob` alone, since nothing here holds the function to read no more. */
   rowsOfBlob(blob: HeldBlob, reader: Reader): Iterable<F> | AsyncIterable<F> {
-    return this.#rowsOf(blob, reader);
+    // why: called apart from `this`, so the function is given a blob and a reader and no receiver.
+    const rowsOf = this.#rowsOf;
+    return rowsOf(blob, reader);
   }
 }

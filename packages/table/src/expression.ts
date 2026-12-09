@@ -155,7 +155,7 @@ function requireStatementOfEach(expression: RowsExpression): void {
   for (const rows of rowsReadBy(expression)) requireStatementOfEach(rows);
 }
 
-/** why: a statement runs no function, and a table holds what a schema alone tells of a blob. */
+/** why: a statement runs no function, and no table is filled of what one gives. */
 export function refuseRowsOfFunction({ rowSchema, name }: RowsOfFunction<unknown>): never {
   throw new Error(
     `rows of ${rowSchema.document.title} are given by the function named ${name}, and tables read no rows that a function gives`,

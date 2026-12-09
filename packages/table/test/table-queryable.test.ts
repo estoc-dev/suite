@@ -69,6 +69,21 @@ describe("the rows a table queryable reads", () => {
     await expect(queryable.rowCountOf(snapshot, linkedByCased.field("count", "value").rows())).rejects.toThrow(refusal);
     expect(tablesKeptOn(store)).toEqual([]);
   });
+
+  it("are refused of a union that puts objects together with rows taken of others, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal = "a union of Other puts objects together with rows taken of others, which tables do not read";
+    const taken = cards.rowsTaking(other).field("at", "at").rows();
+    const mixed = heldBlobs.rowsOf(other).union(taken);
+
+    for (const rows of [mixed, mixed.rowsWhere("at", 1), mixed.union(taken)]) {
+      await expect(queryable.rowsOf(snapshot, rows, [])).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
 });
 
 describe("a table", () => {
@@ -99,6 +114,20 @@ describe("a table", () => {
     const moment = schema("Moment", { at: integer() });
     const moments = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(card).rowsTaking(moment);
     await queryable.rowsOf(await store.snapshot(), moments.field("at", "at").rows(), []);
+    expect(tablesKeptOn(store)).toHaveLength(2);
+  });
+
+  it("is made for the schema of each of the rows in a union", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    await hold(store, ...varied, encodeObject(other, { at: 5 }));
+    const moment = schema("Moment", { at: integer() });
+    const moments = cards
+      .rowsTaking(moment)
+      .field("at", "at")
+      .rows()
+      .union(heldBlobs.rowsOf(other).rowsTaking(moment).field("at", "at").rows());
+    expect(await queryable.rowCountOf(await store.snapshot(), moments)).toBe(varied.length);
     expect(tablesKeptOn(store)).toHaveLength(2);
   });
 

@@ -7,6 +7,7 @@ import {
   type MembersExpression,
   type RowsExpression,
   rowsOfSchema,
+  rowsUnion,
   rowsWhere,
   TakenFields,
 } from "./expression.ts";
@@ -79,6 +80,15 @@ export class Rows<F extends ValueMap> {
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
     return new Rows(rowsWhere(this.expression, field, value));
+  }
+
+  /**
+   * why: it gives no `ObjectRows` where each of those put together is one, since a method that took
+   * those alone would still be given other rows through the type `Rows`. The link of each is taken
+   * before they are put together, which gives the same rows.
+   */
+  union(...others: readonly Rows<F>[]): Rows<F> {
+    return new Rows(rowsUnion([this.expression, ...others.map(({ expression }) => expression)]));
   }
 
   /**

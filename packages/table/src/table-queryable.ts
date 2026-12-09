@@ -9,7 +9,7 @@ import {
 import { fieldsOrderingRows, type Queryable, type Rows, type RowsExpression } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
-import { givesObjects, requireColumnsOfRowsIn, schemasOfTablesReadBy } from "./expression.ts";
+import { givesObjects, requireReadOfTables, schemasOfTablesReadBy } from "./expression.ts";
 import { type PlacedObject, TablesBackend } from "./tables-backend.ts";
 
 /**
@@ -62,7 +62,7 @@ export class TableQueryable implements Queryable {
   async #fillFor(snapshot: Snapshot, expression: RowsExpression): Promise<void> {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
-    requireColumnsOfRowsIn(expression);
+    requireReadOfTables(expression);
     for (const rowSchema of schemasOfTablesReadBy(expression)) await this.#fill(rowSchema, snapshot.blobCount);
   }
 

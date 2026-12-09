@@ -51,6 +51,11 @@ export interface RowsTaking<R, F extends ValueMap = ValueMap> extends RowsGiven<
   readonly taken: readonly TakenField[];
 }
 
+export interface RowsUnion<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsUnion";
+  readonly rows: readonly [R, ...R[]];
+}
+
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
 
 /**
@@ -60,7 +65,8 @@ export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
 export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOfSchema<MembersExpression, F>
   | RowsWhere<RowsExpression, F>
-  | RowsTaking<RowsExpression, F>;
+  | RowsTaking<RowsExpression, F>
+  | RowsUnion<RowsExpression, F>;
 
 export function fieldOf({ document }: Schema, name: string): Field {
   const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
@@ -182,4 +188,14 @@ export function rowsWhere<F extends ValueMap, R extends RowsGiven<F>>(
 ): RowsWhere<R, F> {
   requireFieldComparedWith(rows.rowSchema, field, value);
   return { of: "rowsWhere", rows, rowSchema: rows.rowSchema, field, value };
+}
+
+export function rowsUnion<F extends ValueMap, Rs extends readonly [RowsGiven<F>, ...RowsGiven<F>[]]>(
+  rows: Rs & readonly [RowsGiven<F>, ...RowsGiven<F>[]],
+): RowsUnion<Rs[number], F> {
+  const [{ rowSchema }] = rows;
+  // why: the compiler takes two schemas whose fields fit each other as one.
+  if (rows.some((each) => each.rowSchema.link !== rowSchema.link))
+    throw new Error("the rows in a union are of one schema, and some of these are of another");
+  return { of: "rowsUnion", rowSchema, rows };
 }

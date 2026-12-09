@@ -1,4 +1,4 @@
-export { type FunctionName, type HeldBlob, NamedFunction } from "@estoc/query";
+export { type FunctionName, type HeldBlob, NamedFunction, type OrderedRowData } from "@estoc/query";
 export {
   type Collection,
   type FieldNames,
@@ -6,9 +6,9 @@ export {
   heldObjects,
   heldObjectsOf,
   type Index,
-  type OrderedRows,
   type PartialUniformCollection,
   recordedStatements,
+  rowsInOrderOf,
   type UniformCollection,
 } from "./collection.ts";
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
@@ -19,6 +19,7 @@ export type {
   KeptObject,
   KeptOutcome,
   KeptRow,
+  ListedQuery,
   MemberQuery,
   OutcomeRowsQuery,
   ResultsQuery,
@@ -27,6 +28,8 @@ export type {
   RowsQuery,
   RowsUnionQuery,
   RowsWhereQuery,
+  RowsWithinQuery,
+  RowWithValues,
   Steps,
 } from "./outcomes-backend.ts";
 export { Stretch } from "./outcomes-backend.ts";

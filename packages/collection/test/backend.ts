@@ -230,6 +230,40 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       ]);
     });
 
+    it("keeps rows given with no outcome with what each holds, and gives them as rows are given, in the order they are listed, with no results", async () => {
+      const backend = await openNew();
+      const names = ["first", "second", "third"];
+      const rowsKeptWith = names.map((name, index) => ({
+        row: linkOf(utf8(name)),
+        valuesByField: new Map<string, FieldValue>([
+          ["index", index],
+          ["row", linkOf(utf8(`row of ${name}`))],
+        ]),
+      }));
+      await backend.outcomes.keepRows(rowsKeptWith, blobsOf(...names));
+      const [first, second, third] = names.map((name) => linkOf(utf8(name))) as [
+        Link<unknown>,
+        Link<unknown>,
+        Link<unknown>,
+      ];
+      const listed: RowsQuery = { of: "listed", links: new Set([third, first]) };
+
+      expect(await backend.outcomes.objectsOf(listed)).toEqual(["third", "first"].map(keptObjectOf));
+      expect(await backend.outcomes.linksOf({ of: "rowsWhere", rows: listed, field: "index", value: 2 })).toEqual([
+        third,
+      ]);
+      expect(
+        await backend.outcomes.linksOf({ of: "rowsWithin", rows: listed, field: "index", start: 0, end: 2 }),
+      ).toEqual([first]);
+      expect(await backend.outcomes.linksOf({ of: "linksAt", rows: listed, field: "row" })).toEqual(
+        ["third", "first"].map((name) => linkOf(utf8(`row of ${name}`))),
+      );
+      expect(await backend.outcomes.objectsOf({ of: "results", rows: listed })).toEqual([]);
+      expect(await backend.outcomes.countOf({ of: "results", rows: listed })).toBe(0);
+      expect(await backend.outcomes.inputsLackingOutcome(stepsOf(mapping, second))).toEqual([second]);
+      expect(await backend.blobs.get(first)).toBeUndefined();
+    });
+
     it("gives what steps gave in the order of their inputs and of what the mapping gave of each", async () => {
       const backend = await openNew();
       await keep(backend, mapping, input, rowsGiven("b", "a"));
@@ -299,6 +333,38 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       expect(await namesOf(where("other", 2))).toEqual([]);
       expect(await backend.outcomes.countOf(where("size", 2))).toBe(2);
       expect(await backend.outcomes.countOf(rows)).toBe(5);
+    });
+
+    it("gives those of the rows that hold under a field an integer from the start of a range on and below its end, in the order they have among them all", async () => {
+      const backend = await openNew();
+      await keep(
+        backend,
+        mapping,
+        input,
+        rowsWithValues({ one: { size: 2 }, two: { size: 5 }, three: { size: -1 }, four: { size: 3 }, five: {} }),
+      );
+      const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
+      const within = (start: number, end: number, among: RowsQuery = rows): RowsQuery => ({
+        of: "rowsWithin",
+        rows: among,
+        field: "size",
+        start,
+        end,
+      });
+      const namesOf = async (query: RowsQuery) =>
+        (await backend.outcomes.objectsOf(query)).map(({ bytes }) => textOf(bytes));
+      expect(await namesOf(within(2, 5))).toEqual(["one", "four"]);
+      expect(await namesOf(within(-1, 3))).toEqual(["one", "three"]);
+      expect(await namesOf(within(3, 3))).toEqual([]);
+      expect(await namesOf(within(3, 9, within(-5, 4)))).toEqual(["four"]);
+      expect(await namesOf(within(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER))).toEqual([
+        "one",
+        "two",
+        "three",
+        "four",
+      ]);
+      expect(await backend.outcomes.countOf(within(2, 6))).toBe(3);
+      expect(await backend.outcomes.objectsOf({ of: "results", rows: within(2, 3) })).toHaveLength(5);
     });
 
     it("gives those of the rows that hold under a field the link of one among others, in the order they have among them all", async () => {

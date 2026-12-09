@@ -21,6 +21,7 @@ import {
   heldBlobs,
   heldObjectsOf,
   recordedStatements,
+  rowsInOrderOf,
   type UniformCollection,
 } from "../src/index.ts";
 import { failuresOf, functionGiving, functionsMade, heldLinksIn, indexOverObjects, indexOverRows } from "./objects.ts";
@@ -69,7 +70,7 @@ async function collectionIn(queryable: CollectionQueryable, members: readonly Li
 
 async function rowDataOf(rows: TextRows): Promise<Text[]> {
   const data: Text[] = [];
-  for await (const row of rows.orderedBy("text")) data.push(row.data);
+  for (const row of await rowsInOrderOf(rows.orderedBy("text"))) data.push(row.data);
   return data;
 }
 

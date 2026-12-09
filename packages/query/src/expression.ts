@@ -9,7 +9,7 @@ import {
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
-import { link, schema } from "@estoc/schema";
+import { integer, link, schema } from "@estoc/schema";
 import type { FunctionName, NamedFunction } from "./named-function.ts";
 
 export interface RowsGiven<F extends ValueMap = ValueMap> {
@@ -97,6 +97,35 @@ export interface RowsJoinedAt<R, M, F extends ValueMap = ValueMap> extends RowsG
   readonly right: M;
 }
 
+/**
+ * why: one schema for the rows of every ordering, as for the entries of every join. Which rows are
+ * put in order is told by the expression and by the types.
+ */
+export const orderedRowSchema = schema("Ordered Row", { index: integer(), row: link() });
+
+export type OrderedRowData<F extends ValueMap = ValueMap> = {
+  readonly index: number;
+  readonly row: LinkValue<EncodedObject<F>>;
+};
+
+/**
+ * why: the order is held by the rows it gives, each under `index`, and not by the place a row is read
+ * at, so what reads a part of the order compares that field as any other.
+ */
+export interface RowsOrderedBy<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsOrderedBy";
+  readonly rows: R;
+  readonly by: readonly string[];
+}
+
+export interface RowsWithin<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsWithin";
+  readonly rows: R;
+  readonly field: string;
+  readonly start: number;
+  readonly end: number;
+}
+
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
 
 /**
@@ -109,7 +138,9 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
-  | RowsJoinedAt<RowsExpression, RowsExpression | MembersExpression, F>;
+  | RowsJoinedAt<RowsExpression, RowsExpression | MembersExpression, F>
+  | RowsOrderedBy<RowsExpression, F>
+  | RowsWithin<RowsExpression, F>;
 
 type RowsOfAnyKind = RowsGiven & { readonly of: string };
 
@@ -131,8 +162,11 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
       if (field === "left") return left;
       return field === "right" && "rowSchema" in right ? (right as RowsGiven) : undefined;
     }
+    case "rowsOrderedBy":
+      return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind>).rows : undefined;
     case "rowsWhere":
-      return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind>).rows, field);
+    case "rowsWithin":
+      return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind> | RowsWithin<RowsOfAnyKind>).rows, field);
     default:
       return undefined;
   }
@@ -174,6 +208,12 @@ function requireFieldComparedWith(rowSchema: Schema, name: string, value: Compar
   if (typeof value === "number" && !isInteger(value)) refuse("the value given is a number that no object holds");
   if (typeof value === "string" && hasLoneSurrogate(value))
     refuse("the value given holds a lone surrogate, which no string of an object does");
+}
+
+function requireIntegerAt(rowSchema: Schema, name: string): void {
+  const field = fieldOf(rowSchema, name);
+  if (field.type !== "integer" || field.optional === true)
+    throw new Error(`a row of ${rowSchema.document.title} may hold no integer under ${name}`);
 }
 
 export type FieldGiving<F extends ValueMap, T> = {
@@ -301,4 +341,29 @@ export function rowsJoinedAt<L extends ValueMap, A extends RowsGiven<L>, M exten
 ): RowsJoinedAt<A, M, EntryData<L, MemberOf<M>>> {
   requireLinkAt(left.rowSchema, field);
   return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, reach, right };
+}
+
+// why: the compiler is told which rows are put in order, and the one schema of ordered rows does not say.
+const orderedRowSchemaOf = <F extends ValueMap>(): Schema<OrderedRowData<F>> =>
+  orderedRowSchema as Schema<ValueMap> as Schema<OrderedRowData<F>>;
+
+export function rowsOrderedBy<F extends ValueMap, R extends RowsGiven<F>>(
+  rows: R & RowsGiven<F>,
+  by: readonly string[],
+): RowsOrderedBy<R, OrderedRowData<F>> {
+  for (const name of by) fieldOf(rows.rowSchema, name);
+  return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by };
+}
+
+export function rowsWithin<F extends ValueMap, R extends RowsGiven<F>>(
+  rows: R & RowsGiven<F>,
+  field: string,
+  start: number,
+  end: number,
+): RowsWithin<R, F> {
+  requireIntegerAt(rows.rowSchema, field);
+  for (const bound of [start, end])
+    if (!isInteger(bound))
+      throw new Error(`a range is from one integer to another, and ${bound} is none an object holds`);
+  return { of: "rowsWithin", rows, rowSchema: rows.rowSchema, field, start, end };
 }

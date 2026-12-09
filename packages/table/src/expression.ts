@@ -13,6 +13,7 @@ export function givesObjects(expression: RowsExpression): boolean {
     case "rowsOf":
       return true;
     case "rowsWhere":
+    case "rowsWithin":
       return givesObjects(expression.rows);
     case "rowsUnion":
       return expression.rows.every(givesObjects);
@@ -25,8 +26,8 @@ export const isMembers = (joinedTo: RowsExpression | MembersExpression): joinedT
   joinedTo.of === "blobs" || joinedTo.of === "linksAt";
 
 /**
- * why: an entry holds the link of the row on each side, and a statement has the link of an object
- * alone, since it works out no link of a row that is taken of others.
+ * why: an entry holds the link of the row on each side, and an ordered row that of the row it is of.
+ * A statement has the link of an object alone, since it works out no link of a row that is taken of others.
  */
 export function holdsColumnOf(expression: RowsExpression, fieldName: string): boolean {
   switch (expression.of) {
@@ -35,7 +36,10 @@ export function holdsColumnOf(expression: RowsExpression, fieldName: string): bo
       const side = rowsLinkedAt(expression, fieldName);
       return side !== undefined && givesObjects(side);
     }
+    case "rowsOrderedBy":
+      return fieldName !== "row" || givesObjects(expression.rows);
     case "rowsWhere":
+    case "rowsWithin":
       return holdsColumnOf(expression.rows, fieldName);
     default:
       return true;
@@ -121,7 +125,12 @@ function requireStatementOf(expression: RowsExpression): void {
       requireMembersRead(expression.members);
       break;
     case "rowsWhere":
+    case "rowsWithin":
       requireFieldRead(expression.rows, expression.field);
+      break;
+    // why: rows go by each of their fields, so that no two of them are at one index.
+    case "rowsOrderedBy":
+      requireEachFieldReadOf(expression.rows);
       break;
     case "rowsTaking":
       for (const [, taken] of expression.taken) {

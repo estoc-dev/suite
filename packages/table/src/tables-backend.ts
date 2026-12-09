@@ -8,6 +8,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import {
+  fieldsOrderingRows,
   fieldValueOf,
   type MembersExpression,
   type RowsExpression,
@@ -20,7 +21,6 @@ import { firstBlobs } from "@estoc/store";
 import {
   attachDerivedDatabase,
   joined,
-  limitOf,
   quoted,
   runInTransactionOn,
   runOn,
@@ -28,7 +28,6 @@ import {
   type SqliteConnection,
   type SqliteDatabase,
   type SqliteValue,
-  type Stretch,
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
@@ -124,6 +123,8 @@ type Side = "left" | "right";
 
 type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
 
+type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
+
 const columnNameOn = (linkName: string, fieldName: string): string => `${linkName}.${fieldName}`;
 
 function columnTakenBy(taken: TakenValue): Sql {
@@ -132,20 +133,21 @@ function columnTakenBy(taken: TakenValue): Sql {
 }
 
 /**
- * why: the fields of each side go beside the two links, so what takes a field of a side reads it of
- * the same statement. A link that the statement has not is left out, and so is a field of a side
- * that is one.
+ * why: the fields of a row linked to go beside its link, so what takes a field of it reads it of the
+ * same statement. A link that the statement has not is left out, and so is a field of the row
+ * linked to that is one.
  */
+function columnsLinkedAt(linkName: string, rows: RowsExpression, row: Sql): Sql[] {
+  const fieldNames = fieldNamesOf(rows.rowSchema).filter((fieldName) => holdsColumnOf(rows, fieldName));
+  return [
+    ...(givesObjects(rows) ? [sql`${row}._source AS ${quoted(linkName)}`] : []),
+    ...fieldNames.map((fieldName) => sql`${row}.${quoted(fieldName)} AS ${quoted(columnNameOn(linkName, fieldName))}`),
+  ];
+}
+
 function sqlRowsJoined(expression: JoinedRows, blobCount: number): Sql {
   const { left, field, reach, right } = expression;
-  const columnsOf = (rows: RowsExpression, side: Side) => {
-    const row = verbatim(`${side}Row`);
-    const fieldNames = fieldNamesOf(rows.rowSchema).filter((fieldName) => holdsColumnOf(rows, fieldName));
-    return [
-      ...(givesObjects(rows) ? [sql`${row}._source AS ${quoted(side)}`] : []),
-      ...fieldNames.map((fieldName) => sql`${row}.${quoted(fieldName)} AS ${quoted(columnNameOn(side, fieldName))}`),
-    ];
-  };
+  const columnsOf = (rows: RowsExpression, side: Side) => columnsLinkedAt(side, rows, verbatim(`${side}Row`));
   const [leftRows, linked] = [sqlRowsOf(left, blobCount), sql`leftRow.${quoted(field)}`];
   const columns = [
     ...columnsOf(left, "left"),
@@ -173,6 +175,24 @@ const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
     SELECT closure.blob, held.link FROM closure JOIN tables.links held ON held.blob = closure.link
   )
   SELECT blob, link FROM closure`;
+
+/**
+ * - must: each field of the rows put in order is read, so that no two of them are at one index.
+ * - why: the link goes last, as the root schema holds the same under every field as an object written to it does.
+ */
+function sqlRowsOrdered({ rows, by }: OrderedRows, blobCount: number): Sql {
+  const columnNames = [...fieldsOrderingRows(rows.rowSchema, by), ...(givesObjects(rows) ? ["_source"] : [])];
+  // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
+  const order = joined(
+    columnNames.map((columnName) => sql`ordered.${quoted(columnName)}`),
+    ", ",
+  );
+  const columns = [
+    sql`row_number() OVER (ORDER BY ${order}) - 1 AS "index"`,
+    ...columnsLinkedAt("row", rows, verbatim("ordered")),
+  ];
+  return sql`SELECT ${joined(columns, ", ")} FROM (${sqlRowsOf(rows, blobCount)}) ordered`;
+}
 
 function sqlMembersOf(members: MembersExpression, blobCount: number): Sql {
   if (members.of === "blobs") return sql`SELECT link AS _source FROM (${firstBlobs(blobCount)})`;
@@ -202,8 +222,15 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
     );
   }
   if (expression.of === "rowsJoinedAt") return sqlRowsJoined(expression, blobCount);
+  if (expression.of === "rowsOrderedBy") return sqlRowsOrdered(expression, blobCount);
   if (expression.of === "rowsOfFunction") return refuseRowsOfFunction(expression);
   const rows = sqlRowsOf(expression.rows, blobCount);
+  if (expression.of === "rowsWithin") {
+    const { field, start, end } = expression;
+    return sql`
+      SELECT * FROM (${rows}) compared
+      WHERE compared.${quoted(field)} >= ${start} AND compared.${quoted(field)} < ${end}`;
+  }
   if (expression.of === "rowsWhere") {
     const { rowSchema, field, value } = expression;
     return sql`
@@ -283,40 +310,19 @@ export class TablesBackend {
    * - must: `rows` are objects, each with the link it is kept under.
    * - must: fill every table that `rows` read with the first `blobCount` blobs before.
    */
-  objectRowsInOrder(rows: RowsExpression, blobCount: number, by: readonly string[], stretch?: Stretch): Row[] {
-    // why: the link goes last, as the root schema holds the same under every field as an object written to it does.
-    return this.#inOrder(rows, blobCount, [...by, "_source"], stretch).map((row) => rowOf(rows.rowSchema, row));
+  objectRowsOf(rows: RowsExpression, blobCount: number): Row[] {
+    return this.#run(sqlRowsOf(rows, blobCount)).map((row) => rowOf(rows.rowSchema, row));
   }
 
-  /**
-   * - must: fill every table that `rows` read with the first `blobCount` blobs before.
-   * - must: `by` names every field of the rows, so that no two of them are at one place.
-   */
-  rowsInOrder(rows: RowsExpression, blobCount: number, by: readonly string[], stretch?: Stretch): ValueMap[] {
-    return this.#inOrder(rows, blobCount, by, stretch).map((row) => dataOf(rows.rowSchema, row));
+  /** must: fill every table that `rows` read with the first `blobCount` blobs before. */
+  rowsOf(rows: RowsExpression, blobCount: number): ValueMap[] {
+    return this.#run(sqlRowsOf(rows, blobCount)).map((row) => dataOf(rows.rowSchema, row));
   }
 
   /** must: fill every table that `rows` read with the first `blobCount` blobs before. */
   rowCountOf(rows: RowsExpression, blobCount: number): number {
     const [counted] = this.#run(sql`SELECT count(*) AS rowCount FROM (${sqlRowsOf(rows, blobCount)})`);
     return counted?.rowCount as number;
-  }
-
-  #inOrder(
-    rows: RowsExpression,
-    blobCount: number,
-    by: readonly string[],
-    stretch?: Stretch,
-  ): Record<string, SqliteValue>[] {
-    // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
-    const order = joined(
-      by.map((columnName) => sql`row.${quoted(columnName)}`),
-      ", ",
-    );
-    return this.#run(sql`
-      SELECT * FROM (${sqlRowsOf(rows, blobCount)}) row
-      ORDER BY ${order}
-      ${limitOf(stretch)}`);
   }
 
   #blobCountFilledUnder(definition: Link<unknown>): number | undefined {

@@ -1,5 +1,11 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable, FunctionTable, NamedFunction, recordedStatements } from "@estoc/collection";
+import {
+  CollectionQueryable,
+  FunctionTable,
+  NamedFunction,
+  recordedStatements,
+  rowsInOrderOf,
+} from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
@@ -44,18 +50,12 @@ const deliveries = recordedStatements.rowsOfFunction(deliveriesOfStatement);
 const newQueryable = () =>
   new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable([deliveriesOfStatement]));
 
-async function all<T>(items: AsyncIterable<T>): Promise<T[]> {
-  const values: T[] = [];
-  for await (const item of items) values.push(item);
-  return values;
-}
-
 async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
   const rows = deliveries.boundTo(reading.snapshot);
   const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<never>>();
     const selectedRows = rows.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox));
-    return (await all(selectedRows.orderedBy("at", "bundle")))
+    return (await rowsInOrderOf(selectedRows.orderedBy("at", "bundle")))
       .map(({ data }) => data)
       .filter(({ bundle }) => {
         const isFirst = !seenBundles.has(bundle.link);
@@ -117,7 +117,7 @@ async function chat(faults: Faults = {}) {
       }),
     );
   const recorded = async ({ queryable }: Person, direction: Direction) =>
-    all(
+    rowsInOrderOf(
       deliveries
         .rowsWhere("direction", direction)
         .boundTo(queryable.collectionOf(await queryable.store.snapshot()))

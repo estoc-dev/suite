@@ -47,7 +47,27 @@ export interface RowsLinkingAmongQuery {
   readonly members: MemberQuery;
 }
 
-export type RowsQuery = OutcomeRowsQuery | RowsWhereQuery | RowsUnionQuery | RowsLinkingAmongQuery;
+export interface RowsWithinQuery {
+  readonly of: "rowsWithin";
+  readonly rows: RowsQuery;
+  readonly field: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** must: where it stands for rows, each link is that of a row kept with what it holds under its fields. */
+export interface ListedQuery {
+  readonly of: "listed";
+  readonly links: ReadonlySet<Link<unknown>>;
+}
+
+export type RowsQuery =
+  | OutcomeRowsQuery
+  | ListedQuery
+  | RowsWhereQuery
+  | RowsWithinQuery
+  | RowsUnionQuery
+  | RowsLinkingAmongQuery;
 
 export interface ResultsQuery {
   readonly of: "results";
@@ -56,7 +76,6 @@ export interface ResultsQuery {
 
 export type MemberQuery =
   | { readonly of: "blobs"; readonly blobCount: number }
-  | { readonly of: "listed"; readonly links: ReadonlySet<Link<unknown>> }
   | RowsQuery
   | ResultsQuery
   | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
@@ -87,13 +106,20 @@ const firstAmong = (given: readonly Sql[], order: string): Sql => sql`
   )
   GROUP BY link`;
 
-const firstGivenAmong = (given: readonly Sql[]): Sql => firstAmong(given, "steps, inputPlace, position");
+// why: rows that no step gave have no results, and a statement puts together one or more of what steps gave.
+const firstGivenAmong = (given: readonly Sql[]): Sql =>
+  given.length === 0
+    ? sql`SELECT NULL AS link, NULL AS place WHERE 0`
+    : firstAmong(given, "steps, inputPlace, position");
 
 function stepsOf(query: RowsQuery): readonly Steps[] {
   switch (query.of) {
     case "outcomeRows":
       return [query.steps];
+    case "listed":
+      return [];
     case "rowsWhere":
+    case "rowsWithin":
     case "rowsLinkingAmong":
       return stepsOf(query.rows);
     case "rowsUnion":
@@ -119,6 +145,12 @@ function membersOf(query: MemberQuery): Sql {
         SELECT row.link AS link, row.place AS place
         FROM (${membersOf(query.rows)}) row
         WHERE ${valueHeldUnder(rowLink, query.field)} = ${query.value}`;
+    case "rowsWithin":
+      return sql`
+        SELECT row.link AS link, row.place AS place
+        FROM (${membersOf(query.rows)}) row
+        JOIN kept.row_values held ON held.row = row.link AND held.field = ${query.field}
+        WHERE held.value >= ${query.start} AND held.value < ${query.end}`;
     case "rowsLinkingAmong":
       return sql`
         SELECT row.link AS link, row.place AS place
@@ -155,16 +187,32 @@ export interface KeptObject {
   readonly bytes: Uint8Array;
 }
 
-export interface KeptRow {
+export interface RowWithValues {
   readonly row: Link<unknown>;
-  readonly success: Link<unknown>;
   readonly valuesByField: ReadonlyMap<string, FieldValue>;
+}
+
+export interface KeptRow extends RowWithValues {
+  readonly success: Link<unknown>;
 }
 
 export type KeptOutcome = { readonly rows: readonly KeptRow[] } | { readonly failure: Link<unknown> };
 
 function* sqlKeepingObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Iterable<Sql> {
   for (const [link, bytes] of objects) yield sql`INSERT OR IGNORE INTO kept.objects VALUES (${link}, ${bytes})`;
+}
+
+function* sqlKeepingValues({ row, valuesByField }: RowWithValues): Iterable<Sql> {
+  for (const [field, value] of valuesByField)
+    yield sql`INSERT OR REPLACE INTO kept.row_values VALUES (${row}, ${field}, ${value})`;
+}
+
+function* sqlKeepingRows(
+  rows: readonly RowWithValues[],
+  objects: ReadonlyMap<Link<unknown>, Uint8Array>,
+): Iterable<Sql> {
+  yield* sqlKeepingObjects(objects);
+  for (const row of rows) yield* sqlKeepingValues(row);
 }
 
 function* sqlKeeping(
@@ -178,10 +226,9 @@ function* sqlKeeping(
   yield sql`DELETE FROM kept.outcome_rows WHERE mapping = ${mapping} AND input = ${input}`;
   yield* sqlKeepingObjects(objects);
   yield sql`INSERT OR REPLACE INTO kept.outcomes VALUES (${mapping}, ${input}, ${failure})`;
-  for (const [position, { row, success, valuesByField }] of rows.entries()) {
-    yield sql`INSERT INTO kept.outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row}, ${success})`;
-    for (const [field, value] of valuesByField)
-      yield sql`INSERT OR REPLACE INTO kept.row_values VALUES (${row}, ${field}, ${value})`;
+  for (const [position, row] of rows.entries()) {
+    yield sql`INSERT INTO kept.outcome_rows VALUES (${mapping}, ${input}, ${position}, ${row.row}, ${row.success})`;
+    yield* sqlKeepingValues(row);
   }
 }
 
@@ -272,6 +319,15 @@ export class OutcomesBackend {
    */
   async keepObjects(objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
     runInTransactionOn(this.#connection, sqlKeepingObjects(objects));
+  }
+
+  /**
+   * - why: the rows are kept as the outcome of no step, for rows that are worked out of all the rows
+   *   of a source and so of no one blob.
+   * - must: `objects` holds each of `rows`, and is as `keepObjects` takes it.
+   */
+  async keepRows(rows: readonly RowWithValues[], objects: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<void> {
+    runInTransactionOn(this.#connection, sqlKeepingRows(rows, objects));
   }
 
   #objectsAmong(members: Sql, stretch?: Stretch): KeptObject[] {

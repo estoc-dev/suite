@@ -3,6 +3,7 @@ import {
   FunctionTable,
   type Index,
   NamedFunction,
+  rowsInOrderOf,
   type UniformCollection,
 } from "@estoc/collection";
 import {
@@ -69,10 +70,12 @@ async function readHeads(
   key: Link<unknown>,
 ): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];
-  for await (const { data } of rows
-    .rowsWhere("of", new LinkValue(key))
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-    .orderedBy("head"))
+  for (const { data } of await rowsInOrderOf(
+    rows
+      .rowsWhere("of", new LinkValue(key))
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+      .orderedBy("head"),
+  ))
     heads.push(data.head.link);
   return heads;
 }
@@ -148,9 +151,9 @@ describe("an index that reads by a schema lineage", () => {
     await queryable.store.commit(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfBlob);
     const rows: DataOf<typeof titled>[] = [];
-    for await (const { data } of titledNotes
-      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-      .orderedBy("text"))
+    for (const { data } of await rowsInOrderOf(
+      titledNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("text"),
+    ))
       rows.push(data);
     expect(rows).toEqual([
       { text: "titled", title: "Greeting" },

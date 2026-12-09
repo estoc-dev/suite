@@ -9,12 +9,15 @@ import {
   linksAt,
   type MemberOf,
   type NamedFunction,
+  type OrderedRowData,
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfFunction,
   rowsOfSchema,
+  rowsOrderedBy,
   rowsUnion,
   rowsWhere,
+  rowsWithin,
   TakenFields,
   type ValueComparedWith,
 } from "@estoc/query";
@@ -156,29 +159,6 @@ export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
   }
 }
 
-export class OrderedRows<F extends ValueMap> implements AsyncIterable<EncodedObject<F>> {
-  readonly #rows: UniformCollection<F>;
-  readonly #by: readonly string[];
-
-  constructor(rows: UniformCollection<F>, by: readonly string[]) {
-    this.#rows = rows;
-    this.#by = by;
-  }
-
-  async *[Symbol.asyncIterator](): AsyncIterator<EncodedObject<F>> {
-    yield* await this.#read();
-  }
-
-  async rowsFrom(start: number, count: number): Promise<EncodedObject<F>[]> {
-    return this.#read(new Stretch(start, count));
-  }
-
-  #read(stretch?: Stretch): Promise<EncodedObject<F>[]> {
-    const rows = rowsExpressionOf(this.#rows);
-    return boundSourceOf(this.#rows).objectsInOrder(rows, this.#by, stretch);
-  }
-}
-
 /**
  * - why: a mapping that throws on a blob does not make the reading throw, since anyone can send a
  *   blob that one fails on, and that would stop the other rows from being read.
@@ -271,14 +251,41 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     return new UniformCollection(rows, sharedSourceOf([this, ...others]));
   }
 
-  orderedBy<N extends keyof F & string>(...by: readonly N[]): OrderedRows<F> {
-    return new OrderedRows(this, by);
+  /** why: `start` is within the range and `end` is not, so the ranges of one length that follow each other hold each row once. */
+  rowsWithin<N extends FieldGiving<F, number>>(field: N, start: number, end: number): UniformCollection<F> {
+    return new UniformCollection(rowsWithin(this.#rows, field, start, end), sourceOf(this));
   }
 
-  /** must: the order the rows come in is no part of what a collection gives; ask for one with `orderedBy`. */
+  /**
+   * why: rows that hold the same under each field of `by` go by their other fields, in the order the
+   * names are written to the schema, and then by their links, so no two rows are at one index.
+   */
+  orderedBy<N extends keyof F & string>(...by: readonly N[]): UniformCollection<OrderedRowData<F>> {
+    return new UniformCollection(rowsOrderedBy(this.#rows, by), sourceOf(this));
+  }
+
+  /**
+   * must: the order the rows come in is no part of what a collection gives; ask for one with
+   * `orderedBy`, which gives each row its index.
+   */
   async *[Symbol.asyncIterator](): AsyncIterator<EncodedObject<F>> {
     yield* await boundSourceOf(this).objectsOf(this.#rows);
   }
+}
+
+/**
+ * why: an ordered row holds the link of its row and none of the fields, so the rows are read as the
+ * objects those links lead to, in the order of the indexes.
+ */
+export async function rowsInOrderOf<F extends ValueMap>(
+  orderedRows: UniformCollection<OrderedRowData<F>>,
+): Promise<EncodedObject<F>[]> {
+  const expression = rowsExpressionOf(orderedRows);
+  const rowsLinked = rowsLinkedAt(expression, "row");
+  if (rowsLinked === undefined) throw new Error("nothing tells which rows these ordered rows are of");
+  // why: the compiler is told what an ordered row links to, and the expression is asked which schema that is.
+  const rowSchema = rowsLinked.rowSchema as Schema<ValueMap> as Schema<F>;
+  return boundSourceOf(orderedRows).objectsInOrderOf(expression, rowSchema);
 }
 
 export class Index<F extends ValueMap> extends UniformCollection<F> {

@@ -3,7 +3,14 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { type Collection, CollectionQueryable, failureSchema, heldBlobs, successSchema } from "../src/index.ts";
+import {
+  type Collection,
+  CollectionQueryable,
+  failureSchema,
+  heldBlobs,
+  rowsInOrderOf,
+  successSchema,
+} from "../src/index.ts";
 import { functionGiving, functionOverObjects, functionsMade, heldLinksIn, indexOverObjects } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -90,7 +97,7 @@ describe("a collection bound to a snapshot of a store", () => {
   it("orders its rows by the fields named", async () => {
     const queryable = await queryableHolding(open, shut, late);
     const bound = shopRows.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
-    const names = (await rowsOf(bound.orderedBy("count", "name"))).map(({ data }) => data.name);
+    const names = (await rowsInOrderOf(bound.orderedBy("count", "name"))).map(({ data }) => data.name);
     expect(names).toEqual(["late", "open", "shut"]);
   });
 
@@ -305,7 +312,7 @@ describe("a collection bound to no source", () => {
     const queryable = await queryableHolding(open);
     await expect(rowsOf(shopRows)).rejects.toThrow(/has none/);
     await expect(rowsOf(shopRows.orderedBy("name"))).rejects.toThrow(/has none/);
-    await expect(shopRows.orderedBy("name").rowsFrom(0, 1)).rejects.toThrow(/has none/);
+    await expect(rowsInOrderOf(shopRows.orderedBy("name").rowsWithin("index", 0, 1))).rejects.toThrow(/has none/);
     await expect(shopRows.memberCount()).rejects.toThrow(/has none/);
     await expect(heldBlobs.membersFrom(0, 1)).rejects.toThrow(/has none/);
     expect(() => shopRows.blobCount).toThrow(/has none/);

@@ -240,4 +240,12 @@ describe("whether a collection is monotone", () => {
     expect(shops.results.isMonotone).toBe(false);
     expect(shops.union(heldBlobs.rowsOfFunction(shopsOfHome)).isMonotone).toBe(false);
   });
+
+  it("is not so for rows put in order, nor for what is read of them, and is so for those within a range of a field", () => {
+    const ordered = shopRows.orderedBy("name");
+    expect(ordered.isMonotone).toBe(false);
+    expect(ordered.rowsWithin("index", 0, 2).isMonotone).toBe(false);
+    expect(ordered.linksAt("row").rowsOf(shopRows.rowSchema).isMonotone).toBe(false);
+    expect(shopRows.rowsWithin("count", 0, 2).isMonotone).toBe(true);
+  });
 });

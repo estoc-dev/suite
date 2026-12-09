@@ -1,5 +1,5 @@
 import { runInNewContext } from "node:vm";
-import { type Collection, CollectionQueryable, heldObjectsOf } from "@estoc/collection";
+import { type Collection, CollectionQueryable, heldObjectsOf, rowsInOrderOf } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -17,7 +17,7 @@ const heldCards = indexOverObjects(heldObjectsOf(cardSchema), cardSchema, cardSc
 
 async function cardNamesIn(snapshot: Collection): Promise<string[]> {
   const names: string[] = [];
-  for await (const { data } of heldCards.boundTo(snapshot).orderedBy("name")) names.push(data.name);
+  for (const { data } of await rowsInOrderOf(heldCards.boundTo(snapshot).orderedBy("name"))) names.push(data.name);
   return names;
 }
 

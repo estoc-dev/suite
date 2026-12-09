@@ -11,6 +11,7 @@ import {
   readObjectFitting,
   rootSchema,
   type Schema,
+  type ValueMap,
 } from "@estoc/object";
 import { array, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
@@ -21,7 +22,9 @@ import {
   heldBlobs,
   heldObjectSchema,
   heldObjects,
+  type OrderedRowData,
   recordedStatements,
+  rowsInOrderOf,
   type UniformCollection,
 } from "../src/index.ts";
 import { mappingNamed, mappingOfObjects } from "../src/mapping.ts";
@@ -61,6 +64,9 @@ async function queryableRecording(...statements: readonly EncodedObject[]): Prom
   return queryable;
 }
 
+const dataInOrder = async <F extends ValueMap>(orderedRows: UniformCollection<OrderedRowData<F>>) =>
+  (await rowsInOrderOf(orderedRows)).map(({ data }) => data);
+
 async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promise<F[]> {
   const rows: F[] = [];
   for await (const { data } of objects) rows.push(data);
@@ -68,7 +74,7 @@ async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promi
 }
 
 const titlesIn = async (queryable: CollectionQueryable, index: UniformCollection<{ readonly title: string }>) =>
-  (await rowDataOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("title"))).map(
+  (await dataInOrder(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("title"))).map(
     ({ title }) => title,
   );
 
@@ -81,7 +87,7 @@ describe("rows taken of the statements recorded", () => {
     const [first, second] = [cardOf("b"), cardOf("a")];
     const queryable = await queryableRecording(first, second, lisbon);
     expect(
-      await rowDataOf(cardRows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("title")),
+      await dataInOrder(cardRows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("title")),
     ).toEqual([
       { card: new LinkValue(second.link), title: "a", owner: new LinkValue(ada.link) },
       { card: new LinkValue(first.link), title: "b", owner: new LinkValue(ada.link) },
@@ -102,7 +108,7 @@ describe("rows taken of the statements recorded", () => {
     const labeled = schema("Labeled", { ["__proto__"]: field });
     const labels = recordedStatements.rowsOf(card).rowsTaking(labeled).field("__proto__", "title").rows();
     const queryable = await queryableRecording(cardOf("a"), cardOf("b"));
-    const rows = await rowDataOf(
+    const rows = await dataInOrder(
       labels.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("__proto__"),
     );
     expect(rows.map((row) => Object.entries(row))).toEqual([[["__proto__", "a"]], [["__proto__", "b"]]]);
@@ -171,7 +177,7 @@ describe("rows taken of the Records", () => {
   it("hold under the link of a Record the link of the blob that records the statement", async () => {
     const statement = cardOf("a");
     const queryable = await queryableRecording(statement);
-    const [row, ...others] = await rowDataOf(
+    const [row, ...others] = await dataInOrder(
       statementsOfRecords.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("statement"),
     );
     expect(others).toEqual([]);

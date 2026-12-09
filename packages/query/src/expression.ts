@@ -154,9 +154,9 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
     const [type, rowType] = [typeNameOf(given), typeNameOf(fieldOf(this.#rowSchema, rowField))];
     if (this.#isTold(rowField)) throw new Error(`${this.#told(rowField)} is told twice what it takes`);
     if (type !== rowType) throw new Error(`${this.#told(rowField)} holds ${rowType}, and is given ${type}`);
-    const told = new TakenFields(this.#rowsRead, this.#rowSchema);
-    told.#fields = [...this.#fields, [rowField, taken]];
-    return told;
+    const nextFields = new TakenFields(this.#rowsRead, this.#rowSchema);
+    nextFields.#fields = [...this.#fields, [rowField, taken]];
+    return nextFields;
   }
 }
 

@@ -75,9 +75,10 @@ describe("the rows a table queryable reads", () => {
     const queryable = new TableQueryable(store);
     const snapshot = await store.snapshot();
     const refusal = "a union of Other puts objects together with rows taken of others, which tables do not read";
-    const mixed = heldBlobs.rowsOf(other).union(cards.rowsTaking(other).field("at", "at").rows());
+    const taken = cards.rowsTaking(other).field("at", "at").rows();
+    const mixed = heldBlobs.rowsOf(other).union(taken);
 
-    for (const rows of [mixed, mixed.rowsWhere("at", 1), mixed.union(heldBlobs.rowsOf(other))]) {
+    for (const rows of [mixed, mixed.rowsWhere("at", 1), mixed.union(taken)]) {
       await expect(queryable.rowsOf(snapshot, rows, [])).rejects.toThrow(refusal);
       await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
     }

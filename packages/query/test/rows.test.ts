@@ -3,9 +3,13 @@ import { any, array, type DataOf, integer, link, optional, schema, string } from
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   fieldsOrderingRows,
+  type HeldBlobs,
   heldBlobs,
   type ObjectRows,
   type Rows,
+  rowsOfSchema,
+  rowsUnion,
+  rowsWhere,
   type TakenField,
   TakenFields,
 } from "../src/index.ts";
@@ -163,11 +167,21 @@ describe("rows where a field holds a value", () => {
 });
 
 describe("a union of rows", () => {
-  it("is of the schema of the rows put together, and of no objects, which the types say", () => {
+  it("is of the schema of the rows put together, and no link is taken of its rows, which the types say", () => {
     const united = parcels.rowsWhere("at", 1).union(parcels, parcels.rowsWhere("note", ""));
     expect(united.rowSchema).toBe(parcel);
     expectTypeOf(united).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
     expectTypeOf(united.rowsTaking(parcelOfReceipt)).not.toHaveProperty("link");
+  });
+
+  it("is declared of expressions of different kinds and of the rows of another union, which the types take", () => {
+    const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
+    const light = rowsWhere(held, "weight", 2);
+    const united = rowsUnion([light, held]);
+    expectTypeOf(united.rows).toEqualTypeOf<readonly [typeof light | typeof held, ...(typeof light | typeof held)[]]>();
+    expectTypeOf(united.rowSchema).toEqualTypeOf<Schema<DataOf<typeof parcel>>>();
+    expect(rowsUnion([held, light]).rows).toEqual([held, light]);
+    expect(rowsUnion(united.rows).rows).toEqual([light, held]);
   });
 
   it("is not declared of rows of two schemas whose fields are alike, whichever comes first", () => {

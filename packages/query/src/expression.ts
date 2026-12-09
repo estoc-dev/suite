@@ -53,7 +53,7 @@ export interface RowsTaking<R, F extends ValueMap = ValueMap> extends RowsGiven<
 
 export interface RowsUnion<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsUnion";
-  readonly rows: readonly R[];
+  readonly rows: readonly [R, ...R[]];
 }
 
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
@@ -190,9 +190,9 @@ export function rowsWhere<F extends ValueMap, R extends RowsGiven<F>>(
   return { of: "rowsWhere", rows, rowSchema: rows.rowSchema, field, value };
 }
 
-export function rowsUnion<F extends ValueMap, R extends RowsGiven<F>>(
-  rows: readonly [R & RowsGiven<F>, ...R[]],
-): RowsUnion<R, F> {
+export function rowsUnion<F extends ValueMap, Rs extends readonly [RowsGiven<F>, ...RowsGiven<F>[]]>(
+  rows: Rs & readonly [RowsGiven<F>, ...RowsGiven<F>[]],
+): RowsUnion<Rs[number], F> {
   const [{ rowSchema }] = rows;
   // why: the compiler takes two schemas whose fields fit each other as one.
   if (rows.some((each) => each.rowSchema.link !== rowSchema.link))

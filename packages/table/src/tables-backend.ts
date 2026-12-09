@@ -85,7 +85,6 @@ function* sqlFilling<F extends ValueMap>(
   for (const placedObject of placedObjects) yield sqlPlacing(rowSchema, placedObject);
 }
 
-/** must: the rows in `union` all give objects or none does, which the queryable sees to before it reads. */
 const columnNamesOf = (union: RowsUnion<RowsExpression>): string[] => [
   ...(givesObjects(union) ? ["_source"] : []),
   ...fieldNamesOf(union.rowSchema),

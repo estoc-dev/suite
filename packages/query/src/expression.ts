@@ -98,15 +98,19 @@ export const rowsOnSide = <R>(
 ): R | undefined => (field === "left" ? left : field === "right" ? right : undefined);
 
 /**
- * why: a queryable that puts kinds of rows of its own among these asks the same of them in a function of
- * its own, as this one is given the kinds declared here alone.
+ * - why: `R` is any rows of a tree that holds the kinds declared here, as a queryable may put kinds of
+ *   its own among them, and such a tree says of `of` no more than that it is a string.
+ * - must: a kind that a queryable declares of its own takes the name of none declared here.
  */
-export function rowsLinkedAt(rows: RowsExpression, field: string): RowsExpression | undefined {
+export function rowsLinkedAt<R extends { readonly of: string }>(
+  rows: R | RowsJoinedAt<R> | RowsWhere<R>,
+  field: string,
+): R | undefined {
   switch (rows.of) {
     case "rowsJoinedAt":
-      return rowsOnSide(rows, field);
+      return rowsOnSide(rows as RowsJoinedAt<R>, field);
     case "rowsWhere":
-      return rowsLinkedAt(rows.rows, field);
+      return rowsLinkedAt<R>((rows as RowsWhere<R>).rows, field);
     default:
       return undefined;
   }

@@ -5,10 +5,11 @@ import {
   fieldValueOf,
   type RowsJoinedAt,
   type RowsTaking,
+  rowsLinkedAt,
   TakenFields,
 } from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import { type MembersExpression, type RowsExpression, rowsLinkedAt } from "./expression.ts";
+import type { MembersExpression, RowsExpression } from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
 import { type FunctionTable, type Mapping, mappingOf, mappingTaking } from "./mapping.ts";
@@ -25,8 +26,8 @@ import type {
 export type HeldMembersQuery = Extract<MemberQuery, { readonly of: "blobs" | "listed" }>;
 
 /**
- * why: an entry of rows joined at a link holds what its row on the left does and no more, so it is
- * taken of that row in a step that is kept, whatever rows are on the right.
+ * why: the row on the left alone tells both links of an entry of rows joined at a link, so the entry
+ * is taken of that row in a step that is kept, whatever rows are on the right.
  */
 const entriesLinkingAt = ({ left, field }: RowsJoinedAt<RowsExpression>): RowsTaking<RowsExpression> =>
   new TakenFields(left, entrySchema, (linkField) => rowsLinkedAt(left, linkField))

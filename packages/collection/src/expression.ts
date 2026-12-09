@@ -1,14 +1,5 @@
 import type { Schema, ValueMap } from "@estoc/object";
-import {
-  type HeldBlobs,
-  type LinksAt,
-  type RowsJoinedAt,
-  type RowsOfSchema,
-  type RowsTaking,
-  type RowsUnion,
-  type RowsWhere,
-  rowsOnSide,
-} from "@estoc/query";
+import type { HeldBlobs, LinksAt, RowsJoinedAt, RowsOfSchema, RowsTaking, RowsUnion, RowsWhere } from "@estoc/query";
 import type { Mapping } from "./mapping.ts";
 
 export interface ResultsBehind {
@@ -39,17 +30,6 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
 
 /** why: rows are members as well, each by the link of the object it is kept as. */
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression> | ResultsBehind | GroupsBy | RowsExpression;
-
-export function rowsLinkedAt(rows: RowsExpression, field: string): RowsExpression | undefined {
-  switch (rows.of) {
-    case "rowsJoinedAt":
-      return rowsOnSide(rows, field);
-    case "rowsWhere":
-      return rowsLinkedAt(rows.rows, field);
-    default:
-      return undefined;
-  }
-}
 
 export function isMonotone(members: MembersExpression): boolean {
   switch (members.of) {

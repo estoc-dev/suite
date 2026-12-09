@@ -1,8 +1,8 @@
 import { type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
-import { entrySchema, rowsJoinedAt, rowsOfSchema, TakenFields } from "@estoc/query";
+import { entrySchema, rowsJoinedAt, rowsLinkedAt, rowsOfSchema, TakenFields } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { type RowsExpression, rowsLinkedAt } from "../src/expression.ts";
+import type { RowsExpression } from "../src/expression.ts";
 import {
   heldObjectSchema,
   type Mapping,

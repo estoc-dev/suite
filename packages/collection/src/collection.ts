@@ -8,6 +8,7 @@ import {
   linksAt,
   requireLinkAt,
   rowsJoinedAt,
+  rowsLinkedAt,
   rowsOfSchema,
   rowsUnion,
   rowsWhere,
@@ -16,13 +17,7 @@ import {
 } from "@estoc/query";
 import type { DataOf } from "@estoc/schema";
 import { type RecordData, recordSchema } from "@estoc/store";
-import {
-  isMonotone,
-  type MembersExpression,
-  type RowsExpression,
-  type RowsMapped,
-  rowsLinkedAt,
-} from "./expression.ts";
+import { isMonotone, type MembersExpression, type RowsExpression, type RowsMapped } from "./expression.ts";
 import {
   heldObjectSchema,
   type Mapping,

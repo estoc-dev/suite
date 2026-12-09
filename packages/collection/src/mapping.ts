@@ -11,10 +11,10 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import type { LinkedRow, RowsTaking, TakenValue } from "@estoc/query";
+import { type LinkedRow, type RowsTaking, rowsLinkedAt, type TakenValue } from "@estoc/query";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import { type RowsExpression, rowsLinkedAt } from "./expression.ts";
+import type { RowsExpression } from "./expression.ts";
 
 /**
  * must: the definition says all that the rows depend on besides the blob and its closure, but for a

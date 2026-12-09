@@ -145,11 +145,15 @@ describe("rows taken of others", () => {
     });
   });
 
-  it("take no field of what a link leads to where nothing tells which rows those are, which the types refuse as well", () => {
-    const refusal = "nothing tells which rows a row of";
+  it("take no field of what a link leads to where the rows read say of no link what it leads to, which the types refuse as well", () => {
     // @ts-expect-error a parcel says of no link what it leads to.
-    expect(() => parcels.rowsTaking(moment).fieldAt("at", "to", "at")).toThrow(`${refusal} Parcel links to there`);
-    // why: the types say that a receipt links to a parcel, and the expression does not say which rows of parcels.
+    expect(() => parcels.rowsTaking(moment).fieldAt("at", "to", "at")).toThrow(
+      "nothing tells which rows a row of Parcel links to there",
+    );
+  });
+
+  it("take no field of what a link leads to where the types say what it leads to and the expression tells no rows there", () => {
+    const refusal = "nothing tells which rows a row of";
     expect(() => receipts.rowsTaking(moment).fieldAt("at", "parcel", "at")).toThrow(
       `${refusal} Receipt links to there`,
     );
@@ -180,9 +184,9 @@ describe("rows joined at a link to others", () => {
     expect(receiptsOfParcels.expression).toMatchObject({ of: "rowsJoinedAt", field: "parcel" });
   });
 
-  it("are entries as those of any rows joined are, so the types alone tell those of two joins apart", () => {
+  it("are entries as those of any rows joined are, and the types tell those of two joins apart where the rows on a side are of types that do not fit each other", () => {
     const parcelsOfThemselves = parcels.rowsJoinedAt("to", parcels);
-    // @ts-expect-error the entries link to rows of other schemas.
+    // @ts-expect-error the entries link to rows of other types.
     expect(receiptsOfParcels.union(parcelsOfThemselves).rowSchema).toBe(entrySchema);
   });
 

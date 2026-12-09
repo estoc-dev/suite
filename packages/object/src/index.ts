@@ -23,6 +23,7 @@ export {
   encodeValue,
   hasLoneSurrogate,
   type Itself,
+  isInteger,
   isValueMap,
   itself,
   LinkValue,

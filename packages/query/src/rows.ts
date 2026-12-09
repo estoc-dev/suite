@@ -150,7 +150,7 @@ export class Rows<F extends ValueMap> {
   }
 }
 
-/** why: set apart from rows that are taken of others, which are no blobs of the store and so have no link to take. */
+/** why: set apart from rows that are taken of others, since the store may hold no blob of such a row, so its link is not taken. */
 export class ObjectRows<F extends ValueMap> extends Rows<F> {
   override rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialObjectRows<F, G> {
     return new PartialObjectRows(new TakenFields(this, rowSchema));

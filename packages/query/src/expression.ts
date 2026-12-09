@@ -1,4 +1,12 @@
-import { type Field, hasLoneSurrogate, LinkValue, type Schema, typeNameOf, type ValueMap } from "@estoc/object";
+import {
+  type Field,
+  hasLoneSurrogate,
+  isInteger,
+  LinkValue,
+  type Schema,
+  typeNameOf,
+  type ValueMap,
+} from "@estoc/object";
 
 export interface RowsGiven<F extends ValueMap = ValueMap> {
   readonly rowSchema: Schema<F>;
@@ -46,7 +54,7 @@ export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
 
 /**
  * must: one is made by what this module gives alone, which holds each field named to the rows read,
- * since a queryable reads it with nothing checked again.
+ * since a queryable may read it without checking them again.
  */
 export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOfSchema<MembersExpression, F>
@@ -59,6 +67,10 @@ export function fieldOf({ document }: Schema, name: string): Field {
   return field;
 }
 
+export function requireFields(rowSchema: Schema, names: readonly string[]): void {
+  for (const name of names) fieldOf(rowSchema, name);
+}
+
 export function requireLinkAt({ document }: Schema, name: string): void {
   const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
   if (field?.type !== "link" || field.optional === true)
@@ -68,7 +80,7 @@ export function requireLinkAt({ document }: Schema, name: string): void {
 const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
 
 const comparedTypeOf = (value: ComparedValue): string =>
-  value instanceof LinkValue ? "link" : Number.isInteger(value) ? "integer" : typeof value;
+  value instanceof LinkValue ? "link" : typeof value === "number" ? "integer" : typeof value;
 
 function requireFieldComparedWith(rowSchema: Schema, name: string, value: ComparedValue): void {
   const type = typeNameOf(fieldOf(rowSchema, name));
@@ -79,6 +91,7 @@ function requireFieldComparedWith(rowSchema: Schema, name: string, value: Compar
     if (!comparedTypes.includes(type)) refuse("what is compared is a link, a string, an integer or a boolean");
     if (comparedTypeOf(value) !== type) refuse("the value given is not one");
   }
+  if (typeof value === "number" && !isInteger(value)) refuse("the value given is a number that no object holds");
   if (typeof value === "string" && hasLoneSurrogate(value))
     refuse("the value given holds a lone surrogate, which no string of an object does");
 }

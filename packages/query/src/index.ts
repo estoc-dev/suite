@@ -10,6 +10,7 @@ export {
   type RowsOfSchema,
   type RowsTaking,
   type RowsWhere,
+  requireFields,
   requireLinkAt,
   rowsOfSchema,
   rowsWhere,

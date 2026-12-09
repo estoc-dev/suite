@@ -49,6 +49,13 @@ describe("the rows a table queryable reads", () => {
     expect(rows.map(({ data }) => data.name)).toEqual(["Al", "Bob", "Zoë", "Alice", "Bobby", "alice"]);
   });
 
+  it("go by an integer in the order of the bytes it is written to, those below zero last and the least of them at the end", async () => {
+    const store = newStore();
+    await hold(store, ...[-24, 24, -1, 0, -2, 1].map((at) => cardOf({ at })));
+    const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"]);
+    expect(rows.map(({ data }) => data.at)).toEqual([0, 1, 24, -1, -2, -24]);
+  });
+
   it("go by the fields asked for where they are taken of others, and those equal in them by the other fields", async () => {
     const crate = schema("Crate", { weight: integer(), at: integer(), note: string(), from: link() });
     const load = schema("Load", { weight: integer(), at: integer(), note: string() });

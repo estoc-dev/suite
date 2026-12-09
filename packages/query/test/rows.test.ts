@@ -1,5 +1,5 @@
 import { type EncodedObject, LinkValue, type Schema } from "@estoc/object";
-import { array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { any, array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { heldBlobs, type ObjectRows, type Rows } from "../src/index.ts";
 
@@ -129,10 +129,18 @@ describe("rows where a field holds a value", () => {
     );
   });
 
-  it("are not declared with a value of another type than the field holds, which the types refuse but for a number that is no integer", () => {
+  it("are not declared with a value of another type than the field holds, which the types refuse as well", () => {
     // @ts-expect-error an integer is not the string that the rows hold.
     expect(() => parcels.rowsWhere("note", 2)).toThrow("a row of Parcel holds string under note, and the value given");
-    expect(() => parcels.rowsWhere("at", 1.5)).toThrow("a row of Parcel holds integer under at, and the value given");
+  });
+
+  it("are not declared with a number that no object holds, also under a field that holds a value of any type", () => {
+    const tagged = heldBlobs.rowsOf(schema("Tagged", { tag: any() }));
+    const refusal = "the value given is a number that no object holds";
+    for (const value of [1.5, 2 ** 53, -(2 ** 53), Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => parcels.rowsWhere("at", value)).toThrow(`a row of Parcel holds integer under at, and ${refusal}`);
+      expect(() => tagged.rowsWhere("tag", value)).toThrow(`a row of Tagged holds any under tag, and ${refusal}`);
+    }
   });
 
   it("are not declared with a string that holds a lone surrogate", () => {

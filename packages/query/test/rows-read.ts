@@ -1,4 +1,5 @@
 import {
+  decodeSchema,
   type EncodedObject,
   encodeObject,
   encodeSchema,
@@ -226,6 +227,24 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       await expect(queryable.rowsOf(snapshot, takenParcels, [])).rejects.toThrow(refusal);
       await expect(queryable.rowCountOf(snapshot, takenParcels)).rejects.toThrow(refusal);
     });
+
+    it("are refused in the order of a field that their schema has not, also one named alike but for the case of a letter", async () => {
+      const store = newStore();
+      await hold(store, ...variedCards);
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+      const cardsOfSchemaRead = heldBlobs.rowsOf(decodeSchema(card.bytes));
+
+      expect(linksOf(await queryable.rowsOf(snapshot, cardsOfSchemaRead, ["at"]))).toEqual(
+        linksOf(inOrder(variedCards, ({ data }) => data.at)),
+      );
+      await expect(queryable.rowsOf(snapshot, cardsOfSchemaRead, ["AT"])).rejects.toThrow(
+        "a row of Card has no field AT",
+      );
+      await expect(queryable.rowsOf(snapshot, cardsOfSchemaRead, ["at", "date"])).rejects.toThrow(
+        "a row of Card has no field date",
+      );
+    });
   });
 
   describe("the objects of a schema that rows link to", () => {
@@ -397,6 +416,19 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       const { snapshot, queryable } = await recordedStore();
       const rows = await queryable.rowsOf(snapshot, destinations.rowsWhere("to", toThere), []);
       expect(rows.map(({ data }) => data.to.link)).toEqual([toThere.link]);
+    });
+
+    it("are those that hold the greatest or the least integer that an object holds", async () => {
+      const store = newStore();
+      const [greatest, least] = [parcelOf({ at: Number.MAX_SAFE_INTEGER }), parcelOf({ at: Number.MIN_SAFE_INTEGER })];
+      await hold(store, greatest, least, parcelOf({ at: Number.MAX_SAFE_INTEGER - 1 }));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+      const linksWhereAt = async (at: number) =>
+        linksOf(await queryable.rowsOf(snapshot, parcels.rowsWhere("at", at), []));
+
+      expect(await linksWhereAt(Number.MAX_SAFE_INTEGER)).toEqual([greatest.link]);
+      expect(await linksWhereAt(Number.MIN_SAFE_INTEGER)).toEqual([least.link]);
     });
 
     it("are those that hold it as it is written, under a field that holds a value of any type", async () => {

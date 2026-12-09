@@ -1,15 +1,13 @@
 import {
-  decodeValue,
   type EncodedObject,
   encodeObject,
-  encodeValue,
   type Link,
   LinkValue,
   memberOf,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import type { RowsExpression } from "@estoc/query";
+import { fieldValueOf, type RowsExpression, valueKeptAs } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { firstBlobs } from "@estoc/store";
 import {
@@ -50,24 +48,22 @@ const fieldNamesOf = ({ document }: Schema): string[] => Object.keys(document.fi
 const columnsOf = (rowSchema: Schema, column: (fieldName: string) => Sql): Sql =>
   joined(fieldNamesOf(rowSchema).map(column), "");
 
-/** why: a link is kept as a field that holds it is, so the two are equal in a statement. */
-const sourceOf = (link: Link<unknown>): Uint8Array => encodeValue(new LinkValue(link));
-
+// why: the column of a field is given no type, as SQLite would turn what is kept there to the type of its column.
 const sqlMaking = (rowSchema: Schema): Sql => sql`
   CREATE TABLE IF NOT EXISTS ${nameOf(rowSchema)} (
-    _source BLOB PRIMARY KEY,
+    _source TEXT PRIMARY KEY,
     _place INTEGER NOT NULL
-    ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)} BLOB`)}
+    ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)}
   ) WITHOUT ROWID`;
 
 function sqlPlacing<F extends ValueMap>(rowSchema: Schema<F>, { object, place }: PlacedObject<F>): Sql {
   const values = fieldNamesOf(rowSchema).map((fieldName) => {
     const value = memberOf(object.data, fieldName);
-    return value === undefined ? null : encodeValue(value);
+    return value === undefined ? null : fieldValueOf(rowSchema, fieldName, value);
   });
   return sql`
     INSERT OR IGNORE INTO ${nameOf(rowSchema)} (_source, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
-    VALUES (${sourceOf(object.link)}, ${place} ${joined(
+    VALUES (${object.link}, ${place} ${joined(
       values.map((value) => sql`, ${value}`),
       "",
     )})`;
@@ -99,11 +95,12 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
       )`;
   }
   const rows = sqlRowsOf(expression.rows, blobCount);
-  // why: a value is compared as a field holds it, so the two are equal in a statement.
-  if (expression.of === "rowsWhere")
+  if (expression.of === "rowsWhere") {
+    const { rowSchema, field, value } = expression;
     return sql`
       SELECT * FROM (${rows}) compared
-      WHERE compared.${quoted(expression.field)} = ${encodeValue(expression.value)}`;
+      WHERE compared.${quoted(field)} = ${fieldValueOf(rowSchema, field, value)}`;
+  }
   const columns = expression.taken.map(([rowField, taken]) => {
     const column = taken.take === "link" ? sql`_source` : quoted(taken.name);
     return sql`read.${column} AS ${quoted(rowField)}`;
@@ -114,17 +111,17 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
 
 function dataOf(rowSchema: Schema, kept: Record<string, SqliteValue>): ValueMap {
   const members = fieldNamesOf(rowSchema).flatMap((fieldName) => {
-    const value = kept[fieldName];
-    return value instanceof Uint8Array ? [[fieldName, decodeValue(value)] as const] : [];
+    const fieldValue = kept[fieldName];
+    if (fieldValue === undefined || fieldValue === null) return [];
+    return [[fieldName, valueKeptAs(rowSchema, fieldName, fieldValue)] as const];
   });
   return Object.fromEntries(members);
 }
 
-function rowOf(rowSchema: Schema, kept: Record<string, SqliteValue>): Row {
-  const source = decodeValue(kept._source as Uint8Array);
-  if (!(source instanceof LinkValue)) throw new Error("the source of a row is a link");
-  return { source: source.link, data: dataOf(rowSchema, kept) };
-}
+const rowOf = (rowSchema: Schema, kept: Record<string, SqliteValue>): Row => ({
+  source: kept._source as Link<unknown>,
+  data: dataOf(rowSchema, kept),
+});
 
 export class TablesBackend {
   readonly #connection: SqliteConnection;
@@ -168,14 +165,16 @@ export class TablesBackend {
    * - must: fill every table that `rows` read with the first `blobCount` blobs before.
    */
   objectRowsInOrder(rows: RowsExpression, blobCount: number, by: readonly string[], stretch?: Stretch): Row[] {
+    // why: the link goes last, as the root schema holds the same under every field as an object written to it does.
     return this.#inOrder(rows, blobCount, [...by, "_source"], stretch).map((row) => rowOf(rows.rowSchema, row));
   }
 
-  /** must: fill every table that `rows` read with the first `blobCount` blobs before. */
+  /**
+   * - must: fill every table that `rows` read with the first `blobCount` blobs before.
+   * - must: `by` names every field of the rows, so that no two of them are at one place.
+   */
   rowsInOrder(rows: RowsExpression, blobCount: number, by: readonly string[], stretch?: Stretch): ValueMap[] {
-    // why: rows that are equal in the fields asked for go by the others, so two that read the same come in one order.
-    const others = fieldNamesOf(rows.rowSchema).filter((fieldName) => !by.includes(fieldName));
-    return this.#inOrder(rows, blobCount, [...by, ...others], stretch).map((row) => dataOf(rows.rowSchema, row));
+    return this.#inOrder(rows, blobCount, by, stretch).map((row) => dataOf(rows.rowSchema, row));
   }
 
   /** must: fill every table that `rows` read with the first `blobCount` blobs before. */

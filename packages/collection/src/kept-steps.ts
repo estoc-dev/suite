@@ -1,8 +1,8 @@
 import { blobsOf, type EncodedObject, type Link, linkOf, type Value, type ValueMap } from "@estoc/object";
+import { type FieldValue, fieldValueOf } from "@estoc/query";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import { fieldValueOf } from "./field-value.ts";
 import type { BoundMapping } from "./mapping.ts";
-import type { FieldValue, KeptRow, OutcomesBackend } from "./outcomes-backend.ts";
+import type { KeptRow, OutcomesBackend } from "./outcomes-backend.ts";
 import { errorOf, failureOf, successOf } from "./result.ts";
 
 const valuesByFieldOf = ({ schema, data }: EncodedObject): ReadonlyMap<string, FieldValue> =>

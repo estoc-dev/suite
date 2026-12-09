@@ -3,6 +3,7 @@ export {
   type ComparedValue,
   type FieldGiving,
   type FieldTaking,
+  fieldsOrderingRows,
   type HeldBlobs,
   type LinksAt,
   linksAt,
@@ -12,7 +13,6 @@ export {
   type RowsOfSchema,
   type RowsTaking,
   type RowsWhere,
-  requireFields,
   requireLinkAt,
   rowsOfSchema,
   rowsWhere,
@@ -20,6 +20,7 @@ export {
   TakenFields,
   type TakenValue,
 } from "./expression.ts";
+export { type FieldValue, fieldValueOf, valueKeptAs } from "./field-value.ts";
 export type { Queryable } from "./queryable.ts";
 export {
   heldBlobs,

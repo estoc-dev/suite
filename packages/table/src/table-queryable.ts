@@ -6,7 +6,7 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { type Queryable, type Rows, type RowsExpression, requireFields } from "@estoc/query";
+import { fieldsOrderingRows, type Queryable, type Rows, type RowsExpression } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
 import { givesObjects, requireColumnsOfRowsIn, schemasOfTablesReadBy } from "./expression.ts";
@@ -43,14 +43,14 @@ export class TableQueryable implements Queryable {
     stretch?: Stretch,
   ): Promise<EncodedObject<F>[]> {
     const { rowSchema } = expression;
-    requireFields(rowSchema, by);
+    const order = fieldsOrderingRows(rowSchema, by);
     await this.#fillFor(snapshot, expression);
     if (givesObjects(expression))
       return this.#backend
-        .objectRowsInOrder(expression, snapshot.blobCount, by, stretch)
+        .objectRowsInOrder(expression, snapshot.blobCount, order, stretch)
         .map(({ source, data }) => encodeObjectAt(source, rowSchema, rowSchema.validate(data)));
     return this.#backend
-      .rowsInOrder(expression, snapshot.blobCount, by, stretch)
+      .rowsInOrder(expression, snapshot.blobCount, order, stretch)
       .map((data) => encodeObject(rowSchema, rowSchema.validate(data)));
   }
 

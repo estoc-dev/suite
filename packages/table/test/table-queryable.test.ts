@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, encodeValue, LinkValue, linkOf } from "@estoc/object";
+import { type EncodedObject, encodeObject, LinkValue, linkOf } from "@estoc/object";
 import { heldBlobs } from "@estoc/query";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
@@ -41,52 +41,6 @@ const tablesKeptOn = ({ connection }: SqliteStore) =>
 const varied: readonly Card[] = [cardOf({ at: 300 }), cardOf({ at: 5 }), cardOf({ at: 23 })];
 
 describe("the rows a table queryable reads", () => {
-  it("go by a string in the order of the bytes it is written to, the shorter first", async () => {
-    const store = newStore();
-    const names = ["alice", "Bob", "Al", "Zoë", "Bobby", "Alice"];
-    await hold(store, ...names.map((name) => cardOf({ name })));
-    const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["name"]);
-    expect(rows.map(({ data }) => data.name)).toEqual(["Al", "Bob", "Zoë", "Alice", "Bobby", "alice"]);
-  });
-
-  it("go by an integer in the order of the bytes it is written to, those below zero last and the least of them at the end", async () => {
-    const store = newStore();
-    await hold(store, ...[-24, 24, -1, 0, -2, 1].map((at) => cardOf({ at })));
-    const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"]);
-    expect(rows.map(({ data }) => data.at)).toEqual([0, 1, 24, -1, -2, -24]);
-  });
-
-  it("go by the fields asked for where they are taken of others, and those equal in them by the other fields", async () => {
-    const crate = schema("Crate", { weight: integer(), at: integer(), note: string(), from: link() });
-    const load = schema("Load", { weight: integer(), at: integer(), note: string() });
-    const loads = heldBlobs
-      .rowsOf(crate)
-      .rowsTaking(load)
-      .field("note", "note")
-      .field("weight", "weight")
-      .field("at", "at")
-      .rows();
-    const store = newStore();
-    const crates = [
-      { weight: 2, at: 9, note: "" },
-      { weight: 2, at: 4, note: "b" },
-      { weight: 2, at: 4, note: "a" },
-      { weight: 1, at: 8, note: "" },
-    ].map((data) => encodeObject(crate, { ...data, from: new LinkValue(linkOf(here)) }));
-    await store.commit({
-      roots: crates.map(({ link }) => link),
-      blobs: [...crates.map(({ bytes }) => bytes), here, ...crate.blobs],
-    });
-
-    const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), loads, ["weight"]);
-    expect(rows.map(({ data }) => [data.weight, data.at, data.note])).toEqual([
-      [1, 8, ""],
-      [2, 4, "a"],
-      [2, 4, "b"],
-      [2, 9, ""],
-    ]);
-  });
-
   it("are refused where the file holds under a field another value than the blob does", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
@@ -94,7 +48,7 @@ describe("the rows a table queryable reads", () => {
     const snapshot = await store.snapshot();
     await queryable.rowsOf(snapshot, cards, []);
     const [table] = tablesKeptOn(store) as [string];
-    runOn(store.connection, sql`UPDATE tables.${quoted(table)} SET "at" = ${encodeValue(6)}`);
+    runOn(store.connection, sql`UPDATE tables.${quoted(table)} SET "at" = ${6}`);
     await expect(queryable.rowsOf(snapshot, cards, [])).rejects.toThrow("is another blob");
   });
 

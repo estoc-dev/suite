@@ -1,5 +1,5 @@
 import type { EncodedObject, Link, ValueMap } from "@estoc/object";
-import { type Queryable, type Rows, requireFields } from "@estoc/query";
+import type { Queryable, Rows } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
@@ -44,7 +44,6 @@ class CollectionQueryableOf implements CollectionQueryable {
     by: readonly N[],
     stretch?: Stretch,
   ): Promise<EncodedObject<F>[]> {
-    requireFields(expression.rowSchema, by);
     return this.#sourceAt(snapshot).objectsInOrder(expression, by, stretch);
   }
 

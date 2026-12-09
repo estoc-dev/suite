@@ -1,17 +1,10 @@
 import { encodeObject, type Link, linkOf } from "@estoc/object";
+import type { FieldValue } from "@estoc/query";
 import { type DataOf, link, optional, schema, string } from "@estoc/schema";
 import type { BlobsBackend } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
-import {
-  type FieldValue,
-  type KeptObject,
-  type KeptOutcome,
-  type KeptRow,
-  type RowsQuery,
-  type Steps,
-  Stretch,
-} from "../src/index.ts";
+import { type KeptObject, type KeptOutcome, type KeptRow, type RowsQuery, type Steps, Stretch } from "../src/index.ts";
 import { OutcomesBackend } from "../src/outcomes-backend.ts";
 
 export const anything = schema("Anything", { text: string(), to: optional(link()) });

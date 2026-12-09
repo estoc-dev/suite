@@ -1,4 +1,5 @@
 import {
+  encodedOrderOf,
   type Field,
   hasLoneSurrogate,
   isInteger,
@@ -67,8 +68,11 @@ export function fieldOf({ document }: Schema, name: string): Field {
   return field;
 }
 
-export function requireFields(rowSchema: Schema, names: readonly string[]): void {
-  for (const name of names) fieldOf(rowSchema, name);
+export function fieldsOrderingRows(rowSchema: Schema, by: readonly string[]): string[] {
+  for (const name of by) fieldOf(rowSchema, name);
+  const others = Object.keys(rowSchema.document.fields).filter((name) => !by.includes(name));
+  // why: put in order here, as a document lists the names that are digits before the others.
+  return [...by, ...others.toSorted(encodedOrderOf)];
 }
 
 export function requireLinkAt({ document }: Schema, name: string): void {

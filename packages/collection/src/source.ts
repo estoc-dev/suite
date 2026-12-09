@@ -1,7 +1,7 @@
 import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
+import { fieldsOrderingRows, fieldValueOf } from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { MembersExpression, RowsExpression } from "./expression.ts";
-import { fieldValueOf } from "./field-value.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
 import { type FunctionTable, type Mapping, mappingOf, mappingTaking } from "./mapping.ts";
@@ -44,7 +44,11 @@ export class Source {
     by: readonly string[],
     stretch?: Stretch,
   ): Promise<EncodedObject<F>[]> {
-    return decodedRows(rows, await this.#backend.rowsInOrder({ rows: await this.#rowsQueryOf(rows), by }, stretch));
+    const order = fieldsOrderingRows(rows.rowSchema, by);
+    return decodedRows(
+      rows,
+      await this.#backend.rowsInOrder({ rows: await this.#rowsQueryOf(rows), by: order }, stretch),
+    );
   }
 
   async memberCountOf(members: MembersExpression): Promise<number> {

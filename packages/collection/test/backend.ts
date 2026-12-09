@@ -104,12 +104,6 @@ function cutShort<K, V>(entries: ReadonlyMap<K, V>, failure: Error): ReadonlyMap
   });
 }
 
-export async function listOf<T>(items: AsyncIterable<T>): Promise<T[]> {
-  const list: T[] = [];
-  for await (const item of items) list.push(item);
-  return list;
-}
-
 export const heldLinksOf = async (backend: BackendPair): Promise<Link<unknown>[]> =>
   backend.outcomes.linksOf({ of: "blobs", blobCount: await backend.blobs.blobCount() });
 

@@ -897,15 +897,16 @@ describe("the rows of an index read of the source at a snapshot", () => {
     entryOf(note, { names: ["b"], of: new LinkValue(secondTag.link) }),
   ];
 
-  it("say how many blobs the store held when the snapshot was taken", async () => {
+  it("are the same of the source at a later snapshot, which counts an attachment written since", async () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first], [firstTag.bytes, ...schemas]);
     const heldCount = (await heldLinksIn(queryable)).length;
     expect(queryable.sourceAt(await queryable.store.snapshot()).blobCount).toBe(heldCount);
     const attachment = new TextEncoder().encode("an attachment");
     await queryable.store.commit({ roots: [linkOf(attachment)], blobs: [attachment] });
-    expect(await namesOf(queryable.sourceAt(await queryable.store.snapshot()), noteNames)).toEqual(["a"]);
-    expect(queryable.sourceAt(await queryable.store.snapshot()).blobCount).toBe(heldCount + 1);
+    const later = queryable.sourceAt(await queryable.store.snapshot());
+    expect(later.blobCount).toBe(heldCount + 1);
+    expect(await namesOf(later, noteNames)).toEqual(["a"]);
   });
 
   it("are those of the blobs they count, though more are written while an index of records and of blobs is read", async () => {

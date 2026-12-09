@@ -176,15 +176,13 @@ describe("the members that the source at a snapshot of a store gives", () => {
     expect(await snapshot.membersOf(homes, new Stretch(1, 5))).toEqual(linked.slice(1));
   });
 
-  it("are, of rows, the rows as they come when read", async () => {
+  it("are, of rows, the link of each row", async () => {
     const queryable = await queryableHolding(open, shut, late);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
-    const links = (await snapshot.rowsOf(shopRows)).map(({ link }) => link);
-    expect(await snapshot.membersOf(shopRows, new Stretch(0, 3))).toEqual(links);
-    expect(await snapshot.membersOf(shopRows, new Stretch(2, 3))).toEqual(links.slice(2));
-    expect(await snapshot.membersOf(shopRows.rowsWhere("count", 2), new Stretch(1, 1))).toEqual(
-      (await snapshot.rowsOf(shopRows.rowsWhere("count", 2))).map(({ link }) => link).slice(1),
-    );
+    const rowLinksOf = (...shops: readonly (typeof open)[]) =>
+      shops.map(({ data }) => encodeObject(shopRow, data).link).sort();
+    expect((await snapshot.membersOf(shopRows)).sort()).toEqual(rowLinksOf(open, shut, late));
+    expect((await snapshot.membersOf(shopRows.rowsWhere("count", 2))).sort()).toEqual(rowLinksOf(open, late));
   });
 });
 

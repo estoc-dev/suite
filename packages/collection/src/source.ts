@@ -76,10 +76,8 @@ export class Source {
   }
 
   /**
-   * - why: an ordered row holds the link of its row and none of the fields, so the rows are read as
-   *   the objects those links lead to, in the order of the indexes.
-   * - why: a row is kept as the object its link leads to, so the rows that ordered rows link to are
-   *   read of what is kept, and no step is taken on them.
+   * why: the rows that ordered rows link to are read of what is kept, with no step taken on them, since
+   * a row is kept as the object its link leads to, and the store holds one only where it was written there.
    */
   async rowsInOrderOf<F extends ValueMap>(
     orderedRows: UniformCollection<OrderedRowData<F>>,
@@ -97,6 +95,7 @@ export class Source {
     return this.#backend.countOf(await this.#membersQueryOf(expressionOf(members)));
   }
 
+  /** must: of rows, the order the members come in is no part of what a collection gives, as with `rowsOf`. */
   async membersOf(members: Collection, stretch?: Stretch): Promise<Link<unknown>[]> {
     return this.#backend.linksOf(await this.#membersQueryOf(expressionOf(members)), stretch);
   }

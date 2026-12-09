@@ -1,9 +1,11 @@
 import { encodeObject, type Link, LinkValue } from "@estoc/object";
+import { heldBlobs as declaredBlobs } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { CollectionQueryable, FunctionTable, heldBlobs, indexOver, NamedFunction } from "../src/index.ts";
+import { CollectionQueryable, FunctionTable, type HeldBlob, heldBlobs, NamedFunction } from "../src/index.ts";
+import { failuresOf } from "./objects.ts";
 import { note, noteSchema, putNoteIn, rowsOf, textSchema, textsNamed, textsOf } from "./texts.ts";
 
 async function backendHoldingNote(): Promise<BlobsBackend> {
@@ -19,9 +21,9 @@ describe("a named function", () => {
   });
 
   it("is, to the compiler, no object that holds a name, a label, the rows and a function", () => {
-    const texts = { name: crypto.randomUUID(), label: "texts", rows: textSchema, rowsOf: () => [{ text: "read" }] };
+    const texts = { name: crypto.randomUUID(), label: "texts", rows: textSchema, rowsOfBlob: () => [{ text: "read" }] };
     // @ts-expect-error: an index is over what `NamedFunction` made.
-    indexOver(heldBlobs, texts);
+    heldBlobs.rowsOfFunction(texts);
     // @ts-expect-error: a table holds what `NamedFunction` made.
     new FunctionTable([texts]);
   });
@@ -46,11 +48,34 @@ describe("a queryable", () => {
       new FunctionTable([ofTable, others]),
     );
     expect(
-      await textsOf(indexOver(heldBlobs, texts).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+      await textsOf(heldBlobs.rowsOfFunction(texts).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
     ).toEqual(["table"]);
     expect(
-      await textsOf(indexOver(heldBlobs, others).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+      await textsOf(heldBlobs.rowsOfFunction(others).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
     ).toEqual(["other"]);
+  });
+
+  it("reads rows declared of a function with no queryable at hand, by the function its table holds under that name", async () => {
+    const texts = textsNamed();
+    const declared = declaredBlobs.rowsOfFunction(texts);
+    const queryable = new CollectionQueryable(
+      new Store(await backendHoldingNote()),
+      new FunctionTable([textsNamed(texts.name, "table")]),
+    );
+    const snapshot = await queryable.store.snapshot();
+    expect((await queryable.rowsOf(snapshot, declared, ["text"])).map(({ data }) => data)).toEqual([{ text: "table" }]);
+    expect(await queryable.rowCountOf(snapshot, declared.rowsWhere("text", "table"))).toBe(1);
+    expect(await queryable.rowCountOf(snapshot, declared.rowsWhere("text", "read"))).toBe(0);
+  });
+
+  it("refuses rows declared of a function where its table holds none of that name", async () => {
+    const texts = textsNamed();
+    const queryable = new CollectionQueryable(new Store(await backendHoldingNote()), new FunctionTable([]));
+    await expect(
+      queryable.rowsOf(await queryable.store.snapshot(), declaredBlobs.rowsOfFunction(texts), []),
+    ).rejects.toThrow(
+      `an index reads rows of Text of the function named ${texts.name}, and the table of functions holds none`,
+    );
   });
 
   it("runs functions that give rows of different schemas", async () => {
@@ -59,15 +84,32 @@ describe("a queryable", () => {
     const texts = textsNamed();
     const queryable = new CollectionQueryable(new Store(await backendHoldingNote()), new FunctionTable([texts, sizes]));
     expect(
-      await rowsOf(indexOver(heldBlobs, texts).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+      await rowsOf(heldBlobs.rowsOfFunction(texts).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
     ).toEqual([{ text: "read" }]);
     expect(
       await rowsOf(
-        indexOver(heldBlobs.rowsOf(noteSchema), sizes).boundTo(
-          queryable.collectionOf(await queryable.store.snapshot()),
-        ),
+        heldBlobs
+          .rowsOf(noteSchema)
+          .rowsOfFunction(sizes)
+          .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
       ),
     ).toEqual([{ size: note.bytes.length }]);
+  });
+
+  it("gives a function no receiver as it runs it", async () => {
+    const sizeSchema = schema("Size", { size: integer() });
+    function sizesOfBlob(this: void, { bytes }: HeldBlob) {
+      if (this !== undefined) throw new Error("the function was given a receiver");
+      return [{ size: bytes.length }];
+    }
+    const sizes = new NamedFunction(crypto.randomUUID(), "sizes", sizeSchema, sizesOfBlob);
+    const queryable = new CollectionQueryable(new Store(await backendHoldingNote()), new FunctionTable([sizes]));
+    const sizesOfNotes = heldBlobs
+      .rowsOf(noteSchema)
+      .rowsOfFunction(sizes)
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()));
+    expect(await rowsOf(sizesOfNotes)).toEqual([{ size: note.bytes.length }]);
+    expect(await failuresOf(sizesOfNotes)).toEqual([]);
   });
 
   it("refuses to read an index where its function of that name gives rows of another schema", async () => {
@@ -75,7 +117,7 @@ describe("a queryable", () => {
     const titles = new NamedFunction(texts.name, "titles", schema("Title", { text: string() }), () => []);
     const queryable = new CollectionQueryable(new Store(await backendHoldingNote()), new FunctionTable([titles]));
     await expect(
-      textsOf(indexOver(heldBlobs, texts).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
+      textsOf(heldBlobs.rowsOfFunction(texts).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
     ).rejects.toThrow(
       `an index reads rows of Text of the function named ${texts.name}, and the table of functions holds none`,
     );
@@ -87,7 +129,7 @@ describe("a queryable", () => {
     const backend = await backendHoldingNote();
     const queryable = new CollectionQueryable(new Store(backend));
     await queryable.store.commit({ roots: [pointer.link], blobs: [pointer.bytes, ...pointerSchema.blobs] });
-    const joined = heldBlobs.rowsOf(pointerSchema).rowsJoinedAt("to", indexOver(heldBlobs, textsNamed()));
+    const joined = heldBlobs.rowsOf(pointerSchema).rowsJoinedAt("to", heldBlobs.rowsOfFunction(textsNamed()));
     const read = async () => {
       for await (const _ of joined.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
     };

@@ -1,5 +1,11 @@
 import type { Schema } from "@estoc/object";
-import { type MembersExpression, type RowsExpression, type RowsUnion, rowsLinkedAt } from "@estoc/query";
+import {
+  type MembersExpression,
+  type RowsExpression,
+  type RowsOfFunction,
+  type RowsUnion,
+  rowsLinkedAt,
+} from "@estoc/query";
 
 /** why: asked of the expression and not of the class of the rows, since a statement is written from the expression alone. */
 export function givesObjects(expression: RowsExpression): boolean {
@@ -42,6 +48,7 @@ const rowsReadByMembers = (members: MembersExpression): readonly RowsExpression[
 function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
   switch (expression.of) {
     case "rowsOf":
+    case "rowsOfFunction":
       return rowsReadByMembers(expression.members);
     case "rowsUnion":
       return expression.rows;
@@ -142,8 +149,26 @@ function rowsLinkedBy(rows: RowsExpression, fieldName: string): RowsExpression {
   return rowsLinked;
 }
 
-export function requireReadOfTables(expression: RowsExpression): void {
+function requireStatementOfEach(expression: RowsExpression): void {
   requireColumnOfEachField(expression.rowSchema);
   requireStatementOf(expression);
-  for (const rows of rowsReadBy(expression)) requireReadOfTables(rows);
+  for (const rows of rowsReadBy(expression)) requireStatementOfEach(rows);
+}
+
+/** why: a statement runs no function, and no table is filled of what one gives. */
+export function refuseRowsOfFunction({ rowSchema, name }: RowsOfFunction<unknown>): never {
+  throw new Error(
+    `rows of ${rowSchema.document.title} are given by the function named ${name}, and tables read no rows that a function gives`,
+  );
+}
+
+function requireNoRowsOfFunctionIn(expression: RowsExpression): void {
+  if (expression.of === "rowsOfFunction") refuseRowsOfFunction(expression);
+  for (const rows of rowsReadBy(expression)) requireNoRowsOfFunctionIn(rows);
+}
+
+/** why: a function is looked for in the whole expression first, so rows that one gives are refused as such wherever they stand. */
+export function requireReadOfTables(expression: RowsExpression): void {
+  requireNoRowsOfFunctionIn(expression);
+  requireStatementOfEach(expression);
 }

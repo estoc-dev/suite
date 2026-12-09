@@ -1,4 +1,4 @@
-import { type Index, indexOver, NamedFunction, readGroupOfRows, type UniformCollection } from "@estoc/collection";
+import { type Index, NamedFunction, readGroupOfRows, type UniformCollection } from "@estoc/collection";
 import { identityKit } from "@estoc/identity";
 import { readObjectFitting } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
@@ -43,8 +43,8 @@ export function honoredSignaturesAmong(
     .field("identifier", "identifier")
     .link("row")
     .rows();
-  return indexOver(
-    versionsByIdentifier.union(verifiedSignaturesByIdentifier).groupedBy("identifier"),
-    honoredSignaturesOfIdentifier,
-  );
+  return versionsByIdentifier
+    .union(verifiedSignaturesByIdentifier)
+    .groupedBy("identifier")
+    .rowsOfFunction(honoredSignaturesOfIdentifier);
 }

@@ -20,7 +20,6 @@ import {
   collectionSchema,
   heldBlobs,
   heldObjectsOf,
-  indexOver,
   recordedStatements,
   type UniformCollection,
 } from "../src/index.ts";
@@ -261,8 +260,7 @@ describe("an index bound to a collection that a store holds", () => {
   });
 
   it("reads a member that is not an object as a blob held", async () => {
-    const sizes = indexOver(
-      heldBlobs,
+    const sizes = heldBlobs.rowsOfFunction(
       functionGiving(textSchema, ({ link, bytes }) => [{ text: String(bytes.length), note: new LinkValue(link) }]),
     );
     const queryable = newQueryable();

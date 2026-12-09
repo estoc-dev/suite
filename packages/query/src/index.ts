@@ -15,6 +15,7 @@ export {
   type RowsExpression,
   type RowsGiven,
   type RowsJoinedAt,
+  type RowsOfFunction,
   type RowsOfSchema,
   type RowsTaking,
   type RowsUnion,
@@ -22,6 +23,7 @@ export {
   requireLinkAt,
   rowsJoinedAt,
   rowsLinkedAt,
+  rowsOfFunction,
   rowsOfSchema,
   rowsUnion,
   rowsWhere,
@@ -30,6 +32,7 @@ export {
   type TakenValue,
 } from "./expression.ts";
 export { type FieldValue, fieldValueOf, valueKeptAs } from "./field-value.ts";
+export { type FunctionName, type HeldBlob, NamedFunction } from "./named-function.ts";
 export type { Queryable } from "./queryable.ts";
 export {
   type FieldGivingAt,

@@ -1,6 +1,15 @@
-import type { Schema, ValueMap } from "@estoc/object";
-import type { HeldBlobs, LinksAt, RowsJoinedAt, RowsOfSchema, RowsTaking, RowsUnion, RowsWhere } from "@estoc/query";
-import type { Mapping } from "./mapping.ts";
+import type { ValueMap } from "@estoc/object";
+import type {
+  HeldBlobs,
+  LinksAt,
+  RowsGiven,
+  RowsJoinedAt,
+  RowsOfFunction,
+  RowsOfSchema,
+  RowsTaking,
+  RowsUnion,
+  RowsWhere,
+} from "@estoc/query";
 
 export interface ResultsBehind {
   readonly of: "results";
@@ -13,12 +22,12 @@ export interface GroupsBy {
   readonly field: string;
 }
 
-export interface RowsMapped<F extends ValueMap = ValueMap> {
-  readonly of: "rowsMapped";
-  readonly rowSchema: Schema<F>;
+export interface RowsOfObjects<F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsOfObjects";
   readonly members: MembersExpression;
-  readonly mapping: Mapping<F>;
 }
+
+export type IndexRows<F extends ValueMap = ValueMap> = RowsOfFunction<MembersExpression, F> | RowsOfObjects<F>;
 
 export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOfSchema<MembersExpression, F>
@@ -26,7 +35,7 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
   | RowsJoinedAt<RowsExpression, MembersExpression, F>
-  | RowsMapped<F>;
+  | IndexRows<F>;
 
 /** why: rows are members as well, each by the link of the object it is kept as. */
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression> | ResultsBehind | GroupsBy | RowsExpression;
@@ -39,7 +48,8 @@ export function isMonotone(members: MembersExpression): boolean {
     case "groups":
       return false;
     case "rowsOf":
-    case "rowsMapped":
+    case "rowsOfFunction":
+    case "rowsOfObjects":
       return isMonotone(members.members);
     case "rowsUnion":
       return members.rows.every(isMonotone);

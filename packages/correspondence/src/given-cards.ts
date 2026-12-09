@@ -1,4 +1,4 @@
-import { type Index, indexOver, NamedFunction, readGroupOfRows } from "@estoc/collection";
+import { type Index, NamedFunction, readGroupOfRows } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import { type EncodedObject, readObjectNaming } from "@estoc/object";
@@ -61,4 +61,4 @@ export const messagesGivingCard = new NamedFunction(
  * - must: the function table of a collection queryable that reads this index holds `correspondenceFunctions`, the
  *   `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
  */
-export const givenCards: Index<GivenCardData> = indexOver(rowsOfCards.groupedBy("card"), messagesGivingCard);
+export const givenCards: Index<GivenCardData> = rowsOfCards.groupedBy("card").rowsOfFunction(messagesGivingCard);

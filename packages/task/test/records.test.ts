@@ -1,4 +1,4 @@
-import { CollectionQueryable, indexOver, recordedStatements } from "@estoc/collection";
+import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -186,10 +186,9 @@ describe("the Written Objects among the records", () => {
   });
 
   it("link under `object` to what an index is given to read, whatever the blob is", async () => {
-    const readLinks = indexOver(
-      recordedWrittenObjects.linksAt("object"),
-      functionGiving(shownSchema, ({ link }) => [{ card: new LinkValue(link) }]),
-    );
+    const readLinks = recordedWrittenObjects
+      .linksAt("object")
+      .rowsOfFunction(functionGiving(shownSchema, ({ link }) => [{ card: new LinkValue(link) }]));
     const queryable = newQueryable();
     const alice = card("Alice");
     const image = utf8("not an object");

@@ -1,11 +1,5 @@
 import { answerCalls, answerTo } from "@estoc/channel";
-import {
-  type CollectionQueryable,
-  heldObjectSchema,
-  indexOver,
-  NamedFunction,
-  recordedStatements,
-} from "@estoc/collection";
+import { type CollectionQueryable, heldObjectSchema, NamedFunction, recordedStatements } from "@estoc/collection";
 import {
   decodeObject,
   type EncodedObject,
@@ -382,7 +376,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     if (data.text === "unreadable") throw new Error("the index does not read this note");
     return [{ text: data.text, note: new LinkValue(link) }];
   });
-  const notedTexts = indexOver(recordedStatements, notedTextsOfNote);
+  const notedTexts = recordedStatements.rowsOfFunction(notedTextsOfNote);
   const notesList = listOf(notedTexts, "Notes by text", ["text"]);
   const notesApp = appListing([notesList], [], [notedTextsOfNote]);
 
@@ -492,7 +486,7 @@ describe("a client of a runtime that is given the list of an index", () => {
       readCount += 1;
       return [{ text: data.text, note: new LinkValue(link) }];
     });
-    const countedTexts = indexOver(recordedStatements, countedTextsOfNote);
+    const countedTexts = recordedStatements.rowsOfFunction(countedTextsOfNote);
     const countedTextsApp = appListing([listOf(countedTexts, "Counted texts", ["text"])], [], [countedTextsOfNote]);
     const queryable = queryableOfApp(countedTextsApp);
     await recordNotes(queryable, "a");

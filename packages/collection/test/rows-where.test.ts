@@ -20,7 +20,6 @@ import {
   heldObjects,
   heldObjectsOf,
   type Index,
-  indexOver,
   successSchema,
   type UniformCollection,
 } from "../src/index.ts";
@@ -177,8 +176,7 @@ describe("the rows of an index where a field holds a value given", () => {
 
   it("are refused where the rows have no such field", () => {
     // why: the compiler takes a name typed as a string where the fields of the rows are not said.
-    const rowsOfAny: Index<Record<string, string>> = indexOver(
-      shopRows,
+    const rowsOfAny: Index<Record<string, string>> = shopRows.rowsOfFunction(
       functionGiving(schema("Named", { name: string() }), () => []),
     );
     expect(() => rowsOfAny.rowsWhere("nmae", "open")).toThrow("a row of Named has no field nmae");
@@ -238,8 +236,7 @@ describe("the objects of a schema among the blobs held", () => {
   const named = schema("Named", { name: string() });
   const shopNames = heldObjectsOf(shop).rowsOf(shop).rowsTaking(named).field("name", "name").rows();
   const held = schema("Held", { object: link() });
-  const heldShops = indexOver(
-    heldObjectsOf(shop),
+  const heldShops = heldObjectsOf(shop).rowsOfFunction(
     functionGiving(held, ({ link }) => [{ object: new LinkValue(link) }]),
   );
   const heldShopLinksIn = async (queryable: CollectionQueryable) =>

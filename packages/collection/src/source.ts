@@ -4,7 +4,14 @@ import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { MembersExpression, RowsExpression } from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
-import { type FunctionTable, type Mapping, mappingOf, mappingOfEntries, mappingTaking } from "./mapping.ts";
+import {
+  type FunctionTable,
+  type Mapping,
+  mappingOf,
+  mappingOfEntries,
+  mappingOfIndex,
+  mappingTaking,
+} from "./mapping.ts";
 import type {
   KeptObject,
   MemberQuery,
@@ -80,8 +87,9 @@ export class Source {
         return this.#outcomeRowsOf(rows.members, mappingOf(rows.rowSchema));
       case "rowsTaking":
         return this.#outcomeRowsOf(rows.rows, mappingTaking(rows));
-      case "rowsMapped":
-        return this.#outcomeRowsOf(rows.members, rows.mapping);
+      case "rowsOfFunction":
+      case "rowsOfObjects":
+        return this.#outcomeRowsOf(rows.members, mappingOfIndex(rows));
       case "rowsWhere": {
         const value = fieldValueOf(rows.rowSchema, rows.field, rows.value);
         return { of: "rowsWhere", rows: await this.#rowsQueryOf(rows.rows), field: rows.field, value };

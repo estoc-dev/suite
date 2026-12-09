@@ -21,7 +21,6 @@ import {
   heldBlobs,
   heldObjectsOf,
   type Index,
-  indexOver,
   recordedStatements,
   type UniformCollection,
 } from "../src/index.ts";
@@ -915,8 +914,7 @@ describe("an index over blobs", () => {
 
 describe("an index over every blob held", () => {
   const blobSizeSchema = schema("Sized", { blob: link(), size: integer() });
-  const blobSizes = indexOver(
-    heldBlobs,
+  const blobSizes = heldBlobs.rowsOfFunction(
     functionGiving(blobSizeSchema, ({ link, bytes }) => [{ blob: new LinkValue(link), size: bytes.length }]),
   );
   const sizesIn = async (queryable: CollectionQueryable) =>
@@ -1140,7 +1138,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
   const blobSizes = functionGiving(blobSizeSchema, ({ link, bytes }) => [
     { blob: new LinkValue(link), size: bytes.length },
   ]);
-  const sizesOver = (index: typeof noteCards) => indexOver(index.linksAt("card"), blobSizes);
+  const sizesOver = (index: typeof noteCards) => index.linksAt("card").rowsOfFunction(blobSizes);
   const cardSizes = sizesOver(noteCards);
   const sizesIn = async (queryable: CollectionQueryable, index = cardSizes) =>
     (await rowDataOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot()))))
@@ -1168,8 +1166,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
 
   it("reads a blob once, however many rows link to it", async () => {
     const readLinks: Link<unknown>[] = [];
-    const index = indexOver(
-      noteCards.linksAt("card"),
+    const index = noteCards.linksAt("card").rowsOfFunction(
       functionGiving(blobSizeSchema, ({ link, bytes }) => {
         readLinks.push(link);
         return [{ blob: new LinkValue(link), size: bytes.length }];
@@ -1183,8 +1180,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
 
   it("reads of a later snapshot only the blobs that rows have linked to since", async () => {
     const readLinks: Link<unknown>[] = [];
-    const index = indexOver(
-      noteCards.linksAt("card"),
+    const index = noteCards.linksAt("card").rowsOfFunction(
       functionGiving(blobSizeSchema, ({ link, bytes }) => {
         readLinks.push(link);
         return [{ blob: new LinkValue(link), size: bytes.length }];
@@ -1201,8 +1197,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
 
   it("is given no blob of a later snapshot where nothing was put since", async () => {
     const readLinks: Link<unknown>[] = [];
-    const index = indexOver(
-      noteCards.linksAt("card"),
+    const index = noteCards.linksAt("card").rowsOfFunction(
       functionGiving(blobSizeSchema, ({ link, bytes }) => {
         readLinks.push(link);
         return [{ blob: new LinkValue(link), size: bytes.length }];
@@ -1217,8 +1212,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
   });
 
   it("has as the input of a failure the blob that its rows throw on, and not the row that links to it", async () => {
-    const index = indexOver(
-      noteCards.linksAt("card"),
+    const index = noteCards.linksAt("card").rowsOfFunction(
       functionGiving(blobSizeSchema, ({ link, bytes }) => {
         if (link === card.link) throw new Error("does not read");
         return [{ blob: new LinkValue(link), size: bytes.length }];
@@ -1253,7 +1247,7 @@ describe("an index over the blobs that the rows of another index link to", () =>
     const tracedNames = indexOverRows(noteNames, tracedSchema, ({ link, data }) => [
       { name: data.name, row: new LinkValue(link) },
     ]);
-    const index = indexOver(tracedNames.linksAt("row"), blobSizes);
+    const index = tracedNames.linksAt("row").rowsOfFunction(blobSizes);
     const queryable = newQueryable();
     await recordIn(queryable, [entryOf(note, { names: ["a"] })], schemas);
     const row = encodeObject(named, { name: "a" });

@@ -1,4 +1,4 @@
-import { type Index, indexOver, NamedFunction, readGroupOfRows, type UniformCollection } from "@estoc/collection";
+import { type Index, NamedFunction, readGroupOfRows, type UniformCollection } from "@estoc/collection";
 import { identityKit } from "@estoc/identity";
 import { type LinkValue, readObjectFitting } from "@estoc/object";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
@@ -84,6 +84,6 @@ export function signaturesHonoredAsOfArrivalAmong(
         .link("row")
         .rows(),
     );
-  const rowsWithArrival = indexOver(rowsOfObjects.groupedBy("object"), rowsWithArrivalOfObject);
-  return indexOver(rowsWithArrival.groupedBy("identifier"), signaturesHonoredAsOfArrivalOfIdentifier);
+  const rowsWithArrival = rowsOfObjects.groupedBy("object").rowsOfFunction(rowsWithArrivalOfObject);
+  return rowsWithArrival.groupedBy("identifier").rowsOfFunction(signaturesHonoredAsOfArrivalOfIdentifier);
 }

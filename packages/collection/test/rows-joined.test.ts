@@ -20,7 +20,6 @@ import {
   collectionOf,
   heldBlobs,
   heldObjects,
-  indexOver,
   readGroupOfRows,
   successSchema,
   type UniformCollection,
@@ -127,8 +126,7 @@ describe("rows joined at a link to others, read of a source", () => {
     const end = schema("End", { to: link() });
     const ends = routes.rowsTaking(end).field("to", "to").rows();
     const sized = schema("Sized", { size: integer() });
-    const sizes = indexOver(
-      heldBlobs,
+    const sizes = heldBlobs.rowsOfFunction(
       functionGiving(sized, ({ link, bytes }) => (link === northward.link ? [{ size: bytes.length }] : [])),
     );
     const pointer = schema("Pointer", { row: link() });
@@ -166,8 +164,7 @@ describe("rows joined at a link to others, read of a source", () => {
     const pointer = schema("Pointer", { entry: link(), route: link() });
     const pointers = routesOfTrips.rowsTaking(pointer).link("entry").field("route", "right").rows();
     const counted = schema("Counted", { route: link(), count: integer() });
-    const counts = indexOver(
-      routesOfTrips.groupedBy("right"),
+    const counts = routesOfTrips.groupedBy("right").rowsOfFunction(
       functionGiving(counted, async function* ({ link }, reader) {
         const { key, rows } = await readGroupOfRows(reader, link, entrySchema);
         for (const { data } of rows) await readObject(reader, data.left.link, tripRow);
@@ -207,10 +204,7 @@ describe("rows joined at a link to others, read of a source", () => {
   });
 
   it("are monotone where the rows of both sides are", () => {
-    const routesOfGroups = indexOver(
-      routes.groupedBy("from"),
-      functionGiving(route, () => []),
-    );
+    const routesOfGroups = routes.groupedBy("from").rowsOfFunction(functionGiving(route, () => []));
     expect(routesOfTrips.isMonotone).toBe(true);
     expect(trips.rowsJoinedAt("route", routesOfGroups).isMonotone).toBe(false);
     expect(routesOfGroups.rowsJoinedAt("from", heldBlobs.rowsOf(place)).isMonotone).toBe(false);

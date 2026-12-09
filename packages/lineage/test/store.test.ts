@@ -2,7 +2,6 @@ import {
   CollectionQueryable,
   FunctionTable,
   type Index,
-  indexOver,
   NamedFunction,
   type UniformCollection,
 } from "@estoc/collection";
@@ -45,8 +44,8 @@ const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, head }
 const headsOfEachItem = headsOfEachLineage("heads of items", ({ items, head }) =>
   items.map((item) => ({ of: new LinkValue(item), head: new LinkValue(head.link) })),
 );
-const headsOfSeries: HeadIndex = indexOver(writtenObjects, headsOfEachSeries);
-const headsOfItems: HeadIndex = indexOver(writtenObjects, headsOfEachItem);
+const headsOfSeries: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachSeries);
+const headsOfItems: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachItem);
 
 const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
   new CollectionQueryable(
@@ -147,7 +146,7 @@ describe("an index that reads by a schema lineage", () => {
       blobs: [untitled.bytes, titledObject.bytes, ...notes.blobs],
     });
     await queryable.store.commit(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
-    const titledNotes = indexOver(writtenObjects, titledNotesOfBlob);
+    const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfBlob);
     const rows: DataOf<typeof titled>[] = [];
     for await (const { data } of titledNotes
       .boundTo(queryable.collectionOf(await queryable.store.snapshot()))

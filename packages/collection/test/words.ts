@@ -2,14 +2,7 @@ import { type EncodedObject, encodeObject, type Link, type Reader, readObjectFit
 import { integer, schema, string } from "@estoc/schema";
 import { type BlobsBackend, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
-import {
-  CollectionQueryable,
-  type HeldBlob,
-  heldBlobs,
-  type Index,
-  indexOver,
-  type UniformCollection,
-} from "../src/index.ts";
+import { CollectionQueryable, type HeldBlob, heldBlobs, type Index, type UniformCollection } from "../src/index.ts";
 import { functionGiving, functionsMade } from "./objects.ts";
 
 export const note = schema("Note", { text: string() });
@@ -30,7 +23,7 @@ export const wordsOfBlobCalling = (onRead: (link: Link<unknown>) => void) =>
   };
 
 export function wordsCalling(onRead: (link: Link<unknown>) => void): Index<WordRow> {
-  return indexOver(heldBlobs, functionGiving(wordSchema, wordsOfBlobCalling(onRead)));
+  return heldBlobs.rowsOfFunction(functionGiving(wordSchema, wordsOfBlobCalling(onRead)));
 }
 
 export async function wordsOf(rows: UniformCollection<WordRow>): Promise<string[]> {

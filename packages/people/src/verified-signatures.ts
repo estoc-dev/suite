@@ -1,11 +1,4 @@
-import {
-  type Collection,
-  heldBlobs,
-  type Index,
-  indexOver,
-  NamedFunction,
-  type UniformCollection,
-} from "@estoc/collection";
+import { type Collection, heldBlobs, type Index, NamedFunction, type UniformCollection } from "@estoc/collection";
 import { identityKit, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { type EncodedObject, LinkValue, readObjectFitting, type Schema } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
@@ -43,7 +36,7 @@ export const verifiedSignaturesOfBlob = new NamedFunction(
  * versions a reader has seen; the reader checks that apart.
  */
 export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
-  return indexOver(collection, verifiedSignaturesOfBlob);
+  return collection.rowsOfFunction(verifiedSignaturesOfBlob);
 }
 
 /**

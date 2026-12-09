@@ -1,4 +1,10 @@
-import { CollectionQueryable, FunctionTable, recordedStatements, type UniformCollection } from "@estoc/collection";
+import {
+  CollectionQueryable,
+  FunctionTable,
+  recordedStatements,
+  rowsInOrderOf,
+  type UniformCollection,
+} from "@estoc/collection";
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
@@ -99,9 +105,11 @@ export async function contactsIn(
   rows: UniformCollection<RecordedContactData> = contacts,
 ) {
   const listed: ListedContact[] = [];
-  for await (const { data } of rows
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-    .orderedBy("identifier", "name", "mailbox", "card"))
+  for (const { data } of await rowsInOrderOf(
+    rows
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+      .orderedBy("identifier", "name", "mailbox", "card"),
+  ))
     listed.push({
       identifier: data.identifier.link,
       card: data.card.link,
@@ -121,9 +129,11 @@ export async function writtenCardsIn(
   rows: UniformCollection<WrittenCardData> = writtenCards,
 ) {
   const listed: ListedWrittenCard[] = [];
-  for await (const { data } of rows
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-    .orderedBy("identifier", "name", "mailbox", "card"))
+  for (const { data } of await rowsInOrderOf(
+    rows
+      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
+      .orderedBy("identifier", "name", "mailbox", "card"),
+  ))
     listed.push({
       signedIdentity: data.signedIdentity.link,
       identifier: data.identifier.link,
@@ -148,9 +158,9 @@ export async function messagesIn(
   rows: UniformCollection<SignedMessageData> = messages,
 ): Promise<ListedMessage[]> {
   const listed: ListedMessage[] = [];
-  for await (const { data } of rows
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-    .orderedBy("at", "message"))
+  for (const { data } of await rowsInOrderOf(
+    rows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at", "message"),
+  ))
     listed.push({
       from: data.from.link,
       message: data.message.link,
@@ -165,9 +175,9 @@ export async function messagesWithOutboundIn(
   queryable: CollectionQueryable,
 ): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
   const listed: [message: Link<unknown>, hasOutbound: boolean][] = [];
-  for await (const { data } of messages
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-    .orderedBy("at", "message"))
+  for (const { data } of await rowsInOrderOf(
+    messages.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at", "message"),
+  ))
     listed.push([data.message.link, data.hasOutbound]);
   return listed;
 }
@@ -188,9 +198,9 @@ export async function givenCardsIn(
   rows: UniformCollection<GivenCardData> = givenCards,
 ): Promise<ListedGivenCard[]> {
   const listed: ListedGivenCard[] = [];
-  for await (const { data } of rows
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-    .orderedBy("at", "message"))
+  for (const { data } of await rowsInOrderOf(
+    rows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at", "message"),
+  ))
     listed.push({
       from: data.from.link,
       to: data.to.link,

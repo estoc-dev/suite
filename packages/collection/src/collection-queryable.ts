@@ -1,7 +1,7 @@
 import type { EncodedObject, Link, ValueMap } from "@estoc/object";
 import type { Queryable, Rows } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
-import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
+import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { readMembers } from "./collection-object.ts";
 import { FunctionTable } from "./mapping.ts";
@@ -38,13 +38,8 @@ class CollectionQueryableOf implements CollectionQueryable {
     return new Collection(expressionOf(heldBlobs), this.#sourceAt(snapshot));
   }
 
-  async rowsOf<F extends ValueMap, N extends keyof F & string>(
-    snapshot: Snapshot,
-    { expression }: Rows<F>,
-    by: readonly N[],
-    stretch?: Stretch,
-  ): Promise<EncodedObject<F>[]> {
-    return this.#sourceAt(snapshot).objectsInOrder(expression, by, stretch);
+  async rowsOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<EncodedObject<F>[]> {
+    return this.#sourceAt(snapshot).objectsOf(expression);
   }
 
   async rowCountOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<number> {

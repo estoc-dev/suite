@@ -97,9 +97,11 @@ export function mappingTaking<F extends ValueMap>({
       return {
         async *rowsOf(blob) {
           for await (const rowRead of boundRowsRead.rowsOf(blob)) {
-            const members: (readonly [string, Value | undefined])[] = [];
-            for (const [rowField, { valueTakenOf }] of valuesTaken)
-              members.push([rowField, await valueTakenOf(rowRead, blob.reader)]);
+            const members: (readonly [string, Value])[] = [];
+            for (const [rowField, { valueTakenOf }] of valuesTaken) {
+              const value = await valueTakenOf(rowRead, blob.reader);
+              if (value !== undefined) members.push([rowField, value]);
+            }
             // why: a row may hold a field named `__proto__`, which assigning to an object would leave out.
             yield encodeObject(rowSchema, Object.fromEntries(members) as F);
           }

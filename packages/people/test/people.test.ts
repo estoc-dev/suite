@@ -1,4 +1,4 @@
-import { CollectionQueryable, FunctionTable, failureSchema } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, failureSchema, rowsInOrderOf } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -36,7 +36,7 @@ describe("the index of the people of a store", () => {
 
     const rows = identityVersions.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
     const signedIdentitiesOfRows = [];
-    for await (const { data } of rows.orderedBy("identifier", "at", "signedIdentity"))
+    for (const { data } of await rowsInOrderOf(rows.orderedBy("identifier", "at", "signedIdentity")))
       signedIdentitiesOfRows.push(data.signedIdentity.link);
     expect(signedIdentitiesOfRows).toEqual([first.link, second.link]);
     const failedInputs = [];

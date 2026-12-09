@@ -18,6 +18,7 @@ import {
   failureSchema,
   heldBlobs,
   NamedFunction,
+  rowsInOrderOf,
   successSchema,
 } from "../../src/index.ts";
 import {
@@ -511,7 +512,7 @@ describe("a store whose backend has its outcomes in a file", () => {
         .rowsOfFunction(textsOfBlob)
         .boundTo(queryable.collectionOf(await queryable.store.snapshot()));
       const texts: string[] = [];
-      for await (const { data } of rows.orderedBy("text")) texts.push(data.text);
+      for (const { data } of await rowsInOrderOf(rows.orderedBy("text"))) texts.push(data.text);
       const failures: string[] = [];
       for await (const { data } of rows.results.rowsOf(failureSchema)) failures.push(data.error);
       const inputsBySuccess = new Map<Link<unknown>, Link<unknown>>();
@@ -629,7 +630,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       roots: [ofLink.link, ofItsText.link, ofOtherText.link],
       blobs: [note.bytes, ...anything.blobs, ofLink.bytes, ofItsText.bytes, ofOtherText.bytes, ...rankSchema.blobs],
     });
-    const rows = await listOf(
+    const rows = await rowsInOrderOf(
       heldBlobs
         .rowsOf(rankSchema)
         .boundTo(queryable.collectionOf(await queryable.store.snapshot()))

@@ -1,4 +1,4 @@
-import { CollectionQueryable, recordedStatements } from "@estoc/collection";
+import { CollectionQueryable, recordedStatements, rowsInOrderOf } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -69,7 +69,7 @@ describe("an index over records", () => {
     await queryable.store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
     await queryable.store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
     const reading = await readingOf(queryable);
-    const rows = await listOf(takenStatements.boundTo(reading.snapshot).orderedBy("at"));
+    const rows = await rowsInOrderOf(takenStatements.boundTo(reading.snapshot).orderedBy("at"));
     const names = rows.map(async ({ data }) => (await readObject(reading, data.card.link, cardSchema)).data.name);
     expect(await Promise.all(names)).toEqual(["Alice"]);
   });
@@ -83,9 +83,9 @@ describe("an index over written objects", () => {
     ({ data }) => [{ name: data.name, at: 0 }],
   );
   const namesByName = async (queryable: CollectionQueryable, index: typeof writtenNames) =>
-    (await listOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("name"))).map(
-      ({ data }) => data.name,
-    );
+    (
+      await rowsInOrderOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("name"))
+    ).map(({ data }) => data.name);
 
   it("reads the objects that the Written Objects among the records link to", async () => {
     const queryable = newQueryable();

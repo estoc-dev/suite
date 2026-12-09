@@ -4,7 +4,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { CollectionQueryable, collectionOf, heldBlobs, type UniformCollection } from "../src/index.ts";
+import { CollectionQueryable, collectionOf, heldBlobs, rowsInOrderOf, type UniformCollection } from "../src/index.ts";
 import { failuresOf, functionGiving, functionsMade, indexOverObjects } from "./objects.ts";
 import {
   first,
@@ -139,7 +139,7 @@ describe("what rows that are taken of others or a schema gives took of a blob", 
 
   async function textsOf(rows: UniformCollection<{ readonly text: string }>): Promise<string[]> {
     const texts: string[] = [];
-    for await (const { data } of rows.orderedBy("text")) texts.push(data.text);
+    for (const { data } of await rowsInOrderOf(rows.orderedBy("text"))) texts.push(data.text);
     return texts;
   }
 

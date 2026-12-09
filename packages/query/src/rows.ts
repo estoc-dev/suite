@@ -8,13 +8,16 @@ import {
   linksAt,
   type MemberOf,
   type MembersExpression,
+  type OrderedRowData,
   type RowsExpression,
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfFunction,
   rowsOfSchema,
+  rowsOrderedBy,
   rowsUnion,
   rowsWhere,
+  rowsWithin,
   TakenFields,
 } from "./expression.ts";
 import type { NamedFunction } from "./named-function.ts";
@@ -84,6 +87,15 @@ export class Rows<F extends ValueMap> {
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
     return new Rows(rowsWhere(this.expression, field, value));
+  }
+
+  /** why: `start` is within the range and `end` is not, so the ranges of one length that follow each other hold each row once. */
+  rowsWithin<N extends FieldGiving<F, number>>(field: N, start: number, end: number): Rows<F> {
+    return new Rows(rowsWithin(this.expression, field, start, end));
+  }
+
+  orderedBy<N extends keyof F & string>(...by: readonly N[]): Rows<OrderedRowData<F>> {
+    return new Rows(rowsOrderedBy(this.expression, by));
   }
 
   union(...others: readonly Rows<F>[]): Rows<F> {

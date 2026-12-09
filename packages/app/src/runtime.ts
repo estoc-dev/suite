@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
-import { type CollectionQueryable, heldObjects, type UniformCollection } from "@estoc/collection";
+import { type CollectionQueryable, heldObjects, rowsInOrderOf, type UniformCollection } from "@estoc/collection";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
@@ -21,7 +21,7 @@ import {
   sourcesCall,
 } from "./calls.ts";
 import { GrowthWaits } from "./growth-waits.ts";
-import { type List, stretchIn } from "./list.ts";
+import { indexRangeIn, type List } from "./list.ts";
 import { heldLinks } from "./store-lists.ts";
 import type { Trigger } from "./trigger.ts";
 
@@ -33,10 +33,10 @@ async function linkPageOf<N extends string>(
   limit: number,
 ): Promise<LinkPageData> {
   const linkCount = await rows.memberCount();
-  const stretch = stretchIn(linkCount, start, limit);
-  const shown = await rows.orderedBy(field).rowsFrom(stretch.start, stretch.count);
+  const range = indexRangeIn(linkCount, start, limit);
+  const shown = await rowsInOrderOf(rows.orderedBy(field).rowsWithin("index", range.start, range.end));
   return {
-    start: stretch.start,
+    start: range.start,
     linkCount,
     blobCount: rows.blobCount,
     links: shown.map(({ data }) => data[field]),

@@ -8,9 +8,9 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { fieldsOrderingRows, type Queryable, type Rows, type RowsExpression } from "@estoc/query";
+import type { Queryable, Rows, RowsExpression } from "@estoc/query";
 import { linksIn, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
-import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
+import type { SqliteDatabase } from "@estoc/store/sqlite";
 import {
   givesObjects,
   readsLinksOfBlobs,
@@ -44,23 +44,17 @@ export class TableQueryable implements Queryable {
     this.#backend = new TablesBackend(store.connection, database);
   }
 
-  async rowsOf<F extends ValueMap, N extends keyof F & string>(
-    snapshot: Snapshot,
-    { expression }: Rows<F>,
-    by: readonly N[],
-    stretch?: Stretch,
-  ): Promise<EncodedObject<F>[]> {
+  async rowsOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<EncodedObject<F>[]> {
     const { rowSchema } = expression;
-    const order = fieldsOrderingRows(rowSchema, by);
     this.#requireReadOf(snapshot, expression);
     requireEachFieldReadOf(expression);
     await this.#fillFor(snapshot, expression);
     if (givesObjects(expression))
       return this.#backend
-        .objectRowsInOrder(expression, snapshot.blobCount, order, stretch)
+        .objectRowsOf(expression, snapshot.blobCount)
         .map(({ source, data }) => encodeObjectAt(source, rowSchema, rowSchema.validate(data)));
     return this.#backend
-      .rowsInOrder(expression, snapshot.blobCount, order, stretch)
+      .rowsOf(expression, snapshot.blobCount)
       .map((data) => encodeObject(rowSchema, rowSchema.validate(data)));
   }
 

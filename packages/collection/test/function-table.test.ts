@@ -63,7 +63,7 @@ describe("a queryable", () => {
       new FunctionTable([textsNamed(texts.name, "table")]),
     );
     const snapshot = await queryable.store.snapshot();
-    expect((await queryable.rowsOf(snapshot, declared, ["text"])).map(({ data }) => data)).toEqual([{ text: "table" }]);
+    expect((await queryable.rowsOf(snapshot, declared)).map(({ data }) => data)).toEqual([{ text: "table" }]);
     expect(await queryable.rowCountOf(snapshot, declared.rowsWhere("text", "table"))).toBe(1);
     expect(await queryable.rowCountOf(snapshot, declared.rowsWhere("text", "read"))).toBe(0);
   });
@@ -72,7 +72,7 @@ describe("a queryable", () => {
     const texts = textsNamed();
     const queryable = new CollectionQueryable(new Store(await backendHoldingNote()), new FunctionTable([]));
     await expect(
-      queryable.rowsOf(await queryable.store.snapshot(), declaredBlobs.rowsOfFunction(texts), []),
+      queryable.rowsOf(await queryable.store.snapshot(), declaredBlobs.rowsOfFunction(texts)),
     ).rejects.toThrow(
       `an index reads rows of Text of the function named ${texts.name}, and the table of functions holds none`,
     );

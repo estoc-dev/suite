@@ -10,6 +10,7 @@ import {
   readObject,
   rootSchema,
   type Schema,
+  type ValueMap,
 } from "@estoc/object";
 import { array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
@@ -21,7 +22,9 @@ import {
   heldBlobs,
   heldObjectsOf,
   type Index,
+  type OrderedRowData,
   recordedStatements,
+  rowsInOrderOf,
   type UniformCollection,
 } from "../src/index.ts";
 import {
@@ -65,8 +68,11 @@ async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promi
   return rows;
 }
 
+const dataInOrder = async <F extends ValueMap>(orderedRows: UniformCollection<OrderedRowData<F>>) =>
+  (await rowsInOrderOf(orderedRows)).map(({ data }) => data);
+
 const namesOf = async (rows: UniformCollection<Named>) =>
-  (await rowDataOf(rows.orderedBy("name"))).map(({ name }) => name);
+  (await dataInOrder(rows.orderedBy("name"))).map(({ name }) => name);
 
 const backendGetting = (
   get: (link: Link<unknown>, readStoredBytes: () => Promise<Uint8Array | undefined>) => Promise<Uint8Array | undefined>,
@@ -144,7 +150,7 @@ describe("an index over records", () => {
     it("gives a row that leaves a field out before those that hold any value, and numbers in their order", async () => {
       const entries = [{ name: "b", n: 2 }, { name: "a", n: 10 }, { name: "a", n: 9 }, { name: "a" }, { name: "ab" }];
       const rows = (await rowsOf(entries)).orderedBy("name", "n");
-      expect(await rowDataOf(rows)).toEqual([
+      expect(await dataInOrder(rows)).toEqual([
         { name: "a" },
         { name: "a", n: 9 },
         { name: "a", n: 10 },
@@ -153,19 +159,23 @@ describe("an index over records", () => {
       ]);
     });
 
-    it("orders links by their bytes, and rows that hold the same in its fields by their own links", async () => {
+    it("orders links by their bytes, and rows that hold the same link by their other fields, whatever their own links", async () => {
       const linkedObjects = ["x", "y", "z"].map((name) => entryOf(note, { name }));
       const links = linkedObjects.map(({ link }) => link).sort();
-      const entries = links.flatMap((link) => ["b", "a"].map((name) => ({ name, of: new LinkValue(link) })));
+      const names = ["d", "c", "b", "a"];
+      const entries = links.flatMap((link) => names.map((name) => ({ name, of: new LinkValue(link) })));
       const rows = (await rowsOf(entries, linkedObjects)).orderedBy("of");
-      const expectedRows = links.flatMap((of) =>
-        entries
-          .filter((each) => each.of.link === of)
-          .map((each) => encodeObject(entry, each))
-          .sort((a, b) => (a.link < b.link ? -1 : 1))
-          .map(({ data }) => data),
+      const expectedRows = links.flatMap((link) => names.toSorted().map((name) => ({ name, of: new LinkValue(link) })));
+      const inOrder = await rowsInOrderOf(rows);
+      expect(inOrder.map(({ data }) => data)).toEqual(expectedRows);
+      // why: were the rows of one link in the order of their own links, an order by those would pass as well.
+      const inOrderOfLinks = links.flatMap((link) =>
+        inOrder
+          .filter(({ data }) => data.of?.link === link)
+          .map((row) => row.link)
+          .toSorted(),
       );
-      expect(await rowDataOf(rows)).toEqual(expectedRows);
+      expect(inOrder.map((row) => row.link)).not.toEqual(inOrderOfLinks);
     });
 
     it.each(["constructor", "__proto__"])(
@@ -177,26 +187,27 @@ describe("an index over records", () => {
         const queryable = newQueryable();
         await recordIn(queryable, [entryOf(note, {})], schemas);
         const rows = labeledRows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy(field);
-        expect((await rowDataOf(rows)).map(({ id }) => id)).toEqual(["without", "with"]);
+        expect((await dataInOrder(rows)).map(({ id }) => id)).toEqual(["without", "with"]);
       },
     );
 
     it("orders strings by their code points", async () => {
       const entries = [{ name: "\u{1F600}" }, { name: "\uFF5E" }, { name: "a" }];
       const rows = (await rowsOf(entries)).orderedBy("name");
-      expect((await rowDataOf(rows)).map(({ name }) => name)).toEqual(["a", "\uFF5E", "\u{1F600}"]);
+      expect((await dataInOrder(rows)).map(({ name }) => name)).toEqual(["a", "\uFF5E", "\u{1F600}"]);
     });
 
-    it("gives so many of its rows after the first so many, and fewer where it holds no more", async () => {
+    it("gives the rows whose indexes are within a range, and fewer where it holds no more", async () => {
       const rows = (await rowsOf(["c", "a", "e", "b", "d"].map((name) => ({ name })))).orderedBy("name");
-      const namesFrom = async (start: number, count: number) =>
-        (await rows.rowsFrom(start, count)).map(({ data }) => data.name);
-      expect(await namesFrom(1, 2)).toEqual(["b", "c"]);
-      expect(await namesFrom(3, 5)).toEqual(["d", "e"]);
-      expect(await namesFrom(5, 1)).toEqual([]);
-      expect(await namesFrom(0, 0)).toEqual([]);
-      expect(await namesFrom(2, Number.MAX_SAFE_INTEGER)).toEqual(["c", "d", "e"]);
-      expect(await namesFrom(Number.MAX_SAFE_INTEGER, 1)).toEqual([]);
+      const namesWithin = async (start: number, end: number) =>
+        (await dataInOrder(rows.rowsWithin("index", start, end))).map(({ name }) => name);
+      expect(await namesWithin(1, 3)).toEqual(["b", "c"]);
+      expect(await namesWithin(3, 8)).toEqual(["d", "e"]);
+      expect(await namesWithin(5, 6)).toEqual([]);
+      expect(await namesWithin(0, 0)).toEqual([]);
+      expect(await namesWithin(-3, 1)).toEqual(["a"]);
+      expect(await namesWithin(2, Number.MAX_SAFE_INTEGER)).toEqual(["c", "d", "e"]);
+      expect(await namesWithin(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)).toEqual(["a", "b", "c", "d", "e"]);
     });
 
     it("is by sixty-four fields, the last of which alone tells its rows apart", async () => {
@@ -211,34 +222,32 @@ describe("an index over records", () => {
       const rows = wideRows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy(...names);
       const byLink = entries.map((each) => encodeObject(wide, each)).sort((a, b) => (a.link < b.link ? -1 : 1));
       expect(byLink.map(({ data }) => data.field63)).not.toEqual([1, 2, 3, 4]);
-      expect((await rowDataOf(rows)).map(({ field63 }) => field63)).toEqual([1, 2, 3, 4]);
-      expect((await rows.rowsFrom(0, 1)).map(({ data }) => data.field63)).toEqual([1]);
+      expect((await dataInOrder(rows)).map(({ field63 }) => field63)).toEqual([1, 2, 3, 4]);
+      expect((await dataInOrder(rows.rowsWithin("index", 0, 1))).map(({ field63 }) => field63)).toEqual([1]);
     });
 
     it.each([
-      [-1, 1],
-      [0, -1],
       [0.5, 1],
       [0, Number.NaN],
       [0, 2 ** 53],
-      [2 ** 53, 1],
-    ])("is refused from %s for %s, which are not both counts of rows", async (start, count) => {
-      const rows = (await rowsOf([{ name: "a" }])).orderedBy("name");
-      await expect(rows.rowsFrom(start, count)).rejects.toThrow("is no count");
-    });
+      [-(2 ** 53), 1],
+    ])(
+      "is not declared within a range from %s to %s, which are not both integers that an object holds",
+      async (start, end) => {
+        const rows = (await rowsOf([{ name: "a" }])).orderedBy("name");
+        expect(() => rows.rowsWithin("index", start, end)).toThrow("a range is from one integer to another");
+      },
+    );
 
-    it("is by fields of its rows, and by none where the order is that of their links", async () => {
-      const entries = [{ name: "b" }, { name: "a" }];
-      const links = entries.map((each) => encodeObject(entry, each).link).sort();
-      const linksOf = async (rows: AsyncIterable<{ readonly link: Link<unknown> }>) => {
-        const given: Link<unknown>[] = [];
-        for await (const { link } of rows) given.push(link);
-        return given;
-      };
-      const rows = await rowsOf(entries);
-      expect(await linksOf(rows.orderedBy())).toEqual(links);
+    it("is by fields of its rows, and by each of them in the order of their names where none is asked for", async () => {
+      const rows = await rowsOf(["d", "c", "b", "a"].map((name) => ({ name })));
+      const inOrder = await rowsInOrderOf(rows.orderedBy());
+      expect(inOrder.map(({ data }) => data.name)).toEqual(["a", "b", "c", "d"]);
+      // why: were the links of these rows in that order, an order by links alone would pass as well.
+      const links = inOrder.map(({ link }) => link);
+      expect(links).not.toEqual(links.toSorted());
       // @ts-expect-error: the rows have no field of that name.
-      rows.orderedBy("title");
+      expect(() => rows.orderedBy("title")).toThrow("a row of Entry has no field title");
     });
   });
 
@@ -565,9 +574,9 @@ describe("the rows of an index", () => {
     entryOf(note, { name: "b", n: 2 }),
   ];
   const sortedNamesOf = async (rows: UniformCollection<DataOf<typeof counted>>) =>
-    (await rowDataOf(rows.orderedBy("name"))).map(({ name }) => name);
+    (await dataInOrder(rows.orderedBy("name"))).map(({ name }) => name);
   const sortedCountsOf = async (rows: UniformCollection<DataOf<typeof counted>>) =>
-    (await rowDataOf(rows.orderedBy("n"))).map(({ n }) => n);
+    (await dataInOrder(rows.orderedBy("n"))).map(({ n }) => n);
 
   it("are each given once when gone through", async () => {
     const queryable = newQueryable();
@@ -591,12 +600,12 @@ describe("the rows of an index", () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first, second, third], schemas);
     const rows = countedNotes.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
-    expect(await rowDataOf(rows.orderedBy("name"))).toEqual([
+    expect(await dataInOrder(rows.orderedBy("name"))).toEqual([
       { name: "a", n: 3 },
       { name: "b", n: 2 },
       { name: "c", n: 1 },
     ]);
-    expect(await rowDataOf(rows.orderedBy("n"))).toEqual([
+    expect(await dataInOrder(rows.orderedBy("n"))).toEqual([
       { name: "c", n: 1 },
       { name: "b", n: 2 },
       { name: "a", n: 3 },

@@ -1,9 +1,26 @@
-import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
-import { fieldsOrderingRows, fieldValueOf } from "@estoc/query";
+import {
+  decodeObjectAt,
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  linkOf,
+  type Reader,
+  type Schema,
+  type ValueMap,
+} from "@estoc/object";
+import {
+  fieldsOrderingRows,
+  fieldValueOf,
+  type OrderedRowData,
+  orderedRowSchema,
+  type RowsOrderedBy,
+  rowsInIndexOrder,
+} from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { MembersExpression, RowsExpression } from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
-import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
+import { blobsByLinkOf, takeStep, valuesByFieldOf } from "./kept-steps.ts";
 import {
   type FunctionTable,
   type Mapping,
@@ -12,17 +29,23 @@ import {
   mappingOfIndex,
   mappingTaking,
 } from "./mapping.ts";
-import type {
-  KeptObject,
-  MemberQuery,
-  OutcomeRowsQuery,
-  OutcomesBackend,
-  RowsQuery,
-  Steps,
+import {
+  type KeptObject,
+  type ListedQuery,
+  type MemberQuery,
+  type OutcomeRowsQuery,
+  type OutcomesBackend,
+  type RowsQuery,
+  type Steps,
   Stretch,
 } from "./outcomes-backend.ts";
 
 export type HeldMembersQuery = Extract<MemberQuery, { readonly of: "blobs" | "listed" }>;
+
+interface IndexRange {
+  readonly start: number;
+  readonly end: number;
+}
 
 export class Source {
   readonly blobs: HeldMembersQuery;
@@ -43,7 +66,20 @@ export class Source {
   }
 
   async objectsOf<F extends ValueMap>(rows: RowsExpression<F>): Promise<EncodedObject<F>[]> {
-    return decodedRows(rows, await this.#backend.objectsOf(await this.#rowsQueryOf(rows)));
+    return decodedRows(rows.rowSchema, await this.#backend.objectsOf(await this.#rowsQueryOf(rows)));
+  }
+
+  /**
+   * - why: a row is kept as the object its link leads to, so the rows that ordered rows link to are
+   *   read of what is kept, and no step is taken on them.
+   * - must: `rowSchema` is that of the rows that `orderedRows` put in order.
+   */
+  async objectsInOrderOf<F extends ValueMap>(
+    orderedRows: RowsExpression<OrderedRowData<F>>,
+    rowSchema: Schema<F>,
+  ): Promise<EncodedObject<F>[]> {
+    const links = rowsInIndexOrder(await this.objectsOf(orderedRows)).map(({ data }) => data.row.link);
+    return decodedRows(rowSchema, await this.#backend.objectsOf({ of: "listed", links: new Set(links) }));
   }
 
   async objectsInOrder<F extends ValueMap>(
@@ -53,7 +89,7 @@ export class Source {
   ): Promise<EncodedObject<F>[]> {
     const order = fieldsOrderingRows(rows.rowSchema, by);
     return decodedRows(
-      rows,
+      rows.rowSchema,
       await this.#backend.rowsInOrder({ rows: await this.#rowsQueryOf(rows), by: order }, stretch),
     );
   }
@@ -106,6 +142,15 @@ export class Source {
           field: "right",
           members: await this.#membersQueryOf(rows.right),
         };
+      case "rowsOrderedBy":
+        return this.#orderedRowsOf(rows);
+      case "rowsWithin": {
+        const { rows: compared, field, start, end } = rows;
+        // why: the ordered rows are made as they are read, so a part of an order is worked out as that
+        // part alone. Made of the whole order first, they would be as many as the rows for each part read.
+        if (compared.of === "rowsOrderedBy" && field === "index") return this.#orderedRowsOf(compared, { start, end });
+        return { of: "rowsWithin", rows: await this.#rowsQueryOf(compared), field, start, end };
+      }
     }
   }
 
@@ -116,6 +161,25 @@ export class Source {
     for (const input of await this.#backend.inputsLackingOutcome(steps))
       await takeStep(this.#backend, steps.mapping, boundMapping, await this.#blobAt(input));
     return { of: "outcomeRows", steps };
+  }
+
+  /**
+   * why: an ordered row holds the index of its row among the rows of the source, so it is worked out
+   * each time the rows are read, as a group is. It is kept with what it holds as the outcome of no
+   * step, since a step is taken on one blob and reads its closure, and an index is told by no one row.
+   */
+  async #orderedRowsOf({ rows, by }: RowsOrderedBy<RowsExpression>, within?: IndexRange): Promise<ListedQuery> {
+    const first = Math.max(within?.start ?? 0, 0);
+    const stretch = within === undefined ? undefined : new Stretch(first, Math.max(within.end - first, 0));
+    const order = { rows: await this.#rowsQueryOf(rows), by: fieldsOrderingRows(rows.rowSchema, by) };
+    const orderedRows = (await this.#backend.rowsInOrder(order, stretch)).map(({ link }, at) =>
+      encodeObject(orderedRowSchema, { index: first + at, row: new LinkValue(link) }),
+    );
+    await this.#backend.keepRows(
+      orderedRows.map((orderedRow) => ({ row: orderedRow.link, valuesByField: valuesByFieldOf(orderedRow) })),
+      blobsByLinkOf(orderedRows),
+    );
+    return { of: "listed", links: new Set(orderedRows.map(({ link }) => link)) };
   }
 
   /**
@@ -153,7 +217,5 @@ export class Source {
   }
 }
 
-const decodedRows = <F extends ValueMap>(
-  { rowSchema }: RowsExpression<F>,
-  rows: readonly KeptObject[],
-): EncodedObject<F>[] => rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, rowSchema));
+const decodedRows = <F extends ValueMap>(rowSchema: Schema<F>, rows: readonly KeptObject[]): EncodedObject<F>[] =>
+  rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, rowSchema));

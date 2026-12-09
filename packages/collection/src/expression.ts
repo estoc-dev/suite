@@ -6,9 +6,11 @@ import type {
   RowsJoinedAt,
   RowsOfFunction,
   RowsOfSchema,
+  RowsOrderedBy,
   RowsTaking,
   RowsUnion,
   RowsWhere,
+  RowsWithin,
 } from "@estoc/query";
 
 export interface ResultsBehind {
@@ -35,6 +37,8 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
   | RowsJoinedAt<RowsExpression, MembersExpression, F>
+  | RowsOrderedBy<RowsExpression, F>
+  | RowsWithin<RowsExpression, F>
   | IndexRows<F>;
 
 /** why: rows are members as well, each by the link of the object it is kept as. */
@@ -46,6 +50,9 @@ export function isMonotone(members: MembersExpression): boolean {
       return true;
     // why: a group holds every row of its value, so one read anywhere within may be none among more blobs.
     case "groups":
+      return false;
+    // why: an ordered row holds the index of its row, which is another once a row comes before that one.
+    case "rowsOrderedBy":
       return false;
     case "rowsOf":
     case "rowsOfFunction":

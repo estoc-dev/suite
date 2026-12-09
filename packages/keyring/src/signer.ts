@@ -9,7 +9,6 @@ import { heldKeys } from "./held-keys.ts";
  */
 export async function signerFor(key: Link<unknown>, reading: Reading): Promise<Signer | undefined> {
   const rows = heldKeys.rowsWhere("key", new LinkValue(key)).boundTo(reading.snapshot);
-  for await (const { data } of rows.orderedBy())
-    return (await identityKit.secretKeys.read(data.secretKey.link, reading)).signer;
+  for await (const { data } of rows) return (await identityKit.secretKeys.read(data.secretKey.link, reading)).signer;
   return undefined;
 }

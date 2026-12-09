@@ -1,4 +1,4 @@
-import { type EncodedObject, LinkValue, type Schema } from "@estoc/object";
+import { type EncodedObject, encodeObject, LinkValue, type Schema } from "@estoc/object";
 import { any, array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
@@ -8,14 +8,20 @@ import {
   type HeldBlobs,
   heldBlobs,
   NamedFunction,
+  type OrderedRowData,
+  orderedRowSchema,
   type Rows,
   type RowsExpression,
   type RowsGiven,
+  rowsInIndexOrder,
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfSchema,
+  rowsOrderedAs,
+  rowsOrderedBy,
   rowsUnion,
   rowsWhere,
+  rowsWithin,
   type TakenField,
   TakenFields,
 } from "../src/index.ts";
@@ -81,9 +87,15 @@ describe("rows taken of others", () => {
     expect(rows).not.toHaveProperty("expression");
   });
 
-  it("are not declared with a field that the rows read may leave out", () => {
+  it("take a field that the rows read may leave out for a field they may leave out themselves, and for no other", () => {
     const weighed = schema("Weighed", { weight: optional(integer()) });
-    expect(() => parcels.rowsTaking(weighed).field("weight", "weight")).toThrow("may leave out");
+    expect(parcels.rowsTaking(weighed).field("weight", "weight").rows().expression).toMatchObject({
+      taken: [["weight", { take: "field", name: "weight" }]],
+    });
+    // @ts-expect-error a parcel may leave out its weight, and a moment holds `at`.
+    expect(() => parcels.rowsTaking(moment).field("at", "weight")).toThrow(
+      "the field at of Moment takes the field weight, which a row of Parcel may leave out",
+    );
   });
 
   it("are not declared with a field given another type than it holds, which the types refuse as well", () => {
@@ -318,6 +330,122 @@ describe("rows where a field holds a value", () => {
   });
 });
 
+describe("rows within a range of a field", () => {
+  it("are of the schema of the rows compared", () => {
+    expect(parcels.rowsWithin("at", 0, 9).rowSchema).toBe(parcel);
+    expectTypeOf(parcels.rowsWithin("at", 0, 9)).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
+    expect(parcels.rowsWithin("at", 9, 0).expression).toMatchObject({
+      of: "rowsWithin",
+      field: "at",
+      start: 9,
+      end: 0,
+    });
+  });
+
+  it("are not declared with a field that may hold no integer, which the types refuse as well", () => {
+    // @ts-expect-error a parcel holds a string under `note`.
+    expect(() => parcels.rowsWithin("note", 0, 9)).toThrow("a row of Parcel may hold no integer under note");
+    // @ts-expect-error a parcel may leave `weight` out.
+    expect(() => parcels.rowsWithin("weight", 0, 9)).toThrow("a row of Parcel may hold no integer under weight");
+    // @ts-expect-error a parcel has no field `sender`.
+    expect(() => parcels.rowsWithin("sender", 0, 9)).toThrow("a row of Parcel has no field sender");
+    const tagged = heldBlobs.rowsOf(schema("Tagged", { tag: any() }));
+    // @ts-expect-error a value of any type may be no integer.
+    expect(() => tagged.rowsWithin("tag", 0, 9)).toThrow("a row of Tagged may hold no integer under tag");
+  });
+
+  it("are not declared from or to a number that no object holds", () => {
+    for (const bound of [1.5, 2 ** 53, -(2 ** 53), Number.NaN, Number.POSITIVE_INFINITY]) {
+      const refusal = `a range is from one integer to another, and ${bound} is none an object holds`;
+      expect(() => parcels.rowsWithin("at", bound, 9)).toThrow(refusal);
+      expect(() => parcels.rowsWithin("at", 0, bound)).toThrow(refusal);
+    }
+  });
+});
+
+describe("rows put in order", () => {
+  it("are ordered rows, which the types say link to the rows put in order", () => {
+    const ordered = parcels.orderedBy("weight", "at");
+    expect(ordered.rowSchema).toBe(orderedRowSchema);
+    expectTypeOf(ordered).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
+    expect(ordered.expression).toMatchObject({ of: "rowsOrderedBy", rows: parcels.expression, by: ["weight", "at"] });
+    expectTypeOf(destinations.orderedBy()).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof destination>>>>();
+  });
+
+  it("are not declared by a field that the rows have not, which the types refuse as well", () => {
+    // @ts-expect-error a parcel has no field `sender`.
+    expect(() => parcels.orderedBy("at", "sender")).toThrow("a row of Parcel has no field sender");
+    // @ts-expect-error an ordered row has the fields `index` and `row`, and none of the row it is of.
+    expect(() => parcels.orderedBy("at").orderedBy("at")).toThrow("a row of Ordered Row has no field at");
+  });
+
+  it("are compared by their indexes and by the links of their rows, which the types take", () => {
+    const ordered = parcels.orderedBy("at");
+    expectTypeOf(ordered.rowsWithin("index", 0, 9)).toEqualTypeOf(ordered);
+    expectTypeOf(ordered.rowsWhere("index", 0)).toEqualTypeOf(ordered);
+    expectTypeOf(ordered.rowsWhere("row", new LinkValue(parcel.link))).toEqualTypeOf(ordered);
+    // @ts-expect-error a link is within no range.
+    expect(() => ordered.rowsWithin("row", 0, 9)).toThrow("a row of Ordered Row may hold no integer under row");
+  });
+
+  it("give the fields of the row each is of to rows taken of them, also once they were compared", () => {
+    const momentAtIndex = schema("Moment At Index", { index: integer(), at: integer() });
+    const taken = parcels
+      .orderedBy("at")
+      .rowsWithin("index", 0, 9)
+      .rowsWhere("index", 3)
+      .rowsTaking(momentAtIndex)
+      .field("index", "index")
+      .fieldAt("at", "row", "at");
+    expect(taken.rows().expression).toMatchObject({
+      of: "rowsTaking",
+      taken: [
+        ["index", { take: "field", name: "index" }],
+        ["at", { take: "fieldAt", link: "row", name: "at" }],
+      ] satisfies TakenField[],
+    });
+    // @ts-expect-error a parcel has no field `sender`.
+    expect(() => taken.fieldAt("at", "row", "sender")).toThrow("a row of Parcel has no field sender");
+    // @ts-expect-error an ordered row holds no field of its row itself.
+    expect(() => taken.field("at", "at")).toThrow("a row of Ordered Row has no field at");
+  });
+
+  it("are declared of expressions of different kinds, which the types take", () => {
+    const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
+    const light = rowsWhere(held, "weight", 2);
+    const ordered = rowsOrderedBy(light, ["at"]);
+    expectTypeOf(ordered.rows).toEqualTypeOf(light);
+    expectTypeOf(ordered.rowSchema).toEqualTypeOf<Schema<OrderedRowData<DataOf<typeof parcel>>>>();
+    const within = rowsWithin(ordered, "index", 0, 9);
+    expectTypeOf(within.rows).toEqualTypeOf(ordered);
+    expectTypeOf(within.rowSchema).toEqualTypeOf(ordered.rowSchema);
+  });
+});
+
+describe("rows read that hold an index", () => {
+  const [first, second, third] = [1, 2, 3].map((at) => encodeObject(moment, { at }));
+  const orderedRowOf = (index: number, { link }: EncodedObject<DataOf<typeof moment>>) =>
+    encodeObject(orderedRowSchema, { index, row: new LinkValue(link) }) as EncodedObject<
+      OrderedRowData<DataOf<typeof moment>>
+    >;
+
+  it("are put in the order of their indexes, and the rows read are left as they came", () => {
+    const read = [orderedRowOf(2, third as never), orderedRowOf(0, first as never), orderedRowOf(1, second as never)];
+    expect(rowsInIndexOrder(read).map(({ data }) => data.index)).toEqual([0, 1, 2]);
+    expect(read.map(({ data }) => data.index)).toEqual([2, 0, 1]);
+  });
+
+  it("are replaced by the rows they link to, in the order of the indexes, which need not start at zero", () => {
+    const moments = [first, second, third] as EncodedObject<DataOf<typeof moment>>[];
+    const [one, two, three] = moments as [(typeof moments)[0], (typeof moments)[0], (typeof moments)[0]];
+    const orderedRows = [orderedRowOf(21, one), orderedRowOf(20, three)];
+    expect(rowsOrderedAs(orderedRows, moments)).toEqual([three, one]);
+    expect(() => rowsOrderedAs([orderedRowOf(5, two)], [one])).toThrow(
+      `the row at the index 5 is ${two.link}, which is not read`,
+    );
+  });
+});
+
 describe("a union of rows", () => {
   it("is of the schema of the rows put together", () => {
     const united = parcels.rowsWhere("at", 1).union(parcels, parcels.rowsWhere("note", ""));
@@ -386,6 +514,16 @@ describe("the rows that rows link to under a field", () => {
     );
     expect(linked).toBe(counted);
     expectTypeOf(linked).toEqualTypeOf<RowsGiven | undefined>();
+  });
+
+  it("are those put in order, under the link of an ordered row, also of ordered rows that were compared", () => {
+    const ordered = parcels.orderedBy("at");
+    expect(rowsLinkedAt(ordered.expression, "row")).toBe(parcels.expression);
+    expect(rowsLinkedAt(ordered.rowsWithin("index", 0, 9).rowsWhere("index", 1).expression, "row")).toBe(
+      parcels.expression,
+    );
+    expect(rowsLinkedAt(ordered.expression, "index")).toBeUndefined();
+    expect(rowsLinkedAt(ordered.union(ordered).expression, "row")).toBeUndefined();
   });
 
   it("are none where the expression tells no rows there", () => {

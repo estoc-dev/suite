@@ -1,4 +1,4 @@
-import { heldBlobs } from "@estoc/collection";
+import { heldBlobs, rowsInOrderOf } from "@estoc/collection";
 import { identityKit, type Signature } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import { honoredSignaturesAmong, verifiedSignaturesOf } from "@estoc/people";
@@ -31,12 +31,12 @@ export const locations = signedServices
   .rows();
 
 export async function servicesOf(identifier: Link<unknown>, reading: Reading): Promise<Signature[]> {
-  const services: Signature[] = [];
   const locationsOfIdentifier = locations.rowsWhere("identifier", new LinkValue(identifier));
   // why: the signature comes after `at`, so that of two Services at the same `at`, as services started
   // at once on one store can sign, every store takes the same one for the latest, whatever order
   // it took them in.
-  for await (const { data } of locationsOfIdentifier.boundTo(reading.snapshot).orderedBy("at", "service"))
-    services.unshift(await signatures.read(data.service.link, reading));
+  const earliestFirst = await rowsInOrderOf(locationsOfIdentifier.boundTo(reading.snapshot).orderedBy("at", "service"));
+  const services: Signature[] = [];
+  for (const { data } of earliestFirst.toReversed()) services.push(await signatures.read(data.service.link, reading));
   return services;
 }

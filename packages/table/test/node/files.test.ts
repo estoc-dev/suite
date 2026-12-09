@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { encodeObject, linkOf } from "@estoc/object";
-import { heldBlobs } from "@estoc/query";
+import { heldBlobs, rowsInOrderOf } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -14,6 +14,7 @@ import { TableQueryable } from "../../src/index.ts";
 const entry = schema("Entry", { at: integer() });
 const entries = heldBlobs.rowsOf(entry);
 const entryAt = (at: number) => encodeObject(entry, { at });
+const entriesInOrder = entries.orderedBy("at");
 
 async function makeFolder(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "tables-"));
@@ -44,17 +45,17 @@ describe("a table kept in a file", () => {
     const folder = await makeFolder();
     const first = openIn(folder);
     await write(first.store, 2, 1);
-    const rows = await first.queryable.rowsOf(await first.store.snapshot(), entries, ["at"]);
+    const rows = await rowsInOrderOf(first.queryable, await first.store.snapshot(), entriesInOrder);
     first.blobs.close();
 
     const { store, queryable } = openUntilFinishedIn(folder);
     const blobsRead = vi.spyOn(store, "get");
     const snapshot = await store.snapshot();
-    expect(await queryable.rowsOf(snapshot, entries, ["at"])).toEqual(rows);
+    expect(await rowsInOrderOf(queryable, snapshot, entriesInOrder)).toEqual(rows);
     expect(blobsRead).not.toHaveBeenCalled();
 
     const later = await store.snapshotAt(await write(store, 0));
-    expect((await queryable.rowsOf(later, entries, ["at"])).map(({ data }) => data.at)).toEqual([0, 1, 2]);
+    expect((await rowsInOrderOf(queryable, later, entriesInOrder)).map(({ data }) => data.at)).toEqual([0, 1, 2]);
     expect(blobsRead.mock.calls).toEqual([[entryAt(0).link]]);
   });
 
@@ -62,7 +63,7 @@ describe("a table kept in a file", () => {
     const folder = await makeFolder();
     const { store, queryable } = openUntilFinishedIn(folder);
     await write(store, 1);
-    await queryable.rowsOf(await store.snapshot(), entries, []);
+    await queryable.rowsOf(await store.snapshot(), entries);
     await write(store, 2);
 
     const writer = new Worker(
@@ -83,7 +84,7 @@ describe("a table kept in a file", () => {
     });
     await once(writer, "message");
 
-    const rows = await queryable.rowsOf(await store.snapshot(), entries, ["at"]);
+    const rows = await rowsInOrderOf(queryable, await store.snapshot(), entriesInOrder);
     expect(rows.map(({ link }) => link)).toEqual([linkOf(entryAt(1).bytes), linkOf(entryAt(2).bytes)]);
   });
 });

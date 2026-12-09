@@ -1,4 +1,3 @@
-export { Stretch } from "@estoc/store/sqlite";
 export {
   type ComparedValue,
   type EntryData,
@@ -12,27 +11,34 @@ export {
   linksAt,
   type MemberOf,
   type MembersExpression,
+  type OrderedRowData,
+  orderedRowSchema,
   type RowsExpression,
   type RowsGiven,
   type RowsJoinedAt,
   type RowsOfFunction,
   type RowsOfSchema,
+  type RowsOrderedBy,
   type RowsTaking,
   type RowsUnion,
   type RowsWhere,
+  type RowsWithin,
   requireLinkAt,
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfFunction,
   rowsOfSchema,
+  rowsOrderedBy,
   rowsUnion,
   rowsWhere,
+  rowsWithin,
   type TakenField,
   TakenFields,
   type TakenValue,
 } from "./expression.ts";
 export { type FieldValue, fieldValueOf, valueKeptAs } from "./field-value.ts";
 export { type FunctionName, type HeldBlob, NamedFunction } from "./named-function.ts";
+export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
 export type { Queryable } from "./queryable.ts";
 export {
   type FieldGivingAt,

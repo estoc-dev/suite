@@ -1,11 +1,4 @@
-import {
-  type FunctionName,
-  indexOver,
-  linkedBlob,
-  memberObjectOf,
-  NamedFunction,
-  readGroupOfRows,
-} from "@estoc/collection";
+import { type FunctionName, indexOver, linkedBlob, NamedFunction, readGroupOfRows } from "@estoc/collection";
 import { type EncodedObject, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
 import { verifiedSignaturesOf } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
@@ -25,17 +18,18 @@ const signedAcknowledgements = verifiedSignaturesOf(
   recordedWrittenObjects.linksAt("object"),
 ).rowsJoinedAt(
   "object",
-  linkedBlob.rowsTaking(acknowledgedAcceptanceSchema, {
-    acceptance: memberObjectOf(acknowledgementSchema).field("acceptance"),
-  }),
+  linkedBlob
+    .rowsOf(acknowledgementSchema)
+    .rowsTaking(acknowledgedAcceptanceSchema)
+    .field("acceptance", "acceptance")
+    .rows(),
 );
 
-const signedAcknowledgement = memberObjectOf(signedAcknowledgements.rowSchema);
-
-export const acknowledgements = signedAcknowledgements.rowsTaking(acknowledgementRowSchema, {
-  acceptance: signedAcknowledgement.field("acceptance"),
-  acknowledgement: signedAcknowledgement.field("signature"),
-});
+export const acknowledgements = signedAcknowledgements
+  .rowsTaking(acknowledgementRowSchema)
+  .field("acceptance", "acceptance")
+  .field("acknowledgement", "signature")
+  .rows();
 
 function leastAcknowledgementAmong<F extends { readonly acknowledgement: LinkValue<unknown> }>(
   name: FunctionName,

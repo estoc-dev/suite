@@ -4,14 +4,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import {
-  CollectionQueryable,
-  collectionOf,
-  heldBlobs,
-  indexOver,
-  memberObjectOf,
-  type UniformCollection,
-} from "../src/index.ts";
+import { CollectionQueryable, collectionOf, heldBlobs, indexOver, type UniformCollection } from "../src/index.ts";
 import { failuresOf, functionGiving, functionsMade, indexOverObjects } from "./objects.ts";
 import {
   first,
@@ -128,8 +121,7 @@ describe("what an index gave of a blob", () => {
   });
 });
 
-describe("what rows that paths or a schema give took of a blob", () => {
-  const text = memberObjectOf(note).field("text");
+describe("what rows that are taken of others or a schema gives took of a blob", () => {
   const textSchema = schema("Text", { text: string() });
 
   async function queryableCalling(onRequest: (link: Link<unknown>) => void): Promise<CollectionQueryable> {
@@ -153,7 +145,7 @@ describe("what rows that paths or a schema give took of a blob", () => {
 
   const rowsMadeAnew = {
     "the objects of a schema": () => heldBlobs.rowsOf(note),
-    "rows that paths give": () => heldBlobs.rowsTaking(textSchema, { text }),
+    "rows that are taken of others": () => heldBlobs.rowsOf(note).rowsTaking(textSchema).field("text", "text").rows(),
     "the rows that hold a value": () => heldBlobs.rowsOf(note).rowsWhere("text", "a"),
   };
 

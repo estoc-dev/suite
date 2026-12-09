@@ -1,4 +1,4 @@
-import { type Index, memberObjectOf, recordedStatements } from "@estoc/collection";
+import { recordedStatements, type UniformCollection } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { type DataOf, link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { Batch } from "@estoc/store";
@@ -22,10 +22,5 @@ export function writtenObjectsOf(
   };
 }
 
-const writtenObject = memberObjectOf(writtenObjectSchema);
-
-/** why: a row is encoded to the same bytes as the Written Object it comes of, so the rows are those Written Objects. */
-export const recordedWrittenObjects: Index<WrittenObjectData> = recordedStatements.rowsTaking(writtenObjectSchema, {
-  object: writtenObject.field("object"),
-  at: writtenObject.field("at"),
-});
+export const recordedWrittenObjects: UniformCollection<WrittenObjectData> =
+  recordedStatements.rowsOf(writtenObjectSchema);

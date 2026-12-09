@@ -2,26 +2,20 @@ export {
   type Collection,
   type FieldNames,
   heldBlobs,
-  heldObjectSchema,
   heldObjects,
   heldObjectsOf,
   type Index,
   indexOver,
   linkedBlob,
   type OrderedRows,
+  type PartialUniformCollection,
   recordedStatements,
   type UniformCollection,
 } from "./collection.ts";
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
 export { CollectionQueryable } from "./collection-queryable.ts";
-export {
-  anyMemberObject,
-  memberObjectOf,
-  type ObjectPath,
-  type ValuePath,
-} from "./definition.ts";
 export { type GroupData, type GroupObject, type GroupOfRows, groupSchema, readGroupOfRows } from "./group.ts";
-export { type FunctionName, FunctionTable, type HeldBlob, NamedFunction } from "./mapping.ts";
+export { type FunctionName, FunctionTable, type HeldBlob, heldObjectSchema, NamedFunction } from "./mapping.ts";
 export type {
   FieldValue,
   KeptObject,

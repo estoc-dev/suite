@@ -3,7 +3,6 @@ import {
   type CollectionQueryable,
   heldObjectSchema,
   indexOver,
-  memberObjectOf,
   NamedFunction,
   recordedStatements,
 } from "@estoc/collection";
@@ -509,9 +508,11 @@ describe("a client of a runtime that is given the list of an index", () => {
 
 describe("a runtime", () => {
   it("is not made with two lists of one name", async () => {
-    const texts = recordedStatements.rowsTaking(schema("Text", { text: string() }), {
-      text: memberObjectOf(noteSchema).field("text"),
-    });
+    const texts = recordedStatements
+      .rowsOf(noteSchema)
+      .rowsTaking(schema("Text", { text: string() }))
+      .field("text", "text")
+      .rows();
     const queryable = await queryableOfNote();
     const lists = [listOf(texts, "Notes", ["text"]), listOf(texts, "Notes", ["text"])];
     expect(() => new Runtime(queryable, appListing(lists))).toThrow("two lists are named Notes");

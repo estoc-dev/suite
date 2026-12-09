@@ -1,10 +1,8 @@
 import {
-  anyMemberObject,
   type Collection,
   type Index,
   indexOver,
   linkedBlob,
-  memberObjectOf,
   NamedFunction,
   type UniformCollection,
 } from "@estoc/collection";
@@ -52,17 +50,18 @@ export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSi
  * why: what reads a group tells the rows of one index from those of another by the schema of each,
  * and rows that hold more than a verified signature, as joined ones do, are of another schema.
  */
-export function verifiedSignatureRowsOf(rows: UniformCollection<VerifiedSignatureData>): Index<VerifiedSignatureData> {
-  const row = memberObjectOf(rows.rowSchema);
-  return rows.rowsTaking(verifiedSignatureSchema, {
-    identifier: row.field("identifier"),
-    signedIdentity: row.field("signedIdentity"),
-    signature: row.field("signature"),
-    object: row.field("object"),
-  });
+export function verifiedSignatureRowsOf(
+  rows: UniformCollection<VerifiedSignatureData>,
+): UniformCollection<VerifiedSignatureData> {
+  return rows
+    .rowsTaking(verifiedSignatureSchema)
+    .field("identifier", "identifier")
+    .field("signedIdentity", "signedIdentity")
+    .field("signature", "signature")
+    .field("object", "object")
+    .rows();
 }
 
-const signature = memberObjectOf(signatures.schema);
 const signedObjectSchema = schema("Signed Object", { signature: link(), object: link() });
 const namedSchemaSchema = schema("Named Schema", { schema: link<Schema>() });
 
@@ -73,8 +72,12 @@ const namedSchemaSchema = schema("Named Schema", { schema: link<Schema>() });
 export function verifiedSignaturesOf(schema: Schema, collection: Collection): Index<VerifiedSignatureData> {
   return verifiedSignaturesOver(
     collection
-      .rowsTaking(signedObjectSchema, { signature: signature.link, object: signature.field("object") })
-      .rowsJoinedAt("object", linkedBlob.rowsTaking(namedSchemaSchema, { schema: anyMemberObject.schema }))
+      .rowsOf(signatures.schema)
+      .rowsTaking(signedObjectSchema)
+      .link("signature")
+      .field("object", "object")
+      .rows()
+      .rowsJoinedAt("object", linkedBlob.rowsOfObjects().rowsTaking(namedSchemaSchema).field("schema", "schema").rows())
       .rowsWhere("schema", new LinkValue(schema.link))
       .linksAt("signature"),
   );

@@ -12,14 +12,7 @@ import { link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import {
-  anyMemberObject,
-  CollectionQueryable,
-  heldBlobs,
-  indexOver,
-  memberObjectOf,
-  type UniformCollection,
-} from "../src/index.ts";
+import { CollectionQueryable, heldBlobs, indexOver, type UniformCollection } from "../src/index.ts";
 import { failuresOf, functionGiving, indexOverRows } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -28,8 +21,7 @@ const trip = schema("Trip", { name: string(), route: link() });
 const schemas = [place, route, trip].flatMap(({ blobs }) => blobs);
 
 const tripRow = schema("Trip Row", { name: string(), stop: link() });
-const memberTrip = memberObjectOf(trip);
-const trips = heldBlobs.rowsTaking(tripRow, { name: memberTrip.field("name"), stop: memberTrip.field("route") });
+const trips = heldBlobs.rowsOf(trip).rowsTaking(tripRow).field("name", "name").field("stop", "route").rows();
 const stops = trips.rowsOfEachLinkFrom("stop");
 
 const lisbon = encodeObject(place, { city: "Lisbon" });
@@ -106,10 +98,11 @@ describe("the rows of an index of each link from what a field links to", () => {
   it("are the links written in an object where the field holds its own link, and none of a blob that is not an object", async () => {
     const linked = schema("Linked", { source: link(), target: link() });
     const links = heldBlobs
-      .rowsTaking(linked, {
-        source: anyMemberObject.link,
-        target: anyMemberObject.link,
-      })
+      .rowsOfObjects()
+      .rowsTaking(linked)
+      .field("source", "object")
+      .field("target", "object")
+      .rows()
       .rowsOfEachLinkFrom("target");
     const image = new TextEncoder().encode("an image");
     const queryable = await queryableHolding(north);
@@ -130,9 +123,12 @@ describe("the rows of an index of each link from what a field links to", () => {
 
   it("are every pairing where they are asked of two fields", async () => {
     const pair = schema("Pair", { left: link(), right: link() });
-    const memberRoute = memberObjectOf(route);
     const pairs = heldBlobs
-      .rowsTaking(pair, { left: memberRoute.link, right: memberRoute.link })
+      .rowsOf(route)
+      .rowsTaking(pair)
+      .link("left")
+      .link("right")
+      .rows()
       .rowsOfEachLinkFrom("left")
       .rowsOfEachLinkFrom("right");
     const queryable = await queryableHolding(north);
@@ -150,7 +146,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     expect(
       (await rowsOf(toPorto.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(({ name }) => name),
     ).toEqual(["north"]);
-    const cities = stops.linksAt("stop").rowsTaking(place, { city: memberObjectOf(place).field("city") });
+    const cities = stops.linksAt("stop").rowsOf(place);
     expect(
       (await rowsOf(cities.boundTo(queryable.collectionOf(await queryable.store.snapshot()))))
         .map(({ city }) => city)
@@ -160,7 +156,7 @@ describe("the rows of an index of each link from what a field links to", () => {
 
   it("are rows of the schema of the index read, with a link to anything under the field", () => {
     const named = schema("Named", { name: string(), schema: link<Schema>() });
-    const schemaNames = heldBlobs.rowsTaking(named, { name: memberTrip.field("name"), schema: memberTrip.schema });
+    const schemaNames = heldBlobs.rowsOf(named);
     const linked = schemaNames.rowsOfEachLinkFrom("schema");
     expect(linked.rowSchema).toBe(schemaNames.rowSchema);
     expectTypeOf<RowOf<typeof linked>>().toEqualTypeOf<{
@@ -171,13 +167,7 @@ describe("the rows of an index of each link from what a field links to", () => {
 
   it("hold a link to anything under every field that holds a link, and what the rows read hold under the others", () => {
     const numbered = schema("Numbered", { 10: link<Schema>(), named: link<Schema>(), title: string() });
-    const linked = heldBlobs
-      .rowsTaking(numbered, {
-        10: memberTrip.schema,
-        named: memberTrip.schema,
-        title: memberTrip.field("name"),
-      })
-      .rowsOfEachLinkFrom("10");
+    const linked = heldBlobs.rowsOf(numbered).rowsOfEachLinkFrom("10");
     expectTypeOf<RowOf<typeof linked>>().toEqualTypeOf<{
       readonly 10: LinkValue<unknown>;
       readonly named: LinkValue<unknown>;
@@ -188,7 +178,7 @@ describe("the rows of an index of each link from what a field links to", () => {
   it("hold a link to anything under a field whose name is put together where the index is made", () => {
     const rowsWithField = (field: string) => {
       const fields = schema("Named Fields", { [field]: link<Schema>() });
-      return heldBlobs.rowsTaking(fields, { [field]: memberTrip.schema });
+      return heldBlobs.rowsOf(fields);
     };
     const linkedAt = (slot: number) => rowsWithField(`stop${slot}`).rowsOfEachLinkFrom(`stop${slot}`);
     type Linked = RowOf<ReturnType<typeof linkedAt>>;
@@ -204,8 +194,7 @@ describe("the rows of an index of each link from what a field links to", () => {
     expect(await stopsIn(queryable, stops, "north")).toEqual([route.link, lisbon.link, porto.link].sort());
   });
 
-  it("have no definition, where the index read has one", () => {
-    expect(trips.definition).toBeDefined();
+  it("have no definition, which the types say", () => {
     expectTypeOf(stops).not.toHaveProperty("definition");
   });
 
@@ -260,7 +249,11 @@ describe("the rows of an index of each blob in the closure of what a field links
   it("are the closure of an object where the field holds its own link", async () => {
     const own = schema("Own", { root: link(), member: link() });
     const members = heldBlobs
-      .rowsTaking(own, { root: memberTrip.link, member: memberTrip.link })
+      .rowsOf(trip)
+      .rowsTaking(own)
+      .link("root")
+      .link("member")
+      .rows()
       .rowsOfEachInClosureAt("member");
     const queryable = await queryableHolding(north);
     const rows = await rowsOf(members.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
@@ -271,7 +264,7 @@ describe("the rows of an index of each blob in the closure of what a field links
 
   it("are rows of the schema of the index read, with a link to anything under every field that holds a link", () => {
     const named = schema("Named", { name: string(), schema: link<Schema>() });
-    const schemaNames = heldBlobs.rowsTaking(named, { name: memberTrip.field("name"), schema: memberTrip.schema });
+    const schemaNames = heldBlobs.rowsOf(named);
     const linked = schemaNames.rowsOfEachInClosureAt("schema");
     expect(linked.rowSchema).toBe(schemaNames.rowSchema);
     expectTypeOf<RowOf<typeof linked>>().toEqualTypeOf<{
@@ -287,7 +280,7 @@ describe("the rows of an index of each blob in the closure of what a field links
     expect(await stopsIn(queryable, closureStops, "south")).toContain(faro.link);
   });
 
-  it("have no definition, where the index read has one", () => {
+  it("have no definition, which the types say", () => {
     expectTypeOf(closureStops).not.toHaveProperty("definition");
   });
 

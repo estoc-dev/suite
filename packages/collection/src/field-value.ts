@@ -1,6 +1,16 @@
-import { LinkValue, ObjectValue, objectFormat, type Schema, type Value } from "@estoc/object";
-import { fieldOf } from "./definition.ts";
+import {
+  type Field,
+  LinkValue,
+  ObjectValue,
+  objectFormat,
+  type Schema,
+  type SchemaDocument,
+  type Value,
+} from "@estoc/object";
 import type { FieldValue } from "./outcomes-backend.ts";
+
+export const fieldOf = ({ fields }: SchemaDocument, name: string): Field | undefined =>
+  Object.hasOwn(fields, name) ? fields[name] : undefined;
 
 export function fieldValueOf(schema: Schema, field: string, value: Value): FieldValue {
   if (typeof value === "number" || typeof value === "string") return value;

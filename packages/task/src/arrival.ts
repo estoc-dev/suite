@@ -1,31 +1,20 @@
-import {
-  type Index,
-  indexOver,
-  memberObjectOf,
-  NamedFunction,
-  readGroupOfRows,
-  recordedStatements,
-} from "@estoc/collection";
+import { type Index, indexOver, NamedFunction, readGroupOfRows, recordedStatements } from "@estoc/collection";
 import type { ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import { inboundSchema } from "./inbound.ts";
-import { writtenObjectSchema } from "./written-object.ts";
+import { recordedWrittenObjects } from "./written-object.ts";
 
 export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
 
 export type ArrivalData = DataOf<typeof arrivalSchema>;
 
-const inbound = memberObjectOf(inboundSchema);
-const writtenObject = memberObjectOf(writtenObjectSchema);
-
 const rootArrivals = recordedStatements
-  .rowsTaking(arrivalSchema, { object: inbound.field("bundle"), at: inbound.field("at") })
-  .union(
-    recordedStatements.rowsTaking(arrivalSchema, {
-      object: writtenObject.field("object"),
-      at: writtenObject.field("at"),
-    }),
-  );
+  .rowsOf(inboundSchema)
+  .rowsTaking(arrivalSchema)
+  .field("object", "bundle")
+  .field("at", "at")
+  .rows()
+  .union(recordedWrittenObjects.rowsTaking(arrivalSchema).field("object", "object").field("at", "at").rows());
 
 const earliestArrivalOfObject = new NamedFunction(
   "46780a0d-fe24-4381-84fb-1e4eeeffc05f",

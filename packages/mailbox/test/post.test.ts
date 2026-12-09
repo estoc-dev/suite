@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { CollectionQueryable, memberObjectOf, recordedStatements } from "@estoc/collection";
+import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
@@ -237,11 +237,12 @@ describe("an inbox", () => {
     const receiver = await openReceiver(network);
     const { queryable, queue, inbox } = receiver;
     const keyOfMailbox = schema("Key of mailbox", { mailbox: link(), key: link() });
-    const mailboxKey = memberObjectOf(mailboxKeySchema);
-    const keysOfMailboxes = recordedStatements.rowsTaking(keyOfMailbox, {
-      mailbox: mailboxKey.field("mailbox"),
-      key: mailboxKey.link,
-    });
+    const keysOfMailboxes = recordedStatements
+      .rowsOf(mailboxKeySchema)
+      .rowsTaking(keyOfMailbox)
+      .field("mailbox", "mailbox")
+      .link("key")
+      .rows();
     const keys = [];
     for await (const { data } of keysOfMailboxes
       .rowsWhere("mailbox", new LinkValue(inbox.mailbox))

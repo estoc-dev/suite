@@ -4,7 +4,7 @@ import type { MembersExpression, RowsExpression } from "./expression.ts";
 import { fieldValueOf } from "./field-value.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
-import { type FunctionTable, type Mapping, mappingOf, mappingTakenBy } from "./mapping.ts";
+import { type FunctionTable, type Mapping, mappingOf, mappingTaking } from "./mapping.ts";
 import type {
   KeptObject,
   MemberQuery,
@@ -77,7 +77,7 @@ export class Source {
       case "rowsOf":
         return this.#outcomeRowsOf(rows.members, mappingOf(rows.rowSchema));
       case "rowsTaking":
-        return this.#outcomeRowsOf(rows.rows, mappingTakenBy(rows));
+        return this.#outcomeRowsOf(rows.rows, mappingTaking(mappingOf(rows.rows.rowSchema), rows));
       case "rowsMapped":
         return this.#outcomeRowsOf(rows.members, rows.mapping);
       case "rowsWhere": {

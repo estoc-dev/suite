@@ -1,12 +1,4 @@
-import {
-  heldBlobs,
-  type Index,
-  indexOver,
-  linkedBlob,
-  memberObjectOf,
-  NamedFunction,
-  readGroupOfRows,
-} from "@estoc/collection";
+import { heldBlobs, type Index, indexOver, linkedBlob, NamedFunction, readGroupOfRows } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import { outboundSchema, recordedOutbounds } from "@estoc/mailbox";
 import { type EncodedObject, readObjectNaming } from "@estoc/object";
@@ -28,35 +20,28 @@ const signedMessageSchema = schema("Signed Message", { ...messageOfSignerFields,
 
 export type SignedMessageData = DataOf<typeof signedMessageSchema>;
 
-const message = memberObjectOf(messageSchema);
-
 const honoredMessages = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(messageSchema, heldBlobs)).rowsJoinedAt(
   "object",
-  linkedBlob.rowsTaking(messageSchema, {
-    to: message.field("to"),
-    body: message.field("body"),
-    at: message.field("at"),
-  }),
+  linkedBlob.rowsOf(messageSchema),
 );
 
-const honoredMessage = memberObjectOf(honoredMessages.rowSchema);
-
-const messagesOfSigners = honoredMessages.rowsTaking(messageOfSignerSchema, {
-  from: honoredMessage.field("identifier"),
-  message: honoredMessage.field("signature"),
-  to: honoredMessage.field("to"),
-  body: honoredMessage.field("body"),
-  at: honoredMessage.field("at"),
-});
+const messagesOfSigners = honoredMessages
+  .rowsTaking(messageOfSignerSchema)
+  .field("from", "identifier")
+  .field("message", "signature")
+  .field("to", "to")
+  .field("body", "body")
+  .field("at", "at")
+  .rows();
 
 const rowOfMessageSchema = schema("Row Of Message", { message: link(), row: link() });
 
-const messageOfSigner = memberObjectOf(messageOfSignerSchema);
-const outbound = memberObjectOf(outboundSchema);
-
 const rowsOfMessages = messagesOfSigners
-  .rowsTaking(rowOfMessageSchema, { message: messageOfSigner.field("message"), row: messageOfSigner.link })
-  .union(recordedOutbounds.rowsTaking(rowOfMessageSchema, { message: outbound.field("bundle"), row: outbound.link }));
+  .rowsTaking(rowOfMessageSchema)
+  .field("message", "message")
+  .link("row")
+  .rows()
+  .union(recordedOutbounds.rowsTaking(rowOfMessageSchema).field("message", "bundle").link("row").rows());
 
 export const signedMessageOfMessage = new NamedFunction(
   "7dd8b766-ecd8-49d0-9300-1102e972fe63",

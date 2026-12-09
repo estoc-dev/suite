@@ -1,11 +1,4 @@
-import {
-  type Index,
-  indexOver,
-  memberObjectOf,
-  NamedFunction,
-  readGroupOfRows,
-  type UniformCollection,
-} from "@estoc/collection";
+import { type Index, indexOver, NamedFunction, readGroupOfRows, type UniformCollection } from "@estoc/collection";
 import { identityKit } from "@estoc/identity";
 import { type LinkValue, readObjectFitting } from "@estoc/object";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
@@ -22,10 +15,6 @@ const rowWithArrivalSchema = schema("Row With Arrival", {
   row: link(),
   arrivedAt: optional(unixMilliseconds()),
 });
-
-const arrival = memberObjectOf(arrivalSchema);
-const identityVersion = memberObjectOf(identityVersions.rowSchema);
-const verifiedSignature = memberObjectOf(verifiedSignatureSchema);
 
 export const rowsWithArrivalOfObject = new NamedFunction(
   "ce78209c-075a-496f-a4da-4dd0607a882a",
@@ -83,18 +72,17 @@ export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {
   const rowsOfObjects = earliestArrivals
-    .rowsTaking(rowOfObjectSchema, { object: arrival.field("object"), row: arrival.link })
+    .rowsTaking(rowOfObjectSchema)
+    .field("object", "object")
+    .link("row")
+    .rows()
+    .union(identityVersions.rowsTaking(rowOfObjectSchema).field("object", "signedIdentity").link("row").rows())
     .union(
-      identityVersions.rowsTaking(rowOfObjectSchema, {
-        object: identityVersion.field("signedIdentity"),
-        row: identityVersion.link,
-      }),
-    )
-    .union(
-      verifiedSignatureRowsOf(verifiedSignatures).rowsTaking(rowOfObjectSchema, {
-        object: verifiedSignature.field("signature"),
-        row: verifiedSignature.link,
-      }),
+      verifiedSignatureRowsOf(verifiedSignatures)
+        .rowsTaking(rowOfObjectSchema)
+        .field("object", "signature")
+        .link("row")
+        .rows(),
     );
   const rowsWithArrival = indexOver(rowsOfObjects.groupedBy("object"), rowsWithArrivalOfObject);
   return indexOver(rowsWithArrival.groupedBy("identifier"), signaturesHonoredAsOfArrivalOfIdentifier);

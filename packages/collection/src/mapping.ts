@@ -4,14 +4,14 @@ import {
   type Link,
   LinkValue,
   linksIn,
+  memberOf,
   type Reader,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import type { LinkedRow, RowsGiven, RowsTaking } from "@estoc/query";
+import type { LinkedRow, RowsGiven, RowsTaking, TakenValue } from "@estoc/query";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import { memberObjectOf, pathValueOf, type RowPaths, rowReaderOf } from "./definition.ts";
 
 /**
  * must: the definition says all that the rows depend on besides the blob and its closure, but for a
@@ -38,29 +38,34 @@ export interface HeldBlob {
 
 const linkTo = <T>({ link }: { readonly link: Link<T> }): LinkValue<T> => new LinkValue(link);
 
-const rowsTakenSchema = schema("Rows Taken", { rows: link<Schema>(), paths: any() });
+const rowsTakenSchema = schema("Rows Taken", { rows: link<Schema>(), rowsRead: link(), taken: any() });
 
-export function mappingTaking<F extends ValueMap>(rows: Schema<F>, paths: RowPaths): Mapping<F> {
-  const rowOf = rowReaderOf(rows, paths);
-  const pathValues = Object.entries(paths).map(([rowField, path]) => [rowField, pathValueOf(path)]);
-  const bound: BoundMapping<F> = {
-    async *rowsOf(blob) {
-      const row = await rowOf(blob);
-      if (row !== undefined) yield encodeObject(rows, row as F);
+/** must: `rowsRead` gives rows of the schema of those that `taking` reads. */
+export function mappingTaking<F extends ValueMap>(
+  rowsRead: Mapping<ValueMap>,
+  { rowSchema, taken }: RowsTaking<RowsGiven, F>,
+): Mapping<F> {
+  const valueTakenOf = ({ link, data }: EncodedObject, value: TakenValue) =>
+    value.take === "link" ? new LinkValue(link) : memberOf(data, value.name);
+  return {
+    definition: encodeObject(rowsTakenSchema, {
+      rows: linkTo(rowSchema),
+      rowsRead: linkTo(rowsRead.definition),
+      taken: Object.fromEntries(taken.map(([rowField, value]) => [rowField, { ...value }])),
+    }),
+    boundTo(functions) {
+      const boundRowsRead = rowsRead.boundTo(functions);
+      return {
+        async *rowsOf(blob) {
+          for await (const rowRead of boundRowsRead.rowsOf(blob)) {
+            // why: a row may hold a field named `__proto__`, which assigning to an object would leave out.
+            const row = Object.fromEntries(taken.map(([rowField, value]) => [rowField, valueTakenOf(rowRead, value)]));
+            yield encodeObject(rowSchema, row as F);
+          }
+        },
+      };
     },
   };
-  return {
-    definition: encodeObject(rowsTakenSchema, { rows: linkTo(rows), paths: Object.fromEntries(pathValues) }),
-    boundTo: () => bound,
-  };
-}
-
-export function mappingTakenBy<F extends ValueMap>({ rows, rowSchema, taken }: RowsTaking<RowsGiven, F>): Mapping<F> {
-  const rowRead = memberObjectOf(rows.rowSchema);
-  const paths = taken.map(
-    ([rowField, value]) => [rowField, value.take === "link" ? rowRead.link : rowRead.field(value.name)] as const,
-  );
-  return mappingTaking(rowSchema, Object.fromEntries(paths));
 }
 
 const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<Schema>() });
@@ -74,6 +79,20 @@ export function mappingOf<F extends ValueMap>(rows: Schema<F>): Mapping<F> {
   };
   return { definition: encodeObject(rowsOfSchemaSchema, { rows: linkTo(rows) }), boundTo: () => bound };
 }
+
+export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), object: link() });
+
+const rowsOfObjectsSchema = schema("Rows Of Objects", { rows: link<Schema>() });
+
+export const mappingOfObjects: Mapping<DataOf<typeof heldObjectSchema>> = {
+  definition: encodeObject(rowsOfObjectsSchema, { rows: linkTo(heldObjectSchema) }),
+  boundTo: () => ({
+    async *rowsOf({ link, namedSchema }) {
+      if (namedSchema !== undefined)
+        yield encodeObject(heldObjectSchema, { schema: new LinkValue(namedSchema), object: new LinkValue(link) });
+    },
+  }),
+};
 
 const linkedRowFields = { rows: link<Schema>(), field: string() };
 const rowsOfEachLinkSchema = schema("Rows Of Each Link", linkedRowFields);

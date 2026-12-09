@@ -1,4 +1,4 @@
-import { linkedBlob, memberObjectOf, type UniformCollection } from "@estoc/collection";
+import { linkedBlob, type UniformCollection } from "@estoc/collection";
 import { messages } from "@estoc/correspondence";
 import type { SignatureData } from "@estoc/identity";
 import type { EncodedObject } from "@estoc/object";
@@ -16,11 +16,7 @@ const chatMessageSchema = schema("Chat Message", {
 
 export type ChatMessageData = DataOf<typeof chatMessageSchema>;
 
-const text = memberObjectOf(textSchema);
-
-const messagesOfTexts = messages.rowsJoinedAt("body", linkedBlob.rowsTaking(textSchema, { text: text.field("text") }));
-
-const messageOfText = memberObjectOf(messagesOfTexts.rowSchema);
+const messagesOfTexts = messages.rowsJoinedAt("body", linkedBlob.rowsOf(textSchema));
 
 /**
  * - must: what shows the rows as the conversations of an identity checks `from` and `to` against that
@@ -29,11 +25,12 @@ const messageOfText = memberObjectOf(messagesOfTexts.rowSchema);
  *   `@estoc/correspondence`, the `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of
  *   `@estoc/task`.
  */
-export const chatMessages: UniformCollection<ChatMessageData> = messagesOfTexts.rowsTaking(chatMessageSchema, {
-  from: messageOfText.field("from"),
-  message: messageOfText.field("message"),
-  to: messageOfText.field("to"),
-  at: messageOfText.field("at"),
-  text: messageOfText.field("text"),
-  hasOutbound: messageOfText.field("hasOutbound"),
-});
+export const chatMessages: UniformCollection<ChatMessageData> = messagesOfTexts
+  .rowsTaking(chatMessageSchema)
+  .field("from", "from")
+  .field("message", "message")
+  .field("to", "to")
+  .field("at", "at")
+  .field("text", "text")
+  .field("hasOutbound", "hasOutbound")
+  .rows();

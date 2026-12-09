@@ -7,7 +7,7 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { fieldValueOf, type RowsExpression, valueKeptAs } from "@estoc/query";
+import { fieldValueOf, type RowsExpression, type RowsUnion, valueKeptAs } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { firstBlobs } from "@estoc/store";
 import {
@@ -24,6 +24,7 @@ import {
   type Stretch,
   sql,
 } from "@estoc/store/sqlite";
+import { givesObjects } from "./expression.ts";
 
 export interface Row {
   readonly source: Link<unknown>;
@@ -84,6 +85,12 @@ function* sqlFilling<F extends ValueMap>(
   for (const placedObject of placedObjects) yield sqlPlacing(rowSchema, placedObject);
 }
 
+/** must: the rows in `union` all give objects or none does, which the queryable sees to before it reads. */
+const columnNamesOf = (union: RowsUnion<RowsExpression>): string[] => [
+  ...(givesObjects(union) ? ["_source"] : []),
+  ...fieldNamesOf(union.rowSchema),
+];
+
 function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
   if (expression.of === "rowsOf") {
     const { members, rowSchema } = expression;
@@ -94,6 +101,17 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
       WHERE linked._source IN (
         SELECT linking.${quoted(members.field)} FROM (${sqlRowsOf(members.rows, blobCount)}) linking
       )`;
+  }
+  if (expression.of === "rowsUnion") {
+    // why: a union takes its columns by their places, and rows taken of others have theirs in the order they were told.
+    const columns = joined(
+      columnNamesOf(expression).map((columnName) => sql`united.${quoted(columnName)}`),
+      ", ",
+    );
+    return joined(
+      expression.rows.map((rows) => sql`SELECT ${columns} FROM (${sqlRowsOf(rows, blobCount)}) united`),
+      " UNION ",
+    );
   }
   const rows = sqlRowsOf(expression.rows, blobCount);
   if (expression.of === "rowsWhere") {

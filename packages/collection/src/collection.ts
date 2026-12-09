@@ -15,6 +15,7 @@ import {
   linksAt,
   requireLinkAt,
   rowsOfSchema,
+  rowsUnion,
   rowsWhere,
   TakenFields,
   type ValueComparedWith,
@@ -150,17 +151,6 @@ function requireValueUnder({ document }: Schema, field: string): void {
   if (rowField === undefined) throw new Error(`a row of ${document.title} has no field ${field}`);
   if (rowField.optional === true)
     throw new Error(`a row of ${document.title} may leave out ${field}, and each row grouped has a key`);
-}
-
-function sharedSchemaOf<F extends ValueMap>(
-  first: UniformCollection<F>,
-  others: readonly UniformCollection<F>[],
-): Schema<F> {
-  const schema = first.rowSchema;
-  // why: the compiler takes two schemas whose fields fit each other as one.
-  if (others.some((other) => other.rowSchema.link !== schema.link))
-    throw new Error("the collections in a union hold rows of one schema, and one of these holds rows of another");
-  return schema;
 }
 
 /**
@@ -326,9 +316,8 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {
-    const rowSchema = sharedSchemaOf(this, others);
-    const rows = [this, ...others].map(rowsExpressionOf);
-    return new UniformCollection({ of: "rowsUnion", rowSchema, rows }, sharedSourceOf([this, ...others]));
+    const rows = rowsUnion([this.#rows, ...others.map(rowsExpressionOf)]);
+    return new UniformCollection(rows, sharedSourceOf([this, ...others]));
   }
 
   orderedBy<N extends keyof F & string>(...by: readonly N[]): OrderedRows<F> {

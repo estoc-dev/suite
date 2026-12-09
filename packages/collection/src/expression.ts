@@ -1,5 +1,5 @@
 import type { Schema, ValueMap } from "@estoc/object";
-import type { HeldBlobs, LinksAt, RowsOfSchema, RowsTaking, RowsWhere } from "@estoc/query";
+import type { HeldBlobs, LinksAt, RowsOfSchema, RowsTaking, RowsUnion, RowsWhere } from "@estoc/query";
 import type { Mapping } from "./mapping.ts";
 
 export interface LinkedBlob {
@@ -17,12 +17,6 @@ export interface GroupsBy {
   readonly field: string;
 }
 
-export interface RowsUnion<F extends ValueMap = ValueMap> {
-  readonly of: "rowsUnion";
-  readonly rowSchema: Schema<F>;
-  readonly rows: readonly RowsExpression[];
-}
-
 export interface RowsMapped<F extends ValueMap = ValueMap> {
   readonly of: "rowsMapped";
   readonly rowSchema: Schema<F>;
@@ -34,7 +28,7 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOfSchema<MembersExpression, F>
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
-  | RowsUnion<F>
+  | RowsUnion<RowsExpression, F>
   | RowsMapped<F>;
 
 /** why: rows are members as well, each by the link of the object it is kept as. */

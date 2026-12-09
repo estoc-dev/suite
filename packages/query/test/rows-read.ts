@@ -579,4 +579,67 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       expect(linksOf(await queryable.rowsOf(snapshot, held.rowsWhere("tag", "1"), []))).toEqual([named.link]);
     });
   });
+
+  describe("a union of rows", () => {
+    const stop = schema("Stop", { at: integer(), to: link() });
+    const stopsOfParcels = parcels.rowsTaking(stop).field("at", "at").field("to", "to").rows();
+    const stopsOfCards = cards.rowsTaking(stop).field("to", "to").field("at", "at").rows();
+
+    it("holds each object of those put together once", async () => {
+      const { snapshot, queryable } = await recordedStore();
+      const [light, sentThere] = [recordedParcels.rowsWhere("weight", 2), recordedParcels.rowsWhere("to", toThere)];
+      const united = variedParcels.filter(({ data }) => data.weight === 2 || data.to.link === toThere.link);
+
+      const rows = await queryable.rowsOf(snapshot, light.union(sentThere), ["at"]);
+      expect(linksOf(rows)).toEqual(linksOf(inOrder(united, ({ data }) => data.at)));
+      expect(rows).toHaveLength(3);
+      expect(await queryable.rowCountOf(snapshot, light.union(sentThere))).toBe(3);
+      expect(await queryable.rowCountOf(snapshot, light.union(light, recordedParcels))).toBe(variedParcels.length);
+    });
+
+    it("holds once a row that is taken of objects of two schemas, whatever order its fields were told in", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 5 }), parcelOf({ at: 7, to: toThere }), cardOf({ at: 5 }), cardOf({ at: 9 }));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+      const stops = stopsOfParcels.union(stopsOfCards);
+
+      const united = [
+        { at: 5, to: toHere },
+        { at: 7, to: toThere },
+        { at: 9, to: toHere },
+      ];
+      const rows = await queryable.rowsOf(snapshot, stops, ["at"]);
+      expect(linksOf(rows)).toEqual(linksOf(united.map((data) => encodeObject(stop, data))));
+      expect(await queryable.rowCountOf(snapshot, stops)).toBe(3);
+    });
+
+    it("is read as other rows are: compared, taken of, and linked from", async () => {
+      const { snapshot, queryable } = await recordedStore();
+      const [light, sentThere] = [recordedParcels.rowsWhere("weight", 2), recordedParcels.rowsWhere("to", toThere)];
+      const united = light.union(sentThere);
+      const lightThere = variedParcels.filter(({ data }) => data.weight === 2 && data.to.link === toThere.link);
+
+      expect(linksOf(await queryable.rowsOf(snapshot, united.rowsWhere("at", 300), []))).toEqual(linksOf(lightThere));
+      const reached = united.rowsTaking(destination).field("to", "to").rows();
+      expect((await queryable.rowsOf(snapshot, reached, ["to"])).map(({ data }) => data.to.link)).toEqual(
+        [toHere.link, toThere.link].toSorted(),
+      );
+      const takenOfEach = takenParcels.rowsWhere("to", toHere).union(takenParcels.rowsWhere("to", toThere));
+      const linked = await queryable.rowsOf(snapshot, takenOfEach.linksAt("parcel").rowsOf(parcel), ["at"]);
+      expect(linksOf(linked)).toEqual(linksOf(inOrder(variedParcels, ({ data }) => data.at)));
+    });
+
+    it("holds the root schema and an object written to it with the same fields apart", async () => {
+      const store = newStore();
+      const written = encodeSchema(rootSchema.document);
+      await store.commit({ roots: [written.link], blobs: [written.bytes, ...rootSchema.blobs] });
+      const snapshot = await store.snapshot();
+      const schemas = heldBlobs.rowsOf(rootSchema);
+      const titled = schemas.rowsWhere("title", rootSchema.document.title);
+
+      const rows = await queryableOn(store).rowsOf(snapshot, titled.union(schemas), []);
+      expect(linksOf(rows)).toEqual([written.link, rootSchema.link].toSorted());
+    });
+  });
 }

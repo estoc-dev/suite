@@ -306,7 +306,19 @@ describe("the rows of the objects among the blobs held", () => {
 
 describe("a union of collections", () => {
   const aliased = schema("Aliased", { title: string(), alias: optional(string()) });
-  const refusal = "the collections in a union hold rows of one schema, and one of these holds rows of another";
+  const refusal = "the rows in a union are of one schema, and some of these are of another";
+
+  it("holds an object once where rows taken of others hold what it does", async () => {
+    const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())));
+    const statements = [cardOf("a"), cardOf("b"), encodeObject(titled, { title: "a" })];
+    await queryable.store.commit({
+      statements: statements.map(({ link }) => link),
+      blobs: [...statements.map(({ bytes }) => bytes), ...closure, ...titled.blobs],
+    });
+    const union = recordedStatements.rowsOf(titled).union(recordedTitles);
+    expect(await titlesIn(queryable, union)).toEqual(["a", "b"]);
+    expect(await union.boundTo(queryable.collectionOf(await queryable.store.snapshot())).memberCount()).toBe(2);
+  });
 
   it("is refused where they hold rows of two schemas, whichever comes first", () => {
     const aliases = heldBlobs.rowsOf(card).rowsTaking(aliased).field("title", "title").field("alias", "title").rows();

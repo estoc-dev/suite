@@ -162,6 +162,22 @@ describe("rows where a field holds a value", () => {
   });
 });
 
+describe("a union of rows", () => {
+  it("is of the schema of the rows put together, and of no objects, which the types say", () => {
+    const united = parcels.rowsWhere("at", 1).union(parcels, parcels.rowsWhere("note", ""));
+    expect(united.rowSchema).toBe(parcel);
+    expectTypeOf(united).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
+    expectTypeOf(united.rowsTaking(parcelOfReceipt)).not.toHaveProperty("link");
+  });
+
+  it("is not declared of rows of two schemas whose fields are alike, whichever comes first", () => {
+    const reached = heldBlobs.rowsOf(schema("Reached", { to: link() }));
+    const refusal = "the rows in a union are of one schema, and some of these are of another";
+    expect(() => destinations.union(reached)).toThrow(refusal);
+    expect(() => reached.union(destinations, destinations)).toThrow(refusal);
+  });
+});
+
 describe("the links that rows hold under a field", () => {
   it("are not declared of a field that may hold no link, which the types refuse as well", () => {
     // @ts-expect-error a parcel holds an integer under `at`.

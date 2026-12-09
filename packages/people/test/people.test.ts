@@ -1,4 +1,4 @@
-import { CollectionQueryable, FunctionTable, failureSchema, rowsInOrderOf } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, failureSchema } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -34,13 +34,16 @@ describe("the index of the people of a store", () => {
     );
     await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
 
-    const rows = identityVersions.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
+    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
     const signedIdentitiesOfRows = [];
-    for (const { data } of await rowsInOrderOf(rows.orderedBy("identifier", "at", "signedIdentity")))
+    for (const { data } of await snapshot.rowsInOrderOf(
+      identityVersions.orderedBy("identifier", "at", "signedIdentity"),
+    ))
       signedIdentitiesOfRows.push(data.signedIdentity.link);
     expect(signedIdentitiesOfRows).toEqual([first.link, second.link]);
     const failedInputs = [];
-    for await (const { data } of rows.results.rowsOf(failureSchema)) failedInputs.push(data.input.link);
+    for (const { data } of await snapshot.rowsOf(identityVersions.results.rowsOf(failureSchema)))
+      failedInputs.push(data.input.link);
     expect(failedInputs).toEqual([forged.link]);
     const people = peopleIn(await readingOf(queryable));
     expect((await people.currentIdentityVersionOf(first.identity.identifier)).link).toBe(second.link);
@@ -195,10 +198,11 @@ describe("an identity version received from elsewhere", () => {
     const queryable = emptyQueryable();
     await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(later));
 
-    const arrivals = earliestArrivals.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
+    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
     for (const { link } of [later, first]) {
       const times: number[] = [];
-      for await (const { data } of arrivals.rowsWhere("object", new LinkValue(link))) times.push(data.at);
+      for (const { data } of await snapshot.rowsOf(earliestArrivals.rowsWhere("object", new LinkValue(link))))
+        times.push(data.at);
       expect(times).toEqual([5]);
     }
   });

@@ -78,7 +78,7 @@ export const receiveArrivals = new Trigger(listedAction(receive), async (host, s
   while (!signal.aborted) {
     try {
       const reading = await host.reading();
-      for await (const { data } of heldMailboxKeys.boundTo(reading.snapshot)) {
+      for (const { data } of await reading.snapshot.rowsOf(heldMailboxKeys)) {
         if (receivers.has(data.key.link)) continue;
         receivers.set(data.key.link, keepReceivingAt(data.mailbox.link, data.key.link, host, signal));
       }

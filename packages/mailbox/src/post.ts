@@ -57,8 +57,8 @@ export class Post {
 
   async inbox(key: Link<EncodedObject<MailboxKeyData>>): Promise<Inbox> {
     const reading = await this.#tasks.reading();
-    const keys = heldMailboxKeys.rowsWhere("key", new LinkValue(key)).boundTo(reading.snapshot);
-    for await (const { data } of keys) {
+    const keys = heldMailboxKeys.rowsWhere("key", new LinkValue(key));
+    for (const { data } of await reading.snapshot.rowsOf(keys)) {
       const mailbox = await readObject(reading, data.mailbox.link, mailboxSchema);
       const secret = await readObject(reading, data.secret.link, secretSchema);
       const opener = await MailboxKey.fromSecretKey(secret.data.bytes);

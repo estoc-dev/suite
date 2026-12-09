@@ -18,7 +18,7 @@ export const sendMessage = actionOver(
   schema("Sent Message", { outbound: link<EncodedObject>() }),
   async ({ message }, tasks, environment: Options) => {
     const { snapshot } = await tasks.reading();
-    for await (const { data } of messages.rowsWhere("message", message).boundTo(snapshot)) {
+    for (const { data } of await snapshot.rowsOf(messages.rowsWhere("message", message))) {
       const { mailbox } = await readLatestCardGivenBy(data.to.link, data.from.link, snapshot);
       const outbox = await new Post(tasks, environment).outbox(mailbox);
       const outbound = await outbox.send(message.link);

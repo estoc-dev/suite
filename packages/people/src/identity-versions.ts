@@ -60,7 +60,7 @@ export function peopleIn(reading: Reading): People {
   const heldVersionsOf = async (identifier: Link<unknown>) => {
     const ofIdentifier = identityVersions.rowsWhere("identifier", new LinkValue(identifier));
     const heldVersions: IdentityVersionData[] = [];
-    for await (const { data } of ofIdentifier.boundTo(reading.snapshot)) heldVersions.push(data);
+    for (const { data } of await reading.snapshot.rowsOf(ofIdentifier)) heldVersions.push(data);
     return heldVersions;
   };
   const personIdentifiedBy = async (identifier: Link<unknown>): Promise<Person | undefined> => {

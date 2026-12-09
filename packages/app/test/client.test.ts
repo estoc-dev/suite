@@ -449,20 +449,6 @@ describe("a client of a runtime that is given the list of an index", () => {
     expect(textsIn(page.rows)).toEqual(["a", "b"]);
   });
 
-  it("reads a page of it as the store is, whatever the index of the list is bound to", async () => {
-    const queryable = await queryableRecording("b");
-    const boundList = listOf(
-      notedTexts.boundTo(queryable.collectionOf(await queryable.store.snapshot())),
-      "Notes by text",
-      ["text"],
-    );
-    const client = clientOf(queryable, appListing([boundList], [], notesApp.functions));
-    await recordNotes(queryable, "a");
-    const page = await client.page("Notes by text", 0, 10);
-    expect(page).toMatchObject({ rowCount: 2, blobCount: await blobCountOf(queryable) });
-    expect(textsIn(page.rows)).toEqual(["a", "b"]);
-  });
-
   it("reads a page of it at the count of blobs of an earlier one as that page, though a row was recorded before its rows since", async () => {
     const queryable = await queryableRecording("b", "c");
     const client = clientOf(queryable, notesApp);
@@ -491,7 +477,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     const queryable = queryableOfApp(countedTextsApp);
     await recordNotes(queryable, "a");
     const texts: string[] = [];
-    for await (const { data } of countedTexts.boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+    for (const { data } of await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(countedTexts))
       texts.push(data.text);
     expect(texts).toEqual(["a"]);
     const page = await clientOf(queryable, countedTextsApp).page("Counted texts", 0, 1);

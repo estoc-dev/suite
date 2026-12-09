@@ -1,4 +1,4 @@
-import { type Collection, heldBlobs, heldObjects, recordedStatements } from "@estoc/collection";
+import { type Collection, heldBlobs, heldObjects, recordedStatements, Stretch } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -31,11 +31,10 @@ function listInWrittenOrder<F extends ValueMap>(
     rowSchema,
     order: [],
     async page(store, snapshot, start, limit) {
-      const shownMembers = members.boundTo(snapshot);
-      const rowCount = await shownMembers.memberCount();
+      const rowCount = await snapshot.memberCountOf(members);
       const stretch = stretchIn(rowCount, start, limit);
       const rows: Uint8Array[] = [];
-      for (const link of await shownMembers.membersFrom(stretch.start, stretch.count)) {
+      for (const link of await snapshot.membersOf(members, new Stretch(stretch.start, stretch.count))) {
         rows.push(encodeObject(rowSchema, rowOf(link, await heldBytesOf(store, link))).bytes);
       }
       return { start: stretch.start, rowCount, blobCount: snapshot.blobCount, rows };

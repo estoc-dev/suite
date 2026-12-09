@@ -40,17 +40,13 @@ describe("GenerateKeyTask", () => {
     const queryable = newQueryable();
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
     await expect(keysOver(queryable).generate(elsewhere)).rejects.toThrow(/not one written here/);
-    expect(
-      await recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members(),
-    ).toEqual([]);
+    expect(await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)).toEqual([]);
   });
 
   it("records the Secret Key of the key it gives, and writes the Secret with it", async () => {
     const queryable = newQueryable();
     const key = await keysOver(queryable).generate(ed25519);
-    const statements = await recordedStatements
-      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-      .members();
+    const statements = await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
     expect(statements).toHaveLength(1);
     const { data } = await readObject(queryable.store, statements[0] as Link<unknown>, secretKeys.schema);
     expect(data.key.link).toBe(key.link);

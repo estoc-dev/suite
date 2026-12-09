@@ -1,10 +1,4 @@
-import {
-  CollectionQueryable,
-  FunctionTable,
-  heldBlobs,
-  rowsInOrderOf,
-  type UniformCollection,
-} from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, heldBlobs, type UniformCollection } from "@estoc/collection";
 import { ed25519, eip191, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
@@ -79,9 +73,9 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
 
 async function rowsIn(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
   const rows: VerifiedSignatureData[] = [];
-  for (const { data } of await rowsInOrderOf(
-    collection.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("signature"),
-  ))
+  for (const { data } of await queryable
+    .sourceAt(await queryable.store.snapshot())
+    .rowsInOrderOf(collection.orderedBy("signature")))
     rows.push(data);
   return rows;
 }

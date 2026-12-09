@@ -30,8 +30,7 @@ export type { Notary };
 
 export async function loadNotary(reading: Reading): Promise<Notary> {
   const identifiers = new Set<Link<unknown>>();
-  for await (const { data } of recordedIdentityVersions.boundTo(reading.snapshot))
-    identifiers.add(data.identifier.link);
+  for (const { data } of await reading.snapshot.rowsOf(recordedIdentityVersions)) identifiers.add(data.identifier.link);
   const [identifier] = identifiers;
   if (identifier === undefined || identifiers.size > 1)
     throw new Error(`the store records identity versions of ${identifiers.size} identities, where a service takes one`);

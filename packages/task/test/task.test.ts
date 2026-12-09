@@ -1,4 +1,4 @@
-import { CollectionQueryable, rowsInOrderOf } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, linkOf, readObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -20,7 +20,7 @@ const listedNotes = indexOverObjects(
 
 async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   const texts: string[] = [];
-  for (const { data } of await rowsInOrderOf(listedNotes.boundTo(reading.snapshot).orderedBy("text"))) {
+  for (const { data } of await reading.snapshot.rowsInOrderOf(listedNotes.orderedBy("text"))) {
     texts.push((await readObject(reading, data.note.link, noteSchema)).data.text);
   }
   return texts;
@@ -68,7 +68,7 @@ describe("a reading", () => {
     const reading = await new Tasks(queryable, ticking(1000)).reading();
     await record(queryable, "salad", reading.at);
     expect(await textsOfNotesListedIn(reading)).toEqual(["soup"]);
-    expect(await listedNotes.boundTo(reading.snapshot).memberCount()).toBe(1);
+    expect(await reading.snapshot.memberCountOf(listedNotes)).toBe(1);
   });
 
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {

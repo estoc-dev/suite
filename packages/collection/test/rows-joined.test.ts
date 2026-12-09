@@ -21,6 +21,7 @@ import {
   heldBlobs,
   heldObjects,
   readGroupOfRows,
+  type Source,
   successSchema,
   type UniformCollection,
 } from "../src/index.ts";
@@ -63,17 +64,14 @@ async function queryableHolding(...objects: readonly EncodedObject[]): Promise<C
   return queryable;
 }
 
-async function rowsOf<F extends ValueMap>(rows: AsyncIterable<EncodedObject<F>>): Promise<F[]> {
-  const listed: F[] = [];
-  for await (const { data } of rows) listed.push(data);
-  return listed;
-}
+const rowsOf = async <F extends ValueMap>(source: Source, rows: UniformCollection<F>): Promise<F[]> =>
+  (await source.rowsOf(rows)).map(({ data }) => data);
 
 const readOf = async <F extends ValueMap>(queryable: CollectionQueryable, rows: UniformCollection<F>) =>
-  rowsOf(rows.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+  rowsOf(queryable.sourceAt(await queryable.store.snapshot()), rows);
 
-const boundIn = async <F extends ValueMap>(queryable: CollectionQueryable, rows: UniformCollection<F>) =>
-  rows.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
+const failuresIn = async <F extends ValueMap>(queryable: CollectionQueryable, rows: UniformCollection<F>) =>
+  failuresOf(queryable.sourceAt(await queryable.store.snapshot()), rows);
 
 const tripRowOf = ({ data }: typeof north) => encodeObject(tripRow, data);
 
@@ -109,8 +107,8 @@ describe("rows joined at a link to others, read of a source", () => {
     });
     expect(await readOf(queryable, trips)).toHaveLength(4);
     expect((await readOf(queryable, tripEnds)).map(({ name }) => name)).toEqual(["north"]);
-    expect(await failuresOf(await boundIn(queryable, routesOfTrips))).toEqual([]);
-    expect(await failuresOf(await boundIn(queryable, tripEnds))).toEqual([]);
+    expect(await failuresIn(queryable, routesOfTrips)).toEqual([]);
+    expect(await failuresIn(queryable, tripEnds)).toEqual([]);
   });
 
   it("give the fields of the row on either side to rows taken of them", async () => {
@@ -174,10 +172,8 @@ describe("rows joined at a link to others, read of a source", () => {
     const again = encodeObject(trip, { name: "north again", route: new LinkValue(northward.link) });
     const queryable = await queryableHolding(north, south, again);
 
-    const entries = await boundIn(queryable, routesOfTrips);
-    expect((await readOf(queryable, pointers)).map(({ entry }) => entry.link).toSorted()).toEqual(
-      (await entries.members()).toSorted(),
-    );
+    const entries = await queryable.sourceAt(await queryable.store.snapshot()).membersOf(routesOfTrips);
+    expect((await readOf(queryable, pointers)).map(({ entry }) => entry.link).toSorted()).toEqual(entries.toSorted());
     expect((await readOf(queryable, counts)).map(({ route, count }) => [route.link, count]).toSorted()).toEqual(
       [
         [northward.link, 2],
@@ -196,11 +192,9 @@ describe("rows joined at a link to others, read of a source", () => {
     const queryable = await queryableHolding(north, south);
 
     expect((await readOf(queryable, joined)).map(({ right }) => right.link)).toEqual([northward.link]);
-    expect(await failuresOf(await boundIn(queryable, joined))).toEqual([]);
-    expect(await readOf(queryable, (await boundIn(queryable, joined)).results.rowsOf(successSchema))).toHaveLength(2);
-    expect(await failuresOf(await boundIn(queryable, northwardRoutes))).toEqual([
-      { input: southward.link, error: refusal },
-    ]);
+    expect(await failuresIn(queryable, joined)).toEqual([]);
+    expect(await readOf(queryable, joined.results.rowsOf(successSchema))).toHaveLength(2);
+    expect(await failuresIn(queryable, northwardRoutes)).toEqual([{ input: southward.link, error: refusal }]);
   });
 
   it("are monotone where the rows of both sides are", () => {
@@ -259,15 +253,15 @@ describe("rows joined at the links and at the closure of what a link leads to, r
     expect(
       (await readOf(queryable, closureOfTrips.rowsWhere("left", ofPictured))).map(({ right }) => right.link),
     ).toEqual([linkOf(image)]);
-    expect(await failuresOf(await boundIn(queryable, ofLinks))).toEqual([]);
-    expect(await failuresOf(await boundIn(queryable, closureOfTrips))).toEqual([]);
+    expect(await failuresIn(queryable, ofLinks)).toEqual([]);
+    expect(await failuresIn(queryable, closureOfTrips)).toEqual([]);
   });
 
   it("hold no entry to a blob that is none of the members read, where a collection lists them", async () => {
     const queryable = await queryableHolding(north, south);
     const listed = collectionOf([north.link, porto.link, faro.link]);
     await queryable.store.commit({ roots: [listed.link], blobs: blobsOf(listed) });
-    const entries = await rowsOf(closureOfTrips.boundTo(await queryable.heldCollection(listed.link)));
+    const entries = await rowsOf(await queryable.sourceOfCollection(listed.link), closureOfTrips);
     expect(entries.map(({ left, right }) => [left.link, right.link])).toEqual([[tripRowOf(north).link, porto.link]]);
   });
 

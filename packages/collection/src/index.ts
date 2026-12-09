@@ -8,7 +8,6 @@ export {
   type Index,
   type PartialUniformCollection,
   recordedStatements,
-  rowsInOrderOf,
   type UniformCollection,
 } from "./collection.ts";
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
@@ -34,3 +33,4 @@ export type {
 } from "./outcomes-backend.ts";
 export { Stretch } from "./outcomes-backend.ts";
 export { type FailureData, failureSchema, type SuccessData, successSchema } from "./result.ts";
+export type { Source } from "./source.ts";

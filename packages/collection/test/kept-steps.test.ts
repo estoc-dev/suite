@@ -4,7 +4,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { CollectionQueryable, collectionOf, heldBlobs, rowsInOrderOf, type UniformCollection } from "../src/index.ts";
+import { CollectionQueryable, collectionOf, heldBlobs, type Source, type UniformCollection } from "../src/index.ts";
 import { failuresOf, functionGiving, functionsMade, indexOverObjects } from "./objects.ts";
 import {
   first,
@@ -28,16 +28,12 @@ describe("what an index gave of a blob", () => {
     const words = wordsCalling((link) => givenLinks.push(link));
     const queryable = newQueryable();
     await keepIn(queryable.store, first);
-    const earlier = queryable.collectionOf(await queryable.store.snapshot());
+    const earlier = queryable.sourceAt(await queryable.store.snapshot());
     await keepIn(queryable.store, second);
-    expect(await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
+    expect(await wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words)).toEqual(["a", "b", "c"]);
     expect(givenLinks).toContain(note.link);
     givenLinks.length = 0;
-    expect(await wordsOf(words.boundTo(earlier))).toEqual(["a"]);
+    expect(await wordsOf(earlier, words)).toEqual(["a"]);
     expect(givenLinks).toEqual([]);
   });
 
@@ -46,11 +42,11 @@ describe("what an index gave of a blob", () => {
     const words = wordsCalling((link) => givenLinks.push(link));
     const queryable = newQueryable();
     await keepIn(queryable.store, wordless);
-    const earlier = queryable.collectionOf(await queryable.store.snapshot());
+    const earlier = queryable.sourceAt(await queryable.store.snapshot());
     await keepIn(queryable.store, first);
-    await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words);
     givenLinks.length = 0;
-    expect(await failuresOf(words.boundTo(earlier))).toEqual([{ input: wordless.link, error: "no words" }]);
+    expect(await failuresOf(earlier, words)).toEqual([{ input: wordless.link, error: "no words" }]);
     expect(givenLinks).toEqual([]);
   });
 
@@ -61,18 +57,14 @@ describe("what an index gave of a blob", () => {
     await keepIn(queryable.store, first, second);
     const collection = collectionOf([first.link]);
     await queryable.store.commit({ roots: [collection.link], blobs: blobsOf(collection) });
-    expect(await wordsOf(words.boundTo(await queryable.heldCollection(collection.link)))).toEqual(["a"]);
+    expect(await wordsOf(await queryable.sourceOfCollection(collection.link), words)).toEqual(["a"]);
     expect(givenLinks).toEqual([first.link]);
-    expect(await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
+    expect(await wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words)).toEqual(["a", "b", "c"]);
     expect(givenLinks.filter((link) => link === first.link)).toHaveLength(1);
     givenLinks.length = 0;
     const both = collectionOf([first.link, second.link].sort());
     await queryable.store.commit({ roots: [both.link], blobs: blobsOf(both) });
-    expect(await wordsOf(words.boundTo(await queryable.heldCollection(both.link)))).toEqual(["a", "b", "c"]);
+    expect(await wordsOf(await queryable.sourceOfCollection(both.link), words)).toEqual(["a", "b", "c"]);
     expect(givenLinks).toEqual([]);
   });
 
@@ -84,10 +76,10 @@ describe("what an index gave of a blob", () => {
     ]);
     const queryable = newQueryable();
     await keepIn(queryable.store, first);
-    const snapshot = queryable.collectionOf(await queryable.store.snapshot());
-    await wordsOf(words.boundTo(snapshot));
+    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
+    await wordsOf(snapshot, words);
     givenLinks.length = 0;
-    expect(await wordsOf(words.union(uppercaseWords).boundTo(snapshot))).toEqual(["A", "a"]);
+    expect(await wordsOf(snapshot, words.union(uppercaseWords))).toEqual(["A", "a"]);
     expect(givenLinks).toEqual([]);
   });
 
@@ -106,17 +98,11 @@ describe("what an index gave of a blob", () => {
     await keepIn(queryable.store, first);
     await keepIn(queryable.store, second);
     isGone = true;
-    await expect(wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toBe(
-      diskError,
-    );
+    await expect(wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words)).rejects.toBe(diskError);
     expect(givenLinks).toContain(first.link);
     isGone = false;
     givenLinks.length = 0;
-    expect(await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
+    expect(await wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words)).toEqual(["a", "b", "c"]);
     expect(givenLinks).toEqual([second.link]);
   });
 });
@@ -137,9 +123,9 @@ describe("what rows that are taken of others or a schema gives took of a blob", 
     return queryable;
   }
 
-  async function textsOf(rows: UniformCollection<{ readonly text: string }>): Promise<string[]> {
+  async function textsOf(source: Source, rows: UniformCollection<{ readonly text: string }>): Promise<string[]> {
     const texts: string[] = [];
-    for (const { data } of await rowsInOrderOf(rows.orderedBy("text"))) texts.push(data.text);
+    for (const { data } of await source.rowsInOrderOf(rows.orderedBy("text"))) texts.push(data.text);
     return texts;
   }
 
@@ -152,10 +138,10 @@ describe("what rows that are taken of others or a schema gives took of a blob", 
   it.each(Object.entries(rowsMadeAnew))("is kept for %s that are made apart", async (_, rows) => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = await queryableCalling((link) => requestedLinks.push(link));
-    const texts = await textsOf(rows().boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    const texts = await textsOf(queryable.sourceAt(await queryable.store.snapshot()), rows());
     expect(requestedLinks).toContain(first.link);
     requestedLinks.length = 0;
-    expect(await textsOf(rows().boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(texts);
+    expect(await textsOf(queryable.sourceAt(await queryable.store.snapshot()), rows())).toEqual(texts);
     expect(requestedLinks).toEqual([]);
   });
 });
@@ -173,25 +159,25 @@ describe("what a store kept of a blob", () => {
     const queryable = await queryableIn(backend);
     const lengthsRead = async () => {
       const read: number[] = [];
-      for await (const { data } of lengths.boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+      for (const { data } of await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(lengths))
         read.push(data.length);
       return read;
     };
-    await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words);
     keepUnder(backend, rowOf("c").link, rowOf("d").bytes);
     await expect(lengthsRead()).rejects.toThrow(`the backend keeps another blob under ${rowOf("c").link}`);
     keepUnder(backend, rowOf("c").link, rowOf("c").bytes);
     expect(await lengthsRead()).toEqual([1]);
-    expect(await failuresOf(lengths.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), lengths)).toEqual([]);
   });
 
   it("is refused where no bytes are kept for a row of it", async () => {
     const words = wordsCalling(() => {});
     const backend = new BlobsBackend(memoryDatabase());
     const queryable = await queryableIn(backend);
-    await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words);
     runOn(backend.connection, sql`DELETE FROM kept.objects WHERE link = ${rowOf("c").link}`);
-    await expect(wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toThrow(
+    await expect(wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words)).rejects.toThrow(
       `an outcome kept gives ${rowOf("c").link}, and no bytes are kept for it`,
     );
   });
@@ -200,9 +186,9 @@ describe("what a store kept of a blob", () => {
     const words = wordsCalling(() => {});
     const backend = new BlobsBackend(memoryDatabase());
     const queryable = await queryableIn(backend);
-    await wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words);
     keepUnder(backend, rowOf("c").link, rowOf("d").bytes);
-    await expect(wordsOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).rejects.toThrow(
+    await expect(wordsOf(queryable.sourceAt(await queryable.store.snapshot()), words)).rejects.toThrow(
       `the blob given for ${rowOf("c").link} is another blob`,
     );
   });

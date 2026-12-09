@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
-import { type CollectionQueryable, heldObjects, rowsInOrderOf, type UniformCollection } from "@estoc/collection";
+import { type CollectionQueryable, heldObjects, type Source, type UniformCollection } from "@estoc/collection";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
@@ -27,18 +27,19 @@ import type { Trigger } from "./trigger.ts";
 
 /** why: each row holds another link under `field`, so the count of rows is the count of links. */
 async function linkPageOf<N extends string>(
+  snapshot: Source,
   rows: UniformCollection<{ readonly [K in N]: LinkValue<unknown> }>,
   field: N,
   start: number,
   limit: number,
 ): Promise<LinkPageData> {
-  const linkCount = await rows.memberCount();
+  const linkCount = await snapshot.memberCountOf(rows);
   const range = indexRangeIn(linkCount, start, limit);
-  const shown = await rowsInOrderOf(rows.orderedBy(field).rowsWithin("index", range.start, range.end));
+  const shown = await snapshot.rowsInOrderOf(rows.orderedBy(field).rowsWithin("index", range.start, range.end));
   return {
     start: range.start,
     linkCount,
-    blobCount: rows.blobCount,
+    blobCount: snapshot.blobCount,
     links: shown.map(({ data }) => data[field]),
   };
 }
@@ -111,7 +112,7 @@ export class Runtime {
       shownSchemas.flatMap(({ blobs }) => blobs.map((bytes) => [linkOf(bytes), bytes])),
     );
     const snapshotOf = async (blobCount: number | undefined) =>
-      queryable.collectionOf(
+      queryable.sourceAt(
         await (blobCount === undefined ? queryable.store.snapshot() : queryable.store.snapshotAt(blobCount)),
       );
     // why: told as each batch is put and not as an action answers, since an action that fails may
@@ -137,12 +138,12 @@ export class Runtime {
         return list.page(store, await snapshotOf(blobCount), start, limit);
       }),
       answerTo(objectsCall, async ({ schema, start, limit, blobCount }) => {
-        const rows = heldObjects.rowsWhere("schema", schema).boundTo(await snapshotOf(blobCount));
-        return linkPageOf(rows, "object", start, limit);
+        const rows = heldObjects.rowsWhere("schema", schema);
+        return linkPageOf(await snapshotOf(blobCount), rows, "object", start, limit);
       }),
       answerTo(sourcesCall, async ({ target, start, limit, blobCount }) => {
-        const rows = heldLinks.rowsWhere("target", target).boundTo(await snapshotOf(blobCount));
-        return linkPageOf(rows, "source", start, limit);
+        const rows = heldLinks.rowsWhere("target", target);
+        return linkPageOf(await snapshotOf(blobCount), rows, "source", start, limit);
       }),
       answerTo(actionsCall, async () => ({ actions: actionDescriptions })),
       answerTo(performCall, async ({ request }) => {

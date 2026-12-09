@@ -24,7 +24,7 @@ import {
   heldObjects,
   type OrderedRowData,
   recordedStatements,
-  rowsInOrderOf,
+  type Source,
   type UniformCollection,
 } from "../src/index.ts";
 import { mappingNamed, mappingOfObjects } from "../src/mapping.ts";
@@ -64,17 +64,14 @@ async function queryableRecording(...statements: readonly EncodedObject[]): Prom
   return queryable;
 }
 
-const dataInOrder = async <F extends ValueMap>(orderedRows: UniformCollection<OrderedRowData<F>>) =>
-  (await rowsInOrderOf(orderedRows)).map(({ data }) => data);
+const dataInOrder = async <F extends ValueMap>(source: Source, orderedRows: UniformCollection<OrderedRowData<F>>) =>
+  (await source.rowsInOrderOf(orderedRows)).map(({ data }) => data);
 
-async function rowDataOf<F>(objects: AsyncIterable<{ readonly data: F }>): Promise<F[]> {
-  const rows: F[] = [];
-  for await (const { data } of objects) rows.push(data);
-  return rows;
-}
+const rowDataOf = async <F extends ValueMap>(source: Source, rows: UniformCollection<F>): Promise<F[]> =>
+  (await source.rowsOf(rows)).map(({ data }) => data);
 
 const titlesIn = async (queryable: CollectionQueryable, index: UniformCollection<{ readonly title: string }>) =>
-  (await dataInOrder(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("title"))).map(
+  (await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), index.orderedBy("title"))).map(
     ({ title }) => title,
   );
 
@@ -87,7 +84,7 @@ describe("rows taken of the statements recorded", () => {
     const [first, second] = [cardOf("b"), cardOf("a")];
     const queryable = await queryableRecording(first, second, lisbon);
     expect(
-      await dataInOrder(cardRows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("title")),
+      await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), cardRows.orderedBy("title")),
     ).toEqual([
       { card: new LinkValue(second.link), title: "a", owner: new LinkValue(ada.link) },
       { card: new LinkValue(first.link), title: "b", owner: new LinkValue(ada.link) },
@@ -108,9 +105,7 @@ describe("rows taken of the statements recorded", () => {
     const labeled = schema("Labeled", { ["__proto__"]: field });
     const labels = recordedStatements.rowsOf(card).rowsTaking(labeled).field("__proto__", "title").rows();
     const queryable = await queryableRecording(cardOf("a"), cardOf("b"));
-    const rows = await dataInOrder(
-      labels.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("__proto__"),
-    );
+    const rows = await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), labels.orderedBy("__proto__"));
     expect(rows.map((row) => Object.entries(row))).toEqual([[["__proto__", "a"]], [["__proto__", "b"]]]);
   });
 
@@ -178,7 +173,8 @@ describe("rows taken of the Records", () => {
     const statement = cardOf("a");
     const queryable = await queryableRecording(statement);
     const [row, ...others] = await dataInOrder(
-      statementsOfRecords.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("statement"),
+      queryable.sourceAt(await queryable.store.snapshot()),
+      statementsOfRecords.orderedBy("statement"),
     );
     expect(others).toEqual([]);
     expect(row?.statement).toEqual(new LinkValue(statement.link));
@@ -204,7 +200,7 @@ describe("rows taken of every blob held", () => {
     const queryable = await queryableRecording(cardOf("a"));
     await queryable.store.commit({ roots: [linkOf(untitled)], blobs: [untitled] });
     expect(await titlesIn(queryable, heldTitles)).toEqual(["a"]);
-    expect(await failuresOf(heldTitles.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), heldTitles)).toEqual([]);
   });
 });
 
@@ -228,17 +224,13 @@ describe("rows taken of rows that were taken themselves", () => {
       .link("row")
       .rows();
     const queryable = await queryableRecording(cardOf("recorded"));
-    const [pointer] = await rowDataOf(pointers.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    const [pointer] = await rowDataOf(queryable.sourceAt(await queryable.store.snapshot()), pointers);
     assert(pointer !== undefined);
     expect(await queryable.store.get(pointer.row.link)).toBeUndefined();
     expect(
       await rowDataOf(
-        pointers
-          .rowsJoinedAt("row", cardRows)
-          .rowsTaking(titled)
-          .fieldAt("title", "right", "title")
-          .rows()
-          .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+        queryable.sourceAt(await queryable.store.snapshot()),
+        pointers.rowsJoinedAt("row", cardRows).rowsTaking(titled).fieldAt("title", "right", "title").rows(),
       ),
     ).toEqual([{ title: "recorded" }]);
   });
@@ -291,9 +283,8 @@ describe("the rows of the objects among the blobs held", () => {
     const schemaOf = async (object: Link<unknown>) =>
       (
         await rowDataOf(
-          heldObjects
-            .rowsWhere("object", new LinkValue(object))
-            .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+          queryable.sourceAt(await queryable.store.snapshot()),
+          heldObjects.rowsWhere("object", new LinkValue(object)),
         )
       ).map(({ schema }) => schema.link);
     expect(await schemaOf(statement.link)).toEqual([card.link]);
@@ -303,11 +294,11 @@ describe("the rows of the objects among the blobs held", () => {
 
   it("are none of a blob that is not an object", async () => {
     const queryable = await queryableHoldingAnImage();
-    const objects = heldObjects.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
-    const links = (await rowDataOf(objects)).map(({ object }) => object.link);
+    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
+    const links = (await rowDataOf(snapshot, heldObjects)).map(({ object }) => object.link);
     expect(links).toContain(statement.link);
     expect(links).not.toContain(linkOf(image));
-    expect(await failuresOf(objects)).toEqual([]);
+    expect(await failuresOf(snapshot, heldObjects)).toEqual([]);
   });
 });
 
@@ -324,7 +315,7 @@ describe("a union of collections", () => {
     });
     const union = recordedStatements.rowsOf(titled).union(recordedTitles);
     expect(await titlesIn(queryable, union)).toEqual(["a", "b"]);
-    expect(await union.boundTo(queryable.collectionOf(await queryable.store.snapshot())).memberCount()).toBe(2);
+    expect(await queryable.sourceAt(await queryable.store.snapshot()).memberCountOf(union)).toBe(2);
   });
 
   it("is refused where they hold rows of two schemas, whichever comes first", () => {

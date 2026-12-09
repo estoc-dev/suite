@@ -1,4 +1,4 @@
-import { CollectionQueryable, rowsInOrderOf } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -99,9 +99,9 @@ describe("Send", () => {
 describe("the recorded Outbounds of a store", () => {
   async function outboundsIn(queryable: CollectionQueryable) {
     const listed: [bundle: unknown, mailbox: unknown, at: number][] = [];
-    for (const { data } of await rowsInOrderOf(
-      recordedOutbounds.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at"),
-    ))
+    for (const { data } of await queryable
+      .sourceAt(await queryable.store.snapshot())
+      .rowsInOrderOf(recordedOutbounds.orderedBy("at")))
       listed.push([data.bundle.link, data.mailbox.link, data.at]);
     return listed;
   }

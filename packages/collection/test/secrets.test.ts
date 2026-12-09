@@ -12,12 +12,6 @@ const keyTo = (secret: { readonly link: Link<unknown> }, name: string) =>
   encodeObject(keySchema, { name, secret: new LinkValue(secret.link) });
 const recordedKeys = indexOverObjects(recordedStatements, keySchema, keySchema, ({ data }) => [data]);
 
-async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
-  const listed: T[] = [];
-  for await (const link of links) listed.push(link);
-  return listed;
-}
-
 describe("a store", () => {
   it("keeps a Secret as any blob: reads it, lists it among its blobs, and gives it in a closure", async () => {
     const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())));
@@ -40,9 +34,9 @@ describe("a store", () => {
       statements: [key.link],
       blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
     });
-    const [row] = await listOf(
-      recordedKeys.rowsWhere("name", "a").boundTo(queryable.collectionOf(await queryable.store.snapshot())),
-    );
+    const [row] = await queryable
+      .sourceAt(await queryable.store.snapshot())
+      .rowsOf(recordedKeys.rowsWhere("name", "a"));
     expect(row?.data.secret.link).toBe(secret.link);
     expect(await recordedStatementsIn(queryable)).toEqual([key.link]);
   });

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, heldBlobSchema } from "@estoc/app";
-import { CollectionQueryable, FunctionTable, recordedStatements } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, heldBlobs, recordedStatements } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
@@ -61,7 +61,7 @@ async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const queryable = new CollectionQueryable(new Store(backend));
-    return await queryable.collectionOf(await queryable.store.snapshot()).members();
+    return await queryable.sourceAt(await queryable.store.snapshot()).membersOf(heldBlobs);
   } finally {
     backend.close();
   }
@@ -235,9 +235,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => reopened.close());
     const queryable = new CollectionQueryable(new Store(reopened));
     const outbounds: unknown[] = [];
-    for (const statement of await recordedStatements
-      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-      .members()) {
+    for (const statement of await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)) {
       const outbound = await readObjectNaming(queryable.store, statement, outboundSchema);
       if (outbound !== undefined) outbounds.push(outbound.data);
     }

@@ -63,9 +63,9 @@ describe("Receive Bundle File", () => {
     const inbound = await readObject(queryable.store, result.data.inbound.link, inboundSchema);
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 7_000 });
     expect(commits).toEqual([note.link, inbound.link]);
-    expect(
-      await recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members(),
-    ).toEqual([inbound.link]);
+    expect(await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)).toEqual([
+      inbound.link,
+    ]);
     expect(sortedLinksOf((await queryable.store.closure(note.link)).values())).toEqual(sortedLinksOf(noteBlobs));
   });
 

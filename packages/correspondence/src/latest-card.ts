@@ -1,4 +1,4 @@
-import type { Collection } from "@estoc/collection";
+import type { Source } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import type { EncodedObject, Link } from "@estoc/object";
@@ -43,11 +43,11 @@ export function latestCardGivenBy(
 export async function readLatestCardGivenBy(
   correspondent: Link<unknown>,
   recipient: Link<unknown>,
-  snapshot: Collection,
+  snapshot: Source,
 ): Promise<CardOfCorrespondent> {
   const cards = { contacts: [] as RecordedContactData[], givenCards: [] as GivenCardData[] };
-  for await (const { data } of contacts.boundTo(snapshot)) cards.contacts.push(data);
-  for await (const { data } of givenCards.boundTo(snapshot)) cards.givenCards.push(data);
+  for (const { data } of await snapshot.rowsOf(contacts)) cards.contacts.push(data);
+  for (const { data } of await snapshot.rowsOf(givenCards)) cards.givenCards.push(data);
   const latest = latestCardGivenBy(correspondent, recipient, cards);
   if (latest === undefined)
     throw new Error(`the store recorded no card of ${correspondent}, and took none that it gave to ${recipient}`);

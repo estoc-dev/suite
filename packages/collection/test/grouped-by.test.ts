@@ -8,6 +8,7 @@ import {
   CollectionQueryable,
   heldBlobs,
   readGroupOfRows,
+  type Source,
   type UniformCollection,
 } from "../src/index.ts";
 import { failuresOf, functionGiving, functionsMade } from "./objects.ts";
@@ -79,9 +80,9 @@ async function add(queryable: CollectionQueryable, ...objects: readonly EncodedO
 
 async function namesIn(grouped: Collection, queryable: CollectionQueryable): Promise<Map<Value, readonly string[]>> {
   const names = new Map<Value, readonly string[]>();
-  for await (const { data } of grouped
-    .rowsOfFunction(namesOfGroup)
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+  for (const { data } of await queryable
+    .sourceAt(await queryable.store.snapshot())
+    .rowsOf(grouped.rowsOfFunction(namesOfGroup)))
     names.set(data.key instanceof LinkValue ? data.key.link : data.key, data.names);
   return names;
 }
@@ -89,17 +90,16 @@ async function namesIn(grouped: Collection, queryable: CollectionQueryable): Pro
 async function citiesBySize(queryable: CollectionQueryable): Promise<Record<number, readonly string[]>> {
   const sizes = shopRows.groupedBy("home").rowsOfFunction(sizeOfHome);
   const cities: Record<number, readonly string[]> = {};
-  for await (const { data } of sizes
-    .groupedBy("size")
-    .rowsOfFunction(citiesOfGroup)
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+  for (const { data } of await queryable
+    .sourceAt(await queryable.store.snapshot())
+    .rowsOf(sizes.groupedBy("size").rowsOfFunction(citiesOfGroup)))
     cities[data.size as number] = data.cities;
   return cities;
 }
 
-async function shopsByCity(rows: UniformCollection<{ city: string; names: readonly string[] }>) {
+async function shopsByCity(source: Source, rows: UniformCollection<{ city: string; names: readonly string[] }>) {
   const names: Record<string, readonly string[]> = {};
-  for await (const { data } of rows) names[data.city] = data.names;
+  for (const { data } of await source.rowsOf(rows)) names[data.city] = data.names;
   return names;
 }
 
@@ -107,7 +107,7 @@ describe("a collection grouped by a field", () => {
   it("has one group for each value the rows hold under the field, with every row that holds it", async () => {
     const queryable = await queryableHolding(open, shut, late);
     const grouped = shopRows.groupedBy("home");
-    expect(await grouped.boundTo(queryable.collectionOf(await queryable.store.snapshot())).memberCount()).toBe(2);
+    expect(await queryable.sourceAt(await queryable.store.snapshot()).memberCountOf(grouped)).toBe(2);
     expect(await namesIn(grouped, queryable)).toEqual(
       new Map([
         [lisbon.link, ["open"]],
@@ -134,35 +134,32 @@ describe("a collection grouped by a field", () => {
 
   it("has no group where it has no row", async () => {
     const queryable = await queryableHolding();
-    expect(
-      await shopRows
-        .groupedBy("home")
-        .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-        .members(),
-    ).toEqual([]);
+    expect(await queryable.sourceAt(await queryable.store.snapshot()).membersOf(shopRows.groupedBy("home"))).toEqual(
+      [],
+    );
   });
 
   it("gives a group the same link while the same rows hold its key, and another once another row does", async () => {
     const queryable = await queryableHolding(open, shut);
     const grouped = shopRows.groupedBy("home");
-    const before = await grouped.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
+    const before = await queryable.sourceAt(await queryable.store.snapshot()).membersOf(grouped);
     await add(queryable, late);
-    const after = await grouped.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
+    const after = await queryable.sourceAt(await queryable.store.snapshot()).membersOf(grouped);
     expect(before).toHaveLength(2);
     expect(after).toHaveLength(2);
     expect(after.filter((group) => before.includes(group))).toHaveLength(1);
   });
 
-  it("is, bound to an earlier snapshot, of the rows of that snapshot", async () => {
+  it("is, read of an earlier snapshot, of the rows of that snapshot", async () => {
     const queryable = await queryableHolding(open, shut);
-    const earlier = queryable.collectionOf(await queryable.store.snapshot());
+    const earlier = queryable.sourceAt(await queryable.store.snapshot());
     await add(queryable, late);
     const shops = shopRows.groupedBy("home").rowsOfFunction(shopsOfHome);
-    expect(await shopsByCity(shops.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual({
+    expect(await shopsByCity(queryable.sourceAt(await queryable.store.snapshot()), shops)).toEqual({
       Lisbon: ["open"],
       Porto: ["late", "shut"],
     });
-    expect(await shopsByCity(shops.boundTo(earlier))).toEqual({ Lisbon: ["open"], Porto: ["shut"] });
+    expect(await shopsByCity(earlier, shops)).toEqual({ Lisbon: ["open"], Porto: ["shut"] });
   });
 
   it("refuses a field that a row may leave out", () => {
@@ -187,37 +184,40 @@ describe("a collection grouped by a field", () => {
 describe("an index over groups", () => {
   it("reads, in the closure of a group, its rows and what the rows link to", async () => {
     const queryable = await queryableHolding(open, shut, late);
-    const shops = shopRows
-      .groupedBy("home")
-      .rowsOfFunction(shopsOfHome)
-      .boundTo(queryable.collectionOf(await queryable.store.snapshot()));
-    expect(await shopsByCity(shops)).toEqual({ Lisbon: ["open"], Porto: ["late", "shut"] });
+    const shops = shopRows.groupedBy("home").rowsOfFunction(shopsOfHome);
+    expect(await shopsByCity(queryable.sourceAt(await queryable.store.snapshot()), shops)).toEqual({
+      Lisbon: ["open"],
+      Porto: ["late", "shut"],
+    });
   });
 
   it("reads again only the group that another row came into", async () => {
     const queryable = await queryableHolding(open, shut);
     const shops = shopRows.groupedBy("home").rowsOfFunction(shopsOfHome);
-    await shopsByCity(shops.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await shopsByCity(queryable.sourceAt(await queryable.store.snapshot()), shops);
     citiesRead.length = 0;
-    await shopsByCity(shops.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await shopsByCity(queryable.sourceAt(await queryable.store.snapshot()), shops);
     expect(citiesRead).toEqual([]);
     await add(queryable, late);
-    await shopsByCity(shops.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+    await shopsByCity(queryable.sourceAt(await queryable.store.snapshot()), shops);
     expect(citiesRead).toEqual(["Porto"]);
   });
 
   it("holds its rows for a value to be asked of them", async () => {
     const queryable = await queryableHolding(open, shut, late);
     const shops = shopRows.groupedBy("home").rowsOfFunction(shopsOfHome);
-    const ofPorto = shops.rowsWhere("city", "Porto").boundTo(queryable.collectionOf(await queryable.store.snapshot()));
-    expect(await shopsByCity(ofPorto)).toEqual({ Porto: ["late", "shut"] });
+    const ofPorto = shops.rowsWhere("city", "Porto");
+    expect(await shopsByCity(queryable.sourceAt(await queryable.store.snapshot()), ofPorto)).toEqual({
+      Porto: ["late", "shut"],
+    });
   });
 
   it("keeps that its function threw on a group as a failure of that group", async () => {
     const queryable = await queryableHolding(open, shut);
-    const grouped = shopRows.groupedBy("home").boundTo(queryable.collectionOf(await queryable.store.snapshot()));
-    const failures = await failuresOf(grouped.rowsOfFunction(refusedGroups));
-    expect(failures.map(({ input }) => input).sort()).toEqual([...(await grouped.members())].sort());
+    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
+    const grouped = shopRows.groupedBy("home");
+    const failures = await failuresOf(snapshot, grouped.rowsOfFunction(refusedGroups));
+    expect(failures.map(({ input }) => input).sort()).toEqual([...(await snapshot.membersOf(grouped))].sort());
     expect(new Set(failures.map(({ error }) => error))).toEqual(new Set(["no group is read"]));
   });
 });

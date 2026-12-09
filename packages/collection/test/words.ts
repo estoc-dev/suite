@@ -7,7 +7,7 @@ import {
   type HeldBlob,
   heldBlobs,
   type Index,
-  rowsInOrderOf,
+  type Source,
   type UniformCollection,
 } from "../src/index.ts";
 import { functionGiving, functionsMade } from "./objects.ts";
@@ -33,9 +33,9 @@ export function wordsCalling(onRead: (link: Link<unknown>) => void): Index<WordR
   return heldBlobs.rowsOfFunction(functionGiving(wordSchema, wordsOfBlobCalling(onRead)));
 }
 
-export async function wordsOf(rows: UniformCollection<WordRow>): Promise<string[]> {
+export async function wordsOf(source: Source, rows: UniformCollection<WordRow>): Promise<string[]> {
   const words: string[] = [];
-  for (const { data } of await rowsInOrderOf(rows.orderedBy("word"))) words.push(data.word);
+  for (const { data } of await source.rowsInOrderOf(rows.orderedBy("word"))) words.push(data.word);
   return words;
 }
 

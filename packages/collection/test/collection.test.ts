@@ -21,7 +21,7 @@ import {
   heldBlobs,
   heldObjectsOf,
   recordedStatements,
-  rowsInOrderOf,
+  type Source,
   type UniformCollection,
 } from "../src/index.ts";
 import { failuresOf, functionGiving, functionsMade, heldLinksIn, indexOverObjects, indexOverRows } from "./objects.ts";
@@ -65,16 +65,16 @@ async function keepIn(
 async function collectionIn(queryable: CollectionQueryable, members: readonly Link<unknown>[]) {
   const collection = collectionOf(members);
   await keepIn(queryable, [collection]);
-  return queryable.heldCollection(collection.link);
+  return queryable.sourceOfCollection(collection.link);
 }
 
-async function rowDataOf(rows: TextRows): Promise<Text[]> {
+async function rowDataOf(source: Source, rows: TextRows): Promise<Text[]> {
   const data: Text[] = [];
-  for (const row of await rowsInOrderOf(rows.orderedBy("text"))) data.push(row.data);
+  for (const row of await source.rowsInOrderOf(rows.orderedBy("text"))) data.push(row.data);
   return data;
 }
 
-const textsOf = async (rows: TextRows) => (await rowDataOf(rows)).map(({ text }) => text);
+const textsOf = async (source: Source, rows: TextRows) => (await rowDataOf(source, rows)).map(({ text }) => text);
 
 describe("a collection", () => {
   it("is the same object for the same members, in whatever order and however often they are given", () => {
@@ -99,8 +99,8 @@ describe("a collection that a store holds", () => {
     await keepIn(queryable, [soup, inner, outer]);
 
     const listed = (await readObject(queryable.store, outer.link, collectionSchema)).data.members;
-    const collections = await Promise.all(listed.map(({ link }) => queryable.heldCollection(link)));
-    const textsByCollection = collections.map(async (collection) => textsOf(texts.boundTo(collection)));
+    const collections = await Promise.all(listed.map(({ link }) => queryable.sourceOfCollection(link)));
+    const textsByCollection = collections.map(async (collection) => textsOf(collection, texts));
     expect(await Promise.all(textsByCollection)).toEqual([["soup"]]);
   });
 
@@ -108,7 +108,7 @@ describe("a collection that a store holds", () => {
     const queryable = newQueryable();
     const soup = note("soup");
     await keepIn(queryable, [soup]);
-    await expect(queryable.heldCollection(soup.link)).rejects.toThrow(
+    await expect(queryable.sourceOfCollection(soup.link)).rejects.toThrow(
       `the object is written to ${noteSchema.link}, not to ${collectionSchema.link}`,
     );
   });
@@ -127,11 +127,11 @@ describe("a collection that a store holds", () => {
       roots: [linkOf(bytes)],
       blobs: [bytes, ...blobsOf(first), ...blobsOf(second), ...collectionSchema.blobs],
     });
-    await expect(queryable.heldCollection(linkOf(bytes))).rejects.toThrow(`#/members/1: ${problem}`);
+    await expect(queryable.sourceOfCollection(linkOf(bytes))).rejects.toThrow(`#/members/1: ${problem}`);
   });
 });
 
-describe("an index bound to a collection that a store holds", () => {
+describe("an index read of the source of a collection that a store holds", () => {
   it("holds the rows that it gives in the store of the members, and none of another blob held", async () => {
     const queryable = newQueryable();
     const [soup, salad, stew] = [note("soup"), note("salad"), note("stew")];
@@ -139,10 +139,10 @@ describe("an index bound to a collection that a store holds", () => {
     const members: Link<unknown>[] = [soup.link, stew.link];
     const collection = await collectionIn(queryable, members);
 
-    const rowsOfMembers = (
-      await rowDataOf(texts.boundTo(queryable.collectionOf(await queryable.store.snapshot())))
-    ).filter(({ note }) => members.includes(note.link));
-    expect(await rowDataOf(texts.boundTo(collection))).toEqual(rowsOfMembers);
+    const rowsOfMembers = (await rowDataOf(queryable.sourceAt(await queryable.store.snapshot()), texts)).filter(
+      ({ note }) => members.includes(note.link),
+    );
+    expect(await rowDataOf(collection, texts)).toEqual(rowsOfMembers);
     expect(rowsOfMembers.map(({ text }) => text)).toEqual(["soup", "stew"]);
   });
 
@@ -154,8 +154,8 @@ describe("an index bound to a collection that a store holds", () => {
     const [soup, salad] = [note("soup"), note("salad")];
     await keepIn(queryable, [soup, salad]);
     const collection = await collectionIn(queryable, [salad.link]);
-    expect(await rowDataOf(textsByFunction.boundTo(collection))).toEqual(await rowDataOf(texts.boundTo(collection)));
-    expect(await textsOf(textsByFunction.boundTo(collection))).toEqual(["salad"]);
+    expect(await rowDataOf(collection, textsByFunction)).toEqual(await rowDataOf(collection, texts));
+    expect(await textsOf(collection, textsByFunction)).toEqual(["salad"]);
   });
 
   it("holds the rows of the store where it lists every blob the store holds, of what is recorded as well", async () => {
@@ -170,7 +170,7 @@ describe("an index bound to a collection that a store holds", () => {
     const indexes = [texts, ...recordedTextIndexes];
     const rowsInQueryable: Text[][] = [];
     for (const index of indexes)
-      rowsInQueryable.push(await rowDataOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot()))));
+      rowsInQueryable.push(await rowDataOf(queryable.sourceAt(await queryable.store.snapshot()), index));
     expect(rowsInQueryable.map((rows) => rows.map(({ text }) => text))).toEqual([
       ["salad", "soup", "stew"],
       ["soup", "stew"],
@@ -179,7 +179,7 @@ describe("an index bound to a collection that a store holds", () => {
 
     const collection = await collectionIn(queryable, await heldLinksIn(queryable));
     const rowsInCollection: Text[][] = [];
-    for (const index of indexes) rowsInCollection.push(await rowDataOf(index.boundTo(collection)));
+    for (const index of indexes) rowsInCollection.push(await rowDataOf(collection, index));
     expect(rowsInCollection).toEqual(rowsInQueryable);
   });
 
@@ -193,13 +193,10 @@ describe("an index bound to a collection that a store holds", () => {
     const collection = await collectionIn(queryable, [recordOf(soup.link).link, salad.link]);
 
     for (const index of recordedTextIndexes) {
-      expect(await textsOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
-        "salad",
-        "soup",
-      ]);
-      expect(await textsOf(index.boundTo(collection))).toEqual(["soup"]);
+      expect(await textsOf(queryable.sourceAt(await queryable.store.snapshot()), index)).toEqual(["salad", "soup"]);
+      expect(await textsOf(collection, index)).toEqual(["soup"]);
     }
-    expect(await textsOf(texts.boundTo(collection))).toEqual(["salad"]);
+    expect(await textsOf(collection, texts)).toEqual(["salad"]);
   });
 
   it("reads the closure of a member from the store, and gives no row of its own to what is only there", async () => {
@@ -219,9 +216,8 @@ describe("an index bound to a collection that a store holds", () => {
     await keepIn(queryable, [remark, soup]);
     const collection = await collectionIn(queryable, [remark.link]);
 
-    expect(await textsOf(subjects.boundTo(collection))).toEqual(["soup"]);
-    expect(await textsOf(texts.boundTo(collection))).toEqual(["a remark"]);
-    expect(await textsOf(textsAmong(collection))).toEqual(["a remark"]);
+    expect(await textsOf(collection, subjects)).toEqual(["soup"]);
+    expect(await textsOf(collection, texts)).toEqual(["a remark"]);
   });
 
   it("reads what a row links to in the closure of a member, and has a failure of a member whose row links to any other blob held", async () => {
@@ -237,10 +233,10 @@ describe("an index bound to a collection that a store holds", () => {
     await keepIn(queryable, [remark, soup, salad]);
     const collection = await collectionIn(queryable, [remark.link]);
 
-    expect(await textsOf(textsLinkedFrom(toSoup).boundTo(collection))).toEqual(["soup"]);
-    expect(await failuresOf(toSoup.boundTo(collection))).toEqual([]);
-    expect(await textsOf(textsLinkedFrom(toSalad).boundTo(collection))).toEqual([]);
-    expect(await failuresOf(toSalad.boundTo(collection))).toEqual([
+    expect(await textsOf(collection, textsLinkedFrom(toSoup))).toEqual(["soup"]);
+    expect(await failuresOf(collection, toSoup)).toEqual([]);
+    expect(await textsOf(collection, textsLinkedFrom(toSalad))).toEqual([]);
+    expect(await failuresOf(collection, toSalad)).toEqual([
       { input: remark.link, error: `a row of ${remark.link} links to ${salad.link}, which is not in its closure` },
     ]);
   });
@@ -253,11 +249,8 @@ describe("an index bound to a collection that a store holds", () => {
     const [soup, salad] = [note("soup"), note("salad")];
     await keepIn(queryable, [soup, salad]);
     const collection = await collectionIn(queryable, [soup.link]);
-    expect(await textsOf(shouted.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
-      "SALAD",
-      "SOUP",
-    ]);
-    expect(await textsOf(shouted.boundTo(collection))).toEqual(["SOUP"]);
+    expect(await textsOf(queryable.sourceAt(await queryable.store.snapshot()), shouted)).toEqual(["SALAD", "SOUP"]);
+    expect(await textsOf(collection, shouted)).toEqual(["SOUP"]);
   });
 
   it("reads a member that is not an object as a blob held", async () => {
@@ -269,7 +262,7 @@ describe("an index bound to a collection that a store holds", () => {
     const album = encodeObject(schema("Album", { images: array(link()) }), { images: [new LinkValue(linkOf(image))] });
     await keepIn(queryable, [album], [image]);
     const collection = await collectionIn(queryable, [linkOf(image)]);
-    expect(await rowDataOf(sizes.boundTo(collection))).toEqual([
+    expect(await rowDataOf(collection, sizes)).toEqual([
       { text: String(image.length), note: new LinkValue(linkOf(image)) },
     ]);
   });
@@ -279,12 +272,11 @@ describe("an index bound to a collection that a store holds", () => {
     const [soup, salad] = [note("soup"), note("salad")];
     await keepIn(queryable, [soup, salad]);
     const collection = await collectionIn(queryable, [soup.link, salad.link]);
-    expect(texts.boundTo(collection).blobCount).toBe(2);
+    expect(collection.blobCount).toBe(2);
 
     await keepIn(queryable, [note("stew")]);
-    const rows = texts.boundTo(collection);
-    expect(rows.blobCount).toBe(2);
-    expect(await textsOf(rows)).toEqual(["salad", "soup"]);
+    expect(collection.blobCount).toBe(2);
+    expect(await textsOf(collection, texts)).toEqual(["salad", "soup"]);
   });
 
   it("gives under `rowsWhere` the rows selected among those of its members", async () => {
@@ -293,9 +285,8 @@ describe("an index bound to a collection that a store holds", () => {
     await keepIn(queryable, [soup, salad, stew]);
     const collection = await collectionIn(queryable, [soup.link, salad.link]);
 
-    const rows = texts.boundTo(collection);
-    expect(await textsOf(rows.rowsWhere("text", "soup"))).toEqual(["soup"]);
-    expect(await textsOf(rows.rowsWhere("text", "stew"))).toEqual([]);
+    expect(await textsOf(collection, texts.rowsWhere("text", "soup"))).toEqual(["soup"]);
+    expect(await textsOf(collection, texts.rowsWhere("text", "stew"))).toEqual([]);
   });
 
   it("has a failure of the member that its rows throw on", async () => {
@@ -306,7 +297,7 @@ describe("an index bound to a collection that a store holds", () => {
     const queryable = newQueryable();
     await keepIn(queryable, [soup]);
     const collection = await collectionIn(queryable, [soup.link]);
-    expect(await failuresOf(refusing.boundTo(collection))).toEqual([{ input: soup.link, error: "no row of soup" }]);
+    expect(await failuresOf(collection, refusing)).toEqual([{ input: soup.link, error: "no row of soup" }]);
   });
 });
 

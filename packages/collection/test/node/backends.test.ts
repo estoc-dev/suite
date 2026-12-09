@@ -18,7 +18,6 @@ import {
   failureSchema,
   heldBlobs,
   NamedFunction,
-  rowsInOrderOf,
   successSchema,
 } from "../../src/index.ts";
 import {
@@ -32,7 +31,6 @@ import {
   keep,
   keptIn,
   keptObjectOf,
-  listOf,
   mapping,
   object,
   otherInput,
@@ -450,14 +448,14 @@ describe("a collection queryable given a database of another SQLite than its blo
       "not one that `wasmMemoryDatabase` or `openOriginDirectory` gave",
     );
     await expect(access(path)).rejects.toThrow(/ENOENT/);
-    expect(await new CollectionQueryable(store).collectionOf(snapshot).members()).toEqual(linksWithNote);
+    expect(await new CollectionQueryable(store).sourceAt(snapshot).membersOf(heldBlobs)).toEqual(linksWithNote);
   });
 
   it("is refused where the blobs are in a file of Node, and one made on the store after reads a snapshot taken before", async () => {
     const { store, snapshot } = await storeHoldingNote(openBlobs(await makeTemporaryPath()));
     const database = await wasmMemoryDatabase();
     expect(() => new CollectionQueryable(store, functionsMade(), database)).toThrow("not one that `nodeDatabase` gave");
-    expect(await new CollectionQueryable(store).collectionOf(snapshot).members()).toEqual(linksWithNote);
+    expect(await new CollectionQueryable(store).sourceAt(snapshot).membersOf(heldBlobs)).toEqual(linksWithNote);
   });
 });
 
@@ -508,15 +506,14 @@ describe("a store whose backend has its outcomes in a file", () => {
         new FunctionTable([textsOfBlob]),
         nodeDatabase(keptOutcomesPath),
       );
-      const rows = heldBlobs
-        .rowsOfFunction(textsOfBlob)
-        .boundTo(queryable.collectionOf(await queryable.store.snapshot()));
+      const snapshot = queryable.sourceAt(await queryable.store.snapshot());
+      const rows = heldBlobs.rowsOfFunction(textsOfBlob);
       const texts: string[] = [];
-      for (const { data } of await rowsInOrderOf(rows.orderedBy("text"))) texts.push(data.text);
+      for (const { data } of await snapshot.rowsInOrderOf(rows.orderedBy("text"))) texts.push(data.text);
       const failures: string[] = [];
-      for await (const { data } of rows.results.rowsOf(failureSchema)) failures.push(data.error);
+      for (const { data } of await snapshot.rowsOf(rows.results.rowsOf(failureSchema))) failures.push(data.error);
       const inputsBySuccess = new Map<Link<unknown>, Link<unknown>>();
-      for await (const { data } of rows.results.rowsOf(successSchema))
+      for (const { data } of await snapshot.rowsOf(rows.results.rowsOf(successSchema)))
         inputsBySuccess.set(data.output.link, data.input.link);
       return { texts, failures, inputsBySuccess };
     } finally {
@@ -582,9 +579,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       functionsMade(),
       nodeDatabase(files.keptOutcomesPath),
     );
-    const rows = await listOf(
-      heldBlobs.rowsOfFunction(summaries).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
-    );
+    const rows = await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(heldBlobs.rowsOfFunction(summaries));
     backend.close();
     const database = openDatabaseAt(files.keptOutcomesPath);
     const values = database
@@ -630,12 +625,9 @@ describe("a store whose backend has its outcomes in a file", () => {
       roots: [ofLink.link, ofItsText.link, ofOtherText.link],
       blobs: [note.bytes, ...anything.blobs, ofLink.bytes, ofItsText.bytes, ofOtherText.bytes, ...rankSchema.blobs],
     });
-    const rows = await rowsInOrderOf(
-      heldBlobs
-        .rowsOf(rankSchema)
-        .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-        .orderedBy("rank"),
-    );
+    const rows = await queryable
+      .sourceAt(await queryable.store.snapshot())
+      .rowsInOrderOf(heldBlobs.rowsOf(rankSchema).orderedBy("rank"));
     backend.close();
     expect(rows.map(({ link }) => link)).toEqual([ofItsText.link, ofOtherText.link, ofLink.link]);
     const rowsBySql = openDatabaseAt(files.keptOutcomesPath)

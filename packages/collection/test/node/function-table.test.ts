@@ -5,7 +5,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { type Collection, CollectionQueryable, FunctionTable, heldBlobs } from "../../src/index.ts";
+import { CollectionQueryable, FunctionTable, heldBlobs, type Source } from "../../src/index.ts";
 import { failuresOf } from "../objects.ts";
 import { putNoteIn, textsNamed, textsOf } from "../texts.ts";
 
@@ -31,9 +31,9 @@ async function makeFilesHoldingNote(): Promise<Files> {
 const queryableOn = ({ blobs, keptOutcomes }: Files, functions: FunctionTable) =>
   new CollectionQueryable(new Store(openBlobs(blobs)), functions, keptOutcomes);
 
-async function snapshotOn(files: Files, functions: FunctionTable): Promise<Collection> {
+async function snapshotOn(files: Files, functions: FunctionTable): Promise<Source> {
   const queryable = queryableOn(files, functions);
-  return queryable.collectionOf(await queryable.store.snapshot());
+  return queryable.sourceAt(await queryable.store.snapshot());
 }
 
 describe("a queryable that keeps to the file another kept to", () => {
@@ -42,12 +42,12 @@ describe("a queryable that keeps to the file another kept to", () => {
     const texts = textsNamed();
     const index = heldBlobs.rowsOfFunction(texts);
     for (const functions of [new FunctionTable([]), new FunctionTable([textsNamed()])])
-      await expect(textsOf(index.boundTo(await snapshotOn(files, functions)))).rejects.toThrow(
+      await expect(textsOf(await snapshotOn(files, functions), index)).rejects.toThrow(
         `an index reads rows of Text of the function named ${texts.name}, and the table of functions holds none`,
       );
     const queryable = queryableOn(files, new FunctionTable([texts]));
-    expect(await textsOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["read"]);
-    expect(await failuresOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
+    expect(await textsOf(queryable.sourceAt(await queryable.store.snapshot()), index)).toEqual(["read"]);
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), index)).toEqual([]);
   });
 
   it("refuses to read an index of a function its table lacks, though the other kept what the function gave", async () => {
@@ -55,8 +55,8 @@ describe("a queryable that keeps to the file another kept to", () => {
     const texts = textsNamed();
     const index = heldBlobs.rowsOfFunction(texts);
     const queryable = queryableOn(files, new FunctionTable([texts]));
-    expect(await textsOf(index.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(["read"]);
-    await expect(textsOf(index.boundTo(await snapshotOn(files, new FunctionTable([]))))).rejects.toThrow(
+    expect(await textsOf(queryable.sourceAt(await queryable.store.snapshot()), index)).toEqual(["read"]);
+    await expect(textsOf(await snapshotOn(files, new FunctionTable([])), index)).rejects.toThrow(
       "the table of functions holds none",
     );
   });

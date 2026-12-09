@@ -8,9 +8,10 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
+import type { LinkedRow, RowsGiven, RowsTaking } from "@estoc/query";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import { pathValueOf, type RowPaths, rowReaderOf } from "./definition.ts";
+import { memberObjectOf, pathValueOf, type RowPaths, rowReaderOf } from "./definition.ts";
 
 /**
  * must: the definition says all that the rows depend on besides the blob and its closure, but for a
@@ -54,6 +55,14 @@ export function mappingTaking<F extends ValueMap>(rows: Schema<F>, paths: RowPat
   };
 }
 
+export function mappingTakenBy<F extends ValueMap>({ rows, rowSchema, taken }: RowsTaking<RowsGiven, F>): Mapping<F> {
+  const rowRead = memberObjectOf(rows.rowSchema);
+  const paths = taken.map(
+    ([rowField, value]) => [rowField, value.take === "link" ? rowRead.link : rowRead.field(value.name)] as const,
+  );
+  return mappingTaking(rowSchema, Object.fromEntries(paths));
+}
+
 const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<Schema>() });
 
 export function mappingOf<F extends ValueMap>(rows: Schema<F>): Mapping<F> {
@@ -65,8 +74,6 @@ export function mappingOf<F extends ValueMap>(rows: Schema<F>): Mapping<F> {
   };
   return { definition: encodeObject(rowsOfSchemaSchema, { rows: linkTo(rows) }), boundTo: () => bound };
 }
-
-export type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
 
 const linkedRowFields = { rows: link<Schema>(), field: string() };
 const rowsOfEachLinkSchema = schema("Rows Of Each Link", linkedRowFields);

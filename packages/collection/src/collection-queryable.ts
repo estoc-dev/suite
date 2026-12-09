@@ -1,6 +1,7 @@
-import type { Link } from "@estoc/object";
+import type { EncodedObject, Link, ValueMap } from "@estoc/object";
+import type { Queryable, Rows } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
-import type { SqliteDatabase } from "@estoc/store/sqlite";
+import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
 import { Collection, expressionOf, heldBlobs } from "./collection.ts";
 import { readMembers } from "./collection-object.ts";
 import { FunctionTable } from "./mapping.ts";
@@ -11,7 +12,7 @@ import { type HeldMembersQuery, Source } from "./source.ts";
  * why: it carries its store and stands for none, so a blob is written, or read outside a snapshot, in
  * one place, and a caller is handed either a store or this.
  */
-export interface CollectionQueryable {
+export interface CollectionQueryable extends Queryable {
   readonly store: Store;
   heldCollection(link: Link<unknown>): Promise<Collection>;
   collectionOf(snapshot: Snapshot): Collection;
@@ -29,17 +30,35 @@ class CollectionQueryableOf implements CollectionQueryable {
   }
 
   async heldCollection(link: Link<unknown>): Promise<Collection> {
-    return this.#collectionOfMembers({ of: "listed", links: await readMembers(this.store, link) });
+    const source = this.#sourceOf({ of: "listed", links: await readMembers(this.store, link) });
+    return new Collection(expressionOf(heldBlobs), source);
   }
 
   collectionOf(snapshot: Snapshot): Collection {
-    if (!snapshot.isOf(this.store))
-      throw new Error("the snapshot is of another store than the one this queryable reads");
-    return this.#collectionOfMembers({ of: "blobs", blobCount: snapshot.blobCount });
+    return new Collection(expressionOf(heldBlobs), this.#sourceAt(snapshot));
   }
 
-  #collectionOfMembers(blobs: HeldMembersQuery): Collection {
-    return new Collection(expressionOf(heldBlobs), new Source(blobs, this.store, this.#backend, this.#functions));
+  async rowsOf<F extends ValueMap, N extends keyof F & string>(
+    snapshot: Snapshot,
+    { expression }: Rows<F>,
+    by: readonly N[],
+    stretch?: Stretch,
+  ): Promise<EncodedObject<F>[]> {
+    return this.#sourceAt(snapshot).objectsInOrder(expression, by, stretch);
+  }
+
+  async rowCountOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<number> {
+    return this.#sourceAt(snapshot).memberCountOf(expression);
+  }
+
+  #sourceAt(snapshot: Snapshot): Source {
+    if (!snapshot.isOf(this.store))
+      throw new Error("the snapshot is of another store than the one this queryable reads");
+    return this.#sourceOf({ of: "blobs", blobCount: snapshot.blobCount });
+  }
+
+  #sourceOf(blobs: HeldMembersQuery): Source {
+    return new Source(blobs, this.store, this.#backend, this.#functions);
   }
 }
 

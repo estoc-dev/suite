@@ -1,7 +1,6 @@
 import {
   type EncodedObject,
   type Field,
-  hasLoneSurrogate,
   type Link,
   LinkValue,
   memberOf,
@@ -106,29 +105,6 @@ async function valueTakenBy(path: Path, blob: BlobWithClosure, namedSchema: Link
   if (data === undefined) return undefined;
   if (path.take === "field") return memberOf(data, path.name);
   return new LinkValue(path.take === "link" ? blob.link : namedSchema);
-}
-
-export type ComparedValue = LinkValue<unknown> | string | number | boolean;
-
-/** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
-export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
-
-const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
-
-const comparedTypeOf = (value: ComparedValue): string =>
-  value instanceof LinkValue ? "link" : Number.isInteger(value) ? "integer" : typeof value;
-
-export function requireFieldComparedWith({ document }: Schema, name: string, value: ComparedValue): void {
-  const field = fieldOf(document, name);
-  if (field === undefined) throw new Error(`a row of ${document.title} has no field ${name}`);
-  const type = typeNameOf(field);
-  const refuse = (reason: string): never => {
-    throw new Error(`a row of ${document.title} holds ${type} under ${name}, and ${reason}`);
-  };
-  if (!comparedTypes.includes(type)) refuse("what is compared is a link, a string, an integer or a boolean");
-  if (comparedTypeOf(value) !== type) refuse("the value given is not one");
-  if (typeof value === "string" && hasLoneSurrogate(value))
-    refuse("the value given holds a lone surrogate, which no string of an object does");
 }
 
 type RowEntry = readonly [rowField: string, value: Value | undefined];

@@ -1,8 +1,15 @@
-import { type EncodedObject, encodeObject, encodeObjectAt, readObjectFitting, type ValueMap } from "@estoc/object";
+import {
+  type EncodedObject,
+  encodeObject,
+  encodeObjectAt,
+  readObjectFitting,
+  type Schema,
+  type ValueMap,
+} from "@estoc/object";
+import type { Queryable, Rows, RowsExpression } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
-import { type ExpressedRows, givesObjects, type TableExpression, tablesReadBy } from "./expression.ts";
-import type { Rows } from "./rows.ts";
+import { givesObjects, requireColumnsOfRowsIn, schemasOfTablesReadBy } from "./expression.ts";
 import { type PlacedObject, TablesBackend } from "./tables-backend.ts";
 
 /**
@@ -20,7 +27,7 @@ import { type PlacedObject, TablesBackend } from "./tables-backend.ts";
  * - must: the file is not encrypted, and the rows hold what Secrets hold, so put it where only its
  *   user can read it.
  */
-export class TableQueryable {
+export class TableQueryable implements Queryable {
   readonly store: Store;
   readonly #backend: TablesBackend;
 
@@ -31,41 +38,42 @@ export class TableQueryable {
 
   async rowsOf<F extends ValueMap, N extends keyof F & string>(
     snapshot: Snapshot,
-    rows: Rows<F>,
+    { expression }: Rows<F>,
     by: readonly N[],
     stretch?: Stretch,
   ): Promise<EncodedObject<F>[]> {
-    await this.#fillFor(snapshot, rows);
-    const { rowSchema } = rows;
-    if (givesObjects(rows.expression))
+    await this.#fillFor(snapshot, expression);
+    const { rowSchema } = expression;
+    if (givesObjects(expression))
       return this.#backend
-        .objectRowsInOrder(rows, snapshot.blobCount, by, stretch)
+        .objectRowsInOrder(expression, snapshot.blobCount, by, stretch)
         .map(({ source, data }) => encodeObjectAt(source, rowSchema, rowSchema.validate(data)));
     return this.#backend
-      .rowsInOrder(rows, snapshot.blobCount, by, stretch)
+      .rowsInOrder(expression, snapshot.blobCount, by, stretch)
       .map((data) => encodeObject(rowSchema, rowSchema.validate(data)));
   }
 
-  async rowCountOf<F extends ValueMap>(snapshot: Snapshot, rows: Rows<F>): Promise<number> {
-    await this.#fillFor(snapshot, rows);
-    return this.#backend.rowCountOf(rows, snapshot.blobCount);
+  async rowCountOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<number> {
+    await this.#fillFor(snapshot, expression);
+    return this.#backend.rowCountOf(expression, snapshot.blobCount);
   }
 
-  async #fillFor(snapshot: Snapshot, { expression }: ExpressedRows): Promise<void> {
+  async #fillFor(snapshot: Snapshot, expression: RowsExpression): Promise<void> {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
-    for (const table of tablesReadBy(expression)) await this.#fill(table, snapshot.blobCount);
+    requireColumnsOfRowsIn(expression);
+    for (const rowSchema of schemasOfTablesReadBy(expression)) await this.#fill(rowSchema, snapshot.blobCount);
   }
 
-  async #fill<F extends ValueMap>(table: TableExpression<F>, blobCount: number): Promise<void> {
-    const filledBlobCount = this.#backend.blobCountFilledOf(table);
+  async #fill<F extends ValueMap>(rowSchema: Schema<F>, blobCount: number): Promise<void> {
+    const filledBlobCount = this.#backend.blobCountFilledOf(rowSchema);
     if (filledBlobCount !== undefined && filledBlobCount >= blobCount) return;
     const skippedBlobCount = filledBlobCount ?? 0;
     const placedObjects: PlacedObject<F>[] = [];
     for (const [at, link] of this.#backend.linksAmongFirst(blobCount, skippedBlobCount).entries()) {
-      const object = await readObjectFitting(this.store, link, table.rowSchema);
+      const object = await readObjectFitting(this.store, link, rowSchema);
       if (object !== undefined) placedObjects.push({ object, place: skippedBlobCount + at + 1 });
     }
-    this.#backend.fill(table, placedObjects, blobCount);
+    this.#backend.fill(rowSchema, placedObjects, blobCount);
   }
 }

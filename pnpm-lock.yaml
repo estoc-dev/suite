@@ -251,6 +251,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -813,6 +816,28 @@ importers:
         specifier: workspace:*
         version: link:../notes-web
 
+  packages/query:
+    dependencies:
+      '@estoc/object':
+        specifier: workspace:*
+        version: link:../object
+      '@estoc/store':
+        specifier: workspace:*
+        version: link:../store
+    devDependencies:
+      '@estoc/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.5
+      typescript:
+        specifier: ~7.0.0
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+
   packages/schema:
     dependencies:
       '@estoc/object':
@@ -856,6 +881,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -863,9 +891,6 @@ importers:
         specifier: workspace:*
         version: link:../store
     devDependencies:
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

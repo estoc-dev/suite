@@ -1,10 +1,19 @@
 import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import type { Derivation, Expression, RowsExpression } from "./collection.ts";
+import type { MembersExpression, RowsExpression } from "./expression.ts";
+import { fieldValueOf } from "./field-value.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
-import type { FunctionTable } from "./mapping.ts";
-import type { KeptObject, MemberQuery, OutcomeRowsQuery, OutcomesBackend, Steps, Stretch } from "./outcomes-backend.ts";
+import { type FunctionTable, type Mapping, mappingOf, mappingTakenBy } from "./mapping.ts";
+import type {
+  KeptObject,
+  MemberQuery,
+  OutcomeRowsQuery,
+  OutcomesBackend,
+  RowsQuery,
+  Steps,
+  Stretch,
+} from "./outcomes-backend.ts";
 
 export type HeldMembersQuery = Extract<MemberQuery, { readonly of: "blobs" | "listed" }>;
 
@@ -26,10 +35,67 @@ export class Source {
     return this.blobs.of === "blobs" ? this.blobs.blobCount : this.blobs.links.size;
   }
 
+  async objectsOf<F extends ValueMap>(rows: RowsExpression<F>): Promise<EncodedObject<F>[]> {
+    return decodedRows(rows, await this.#backend.objectsOf(await this.#rowsQueryOf(rows)));
+  }
+
+  async objectsInOrder<F extends ValueMap>(
+    rows: RowsExpression<F>,
+    by: readonly string[],
+    stretch?: Stretch,
+  ): Promise<EncodedObject<F>[]> {
+    return decodedRows(rows, await this.#backend.rowsInOrder({ rows: await this.#rowsQueryOf(rows), by }, stretch));
+  }
+
+  async memberCountOf(members: MembersExpression): Promise<number> {
+    return this.#backend.countOf(await this.#membersQueryOf(members));
+  }
+
+  async membersOf(members: MembersExpression, stretch?: Stretch): Promise<Link<unknown>[]> {
+    return this.#backend.linksOf(await this.#membersQueryOf(members), stretch);
+  }
+
+  async #membersQueryOf(members: MembersExpression): Promise<MemberQuery> {
+    switch (members.of) {
+      case "blobs":
+        return this.blobs;
+      case "linkedBlob":
+        throw new Error("an index that reads linkedBlob is what rows are joined to, and a source gives it no blob");
+      case "linksAt":
+        return { of: "linksAt", rows: await this.#rowsQueryOf(members.rows), field: members.field };
+      case "results":
+        return { of: "results", rows: await this.#rowsQueryOf(members.rows) };
+      case "groups":
+        return this.#groupsOf(members.rows, members.field);
+      default:
+        return this.#rowsQueryOf(members);
+    }
+  }
+
+  async #rowsQueryOf(rows: RowsExpression): Promise<RowsQuery> {
+    switch (rows.of) {
+      case "rowsOf":
+        return this.#outcomeRowsOf(rows.members, mappingOf(rows.rowSchema));
+      case "rowsTaking":
+        return this.#outcomeRowsOf(rows.rows, mappingTakenBy(rows));
+      case "rowsMapped":
+        return this.#outcomeRowsOf(rows.members, rows.mapping);
+      case "rowsWhere": {
+        const value = fieldValueOf(rows.rowSchema, rows.field, rows.value);
+        return { of: "rowsWhere", rows: await this.#rowsQueryOf(rows.rows), field: rows.field, value };
+      }
+      case "rowsUnion": {
+        const united: RowsQuery[] = [];
+        for (const each of rows.rows) united.push(await this.#rowsQueryOf(each));
+        return { of: "rowsUnion", rows: united };
+      }
+    }
+  }
+
   /** why: the mapping is bound whether or not a step is taken, so whether a function is missing does not turn on what is kept. */
-  async outcomeRowsOf<F extends ValueMap>({ collection, mapping }: Derivation<F>): Promise<OutcomeRowsQuery> {
+  async #outcomeRowsOf(members: MembersExpression, mapping: Mapping<ValueMap>): Promise<OutcomeRowsQuery> {
     const boundMapping = mapping.boundTo(this.#functions);
-    const steps: Steps = { inputs: await collection.membersIn(this), mapping: mapping.definition.link };
+    const steps: Steps = { inputs: await this.#membersQueryOf(members), mapping: mapping.definition.link };
     for (const input of await this.#backend.inputsLackingOutcome(steps))
       await takeStep(this.#backend, steps.mapping, boundMapping, await this.#blobAt(input));
     return { of: "outcomeRows", steps };
@@ -39,30 +105,10 @@ export class Source {
    * why: the groups are kept, with the collection object of each, beside the rows they hold, since
    * what reads a group reads its closure of what is kept and of the blobs.
    */
-  async groupsOf<F extends ValueMap>(rows: RowsExpression<F>, field: string): Promise<MemberQuery> {
+  async #groupsOf(rows: RowsExpression, field: string): Promise<MemberQuery> {
     const groups = groupsOfRows(await this.objectsInOrder(rows, [field]), field);
     await this.#backend.keepObjects(blobsByLinkOf(groups.flatMap(({ group, members }) => [group, members])));
     return { of: "listed", links: new Set(groups.map(({ group }) => group.link)) };
-  }
-
-  async objectsOf<F extends ValueMap>(rows: RowsExpression<F>): Promise<EncodedObject<F>[]> {
-    return decodedRows(rows, await this.#backend.objectsOf(await rows.rowsIn(this)));
-  }
-
-  async objectsInOrder<F extends ValueMap>(
-    rows: RowsExpression<F>,
-    by: readonly string[],
-    stretch?: Stretch,
-  ): Promise<EncodedObject<F>[]> {
-    return decodedRows(rows, await this.#backend.rowsInOrder({ rows: await rows.rowsIn(this), by }, stretch));
-  }
-
-  async memberCountOf(expression: Expression): Promise<number> {
-    return this.#backend.countOf(await expression.membersIn(this));
-  }
-
-  async membersOf(expression: Expression, stretch?: Stretch): Promise<Link<unknown>[]> {
-    return this.#backend.linksOf(await expression.membersIn(this), stretch);
   }
 
   /**
@@ -91,6 +137,6 @@ export class Source {
 }
 
 const decodedRows = <F extends ValueMap>(
-  { schema }: RowsExpression<F>,
+  { rowSchema }: RowsExpression<F>,
   rows: readonly KeptObject[],
-): EncodedObject<F>[] => rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, schema));
+): EncodedObject<F>[] => rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, rowSchema));

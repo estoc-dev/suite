@@ -4,14 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { encodeObject, linkOf } from "@estoc/object";
+import { heldBlobs } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { TableQueryable, tableOf } from "../../src/index.ts";
+import { TableQueryable } from "../../src/index.ts";
 
 const entry = schema("Entry", { at: integer() });
-const entries = tableOf(entry);
+const entries = heldBlobs.rowsOf(entry);
 const entryAt = (at: number) => encodeObject(entry, { at });
 
 async function makeFolder(): Promise<string> {

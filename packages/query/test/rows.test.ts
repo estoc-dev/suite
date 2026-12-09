@@ -183,8 +183,39 @@ describe("rows taken of others", () => {
 describe("rows joined at a link to others", () => {
   it("are entries, which the types say link to a row of each side", () => {
     expect(receiptsOfParcels.rowSchema).toBe(entrySchema);
-    expectTypeOf(receiptsOfParcels).toEqualTypeOf<Rows<EntryData<DataOf<typeof receipt>, DataOf<typeof parcel>>>>();
-    expect(receiptsOfParcels.expression).toMatchObject({ of: "rowsJoinedAt", field: "parcel" });
+    expectTypeOf(receiptsOfParcels).toEqualTypeOf<Rows<EntryData<DataOf<typeof receipt>, Parcel>>>();
+    expect(receiptsOfParcels.expression).toMatchObject({ of: "rowsJoinedAt", field: "parcel", reach: "itself" });
+  });
+
+  it("are entries as well where they reach the links or the closure of what the rows link to", () => {
+    const [ofLinks, ofClosure] = [
+      receipts.rowsJoinedAtLinksOf("parcel", parcels),
+      receipts.rowsJoinedAtClosureOf("parcel", parcels),
+    ];
+    expect([ofLinks.rowSchema, ofClosure.rowSchema]).toEqual([entrySchema, entrySchema]);
+    expectTypeOf(ofLinks).toEqualTypeOf(receiptsOfParcels);
+    expectTypeOf(ofClosure).toEqualTypeOf(receiptsOfParcels);
+    expect(ofLinks.expression).toMatchObject({ of: "rowsJoinedAt", field: "parcel", reach: "links" });
+    expect(ofClosure.expression).toMatchObject({ of: "rowsJoinedAt", field: "parcel", reach: "closure" });
+  });
+
+  it("are joined to links as well, and then the types say of the right of an entry that it links to anything", () => {
+    const ofHeld = receipts.rowsJoinedAtLinksOf("parcel", heldBlobs);
+    expectTypeOf(ofHeld).toEqualTypeOf<Rows<EntryData<DataOf<typeof receipt>, unknown>>>();
+    expect(ofHeld.expression).toMatchObject({ reach: "links", right: { of: "blobs" } });
+    expect(receipts.rowsJoinedAt("parcel", receiptsOfParcels.linksAt("right")).expression).toMatchObject({
+      reach: "itself",
+      right: { of: "linksAt", field: "right" },
+    });
+  });
+
+  it("give no field of a member on the right to rows taken of them where they are joined to links, which the types refuse as well", () => {
+    const ofHeld = receipts.rowsJoinedAtClosureOf("parcel", heldBlobs);
+    // @ts-expect-error the right of an entry is told to link to anything.
+    expect(() => ofHeld.rowsTaking(moment).fieldAt("at", "right", "at")).toThrow(
+      "nothing tells which rows a row of Entry links to there",
+    );
+    expect(ofHeld.rowsTaking(moment).fieldAt("at", "left", "at").rows().rowSchema).toBe(moment);
   });
 
   it("are entries as those of any rows joined are, and the types tell those of two joins apart where the rows on a side are of types that do not fit each other", () => {
@@ -205,8 +236,9 @@ describe("rows joined at a link to others", () => {
   it("are declared of expressions of different kinds, which the types take", () => {
     const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
     const light = rowsWhere(held, "weight", 2);
-    const joined = rowsJoinedAt(light, "to", held);
-    expectTypeOf(joined.left).toEqualTypeOf<typeof light | typeof held>();
+    const joined = rowsJoinedAt(light, "to", "itself", held);
+    expectTypeOf(joined.left).toEqualTypeOf<typeof light>();
+    expectTypeOf(joined.right).toEqualTypeOf<typeof held>();
     expect([joined.left, joined.right]).toEqual([light, held]);
   });
 });
@@ -291,7 +323,7 @@ describe("the rows that rows link to under a field", () => {
   it("are those on that side of a join, also of entries that were compared, and the types say no kind of them", () => {
     const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
     const light = rowsWhere(held, "weight", 2);
-    const entries = rowsJoinedAt(light, "to", held);
+    const entries = rowsJoinedAt(light, "to", "itself", held);
     const toParcel = new LinkValue(parcel.link);
     const compared = rowsWhere(rowsWhere(entries, "right", toParcel), "left", toParcel);
     expect(rowsLinkedAt(entries, "right")).toBe(held);
@@ -302,10 +334,19 @@ describe("the rows that rows link to under a field", () => {
     expect(linked?.left).toBeUndefined();
   });
 
+  it("are those on the right as they stand there, whatever kind of rows is on the left, and the types say no kind of them", () => {
+    const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
+    const linked = rowsLinkedAt(rowsJoinedAt(rowsWhere(held, "weight", 2), "to", "closure", held), "right");
+    expect(linked).toBe(held);
+    expectTypeOf(linked).toEqualTypeOf<RowsExpression | undefined>();
+    // @ts-expect-error the rows on the right are not told to be of the kind of those on the left.
+    expect(linked?.field).toBeUndefined();
+  });
+
   it("are told to give a schema and no more where the rows are of a kind that is not declared here", () => {
     const counted = { of: "rowsCounted", rowSchema: parcel } as const;
     const linked = rowsLinkedAt(
-      rowsWhere(rowsJoinedAt(counted, "to", counted), "left", new LinkValue(parcel.link)),
+      rowsWhere(rowsJoinedAt(counted, "to", "closure", counted), "left", new LinkValue(parcel.link)),
       "left",
     );
     expect(linked).toBe(counted);
@@ -316,6 +357,7 @@ describe("the rows that rows link to under a field", () => {
     expect(rowsLinkedAt(parcels.expression, "to")).toBeUndefined();
     expect(rowsLinkedAt(receipts.expression, "parcel")).toBeUndefined();
     expect(rowsLinkedAt(receiptsOfParcels.union(receiptsOfParcels).expression, "left")).toBeUndefined();
+    expect(rowsLinkedAt(receipts.rowsJoinedAt("parcel", heldBlobs).expression, "right")).toBeUndefined();
   });
 });
 

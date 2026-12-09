@@ -9,8 +9,8 @@ import {
 } from "@estoc/object";
 import {
   fieldValueOf,
+  type MembersExpression,
   type RowsExpression,
-  type RowsJoinedAt,
   type RowsUnion,
   type TakenValue,
   valueKeptAs,
@@ -32,7 +32,7 @@ import {
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
-import { givesObjects, holdsColumnOf } from "./expression.ts";
+import { givesObjects, holdsColumnOf, isMembers } from "./expression.ts";
 
 export interface Row {
   readonly source: Link<unknown>;
@@ -79,18 +79,40 @@ function sqlPlacing<F extends ValueMap>(rowSchema: Schema<F>, { object, place }:
     )})`;
 }
 
-function* sqlFilling<F extends ValueMap>(
-  rowSchema: Schema<F>,
-  placedObjects: Iterable<PlacedObject<F>>,
-  blobCount: number,
-): Iterable<Sql> {
+const linksOfBlobsDefinition = encodeObject(schema("Links Of Blobs", {}), {}).link;
+
+/**
+ * why: a link is kept with no place of the blob that holds it. A snapshot holds the closure of each
+ * of its blobs, so what is reached of one of them is of the snapshot, whatever the table was filled with since.
+ */
+const sqlMakingLinks = sql`
+  CREATE TABLE IF NOT EXISTS tables.links (
+    blob TEXT NOT NULL,
+    link TEXT NOT NULL,
+    PRIMARY KEY (blob, link)
+  ) WITHOUT ROWID`;
+
+function* sqlFilling(definition: Link<unknown>, blobCount: number, kept: Iterable<Sql>): Iterable<Sql> {
   // why: the count goes first, so the transaction starts by writing and waits for another connection that
   // is writing to the file; one that starts by reading is refused as it comes to write.
   yield sql`
-    INSERT INTO tables.filled VALUES (${definitionOf(rowSchema)}, ${blobCount})
+    INSERT INTO tables.filled VALUES (${definition}, ${blobCount})
     ON CONFLICT (definition) DO UPDATE SET blobCount = max(blobCount, excluded.blobCount)`;
+  yield* kept;
+}
+
+function* sqlPlacingEach<F extends ValueMap>(
+  rowSchema: Schema<F>,
+  placedObjects: Iterable<PlacedObject<F>>,
+): Iterable<Sql> {
   yield sqlMaking(rowSchema);
   for (const placedObject of placedObjects) yield sqlPlacing(rowSchema, placedObject);
+}
+
+function* sqlKeepingLinks(linksByBlob: ReadonlyMap<Link<unknown>, Iterable<Link<unknown>>>): Iterable<Sql> {
+  yield sqlMakingLinks;
+  for (const [blob, links] of linksByBlob)
+    for (const link of links) yield sql`INSERT OR IGNORE INTO tables.links VALUES (${blob}, ${link})`;
 }
 
 const columnNamesOf = (union: RowsUnion<RowsExpression>): string[] => [
@@ -99,6 +121,8 @@ const columnNamesOf = (union: RowsUnion<RowsExpression>): string[] => [
 ];
 
 type Side = "left" | "right";
+
+type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
 
 const columnNameOn = (linkName: string, fieldName: string): string => `${linkName}.${fieldName}`;
 
@@ -112,20 +136,49 @@ function columnTakenBy(taken: TakenValue): Sql {
  * the same statement. A link that the statement has not is left out, and so is a field of a side
  * that is one.
  */
-function sqlRowsJoined(expression: RowsJoinedAt<RowsExpression>, blobCount: number): Sql {
-  const columnsOn = (side: Side) => {
-    const [rows, row] = [expression[side], verbatim(`${side}Row`)];
+function sqlRowsJoined(expression: JoinedRows, blobCount: number): Sql {
+  const { left, field, reach, right } = expression;
+  const columnsOf = (rows: RowsExpression, side: Side) => {
+    const row = verbatim(`${side}Row`);
     const fieldNames = fieldNamesOf(rows.rowSchema).filter((fieldName) => holdsColumnOf(rows, fieldName));
     return [
       ...(givesObjects(rows) ? [sql`${row}._source AS ${quoted(side)}`] : []),
       ...fieldNames.map((fieldName) => sql`${row}.${quoted(fieldName)} AS ${quoted(columnNameOn(side, fieldName))}`),
     ];
   };
+  const [leftRows, linked] = [sqlRowsOf(left, blobCount), sql`leftRow.${quoted(field)}`];
+  const columns = [
+    ...columnsOf(left, "left"),
+    ...(isMembers(right) ? [sql`rightRow._source AS "right"`] : columnsOf(right, "right")),
+  ];
+  const rightRows = isMembers(right) ? sqlMembersOf(right, blobCount) : sqlRowsOf(right, blobCount);
+  if (reach === "itself")
+    return sql`
+      SELECT ${joined(columns, ", ")}
+      FROM (${leftRows}) leftRow
+      JOIN (${rightRows}) rightRow ON rightRow._source = ${linked}`;
   return sql`
-    SELECT ${joined([...columnsOn("left"), ...columnsOn("right")], ", ")}
-    FROM (${sqlRowsOf(expression.left, blobCount)}) leftRow
-    JOIN (${sqlRowsOf(expression.right, blobCount)}) rightRow
-      ON leftRow.${quoted(expression.field)} = rightRow._source`;
+    SELECT ${joined(columns, ", ")}
+    FROM (${leftRows}) leftRow
+    JOIN (${reach === "links" ? sqlLinksOfBlobs : sqlClosuresLinkedAt(leftRows, field)}) reached ON reached.blob = ${linked}
+    JOIN (${rightRows}) rightRow ON rightRow._source = reached.link`;
+}
+
+const sqlLinksOfBlobs = sql`SELECT blob, link FROM tables.links`;
+
+const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
+  WITH RECURSIVE closure (blob, link) AS (
+    SELECT linking.${quoted(field)}, linking.${quoted(field)} FROM (${rows}) linking
+    UNION
+    SELECT closure.blob, held.link FROM closure JOIN tables.links held ON held.blob = closure.link
+  )
+  SELECT blob, link FROM closure`;
+
+function sqlMembersOf(members: MembersExpression, blobCount: number): Sql {
+  if (members.of === "blobs") return sql`SELECT link AS _source FROM (${firstBlobs(blobCount)})`;
+  return sql`
+    SELECT DISTINCT linking.${quoted(members.field)} AS _source
+    FROM (${sqlRowsOf(members.rows, blobCount)}) linking`;
 }
 
 function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
@@ -135,9 +188,7 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
     if (members.of === "blobs") return held;
     return sql`
       SELECT * FROM (${held}) linked
-      WHERE linked._source IN (
-        SELECT linking.${quoted(members.field)} FROM (${sqlRowsOf(members.rows, blobCount)}) linking
-      )`;
+      WHERE linked._source IN (SELECT _source FROM (${sqlMembersOf(members, blobCount)}))`;
   }
   if (expression.of === "rowsUnion") {
     // why: a union takes its columns by their places, and rows taken of others have theirs in the order they were told.
@@ -193,8 +244,11 @@ export class TablesBackend {
   }
 
   blobCountFilledOf(rowSchema: Schema): number | undefined {
-    const [filled] = this.#run(sql`SELECT blobCount FROM tables.filled WHERE definition = ${definitionOf(rowSchema)}`);
-    return filled?.blobCount as number | undefined;
+    return this.#blobCountFilledUnder(definitionOf(rowSchema));
+  }
+
+  blobCountFilledOfLinks(): number | undefined {
+    return this.#blobCountFilledUnder(linksOfBlobsDefinition);
   }
 
   linksAmongFirst(blobCount: number, skippedBlobCount: number): Link<unknown>[] {
@@ -211,7 +265,17 @@ export class TablesBackend {
    *   often it is placed, and the count only grows, so two that fill the same table leave it whole.
    */
   fill<F extends ValueMap>(rowSchema: Schema<F>, placedObjects: Iterable<PlacedObject<F>>, blobCount: number): void {
-    runInTransactionOn(this.#connection, sqlFilling(rowSchema, placedObjects, blobCount));
+    const placed = sqlPlacingEach(rowSchema, placedObjects);
+    runInTransactionOn(this.#connection, sqlFilling(definitionOf(rowSchema), blobCount, placed));
+  }
+
+  /**
+   * must: `linksByBlob` holds, for every blob among the first `blobCount` that is placed after those
+   * the links were found filled with, the links it holds.
+   */
+  fillLinks(linksByBlob: ReadonlyMap<Link<unknown>, Iterable<Link<unknown>>>, blobCount: number): void {
+    const kept = sqlKeepingLinks(linksByBlob);
+    runInTransactionOn(this.#connection, sqlFilling(linksOfBlobsDefinition, blobCount, kept));
   }
 
   /**
@@ -252,6 +316,11 @@ export class TablesBackend {
       SELECT * FROM (${sqlRowsOf(rows, blobCount)}) row
       ORDER BY ${order}
       ${limitOf(stretch)}`);
+  }
+
+  #blobCountFilledUnder(definition: Link<unknown>): number | undefined {
+    const [filled] = this.#run(sql`SELECT blobCount FROM tables.filled WHERE definition = ${definition}`);
+    return filled?.blobCount as number | undefined;
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

@@ -1,18 +1,10 @@
 import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
-import {
-  entrySchema,
-  fieldsOrderingRows,
-  fieldValueOf,
-  type RowsJoinedAt,
-  type RowsTaking,
-  rowsLinkedAt,
-  TakenFields,
-} from "@estoc/query";
+import { fieldsOrderingRows, fieldValueOf } from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { MembersExpression, RowsExpression } from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep } from "./kept-steps.ts";
-import { type FunctionTable, type Mapping, mappingOf, mappingTaking } from "./mapping.ts";
+import { type FunctionTable, type Mapping, mappingOf, mappingOfEntries, mappingTaking } from "./mapping.ts";
 import type {
   KeptObject,
   MemberQuery,
@@ -24,16 +16,6 @@ import type {
 } from "./outcomes-backend.ts";
 
 export type HeldMembersQuery = Extract<MemberQuery, { readonly of: "blobs" | "listed" }>;
-
-/**
- * why: the row on the left alone tells both links of an entry of rows joined at a link, so the entry
- * is taken of that row in a step that is kept, whatever rows are on the right.
- */
-const entriesLinkingAt = ({ left, field }: RowsJoinedAt<RowsExpression>): RowsTaking<RowsExpression> =>
-  new TakenFields(left, entrySchema, (linkField) => rowsLinkedAt(left, linkField))
-    .takingLink("left")
-    .takingField("right", field)
-    .rowsExpression();
 
 export class Source {
   readonly blobs: HeldMembersQuery;
@@ -112,9 +94,9 @@ export class Source {
       case "rowsJoinedAt":
         return {
           of: "rowsLinkingAmong",
-          rows: await this.#rowsQueryOf(entriesLinkingAt(rows)),
+          rows: await this.#outcomeRowsOf(rows.left, mappingOfEntries(rows)),
           field: "right",
-          members: await this.#rowsQueryOf(rows.right),
+          members: await this.#membersQueryOf(rows.right),
         };
     }
   }

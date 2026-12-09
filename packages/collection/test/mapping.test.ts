@@ -1,5 +1,5 @@
 import { type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
-import { entrySchema, rowsJoinedAt, rowsLinkedAt, rowsOfSchema, TakenFields } from "@estoc/query";
+import { entrySchema, type JoinReach, rowsJoinedAt, rowsLinkedAt, rowsOfSchema, TakenFields } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import type { RowsExpression } from "../src/expression.ts";
@@ -8,8 +8,7 @@ import {
   type Mapping,
   mappingNamed,
   mappingOf,
-  mappingOfEachInClosureAt,
-  mappingOfEachLinkFrom,
+  mappingOfEntries,
   mappingOfObjects,
   mappingTaking,
 } from "../src/mapping.ts";
@@ -30,10 +29,13 @@ const cardRowsOf = (rowsRead: Schema) =>
   );
 const titlesOfOwners = (linked: Schema) =>
   mappingTaking(
-    fieldsTakenOf(rowsJoinedAt(heldRowsOf(owned), "owner", heldRowsOf(linked)), titled)
+    fieldsTakenOf(rowsJoinedAt(heldRowsOf(owned), "owner", "itself", heldRowsOf(linked)), titled)
       .takingFieldAt("title", "right", "title")
       .rowsExpression(),
   );
+
+const entriesOf = (rowsRead: Schema, field: string, reach: JoinReach) =>
+  mappingOfEntries(rowsJoinedAt(heldRowsOf(rowsRead), field, reach, heldRowsOf(titled)));
 
 const linkTo = ({ link }: { readonly link: Link<unknown> }) => new LinkValue(link);
 const [noTitles, titles] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -55,10 +57,12 @@ describe("the definition of a mapping", () => {
     expect(mappingOf(titled).definition.data).toEqual({ rows: linkTo(titled) });
   });
 
-  it("holds, where each link gives a row, the schema of the rows read and the field", () => {
-    const definition = { rows: linkTo(owned), field: "owner" };
-    expect(mappingOfEachLinkFrom(owned, "owner").definition.data).toEqual(definition);
-    expect(mappingOfEachInClosureAt(owned, "owner").definition.data).toEqual(definition);
+  it("holds, where rows give the entries of a join, the schema of the rows, the field and how far the entries reach", () => {
+    expect(entriesOf(owned, "owner", "links").definition.data).toEqual({
+      rows: linkTo(owned),
+      field: "owner",
+      reach: "links",
+    });
   });
 
   it("holds, where a field is taken of what an entry links to, the link it is taken through and the schema of the rows linked to", () => {
@@ -79,8 +83,9 @@ describe("the definition of a mapping", () => {
         titlesOf(card, titled),
         cardRowsOf(card),
         mappingOf(titled),
-        mappingOfEachLinkFrom(owned, "owner"),
-        mappingOfEachInClosureAt(owned, "owner"),
+        entriesOf(owned, "owner", "itself"),
+        entriesOf(owned, "owner", "links"),
+        entriesOf(owned, "owner", "closure"),
         titlesOfOwners(card),
         mappingNamed(noTitles, titled),
       ].map(({ definition }) => definition.link);
@@ -90,7 +95,7 @@ describe("the definition of a mapping", () => {
     expect(new Set(links).size).toBe(links.length);
   });
 
-  it("has another link for other rows, other rows read, another field taken, another field or another name", () => {
+  it("has another link for other rows, other rows read, another field taken, another field, another reach or another name", () => {
     const retitled = schema("Retitled", { title: string() });
     const reowned = schema("Reowned", { owner: link(), keeper: link() });
     const named = schema("Named", { title: string(), name: string() });
@@ -101,8 +106,8 @@ describe("the definition of a mapping", () => {
       [cardRowsOf(card), cardRowsOf(named)],
       [titlesOfOwners(card), titlesOfOwners(named)],
       [mappingOf(titled), mappingOf(retitled)],
-      [mappingOfEachLinkFrom(reowned, "owner"), mappingOfEachLinkFrom(reowned, "keeper")],
-      [mappingOfEachLinkFrom(owned, "owner"), mappingOfEachLinkFrom(reowned, "owner")],
+      [entriesOf(reowned, "owner", "links"), entriesOf(reowned, "keeper", "links")],
+      [entriesOf(owned, "owner", "links"), entriesOf(reowned, "owner", "links")],
       [mappingNamed(noTitles, titled), mappingNamed(titles, titled)],
       [mappingNamed(noTitles, titled), mappingNamed(noTitles, retitled)],
     ];

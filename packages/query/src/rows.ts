@@ -4,7 +4,9 @@ import {
   type EntryData,
   type FieldGiving,
   type FieldTaking,
+  type JoinReach,
   linksAt,
+  type MemberOf,
   type MembersExpression,
   type RowsExpression,
   rowsJoinedAt,
@@ -86,12 +88,28 @@ export class Rows<F extends ValueMap> {
     return new Rows(rowsUnion([this.expression, ...others.map(({ expression }) => expression)]));
   }
 
-  rowsJoinedAt<N extends string, G extends ValueMap>(
+  rowsJoinedAt<N extends string, C extends Rows<ValueMap> | Links>(
     this: Rows<F & LinkedRow<N>>,
     field: N,
-    right: Rows<G>,
-  ): Rows<EntryData<F, G>> {
-    return new Rows(rowsJoinedAt(this.expression, field, right.expression));
+    right: C,
+  ): Rows<EntryData<F, MemberOf<C>>> {
+    return entriesOf(this, field, "itself", right);
+  }
+
+  rowsJoinedAtLinksOf<N extends string, C extends Rows<ValueMap> | Links>(
+    this: Rows<F & LinkedRow<N>>,
+    field: N,
+    right: C,
+  ): Rows<EntryData<F, MemberOf<C>>> {
+    return entriesOf(this, field, "links", right);
+  }
+
+  rowsJoinedAtClosureOf<N extends string, C extends Rows<ValueMap> | Links>(
+    this: Rows<F & LinkedRow<N>>,
+    field: N,
+    right: C,
+  ): Rows<EntryData<F, MemberOf<C>>> {
+    return entriesOf(this, field, "closure", right);
   }
 
   /**
@@ -105,15 +123,26 @@ export class Rows<F extends ValueMap> {
 }
 
 export class Links {
-  readonly #members: MembersExpression;
+  readonly members: MembersExpression;
 
   constructor(members: MembersExpression) {
-    this.#members = members;
+    this.members = members;
   }
 
   rowsOf<F extends ValueMap>(rowSchema: Schema<F>): Rows<F> {
-    return new Rows(rowsOfSchema(this.#members, rowSchema));
+    return new Rows(rowsOfSchema(this.members, rowSchema));
   }
+}
+
+function entriesOf<F extends ValueMap, C extends Rows<ValueMap> | Links>(
+  left: Rows<F>,
+  field: string,
+  reach: JoinReach,
+  right: C,
+): Rows<EntryData<F, MemberOf<C>>> {
+  const joined = rowsJoinedAt(left.expression, field, reach, right instanceof Rows ? right.expression : right.members);
+  // why: the compiler works out what a member is of the two classes together, and so of neither.
+  return new Rows(joined) as Rows<EntryData<F>> as Rows<EntryData<F, MemberOf<C>>>;
 }
 
 /** must: a blob may be an attachment or what a stranger sent as well as an object of the store's own. */

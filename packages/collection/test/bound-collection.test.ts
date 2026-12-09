@@ -32,7 +32,7 @@ const cityRowsAmong = (collection: Collection) =>
   collection.rowsOf(place).rowsTaking(cityRow).field("city", "city").rows();
 const shopRows = shopRowsAmong(heldBlobs);
 const places = heldBlobs.rowsOf(place);
-const cityOfShop = (entries: ReturnType<typeof shopRows.rowsJoinedAt<"home", { readonly city: string }>>) =>
+const cityOfShop = (entries: ReturnType<typeof shopRows.rowsJoinedAt<"home", typeof places>>) =>
   entries.rowsTaking(cityRow).fieldAt("city", "right", "city").rows();
 
 const lisbon = encodeObject(place, { city: "Lisbon" });
@@ -241,12 +241,9 @@ describe("what is made of a collection bound to a snapshot", () => {
     const bound = shopRows.boundTo(await snapshotBeforeLate());
     expect(await namesOf(bound.rowsWhere("count", 2))).toEqual(["open"]);
     expect(await citiesOf(bound.linksAt("home").rowsOf(place))).toEqual(["Lisbon", "Porto"]);
-    expect(await namesOf(bound.rowsOfEachLinkFrom("home"))).toEqual(["open", "shut"]);
+    expect(await rowsOf(bound.rowsJoinedAtLinksOf("home", heldBlobs))).toHaveLength(2);
     const closureSizeOfPlace = 3;
-    expect(await namesOf(bound.rowsOfEachInClosureAt("home"))).toEqual([
-      ...Array(closureSizeOfPlace).fill("open"),
-      ...Array(closureSizeOfPlace).fill("shut"),
-    ]);
+    expect(await rowsOf(bound.rowsJoinedAtClosureOf("home", heldBlobs))).toHaveLength(2 * closureSizeOfPlace);
     expect(await citiesOf(cityOfShop(bound.rowsJoinedAt("home", places)))).toEqual(["Lisbon", "Porto"]);
     expect(await namesOf(bound.union(shopRows.rowsWhere("count", 3)))).toEqual(["open", "shut"]);
     expect(await namesOf(shopRows.rowsWhere("count", 3).union(bound))).toEqual(["open", "shut"]);

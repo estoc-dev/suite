@@ -196,7 +196,7 @@ describe("the rows of an index where a field holds a value given", () => {
       "a row of Shop Row holds string under name, and the value given is not one",
     );
     expect(() => shopRows.rowsWhere("count", 1.5)).toThrow(
-      "a row of Shop Row holds integer under count, and the value given is not one",
+      "a row of Shop Row holds integer under count, and the value given is a number that no object holds",
     );
   });
 

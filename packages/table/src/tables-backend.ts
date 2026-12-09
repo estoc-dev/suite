@@ -1,12 +1,16 @@
 import {
   decodeValue,
   type EncodedObject,
+  encodeObject,
   encodeValue,
   type Link,
   LinkValue,
   memberOf,
+  type Schema,
   type ValueMap,
 } from "@estoc/object";
+import type { RowsExpression } from "@estoc/query";
+import { link, schema } from "@estoc/schema";
 import { firstBlobs } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -22,7 +26,6 @@ import {
   type Stretch,
   sql,
 } from "@estoc/store/sqlite";
-import type { ExpressedRows, RowsExpression, TableExpression } from "./expression.ts";
 
 export interface Row {
   readonly source: Link<unknown>;
@@ -35,31 +38,35 @@ export interface PlacedObject<F extends ValueMap> {
   readonly place: number;
 }
 
-const nameOf = ({ definition }: TableExpression): Sql => sql`tables.${quoted(definition.link)}`;
+const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<Schema>() });
 
-const fieldNamesOf = ({ rowSchema }: Pick<ExpressedRows, "rowSchema">): string[] =>
-  Object.keys(rowSchema.document.fields);
+const definitionOf = (rowSchema: Schema): Link<unknown> =>
+  encodeObject(rowsOfSchemaSchema, { rows: new LinkValue(rowSchema.link) }).link;
 
-const columnsOf = (table: TableExpression, column: (fieldName: string) => Sql): Sql =>
-  joined(fieldNamesOf(table).map(column), "");
+const nameOf = (rowSchema: Schema): Sql => sql`tables.${quoted(definitionOf(rowSchema))}`;
+
+const fieldNamesOf = ({ document }: Schema): string[] => Object.keys(document.fields);
+
+const columnsOf = (rowSchema: Schema, column: (fieldName: string) => Sql): Sql =>
+  joined(fieldNamesOf(rowSchema).map(column), "");
 
 /** why: a link is kept as a field that holds it is, so the two are equal in a statement. */
 const sourceOf = (link: Link<unknown>): Uint8Array => encodeValue(new LinkValue(link));
 
-const sqlMaking = (table: TableExpression): Sql => sql`
-  CREATE TABLE IF NOT EXISTS ${nameOf(table)} (
+const sqlMaking = (rowSchema: Schema): Sql => sql`
+  CREATE TABLE IF NOT EXISTS ${nameOf(rowSchema)} (
     _source BLOB PRIMARY KEY,
     _place INTEGER NOT NULL
-    ${columnsOf(table, (fieldName) => sql`, ${quoted(fieldName)} BLOB`)}
+    ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)} BLOB`)}
   ) WITHOUT ROWID`;
 
-function sqlPlacing<F extends ValueMap>(table: TableExpression<F>, { object, place }: PlacedObject<F>): Sql {
-  const values = fieldNamesOf(table).map((fieldName) => {
+function sqlPlacing<F extends ValueMap>(rowSchema: Schema<F>, { object, place }: PlacedObject<F>): Sql {
+  const values = fieldNamesOf(rowSchema).map((fieldName) => {
     const value = memberOf(object.data, fieldName);
     return value === undefined ? null : encodeValue(value);
   });
   return sql`
-    INSERT OR IGNORE INTO ${nameOf(table)} (_source, _place ${columnsOf(table, (fieldName) => sql`, ${quoted(fieldName)}`)})
+    INSERT OR IGNORE INTO ${nameOf(rowSchema)} (_source, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
     VALUES (${sourceOf(object.link)}, ${place} ${joined(
       values.map((value) => sql`, ${value}`),
       "",
@@ -67,30 +74,36 @@ function sqlPlacing<F extends ValueMap>(table: TableExpression<F>, { object, pla
 }
 
 function* sqlFilling<F extends ValueMap>(
-  table: TableExpression<F>,
+  rowSchema: Schema<F>,
   placedObjects: Iterable<PlacedObject<F>>,
   blobCount: number,
 ): Iterable<Sql> {
   // why: the count goes first, so the transaction starts by writing and waits for another connection that
   // is writing to the file; one that starts by reading is refused as it comes to write.
   yield sql`
-    INSERT INTO tables.filled VALUES (${table.definition.link}, ${blobCount})
+    INSERT INTO tables.filled VALUES (${definitionOf(rowSchema)}, ${blobCount})
     ON CONFLICT (definition) DO UPDATE SET blobCount = max(blobCount, excluded.blobCount)`;
-  yield sqlMaking(table);
-  for (const placedObject of placedObjects) yield sqlPlacing(table, placedObject);
+  yield sqlMaking(rowSchema);
+  for (const placedObject of placedObjects) yield sqlPlacing(rowSchema, placedObject);
 }
 
 function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
-  if (expression.of === "table") return sql`SELECT * FROM ${nameOf(expression)} WHERE _place <= ${blobCount}`;
-  if (expression.of === "rowsLinked")
+  if (expression.of === "rowsOf") {
+    const { members, rowSchema } = expression;
+    const held = sql`SELECT * FROM ${nameOf(rowSchema)} WHERE _place <= ${blobCount}`;
+    if (members.of === "blobs") return held;
     return sql`
-      SELECT * FROM (${sqlRowsOf(expression.table, blobCount)}) linked
+      SELECT * FROM (${held}) linked
       WHERE linked._source IN (
-        SELECT linking.${quoted(expression.field)} FROM (${sqlRowsOf(expression.linking, blobCount)}) linking
+        SELECT linking.${quoted(members.field)} FROM (${sqlRowsOf(members.rows, blobCount)}) linking
       )`;
+  }
   const rows = sqlRowsOf(expression.rows, blobCount);
+  // why: a value is compared as a field holds it, so the two are equal in a statement.
   if (expression.of === "rowsWhere")
-    return sql`SELECT * FROM (${rows}) compared WHERE compared.${quoted(expression.field)} = ${expression.value}`;
+    return sql`
+      SELECT * FROM (${rows}) compared
+      WHERE compared.${quoted(expression.field)} = ${encodeValue(expression.value)}`;
   const columns = expression.taken.map(([rowField, taken]) => {
     const column = taken.take === "link" ? sql`_source` : quoted(taken.name);
     return sql`read.${column} AS ${quoted(rowField)}`;
@@ -99,18 +112,18 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM (${rows}) read`;
 }
 
-function dataOf(rows: Pick<ExpressedRows, "rowSchema">, kept: Record<string, SqliteValue>): ValueMap {
-  const members = fieldNamesOf(rows).flatMap((fieldName) => {
+function dataOf(rowSchema: Schema, kept: Record<string, SqliteValue>): ValueMap {
+  const members = fieldNamesOf(rowSchema).flatMap((fieldName) => {
     const value = kept[fieldName];
     return value instanceof Uint8Array ? [[fieldName, decodeValue(value)] as const] : [];
   });
   return Object.fromEntries(members);
 }
 
-function rowOf(rows: ExpressedRows, kept: Record<string, SqliteValue>): Row {
+function rowOf(rowSchema: Schema, kept: Record<string, SqliteValue>): Row {
   const source = decodeValue(kept._source as Uint8Array);
   if (!(source instanceof LinkValue)) throw new Error("the source of a row is a link");
-  return { source: source.link, data: dataOf(rows, kept) };
+  return { source: source.link, data: dataOf(rowSchema, kept) };
 }
 
 export class TablesBackend {
@@ -128,8 +141,8 @@ export class TablesBackend {
     ]);
   }
 
-  blobCountFilledOf(table: TableExpression): number | undefined {
-    const [filled] = this.#run(sql`SELECT blobCount FROM tables.filled WHERE definition = ${table.definition.link}`);
+  blobCountFilledOf(rowSchema: Schema): number | undefined {
+    const [filled] = this.#run(sql`SELECT blobCount FROM tables.filled WHERE definition = ${definitionOf(rowSchema)}`);
     return filled?.blobCount as number | undefined;
   }
 
@@ -141,42 +154,38 @@ export class TablesBackend {
   }
 
   /**
-   * - must: `placedObjects` holds every object of the table among the first `blobCount` blobs that is
-   *   placed after those the table was found filled with.
+   * - must: `placedObjects` holds every object of `rowSchema` among the first `blobCount` blobs that is
+   *   placed after those its table was found filled with.
    * - why: nothing is read before the write to tell what is lacking. An object is kept once however
    *   often it is placed, and the count only grows, so two that fill the same table leave it whole.
    */
-  fill<F extends ValueMap>(
-    table: TableExpression<F>,
-    placedObjects: Iterable<PlacedObject<F>>,
-    blobCount: number,
-  ): void {
-    runInTransactionOn(this.#connection, sqlFilling(table, placedObjects, blobCount));
+  fill<F extends ValueMap>(rowSchema: Schema<F>, placedObjects: Iterable<PlacedObject<F>>, blobCount: number): void {
+    runInTransactionOn(this.#connection, sqlFilling(rowSchema, placedObjects, blobCount));
   }
 
   /**
    * - must: `rows` are objects, each with the link it is kept under.
    * - must: fill every table that `rows` read with the first `blobCount` blobs before.
    */
-  objectRowsInOrder(rows: ExpressedRows, blobCount: number, by: readonly string[], stretch?: Stretch): Row[] {
-    return this.#inOrder(rows, blobCount, [...by, "_source"], stretch).map((row) => rowOf(rows, row));
+  objectRowsInOrder(rows: RowsExpression, blobCount: number, by: readonly string[], stretch?: Stretch): Row[] {
+    return this.#inOrder(rows, blobCount, [...by, "_source"], stretch).map((row) => rowOf(rows.rowSchema, row));
   }
 
   /** must: fill every table that `rows` read with the first `blobCount` blobs before. */
-  rowsInOrder(rows: ExpressedRows, blobCount: number, by: readonly string[], stretch?: Stretch): ValueMap[] {
+  rowsInOrder(rows: RowsExpression, blobCount: number, by: readonly string[], stretch?: Stretch): ValueMap[] {
     // why: rows that are equal in the fields asked for go by the others, so two that read the same come in one order.
-    const others = fieldNamesOf(rows).filter((fieldName) => !by.includes(fieldName));
-    return this.#inOrder(rows, blobCount, [...by, ...others], stretch).map((row) => dataOf(rows, row));
+    const others = fieldNamesOf(rows.rowSchema).filter((fieldName) => !by.includes(fieldName));
+    return this.#inOrder(rows, blobCount, [...by, ...others], stretch).map((row) => dataOf(rows.rowSchema, row));
   }
 
   /** must: fill every table that `rows` read with the first `blobCount` blobs before. */
-  rowCountOf({ expression }: ExpressedRows, blobCount: number): number {
-    const [counted] = this.#run(sql`SELECT count(*) AS rowCount FROM (${sqlRowsOf(expression, blobCount)})`);
+  rowCountOf(rows: RowsExpression, blobCount: number): number {
+    const [counted] = this.#run(sql`SELECT count(*) AS rowCount FROM (${sqlRowsOf(rows, blobCount)})`);
     return counted?.rowCount as number;
   }
 
   #inOrder(
-    { expression }: ExpressedRows,
+    rows: RowsExpression,
     blobCount: number,
     by: readonly string[],
     stretch?: Stretch,
@@ -187,7 +196,7 @@ export class TablesBackend {
       ", ",
     );
     return this.#run(sql`
-      SELECT * FROM (${sqlRowsOf(expression, blobCount)}) row
+      SELECT * FROM (${sqlRowsOf(rows, blobCount)}) row
       ORDER BY ${order}
       ${limitOf(stretch)}`);
   }

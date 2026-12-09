@@ -1,211 +1,151 @@
-import {
-  type EncodedObject,
-  encodeObject,
-  encodeSchema,
-  encodeValue,
-  LinkValue,
-  linkOf,
-  ObjectValue,
-  objectFormat,
-  rootSchema,
-  setOf,
-} from "@estoc/object";
-import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
+import { type EncodedObject, encodeObject, encodeValue, LinkValue, linkOf } from "@estoc/object";
+import { heldBlobs } from "@estoc/query";
+import { type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it, vi } from "vitest";
-import { CollectionQueryable, heldObjectsOf } from "../../collection/src/index.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { Stretch, TableQueryable, tableOf } from "../src/index.ts";
+import { TableQueryable } from "../src/index.ts";
 
-const card = schema("Card", {
-  at: integer(),
-  to: link(),
-  isOpen: boolean(),
-  name: string(),
-  seal: optional(bytes()),
-  rank: optional(integer()),
-  tags: set(string()),
-  lines: array(integer()),
-  extra: optional(any()),
-});
-const cards = tableOf(card);
+const card = schema("Card", { at: integer(), to: link(), name: string() });
+const cards = heldBlobs.rowsOf(card);
 const other = schema("Other", { at: integer() });
 
 type Card = EncodedObject<DataOf<typeof card>>;
 
-const utf8 = (text: string) => new TextEncoder().encode(text);
-const [here, there] = [utf8("here"), utf8("there")];
+const here = new TextEncoder().encode("here");
 
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
-  encodeObject(card, {
-    at: 0,
-    to: new LinkValue(linkOf(here)),
-    isOpen: false,
-    name: "",
-    tags: setOf<string>([]),
-    lines: [],
-    ...data,
-  });
+  encodeObject(card, { at: 0, to: new LinkValue(linkOf(here)), name: "", ...data });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const write = (store: Store, ...written: readonly { readonly bytes: Uint8Array }[]) =>
-  store.commit({
-    roots: written.map(({ bytes }) => linkOf(bytes)),
-    blobs: [...written.map(({ bytes }) => bytes), here, there, ...card.blobs, ...other.blobs],
-  });
+const blobsWith = (written: readonly EncodedObject[]) => [
+  ...written.map(({ bytes }) => bytes),
+  here,
+  ...card.blobs,
+  ...other.blobs,
+];
 
-const linksOf = (rows: readonly EncodedObject[]) => rows.map(({ link }) => link);
+const hold = (store: Store, ...written: readonly EncodedObject[]) =>
+  store.commit({ roots: written.map(({ link }) => link), blobs: blobsWith(written) });
+
+const record = (store: Store, ...written: readonly EncodedObject[]) =>
+  store.commit({ statements: written.map(({ link }) => link), blobs: blobsWith(written) });
 
 const tablesKeptOn = ({ connection }: SqliteStore) =>
   runOn(connection, sql`SELECT name FROM tables.sqlite_schema WHERE type = 'table' AND name <> 'filled'`).map(
-    ({ name }) => name,
+    ({ name }) => name as string,
   );
 
-const varied: readonly Card[] = [
-  cardOf({ at: 300, rank: 2, to: new LinkValue(linkOf(there)) }),
-  cardOf({ at: 5, rank: 2 }),
-  cardOf({ at: 5, isOpen: true }),
-  cardOf({ at: 70_000, rank: 0, name: "Zoë", seal: Uint8Array.of(0, 255), tags: setOf(["b", "a"]), lines: [3, 1, 3] }),
-  cardOf({ at: 2 ** 40, rank: 24, extra: { nested: [{ deep: new LinkValue(linkOf(there)) }, "text", 7] } }),
-  cardOf({ at: 23, rank: 2, extra: false }),
-];
+const varied: readonly Card[] = [cardOf({ at: 300 }), cardOf({ at: 5 }), cardOf({ at: 23 })];
 
-describe("the rows of a table of a schema", () => {
-  it("are the objects that name the schema and fit it, and go by counts, links, booleans and absent values as the rows of a collection of the same snapshot do", async () => {
+describe("the rows a table queryable reads", () => {
+  it("go by a string in the order of the bytes it is written to, the shorter first", async () => {
     const store = newStore();
-    const misfit = { bytes: objectFormat.encode(new ObjectValue(card.link, { at: "soon" })) };
-    await write(store, ...varied.slice(0, 3), encodeObject(other, { at: 1 }), misfit, { bytes: utf8("no object") });
-    await write(store, ...varied.slice(3));
-    const snapshot = await store.snapshot();
-    const collection = heldObjectsOf(card).rowsOf(card).boundTo(new CollectionQueryable(store).collectionOf(snapshot));
-    const queryable = new TableQueryable(store);
-
-    expect(linksOf(await queryable.rowsOf(snapshot, cards, [])).toSorted()).toEqual(linksOf(varied).toSorted());
-    const orders = [[], ["at"], ["rank", "at"], ["to", "rank"], ["isOpen", "rank"], ["rank"]] as const;
-    for (const by of orders) {
-      const ordered = collection.orderedBy(...by);
-      expect(linksOf(await queryable.rowsOf(snapshot, cards, by))).toEqual(linksOf(await ordered.rowsFrom(0, 10)));
-      expect(linksOf(await queryable.rowsOf(snapshot, cards, by, new Stretch(2, 3)))).toEqual(
-        linksOf(await ordered.rowsFrom(2, 3)),
-      );
-    }
+    const names = ["alice", "Bob", "Al", "Zoë", "Bobby", "Alice"];
+    await hold(store, ...names.map((name) => cardOf({ name })));
+    const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["name"]);
+    expect(rows.map(({ data }) => data.name)).toEqual(["Al", "Bob", "Zoë", "Alice", "Bobby", "alice"]);
   });
 
-  it("are each written to the bytes of the blob it came of", async () => {
+  it("go by an integer in the order of the bytes it is written to, those below zero last and the least of them at the end", async () => {
     const store = newStore();
-    await write(store, ...varied);
+    await hold(store, ...[-24, 24, -1, 0, -2, 1].map((at) => cardOf({ at })));
     const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"]);
-    expect(rows).toHaveLength(varied.length);
-    for (const row of rows) expect(row.bytes).toEqual(await store.get(row.link));
+    expect(rows.map(({ data }) => data.at)).toEqual([0, 1, 24, -1, -2, -24]);
   });
 
-  it("hold a schema that is an object of its own as the blob it is, beside one written to it with the same fields", async () => {
+  it("go by the fields asked for where they are taken of others, and those equal in them by the other fields", async () => {
+    const crate = schema("Crate", { weight: integer(), at: integer(), note: string(), from: link() });
+    const load = schema("Load", { weight: integer(), at: integer(), note: string() });
+    const loads = heldBlobs
+      .rowsOf(crate)
+      .rowsTaking(load)
+      .field("note", "note")
+      .field("weight", "weight")
+      .field("at", "at")
+      .rows();
     const store = newStore();
-    const queryable = new TableQueryable(store);
-    const schemas = tableOf(rootSchema);
-    await store.commit({ roots: [rootSchema.link], blobs: [rootSchema.bytes] });
-    const alone = await store.snapshot();
-    const written = encodeSchema(rootSchema.document);
-    await store.commit({ roots: [written.link], blobs: [written.bytes] });
+    const crates = [
+      { weight: 2, at: 9, note: "" },
+      { weight: 2, at: 4, note: "b" },
+      { weight: 2, at: 4, note: "a" },
+      { weight: 1, at: 8, note: "" },
+    ].map((data) => encodeObject(crate, { ...data, from: new LinkValue(linkOf(here)) }));
+    await store.commit({
+      roots: crates.map(({ link }) => link),
+      blobs: [...crates.map(({ bytes }) => bytes), here, ...crate.blobs],
+    });
 
-    for (const [snapshot, links] of [
-      [alone, [rootSchema.link]],
-      [await store.snapshot(), [rootSchema.link, written.link]],
-    ] as const) {
-      const rows = await queryable.rowsOf(snapshot, schemas, []);
-      expect(linksOf(rows).toSorted()).toEqual(links.toSorted());
-      for (const row of rows) expect(row.bytes).toEqual(await snapshot.get(row.link));
-    }
+    const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), loads, ["weight"]);
+    expect(rows.map(({ data }) => [data.weight, data.at, data.note])).toEqual([
+      [1, 8, ""],
+      [2, 4, "a"],
+      [2, 4, "b"],
+      [2, 9, ""],
+    ]);
   });
 
   it("are refused where the file holds under a field another value than the blob does", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await write(store, cardOf({ at: 5 }));
+    await hold(store, cardOf({ at: 5 }));
     const snapshot = await store.snapshot();
     await queryable.rowsOf(snapshot, cards, []);
-    runOn(store.connection, sql`UPDATE tables.${quoted(cards.definition.link)} SET "at" = ${encodeValue(6)}`);
+    const [table] = tablesKeptOn(store) as [string];
+    runOn(store.connection, sql`UPDATE tables.${quoted(table)} SET "at" = ${encodeValue(6)}`);
     await expect(queryable.rowsOf(snapshot, cards, [])).rejects.toThrow("is another blob");
   });
 
-  it("are none in a stretch that counts none", async () => {
-    const store = newStore();
-    await write(store, ...varied);
-    expect(await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"], new Stretch(1, 0))).toEqual(
-      [],
-    );
-  });
-
-  it("go by a string in the order of the bytes it is written to, the shorter first", async () => {
-    const store = newStore();
-    const names = ["alice", "Bob", "Al", "Zoë", "Bobby", "Alice"];
-    await write(store, ...names.map((name) => cardOf({ name })));
-    const rows = await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["name"]);
-    expect(rows.map(({ data }) => data.name)).toEqual(["Al", "Bob", "Zoë", "Alice", "Bobby", "alice"]);
-  });
-
-  it("are those of the snapshot read, also once the table holds what was written after it", async () => {
+  it("are refused of a schema with two fields named alike but for the case of ASCII letters, and no table is made", async () => {
+    const cased = schema("Cased", { value: integer(), VALUE: integer() });
     const store = newStore();
     const queryable = new TableQueryable(store);
-    const [first, second, third] = varied as [Card, Card, Card];
-    await write(store, first);
-    const early = await store.snapshot();
-    await write(store, second);
-    const middle = await store.snapshot();
-    await write(store, third);
-    const late = await store.snapshot();
+    const snapshot = await store.snapshot();
+    const refusal = "Cased has the fields VALUE and value, which are one column of a table";
+    const linked = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(cased);
+    const taken = cards.rowsTaking(cased).field("value", "at").field("VALUE", "at").rows();
 
-    expect(linksOf(await queryable.rowsOf(middle, cards, ["at"]))).toEqual(linksOf([second, first]));
-    expect(linksOf(await queryable.rowsOf(late, cards, ["at", "isOpen"]))).toEqual(linksOf([second, third, first]));
-    expect(linksOf(await queryable.rowsOf(early, cards, ["at"]))).toEqual(linksOf([first]));
-    expect(linksOf(await queryable.rowsOf(middle, cards, ["at"]))).toEqual(linksOf([second, first]));
-  });
-
-  it("are counted as far as the snapshot read", async () => {
-    const store = newStore();
-    const queryable = new TableQueryable(store);
-    await write(store, ...varied.slice(0, 2), encodeObject(other, { at: 1 }));
-    const early = await store.snapshot();
-    await write(store, ...varied.slice(2));
-
-    expect(await queryable.rowCountOf(await store.snapshot(), cards)).toBe(varied.length);
-    expect(await queryable.rowCountOf(early, cards)).toBe(2);
-  });
-
-  it("are refused on a snapshot of another store", async () => {
-    const snapshot = await newStore().snapshot();
-    await expect(new TableQueryable(newStore()).rowsOf(snapshot, cards, [])).rejects.toThrow(
-      "the snapshot is of another store",
-    );
+    for (const rows of [heldBlobs.rowsOf(cased), linked, taken, taken.rowsWhere("value", 1)]) {
+      await expect(queryable.rowsOf(snapshot, rows, [])).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+    }
+    const linkedByCased = heldBlobs.rowsOf(cased).rowsTaking(schema("Count", { count: integer() }));
+    await expect(queryable.rowCountOf(snapshot, linkedByCased.field("count", "value").rows())).rejects.toThrow(refusal);
+    expect(tablesKeptOn(store)).toEqual([]);
   });
 });
 
 describe("a table", () => {
-  it("is made as it is first read, and not as it is declared or as an object of its schema is written", async () => {
+  it("is made as it is first read, and not as rows are declared or as an object of its schema is written", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await write(store, ...varied, encodeObject(other, { at: 1 }));
-    tableOf(other);
+    await hold(store, ...varied, encodeObject(other, { at: 1 }));
+    heldBlobs.rowsOf(other);
     expect(tablesKeptOn(store)).toEqual([]);
     await queryable.rowsOf(await store.snapshot(), cards, []);
-    expect(tablesKeptOn(store)).toEqual([cards.definition.link]);
+    expect(tablesKeptOn(store)).toHaveLength(1);
   });
 
-  it("is read before any blob is written, and holds no row", async () => {
-    const store = newStore();
-    expect(await new TableQueryable(store).rowsOf(await store.snapshot(), cards, ["at"])).toEqual([]);
-  });
-
-  it("is one with another declared of the same schema", async () => {
+  it("is one for rows declared again of the same schema", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await write(store, ...varied);
+    await hold(store, ...varied);
     const snapshot = await store.snapshot();
     const rows = await queryable.rowsOf(snapshot, cards, ["at"]);
-    expect(await queryable.rowsOf(snapshot, tableOf(card), ["at"])).toEqual(rows);
-    expect(tablesKeptOn(store)).toEqual([cards.definition.link]);
+    expect(await queryable.rowsOf(snapshot, heldBlobs.rowsOf(card), ["at"])).toEqual(rows);
+    expect(tablesKeptOn(store)).toHaveLength(1);
+  });
+
+  it("is made for each schema read, also where rows are taken of those that others link to", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    await record(store, ...varied);
+    const moment = schema("Moment", { at: integer() });
+    const moments = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(card).rowsTaking(moment);
+    await queryable.rowsOf(await store.snapshot(), moments.field("at", "at").rows(), []);
+    expect(tablesKeptOn(store)).toHaveLength(2);
   });
 
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
@@ -219,15 +159,15 @@ describe("a table", () => {
       return blobsRead.mock.calls.length;
     };
 
-    const early = await store.snapshotAt(await write(store, first));
-    const blobCount = await write(store, second);
+    const early = await store.snapshotAt(await hold(store, first));
+    const blobCount = await hold(store, second);
     const middle = await store.snapshotAt(blobCount);
     expect(await countReadBy(() => queryable.rowsOf(middle, cards, []))).toBe(blobCount);
     expect(await countReadBy(() => queryable.rowsOf(middle, cards, ["at"]))).toBe(0);
     expect(await countReadBy(() => queryable.rowsOf(early, cards, []))).toBe(0);
 
-    const late = await store.snapshotAt(await write(store, third));
+    const late = await store.snapshotAt(await hold(store, third));
     expect(await countReadBy(() => queryable.rowsOf(late, cards, []))).toBe(late.blobCount - blobCount);
-    expect(await countReadBy(() => queryable.rowsOf(late, tableOf(other), []))).toBe(late.blobCount);
+    expect(await countReadBy(() => queryable.rowsOf(late, heldBlobs.rowsOf(other), []))).toBe(late.blobCount);
   });
 });

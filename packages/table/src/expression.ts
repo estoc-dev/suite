@@ -1,52 +1,33 @@
-import { type EncodedObject, encodeObject, LinkValue, type Schema, type ValueMap } from "@estoc/object";
-import { link, schema } from "@estoc/schema";
-
-const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<Schema>() });
-
-export type TakenValue = { readonly take: "field"; readonly name: string } | { readonly take: "link" };
-
-export interface TableExpression<F extends ValueMap = ValueMap> {
-  readonly of: "table";
-  readonly definition: EncodedObject;
-  readonly rowSchema: Schema<F>;
-}
-
-/**
- * must: one that is made names no field that the rows it reads have not, and takes a link only of
- * rows that are objects, since a statement is written from it with nothing checked again.
- */
-export type RowsExpression =
-  | TableExpression
-  | {
-      readonly of: "rowsLinked";
-      readonly table: TableExpression;
-      readonly linking: RowsExpression;
-      readonly field: string;
-    }
-  | { readonly of: "rowsWhere"; readonly rows: RowsExpression; readonly field: string; readonly value: Uint8Array }
-  | {
-      readonly of: "rowsTaking";
-      readonly rows: RowsExpression;
-      readonly taken: readonly (readonly [rowField: string, taken: TakenValue])[];
-    };
-
-export interface ExpressedRows {
-  readonly rowSchema: Schema;
-  readonly expression: RowsExpression;
-}
-
-export const tableExpressionOf = <F extends ValueMap>(rowSchema: Schema<F>): TableExpression<F> => ({
-  of: "table",
-  definition: encodeObject(rowsOfSchemaSchema, { rows: new LinkValue(rowSchema.link) }),
-  rowSchema,
-});
+import type { Schema } from "@estoc/object";
+import type { MembersExpression, RowsExpression } from "@estoc/query";
 
 /** why: asked of the expression and not of the class of the rows, since a statement is written from the expression alone. */
 export const givesObjects = (expression: RowsExpression): boolean =>
-  expression.of === "rowsWhere" ? givesObjects(expression.rows) : expression.of !== "rowsTaking";
+  expression.of === "rowsWhere" ? givesObjects(expression.rows) : expression.of === "rowsOf";
 
-export function tablesReadBy(expression: RowsExpression): TableExpression[] {
-  if (expression.of === "table") return [expression];
-  if (expression.of === "rowsLinked") return [expression.table, ...tablesReadBy(expression.linking)];
-  return tablesReadBy(expression.rows);
+const schemasReadAmong = (members: MembersExpression): Schema[] =>
+  members.of === "blobs" ? [] : schemasOfTablesReadBy(members.rows);
+
+export const schemasOfTablesReadBy = (expression: RowsExpression): Schema[] =>
+  expression.of === "rowsOf"
+    ? [expression.rowSchema, ...schemasReadAmong(expression.members)]
+    : schemasOfTablesReadBy(expression.rows);
+
+// why: SQLite takes two names of columns for one where they differ in the case of ASCII letters alone.
+const columnNameOf = (fieldName: string): string => fieldName.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+function requireColumnOfEachField({ document }: Schema): void {
+  const fieldNames = new Map<string, string>();
+  for (const fieldName of Object.keys(document.fields)) {
+    const other = fieldNames.get(columnNameOf(fieldName));
+    if (other !== undefined)
+      throw new Error(`${document.title} has the fields ${other} and ${fieldName}, which are one column of a table`);
+    fieldNames.set(columnNameOf(fieldName), fieldName);
+  }
+}
+
+export function requireColumnsOfRowsIn(expression: RowsExpression): void {
+  requireColumnOfEachField(expression.rowSchema);
+  if (expression.of !== "rowsOf") requireColumnsOfRowsIn(expression.rows);
+  else if (expression.members.of === "linksAt") requireColumnsOfRowsIn(expression.members.rows);
 }

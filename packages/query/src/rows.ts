@@ -1,27 +1,21 @@
+import { type EncodedObject, type Field, type LinkValue, type Schema, typeNameOf, type ValueMap } from "@estoc/object";
 import {
-  type EncodedObject,
-  encodeValue,
-  type Field,
-  type LinkValue,
-  type Schema,
-  typeNameOf,
-  type ValueMap,
-} from "@estoc/object";
-import { type ExpressedRows, type RowsExpression, type TakenValue, tableExpressionOf } from "./expression.ts";
-
-function fieldOf({ document }: Schema, name: string): Field {
-  const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
-  if (field === undefined) throw new Error(`a row of ${document.title} has no field ${name}`);
-  return field;
-}
+  type ComparedValue,
+  fieldOf,
+  linksAt,
+  type MembersExpression,
+  type RowsExpression,
+  rowsOfSchema,
+  rowsWhere,
+  type TakenField,
+  type TakenValue,
+} from "./expression.ts";
 
 type FieldGiving<F extends ValueMap, T> = { [M in keyof F & string]: [F[M]] extends [T] ? M : never }[keyof F & string];
 
 type FieldTaking<G extends ValueMap, T> = { [N in keyof G & string]: [T] extends [G[N]] ? N : never }[keyof G & string];
 
-type TakenField = readonly [rowField: string, taken: TakenValue];
-
-export class TakenFields<R extends ExpressedRows, G extends ValueMap> {
+export class TakenFields<R extends Rows<ValueMap>, G extends ValueMap> {
   readonly rowsRead: R;
   readonly #rowSchema: Schema<G>;
   readonly #fields: readonly TakenField[];
@@ -52,7 +46,12 @@ export class TakenFields<R extends ExpressedRows, G extends ValueMap> {
     const untold = Object.keys(fields).filter((name) => !this.#isTold(name));
     if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
     if (this.#fields.length === 0) throw new Error(`rows of ${title} take no field, and so read nothing`);
-    return new Rows(this.#rowSchema, { of: "rowsTaking", rows: this.rowsRead.expression, taken: this.#fields });
+    return new Rows({
+      of: "rowsTaking",
+      rows: this.rowsRead.expression,
+      rowSchema: this.#rowSchema,
+      taken: this.#fields,
+    });
   }
 
   #told(rowField: string): string {
@@ -116,40 +115,21 @@ export class PartialObjectRows<F extends ValueMap, G extends ValueMap> extends P
   }
 }
 
-type ComparedValue = LinkValue<unknown> | string | number | boolean;
-
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
-type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
+export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
 
-function expressionWhere({ rowSchema, expression }: ExpressedRows, field: string, value: ComparedValue) {
-  fieldOf(rowSchema, field);
-  // why: a value is compared as a field holds it, so the two are equal in a statement.
-  return { of: "rowsWhere", rows: expression, field, value: encodeValue(value) } as const;
-}
+export type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
 
-type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
-
-// why: SQLite takes two names of columns for one where they differ in the case of ASCII letters alone.
-const columnNameOf = (fieldName: string): string => fieldName.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
-
-function requireColumnOfEachField({ document }: Schema): void {
-  const fieldNames = new Map<string, string>();
-  for (const fieldName of Object.keys(document.fields)) {
-    const other = fieldNames.get(columnNameOf(fieldName));
-    if (other !== undefined)
-      throw new Error(`${document.title} has the fields ${other} and ${fieldName}, which are one column of a table`);
-    fieldNames.set(columnNameOf(fieldName), fieldName);
-  }
-}
-
+/** why: it is bound to no store, so a module declares the rows it reads with no queryable at hand. */
 export class Rows<F extends ValueMap> {
-  readonly rowSchema: Schema<F>;
-  readonly expression: RowsExpression;
+  readonly expression: RowsExpression<F>;
 
-  constructor(rowSchema: Schema<F>, expression: RowsExpression) {
-    requireColumnOfEachField(rowSchema);
-    this.rowSchema = rowSchema;
+  constructor(expression: RowsExpression<F>) {
     this.expression = expression;
+  }
+
+  get rowSchema(): Schema<F> {
+    return this.expression.rowSchema;
   }
 
   rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialRows<F, G> {
@@ -157,7 +137,7 @@ export class Rows<F extends ValueMap> {
   }
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
-    return new Rows(this.rowSchema, expressionWhere(this, field, value));
+    return new Rows(rowsWhere(this.expression, field, value));
   }
 
   /**
@@ -166,33 +146,32 @@ export class Rows<F extends ValueMap> {
    * store, ask whether a Record links to it.
    */
   linksAt<N extends string>(this: Rows<LinkedRow<N>>, field: N): Links {
-    fieldOf(this.rowSchema, field);
-    return new Links(this.expression, field);
+    return new Links(linksAt(this.expression, field));
   }
 }
 
-/** why: set apart from rows that are taken of others, which are no blobs of the store and so have no link to take. */
+/** why: set apart from rows that are taken of others, since the store may hold no blob of such a row, so its link is not taken. */
 export class ObjectRows<F extends ValueMap> extends Rows<F> {
   override rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialObjectRows<F, G> {
     return new PartialObjectRows(new TakenFields(this, rowSchema));
   }
 
   override rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): ObjectRows<F> {
-    return new ObjectRows(this.rowSchema, expressionWhere(this, field, value));
+    return new ObjectRows(rowsWhere(this.expression, field, value));
   }
 }
 
 export class Links {
-  readonly #linking: RowsExpression;
-  readonly #field: string;
+  readonly #members: MembersExpression;
 
-  constructor(linking: RowsExpression, field: string) {
-    this.#linking = linking;
-    this.#field = field;
+  constructor(members: MembersExpression) {
+    this.#members = members;
   }
 
   rowsOf<F extends ValueMap>(rowSchema: Schema<F>): ObjectRows<F> {
-    const table = tableExpressionOf(rowSchema);
-    return new ObjectRows(rowSchema, { of: "rowsLinked", table, linking: this.#linking, field: this.#field });
+    return new ObjectRows(rowsOfSchema(this.#members, rowSchema));
   }
 }
+
+/** must: a blob may be an attachment or what a stranger sent as well as an object of the store's own. */
+export const heldBlobs: Links = new Links({ of: "blobs" });

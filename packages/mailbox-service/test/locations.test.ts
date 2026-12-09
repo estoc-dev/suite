@@ -22,7 +22,7 @@ async function queryableHolding(
 }
 
 const locationsIn = async (queryable: CollectionQueryable) =>
-  dataOf(locations.boundTo(queryable.collectionOf(await queryable.store.snapshot())));
+  dataOf(queryable.sourceAt(await queryable.store.snapshot()), locations);
 
 describe("the locations", () => {
   it("hold the identifier that signed a Service, its at and the Signature, and none of a Signature over anything else", async () => {

@@ -60,11 +60,12 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
   });
 
 async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
-  const rows = collection.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
+  const snapshot = queryable.sourceAt(await queryable.store.snapshot());
   const data: VerifiedSignatureData[] = [];
-  for await (const row of rows) data.push(row.data);
+  for (const row of await snapshot.rowsOf(collection)) data.push(row.data);
   const failedInputs: Link<unknown>[] = [];
-  for await (const failure of rows.results.rowsOf(failureSchema)) failedInputs.push(failure.data.input.link);
+  for (const failure of await snapshot.rowsOf(collection.results.rowsOf(failureSchema)))
+    failedInputs.push(failure.data.input.link);
   return { data, failedInputs };
 }
 

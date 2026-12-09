@@ -8,6 +8,7 @@ import {
   CollectionQueryable,
   failureSchema,
   heldBlobs,
+  type Source,
   successSchema,
   type UniformCollection,
 } from "../src/index.ts";
@@ -38,58 +39,50 @@ async function queryableHolding(...notes: readonly EncodedObject[]): Promise<Col
   return queryable;
 }
 
-async function linksOf(rows: AsyncIterable<EncodedObject>): Promise<Link<unknown>[]> {
-  const links: Link<unknown>[] = [];
-  for await (const { link } of rows) links.push(link);
-  return links.sort();
-}
+const linksOf = async <F extends ValueMap>(source: Source, rows: UniformCollection<F>): Promise<Link<unknown>[]> =>
+  (await source.rowsOf(rows)).map(({ link }) => link).sort();
 
-async function successesOf<F extends ValueMap>(rows: UniformCollection<F>) {
+async function successesOf<F extends ValueMap>(source: Source, rows: UniformCollection<F>) {
   const successes: (readonly [input: Link<unknown>, output: Link<unknown>])[] = [];
-  for await (const { data } of rows.results.rowsOf(successSchema)) successes.push([data.input.link, data.output.link]);
+  for (const { data } of await source.rowsOf(rows.results.rowsOf(successSchema)))
+    successes.push([data.input.link, data.output.link]);
   return successes.sort();
 }
 
 describe("the results of a uniform collection", () => {
   it("are a success of each row that a mapping gave of a member, which holds the member and the row", async () => {
     const queryable = await queryableHolding(greeting);
-    expect(await successesOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
+    expect(await successesOf(queryable.sourceAt(await queryable.store.snapshot()), words)).toEqual(
       [
         [greeting.link, wordOf("hello").link],
         [greeting.link, wordOf("world").link],
       ].sort(),
     );
-    expect(await failuresOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), words)).toEqual([]);
   });
 
   it("link, in their successes, to the rows of the collection and to no other", async () => {
     const queryable = await queryableHolding(greeting, blank, unread);
-    const outputs = (await successesOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).map(
+    const outputs = (await successesOf(queryable.sourceAt(await queryable.store.snapshot()), words)).map(
       ([, output]) => output,
     );
-    expect(outputs.sort()).toEqual(
-      await linksOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
-    );
+    expect(outputs.sort()).toEqual(await linksOf(queryable.sourceAt(await queryable.store.snapshot()), words));
   });
 
   it("are none of a member that a mapping gave no row of", async () => {
     const queryable = await queryableHolding(blank);
     expect(
-      await linksOf(
-        words.results.rowsOf(successSchema).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
-      ),
+      await linksOf(queryable.sourceAt(await queryable.store.snapshot()), words.results.rowsOf(successSchema)),
     ).toEqual([]);
     expect(
-      await linksOf(
-        words.results.rowsOf(failureSchema).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
-      ),
+      await linksOf(queryable.sourceAt(await queryable.store.snapshot()), words.results.rowsOf(failureSchema)),
     ).toEqual([]);
   });
 
   it("are one failure, and no success, of a member that a mapping threw on after it gave rows", async () => {
     const queryable = await queryableHolding(unread);
-    expect(await successesOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
-    expect(await failuresOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+    expect(await successesOf(queryable.sourceAt(await queryable.store.snapshot()), words)).toEqual([]);
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), words)).toEqual([
       { input: unread.link, error: "!unread is not read" },
     ]);
   });
@@ -101,23 +94,19 @@ describe("the results of a uniform collection", () => {
     });
     const hello = noteOf("hello");
     const queryable = await queryableHolding(hello, blank);
-    expect(await linksOf(whole.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
-      wordOf("hello").link,
-    ]);
-    expect(await failuresOf(whole.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+    expect(await linksOf(queryable.sourceAt(await queryable.store.snapshot()), whole)).toEqual([wordOf("hello").link]);
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), whole)).toEqual([
       { input: blank.link, error: "\ufffd is half a character" },
     ]);
   });
 
   it("hold in a later snapshot those of what was written since", async () => {
     const queryable = await queryableHolding(unread);
-    expect(await failuresOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toHaveLength(1);
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), words)).toHaveLength(1);
     const later = noteOf("!later");
     await queryable.store.commit({ roots: [later.link], blobs: [later.bytes] });
     expect(
-      (await failuresOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot()))))
-        .map(({ input }) => input)
-        .sort(),
+      (await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), words)).map(({ input }) => input).sort(),
     ).toEqual([unread.link, later.link].sort());
   });
 
@@ -125,21 +114,18 @@ describe("the results of a uniform collection", () => {
     const queryable = await queryableHolding(unread, noteOf("!other"));
     const ofUnread = words.results.rowsOf(failureSchema).rowsWhere("input", new LinkValue(unread.link));
     const errors: string[] = [];
-    for await (const { data } of ofUnread.boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+    for (const { data } of await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(ofUnread))
       errors.push(data.error);
     expect(errors).toEqual(["!unread is not read"]);
   });
 
   it("are, of the rows that hold a value, those of every row the value is asked of", async () => {
     const queryable = await queryableHolding(greeting, unread);
-    const hello = words.rowsWhere("word", "hello").boundTo(queryable.collectionOf(await queryable.store.snapshot()));
-    expect(await successesOf(hello)).toEqual(
-      await successesOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
-    );
-    expect(await failuresOf(hello)).toEqual(
-      await failuresOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
-    );
-    expect(await failuresOf(hello)).toHaveLength(1);
+    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
+    const hello = words.rowsWhere("word", "hello");
+    expect(await successesOf(snapshot, hello)).toEqual(await successesOf(snapshot, words));
+    expect(await failuresOf(snapshot, hello)).toEqual(await failuresOf(snapshot, words));
+    expect(await failuresOf(snapshot, hello)).toHaveLength(1);
   });
 
   it("are, of a union, the results of each collection in it, with one success where two gave the same row of a member", async () => {
@@ -148,24 +134,18 @@ describe("the results of a uniform collection", () => {
     );
     const queryable = await queryableHolding(greeting, unread);
     const ofUnion = await linksOf(
-      words
-        .union(shouted)
-        .results.rowsOf(successSchema)
-        .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
+      queryable.sourceAt(await queryable.store.snapshot()),
+      words.union(shouted).results.rowsOf(successSchema),
     );
     const ofEach = [
-      ...(await linksOf(
-        words.results.rowsOf(successSchema).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
-      )),
-      ...(await linksOf(
-        shouted.results.rowsOf(successSchema).boundTo(queryable.collectionOf(await queryable.store.snapshot())),
-      )),
+      ...(await linksOf(queryable.sourceAt(await queryable.store.snapshot()), words.results.rowsOf(successSchema))),
+      ...(await linksOf(queryable.sourceAt(await queryable.store.snapshot()), shouted.results.rowsOf(successSchema))),
     ];
     expect(ofUnion).toEqual([...new Set(ofEach)].sort());
     expect(ofUnion).toHaveLength(ofEach.length - 1);
-    expect(
-      await failuresOf(words.union(shouted).boundTo(queryable.collectionOf(await queryable.store.snapshot()))),
-    ).toEqual(await failuresOf(words.boundTo(queryable.collectionOf(await queryable.store.snapshot()))));
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), words.union(shouted))).toEqual(
+      await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), words),
+    );
   });
 
   it("are, of rows read from another collection, results whose inputs are those rows", async () => {
@@ -175,10 +155,10 @@ describe("the results of a uniform collection", () => {
       return [{ length: String(data.word.length) }];
     });
     const queryable = await queryableHolding(greeting);
-    expect(await successesOf(lengthsOfWords.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual(
-      [[wordOf("hello").link, encodeObject(lengths, { length: "5" }).link]],
-    );
-    expect(await failuresOf(lengthsOfWords.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([
+    expect(await successesOf(queryable.sourceAt(await queryable.store.snapshot()), lengthsOfWords)).toEqual([
+      [wordOf("hello").link, encodeObject(lengths, { length: "5" }).link],
+    ]);
+    expect(await failuresOf(queryable.sourceAt(await queryable.store.snapshot()), lengthsOfWords)).toEqual([
       { input: wordOf("world").link, error: "too wide" },
     ]);
   });

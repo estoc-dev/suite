@@ -8,7 +8,8 @@ import { heldKeys } from "./held-keys.ts";
  * a reading of it or the file it is kept in only to code trusted with the bytes of every key.
  */
 export async function signerFor(key: Link<unknown>, reading: Reading): Promise<Signer | undefined> {
-  const rows = heldKeys.rowsWhere("key", new LinkValue(key)).boundTo(reading.snapshot);
-  for await (const { data } of rows) return (await identityKit.secretKeys.read(data.secretKey.link, reading)).signer;
+  const rows = heldKeys.rowsWhere("key", new LinkValue(key));
+  for (const { data } of await reading.snapshot.rowsOf(rows))
+    return (await identityKit.secretKeys.read(data.secretKey.link, reading)).signer;
   return undefined;
 }

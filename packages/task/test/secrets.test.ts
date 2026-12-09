@@ -15,12 +15,6 @@ const keyTo = (secret: { readonly link: Link<unknown> }, name: string) =>
   encodeObject(keySchema, { name, secret: new LinkValue(secret.link) });
 const recordedKeys = indexOverObjects(recordedStatements, keySchema, keySchema, ({ data }) => [data]);
 
-async function listOf<T>(links: AsyncIterable<T>): Promise<T[]> {
-  const listed: T[] = [];
-  for await (const link of links) listed.push(link);
-  return listed;
-}
-
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
     const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
@@ -31,6 +25,6 @@ describe("ReceiveBundleTask", () => {
     );
     await tasksAt(queryable).run(new ReceiveBundleTask(bundle));
     expect(await queryable.store.get(secret.link)).toEqual(secret.bytes);
-    expect(await listOf(recordedKeys.boundTo(queryable.collectionOf(await queryable.store.snapshot())))).toEqual([]);
+    expect(await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(recordedKeys)).toEqual([]);
   });
 });

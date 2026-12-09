@@ -23,7 +23,7 @@ const tasksOver = (queryable: CollectionQueryable, tellBlobCount?: (blobCount: n
   new Tasks(queryable, () => NOW, tellBlobCount);
 
 const recordsOf = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
+  queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
 
 describe("Create Identity", () => {
   it.each(schemes)(
@@ -58,7 +58,7 @@ describe("Create Identity", () => {
     const { signedIdentity } = result.data;
     const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(signedIdentity.link));
     const times: number[] = [];
-    for await (const { data } of arrivals.boundTo(queryable.collectionOf(await queryable.store.snapshot())))
+    for (const { data } of await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(arrivals))
       times.push(data.at);
     expect(times).toEqual([NOW]);
   });

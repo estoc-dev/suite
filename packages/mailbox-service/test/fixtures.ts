@@ -1,7 +1,13 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CollectionQueryable, FunctionTable, recordedStatements } from "@estoc/collection";
+import {
+  CollectionQueryable,
+  FunctionTable,
+  recordedStatements,
+  type Source,
+  type UniformCollection,
+} from "@estoc/collection";
 import {
   type CurveScheme,
   ed25519,
@@ -11,7 +17,7 @@ import {
   type Signer,
   SoftwareSigner,
 } from "@estoc/identity";
-import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming, type ValueMap } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -41,20 +47,15 @@ export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonl
 
 export async function writtenObjectsIn(queryable: CollectionQueryable): Promise<Link<never>[]> {
   const links: Link<never>[] = [];
-  for (const statement of await recordedStatements
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-    .members()) {
+  for (const statement of await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)) {
     const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
     if (writtenObject !== undefined) links.push(writtenObject.data.object.link as Link<never>);
   }
   return links;
 }
 
-export async function dataOf<T>(rows: AsyncIterable<{ readonly data: T }>): Promise<T[]> {
-  const all: T[] = [];
-  for await (const { data } of rows) all.push(data);
-  return all;
-}
+export const dataOf = async <F extends ValueMap>(source: Source, rows: UniformCollection<F>): Promise<F[]> =>
+  (await source.rowsOf(rows)).map(({ data }) => data);
 
 export async function makeTemporaryPath(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "mailbox-service-"));

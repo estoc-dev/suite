@@ -1,10 +1,4 @@
-import {
-  CollectionQueryable,
-  FunctionTable,
-  recordedStatements,
-  rowsInOrderOf,
-  type UniformCollection,
-} from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, recordedStatements, type UniformCollection } from "@estoc/collection";
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
@@ -87,7 +81,7 @@ export const receive = ({ link, blobs }: HeldObject, queryable: CollectionQuerya
   tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
 
 export const recordedIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
+  queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
 
 export const blobCountOf = async (queryable: CollectionQueryable): Promise<number> =>
   (await queryable.store.snapshot()).blobCount;
@@ -105,11 +99,9 @@ export async function contactsIn(
   rows: UniformCollection<RecordedContactData> = contacts,
 ) {
   const listed: ListedContact[] = [];
-  for (const { data } of await rowsInOrderOf(
-    rows
-      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-      .orderedBy("identifier", "name", "mailbox", "card"),
-  ))
+  for (const { data } of await queryable
+    .sourceAt(await queryable.store.snapshot())
+    .rowsInOrderOf(rows.orderedBy("identifier", "name", "mailbox", "card")))
     listed.push({
       identifier: data.identifier.link,
       card: data.card.link,
@@ -129,11 +121,9 @@ export async function writtenCardsIn(
   rows: UniformCollection<WrittenCardData> = writtenCards,
 ) {
   const listed: ListedWrittenCard[] = [];
-  for (const { data } of await rowsInOrderOf(
-    rows
-      .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-      .orderedBy("identifier", "name", "mailbox", "card"),
-  ))
+  for (const { data } of await queryable
+    .sourceAt(await queryable.store.snapshot())
+    .rowsInOrderOf(rows.orderedBy("identifier", "name", "mailbox", "card")))
     listed.push({
       signedIdentity: data.signedIdentity.link,
       identifier: data.identifier.link,
@@ -158,9 +148,9 @@ export async function messagesIn(
   rows: UniformCollection<SignedMessageData> = messages,
 ): Promise<ListedMessage[]> {
   const listed: ListedMessage[] = [];
-  for (const { data } of await rowsInOrderOf(
-    rows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at", "message"),
-  ))
+  for (const { data } of await queryable
+    .sourceAt(await queryable.store.snapshot())
+    .rowsInOrderOf(rows.orderedBy("at", "message")))
     listed.push({
       from: data.from.link,
       message: data.message.link,
@@ -175,9 +165,9 @@ export async function messagesWithOutboundIn(
   queryable: CollectionQueryable,
 ): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
   const listed: [message: Link<unknown>, hasOutbound: boolean][] = [];
-  for (const { data } of await rowsInOrderOf(
-    messages.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at", "message"),
-  ))
+  for (const { data } of await queryable
+    .sourceAt(await queryable.store.snapshot())
+    .rowsInOrderOf(messages.orderedBy("at", "message")))
     listed.push([data.message.link, data.hasOutbound]);
   return listed;
 }
@@ -198,9 +188,9 @@ export async function givenCardsIn(
   rows: UniformCollection<GivenCardData> = givenCards,
 ): Promise<ListedGivenCard[]> {
   const listed: ListedGivenCard[] = [];
-  for (const { data } of await rowsInOrderOf(
-    rows.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("at", "message"),
-  ))
+  for (const { data } of await queryable
+    .sourceAt(await queryable.store.snapshot())
+    .rowsInOrderOf(rows.orderedBy("at", "message")))
     listed.push({
       from: data.from.link,
       to: data.to.link,

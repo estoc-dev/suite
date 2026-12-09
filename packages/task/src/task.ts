@@ -1,11 +1,11 @@
-import type { Collection, CollectionQueryable } from "@estoc/collection";
+import type { CollectionQueryable, Source } from "@estoc/collection";
 import type { Bytes, Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Batch, Snapshot } from "@estoc/store";
 
 export interface Reading {
   readonly at: UnixMilliseconds;
-  readonly snapshot: Collection;
+  readonly snapshot: Source;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
@@ -45,10 +45,10 @@ export async function settledOutcomeOf<O>(task: Task<O>, reading: Reading): Prom
 
 class StoreReading implements Reading {
   readonly at: UnixMilliseconds;
-  readonly snapshot: Collection;
+  readonly snapshot: Source;
   readonly #blobs: Snapshot;
 
-  constructor(at: UnixMilliseconds, blobs: Snapshot, snapshot: Collection) {
+  constructor(at: UnixMilliseconds, blobs: Snapshot, snapshot: Source) {
     this.at = at;
     this.#blobs = blobs;
     this.snapshot = snapshot;
@@ -87,7 +87,7 @@ class StoreTasks implements Tasks {
      * later than `at`.
      */
     const blobs = await this.#queryable.store.snapshot();
-    return new StoreReading(this.#clock(), blobs, this.#queryable.collectionOf(blobs));
+    return new StoreReading(this.#clock(), blobs, this.#queryable.sourceAt(blobs));
   }
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {

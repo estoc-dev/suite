@@ -1,4 +1,4 @@
-import { type Collection, type FieldNames, rowsInOrderOf, type UniformCollection } from "@estoc/collection";
+import type { FieldNames, Source, UniformCollection } from "@estoc/collection";
 import type { Schema, ValueMap } from "@estoc/object";
 import type { Store } from "@estoc/store";
 import type { Page } from "./calls.ts";
@@ -7,7 +7,7 @@ export interface List<F extends ValueMap = ValueMap> {
   readonly name: string;
   readonly rowSchema: Schema<F>;
   readonly order: readonly string[];
-  page(store: Store, snapshot: Collection, start: number, limit?: number): Promise<Page>;
+  page(store: Store, snapshot: Source, start: number, limit?: number): Promise<Page>;
 }
 
 export function stretchIn(count: number, start: number, limit = count): { start: number; count: number } {
@@ -21,21 +21,16 @@ export function indexRangeIn(count: number, start: number, limit?: number): { st
   return { start: stretch.start, end: Math.min(stretch.start + stretch.count, count) };
 }
 
-export function listOf<F extends ValueMap>(
-  collection: UniformCollection<F>,
-  name: string,
-  order: FieldNames<F>,
-): List<F> {
+export function listOf<F extends ValueMap>(rows: UniformCollection<F>, name: string, order: FieldNames<F>): List<F> {
   return {
     name,
-    rowSchema: collection.rowSchema,
+    rowSchema: rows.rowSchema,
     order,
     async page(_store, snapshot, start, limit) {
-      const rows = collection.boundTo(snapshot);
-      const rowCount = await rows.memberCount();
+      const rowCount = await snapshot.memberCountOf(rows);
       const range = indexRangeIn(rowCount, start, limit);
-      const shown = await rowsInOrderOf(rows.orderedBy(...order).rowsWithin("index", range.start, range.end));
-      return { start: range.start, rowCount, blobCount: rows.blobCount, rows: shown.map(({ bytes }) => bytes) };
+      const shown = await snapshot.rowsInOrderOf(rows.orderedBy(...order).rowsWithin("index", range.start, range.end));
+      return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: shown.map(({ bytes }) => bytes) };
     },
   };
 }

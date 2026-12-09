@@ -4,9 +4,7 @@ import { writtenObjectSchema } from "@estoc/task";
 
 export async function recordedIn(queryable: CollectionQueryable): Promise<Link<unknown>[]> {
   const links: Link<unknown>[] = [];
-  for (const statement of await recordedStatements
-    .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-    .members()) {
+  for (const statement of await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)) {
     links.push(
       (await readObjectNaming(queryable.store, statement, writtenObjectSchema))?.data.object.link ?? statement,
     );

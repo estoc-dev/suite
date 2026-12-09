@@ -2,7 +2,7 @@ import type { EncodedObject, Link, ValueMap } from "@estoc/object";
 import type { Queryable, Rows } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
-import { Collection, expressionOf, heldBlobs } from "./collection.ts";
+import { UniformCollection } from "./collection.ts";
 import { readMembers } from "./collection-object.ts";
 import { FunctionTable } from "./mapping.ts";
 import { OutcomesBackend } from "./outcomes-backend.ts";
@@ -14,8 +14,8 @@ import { type HeldMembersQuery, Source } from "./source.ts";
  */
 export interface CollectionQueryable extends Queryable {
   readonly store: Store;
-  heldCollection(link: Link<unknown>): Promise<Collection>;
-  collectionOf(snapshot: Snapshot): Collection;
+  sourceOfCollection(link: Link<unknown>): Promise<Source>;
+  sourceAt(snapshot: Snapshot): Source;
 }
 
 class CollectionQueryableOf implements CollectionQueryable {
@@ -29,27 +29,22 @@ class CollectionQueryableOf implements CollectionQueryable {
     this.#functions = functions;
   }
 
-  async heldCollection(link: Link<unknown>): Promise<Collection> {
-    const source = this.#sourceOf({ of: "listed", links: await readMembers(this.store, link) });
-    return new Collection(expressionOf(heldBlobs), source);
+  async sourceOfCollection(link: Link<unknown>): Promise<Source> {
+    return this.#sourceOf({ of: "listed", links: await readMembers(this.store, link) });
   }
 
-  collectionOf(snapshot: Snapshot): Collection {
-    return new Collection(expressionOf(heldBlobs), this.#sourceAt(snapshot));
-  }
-
-  async rowsOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<EncodedObject<F>[]> {
-    return this.#sourceAt(snapshot).objectsOf(expression);
-  }
-
-  async rowCountOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<number> {
-    return this.#sourceAt(snapshot).memberCountOf(expression);
-  }
-
-  #sourceAt(snapshot: Snapshot): Source {
+  sourceAt(snapshot: Snapshot): Source {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
     return this.#sourceOf({ of: "blobs", blobCount: snapshot.blobCount });
+  }
+
+  async rowsOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<EncodedObject<F>[]> {
+    return this.sourceAt(snapshot).rowsOf(new UniformCollection(expression));
+  }
+
+  async rowCountOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<number> {
+    return this.sourceAt(snapshot).memberCountOf(new UniformCollection(expression));
   }
 
   #sourceOf(blobs: HeldMembersQuery): Source {

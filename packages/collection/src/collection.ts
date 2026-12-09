@@ -1,4 +1,4 @@
-import { type EncodedObject, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
+import { type EncodedObject, LinkValue, type Schema, type ValueMap } from "@estoc/object";
 import {
   type EntryData,
   type FieldGiving,
@@ -25,49 +25,22 @@ import type { DataOf } from "@estoc/schema";
 import { type RecordData, recordSchema } from "@estoc/store";
 import { type IndexRows, isMonotone, type MembersExpression, type RowsExpression } from "./expression.ts";
 import { heldObjectSchema, mappingOfIndex } from "./mapping.ts";
-import { Stretch } from "./outcomes-backend.ts";
-import type { Source } from "./source.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
-// why: a queryable reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
+// why: a source reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
 export let expressionOf: (collection: Collection) => MembersExpression;
-let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
-let sourceOf: (collection: Collection) => Source | undefined;
-
-function boundSourceOf(collection: Collection): Source {
-  const source = sourceOf(collection);
-  if (source === undefined) throw new Error("a collection is read of the source it is bound to, and this one has none");
-  return source;
-}
-
-function sharedSourceOf(collections: readonly Collection[]): Source | undefined {
-  const [source, ...others] = new Set(collections.map(sourceOf).filter((source) => source !== undefined));
-  if (others.length > 0)
-    throw new Error("collections put together are read of one source, and these are bound to more than one");
-  return source;
-}
+export let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
 
 export class Collection {
   readonly #expression: MembersExpression;
-  readonly #source: Source | undefined;
 
   static {
     expressionOf = (collection) => collection.#expression;
-    sourceOf = (collection) => collection.#source;
   }
 
-  constructor(expression: MembersExpression, source?: Source) {
+  constructor(expression: MembersExpression) {
     this.#expression = expression;
-    this.#source = source;
-  }
-
-  boundTo(sourced: Collection): Collection {
-    return new Collection(this.#expression, sourced.#source);
-  }
-
-  get blobCount(): number {
-    return boundSourceOf(this).blobCount;
   }
 
   /**
@@ -78,28 +51,16 @@ export class Collection {
     return isMonotone(this.#expression);
   }
 
-  async memberCount(): Promise<number> {
-    return boundSourceOf(this).memberCountOf(this.#expression);
-  }
-
-  async members(): Promise<Link<unknown>[]> {
-    return boundSourceOf(this).membersOf(this.#expression);
-  }
-
-  async membersFrom(start: number, count: number): Promise<Link<unknown>[]> {
-    return boundSourceOf(this).membersOf(this.#expression, new Stretch(start, count));
-  }
-
   rowsOfObjects(): Index<DataOf<typeof heldObjectSchema>> {
-    return new Index({ of: "rowsOfObjects", members: this.#expression, rowSchema: heldObjectSchema }, this.#source);
+    return new Index({ of: "rowsOfObjects", members: this.#expression, rowSchema: heldObjectSchema });
   }
 
   rowsOfFunction<F extends ValueMap>(named: NamedFunction<F>): Index<F> {
-    return new Index(rowsOfFunction(this.#expression, named), this.#source);
+    return new Index(rowsOfFunction(this.#expression, named));
   }
 
   rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {
-    return new UniformCollection(rowsOfSchema(this.#expression, schema), this.#source);
+    return new UniformCollection(rowsOfSchema(this.#expression, schema));
   }
 }
 
@@ -114,9 +75,7 @@ function entriesOf<F extends ValueMap, C extends Collection>(
 ): UniformCollection<EntryData<F, MemberOf<C>>> {
   const rows = rowsJoinedAt(rowsExpressionOf(left), field, reach, expressionOf(right));
   // why: the compiler works out what a member is of every collection together, and so of none.
-  return new UniformCollection(rows, sharedSourceOf([left, right])) as UniformCollection<
-    EntryData<F>
-  > as UniformCollection<EntryData<F, MemberOf<C>>>;
+  return new UniformCollection(rows) as UniformCollection<EntryData<F>> as UniformCollection<EntryData<F, MemberOf<C>>>;
 }
 
 function requireValueUnder({ document }: Schema, field: string): void {
@@ -128,18 +87,16 @@ function requireValueUnder({ document }: Schema, field: string): void {
 
 export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
   readonly #taken: TakenFields<RowsExpression<F>, G>;
-  readonly #source: Source | undefined;
 
-  constructor(taken: TakenFields<RowsExpression<F>, G>, source: Source | undefined) {
+  constructor(taken: TakenFields<RowsExpression<F>, G>) {
     this.#taken = taken;
-    this.#source = source;
   }
 
   field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(
     rowField: N,
     field: M,
   ): PartialUniformCollection<F, G> {
-    return new PartialUniformCollection(this.#taken.takingField(rowField, field), this.#source);
+    return new PartialUniformCollection(this.#taken.takingField(rowField, field));
   }
 
   fieldAt<N extends keyof G & string, K extends keyof F & string, M extends FieldGivingAt<F, K, G[N]>>(
@@ -147,15 +104,15 @@ export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
     link: K,
     field: M,
   ): PartialUniformCollection<F, G> {
-    return new PartialUniformCollection(this.#taken.takingFieldAt(rowField, link, field), this.#source);
+    return new PartialUniformCollection(this.#taken.takingFieldAt(rowField, link, field));
   }
 
   link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): PartialUniformCollection<F, G> {
-    return new PartialUniformCollection(this.#taken.takingLink(rowField), this.#source);
+    return new PartialUniformCollection(this.#taken.takingLink(rowField));
   }
 
   rows(): UniformCollection<G> {
-    return new UniformCollection(this.#taken.rowsExpression(), this.#source);
+    return new UniformCollection(this.#taken.rowsExpression());
   }
 }
 
@@ -166,20 +123,16 @@ export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
  *   this one reads where it holds that one, since a module may keep to itself a collection that the
  *   one it gives reads.
  */
-export class UniformCollection<F extends ValueMap> extends Collection implements AsyncIterable<EncodedObject<F>> {
+export class UniformCollection<F extends ValueMap> extends Collection {
   readonly #rows: RowsExpression<F>;
 
   static {
     rowsExpressionOf = (rows) => rows.#rows;
   }
 
-  constructor(rows: RowsExpression<F>, source?: Source) {
-    super(rows, source);
+  constructor(rows: RowsExpression<F>) {
+    super(rows);
     this.#rows = rows;
-  }
-
-  override boundTo(sourced: Collection): UniformCollection<F> {
-    return new UniformCollection(this.#rows, sourceOf(sourced));
   }
 
   get rowSchema(): Schema<F> {
@@ -187,7 +140,7 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   }
 
   get results(): Collection {
-    return new Collection({ of: "results", rows: this.#rows }, sourceOf(this));
+    return new Collection({ of: "results", rows: this.#rows });
   }
 
   /**
@@ -196,7 +149,7 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
    * store, ask whether a Record links to it.
    */
   linksAt<N extends string>(this: UniformCollection<LinkedRow<N>>, field: N): Collection {
-    return new Collection(linksAt(this.#rows, field), sourceOf(this));
+    return new Collection(linksAt(this.#rows, field));
   }
 
   /**
@@ -205,7 +158,7 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
    */
   groupedBy<N extends keyof F & string>(field: N): Collection {
     requireValueUnder(this.#rows.rowSchema, field);
-    return new Collection({ of: "groups", rows: this.#rows, field }, sourceOf(this));
+    return new Collection({ of: "groups", rows: this.#rows, field });
   }
 
   /**
@@ -213,13 +166,13 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
    * they are read, so asking for another value takes no step.
    */
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): UniformCollection<F> {
-    return new UniformCollection(rowsWhere(this.#rows, field, value), sourceOf(this));
+    return new UniformCollection(rowsWhere(this.#rows, field, value));
   }
 
   rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialUniformCollection<F, G> {
     const rows = this.#rows;
     const taken = new TakenFields(rows, rowSchema, (field) => rowsLinkedAt(rows, field));
-    return new PartialUniformCollection(taken, sourceOf(this));
+    return new PartialUniformCollection(taken);
   }
 
   rowsJoinedAt<N extends string, C extends Collection>(
@@ -247,48 +200,24 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {
-    const rows = rowsUnion([this.#rows, ...others.map(rowsExpressionOf)]);
-    return new UniformCollection(rows, sharedSourceOf([this, ...others]));
+    return new UniformCollection(rowsUnion([this.#rows, ...others.map(rowsExpressionOf)]));
   }
 
   /** why: `start` is within the range and `end` is not, so the ranges of one length that follow each other hold each row once. */
   rowsWithin<N extends FieldGiving<F, number>>(field: N, start: number, end: number): UniformCollection<F> {
-    return new UniformCollection(rowsWithin(this.#rows, field, start, end), sourceOf(this));
+    return new UniformCollection(rowsWithin(this.#rows, field, start, end));
   }
 
   orderedBy<N extends keyof F & string>(...by: readonly N[]): UniformCollection<OrderedRowData<F>> {
-    return new UniformCollection(rowsOrderedBy(this.#rows, by), sourceOf(this));
+    return new UniformCollection(rowsOrderedBy(this.#rows, by));
   }
-
-  /**
-   * must: the order the rows come in is no part of what a collection gives; ask for one with
-   * `orderedBy`, which gives each row its index.
-   */
-  async *[Symbol.asyncIterator](): AsyncIterator<EncodedObject<F>> {
-    yield* await boundSourceOf(this).objectsOf(this.#rows);
-  }
-}
-
-/**
- * why: an ordered row holds the link of its row and none of the fields, so the rows are read as the
- * objects those links lead to, in the order of the indexes.
- */
-export async function rowsInOrderOf<F extends ValueMap>(
-  orderedRows: UniformCollection<OrderedRowData<F>>,
-): Promise<EncodedObject<F>[]> {
-  const expression = rowsExpressionOf(orderedRows);
-  const rowsLinked = rowsLinkedAt(expression, "row");
-  if (rowsLinked === undefined) throw new Error("nothing tells which rows these ordered rows are of");
-  // why: the compiler is told what an ordered row links to, and the expression is asked which schema that is.
-  const rowSchema = rowsLinked.rowSchema as Schema<ValueMap> as Schema<F>;
-  return boundSourceOf(orderedRows).objectsInOrderOf(expression, rowSchema);
 }
 
 export class Index<F extends ValueMap> extends UniformCollection<F> {
   readonly #rows: IndexRows<F>;
 
-  constructor(rows: IndexRows<F>, source?: Source) {
-    super(rows, source);
+  constructor(rows: IndexRows<F>) {
+    super(rows);
     this.#rows = rows;
   }
 
@@ -298,10 +227,6 @@ export class Index<F extends ValueMap> extends UniformCollection<F> {
    */
   get definition(): EncodedObject {
     return mappingOfIndex(this.#rows).definition;
-  }
-
-  override boundTo(sourced: Collection): Index<F> {
-    return new Index(this.#rows, sourceOf(sourced));
   }
 }
 

@@ -12,26 +12,28 @@ import {
   FunctionTable,
   failureSchema,
   type HeldBlob,
+  heldBlobs,
   type Index,
   NamedFunction,
   recordedStatements,
+  type Source,
   type UniformCollection,
 } from "../src/index.ts";
 
 export const heldLinksIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  queryable.collectionOf(await queryable.store.snapshot()).members();
+  queryable.sourceAt(await queryable.store.snapshot()).membersOf(heldBlobs);
 
 export const recordedStatementsIn = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
+  queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
 
 export interface Failure {
   readonly input: Link<unknown>;
   readonly error: string;
 }
 
-export async function failuresOf<F extends ValueMap>(rows: UniformCollection<F>): Promise<Failure[]> {
+export async function failuresOf<F extends ValueMap>(source: Source, rows: UniformCollection<F>): Promise<Failure[]> {
   const failures: Failure[] = [];
-  for await (const { data } of rows.results.rowsOf(failureSchema))
+  for (const { data } of await source.rowsOf(rows.results.rowsOf(failureSchema)))
     failures.push({ input: data.input.link, error: data.error });
   return failures;
 }

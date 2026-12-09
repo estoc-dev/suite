@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable, recordedStatements, rowsInOrderOf } from "@estoc/collection";
+import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -151,12 +151,9 @@ describe("what ReceiveBundleTask records", () => {
     const bundle = bundleOf(object({ text: "hello" }));
     await receive(bundle, 1000);
     await receive(bundle, 1001);
-    const rows = await rowsInOrderOf(
-      cameIn
-        .rowsWhere("bundle", new LinkValue(bundle.link))
-        .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-        .orderedBy("at"),
-    );
+    const rows = await queryable
+      .sourceAt(await queryable.store.snapshot())
+      .rowsInOrderOf(cameIn.rowsWhere("bundle", new LinkValue(bundle.link)).orderedBy("at"));
     expect(rows.map(({ data }) => data.at)).toEqual([1000, 1001]);
   });
 
@@ -166,9 +163,9 @@ describe("what ReceiveBundleTask records", () => {
     const sentInbound = encodeObject(inboundSchema, { bundle: new LinkValue(note.link as Link<never>), at: 0 });
     await receive(bundleOf(sentInbound, [note.bytes, ...anything.blobs, ...inboundSchema.blobs]), 1000);
     expect(await queryable.store.get(sentInbound.link)).toEqual(sentInbound.bytes);
-    const rows = await rowsInOrderOf(
-      cameIn.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("bundle", "at"),
-    );
+    const rows = await queryable
+      .sourceAt(await queryable.store.snapshot())
+      .rowsInOrderOf(cameIn.orderedBy("bundle", "at"));
     expect(rows.map(({ data }) => data)).toEqual([{ bundle: new LinkValue(sentInbound.link), at: 1000 }]);
   });
 });

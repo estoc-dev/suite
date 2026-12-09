@@ -55,7 +55,7 @@ async function clientWithAccount() {
 }
 
 const statementsIn = async (queryable: CollectionQueryable) =>
-  recordedStatements.boundTo(queryable.collectionOf(await queryable.store.snapshot())).members();
+  queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
 
 function schemasAt(queryable: CollectionQueryable, links: readonly Link<unknown>[]) {
   return Promise.all(

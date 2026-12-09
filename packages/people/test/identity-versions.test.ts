@@ -35,11 +35,12 @@ describe("the identity version of a signed identity", () => {
 });
 
 async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<IdentityVersionData>) {
-  const rows = collection.boundTo(queryable.collectionOf(await queryable.store.snapshot()));
+  const snapshot = queryable.sourceAt(await queryable.store.snapshot());
   const data: IdentityVersionData[] = [];
-  for await (const row of rows) data.push(row.data);
+  for (const row of await snapshot.rowsOf(collection)) data.push(row.data);
   const failedInputs: Link<unknown>[] = [];
-  for await (const failure of rows.results.rowsOf(failureSchema)) failedInputs.push(failure.data.input.link);
+  for (const failure of await snapshot.rowsOf(collection.results.rowsOf(failureSchema)))
+    failedInputs.push(failure.data.input.link);
   return { data, failedInputs };
 }
 

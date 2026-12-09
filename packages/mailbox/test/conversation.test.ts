@@ -1,11 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  CollectionQueryable,
-  FunctionTable,
-  NamedFunction,
-  recordedStatements,
-  rowsInOrderOf,
-} from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, heldBlobs, NamedFunction, recordedStatements } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
@@ -51,11 +45,10 @@ const newQueryable = () =>
   new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable([deliveriesOfStatement]));
 
 async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
-  const rows = deliveries.boundTo(reading.snapshot);
   const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<never>>();
-    const selectedRows = rows.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox));
-    return (await rowsInOrderOf(selectedRows.orderedBy("at", "bundle")))
+    const selectedRows = deliveries.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox));
+    return (await reading.snapshot.rowsInOrderOf(selectedRows.orderedBy("at", "bundle")))
       .map(({ data }) => data)
       .filter(({ bundle }) => {
         const isFirst = !seenBundles.has(bundle.link);
@@ -117,12 +110,9 @@ async function chat(faults: Faults = {}) {
       }),
     );
   const recorded = async ({ queryable }: Person, direction: Direction) =>
-    rowsInOrderOf(
-      deliveries
-        .rowsWhere("direction", direction)
-        .boundTo(queryable.collectionOf(await queryable.store.snapshot()))
-        .orderedBy("mailbox", "at", "bundle"),
-    );
+    queryable
+      .sourceAt(await queryable.store.snapshot())
+      .rowsInOrderOf(deliveries.rowsWhere("direction", direction).orderedBy("mailbox", "at", "bundle"));
 
   return {
     alice: {
@@ -225,20 +215,20 @@ describe("a conversation", () => {
 
     // why: the copy writes its own Records, so those of Alice's store are left out of what it is given.
     const copy = newQueryable();
-    const statements = await recordedStatements
-      .boundTo(alice.queryable.collectionOf(await alice.queryable.store.snapshot()))
-      .members();
+    const statements = await alice.queryable
+      .sourceAt(await alice.queryable.store.snapshot())
+      .membersOf(recordedStatements);
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [
         statement,
         encodeObject(recordSchema, { object: new LinkValue(statement) }).link,
       ]),
     );
-    const heldLinks = (await alice.queryable.collectionOf(await alice.queryable.store.snapshot()).members()).filter(
-      (link) => !written.has(link),
-    );
-    const heldBlobs = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
-    await copy.store.commit({ roots: heldLinks, blobs: heldBlobs.filter((bytes) => bytes !== undefined) });
+    const heldLinks = (
+      await alice.queryable.sourceAt(await alice.queryable.store.snapshot()).membersOf(heldBlobs)
+    ).filter((link) => !written.has(link));
+    const heldBytes = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
+    await copy.store.commit({ roots: heldLinks, blobs: heldBytes.filter((bytes) => bytes !== undefined) });
     for (const statement of [...statements, ...statements].reverse()) {
       const bytes = await alice.queryable.store.get(statement);
       assert.exists(bytes);

@@ -9,7 +9,7 @@ import {
 import { fieldsOrderingRows, type Queryable, type Rows, type RowsExpression } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase, Stretch } from "@estoc/store/sqlite";
-import { givesObjects, requireReadOfTables, schemasOfTablesReadBy } from "./expression.ts";
+import { givesObjects, requireEachFieldReadOf, requireReadOfTables, schemasOfTablesReadBy } from "./expression.ts";
 import { type PlacedObject, TablesBackend } from "./tables-backend.ts";
 
 /**
@@ -44,6 +44,8 @@ export class TableQueryable implements Queryable {
   ): Promise<EncodedObject<F>[]> {
     const { rowSchema } = expression;
     const order = fieldsOrderingRows(rowSchema, by);
+    this.#requireReadOf(snapshot, expression);
+    requireEachFieldReadOf(expression);
     await this.#fillFor(snapshot, expression);
     if (givesObjects(expression))
       return this.#backend
@@ -55,14 +57,18 @@ export class TableQueryable implements Queryable {
   }
 
   async rowCountOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<number> {
+    this.#requireReadOf(snapshot, expression);
     await this.#fillFor(snapshot, expression);
     return this.#backend.rowCountOf(expression, snapshot.blobCount);
   }
 
-  async #fillFor(snapshot: Snapshot, expression: RowsExpression): Promise<void> {
+  #requireReadOf(snapshot: Snapshot, expression: RowsExpression): void {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
     requireReadOfTables(expression);
+  }
+
+  async #fillFor(snapshot: Snapshot, expression: RowsExpression): Promise<void> {
     for (const rowSchema of schemasOfTablesReadBy(expression)) await this.#fill(rowSchema, snapshot.blobCount);
   }
 

@@ -1,6 +1,8 @@
 export { Stretch } from "@estoc/store/sqlite";
 export {
   type ComparedValue,
+  type EntryData,
+  entrySchema,
   type FieldGiving,
   type FieldTaking,
   fieldsOrderingRows,
@@ -10,12 +12,16 @@ export {
   type MembersExpression,
   type RowsExpression,
   type RowsGiven,
+  type RowsJoinedAt,
   type RowsOfSchema,
   type RowsTaking,
   type RowsUnion,
   type RowsWhere,
   requireLinkAt,
+  rowsJoinedAt,
+  rowsLinkedAt,
   rowsOfSchema,
+  rowsOnSide,
   rowsUnion,
   rowsWhere,
   type TakenField,
@@ -25,11 +31,10 @@ export {
 export { type FieldValue, fieldValueOf, valueKeptAs } from "./field-value.ts";
 export type { Queryable } from "./queryable.ts";
 export {
+  type FieldGivingAt,
   heldBlobs,
   type LinkedRow,
   type Links,
-  type ObjectRows,
-  type PartialObjectRows,
   type PartialRows,
   type Rows,
   type ValueComparedWith,

@@ -40,7 +40,14 @@ export interface RowsUnionQuery {
   readonly rows: readonly RowsQuery[];
 }
 
-export type RowsQuery = OutcomeRowsQuery | RowsWhereQuery | RowsUnionQuery;
+export interface RowsLinkingAmongQuery {
+  readonly of: "rowsLinkingAmong";
+  readonly rows: RowsQuery;
+  readonly field: string;
+  readonly members: MemberQuery;
+}
+
+export type RowsQuery = OutcomeRowsQuery | RowsWhereQuery | RowsUnionQuery | RowsLinkingAmongQuery;
 
 export interface ResultsQuery {
   readonly of: "results";
@@ -87,6 +94,7 @@ function stepsOf(query: RowsQuery): readonly Steps[] {
     case "outcomeRows":
       return [query.steps];
     case "rowsWhere":
+    case "rowsLinkingAmong":
       return stepsOf(query.rows);
     case "rowsUnion":
       return query.rows.flatMap(stepsOf);
@@ -111,6 +119,11 @@ function membersOf(query: MemberQuery): Sql {
         SELECT row.link AS link, row.place AS place
         FROM (${membersOf(query.rows)}) row
         WHERE ${valueHeldUnder(rowLink, query.field)} = ${query.value}`;
+    case "rowsLinkingAmong":
+      return sql`
+        SELECT row.link AS link, row.place AS place
+        FROM (${membersOf(query.rows)}) row
+        WHERE ${valueHeldUnder(rowLink, query.field)} IN (SELECT linked.link FROM (${membersOf(query.members)}) linked)`;
     case "rowsUnion":
       return firstAmong(
         query.rows.map((rows, at) => sql`SELECT link, ${at} AS branch, place AS branchPlace FROM (${membersOf(rows)})`),

@@ -1,6 +1,6 @@
-import { CollectionQueryable, FunctionTable, heldBlobs, linkedBlob, type UniformCollection } from "@estoc/collection";
-import { ed25519, eip191 } from "@estoc/identity";
-import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { CollectionQueryable, FunctionTable, heldBlobs, type UniformCollection } from "@estoc/collection";
+import { ed25519, eip191, type SignatureData, type SignedIdentityData } from "@estoc/identity";
+import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -20,6 +20,25 @@ const noteSchema = schema("Note", { text: string() });
 const hello = encodeObject(noteSchema, { text: "hello" });
 const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "hello" });
+
+const signedNoteSchema = schema("Signed Note", {
+  identifier: link(),
+  signedIdentity: link<EncodedObject<SignedIdentityData>>(),
+  signature: link<EncodedObject<SignatureData>>(),
+  object: link(),
+  text: string(),
+});
+
+const signedNotesAmong = (verifiedSignatures: UniformCollection<VerifiedSignatureData>) =>
+  verifiedSignatures
+    .rowsJoinedAt("object", heldBlobs.rowsOf(noteSchema))
+    .rowsTaking(signedNoteSchema)
+    .fieldAt("identifier", "left", "identifier")
+    .fieldAt("signedIdentity", "left", "signedIdentity")
+    .fieldAt("signature", "left", "signature")
+    .fieldAt("object", "left", "object")
+    .fieldAt("text", "right", "text")
+    .rows();
 
 const signaturesHonoredAsOfArrival = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOver(heldBlobs));
 
@@ -147,14 +166,13 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(await signaturesIn(queryable)).toEqual(sortedLinksOf([overNote, overCard]));
   });
 
-  it("hold the same signatures of rows joined to what each signs as of the rows before they are joined", async () => {
+  it("hold the same signatures of rows that hold what each signs besides as of the verified signatures alone", async () => {
     const { first, second, signature } = await chain();
     const byPhone = await signatures.sign(hello, phone, first);
     const queryable = await queryableHolding([first, 1], [second, 5], [signature, 9], [byPhone, 9]);
     const verifiedNoteSignatures = verifiedSignaturesOf(noteSchema, heldBlobs);
-    const notes = linkedBlob.rowsOf(noteSchema);
-    const amongJoined = signaturesHonoredAsOfArrivalAmong(verifiedNoteSignatures.rowsJoinedAt("object", notes));
-    expect(await signaturesIn(queryable, amongJoined)).toEqual([byPhone.link]);
+    const amongNotes = signaturesHonoredAsOfArrivalAmong(signedNotesAmong(verifiedNoteSignatures));
+    expect(await signaturesIn(queryable, amongNotes)).toEqual([byPhone.link]);
     expect(await signaturesIn(queryable)).toEqual([byPhone.link]);
   });
 });

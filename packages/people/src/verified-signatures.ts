@@ -1,8 +1,8 @@
 import {
   type Collection,
+  heldBlobs,
   type Index,
   indexOver,
-  linkedBlob,
   NamedFunction,
   type UniformCollection,
 } from "@estoc/collection";
@@ -48,7 +48,7 @@ export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSi
 
 /**
  * why: what reads a group tells the rows of one index from those of another by the schema of each,
- * and rows that hold more than a verified signature, as joined ones do, are of another schema.
+ * and rows that hold more than a verified signature, as the types let them, are of another schema.
  */
 export function verifiedSignatureRowsOf(
   rows: UniformCollection<VerifiedSignatureData>,
@@ -62,23 +62,12 @@ export function verifiedSignatureRowsOf(
     .rows();
 }
 
-const signedObjectSchema = schema("Signed Object", { signature: link(), object: link() });
-const namedSchemaSchema = schema("Named Schema", { schema: link<Schema>() });
-
 /**
- * why: a Signature that signs anything but an object that names `schema` is left out before it is
- * verified, so the index does not fail on one that would not verify.
+ * why: a Signature that signs anything but a row of `schema` is left out before it is verified, so
+ * the index does not fail on one that would not verify.
  */
 export function verifiedSignaturesOf(schema: Schema, collection: Collection): Index<VerifiedSignatureData> {
   return verifiedSignaturesOver(
-    collection
-      .rowsOf(signatures.schema)
-      .rowsTaking(signedObjectSchema)
-      .link("signature")
-      .field("object", "object")
-      .rows()
-      .rowsJoinedAt("object", linkedBlob.rowsOfObjects().rowsTaking(namedSchemaSchema).field("schema", "schema").rows())
-      .rowsWhere("schema", new LinkValue(schema.link))
-      .linksAt("signature"),
+    collection.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).linksAt("left"),
   );
 }

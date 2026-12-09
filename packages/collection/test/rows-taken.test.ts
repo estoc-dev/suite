@@ -22,7 +22,6 @@ import {
   heldObjectSchema,
   heldObjects,
   indexOver,
-  linkedBlob,
   recordedStatements,
   type UniformCollection,
 } from "../src/index.ts";
@@ -230,10 +229,13 @@ describe("rows taken of rows that were taken themselves", () => {
     expect(
       await rowDataOf(
         pointers
-          .rowsJoinedAt("row", linkedBlob.rowsOf(cardRow).rowsTaking(titled).field("title", "title").rows())
+          .rowsJoinedAt("row", cardRows)
+          .rowsTaking(titled)
+          .fieldAt("title", "right", "title")
+          .rows()
           .boundTo(queryable.collectionOf(await queryable.store.snapshot())),
       ),
-    ).toEqual([{ row: pointer.row, title: "recorded" }]);
+    ).toEqual([{ title: "recorded" }]);
   });
 });
 
@@ -348,7 +350,7 @@ describe("the definition of an index", () => {
   });
 
   it("has the same link whatever the index reads", () => {
-    for (const collection of [linkedBlob, cardRows])
+    for (const collection of [recordedStatements, cardRows])
       expect(collection.rowsOfObjects().definition.link).toBe(heldObjects.definition.link);
   });
 

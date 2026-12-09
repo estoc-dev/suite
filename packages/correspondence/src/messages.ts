@@ -1,4 +1,4 @@
-import { heldBlobs, type Index, indexOver, linkedBlob, NamedFunction, readGroupOfRows } from "@estoc/collection";
+import { heldBlobs, type Index, indexOver, NamedFunction, readGroupOfRows } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import { outboundSchema, recordedOutbounds } from "@estoc/mailbox";
 import { type EncodedObject, readObjectNaming } from "@estoc/object";
@@ -22,16 +22,16 @@ export type SignedMessageData = DataOf<typeof signedMessageSchema>;
 
 const honoredMessages = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(messageSchema, heldBlobs)).rowsJoinedAt(
   "object",
-  linkedBlob.rowsOf(messageSchema),
+  heldBlobs.rowsOf(messageSchema),
 );
 
 const messagesOfSigners = honoredMessages
   .rowsTaking(messageOfSignerSchema)
-  .field("from", "identifier")
-  .field("message", "signature")
-  .field("to", "to")
-  .field("body", "body")
-  .field("at", "at")
+  .fieldAt("from", "left", "identifier")
+  .fieldAt("message", "left", "signature")
+  .fieldAt("to", "right", "to")
+  .fieldAt("body", "right", "body")
+  .fieldAt("at", "right", "at")
   .rows();
 
 const rowOfMessageSchema = schema("Row Of Message", { message: link(), row: link() });

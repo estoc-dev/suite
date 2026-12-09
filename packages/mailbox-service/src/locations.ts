@@ -1,4 +1,4 @@
-import { heldBlobs, linkedBlob } from "@estoc/collection";
+import { heldBlobs } from "@estoc/collection";
 import { identityKit, type Signature } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import { honoredSignaturesAmong, verifiedSignaturesOf } from "@estoc/people";
@@ -14,11 +14,9 @@ const locationSchema = schema("Location", {
   service: link(),
 });
 
-const serviceTimeSchema = schema("Service Time", { at: unixMilliseconds() });
-
 const signedServices = honoredSignaturesAmong(verifiedSignaturesOf(serviceSchema, heldBlobs)).rowsJoinedAt(
   "object",
-  linkedBlob.rowsOf(serviceSchema).rowsTaking(serviceTimeSchema).field("at", "at").rows(),
+  heldBlobs.rowsOf(serviceSchema),
 );
 
 /**
@@ -27,9 +25,9 @@ const signedServices = honoredSignaturesAmong(verifiedSignaturesOf(serviceSchema
  */
 export const locations = signedServices
   .rowsTaking(locationSchema)
-  .field("identifier", "identifier")
-  .field("at", "at")
-  .field("service", "signature")
+  .fieldAt("identifier", "left", "identifier")
+  .fieldAt("at", "right", "at")
+  .fieldAt("service", "left", "signature")
   .rows();
 
 export async function servicesOf(identifier: Link<unknown>, reading: Reading): Promise<Signature[]> {

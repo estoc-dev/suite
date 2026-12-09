@@ -1,5 +1,13 @@
 import { decodeObjectAt, type EncodedObject, type Link, linkOf, type Reader, type ValueMap } from "@estoc/object";
-import { fieldsOrderingRows, fieldValueOf } from "@estoc/query";
+import {
+  entrySchema,
+  fieldsOrderingRows,
+  fieldValueOf,
+  type RowsJoinedAt,
+  type RowsTaking,
+  rowsLinkedAt,
+  TakenFields,
+} from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import type { MembersExpression, RowsExpression } from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
@@ -16,6 +24,16 @@ import type {
 } from "./outcomes-backend.ts";
 
 export type HeldMembersQuery = Extract<MemberQuery, { readonly of: "blobs" | "listed" }>;
+
+/**
+ * why: the row on the left alone tells both links of an entry of rows joined at a link, so the entry
+ * is taken of that row in a step that is kept, whatever rows are on the right.
+ */
+const entriesLinkingAt = ({ left, field }: RowsJoinedAt<RowsExpression>): RowsTaking<RowsExpression> =>
+  new TakenFields(left, entrySchema, (linkField) => rowsLinkedAt(left, linkField))
+    .takingLink("left")
+    .takingField("right", field)
+    .rowsExpression();
 
 export class Source {
   readonly blobs: HeldMembersQuery;
@@ -63,8 +81,6 @@ export class Source {
     switch (members.of) {
       case "blobs":
         return this.blobs;
-      case "linkedBlob":
-        throw new Error("an index that reads linkedBlob is what rows are joined to, and a source gives it no blob");
       case "linksAt":
         return { of: "linksAt", rows: await this.#rowsQueryOf(members.rows), field: members.field };
       case "results":
@@ -81,7 +97,7 @@ export class Source {
       case "rowsOf":
         return this.#outcomeRowsOf(rows.members, mappingOf(rows.rowSchema));
       case "rowsTaking":
-        return this.#outcomeRowsOf(rows.rows, mappingTaking(mappingOf(rows.rows.rowSchema), rows));
+        return this.#outcomeRowsOf(rows.rows, mappingTaking(rows));
       case "rowsMapped":
         return this.#outcomeRowsOf(rows.members, rows.mapping);
       case "rowsWhere": {
@@ -93,6 +109,13 @@ export class Source {
         for (const each of rows.rows) united.push(await this.#rowsQueryOf(each));
         return { of: "rowsUnion", rows: united };
       }
+      case "rowsJoinedAt":
+        return {
+          of: "rowsLinkingAmong",
+          rows: await this.#rowsQueryOf(entriesLinkingAt(rows)),
+          field: "right",
+          members: await this.#rowsQueryOf(rows.right),
+        };
     }
   }
 

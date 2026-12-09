@@ -9,7 +9,6 @@ import {
   failureSchema,
   heldBlobs,
   indexOver,
-  linkedBlob,
   successSchema,
 } from "../src/index.ts";
 import { functionGiving, functionOverObjects, functionsMade, heldLinksIn, indexOverObjects } from "./objects.ts";
@@ -32,7 +31,9 @@ const shopRowsAmong = (collection: Collection) =>
 const cityRowsAmong = (collection: Collection) =>
   collection.rowsOf(place).rowsTaking(cityRow).field("city", "city").rows();
 const shopRows = shopRowsAmong(heldBlobs);
-const linkedCity = cityRowsAmong(linkedBlob);
+const places = heldBlobs.rowsOf(place);
+const cityOfShop = (entries: ReturnType<typeof shopRows.rowsJoinedAt<"home", { readonly city: string }>>) =>
+  entries.rowsTaking(cityRow).fieldAt("city", "right", "city").rows();
 
 const lisbon = encodeObject(place, { city: "Lisbon" });
 const porto = encodeObject(place, { city: "Porto" });
@@ -84,9 +85,9 @@ describe("a collection bound to a snapshot of a store", () => {
     const earlier = queryable.collectionOf(await queryable.store.snapshot());
     await queryable.store.commit(batchOf(shut, late));
     const later = queryable.collectionOf(await queryable.store.snapshot());
-    const cities = shopRows.rowsJoinedAt("home", linkedCity);
+    const cities = cityOfShop(shopRows.rowsJoinedAt("home", places));
     expect(await namesOf(shopRows.boundTo(later))).toEqual(["late", "open", "shut"]);
-    expect(await citiesOf(cities.boundTo(later))).toEqual(["Lisbon", "Porto", "Porto"]);
+    expect(await citiesOf(cities.boundTo(later))).toEqual(["Lisbon", "Porto"]);
     expect(await namesOf(shopRows.boundTo(earlier))).toEqual(["open"]);
     expect(await citiesOf(cities.boundTo(earlier))).toEqual(["Lisbon"]);
     expect(await citiesOf(shopRows.linksAt("home").rowsOf(place).boundTo(earlier))).toEqual(["Lisbon"]);
@@ -246,7 +247,7 @@ describe("what is made of a collection bound to a snapshot", () => {
       ...Array(closureSizeOfPlace).fill("open"),
       ...Array(closureSizeOfPlace).fill("shut"),
     ]);
-    expect(await citiesOf(bound.rowsJoinedAt("home", linkedCity))).toEqual(["Lisbon", "Porto"]);
+    expect(await citiesOf(cityOfShop(bound.rowsJoinedAt("home", places)))).toEqual(["Lisbon", "Porto"]);
     expect(await namesOf(bound.union(shopRows.rowsWhere("count", 3)))).toEqual(["open", "shut"]);
     expect(await namesOf(shopRows.rowsWhere("count", 3).union(bound))).toEqual(["open", "shut"]);
   });
@@ -293,18 +294,19 @@ describe("what is made of a collection bound to a snapshot", () => {
     expect(() => two.boundTo(collection).union(three.boundTo(other))).toThrow(/more than one/);
   });
 
-  it("joined to the rows of an index, is read of its own source whatever that index is bound to", async () => {
+  it("is joined to what is bound to the same collection or to none, and to nothing bound to another", async () => {
     const queryable = await queryableHolding(open);
     const earlier = queryable.collectionOf(await queryable.store.snapshot());
     await queryable.store.commit(batchOf(shut));
     const later = queryable.collectionOf(await queryable.store.snapshot());
-    const citiesJoinedTo = (linked: typeof linkedCity) => shopRows.boundTo(earlier).rowsJoinedAt("home", linked);
-    expect(await citiesOf(citiesJoinedTo(linkedCity))).toEqual(["Lisbon"]);
-    expect(await citiesOf(citiesJoinedTo(linkedCity.boundTo(earlier)))).toEqual(["Lisbon"]);
-    expect(await citiesOf(citiesJoinedTo(linkedCity.boundTo(later)))).toEqual(["Lisbon"]);
-    const joinedToBound = shopRows.rowsJoinedAt("home", linkedCity.boundTo(earlier));
-    await expect(rowsOf(joinedToBound)).rejects.toThrow(/has none/);
-    expect(await citiesOf(joinedToBound.boundTo(later))).toEqual(["Lisbon", "Porto"]);
+    const bound = shopRows.boundTo(earlier);
+    expect(await citiesOf(cityOfShop(bound.rowsJoinedAt("home", places)))).toEqual(["Lisbon"]);
+    expect(await citiesOf(cityOfShop(bound.rowsJoinedAt("home", places.boundTo(earlier))))).toEqual(["Lisbon"]);
+    expect(await citiesOf(cityOfShop(shopRows.rowsJoinedAt("home", places.boundTo(earlier))))).toEqual(["Lisbon"]);
+    expect(() => bound.rowsJoinedAt("home", places.boundTo(later))).toThrow(/more than one/);
+    const unbound = cityOfShop(shopRows.rowsJoinedAt("home", places));
+    await expect(rowsOf(unbound)).rejects.toThrow(/has none/);
+    expect(await citiesOf(unbound.boundTo(later))).toEqual(["Lisbon", "Porto"]);
   });
 });
 

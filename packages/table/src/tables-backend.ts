@@ -7,7 +7,14 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { fieldValueOf, type RowsExpression, type RowsUnion, valueKeptAs } from "@estoc/query";
+import {
+  fieldValueOf,
+  type RowsExpression,
+  type RowsJoinedAt,
+  type RowsUnion,
+  type TakenValue,
+  valueKeptAs,
+} from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { firstBlobs } from "@estoc/store";
 import {
@@ -23,8 +30,9 @@ import {
   type SqliteValue,
   type Stretch,
   sql,
+  verbatim,
 } from "@estoc/store/sqlite";
-import { givesObjects } from "./expression.ts";
+import { givesObjects, holdsColumnOf } from "./expression.ts";
 
 export interface Row {
   readonly source: Link<unknown>;
@@ -90,6 +98,36 @@ const columnNamesOf = (union: RowsUnion<RowsExpression>): string[] => [
   ...fieldNamesOf(union.rowSchema),
 ];
 
+type Side = "left" | "right";
+
+const columnNameOn = (linkName: string, fieldName: string): string => `${linkName}.${fieldName}`;
+
+function columnTakenBy(taken: TakenValue): Sql {
+  if (taken.take === "link") return sql`_source`;
+  return quoted(taken.take === "field" ? taken.name : columnNameOn(taken.link, taken.name));
+}
+
+/**
+ * why: the fields of each side go beside the two links, so what takes a field of a side reads it of
+ * the same statement. A link that the statement has not is left out, and so is a field of a side
+ * that is one.
+ */
+function sqlRowsJoined(expression: RowsJoinedAt<RowsExpression>, blobCount: number): Sql {
+  const columnsOn = (side: Side) => {
+    const [rows, row] = [expression[side], verbatim(`${side}Row`)];
+    const fieldNames = fieldNamesOf(rows.rowSchema).filter((fieldName) => holdsColumnOf(rows, fieldName));
+    return [
+      ...(givesObjects(rows) ? [sql`${row}._source AS ${quoted(side)}`] : []),
+      ...fieldNames.map((fieldName) => sql`${row}.${quoted(fieldName)} AS ${quoted(columnNameOn(side, fieldName))}`),
+    ];
+  };
+  return sql`
+    SELECT ${joined([...columnsOn("left"), ...columnsOn("right")], ", ")}
+    FROM (${sqlRowsOf(expression.left, blobCount)}) leftRow
+    JOIN (${sqlRowsOf(expression.right, blobCount)}) rightRow
+      ON leftRow.${quoted(expression.field)} = rightRow._source`;
+}
+
 function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
   if (expression.of === "rowsOf") {
     const { members, rowSchema } = expression;
@@ -112,6 +150,7 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
       " UNION ",
     );
   }
+  if (expression.of === "rowsJoinedAt") return sqlRowsJoined(expression, blobCount);
   const rows = sqlRowsOf(expression.rows, blobCount);
   if (expression.of === "rowsWhere") {
     const { rowSchema, field, value } = expression;
@@ -119,10 +158,7 @@ function sqlRowsOf(expression: RowsExpression, blobCount: number): Sql {
       SELECT * FROM (${rows}) compared
       WHERE compared.${quoted(field)} = ${fieldValueOf(rowSchema, field, value)}`;
   }
-  const columns = expression.taken.map(([rowField, taken]) => {
-    const column = taken.take === "link" ? sql`_source` : quoted(taken.name);
-    return sql`read.${column} AS ${quoted(rowField)}`;
-  });
+  const columns = expression.taken.map(([rowField, taken]) => sql`read.${columnTakenBy(taken)} AS ${quoted(rowField)}`);
   // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM (${rows}) read`;
 }

@@ -1,4 +1,5 @@
 import {
+  type EncodedObject,
   encodedOrderOf,
   type Field,
   hasLoneSurrogate,
@@ -8,6 +9,7 @@ import {
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
+import { link, schema } from "@estoc/schema";
 
 export interface RowsGiven<F extends ValueMap = ValueMap> {
   readonly rowSchema: Schema<F>;
@@ -41,7 +43,10 @@ export interface RowsWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F
   readonly value: ComparedValue;
 }
 
-export type TakenValue = { readonly take: "field"; readonly name: string } | { readonly take: "link" };
+export type TakenValue =
+  | { readonly take: "field"; readonly name: string }
+  | { readonly take: "link" }
+  | { readonly take: "fieldAt"; readonly link: string; readonly name: string };
 
 export type TakenField = readonly [rowField: string, taken: TakenValue];
 
@@ -56,6 +61,24 @@ export interface RowsUnion<R, F extends ValueMap = ValueMap> extends RowsGiven<F
   readonly rows: readonly [R, ...R[]];
 }
 
+/**
+ * why: one schema for the entries of every join, as a schema says that a field holds a link and not
+ * what the link leads to. Which rows are on each side is told by the expression and by the types.
+ */
+export const entrySchema = schema("Entry", { left: link(), right: link() });
+
+export type EntryData<L extends ValueMap = ValueMap, R extends ValueMap = ValueMap> = {
+  readonly left: LinkValue<EncodedObject<L>>;
+  readonly right: LinkValue<EncodedObject<R>>;
+};
+
+export interface RowsJoinedAt<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsJoinedAt";
+  readonly left: R;
+  readonly field: string;
+  readonly right: R;
+}
+
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
 
 /**
@@ -66,7 +89,36 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOfSchema<MembersExpression, F>
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
-  | RowsUnion<RowsExpression, F>;
+  | RowsUnion<RowsExpression, F>
+  | RowsJoinedAt<RowsExpression, F>;
+
+export const rowsOnSide = <R>(
+  { left, right }: { readonly left: R; readonly right: R },
+  field: string,
+): R | undefined => (field === "left" ? left : field === "right" ? right : undefined);
+
+type RowsOfAnyKind = RowsGiven & { readonly of: string };
+
+/**
+ * - why: the rows linked to are told as any rows of the tree. Were their type inferred of the rows given,
+ *   a side of a join would be told to be of the kind of the rows compared over that join.
+ * - why: a queryable may put kinds of its own among those declared here, and of the rows of such a tree
+ *   no more is told than the schema they give.
+ * - must: such a queryable gives no kind of its own a name declared here, and makes the kinds declared
+ *   here by what this module gives, which holds the rows they read to give a schema.
+ */
+export function rowsLinkedAt(rows: RowsExpression, field: string): RowsExpression | undefined;
+export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined;
+export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined {
+  switch (rows.of) {
+    case "rowsJoinedAt":
+      return rowsOnSide(rows as RowsJoinedAt<RowsOfAnyKind>, field);
+    case "rowsWhere":
+      return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind>).rows, field);
+    default:
+      return undefined;
+  }
+}
 
 export function fieldOf({ document }: Schema, name: string): Field {
   const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
@@ -117,29 +169,31 @@ export type FieldTaking<G extends ValueMap, T> = {
 export class TakenFields<R extends RowsGiven, G extends ValueMap> {
   readonly #rowsRead: R;
   readonly #rowSchema: Schema<G>;
+  readonly #rowsLinkedAt: (field: string) => RowsGiven | undefined;
   // why: not a parameter of the constructor, where a list would be taken that nothing held to the rows read.
   #fields: readonly TakenField[] = [];
 
-  constructor(rowsRead: R, rowSchema: Schema<G>) {
+  /** must: `rowsLinkedAt` gives the rows that `rowsRead` link to under a field, or none where the expression does not tell. */
+  constructor(rowsRead: R, rowSchema: Schema<G>, rowsLinkedAt: (field: string) => RowsGiven | undefined) {
     this.#rowsRead = rowsRead;
     this.#rowSchema = rowSchema;
+    this.#rowsLinkedAt = rowsLinkedAt;
   }
 
   takingField(rowField: string, field: string): TakenFields<R, G> {
-    const { rowSchema } = this.#rowsRead;
-    const fieldRead = fieldOf(rowSchema, field);
-    // why: what a row takes of a field that the row it is taken of left out is not settled.
-    if (fieldRead.optional === true)
-      throw new Error(
-        `${this.#told(rowField)} takes the field ${field}, which a row of ${rowSchema.document.title} may leave out`,
-      );
-    return this.#taking(rowField, { take: "field", name: field }, fieldRead);
+    return this.#taking(rowField, { take: "field", name: field }, this.#fieldTakenOf(this.#rowsRead, rowField, field));
   }
 
-  /**
-   * must: the queryable that reads the expression keeps an object for each of the rows read, since
-   * the link taken is that of the object. One may keep none for rows that are taken of others.
-   */
+  takingFieldAt(rowField: string, link: string, field: string): TakenFields<R, G> {
+    const rowsLinked = this.#rowsLinkedAt(link);
+    if (rowsLinked === undefined)
+      throw new Error(
+        `${this.#told(rowField)} takes a field of what ${link} links to, and nothing tells which rows a row of ${this.#rowsRead.rowSchema.document.title} links to there`,
+      );
+    const fieldRead = this.#fieldTakenOf(rowsLinked, rowField, field);
+    return this.#taking(rowField, { take: "fieldAt", link, name: field }, fieldRead);
+  }
+
   takingLink(rowField: string): TakenFields<R, G> {
     return this.#taking(rowField, { take: "link" }, { type: "link" });
   }
@@ -156,6 +210,16 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
     return `the field ${rowField} of ${this.#rowSchema.document.title}`;
   }
 
+  #fieldTakenOf({ rowSchema }: RowsGiven, rowField: string, field: string): Field {
+    const fieldRead = fieldOf(rowSchema, field);
+    // why: what a row takes of a field that the row it is taken of left out is not settled.
+    if (fieldRead.optional === true)
+      throw new Error(
+        `${this.#told(rowField)} takes the field ${field}, which a row of ${rowSchema.document.title} may leave out`,
+      );
+    return fieldRead;
+  }
+
   #isTold(rowField: string): boolean {
     return this.#fields.some(([told]) => told === rowField);
   }
@@ -164,7 +228,7 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
     const [type, rowType] = [typeNameOf(given), typeNameOf(fieldOf(this.#rowSchema, rowField))];
     if (this.#isTold(rowField)) throw new Error(`${this.#told(rowField)} is told twice what it takes`);
     if (type !== rowType) throw new Error(`${this.#told(rowField)} holds ${rowType}, and is given ${type}`);
-    const nextFields = new TakenFields(this.#rowsRead, this.#rowSchema);
+    const nextFields = new TakenFields(this.#rowsRead, this.#rowSchema, this.#rowsLinkedAt);
     nextFields.#fields = [...this.#fields, [rowField, taken]];
     return nextFields;
   }
@@ -198,4 +262,17 @@ export function rowsUnion<F extends ValueMap, Rs extends readonly [RowsGiven<F>,
   if (rows.some((each) => each.rowSchema.link !== rowSchema.link))
     throw new Error("the rows in a union are of one schema, and some of these are of another");
   return { of: "rowsUnion", rowSchema, rows };
+}
+
+// why: the compiler is told which rows each side links to, and the one schema of entries says it of neither.
+const entrySchemaOf = <L extends ValueMap, G extends ValueMap>(): Schema<EntryData<L, G>> =>
+  entrySchema as Schema<ValueMap> as Schema<EntryData<L, G>>;
+
+export function rowsJoinedAt<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
+  left: A & RowsGiven<L>,
+  field: string,
+  right: B & RowsGiven<G>,
+): RowsJoinedAt<A | B, EntryData<L, G>> {
+  requireLinkAt(left.rowSchema, field);
+  return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, right };
 }

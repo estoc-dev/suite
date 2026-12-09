@@ -35,7 +35,7 @@ const rowsOfCards = messages
  * the card of someone else and does not say where to write to the signer.
  */
 export const messagesGivingCard = new NamedFunction(
-  "b9e72b68-da86-4856-8e67-e9aa5de91ada",
+  "2d6b58ed-ce75-4059-8fbb-99c250a85fa4",
   "the messages whose body is a card that their signer signed",
   givenCardSchema,
   async function* ({ link }, reader) {

@@ -176,10 +176,7 @@ const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
   )
   SELECT blob, link FROM closure`;
 
-/**
- * - must: each field of the rows put in order is read, so that no two of them are at one index.
- * - why: the link goes last, as the root schema holds the same under every field as an object written to it does.
- */
+/** why: the link goes last, as the root schema holds the same under every field as an object written to it does. */
 function sqlRowsOrdered({ rows, by }: OrderedRows, blobCount: number): Sql {
   const columnNames = [...fieldsOrderingRows(rows.rowSchema, by), ...(givesObjects(rows) ? ["_source"] : [])];
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.

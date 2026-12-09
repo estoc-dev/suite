@@ -37,8 +37,6 @@ export async function rowsInOrderOf<F extends ValueMap>(
   snapshot: Snapshot,
   orderedRows: Rows<OrderedRowData<F>>,
 ): Promise<EncodedObject<F>[]> {
-  return rowsOrderedAs(
-    await queryable.rowsOf(snapshot, orderedRows),
-    await queryable.rowsOf(snapshot, rowsOrderedIn(orderedRows)),
-  );
+  const rows = rowsOrderedIn(orderedRows);
+  return rowsOrderedAs(await queryable.rowsOf(snapshot, orderedRows), await queryable.rowsOf(snapshot, rows));
 }

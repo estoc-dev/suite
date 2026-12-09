@@ -178,6 +178,10 @@ export function fieldOf({ document }: Schema, name: string): Field {
   return field;
 }
 
+/**
+ * why: rows that hold the same under each field of `by` go by their other fields, so a row is at the
+ * same index whichever queryable reads it and whenever it is read.
+ */
 export function fieldsOrderingRows(rowSchema: Schema, by: readonly string[]): string[] {
   for (const name of by) fieldOf(rowSchema, name);
   const others = Object.keys(rowSchema.document.fields).filter((name) => !by.includes(name));
@@ -270,8 +274,8 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
 
   #fieldTakenOf({ rowSchema }: RowsGiven, rowField: string, field: string): Field {
     const fieldRead = fieldOf(rowSchema, field);
-    // why: what a row takes of a field that the row it is taken of left out is not settled.
-    if (fieldRead.optional === true)
+    // why: a row leaves out what the row it is taken of left out, which a field that each row holds cannot.
+    if (fieldRead.optional === true && fieldOf(this.#rowSchema, rowField).optional !== true)
       throw new Error(
         `${this.#told(rowField)} takes the field ${field}, which a row of ${rowSchema.document.title} may leave out`,
       );

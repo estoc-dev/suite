@@ -94,10 +94,6 @@ export class Rows<F extends ValueMap> {
     return new Rows(rowsWithin(this.expression, field, start, end));
   }
 
-  /**
-   * why: rows that hold the same under each field of `by` go by their other fields, in the order the
-   * names are written to the schema, and then by their links, so no two rows are at one index.
-   */
   orderedBy<N extends keyof F & string>(...by: readonly N[]): Rows<OrderedRowData<F>> {
     return new Rows(rowsOrderedBy(this.expression, by));
   }

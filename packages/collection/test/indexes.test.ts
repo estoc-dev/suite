@@ -159,19 +159,23 @@ describe("an index over records", () => {
       ]);
     });
 
-    it("orders links by their bytes, and rows that hold the same in its fields by their own links", async () => {
+    it("orders links by their bytes, and rows that hold the same link by their other fields, whatever their own links", async () => {
       const linkedObjects = ["x", "y", "z"].map((name) => entryOf(note, { name }));
       const links = linkedObjects.map(({ link }) => link).sort();
-      const entries = links.flatMap((link) => ["b", "a"].map((name) => ({ name, of: new LinkValue(link) })));
+      const names = ["d", "c", "b", "a"];
+      const entries = links.flatMap((link) => names.map((name) => ({ name, of: new LinkValue(link) })));
       const rows = (await rowsOf(entries, linkedObjects)).orderedBy("of");
-      const expectedRows = links.flatMap((of) =>
-        entries
-          .filter((each) => each.of.link === of)
-          .map((each) => encodeObject(entry, each))
-          .sort((a, b) => (a.link < b.link ? -1 : 1))
-          .map(({ data }) => data),
+      const expectedRows = links.flatMap((link) => names.toSorted().map((name) => ({ name, of: new LinkValue(link) })));
+      const inOrder = await rowsInOrderOf(rows);
+      expect(inOrder.map(({ data }) => data)).toEqual(expectedRows);
+      // why: were the rows of one link in the order of their own links, an order by those would pass as well.
+      const inOrderOfLinks = links.flatMap((link) =>
+        inOrder
+          .filter(({ data }) => data.of?.link === link)
+          .map((row) => row.link)
+          .toSorted(),
       );
-      expect(await dataInOrder(rows)).toEqual(expectedRows);
+      expect(inOrder.map((row) => row.link)).not.toEqual(inOrderOfLinks);
     });
 
     it.each(["constructor", "__proto__"])(
@@ -235,11 +239,13 @@ describe("an index over records", () => {
       },
     );
 
-    it("is by fields of its rows, and by none where the order is that of their links", async () => {
-      const entries = [{ name: "b" }, { name: "a" }];
-      const links = entries.map((each) => encodeObject(entry, each).link).sort();
-      const rows = await rowsOf(entries);
-      expect((await rowsInOrderOf(rows.orderedBy())).map(({ link }) => link)).toEqual(links);
+    it("is by fields of its rows, and by each of them in the order of their names where none is asked for", async () => {
+      const rows = await rowsOf(["d", "c", "b", "a"].map((name) => ({ name })));
+      const inOrder = await rowsInOrderOf(rows.orderedBy());
+      expect(inOrder.map(({ data }) => data.name)).toEqual(["a", "b", "c", "d"]);
+      // why: were the links of these rows in that order, an order by links alone would pass as well.
+      const links = inOrder.map(({ link }) => link);
+      expect(links).not.toEqual(links.toSorted());
       // @ts-expect-error: the rows have no field of that name.
       expect(() => rows.orderedBy("title")).toThrow("a row of Entry has no field title");
     });

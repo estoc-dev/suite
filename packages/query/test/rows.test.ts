@@ -87,9 +87,15 @@ describe("rows taken of others", () => {
     expect(rows).not.toHaveProperty("expression");
   });
 
-  it("are not declared with a field that the rows read may leave out", () => {
+  it("take a field that the rows read may leave out for a field they may leave out themselves, and for no other", () => {
     const weighed = schema("Weighed", { weight: optional(integer()) });
-    expect(() => parcels.rowsTaking(weighed).field("weight", "weight")).toThrow("may leave out");
+    expect(parcels.rowsTaking(weighed).field("weight", "weight").rows().expression).toMatchObject({
+      taken: [["weight", { take: "field", name: "weight" }]],
+    });
+    // @ts-expect-error a parcel may leave out its weight, and a moment holds `at`.
+    expect(() => parcels.rowsTaking(moment).field("at", "weight")).toThrow(
+      "the field at of Moment takes the field weight, which a row of Parcel may leave out",
+    );
   });
 
   it("are not declared with a field given another type than it holds, which the types refuse as well", () => {

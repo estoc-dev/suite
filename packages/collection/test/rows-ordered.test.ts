@@ -1,4 +1,5 @@
-import { type EncodedObject, encodeObject } from "@estoc/object";
+import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { orderedRowSchema } from "@estoc/query";
 import { integer, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
@@ -61,6 +62,17 @@ describe("the rows of a collection put in order", () => {
     expect(orderedRowCount()).toBe(3);
     expect(namesOf(await rowsInOrderOf(ordered))).toEqual(["a", "b", "c", "d", "e"]);
     expect(orderedRowCount()).toBe(5);
+  });
+
+  it("hold a row at one index whichever range of the order it is read in", async () => {
+    const queryable = await queryableHolding(written);
+    const ordered = shops.boundTo(queryable.collectionOf(await queryable.store.snapshot())).orderedBy("name");
+    const third = encodeObject(shop, { name: "c", count: 4 });
+    const atThird = encodeObject(orderedRowSchema, { index: 2, row: new LinkValue(third.link) });
+
+    for (const rows of [ordered.rowsWithin("index", 1, 3), ordered.rowsWithin("index", 2, 4), ordered])
+      expect(await rows.members()).toContain(atThird.link);
+    expect(await ordered.rowsWithin("index", 0, 4).rowsWithin("index", 2, 3).members()).toEqual([atThird.link]);
   });
 
   it("are those of rows that a function gives, and of rows in order again by their indexes", async () => {

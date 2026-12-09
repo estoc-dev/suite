@@ -256,10 +256,6 @@ export class UniformCollection<F extends ValueMap> extends Collection implements
     return new UniformCollection(rowsWithin(this.#rows, field, start, end), sourceOf(this));
   }
 
-  /**
-   * why: rows that hold the same under each field of `by` go by their other fields, in the order the
-   * names are written to the schema, and then by their links, so no two rows are at one index.
-   */
   orderedBy<N extends keyof F & string>(...by: readonly N[]): UniformCollection<OrderedRowData<F>> {
     return new UniformCollection(rowsOrderedBy(this.#rows, by), sourceOf(this));
   }

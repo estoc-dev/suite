@@ -9,6 +9,7 @@ import type {
   RowsOfEachGroup,
   RowsOfFunction,
   RowsOfGroup,
+  RowsOfItemsAt,
   RowsOfSchema,
   RowsOrderedBy,
   RowsTaking,
@@ -44,6 +45,7 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsJoinedWhere<RowsExpression, F>
   | RowsLeftJoinedWhere<RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
+  | RowsOfItemsAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
   | RowsOfGroup<RowsExpression, F>
   | RowsOfEachGroup<RowsExpression, F>

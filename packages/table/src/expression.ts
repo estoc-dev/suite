@@ -44,6 +44,7 @@ export function holdsColumnOf(expression: RowsExpression, fieldName: string): bo
       return side !== undefined && givesObjects(side);
     }
     case "rowsOrderedBy":
+    case "rowsOfItemsAt":
       return fieldName !== "row" || givesObjects(expression.rows);
     case "rowsWhere":
     case "rowsWithin":
@@ -187,6 +188,7 @@ function requireStatementOf(expression: RowsExpression): void {
     case "rowsWhere":
     case "rowsWithin":
     case "rowsOfGroup":
+    case "rowsOfItemsAt":
       requireFieldRead(expression.rows, expression.field);
       break;
     case "rowsOfEachGroup":

@@ -5,8 +5,10 @@ import {
   type FieldGiving,
   type FieldsJoined,
   type FieldTaking,
+  type ItemData,
   type JoinReach,
   type LeftJoinedEntryData,
+  type LinkedByItemsAt,
   linksAt,
   type MemberOf,
   type MembersExpression,
@@ -19,6 +21,7 @@ import {
   rowsLinkedAt,
   rowsOfEachGroup,
   rowsOfFunction,
+  rowsOfItemsAt,
   rowsOfSchema,
   rowsOrderedBy,
   rowsUnion,
@@ -161,6 +164,10 @@ export class Rows<F extends ValueMap> {
 
   orderedBy<N extends keyof F & string>(...by: readonly OrderingField<N>[]): Rows<OrderedRowData<F>> {
     return new Rows(rowsOrderedBy(this.expression, by));
+  }
+
+  itemsAt<N extends FieldGiving<F, readonly LinkValue<unknown>[]>>(field: N): Rows<ItemData<F, LinkedByItemsAt<F, N>>> {
+    return new Rows(rowsOfItemsAt(this.expression, field));
   }
 
   union(...others: readonly Rows<F>[]): Rows<F> {

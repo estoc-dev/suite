@@ -42,6 +42,7 @@ import {
   mappingOf,
   mappingOfEntries,
   mappingOfIndex,
+  mappingOfItems,
   mappingTaking,
 } from "./mapping.ts";
 import {
@@ -190,6 +191,8 @@ export class Source {
         return this.#entriesOf(rows, groups);
       case "rowsOrderedBy":
         return this.#orderedRowsOf(rows, groups);
+      case "rowsOfItemsAt":
+        return this.#outcomeRowsOf(rows.rows, mappingOfItems(rows), groups);
       case "rowsWithin": {
         const { rows: compared, field, start, end } = rows;
         // why: the ordered rows are made as they are read, so a part of an order is worked out as that

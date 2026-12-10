@@ -14,9 +14,11 @@ import {
 import {
   entrySchema,
   type FunctionName,
+  itemSchema,
   type JoinReach,
   type NamedFunction,
   type RowsJoinedAt,
+  type RowsOfItemsAt,
   type RowsTaking,
   rowsLinkedAt,
   type TakenValue,
@@ -170,6 +172,23 @@ export function mappingOfEntries({
     },
   };
   return { definition: encodeObject(entriesOfRowsSchema, { rows: linkTo(rows), field, reach }), boundTo: () => bound };
+}
+
+const itemsOfRowsSchema = schema("Items Of Rows", { rows: link<Schema>(), field: string() });
+
+export function mappingOfItems({
+  rows: { rowSchema: rows },
+  field,
+}: RowsOfItemsAt<RowsExpression>): Mapping<DataOf<typeof itemSchema>> {
+  const bound: BoundMapping<DataOf<typeof itemSchema>> = {
+    async *rowsOf(blob) {
+      const row = await blob.objectOf(rows);
+      if (row === undefined) return;
+      const items = memberOf(row.data, field) as readonly LinkValue<unknown>[];
+      for (const [index, item] of items.entries()) yield encodeObject(itemSchema, { row: linkTo(row), index, item });
+    },
+  };
+  return { definition: encodeObject(itemsOfRowsSchema, { rows: linkTo(rows), field }), boundTo: () => bound };
 }
 
 let functionIn: <F extends ValueMap>(functions: FunctionTable, name: FunctionName, rows: Schema<F>) => NamedFunction<F>;

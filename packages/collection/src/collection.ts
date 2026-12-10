@@ -5,9 +5,11 @@ import {
   type FieldGiving,
   type FieldGivingAt,
   type FieldTaking,
+  type ItemData,
   JoinedSides,
   type JoinReach,
   type LeftJoinedEntryData,
+  type LinkedByItemsAt,
   type LinkedRow,
   linksAt,
   type MemberOf,
@@ -21,6 +23,7 @@ import {
   rowsLinkedAt,
   rowsOfEachGroup,
   rowsOfFunction,
+  rowsOfItemsAt,
   rowsOfSchema,
   rowsOrderedBy,
   rowsUnion,
@@ -210,6 +213,12 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     right: UniformCollection<G>,
   ): JoinedSides<F, G, UniformCollection<LeftJoinedEntryData<F, EncodedObject<G>>>> {
     return new JoinedSides((same) => new UniformCollection(rowsLeftJoinedWhere(this.#rows, right.#rows, same)));
+  }
+
+  itemsAt<N extends FieldGiving<F, readonly LinkValue<unknown>[]>>(
+    field: N,
+  ): UniformCollection<ItemData<F, LinkedByItemsAt<F, N>>> {
+    return new UniformCollection(rowsOfItemsAt(this.#rows, field));
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {

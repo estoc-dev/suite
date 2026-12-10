@@ -1,5 +1,5 @@
 import { decodeSchema, type EncodedObject, encodeObject, LinkValue, type Schema } from "@estoc/object";
-import { any, array, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { any, array, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
@@ -8,6 +8,8 @@ import {
   entrySchema,
   type HeldBlobs,
   heldBlobs,
+  type ItemData,
+  itemSchema,
   type LeftJoinedEntryData,
   leftJoinedEntrySchema,
   NamedFunction,
@@ -649,6 +651,65 @@ describe("rows put in order", () => {
     const within = rowsWithin(ordered, "index", 0, 9);
     expectTypeOf(within.rows).toEqualTypeOf(ordered);
     expectTypeOf(within.rowSchema).toEqualTypeOf(ordered.rowSchema);
+  });
+});
+
+describe("the items of an array or a set of links", () => {
+  const route = schema("Route", {
+    name: string(),
+    stops: array(link<Parcel>()),
+    hubs: set(link()),
+    tags: array(string()),
+  });
+  const routes = heldBlobs.rowsOf(route);
+  const stopOfRoute = schema("Stop Of Route", { name: string(), stop: link<Parcel>() });
+
+  it("are items, which the types say link to the rows they are of and to what the items of the field link to", () => {
+    const stops = routes.itemsAt("stops");
+    expect(stops.rowSchema).toBe(itemSchema);
+    expectTypeOf(stops).toEqualTypeOf<Rows<ItemData<DataOf<typeof route>, Parcel>>>();
+    expectTypeOf(routes.itemsAt("hubs")).toEqualTypeOf<Rows<ItemData<DataOf<typeof route>>>>();
+    expect(stops.expression).toEqual({
+      of: "rowsOfItemsAt",
+      rows: routes.expression,
+      rowSchema: itemSchema,
+      field: "stops",
+    });
+  });
+
+  it("are not declared of a field that holds no array or set of links, which the types refuse as well", () => {
+    const refusal = "a row of Route may hold no array or set of links under";
+    // @ts-expect-error a route holds strings under `tags`.
+    expect(() => routes.itemsAt("tags")).toThrow(`${refusal} tags`);
+    // @ts-expect-error a route holds a string under `name`.
+    expect(() => routes.itemsAt("name")).toThrow(`${refusal} name`);
+    // @ts-expect-error a parcel holds one link under `to`.
+    expect(() => parcels.itemsAt("to")).toThrow("a row of Parcel may hold no array or set of links under to");
+    // @ts-expect-error a route has no field `sender`.
+    expect(() => routes.itemsAt("sender")).toThrow(`${refusal} sender`);
+  });
+
+  it("are not declared of a field that the types are told holds links where the schema says it holds other items", () => {
+    const routesMistold = heldBlobs.rowsOf(decodeSchema<{ readonly tags: readonly LinkValue<unknown>[] }>(route.bytes));
+    expect(() => routesMistold.itemsAt("tags")).toThrow("a row of Route may hold no array or set of links under tags");
+  });
+
+  it("give the fields of the row each is of to rows taken of them, also once they were compared, and tell no rows that the items link to", () => {
+    const stops = routes.itemsAt("stops");
+    const taken = stops.rowsWhere("index", 0).rowsTaking(stopOfRoute).fieldAt("name", "row", "name");
+    expect(taken.field("stop", "item").rows().expression).toMatchObject({
+      of: "rowsTaking",
+      taken: [
+        ["name", { take: "fieldAt", link: "row", name: "name" }],
+        ["stop", { take: "field", name: "item" }],
+      ] satisfies TakenField[],
+    });
+    expect(rowsLinkedAt(stops.expression, "row")).toBe(routes.expression);
+    expect(rowsLinkedAt(stops.expression, "item")).toBeUndefined();
+    // @ts-expect-error a route has no field `sender`.
+    expect(() => stops.rowsTaking(stopOfRoute).fieldAt("name", "row", "sender")).toThrow(
+      "a row of Route has no field sender",
+    );
   });
 });
 

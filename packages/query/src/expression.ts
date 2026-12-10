@@ -3,6 +3,7 @@ import {
   type Field,
   hasLoneSurrogate,
   isInteger,
+  itemsOf,
   LinkValue,
   type Schema,
   typeNameOf,
@@ -157,6 +158,25 @@ export interface RowsOrderedBy<R, F extends ValueMap = ValueMap> extends RowsGiv
   readonly by: readonly OrderingField[];
 }
 
+/**
+ * - why: one schema for the items of every array and set, as for the entries of every join. Which rows
+ *   they are items of and what they link to is told by the expression and by the types.
+ * - why: an item holds its index as well, so two items of an array that hold the same are two rows.
+ */
+export const itemSchema = schema("Item", { row: link(), index: integer(), item: link() });
+
+export type ItemData<F extends ValueMap = ValueMap, T = unknown> = {
+  readonly row: LinkValue<EncodedObject<F>>;
+  readonly index: number;
+  readonly item: LinkValue<T>;
+};
+
+export interface RowsOfItemsAt<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsOfItemsAt";
+  readonly rows: R;
+  readonly field: string;
+}
+
 export interface RowsWithin<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsWithin";
   readonly rows: R;
@@ -201,6 +221,7 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsJoinedWhere<RowsExpression, F>
   | RowsLeftJoinedWhere<RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
+  | RowsOfItemsAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
   | RowsOfGroup<RowsExpression, F>
   | RowsOfEachGroup<RowsExpression, F>;
@@ -232,7 +253,8 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
       return field === "right" ? right : undefined;
     }
     case "rowsOrderedBy":
-      return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind>).rows : undefined;
+    case "rowsOfItemsAt":
+      return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind> | RowsOfItemsAt<RowsOfAnyKind>).rows : undefined;
     case "rowsWhere":
     case "rowsWithin":
     case "rowsOfGroup":
@@ -252,6 +274,12 @@ export function requireLinkAt({ document }: Schema, name: string): void {
   const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
   if (field?.type !== "link" || field.optional === true)
     throw new Error(`a row of ${document.title} may hold no link under ${name}`);
+}
+
+function requireLinksAt({ document }: Schema, name: string): void {
+  const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
+  if (field === undefined || itemsOf(field)?.type !== "link")
+    throw new Error(`a row of ${document.title} may hold no array or set of links under ${name}`);
 }
 
 const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
@@ -469,6 +497,22 @@ export function rowsOrderedBy<F extends ValueMap, R extends RowsGiven<F>>(
 ): RowsOrderedBy<R, OrderedRowData<F>> {
   for (const { field } of by) fieldOf(rows.rowSchema, field);
   return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by };
+}
+
+export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
+  ? T
+  : unknown;
+
+// why: the compiler is told which rows the items are of and what they link to, and the one schema of items does not say.
+const itemSchemaOf = <F extends ValueMap, T>(): Schema<ItemData<F, T>> =>
+  itemSchema as Schema<ValueMap> as Schema<ItemData<F, T>>;
+
+export function rowsOfItemsAt<F extends ValueMap, N extends keyof F & string, R extends RowsGiven<F>>(
+  rows: R & RowsGiven<F>,
+  field: N,
+): RowsOfItemsAt<R, ItemData<F, LinkedByItemsAt<F, N>>> {
+  requireLinksAt(rows.rowSchema, field);
+  return { of: "rowsOfItemsAt", rowSchema: itemSchemaOf(), rows, field };
 }
 
 export function rowsWithin<F extends ValueMap, R extends RowsGiven<F>>(

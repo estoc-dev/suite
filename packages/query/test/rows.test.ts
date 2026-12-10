@@ -111,16 +111,18 @@ describe("rows taken of others", () => {
     );
   });
 
-  it("take a link of a schema read of its bytes for a link said to lead to anything, and for none said to lead to rows, which the types alone refuse", () => {
-    const receiptsOfSchemaRead = heldBlobs.rowsOf(decodeSchema(receipt.bytes));
-    expect(receiptsOfSchemaRead.rowsTaking(destination).field("to", "parcel").rows().expression).toMatchObject({
-      taken: [["to", { take: "field", name: "parcel" }]],
+  it("take a link named as the schema is made for a link to what each link of the schema leads to, and for no other, which the types alone refuse", () => {
+    const linkingAt = (name: string) => heldBlobs.rowsOf(schema("Linking", { [name]: link<Parcel>() }));
+    expect(linkingAt("parcel").rowsTaking(parcelOfReceipt).field("parcel", "parcel").rows().expression).toMatchObject({
+      taken: [["parcel", { take: "field", name: "parcel" }]],
     });
-    // @ts-expect-error a schema read of its bytes says of no link what it leads to.
-    expect(() => receiptsOfSchemaRead.rowsTaking(parcelOfReceipt).field("parcel", "parcel")).not.toThrow();
-    const inOrder = receiptsOfSchemaRead.orderedBy("at");
-    // @ts-expect-error nor does the row that an ordered row of such a schema links to.
-    expect(() => inOrder.rowsTaking(parcelOfReceipt).fieldAt("parcel", "row", "parcel")).not.toThrow();
+    const linkingAlsoAt = (name: string) =>
+      heldBlobs.rowsOf(schema("Linking Also", { [name]: link<Parcel>(), to: link() }));
+    // @ts-expect-error a link of the rows is said to lead to anything, and the types tell no name from another.
+    expect(() => linkingAlsoAt("parcel").rowsTaking(parcelOfReceipt).field("parcel", "to")).not.toThrow();
+    const inOrder = linkingAlsoAt("parcel").orderedBy("to");
+    // @ts-expect-error nor do they of the row that an ordered row links to.
+    expect(() => inOrder.rowsTaking(parcelOfReceipt).fieldAt("parcel", "row", "to")).not.toThrow();
   });
 
   it("take a field named as the schema is made for the type that each of its fields holds, and for no other, which the types refuse as well", () => {
@@ -467,6 +469,43 @@ describe("rows put in order", () => {
     const within = rowsWithin(ordered, "index", 0, 9);
     expectTypeOf(within.rows).toEqualTypeOf(ordered);
     expectTypeOf(within.rowSchema).toEqualTypeOf(ordered.rowSchema);
+  });
+});
+
+describe("rows of a schema that was read of its bytes", () => {
+  const label = schema("Label", { label: string() });
+
+  it("are taken of, kept within a range of, grouped by and linked at the fields that the types are told of the schema", () => {
+    const receiptRead = decodeSchema<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt.bytes);
+    const receiptsRead = heldBlobs.rowsOf(receiptRead);
+    expect(receiptsRead.rowsTaking(moment).field("at", "at").rows().expression).toMatchObject({
+      taken: [["at", { take: "field", name: "at" }]],
+    });
+    expect(receiptsRead.rowsWithin("at", 0, 9).expression).toMatchObject({ of: "rowsWithin", field: "at" });
+    expect(receiptsRead.groupedBy("parcel").rowsOfEachGroup((group) => group).rowSchema).toBe(receiptRead);
+    expect(receiptsRead.linksAt("parcel").rowsOf(parcel).rowSchema).toBe(parcel);
+  });
+
+  it("are not declared with a field that the types are told holds another type than the schema says", () => {
+    const receiptsMistold = heldBlobs.rowsOf(
+      decodeSchema<{ readonly parcel: number; readonly at: string }>(receipt.bytes),
+    );
+    expect(() => receiptsMistold.rowsTaking(label).field("label", "at")).toThrow(
+      "the field label of Label holds string, and is given integer",
+    );
+    expect(() => receiptsMistold.rowsWithin("parcel", 0, 9)).toThrow(
+      "a row of Receipt may hold no integer under parcel",
+    );
+  });
+
+  it("are taken of, kept within a range of and grouped by no field where the types are told none, which the types alone refuse", () => {
+    const receiptsUntold = heldBlobs.rowsOf(decodeSchema(receipt.bytes));
+    // @ts-expect-error the types are told no field of the schema.
+    expect(() => receiptsUntold.rowsTaking(moment).field("at", "at")).not.toThrow();
+    // @ts-expect-error the types are told no field of the schema.
+    expect(() => receiptsUntold.rowsWithin("at", 0, 9)).not.toThrow();
+    // @ts-expect-error the types are told no field of the schema.
+    expect(() => receiptsUntold.groupedBy("parcel").rowsOfEachGroup((group) => group)).not.toThrow();
   });
 });
 

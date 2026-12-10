@@ -181,9 +181,10 @@ describe("a collection grouped by a field", () => {
     );
   });
 
-  it("groups by a field of a schema that was read of its bytes, which is asked where the types name no field", async () => {
+  it("groups by a field of a schema that was read of its bytes, which is asked for a field that the types are told of", async () => {
     const queryable = await queryableHolding(open, shut, late);
-    const shopsOfSchemaRead = heldBlobs.rowsOf(decodeSchema(shop.bytes));
+    const shopRead = decodeSchema<{ readonly name: string; readonly count: number; readonly note: string }>(shop.bytes);
+    const shopsOfSchemaRead = heldBlobs.rowsOf(shopRead);
     expect(await namesIn(shopsOfSchemaRead.groupedBy("count"), queryable)).toEqual(
       new Map([
         [2, ["late", "open"]],
@@ -193,6 +194,8 @@ describe("a collection grouped by a field", () => {
     expect(() => shopsOfSchemaRead.groupedBy("note")).toThrow(
       "a row of Shop may hold no link, string, integer or boolean under note, which rows are grouped by",
     );
+    // @ts-expect-error the types are told no field of the schema.
+    expect(() => heldBlobs.rowsOf(decodeSchema(shop.bytes)).groupedBy("count")).not.toThrow();
   });
 
   it("groups rows that were read of groups", async () => {

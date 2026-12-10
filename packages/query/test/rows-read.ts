@@ -1485,6 +1485,30 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       expect(await queryable.rowsOf(await store.snapshot(), cards.orderedBy("at"))).toEqual([]);
       expect(await rowsInOrder(queryable, await store.snapshot(), cards, "at")).toEqual([]);
     });
+
+    it("are in the order of bytes one byte after another, those that others begin with first, and of a boolean with false first", async () => {
+      const sealed = schema("Sealed", { seal: bytes(), isOpen: boolean() });
+      const [long, short, high, open] = [
+        encodeObject(sealed, { seal: Uint8Array.of(1, 1), isOpen: false }),
+        encodeObject(sealed, { seal: Uint8Array.of(1), isOpen: false }),
+        encodeObject(sealed, { seal: Uint8Array.of(2), isOpen: false }),
+        encodeObject(sealed, { seal: Uint8Array.of(), isOpen: true }),
+      ];
+      const written = [long, short, high, open];
+      const store = newStore();
+      const queryable = queryableOn(store);
+      await store.commit({ roots: linksOf(written), blobs: [...written.map(({ bytes }) => bytes), ...sealed.blobs] });
+      const snapshot = await store.snapshot();
+      const rows = heldBlobs.rowsOf(sealed);
+
+      expect(linksOf(await rowsInOrder(queryable, snapshot, rows, "seal"))).toEqual(linksOf([open, short, long, high]));
+      expect(linksOf(await rowsInOrder(queryable, snapshot, rows, "isOpen"))).toEqual(
+        linksOf([short, long, high, open]),
+      );
+      expect(linksOf(await rowsInOrder(queryable, snapshot, rows, descending("isOpen")))).toEqual(
+        linksOf([open, short, long, high]),
+      );
+    });
   });
 
   describe("the rows given of each group", () => {

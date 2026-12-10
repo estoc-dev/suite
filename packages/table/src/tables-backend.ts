@@ -1,6 +1,5 @@
 import {
   type EncodedObject,
-  encodedOrderOf,
   encodeObject,
   type Link,
   LinkValue,
@@ -231,16 +230,12 @@ const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
   SELECT blob, link FROM closure`;
 
 /**
- * - why: rows that hold the same under each field of `by` go by their other fields, so they are in one
- *   order each time they are read. Objects go by their links last, as the root schema holds the same
- *   under every field as an object written to it does.
- * - why: the other fields go in the order their names are written to the schema, as a schema declared
- *   lists them as they were given, and one read of its bytes lists those that are digits before the others.
+ * why: rows that hold the same under each field of `by` go by their other fields, so they are in one
+ * order each time they are read. Objects go by their links last, as the root schema holds the same
+ * under every field as an object written to it does.
  */
 function sqlRowsOrdered({ rows, by }: OrderedRows, within: Scope): Sql {
-  const others = Object.keys(rows.rowSchema.document.fields)
-    .filter((name) => by.every(({ field }) => field !== name))
-    .toSorted(encodedOrderOf);
+  const others = Object.keys(rows.rowSchema.document.fields).filter((name) => by.every(({ field }) => field !== name));
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
   const values = [
     ...by.map(({ field, direction }) =>

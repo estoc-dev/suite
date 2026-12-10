@@ -585,7 +585,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     const values = database
       .prepare("SELECT field, value FROM row_values WHERE row = ? ORDER BY field")
       .all(...rows.map(({ link }) => link));
-    expect(values.map(({ field, value }) => ({ field, value }))).toEqual([
+    expect(values).toEqual([
       { field: "isLong", value: 0 },
       { field: "length", value: 5 },
       { field: "note", value: note.link },

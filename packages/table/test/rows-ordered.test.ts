@@ -110,7 +110,7 @@ describe("the rows a table queryable puts in order", () => {
     ]);
   });
 
-  it("go by the other fields in the order their names are written to the schema, where they hold the same under those asked for", async () => {
+  it("go by their other fields, where they hold the same under those asked for", async () => {
     const crate = schema("Crate", { weight: integer(), tier: integer(), aisle: string(), from: link() });
     const load = schema("Load", { weight: integer(), tier: integer(), aisle: string() });
     const crates = heldBlobs.rowsOf(crate);

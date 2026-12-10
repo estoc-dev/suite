@@ -1363,16 +1363,20 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       return { snapshot: await store.snapshot(), queryable: queryableOn(store) };
     }
 
-    // why: which row goes first is the queryable's to tell, so what each group gives is told by what the same gives of the rows of that group alone.
-    async function givenOfEachAlone<F extends ValueMap>(
+    /**
+     * why: which row goes first is the queryable's to tell, so what each group gives is told by what the same
+     * gives of the rows of that group alone. Two groups may give one row alike, which is one row of what they give.
+     */
+    async function givenOfEachAlone<G extends ValueMap, F extends ValueMap>(
       queryable: Queryable,
       snapshot: Snapshot,
-      groups: readonly Rows<DataOf<typeof parcel>>[],
-      given: (group: Rows<DataOf<typeof parcel>>) => Rows<F>,
+      groups: readonly Rows<G>[],
+      given: (group: Rows<G>) => Rows<F>,
     ) {
-      const rows: EncodedObject<F>[] = [];
-      for (const group of groups) rows.push(...(await queryable.rowsOf(snapshot, given(group))));
-      return sortedLinksOf(rows);
+      const links = new Set<Link<unknown>>();
+      for (const group of groups)
+        for (const { link } of await queryable.rowsOf(snapshot, given(group))) links.add(link);
+      return [...links].toSorted();
     }
 
     const byTo = [parcels.rowsWhere("to", toHere), parcels.rowsWhere("to", toThere)];
@@ -1445,28 +1449,22 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       await hold(store, openHere, shutThere, openThere, shutHere);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
       const firstByName = (group: Rows<DataOf<typeof card>>) => group.orderedBy("name").rowsWithin("index", 0, 1);
-      const firstsOf = async (...firsts: readonly ReturnType<typeof firstByName>[]) => {
-        const links: Link<unknown>[] = [];
-        for (const first of firsts)
-          links.push(...(await queryable.rowsOf(snapshot, first)).map(({ data }) => data.row.link));
-        return links.toSorted();
-      };
-      const firstAlone = (...groups: readonly Rows<DataOf<typeof card>>[]) => firstsOf(...groups.map(firstByName));
+      const firstOfEachBy = async (field: "to" | "name" | "at" | "isOpen") =>
+        sortedLinksOf(await queryable.rowsOf(snapshot, cards.groupedBy(field).rowsOfEachGroup(firstByName)));
+      const firstAlone = (...groups: readonly Rows<DataOf<typeof card>>[]) =>
+        givenOfEachAlone(queryable, snapshot, groups, firstByName);
 
-      expect(await firstsOf(cards.groupedBy("to").rowsOfEachGroup(firstByName))).toEqual(
+      expect(await firstOfEachBy("to")).toEqual(
         await firstAlone(cards.rowsWhere("to", toHere), cards.rowsWhere("to", toThere)),
       );
-      expect(await firstsOf(cards.groupedBy("name").rowsOfEachGroup(firstByName))).toEqual(
-        sortedLinksOf([openHere, shutThere, openThere, shutHere]),
+      expect(await firstOfEachBy("name")).toEqual(
+        sortedLinksOf([openHere, shutThere, openThere, shutHere].map((first) => orderedRowOf(0, first))),
       );
-      expect(await firstsOf(cards.groupedBy("at").rowsOfEachGroup(firstByName))).toEqual(
-        await firstAlone(cards.rowsWhere("at", 1), cards.rowsWhere("at", 2)),
-      );
-      expect(await firstsOf(cards.groupedBy("isOpen").rowsOfEachGroup(firstByName))).toEqual(
+      expect(await firstOfEachBy("at")).toEqual(await firstAlone(cards.rowsWhere("at", 1), cards.rowsWhere("at", 2)));
+      expect(await firstOfEachBy("isOpen")).toEqual(
         await firstAlone(cards.rowsWhere("isOpen", true), cards.rowsWhere("isOpen", false)),
       );
-      for (const field of ["to", "at", "isOpen"] as const)
-        expect(await firstsOf(cards.groupedBy(field).rowsOfEachGroup(firstByName))).toHaveLength(2);
+      for (const field of ["to", "at", "isOpen"] as const) expect(await firstOfEachBy(field)).toHaveLength(2);
     });
 
     it("join a row of a group to the rows of that group alone", async () => {
@@ -1486,32 +1484,31 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
     it("read what the rows of a group link to, which is in each group that links to it", async () => {
       const store = newStore();
       const written = [receiptOf(atTen, 1), receiptOf(atTwenty, 1), receiptOf(atTwenty, 2), receiptOf(late, 2)];
-      await hold(store, atTen, atTwenty, late, ...written);
+      const linkingAlike = [receiptOf(atForty, 3), receiptOf(atForty, 4)];
+      await hold(store, atTen, atTwenty, late, atForty, ...written, ...linkingAlike);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
       const inOrderOf = (group: Rows<DataOf<typeof receipt>>) => group.linksAt("parcel").rowsOf(parcel).orderedBy("at");
       const parcelsInOrder = await queryable.rowsOf(snapshot, receipts.groupedBy("at").rowsOfEachGroup(inOrderOf));
 
-      const alone: EncodedObject[] = [];
-      for (const at of [1, 2])
-        alone.push(...(await queryable.rowsOf(snapshot, inOrderOf(receipts.rowsWhere("at", at)))));
-      expect(sortedLinksOf(parcelsInOrder)).toEqual(sortedLinksOf(alone));
-      expect(parcelsInOrder.map(({ data }) => data.row.link).toSorted()).toEqual(
-        sortedLinksOf([atTen, atTwenty, atTwenty, late]),
+      const byAt = [1, 2, 3, 4].map((at) => receipts.rowsWhere("at", at));
+      expect(sortedLinksOf(parcelsInOrder)).toEqual(await givenOfEachAlone(queryable, snapshot, byAt, inOrderOf));
+      expect([...new Set(parcelsInOrder.map(({ data }) => data.row.link))].toSorted()).toEqual(
+        sortedLinksOf([atTen, atTwenty, late, atForty]),
       );
+
+      const givenAlike = receipts.rowsWithin("at", 3, 5).groupedBy("at").rowsOfEachGroup(inOrderOf);
+      expect(linksOf(await queryable.rowsOf(snapshot, givenAlike))).toEqual([orderedRowOf(0, atForty).link]);
+      expect(await queryable.rowCountOf(snapshot, givenAlike)).toBe(1);
     });
 
     it("are given of the groups within a group, each a part of that group alone", async () => {
       const { snapshot, queryable } = await storeOfSent();
       const firstsOf = async (firstOfEach: ReturnType<typeof firstByAt>) =>
-        (await queryable.rowsOf(snapshot, firstOfEach)).map(({ data }) => data.row.link).toSorted();
+        sortedLinksOf(await queryable.rowsOf(snapshot, firstOfEach));
       const firstOfEachNote = (group: Rows<DataOf<typeof parcel>>) =>
         group.groupedBy("note").rowsOfEachGroup(firstByAt);
-
-      const firstAlone = async (...groups: readonly Rows<DataOf<typeof parcel>>[]) => {
-        const links: Link<unknown>[] = [];
-        for (const group of groups) links.push(...(await firstsOf(firstByAt(group))));
-        return links.toSorted();
-      };
+      const firstAlone = (...groups: readonly Rows<DataOf<typeof parcel>>[]) =>
+        givenOfEachAlone(queryable, snapshot, groups, firstByAt);
       const [ofHere, ofThere] = byTo as [Rows<DataOf<typeof parcel>>, Rows<DataOf<typeof parcel>>];
 
       expect(await firstsOf(parcels.groupedBy("to").rowsOfEachGroup(firstOfEachNote))).toEqual(

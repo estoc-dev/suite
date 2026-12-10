@@ -23,8 +23,8 @@ function jsonItemOf(rowSchema: Schema, name: string, item: Value): JsonItem {
 
 /**
  * why: kept as what SQLite holds of the type that the schema tells, so that a statement compares
- * it, puts it in order and opens it. Written to bytes, a longer string would come after a shorter
- * one, a number below zero after those above, and a statement would read nothing of an array.
+ * it and puts it in order. Written to bytes, a longer string would come after a shorter one, and a
+ * number below zero after those above.
  */
 export function fieldValueOf(rowSchema: Schema, name: string, value: Value): FieldValue {
   if (typeof value === "number" || typeof value === "string") return value;

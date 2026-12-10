@@ -366,9 +366,7 @@ export function rowsOrderedBy<F extends ValueMap, R extends RowsGiven<F>>(
   rows: R & RowsGiven<F>,
   by: readonly (string | OrderingField)[],
 ): RowsOrderedBy<R, OrderedRowData<F>> {
-  const asked = by.map(orderingFieldOf);
-  for (const { field } of asked) fieldOf(rows.rowSchema, field);
-  return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by: asked };
+  return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by: fieldsOrderingRows(rows.rowSchema, by) };
 }
 
 export function rowsWithin<F extends ValueMap, R extends RowsGiven<F>>(

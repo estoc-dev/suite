@@ -8,7 +8,6 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import {
-  fieldsOrderingRows,
   fieldValueOf,
   type MembersExpression,
   type RowsExpression,
@@ -179,7 +178,7 @@ const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
 /** why: the link goes last, as the root schema holds the same under every field as an object written to it does. */
 function sqlRowsOrdered({ rows, by }: OrderedRows, blobCount: number): Sql {
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
-  const values = fieldsOrderingRows(rows.rowSchema, by).map(({ field, direction }) =>
+  const values = by.map(({ field, direction }) =>
     direction === "descending" ? sql`ordered.${quoted(field)} DESC` : sql`ordered.${quoted(field)}`,
   );
   const order = joined([...values, ...(givesObjects(rows) ? [sql`ordered._source`] : [])], ", ");

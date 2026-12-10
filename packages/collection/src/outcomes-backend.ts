@@ -175,7 +175,7 @@ function membersOf(query: MemberQuery): Sql {
 }
 
 function membersInOrder({ rows, by }: RowOrder): Sql {
-  // why: rows that hold the same under every field of `by` go by their links, so no two are at one place.
+  // why: rows that hold the same under every field of `by` go by their links, so which of them is first is the same each time they are read.
   const values = by.map(({ field, direction }) =>
     direction === "descending" ? sql`${valueHeldUnder(rowLink, field)} DESC` : valueHeldUnder(rowLink, field),
   );

@@ -184,7 +184,7 @@ export class Source {
   async #orderedRowsOf({ rows, by }: RowsOrderedBy<RowsExpression>, within?: IndexRange): Promise<ListedQuery> {
     const first = Math.max(within?.start ?? 0, 0);
     const stretch = within === undefined ? undefined : new Stretch(first, Math.max(within.end - first, 0));
-    const order = { rows: await this.#rowsQueryOf(rows), by: fieldsOrderingRows(rows.rowSchema, by) };
+    const order = { rows: await this.#rowsQueryOf(rows), by };
     const orderedRows = (await this.#backend.rowsInOrder(order, stretch)).map(({ link }, at) =>
       encodeObject(orderedRowSchema, { index: first + at, row: new LinkValue(link) }),
     );

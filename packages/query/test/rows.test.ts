@@ -370,25 +370,18 @@ describe("rows put in order", () => {
     const ordered = parcels.orderedBy("weight", "at");
     expect(ordered.rowSchema).toBe(orderedRowSchema);
     expectTypeOf(ordered).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
-    expect(ordered.expression).toMatchObject({
-      of: "rowsOrderedBy",
-      rows: parcels.expression,
-      by: [
-        { field: "weight", direction: "ascending" },
-        { field: "at", direction: "ascending" },
-      ],
-    });
+    expectTypeOf(parcels.orderedBy(descending("weight"), "at")).toEqualTypeOf(ordered);
+    expect(ordered.expression).toMatchObject({ of: "rowsOrderedBy", rows: parcels.expression });
     expectTypeOf(destinations.orderedBy()).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof destination>>>>();
   });
 
-  it("go the other way by a field that is told to be descending, and are of the same type", () => {
-    const ordered = parcels.orderedBy(descending("weight"), "at");
-    expectTypeOf(ordered).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
-    expect(ordered.expression).toMatchObject({
-      by: [
-        { field: "weight", direction: "descending" },
-        { field: "at", direction: "ascending" },
-      ],
+  it("hold every field they go by, those not asked for ascending after those asked for", () => {
+    const others = ["to", "from", "note", "stops"].map((field) => ({ field, direction: "ascending" }));
+    expect(parcels.orderedBy("weight", "at").expression).toMatchObject({
+      by: [{ field: "weight", direction: "ascending" }, { field: "at", direction: "ascending" }, ...others],
+    });
+    expect(parcels.orderedBy(descending("weight"), "at").expression).toMatchObject({
+      by: [{ field: "weight", direction: "descending" }, { field: "at", direction: "ascending" }, ...others],
     });
   });
 

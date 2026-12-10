@@ -385,10 +385,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
         expect(sortedLinksOf(rows)).toEqual(links.toSorted());
         for (const row of rows) expect(row.bytes).toEqual(await snapshot.get(row.link));
         // why: the two hold the same under every field, so their links alone tell which index each is at.
-        for (const [index, link] of links.toSorted().entries()) {
-          const one = schemas.orderedBy().rowsWithin("index", index, index + 1);
-          expect(linksOf(await rowsInOrderOf(queryable, snapshot, one))).toEqual([link]);
-        }
+        for (const ordered of [schemas.orderedBy(), schemas.orderedBy(descending("title"))])
+          for (const [index, link] of links.toSorted().entries()) {
+            const one = ordered.rowsWithin("index", index, index + 1);
+            expect(linksOf(await rowsInOrderOf(queryable, snapshot, one))).toEqual([link]);
+          }
       }
     });
 

@@ -13,6 +13,7 @@ import {
   type OrderingField,
   rowsJoinedAt,
   rowsLinkedAt,
+  rowsOfEachGroup,
   rowsOfFunction,
   rowsOfSchema,
   rowsOrderedBy,
@@ -157,9 +158,9 @@ export class UniformCollection<F extends ValueMap> extends Collection {
    * why: a group holds every row of its value among the blobs of the source, so it is worked out
    * each time the collection is read and is kept as the outcome of no step.
    */
-  groupedBy<N extends keyof F & string>(field: N): Collection {
+  groupedBy<N extends keyof F & string>(field: N): GroupedCollection<F> {
     requireValueUnder(this.#rows.rowSchema, field);
-    return new Collection({ of: "groups", rows: this.#rows, field });
+    return new GroupedCollection(this.#rows, field);
   }
 
   /**
@@ -213,6 +214,31 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     ...by: readonly (N | OrderingField<N>)[]
   ): UniformCollection<OrderedRowData<F>> {
     return new UniformCollection(rowsOrderedBy(this.#rows, by));
+  }
+}
+
+export class GroupedCollection<F extends ValueMap> extends Collection {
+  readonly #rows: RowsExpression<F>;
+  readonly #field: string;
+
+  constructor(rows: RowsExpression<F>, field: string) {
+    super({ of: "groups", rows, field });
+    this.#rows = rows;
+    this.#field = field;
+  }
+
+  /**
+   * must: `rowsGivenOf` declares what is given of any one group, of the rows it is handed, since it is
+   * called once as the collection is declared and for no group in turn.
+   */
+  rowsOfEachGroup<G extends ValueMap>(
+    rowsGivenOf: (group: UniformCollection<F>) => UniformCollection<G>,
+  ): UniformCollection<G> {
+    return new UniformCollection(
+      rowsOfEachGroup<RowsExpression, F, G>(this.#rows, this.#field, (group) =>
+        rowsExpressionOf(rowsGivenOf(new UniformCollection(group))),
+      ),
+    );
   }
 }
 

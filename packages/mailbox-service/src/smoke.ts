@@ -5,8 +5,7 @@ import { encodeObject, LinkValue } from "@estoc/object";
 import { actorSigningWith, peopleFunctions } from "@estoc/people";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { arrivalFunctions, Tasks } from "@estoc/task";
-import { mailboxServiceFunctions } from "./acknowledgements.ts";
+import { Tasks } from "@estoc/task";
 import { serviceMailboxAt } from "./client/service-mailbox.ts";
 import { Services } from "./client/services.ts";
 import { KeepMailboxTask } from "./keep-mailbox-task.ts";
@@ -32,7 +31,7 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   const signer = SoftwareSigner.fromSecretKey(ed25519, IDENTITY_KEY);
   const queryable = new CollectionQueryable(
     new Store(new BlobsBackend(nodeDatabase())),
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
+    new FunctionTable(peopleFunctions),
   );
   const tasks = new Tasks(queryable, Date.now);
   const signedIdentity = await identityKit.publish(signer, { at: 0 });

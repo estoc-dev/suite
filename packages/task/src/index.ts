@@ -1,7 +1,6 @@
 export { type Action, type ActionOutcome, actionOver, perform } from "./action.ts";
 export {
   type ArrivalData,
-  arrivalFunctions,
   arrivalSchema,
   earliestArrivals,
 } from "./arrival.ts";

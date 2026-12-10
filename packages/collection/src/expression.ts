@@ -4,7 +4,9 @@ import type {
   LinksAt,
   RowsGiven,
   RowsJoinedAt,
+  RowsOfEachGroup,
   RowsOfFunction,
+  RowsOfGroup,
   RowsOfSchema,
   RowsOrderedBy,
   RowsTaking,
@@ -39,6 +41,8 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsJoinedAt<RowsExpression, MembersExpression, F>
   | RowsOrderedBy<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
+  | RowsOfGroup<RowsExpression, F>
+  | RowsOfEachGroup<RowsExpression, F>
   | IndexRows<F>;
 
 /** why: rows are members as well, each by the link of the object it is kept as. */

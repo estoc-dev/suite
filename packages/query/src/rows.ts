@@ -13,6 +13,7 @@ import {
   type RowsExpression,
   rowsJoinedAt,
   rowsLinkedAt,
+  rowsOfEachGroup,
   rowsOfFunction,
   rowsOfSchema,
   rowsOrderedBy,
@@ -103,6 +104,10 @@ export class Rows<F extends ValueMap> {
     return new Rows(rowsUnion([this.expression, ...others.map(({ expression }) => expression)]));
   }
 
+  groupedBy<N extends FieldGiving<F, ComparedValue>>(field: N): GroupedRows<F> {
+    return new GroupedRows(this.expression, field);
+  }
+
   rowsJoinedAt<N extends string, C extends Rows<ValueMap> | Links>(
     this: Rows<F & LinkedRow<N>>,
     field: N,
@@ -134,6 +139,30 @@ export class Rows<F extends ValueMap> {
    */
   linksAt<N extends string>(this: Rows<LinkedRow<N>>, field: N): Links {
     return new Links(linksAt(this.expression, field));
+  }
+}
+
+export class GroupedRows<F extends ValueMap> {
+  readonly #rows: RowsExpression<F>;
+  readonly #field: string;
+
+  constructor(rows: RowsExpression<F>, field: string) {
+    this.#rows = rows;
+    this.#field = field;
+  }
+
+  /**
+   * must: `rowsGivenOf` declares what is given of any one group, of the rows it is handed, since it is
+   * called once as the rows are declared and for no group in turn.
+   */
+  rowsOfEachGroup<G extends ValueMap>(rowsGivenOf: (group: Rows<F>) => Rows<G>): Rows<G> {
+    return new Rows(
+      rowsOfEachGroup<RowsExpression, F, G>(
+        this.#rows,
+        this.#field,
+        (group) => rowsGivenOf(new Rows(group)).expression,
+      ),
+    );
   }
 }
 

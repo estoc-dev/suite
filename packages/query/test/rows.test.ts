@@ -437,6 +437,58 @@ describe("rows put in order", () => {
   });
 });
 
+describe("the rows given of each group", () => {
+  const firstByAt = (group: Rows<DataOf<typeof parcel>>) => group.orderedBy("at").rowsWithin("index", 0, 1);
+  const groupOf = ({ expression }: Rows<OrderedRowData<DataOf<typeof parcel>>>) =>
+    expression.of === "rowsOfEachGroup" ? expression.group : undefined;
+
+  it("are of the schema of what is given, which is told once, of rows of the schema grouped", () => {
+    const groups: Rows<DataOf<typeof parcel>>[] = [];
+    const firstOfEach = parcels.groupedBy("to").rowsOfEachGroup((group) => {
+      groups.push(group);
+      return firstByAt(group);
+    });
+    const [group] = groups;
+    expect(groups).toHaveLength(1);
+    expect(group?.expression).toEqual({ of: "rowsOfGroup", rows: parcels.expression, rowSchema: parcel, field: "to" });
+    expect(firstOfEach.rowSchema).toBe(orderedRowSchema);
+    expectTypeOf(firstOfEach).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
+    expect(firstOfEach.expression).toMatchObject({ of: "rowsOfEachGroup", rows: { of: "rowsWithin" } });
+    expect(groupOf(firstOfEach)).toBe(group?.expression);
+  });
+
+  it("are told of rows of their own each time they are declared, also of one grouping", () => {
+    const grouped = parcels.groupedBy("to");
+    const [one, other] = [grouped.rowsOfEachGroup(firstByAt), grouped.rowsOfEachGroup(firstByAt)];
+    expect(one.expression).toEqual(other.expression);
+    expect(groupOf(one)).not.toBe(groupOf(other));
+  });
+
+  it("are not declared of rows grouped by a field that may be left out or holds what is not compared, which the types refuse as well", () => {
+    const refusal = "a row of Parcel may hold no link, string, integer or boolean under";
+    // @ts-expect-error a parcel may leave out its weight.
+    expect(() => parcels.groupedBy("weight").rowsOfEachGroup(firstByAt)).toThrow(
+      `${refusal} weight, which rows are grouped by`,
+    );
+    // @ts-expect-error an array is compared with no value.
+    expect(() => parcels.groupedBy("stops").rowsOfEachGroup(firstByAt)).toThrow(
+      `${refusal} stops, which rows are grouped by`,
+    );
+    // @ts-expect-error a parcel has no field `sender`.
+    expect(() => parcels.groupedBy("sender").rowsOfEachGroup(firstByAt)).toThrow("a row of Parcel has no field sender");
+  });
+
+  it("give the fields of what the rows grouped link to, and tell no rows that the rows given link to", () => {
+    const atsOfEach = receiptsOfParcels
+      .groupedBy("right")
+      .rowsOfEachGroup((group) => group.rowsTaking(moment).fieldAt("at", "left", "at").rows());
+    expect(atsOfEach.rowSchema).toBe(moment);
+    expect(() =>
+      parcels.groupedBy("to").rowsOfEachGroup(firstByAt).rowsTaking(moment).fieldAt("at", "row", "at"),
+    ).toThrow("nothing tells which rows a row of Ordered Row links to there");
+  });
+});
+
 describe("rows read that hold an index", () => {
   const [first, second, third] = [1, 2, 3].map((at) => encodeObject(moment, { at }));
   const orderedRowOf = (index: number, { link }: EncodedObject<DataOf<typeof moment>>) =>

@@ -187,6 +187,45 @@ describe("the rows a table queryable reads", () => {
   });
 });
 
+describe("the rows given of each group that a table queryable reads", () => {
+  it("are refused where a union puts rows of a group together with rows that read none of it, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal =
+      "a union of Card puts rows of a group together with rows that read none of it, which tables do not read";
+    const mixed = cards.groupedBy("to").rowsOfEachGroup((group) => group.union(cards.rowsWhere("at", 5)));
+
+    for (const rows of [mixed, mixed.rowsWhere("at", 5)]) {
+      await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are refused where they read none of the group, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal = "rows of Other are given of each group of Card and read none of it, which tables do not read";
+    const others = cards.groupedBy("to").rowsOfEachGroup(() => heldBlobs.rowsOf(other));
+
+    await expect(queryable.rowsOf(snapshot, others)).rejects.toThrow(refusal);
+    await expect(queryable.rowCountOf(snapshot, others)).rejects.toThrow(refusal);
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are read where a row of a group is joined to rows that read none of it", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const [first, second] = [cardOf({ at: 1 }), cardOf({ at: 2 })];
+    const linking = [first, second].map(({ link }, at) => cardOf({ at: 10 + at, to: new LinkValue(link) }));
+    await hold(store, first, second, ...linking);
+    const joined = cards.groupedBy("at").rowsOfEachGroup((group) => group.rowsJoinedAt("to", cards));
+    expect(await queryable.rowCountOf(await store.snapshot(), joined)).toBe(2);
+  });
+});
+
 describe("the ordered rows a table queryable reads", () => {
   const pointer = schema("Pointer", { to: link() });
   const pointers = cards.rowsTaking(pointer).field("to", "to").rows();

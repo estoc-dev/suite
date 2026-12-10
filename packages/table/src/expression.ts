@@ -2,7 +2,9 @@ import type { Schema } from "@estoc/object";
 import {
   type MembersExpression,
   type RowsExpression,
+  type RowsOfEachGroup,
   type RowsOfFunction,
+  type RowsOfGroup,
   type RowsUnion,
   rowsLinkedAt,
 } from "@estoc/query";
@@ -14,6 +16,8 @@ export function givesObjects(expression: RowsExpression): boolean {
       return true;
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsOfGroup":
+    case "rowsOfEachGroup":
       return givesObjects(expression.rows);
     case "rowsUnion":
       return expression.rows.every(givesObjects);
@@ -40,6 +44,7 @@ export function holdsColumnOf(expression: RowsExpression, fieldName: string): bo
       return fieldName !== "row" || givesObjects(expression.rows);
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsOfGroup":
       return holdsColumnOf(expression.rows, fieldName);
     default:
       return true;
@@ -63,6 +68,20 @@ function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
     default:
       return [expression.rows];
   }
+}
+
+export type GroupRows = RowsOfGroup<RowsExpression>;
+
+/**
+ * why: a statement tells the rows of every group at once, each beside the key of its group, so what
+ * reads the rows of a group carries that key up to where the rows given of each group are put together.
+ */
+export function groupsReadBy(expression: RowsExpression | MembersExpression): readonly GroupRows[] {
+  if (isMembers(expression)) return rowsReadByMembers(expression).flatMap(groupsReadBy);
+  const groups = new Set(rowsReadBy(expression).flatMap(groupsReadBy));
+  if (expression.of === "rowsOfGroup") groups.add(expression);
+  if (expression.of === "rowsOfEachGroup") groups.delete(expression.group);
+  return [...groups];
 }
 
 export const schemasOfTablesReadBy = (expression: RowsExpression): Schema[] => [
@@ -115,6 +134,26 @@ function requireOneKindIn(union: RowsUnion<RowsExpression>): void {
     );
 }
 
+const readsEachOf = (rows: RowsExpression, groups: readonly GroupRows[]): boolean => {
+  const groupsRead = groupsReadBy(rows);
+  return groups.every((group) => groupsRead.includes(group));
+};
+
+/** why: rows that read no group are the same in each, and a statement has them beside the key of none. */
+function requireOneGroupingIn(union: RowsUnion<RowsExpression>): void {
+  if (!union.rows.every((rows) => readsEachOf(rows, groupsReadBy(union))))
+    throw new Error(
+      `a union of ${union.rowSchema.document.title} puts rows of a group together with rows that read none of it, which tables do not read`,
+    );
+}
+
+function requireGroupRead({ group, rows, rowSchema }: RowsOfEachGroup<RowsExpression>): void {
+  if (!readsEachOf(rows, [group]))
+    throw new Error(
+      `rows of ${rowSchema.document.title} are given of each group of ${group.rowSchema.document.title} and read none of it, which tables do not read`,
+    );
+}
+
 function requireMembersRead(members: MembersExpression): void {
   if (members.of === "linksAt") requireFieldRead(members.rows, members.field);
 }
@@ -126,7 +165,12 @@ function requireStatementOf(expression: RowsExpression): void {
       break;
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsOfGroup":
       requireFieldRead(expression.rows, expression.field);
+      break;
+    case "rowsOfEachGroup":
+      requireGroupRead(expression);
+      requireEachFieldReadOf(expression.rows);
       break;
     case "rowsOrderedBy":
       for (const { field } of expression.by) requireFieldRead(expression.rows, field);
@@ -140,6 +184,7 @@ function requireStatementOf(expression: RowsExpression): void {
       break;
     case "rowsUnion":
       requireOneKindIn(expression);
+      requireOneGroupingIn(expression);
       for (const rows of expression.rows) requireEachFieldReadOf(rows);
       break;
     case "rowsJoinedAt":
@@ -175,8 +220,14 @@ function requireNoRowsOfFunctionIn(expression: RowsExpression): void {
   for (const rows of rowsReadBy(expression)) requireNoRowsOfFunctionIn(rows);
 }
 
+function requireEachGroupAtHand(expression: RowsExpression): void {
+  for (const { rowSchema } of groupsReadBy(expression))
+    throw new Error(`the rows of a group of ${rowSchema.document.title} are read outside what is given of each group`);
+}
+
 /** why: a function is looked for in the whole expression first, so rows that one gives are refused as such wherever they stand. */
 export function requireReadOfTables(expression: RowsExpression): void {
   requireNoRowsOfFunctionIn(expression);
+  requireEachGroupAtHand(expression);
   requireStatementOfEach(expression);
 }

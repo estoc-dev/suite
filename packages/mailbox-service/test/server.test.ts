@@ -16,7 +16,7 @@ import { peopleFunctions, peopleIn } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { arrivalFunctions, earliestArrivals, recordedWrittenObjects, Tasks } from "@estoc/task";
+import { earliestArrivals, recordedWrittenObjects, Tasks } from "@estoc/task";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryAccounts } from "../src/accounts.ts";
@@ -31,7 +31,6 @@ import {
   mailboxAcknowledgementSchema,
   mailboxOfferSchema,
   mailboxRequestSchema,
-  mailboxServiceFunctions,
   pickupRequestSchema,
   receiptSchema,
   recordedIdentityVersions,
@@ -781,10 +780,7 @@ function sqliteParts(path: string) {
     mailboxes.close();
   };
   return {
-    queryable: new CollectionQueryable(
-      new Store(backend),
-      new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
-    ),
+    queryable: new CollectionQueryable(new Store(backend), new FunctionTable(peopleFunctions)),
     accounts,
     mailboxes,
     close,

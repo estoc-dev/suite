@@ -5,7 +5,7 @@ import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { arrivalFunctions, earliestArrivals, perform, Tasks, writtenObjectSchema } from "@estoc/task";
+import { earliestArrivals, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
 
@@ -15,10 +15,7 @@ const note = encodeObject(schema("Note", { text: string() }), { text: "hello" })
 const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
-  new CollectionQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
-  );
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 const tasksOver = (queryable: CollectionQueryable, tellBlobCount?: (blobCount: number) => void) =>
   new Tasks(queryable, () => NOW, tellBlobCount);
 

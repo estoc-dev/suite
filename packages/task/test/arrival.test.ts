@@ -1,11 +1,11 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable, FunctionTable, type Source } from "@estoc/collection";
+import { CollectionQueryable, type Source } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { arrivalFunctions, earliestArrivals, ReceiveBundleTask, writtenObjectsOf } from "../src/index.ts";
+import { earliestArrivals, ReceiveBundleTask, writtenObjectsOf } from "../src/index.ts";
 import { tasksAt } from "./tasks.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -28,7 +28,6 @@ const blobsWith = (...objects: readonly EncodedObject[]) => [
   ...letterSchema.blobs,
 ];
 
-const functions = new FunctionTable(arrivalFunctions);
 const snapshotOf = async (queryable: CollectionQueryable) => queryable.sourceAt(await queryable.store.snapshot());
 
 async function timesIn(snapshot: Source, link: Link<unknown>): Promise<number[]> {
@@ -40,7 +39,7 @@ async function timesIn(snapshot: Source, link: Link<unknown>): Promise<number[]>
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabase());
-  const queryable = new CollectionQueryable(new Store(backend), functions);
+  const queryable = new CollectionQueryable(new Store(backend));
   return {
     queryable,
     snapshot: () => snapshotOf(queryable),
@@ -141,7 +140,7 @@ describe("when something came to a user's devices, by the records of a store", (
         return super.blobCount();
       }
     })(memoryDatabase());
-    const queryable = new CollectionQueryable(new Store(backend), functions);
+    const queryable = new CollectionQueryable(new Store(backend));
     const ada = card("Ada");
     await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
     await queryable.store.commit(writtenObjectsOf([ada.link], 7));

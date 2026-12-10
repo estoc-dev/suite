@@ -12,15 +12,8 @@ import {
 import { createIdentity } from "@estoc/keyring";
 import type { Options } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import {
-  acceptAccountOffer,
-  fetchService,
-  mailboxServiceFunctions,
-  openInbox,
-  receiveArrivals,
-} from "@estoc/mailbox-service";
+import { acceptAccountOffer, fetchService, openInbox, receiveArrivals } from "@estoc/mailbox-service";
 import { peopleFunctions } from "@estoc/people";
-import { arrivalFunctions } from "@estoc/task";
 import { chatMessages } from "./chat-messages.ts";
 import { writeTextMessage } from "./write-text-message.ts";
 
@@ -55,5 +48,5 @@ export const chatApp: App = {
     listedAction(sendMessage, environment),
   ],
   triggers: [receiveArrivals],
-  functions: [...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions, ...correspondenceFunctions],
+  functions: [...peopleFunctions, ...correspondenceFunctions],
 };

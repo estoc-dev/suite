@@ -18,7 +18,9 @@ export {
   type RowsExpression,
   type RowsGiven,
   type RowsJoinedAt,
+  type RowsOfEachGroup,
   type RowsOfFunction,
+  type RowsOfGroup,
   type RowsOfSchema,
   type RowsOrderedBy,
   type RowsTaking,
@@ -28,6 +30,7 @@ export {
   requireLinkAt,
   rowsJoinedAt,
   rowsLinkedAt,
+  rowsOfEachGroup,
   rowsOfFunction,
   rowsOfSchema,
   rowsOrderedBy,
@@ -44,6 +47,7 @@ export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from 
 export type { Queryable } from "./queryable.ts";
 export {
   type FieldGivingAt,
+  type GroupedRows,
   heldBlobs,
   type LinkedRow,
   type Links,

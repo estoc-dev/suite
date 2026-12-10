@@ -58,7 +58,7 @@ export const messagesGivingCard = new NamedFunction(
  *   apart by when each says it was made, however each came.
  * - must: a row says who gave a card to whom and not that either is an identity of this store; what
  *   reads the rows checks `from` and `to` where it matters.
- * - must: the function table of a collection queryable that reads this index holds `correspondenceFunctions`, the
- *   `peopleFunctions` of `@estoc/people` and the `arrivalFunctions` of `@estoc/task`.
+ * - must: the function table of a collection queryable that reads this index holds `correspondenceFunctions` and
+ *   the `peopleFunctions` of `@estoc/people`.
  */
 export const givenCards: Index<GivenCardData> = rowsOfCards.groupedBy("card").rowsOfFunction(messagesGivingCard);

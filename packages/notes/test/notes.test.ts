@@ -66,7 +66,7 @@ describe("the current notes", () => {
     expect(await currentVersions(queryable)).toEqual([latest]);
   });
 
-  it("give the version whose link comes last of two at one time, in whichever order they were recorded", async () => {
+  it("give the version whose text comes first of two at one time, in whichever order they were recorded", async () => {
     const note = noteAt(1000);
     for (const texts of [
       ["milk, eggs", "milk, flour"],
@@ -74,11 +74,9 @@ describe("the current notes", () => {
     ]) {
       const queryable = newQueryable();
       await record(queryable, note);
-      const versions: Link<NoteVersionObject>[] = [];
-      for (const text of texts) versions.push(await revise(queryable, note.link, text, 2000));
-      const last = versions.sort().at(-1);
-      expect((await currentVersionOf(await snapshotOf(queryable), note.link))?.link).toBe(last);
-      expect(await currentVersions(queryable)).toEqual([last]);
+      for (const text of texts) await revise(queryable, note.link, text, 2000);
+      expect((await currentVersionOf(await snapshotOf(queryable), note.link))?.data.text).toBe("milk, eggs");
+      expect(await currentVersions(queryable)).toHaveLength(1);
     }
   });
 

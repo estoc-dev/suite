@@ -43,13 +43,17 @@ export function identityVersionsOver(collection: Collection): Index<IdentityVers
  */
 export const identityVersions = identityVersionsOver(heldBlobs);
 
+/**
+ * why: by the link of the signed identity after `at`, as `compareIdentityVersions` orders them, so the
+ * version that comes first in this order is the one `peopleIn` takes for the current one.
+ */
+export const currentVersionFirst = [descending("at"), descending("signedIdentity")] as const;
+
 export const currentIdentityVersions: UniformCollection<IdentityVersionData> = identityVersions
   .groupedBy("identifier")
   .rowsOfEachGroup((versions) =>
     versions
-      // why: by the link of the signed identity after `at`, as `compareIdentityVersions` orders them, so
-      // these and `peopleIn` take one version for the current one.
-      .orderedBy(descending("at"), descending("signedIdentity"))
+      .orderedBy(...currentVersionFirst)
       .rowsWithin("index", 0, 1)
       .linksAt("row")
       .rowsOf(identityVersionSchema),

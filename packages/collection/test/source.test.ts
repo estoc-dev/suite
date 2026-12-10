@@ -1,6 +1,7 @@
-import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { type EncodedObject, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
+import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -146,6 +147,37 @@ describe("the source at a snapshot of a store", () => {
     const empty = queryable.sourceAt(await queryable.store.snapshotAt(0));
     expect(empty.blobCount).toBe(0);
     expect(await namesOf(empty, shopRows)).toEqual([]);
+  });
+
+  it("works out once the rows that one read comes to twice", async () => {
+    const statements: string[] = [];
+    const counting: SqliteDatabase = {
+      open: () => {
+        const connection = memoryDatabase().open();
+        return {
+          run: (statement, values) => {
+            statements.push(statement);
+            return connection.run(statement, values);
+          },
+          attach: (schemaName, database) => connection.attach(schemaName, database),
+          get isInTransaction() {
+            return connection.isInTransaction;
+          },
+          close: () => connection.close(),
+        };
+      },
+    };
+    const queryable = new CollectionQueryable(new Store(new BlobsBackend(counting)), functionsMade());
+    await queryable.store.commit(batchOf(open, shut, late));
+    const source = queryable.sourceAt(await queryable.store.snapshot());
+    const statementCountOf = async (rows: UniformCollection<ValueMap>) => {
+      const before = statements.length;
+      await source.rowsOf(rows);
+      return statements.length - before;
+    };
+    const sameCount = shopRows.rowsJoinedWhere(shopRows).same("count", "count").rows();
+    expect(await source.rowsOf(sameCount)).toHaveLength(5);
+    expect(await statementCountOf(sameCount.union(sameCount))).toBe(await statementCountOf(sameCount));
   });
 });
 

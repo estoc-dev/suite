@@ -136,6 +136,39 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(signaturesHonoredAsOfArrival.isMonotone).toBe(false);
   });
 
+  it("hold, of two signatures by one key, the one that came before an identity version that takes the key out, and not the one that came after", async () => {
+    const { first, second, signature } = await chain();
+    const later = await signatures.sign(card, laptop, first);
+    const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9], [later, 12]);
+    expect(await signaturesIn(queryable)).toEqual([signature.link]);
+  });
+
+  it("hold, of two identity versions at one `at` that came before, the signatures by a key of the one whose signed identity has the greater link", async () => {
+    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
+    const withLaptop = {
+      agent: laptop,
+      version: await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 }),
+    };
+    const withPhone = {
+      agent: phone,
+      version: await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 }),
+    };
+    const [lesser, greater] =
+      withLaptop.version.link < withPhone.version.link ? [withLaptop, withPhone] : [withPhone, withLaptop];
+    const [byLesser, byGreater] = [
+      await signatures.sign(hello, lesser.agent, first),
+      await signatures.sign(hello, greater.agent, first),
+    ];
+    const queryable = await queryableHolding(
+      [first, 1],
+      [greater.version, 2],
+      [lesser.version, 3],
+      [byLesser, 5],
+      [byGreater, 5],
+    );
+    expect(await signaturesIn(queryable)).toEqual([byGreater.link]);
+  });
+
   it("hold a signature as one that comes in now when nothing says when it came", async () => {
     const { first, second, signature } = await chain();
     const byPhone = await signatures.sign(hello, phone, first);

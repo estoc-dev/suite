@@ -1,71 +1,94 @@
-import { type Index, NamedFunction, readGroupOfRows, type UniformCollection } from "@estoc/collection";
-import { identityKit } from "@estoc/identity";
-import { readObjectFitting } from "@estoc/object";
+import type { UniformCollection } from "@estoc/collection";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { earliestArrivals } from "@estoc/task";
-import { type IdentityVersionData, identityVersions, isHonored } from "./identity-versions.ts";
-import { type VerifiedSignatureData, verifiedSignatureRowsOf, verifiedSignatureSchema } from "./verified-signatures.ts";
+import { currentVersionFirst, identityVersions } from "./identity-versions.ts";
+import { signaturesBySignersAmong, signatureWithIdentitySchema } from "./signers.ts";
+import type { VerifiedSignatureData } from "./verified-signatures.ts";
 
-const { signatures } = identityKit;
-
-const rowOfIdentifierSchema = schema("Row Of Identifier", { identifier: link(), object: link(), row: link() });
-
-const rowWithArrivalSchema = schema("Row With Arrival", {
+const identityVersionWithArrivalSchema = schema("Identity Version With Arrival", {
   identifier: link(),
-  row: link(),
+  at: unixMilliseconds(),
+  signedIdentity: link(),
+  identity: link(),
   arrivedAt: optional(unixMilliseconds()),
 });
 
-export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
-  "20fe51b5-1c82-4c35-99f0-419653bbe0ea",
-  "signatures of an identifier that are honored as of when each came",
-  verifiedSignatureSchema,
-  async function* ({ link }, reader) {
-    const { rows } = await readGroupOfRows(reader, link, rowWithArrivalSchema);
-    const versions: { readonly version: IdentityVersionData; readonly arrivedAt: number | undefined }[] = [];
-    const verifiedSignatures: { readonly row: VerifiedSignatureData; readonly arrivedAt: number | undefined }[] = [];
-    for (const { data } of rows) {
-      const { arrivedAt } = data;
-      const version = await readObjectFitting(reader, data.row.link, identityVersions.rowSchema);
-      if (version !== undefined) versions.push({ version: version.data, arrivedAt });
-      const verified = await readObjectFitting(reader, data.row.link, verifiedSignatureSchema);
-      if (verified !== undefined) verifiedSignatures.push({ row: verified.data, arrivedAt });
-    }
-    for (const { row, arrivedAt } of verifiedSignatures) {
-      const versionsHeldThen = versions
-        .filter((held) => arrivedAt === undefined || held.arrivedAt === undefined || held.arrivedAt <= arrivedAt)
-        .map(({ version }) => version);
-      const signature = await signatures.read(row.signature.link, reader);
-      if (await isHonored(signature, versionsHeldThen, reader)) yield row;
-    }
-  },
-);
+const identityVersionsWithArrival = identityVersions
+  .rowsLeftJoinedWhere(earliestArrivals)
+  .same("signedIdentity", "object")
+  .rows()
+  .rowsTaking(identityVersionWithArrivalSchema)
+  .fieldAt("identifier", "left", "identifier")
+  .fieldAt("at", "left", "at")
+  .fieldAt("signedIdentity", "left", "signedIdentity")
+  .fieldAt("identity", "left", "identity")
+  .fieldAt("arrivedAt", "right", "at")
+  .rows();
 
+const signatureWithArrivalSchema = schema("Signature With Arrival", {
+  identifier: link(),
+  signature: link(),
+  arrivedAt: optional(unixMilliseconds()),
+});
+
+const signatureWithIdentityVersionSchema = schema("Signature With Identity Version", {
+  signature: link(),
+  signatureArrivedAt: optional(unixMilliseconds()),
+  at: unixMilliseconds(),
+  signedIdentity: link(),
+  identity: link(),
+  versionArrivedAt: optional(unixMilliseconds()),
+});
+
+/**
+ * must: in each row of `verifiedSignatures`, the fields that a Verified Signature holds are those of one
+ * row that the verified signatures give, as its identifier and key are not verified again.
+ */
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
-): Index<VerifiedSignatureData> {
-  const rowsOfIdentifiers = identityVersions
-    .rowsTaking(rowOfIdentifierSchema)
-    .field("identifier", "identifier")
-    .field("object", "signedIdentity")
-    .link("row")
-    .rows()
-    .union(
-      verifiedSignatureRowsOf(verifiedSignatures)
-        .rowsTaking(rowOfIdentifierSchema)
-        .field("identifier", "identifier")
-        .field("object", "signature")
-        .link("row")
-        .rows(),
-    );
-  const rowsWithArrival = rowsOfIdentifiers
+): UniformCollection<VerifiedSignatureData> {
+  const pairs = verifiedSignatures
     .rowsLeftJoinedWhere(earliestArrivals)
-    .same("object", "object")
+    .same("signature", "object")
     .rows()
-    .rowsTaking(rowWithArrivalSchema)
+    .rowsTaking(signatureWithArrivalSchema)
     .fieldAt("identifier", "left", "identifier")
-    .fieldAt("row", "left", "row")
+    .fieldAt("signature", "left", "signature")
     .fieldAt("arrivedAt", "right", "at")
+    .rows()
+    .rowsJoinedWhere(identityVersionsWithArrival)
+    .same("identifier", "identifier")
+    .rows()
+    .rowsTaking(signatureWithIdentityVersionSchema)
+    .fieldAt("signature", "left", "signature")
+    .fieldAt("signatureArrivedAt", "left", "arrivedAt")
+    .fieldAt("at", "right", "at")
+    .fieldAt("signedIdentity", "right", "signedIdentity")
+    .fieldAt("identity", "right", "identity")
+    .fieldAt("versionArrivedAt", "right", "arrivedAt")
     .rows();
-  return rowsWithArrival.groupedBy("identifier").rowsOfFunction(signaturesHonoredAsOfArrivalOfIdentifier);
+  const versionsHeldThen = pairs
+    .rowsAtMost("versionArrivedAt", "signatureArrivedAt")
+    .union(pairs.rowsLacking("versionArrivedAt"), pairs.rowsLacking("signatureArrivedAt"));
+  const currentVersionsThen = versionsHeldThen.groupedBy("signature").rowsOfEachGroup((versions) =>
+    versions
+      .orderedBy(...currentVersionFirst)
+      .rowsWithin("index", 0, 1)
+      .linksAt("row")
+      .rowsOf(signatureWithIdentityVersionSchema),
+  );
+  return signaturesBySignersAmong(
+    verifiedSignatures
+      .rowsJoinedWhere(currentVersionsThen)
+      .same("signature", "signature")
+      .rows()
+      .rowsTaking(signatureWithIdentitySchema)
+      .fieldAt("identifier", "left", "identifier")
+      .fieldAt("signedIdentity", "left", "signedIdentity")
+      .fieldAt("signature", "left", "signature")
+      .fieldAt("object", "left", "object")
+      .fieldAt("key", "left", "key")
+      .fieldAt("identity", "right", "identity")
+      .rows(),
+  );
 }

@@ -1,27 +1,7 @@
 import type { UniformCollection } from "@estoc/collection";
-import { identitySchema } from "@estoc/identity";
-import { link, schema } from "@estoc/schema";
 import { currentIdentityVersions } from "./identity-versions.ts";
-import { type VerifiedSignatureData, verifiedSignatureSchema } from "./verified-signatures.ts";
-
-const signerSchema = schema("Signer", { identifier: link(), key: link() });
-
-const currentIdentities = currentIdentityVersions.linksAt("identity").rowsOf(identitySchema);
-
-// why: the root of an identity is its identifier, so each signer holds the identifier it signs for.
-const currentSigners = currentIdentities
-  .rowsTaking(signerSchema)
-  .field("identifier", "root")
-  .field("key", "root")
-  .rows()
-  .union(
-    currentIdentities
-      .itemsAt("agents")
-      .rowsTaking(signerSchema)
-      .fieldAt("identifier", "row", "root")
-      .field("key", "item")
-      .rows(),
-  );
+import { signaturesBySignersAmong, signatureWithIdentitySchema } from "./signers.ts";
+import type { VerifiedSignatureData } from "./verified-signatures.ts";
 
 /**
  * - must: in each row of `verifiedSignatures`, the fields that a Verified Signature holds are those of
@@ -34,16 +14,18 @@ const currentSigners = currentIdentities
 export function honoredSignaturesAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): UniformCollection<VerifiedSignatureData> {
-  return verifiedSignatures
-    .rowsJoinedWhere(currentSigners)
-    .same("identifier", "identifier")
-    .same("key", "key")
-    .rows()
-    .rowsTaking(verifiedSignatureSchema)
-    .fieldAt("identifier", "left", "identifier")
-    .fieldAt("signedIdentity", "left", "signedIdentity")
-    .fieldAt("signature", "left", "signature")
-    .fieldAt("object", "left", "object")
-    .fieldAt("key", "left", "key")
-    .rows();
+  return signaturesBySignersAmong(
+    verifiedSignatures
+      .rowsJoinedWhere(currentIdentityVersions)
+      .same("identifier", "identifier")
+      .rows()
+      .rowsTaking(signatureWithIdentitySchema)
+      .fieldAt("identifier", "left", "identifier")
+      .fieldAt("signedIdentity", "left", "signedIdentity")
+      .fieldAt("signature", "left", "signature")
+      .fieldAt("object", "left", "object")
+      .fieldAt("key", "left", "key")
+      .fieldAt("identity", "right", "identity")
+      .rows(),
+  );
 }

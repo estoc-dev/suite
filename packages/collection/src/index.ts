@@ -1,6 +1,7 @@
 export {
   ascending,
   descending,
+  type EntryData,
   type FunctionName,
   type HeldBlob,
   type ItemData,

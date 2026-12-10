@@ -1,17 +1,19 @@
-import { type Collection, heldBlobs, type Index, NamedFunction, type UniformCollection } from "@estoc/collection";
+import { type Collection, heldBlobs, type Index, NamedFunction } from "@estoc/collection";
 import { identityKit, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { type EncodedObject, LinkValue, readObjectFitting, type Schema } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 
 const { signatures } = identityKit;
 
-export const verifiedSignatureSchema = schema("Verified Signature", {
+export const verifiedSignatureFields = {
   identifier: link(),
   signedIdentity: link<EncodedObject<SignedIdentityData>>(),
   signature: link<EncodedObject<SignatureData>>(),
   object: link(),
   key: link(),
-});
+};
+
+export const verifiedSignatureSchema = schema("Verified Signature", verifiedSignatureFields);
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
@@ -39,23 +41,6 @@ export const verifiedSignaturesOfBlob = new NamedFunction(
  */
 export function verifiedSignaturesOver(collection: Collection): Index<VerifiedSignatureData> {
   return collection.rowsOfFunction(verifiedSignaturesOfBlob);
-}
-
-/**
- * why: what reads a group tells the rows of one index from those of another by the schema of each,
- * and rows that hold more than a verified signature, as the types let them, are of another schema.
- */
-export function verifiedSignatureRowsOf(
-  rows: UniformCollection<VerifiedSignatureData>,
-): UniformCollection<VerifiedSignatureData> {
-  return rows
-    .rowsTaking(verifiedSignatureSchema)
-    .field("identifier", "identifier")
-    .field("signedIdentity", "signedIdentity")
-    .field("signature", "signature")
-    .field("object", "object")
-    .field("key", "key")
-    .rows();
 }
 
 /**

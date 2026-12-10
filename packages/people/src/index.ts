@@ -4,7 +4,6 @@ import type { Link, ValueMap } from "@estoc/object";
 import type { Reading } from "@estoc/task";
 import { identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
-import { signaturesHonoredAsOfArrivalOfIdentifier } from "./signatures-honored-as-of-arrival.ts";
 import { verifiedSignaturesOfBlob } from "./verified-signatures.ts";
 
 export { honoredSignaturesAmong } from "./honored-signatures.ts";
@@ -20,11 +19,7 @@ export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-ar
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
 /** must: the function table of a collection queryable that reads the indexes made here holds each of these. */
-export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
-  identityVersionsOfBlob,
-  verifiedSignaturesOfBlob,
-  signaturesHonoredAsOfArrivalOfIdentifier,
-];
+export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [identityVersionsOfBlob, verifiedSignaturesOfBlob];
 
 export interface Actor {
   readonly identifier: Link<unknown>;

@@ -89,7 +89,7 @@ const chatMessagesAt = async (page: Client) =>
     data.from.link,
     data.to.link,
     data.text,
-    data.hasOutbound,
+    data.outboundBundle !== undefined,
   ]);
 
 const givenCardsAt = async (page: Client) =>
@@ -98,7 +98,7 @@ const givenCardsAt = async (page: Client) =>
     data.to.link,
     data.card.link,
     data.name,
-    data.hasOutbound,
+    data.outboundBundle !== undefined,
   ]);
 
 describe("a client of the chat app", () => {

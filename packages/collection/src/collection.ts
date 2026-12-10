@@ -5,7 +5,9 @@ import {
   type FieldGiving,
   type FieldGivingAt,
   type FieldTaking,
+  JoinedSides,
   type JoinReach,
+  type LeftJoinedEntryData,
   type LinkedRow,
   linksAt,
   type MemberOf,
@@ -14,6 +16,8 @@ import {
   type OrderingField,
   requireKeyAt,
   rowsJoinedAt,
+  rowsJoinedWhere,
+  rowsLeftJoinedWhere,
   rowsLinkedAt,
   rowsOfEachGroup,
   rowsOfFunction,
@@ -194,6 +198,18 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     right: C,
   ): UniformCollection<EntryData<F, MemberOf<C>>> {
     return entriesOf(this, field, "closure", right);
+  }
+
+  rowsJoinedWhere<G extends ValueMap>(
+    right: UniformCollection<G>,
+  ): JoinedSides<F, G, UniformCollection<EntryData<F, EncodedObject<G>>>> {
+    return new JoinedSides((same) => new UniformCollection(rowsJoinedWhere(this.#rows, right.#rows, same)));
+  }
+
+  rowsLeftJoinedWhere<G extends ValueMap>(
+    right: UniformCollection<G>,
+  ): JoinedSides<F, G, UniformCollection<LeftJoinedEntryData<F, EncodedObject<G>>>> {
+    return new JoinedSides((same) => new UniformCollection(rowsLeftJoinedWhere(this.#rows, right.#rows, same)));
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {

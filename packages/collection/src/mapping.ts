@@ -68,7 +68,8 @@ function valueTakenBy(rowsRead: RowsExpression, taken: TakenValue): ValueTaken {
     // why: the schema of the rows linked to is part of it, as a blob that names another is no row of them.
     definition: { ...taken, rows: linkTo(rowSchema) },
     async valueTakenOf({ link, data }, reader) {
-      const linked = memberOf(data, taken.link) as LinkValue<unknown>;
+      const linked = memberOf(data, taken.link) as LinkValue<unknown> | undefined;
+      if (linked === undefined) return undefined;
       const rowLinked = await readObjectFitting(reader, linked.link, rowSchema);
       if (rowLinked === undefined)
         throw new Error(

@@ -1,7 +1,6 @@
 import { type App, listedAction, listOf, receiveBundleFile } from "@estoc/app";
 import {
   contacts,
-  correspondenceFunctions,
   givenCards,
   makeCard,
   recordCard,
@@ -48,5 +47,5 @@ export const chatApp: App = {
     listedAction(sendMessage, environment),
   ],
   triggers: [receiveArrivals],
-  functions: [...peopleFunctions, ...correspondenceFunctions],
+  functions: peopleFunctions,
 };

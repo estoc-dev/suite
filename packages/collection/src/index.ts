@@ -26,6 +26,7 @@ export type {
   KeptObject,
   KeptOutcome,
   KeptRow,
+  LinksOfSides,
   ListedQuery,
   MemberQuery,
   OutcomeRowsQuery,

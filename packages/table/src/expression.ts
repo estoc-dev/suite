@@ -2,6 +2,7 @@ import type { Schema } from "@estoc/object";
 import {
   type MembersExpression,
   type RowsExpression,
+  type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
   type RowsOfFunction,
   type RowsOfGroup,
@@ -35,8 +36,10 @@ export const isMembers = (joinedTo: RowsExpression | MembersExpression): joinedT
  */
 export function holdsColumnOf(expression: RowsExpression, fieldName: string): boolean {
   switch (expression.of) {
-    case "rowsJoinedAt": {
-      if (fieldName === "right" && isMembers(expression.right)) return true;
+    case "rowsJoinedAt":
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere": {
+      if (expression.of === "rowsJoinedAt" && fieldName === "right" && isMembers(expression.right)) return true;
       const side = rowsLinkedAt(expression, fieldName);
       return side !== undefined && givesObjects(side);
     }
@@ -65,6 +68,9 @@ function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
       const { left, right } = expression;
       return [left, ...(isMembers(right) ? rowsReadByMembers(right) : [right])];
     }
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere":
+      return [expression.left, expression.right];
     default:
       return [expression.rows];
   }
@@ -158,6 +164,17 @@ function requireGroupRead({ group, rows, rowSchema }: RowsOfEachGroup<RowsExpres
     );
 }
 
+/**
+ * why: a row on the left that reads none of a group is the same in each, and a statement has it once
+ * beside the key of none. So a statement cannot tell in which groups no row holds the same as it.
+ */
+function requireGroupsOfRightReadOnLeft({ left, right, rowSchema }: RowsLeftJoinedWhere<RowsExpression>): void {
+  if (!readsEachOf(left, groupsReadBy(right)))
+    throw new Error(
+      `entries of ${rowSchema.document.title} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,
+    );
+}
+
 function requireMembersRead(members: MembersExpression): void {
   if (members.of === "linksAt") requireFieldRead(members.rows, members.field);
 }
@@ -195,6 +212,14 @@ function requireStatementOf(expression: RowsExpression): void {
       requireFieldRead(expression.left, expression.field);
       if (isMembers(expression.right)) requireMembersRead(expression.right);
       else requireObjects(expression.right, "rows are joined at a link to");
+      break;
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere":
+      if (expression.of === "rowsLeftJoinedWhere") requireGroupsOfRightReadOnLeft(expression);
+      for (const [field, rightField] of expression.same) {
+        requireFieldRead(expression.left, field);
+        requireFieldRead(expression.right, rightField);
+      }
       break;
   }
 }

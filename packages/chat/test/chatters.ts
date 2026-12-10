@@ -33,6 +33,6 @@ export async function chatMessagesIn({ queryable }: Correspondent): Promise<List
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
     .rowsInOrderOf(chatMessages.orderedBy("at", "message")))
-    listed.push([data.from.link, data.to.link, data.text, data.hasOutbound]);
+    listed.push([data.from.link, data.to.link, data.text, data.outboundBundle !== undefined]);
   return listed;
 }

@@ -1,8 +1,8 @@
-import { type Index, NamedFunction, readGroupOfRows } from "@estoc/collection";
+import type { UniformCollection } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
-import { type EncodedObject, readObjectNaming } from "@estoc/object";
-import { boolean, type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
+import type { EncodedObject } from "@estoc/object";
+import { type DataOf, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { honoredCardsAmong } from "./honored-cards.ts";
 import { messages } from "./messages.ts";
 
@@ -14,51 +14,36 @@ const givenCardSchema = schema("Given Card", {
   name: string(),
   mailbox: link<EncodedObject<MailboxData>>(),
   at: unixMilliseconds(),
-  hasOutbound: boolean(),
+  outboundBundle: optional(link()),
 });
 
 export type GivenCardData = DataOf<typeof givenCardSchema>;
 
 const honoredCards = honoredCardsAmong(messages.linksAt("body"));
 
-const rowOfCardSchema = schema("Row Of Card", { card: link(), row: link() });
-
-const rowsOfCards = messages
-  .rowsTaking(rowOfCardSchema)
-  .field("card", "body")
-  .link("row")
-  .rows()
-  .union(honoredCards.rowsTaking(rowOfCardSchema).field("card", "signature").link("row").rows());
-
 /**
- * why: a message whose body is a card that another identity signed gives no row, as its signer shows
- * the card of someone else and does not say where to write to the signer.
- */
-export const messagesGivingCard = new NamedFunction(
-  "2d6b58ed-ce75-4059-8fbb-99c250a85fa4",
-  "the messages whose body is a card that their signer signed",
-  givenCardSchema,
-  async function* ({ link }, reader) {
-    const messagesOfCard: DataOf<typeof messages.rowSchema>[] = [];
-    const cards: DataOf<typeof honoredCards.rowSchema>[] = [];
-    for (const { data } of (await readGroupOfRows(reader, link, rowOfCardSchema)).rows) {
-      const messageOfCard = await readObjectNaming(reader, data.row.link, messages.rowSchema);
-      if (messageOfCard !== undefined) messagesOfCard.push(messageOfCard.data);
-      const card = await readObjectNaming(reader, data.row.link, honoredCards.rowSchema);
-      if (card !== undefined) cards.push(card.data);
-    }
-    for (const { identifier, signature, name, mailbox, at } of cards)
-      for (const { from, to, message, hasOutbound } of messagesOfCard)
-        if (from.link === identifier.link) yield { from, to, message, card: signature, name, mailbox, at, hasOutbound };
-  },
-);
-
-/**
+ * - why: joined where the signer of the message is the identity of the card as well as where the body
+ *   is the card. A message whose body is a card that another identity signed gives no row, as its
+ *   signer shows the card of someone else and does not say where to write to the signer.
  * - why: `at` is that of the card and not that of the message, as the cards of one identity are told
  *   apart by when each says it was made, however each came.
  * - must: a row says who gave a card to whom and not that either is an identity of this store; what
  *   reads the rows checks `from` and `to` where it matters.
- * - must: the function table of a collection queryable that reads this index holds `correspondenceFunctions` and
- *   the `peopleFunctions` of `@estoc/people`.
+ * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions`
+ *   of `@estoc/people`.
  */
-export const givenCards: Index<GivenCardData> = rowsOfCards.groupedBy("card").rowsOfFunction(messagesGivingCard);
+export const givenCards: UniformCollection<GivenCardData> = messages
+  .rowsJoinedWhere(honoredCards)
+  .same("body", "signature")
+  .same("from", "identifier")
+  .rows()
+  .rowsTaking(givenCardSchema)
+  .fieldAt("from", "left", "from")
+  .fieldAt("to", "left", "to")
+  .fieldAt("message", "left", "message")
+  .fieldAt("card", "right", "signature")
+  .fieldAt("name", "right", "name")
+  .fieldAt("mailbox", "right", "mailbox")
+  .fieldAt("at", "right", "at")
+  .fieldAt("outboundBundle", "left", "outboundBundle")
+  .rows();

@@ -9,7 +9,7 @@ import {
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
-import { integer, link, schema } from "@estoc/schema";
+import { integer, link, optional, schema } from "@estoc/schema";
 import type { FunctionName, NamedFunction } from "./named-function.ts";
 
 export interface RowsGiven<F extends ValueMap = ValueMap> {
@@ -98,6 +98,35 @@ export interface RowsJoinedAt<R, M, F extends ValueMap = ValueMap> extends RowsG
 }
 
 /**
+ * why: a schema of its own, since each row on the left gives an entry whether or not a row on the right
+ * holds the same, and so `right` is left out where none does.
+ */
+export const leftJoinedEntrySchema = schema("Left Joined Entry", { left: link(), right: optional(link()) });
+
+export type LeftJoinedEntryData<L extends ValueMap = ValueMap, T = EncodedObject> = {
+  readonly left: LinkValue<EncodedObject<L>>;
+  readonly right?: LinkValue<T>;
+};
+
+export type SameFields = readonly [field: string, rightField: string];
+
+export type FieldsJoined = readonly [SameFields, ...SameFields[]];
+
+export interface RowsJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsJoinedWhere";
+  readonly left: R;
+  readonly right: R;
+  readonly same: FieldsJoined;
+}
+
+export interface RowsLeftJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsLeftJoinedWhere";
+  readonly left: R;
+  readonly right: R;
+  readonly same: FieldsJoined;
+}
+
+/**
  * why: one schema for the rows of every ordering, as for the entries of every join. Which rows are
  * put in order is told by the expression and by the types.
  */
@@ -169,6 +198,8 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
   | RowsJoinedAt<RowsExpression, RowsExpression | MembersExpression, F>
+  | RowsJoinedWhere<RowsExpression, F>
+  | RowsLeftJoinedWhere<RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
   | RowsOfGroup<RowsExpression, F>
@@ -193,6 +224,12 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
       const { left, right } = rows as RowsJoinedAt<RowsOfAnyKind, object>;
       if (field === "left") return left;
       return field === "right" && "rowSchema" in right ? (right as RowsGiven) : undefined;
+    }
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere": {
+      const { left, right } = rows as RowsJoinedWhere<RowsOfAnyKind>;
+      if (field === "left") return left;
+      return field === "right" ? right : undefined;
     }
     case "rowsOrderedBy":
       return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind>).rows : undefined;
@@ -248,6 +285,15 @@ function requireFieldComparedWith(rowSchema: Schema, name: string, value: Compar
     refuse("the value given holds a lone surrogate, which no string of an object does");
 }
 
+function requireFieldsJoined(left: Schema, right: Schema, [field, rightField]: SameFields): void {
+  const [type, rightType] = [typeNameOf(fieldOf(left, field)), typeNameOf(fieldOf(right, rightField))];
+  // why: a link is kept otherwise under a field that takes any value than under one that takes a link, so the two are not compared.
+  if (type !== rightType || !(type === "any" || comparedTypes.includes(type)))
+    throw new Error(
+      `a row of ${left.document.title} holds ${type} under ${field} and one of ${right.document.title} holds ${rightType} under ${rightField}, and rows are joined where both hold a link, a string, an integer, a boolean or a value of any type`,
+    );
+}
+
 export function requireKeyAt(rowSchema: Schema, name: string): void {
   const field = fieldOf(rowSchema, name);
   // why: a group is the rows that hold one value, so its key is a value that rows are compared with.
@@ -296,6 +342,14 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
         `${this.#told(rowField)} takes a field of what ${link} links to, and nothing tells which rows a row of ${this.#rowsRead.rowSchema.document.title} links to there`,
       );
     const fieldRead = this.#fieldTakenOf(rowsLinked, rowField, field);
+    // why: a row that leaves the link out has no row to take the field of, so it leaves the field out.
+    if (
+      fieldOf(this.#rowsRead.rowSchema, link).optional === true &&
+      fieldOf(this.#rowSchema, rowField).optional !== true
+    )
+      throw new Error(
+        `${this.#told(rowField)} takes a field of what ${link} links to, which a row of ${this.#rowsRead.rowSchema.document.title} may leave out`,
+      );
     return this.#taking(rowField, { take: "fieldAt", link, name: field }, fieldRead);
   }
 
@@ -388,6 +442,33 @@ export function rowsJoinedAt<L extends ValueMap, A extends RowsGiven<L>, M exten
 ): RowsJoinedAt<A, M, EntryData<L, MemberOf<M>>> {
   requireLinkAt(left.rowSchema, field);
   return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, reach, right };
+}
+
+// why: the compiler is told what each side links to, as of the entries of the other joins.
+const leftJoinedEntrySchemaOf = <L extends ValueMap, T>(): Schema<LeftJoinedEntryData<L, T>> =>
+  leftJoinedEntrySchema as Schema<ValueMap> as Schema<LeftJoinedEntryData<L, T>>;
+
+export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
+  left: A & RowsGiven<L>,
+  right: B & RowsGiven<G>,
+  same: FieldsJoined,
+): RowsJoinedWhere<A | B, EntryData<L, EncodedObject<G>>> {
+  for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
+  return { of: "rowsJoinedWhere", rowSchema: entrySchemaOf(), left, right, same };
+}
+
+export function rowsLeftJoinedWhere<
+  L extends ValueMap,
+  G extends ValueMap,
+  A extends RowsGiven<L>,
+  B extends RowsGiven<G>,
+>(
+  left: A & RowsGiven<L>,
+  right: B & RowsGiven<G>,
+  same: FieldsJoined,
+): RowsLeftJoinedWhere<A | B, LeftJoinedEntryData<L, EncodedObject<G>>> {
+  for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
+  return { of: "rowsLeftJoinedWhere", rowSchema: leftJoinedEntrySchemaOf(), left, right, same };
 }
 
 // why: the compiler is told which rows are put in order, and the one schema of ordered rows does not say.

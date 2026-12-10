@@ -11,7 +11,6 @@ import {
   cardSchema,
   contactSchema,
   contacts,
-  correspondenceFunctions,
   type GivenCardData,
   givenCards,
   messages,
@@ -26,10 +25,7 @@ export const { publish, signatures } = identityKit;
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
 
 export const newQueryable = (): CollectionQueryable =>
-  new CollectionQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
-    new FunctionTable([...peopleFunctions, ...correspondenceFunctions]),
-  );
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
 export const tasksOver = (queryable: CollectionQueryable, at = 1_000): Tasks => new Tasks(queryable, () => at);
 
@@ -163,12 +159,12 @@ export async function messagesIn(
 
 export async function messagesWithOutboundIn(
   queryable: CollectionQueryable,
-): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
-  const listed: [message: Link<unknown>, hasOutbound: boolean][] = [];
+): Promise<[message: Link<unknown>, outboundBundle: Link<unknown> | undefined][]> {
+  const listed: [message: Link<unknown>, outboundBundle: Link<unknown> | undefined][] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
     .rowsInOrderOf(messages.orderedBy("at", "message")))
-    listed.push([data.message.link, data.hasOutbound]);
+    listed.push([data.message.link, data.outboundBundle?.link]);
   return listed;
 }
 
@@ -180,7 +176,7 @@ export interface ListedGivenCard {
   readonly name: string;
   readonly mailbox: Link<unknown>;
   readonly at: number;
-  readonly hasOutbound: boolean;
+  readonly outboundBundle: Link<unknown> | undefined;
 }
 
 export async function givenCardsIn(
@@ -199,7 +195,7 @@ export async function givenCardsIn(
       name: data.name,
       mailbox: data.mailbox.link,
       at: data.at,
-      hasOutbound: data.hasOutbound,
+      outboundBundle: data.outboundBundle?.link,
     });
   return listed;
 }

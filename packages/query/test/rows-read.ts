@@ -20,6 +20,7 @@ import {
   descending,
   entrySchema,
   heldBlobs,
+  leftJoinedEntrySchema,
   type OrderingField,
   orderedRowSchema,
   type Queryable,
@@ -94,6 +95,14 @@ const receiptOf = ({ link }: { readonly link: Link<unknown> }, at: number) =>
 
 const entryOf = (left: EncodedObject, right: { readonly link: Link<unknown> }) =>
   encodeObject(entrySchema, { left: new LinkValue(left.link), right: new LinkValue(right.link) });
+
+const leftJoinedEntryOf = (left: EncodedObject, right?: { readonly link: Link<unknown> }) =>
+  encodeObject(
+    leftJoinedEntrySchema,
+    right === undefined
+      ? { left: new LinkValue(left.link) }
+      : { left: new LinkValue(left.link), right: new LinkValue(right.link) },
+  );
 
 const moment = schema("Moment", { at: integer() });
 
@@ -836,6 +845,353 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       expect(sortedLinksOf(await queryable.rowsOf(later, joined))).toEqual(
         sortedLinksOf([...entries, entryOf(fourth, lost)]),
       );
+    });
+  });
+
+  describe("rows joined where fields hold the same", () => {
+    const [early, late, heavy, alone] = [
+      parcelOf({ at: 1, note: "a" }),
+      parcelOf({ at: 2, note: "b", to: toThere }),
+      parcelOf({ at: 2, note: "c", weight: 7 }),
+      parcelOf({ at: 9, note: "z" }),
+    ];
+    const [open, shut, ranked, far] = [
+      cardOf({ at: 1, name: "a", isOpen: true }),
+      cardOf({ at: 2, name: "b" }),
+      cardOf({ at: 2, name: "x", rank: 7, to: toThere }),
+      cardOf({ at: 8, name: "c", rank: 3, to: toThere }),
+    ];
+    const joined = parcels.rowsJoinedWhere(cards).same("at", "at").rows();
+    const entries = [
+      entryOf(early, open),
+      entryOf(late, shut),
+      entryOf(late, ranked),
+      entryOf(heavy, shut),
+      entryOf(heavy, ranked),
+    ];
+
+    async function storeOfBoth() {
+      const store = newStore();
+      await hold(store, early, late, heavy, alone, open, shut, ranked, far);
+      return { store, snapshot: await store.snapshot(), queryable: queryableOn(store) };
+    }
+
+    it("are an entry for each row on the left with each on the right that holds the same, which holds the links of the two", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const rows = await queryable.rowsOf(snapshot, joined);
+      expect(sortedLinksOf(rows)).toEqual(sortedLinksOf(entries));
+      expect(rows.map(({ data }) => data.right.link).toSorted()).toEqual(
+        linksOf([open, shut, ranked, shut, ranked]).toSorted(),
+      );
+      expect(await queryable.rowCountOf(snapshot, joined)).toBe(5);
+    });
+
+    it("are those of rows that hold the same under each two fields told", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const byBoth = parcels.rowsJoinedWhere(cards).same("at", "at").same("note", "name").rows();
+      const byThree = parcels.rowsJoinedWhere(cards).same("at", "at").same("note", "name").same("to", "to").rows();
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, byBoth))).toEqual(
+        sortedLinksOf([entryOf(early, open), entryOf(late, shut)]),
+      );
+      expect(linksOf(await queryable.rowsOf(snapshot, byThree))).toEqual([entryOf(early, open).link]);
+    });
+
+    it("are joined by a link, a string, an integer and a boolean, and of rows with themselves", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const byLink = parcels.rowsWhere("at", 2).rowsJoinedWhere(cards.rowsWhere("at", 2)).same("to", "to").rows();
+      const byString = parcels.rowsJoinedWhere(cards).same("note", "name").rows();
+      const byBoolean = cards.rowsWhere("isOpen", true).rowsJoinedWhere(cards).same("isOpen", "isOpen").rows();
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, byLink))).toEqual(
+        sortedLinksOf([entryOf(late, ranked), entryOf(heavy, shut)]),
+      );
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, byString))).toEqual(
+        sortedLinksOf([entryOf(early, open), entryOf(late, shut), entryOf(heavy, far)]),
+      );
+      expect(linksOf(await queryable.rowsOf(snapshot, byBoolean))).toEqual([entryOf(open, open).link]);
+    });
+
+    it("are none of a row that holds nothing under a field joined, also where the other holds nothing there", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const byWeight = parcels.rowsJoinedWhere(cards).same("weight", "rank").rows();
+      expect(linksOf(await queryable.rowsOf(snapshot, byWeight))).toEqual([entryOf(heavy, ranked).link]);
+    });
+
+    it("give the fields of the row on either side to rows taken of them", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const named = schema("Named Parcel", { note: string(), name: string(), card: link(), rank: optional(integer()) });
+      const namedParcels = joined
+        .rowsTaking(named)
+        .fieldAt("note", "left", "note")
+        .fieldAt("name", "right", "name")
+        .field("card", "right")
+        .fieldAt("rank", "right", "rank")
+        .rows();
+      const rows = inOrder(
+        await queryable.rowsOf(snapshot, namedParcels),
+        ({ data }) => data.note,
+        ({ data }) => data.name,
+      );
+      expect(rows.map(({ data }) => [data.note, data.name, data.card.link, data.rank])).toEqual([
+        ["a", "a", open.link, undefined],
+        ["b", "b", shut.link, undefined],
+        ["b", "x", ranked.link, 7],
+        ["c", "b", shut.link, undefined],
+        ["c", "x", ranked.link, 7],
+      ]);
+    });
+
+    it("are joined of rows taken of others, and again of what is taken of the entries", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const named = schema("Name At", { to: link(), name: string() });
+      const namesAt = destinations
+        .rowsJoinedWhere(cards)
+        .same("to", "to")
+        .rows()
+        .rowsTaking(named)
+        .fieldAt("to", "left", "to")
+        .fieldAt("name", "right", "name")
+        .rows();
+      const rows = inOrder(await queryable.rowsOf(snapshot, namesAt), ({ data }) => data.name);
+      expect(rows.map(({ data }) => [data.to.link, data.name])).toEqual([
+        [toHere.link, "a"],
+        [toHere.link, "b"],
+        [toThere.link, "c"],
+        [toThere.link, "x"],
+      ]);
+
+      const again = namesAt.rowsJoinedWhere(parcels).same("name", "note").rows();
+      const notes = again.rowsTaking(moment).fieldAt("at", "right", "at").rows();
+      const notesRead = inOrder(await queryable.rowsOf(snapshot, notes), ({ data }) => data.at);
+      expect(notesRead.map(({ data }) => data.at)).toEqual([1, 2]);
+      expect(await queryable.rowCountOf(snapshot, again)).toBe(3);
+    });
+
+    it("are compared by the link of the row on a side, and give those links to what reads the rows linked to", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const ofShut = joined.rowsWhere("right", new LinkValue(shut.link));
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, ofShut))).toEqual(
+        sortedLinksOf([entryOf(late, shut), entryOf(heavy, shut)]),
+      );
+      const paired = await rowsInOrder(queryable, snapshot, joined.linksAt("left").rowsOf(parcel), "note");
+      expect(linksOf(paired)).toEqual(linksOf([early, late, heavy]));
+    });
+
+    it("join a row of a group to the rows of that group alone, and to rows that read none of it", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const withinEach = parcels
+        .groupedBy("to")
+        .rowsOfEachGroup((group) => group.rowsJoinedWhere(group).same("at", "at").rows());
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, withinEach))).toEqual(
+        sortedLinksOf([early, late, heavy, alone].map((each) => entryOf(each, each))),
+      );
+      expect(await queryable.rowCountOf(snapshot, parcels.rowsJoinedWhere(parcels).same("at", "at").rows())).toBe(6);
+
+      const ofEach = parcels
+        .groupedBy("to")
+        .rowsOfEachGroup((group) => group.rowsJoinedWhere(cards).same("at", "at").rows());
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, ofEach))).toEqual(sortedLinksOf(entries));
+    });
+
+    it("are those of the snapshot read, also once those written after it were read", async () => {
+      const { store, snapshot, queryable } = await storeOfBoth();
+      const found = cardOf({ at: 9, name: "found" });
+      await hold(store, found);
+      const later = await store.snapshot();
+      expect(await queryable.rowCountOf(later, joined)).toBe(6);
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, joined))).toEqual(sortedLinksOf(entries));
+      expect(sortedLinksOf(await queryable.rowsOf(later, joined))).toEqual(
+        sortedLinksOf([...entries, entryOf(alone, found)]),
+      );
+    });
+
+    it("are none where no two rows hold the same, or one side has no rows", async () => {
+      const store = newStore();
+      await hold(store, alone, far);
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      expect(await queryable.rowsOf(snapshot, joined)).toEqual([]);
+      expect(await queryable.rowCountOf(snapshot, receipts.rowsJoinedWhere(parcels).same("at", "at").rows())).toBe(0);
+    });
+  });
+
+  describe("rows left joined where fields hold the same", () => {
+    const [early, late, alone, weightless] = [
+      parcelOf({ at: 1, note: "a", weight: 1 }),
+      parcelOf({ at: 2, note: "b", weight: 2, to: toThere }),
+      parcelOf({ at: 9, note: "z", weight: 9 }),
+      parcelOf({ at: 2, note: "w" }),
+    ];
+    const [open, shut, ranked] = [
+      cardOf({ at: 1, name: "a", rank: 1, isOpen: true }),
+      cardOf({ at: 2, name: "b", rank: 5 }),
+      cardOf({ at: 2, name: "x", to: toThere }),
+    ];
+    const joined = parcels.rowsLeftJoinedWhere(cards).same("at", "at").rows();
+    const entries = [
+      leftJoinedEntryOf(early, open),
+      leftJoinedEntryOf(late, shut),
+      leftJoinedEntryOf(late, ranked),
+      leftJoinedEntryOf(alone),
+      leftJoinedEntryOf(weightless, shut),
+      leftJoinedEntryOf(weightless, ranked),
+    ];
+
+    async function storeOfBoth() {
+      const store = newStore();
+      await hold(store, early, late, alone, weightless, open, shut, ranked);
+      return { store, snapshot: await store.snapshot(), queryable: queryableOn(store) };
+    }
+
+    it("are an entry for each row on the left with each on the right that holds the same, and one with no right where none does", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const rows = await queryable.rowsOf(snapshot, joined);
+      expect(sortedLinksOf(rows)).toEqual(sortedLinksOf(entries));
+      expect(rows.filter(({ data }) => data.right === undefined).map(({ data }) => data.left.link)).toEqual([
+        alone.link,
+      ]);
+      expect(await queryable.rowCountOf(snapshot, joined)).toBe(6);
+    });
+
+    it("are those of rows that hold the same under each two fields told, and have no right where the rows differ under one", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const byBoth = parcels.rowsLeftJoinedWhere(cards).same("at", "at").same("to", "to").rows();
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, byBoth))).toEqual(
+        sortedLinksOf([
+          leftJoinedEntryOf(early, open),
+          leftJoinedEntryOf(late, ranked),
+          leftJoinedEntryOf(alone),
+          leftJoinedEntryOf(weightless, shut),
+        ]),
+      );
+    });
+
+    it("have no right of a row on the left that holds nothing under a field joined, nor a right that holds nothing there", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const byWeight = parcels.rowsLeftJoinedWhere(cards).same("weight", "rank").rows();
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, byWeight))).toEqual(
+        sortedLinksOf([
+          leftJoinedEntryOf(early, open),
+          leftJoinedEntryOf(late),
+          leftJoinedEntryOf(alone),
+          leftJoinedEntryOf(weightless),
+        ]),
+      );
+    });
+
+    it("give a field of the row on the right to rows that may leave it out, which do where there is no such row", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const named = schema("Parcel With Name", {
+        note: string(),
+        name: optional(string()),
+        card: optional(link()),
+        rank: optional(integer()),
+      });
+      const namedParcels = joined
+        .rowsTaking(named)
+        .fieldAt("note", "left", "note")
+        .fieldAt("name", "right", "name")
+        .field("card", "right")
+        .fieldAt("rank", "right", "rank")
+        .rows();
+      const rows = inOrder(
+        await queryable.rowsOf(snapshot, namedParcels),
+        ({ data }) => data.note,
+        ({ data }) => data.name,
+      );
+      expect(rows.map(({ data }) => [data.note, data.name, data.card?.link, data.rank])).toEqual([
+        ["a", "a", open.link, 1],
+        ["b", "b", shut.link, 5],
+        ["b", "x", ranked.link, undefined],
+        ["w", "b", shut.link, 5],
+        ["w", "x", ranked.link, undefined],
+        ["z", undefined, undefined, undefined],
+      ]);
+      expect(Object.keys(rows.at(-1)?.data ?? {})).toEqual(["note"]);
+    });
+
+    it("hold a row once that is taken of the entries of one row on the left, where the rows on its right give the same", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const met = schema("Met Parcel", { note: string(), metAt: optional(integer()) });
+      const metParcels = joined.rowsTaking(met).fieldAt("note", "left", "note").fieldAt("metAt", "right", "at").rows();
+      const rows = inOrder(await queryable.rowsOf(snapshot, metParcels), ({ data }) => data.note);
+      expect(rows.map(({ data }) => [data.note, data.metAt])).toEqual([
+        ["a", 1],
+        ["b", 2],
+        ["w", 2],
+        ["z", undefined],
+      ]);
+      expect(await queryable.rowCountOf(snapshot, metParcels)).toBe(4);
+      expect(await queryable.rowCountOf(snapshot, metParcels.rowsWhere("metAt", 2))).toBe(2);
+    });
+
+    it("are compared by the link of the row on a side, and joined again of what is taken of them", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const ofShut = joined.rowsWhere("right", new LinkValue(shut.link));
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, ofShut))).toEqual(
+        sortedLinksOf([leftJoinedEntryOf(late, shut), leftJoinedEntryOf(weightless, shut)]),
+      );
+      const named = schema("Name Of Parcel", { note: string(), name: optional(string()) });
+      const names = joined.rowsTaking(named).fieldAt("note", "left", "note").fieldAt("name", "right", "name").rows();
+      const again = names.rowsLeftJoinedWhere(parcels).same("name", "note").rows();
+      const notes = schema("Notes", { note: string(), at: optional(integer()) });
+      const taken = again.rowsTaking(notes).fieldAt("note", "left", "note").fieldAt("at", "right", "at").rows();
+      const rows = inOrder(
+        await queryable.rowsOf(snapshot, taken),
+        ({ data }) => data.note,
+        ({ data }) => data.at,
+      );
+      expect(rows.map(({ data }) => [data.note, data.at])).toEqual([
+        ["a", 1],
+        ["b", undefined],
+        ["b", 2],
+        ["w", undefined],
+        ["w", 2],
+        ["z", undefined],
+      ]);
+    });
+
+    it("join a row of a group to the rows of that group alone, and to rows that read none of it", async () => {
+      const { snapshot, queryable } = await storeOfBoth();
+      const withinEach = parcels
+        .groupedBy("to")
+        .rowsOfEachGroup((group) => group.rowsLeftJoinedWhere(group.rowsWhere("note", "w")).same("at", "at").rows());
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, withinEach))).toEqual(
+        sortedLinksOf([
+          leftJoinedEntryOf(early),
+          leftJoinedEntryOf(late),
+          leftJoinedEntryOf(alone),
+          leftJoinedEntryOf(weightless, weightless),
+        ]),
+      );
+
+      const ofEach = parcels
+        .groupedBy("to")
+        .rowsOfEachGroup((group) => group.rowsLeftJoinedWhere(cards).same("at", "at").rows());
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, ofEach))).toEqual(sortedLinksOf(entries));
+    });
+
+    it("are those of the snapshot read, where an entry has no right while no row of that snapshot holds the same", async () => {
+      const { store, snapshot, queryable } = await storeOfBoth();
+      const found = cardOf({ at: 9, name: "found" });
+      await hold(store, found);
+      const later = await store.snapshot();
+      const withFound = entries.map((entry) =>
+        entry.link === leftJoinedEntryOf(alone).link ? leftJoinedEntryOf(alone, found) : entry,
+      );
+      expect(sortedLinksOf(await queryable.rowsOf(later, joined))).toEqual(sortedLinksOf(withFound));
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, joined))).toEqual(sortedLinksOf(entries));
+      expect(await queryable.rowCountOf(later, joined)).toBe(6);
+    });
+
+    it("are an entry with no right for each row on the left where there are no rows on the right, and none where there are none on the left", async () => {
+      const store = newStore();
+      await hold(store, early, alone);
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, joined))).toEqual(
+        sortedLinksOf([leftJoinedEntryOf(early), leftJoinedEntryOf(alone)]),
+      );
+      const ofNone = cards.rowsLeftJoinedWhere(parcels).same("at", "at").rows();
+      expect(await queryable.rowsOf(snapshot, ofNone)).toEqual([]);
+      expect(await queryable.rowCountOf(snapshot, ofNone)).toBe(0);
     });
   });
 

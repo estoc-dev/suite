@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { decodeValue, encodeObject, type Link, LinkValue, linkOf, readObjectFitting, rootSchema } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, linkOf, readObjectFitting, rootSchema } from "@estoc/object";
 import { any, array, boolean, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -555,7 +555,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     expect(givenLinks).toContain(note.link);
   });
 
-  it("keeps a number and a string of a row as they are, a link of a field of links as its string, and any other value as bytes", async () => {
+  it("keeps a number and a string of a row as they are, a link as its string, a boolean as 1 or 0 and an array as JSON", async () => {
     const files = {
       blobsPath: await makeTemporaryPath(),
       keptOutcomesPath: await makeTemporaryPath(),
@@ -585,17 +585,12 @@ describe("a store whose backend has its outcomes in a file", () => {
     const values = database
       .prepare("SELECT field, value FROM row_values WHERE row = ? ORDER BY field")
       .all(...rows.map(({ link }) => link));
-    expect(
-      values.map(({ field, value }) => ({
-        field,
-        value: value instanceof Uint8Array ? decodeValue(value) : value,
-      })),
-    ).toEqual([
-      { field: "isLong", value: false },
+    expect(values).toEqual([
+      { field: "isLong", value: 0 },
       { field: "length", value: 5 },
       { field: "note", value: note.link },
       { field: "text", value: "hello" },
-      { field: "words", value: ["hello"] },
+      { field: "words", value: '["hello"]' },
     ]);
     const rowsOfTheirInput = database
       .prepare(`

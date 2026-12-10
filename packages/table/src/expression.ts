@@ -194,7 +194,7 @@ function requireStatementOf(expression: RowsExpression): void {
       requireEachFieldReadOf(expression.rows);
       break;
     case "rowsOrderedBy":
-      for (const { field } of expression.by) requireFieldRead(expression.rows, field);
+      requireEachFieldReadOf(expression.rows);
       break;
     case "rowsTaking":
       for (const [, taken] of expression.taken) {

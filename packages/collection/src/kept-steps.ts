@@ -1,6 +1,6 @@
 import { blobsOf, type EncodedObject, type Link, linkOf, type Value, type ValueMap } from "@estoc/object";
-import { type FieldValue, fieldValueOf } from "@estoc/query";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
+import { type FieldValue, fieldValueOf } from "./field-value.ts";
 import type { BoundMapping } from "./mapping.ts";
 import type { KeptRow, OutcomesBackend } from "./outcomes-backend.ts";
 import { errorOf, failureOf, successOf } from "./result.ts";

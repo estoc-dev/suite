@@ -1,9 +1,10 @@
-import { encodeValue, LinkValue, linkOf, setOf, type Value } from "@estoc/object";
+import { LinkValue, linkOf, setOf, type Value } from "@estoc/object";
 import { any, array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { fieldValueOf, valueKeptAs } from "../src/index.ts";
+import { fieldValueOf, valueKeptAs } from "../src/field-value.ts";
 
 const there = new LinkValue(linkOf(new TextEncoder().encode("there")));
+const elsewhere = new LinkValue(linkOf(new TextEncoder().encode("elsewhere")));
 
 const card = schema("Card", {
   at: integer(),
@@ -13,25 +14,13 @@ const card = schema("Card", {
   seal: bytes(),
   tags: set(string()),
   lines: array(integer()),
+  copies: array(link()),
+  seals: array(bytes()),
+  answers: array(boolean()),
   extra: any(),
 });
 
 describe("what is kept for a value under a field", () => {
-  it("is a number or a string as it is, a link as its string under a field that holds links, and else the bytes it is written to", () => {
-    expect(fieldValueOf(card, "at", -5)).toBe(-5);
-    expect(fieldValueOf(card, "name", "Zoë")).toBe("Zoë");
-    expect(fieldValueOf(card, "to", there)).toBe(there.link);
-    for (const [field, value] of [
-      ["isOpen", true],
-      ["seal", Uint8Array.of(0, 255)],
-      ["tags", setOf(["b", "a"])],
-      ["lines", [3, 1]],
-      ["extra", there],
-      ["extra", { nested: [there] }],
-    ] as const)
-      expect(fieldValueOf(card, field, value)).toEqual(encodeValue(value));
-  });
-
   it("is read back as the value, a string under a field that holds any value as a string though it reads as a link", () => {
     const held: readonly (readonly [string, Value])[] = [
       ["at", Number.MIN_SAFE_INTEGER],
@@ -39,12 +28,19 @@ describe("what is kept for a value under a field", () => {
       ["name", there.link],
       ["to", there],
       ["isOpen", false],
+      ["isOpen", true],
       ["seal", Uint8Array.of(0, 255)],
-      ["tags", setOf(["b", "a"])],
-      ["lines", [3, 1]],
+      ["seal", Uint8Array.of()],
+      ["tags", setOf(["b", "a\u0000", 'quoted "so"'])],
+      ["lines", [3, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER]],
+      ["lines", []],
+      ["copies", [there, elsewhere, there]],
+      ["seals", [Uint8Array.of(0, 255), Uint8Array.of()]],
+      ["answers", [true, false]],
       ["extra", there],
       ["extra", there.link],
       ["extra", 7],
+      ["extra", true],
       ["extra", { nested: [there, "text"] }],
     ];
     for (const [field, value] of held)

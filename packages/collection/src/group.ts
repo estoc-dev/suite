@@ -9,9 +9,9 @@ import {
   type Value,
   type ValueMap,
 } from "@estoc/object";
-import { type FieldValue, fieldValueOf } from "@estoc/query";
 import { any, type DataOf, link, schema } from "@estoc/schema";
 import { type CollectionObject, collectionOf, readMembers } from "./collection-object.ts";
+import { type FieldValue, fieldValueOf } from "./field-value.ts";
 
 export const groupSchema = schema("Group", { key: any(), members: link<CollectionObject>() });
 

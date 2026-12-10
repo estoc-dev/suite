@@ -9,7 +9,7 @@ export const currentNoteVersions: UniformCollection<NoteVersionData> = noteVersi
   .groupedBy("note")
   .rowsOfEachGroup((versions) =>
     versions
-      .orderedBy(descending("at"))
+      .orderedBy(descending("at"), "text")
       .rowsWithin("index", 0, 1)
       .rowsTaking(noteVersionSchema)
       .fieldAt("note", "row", "note")

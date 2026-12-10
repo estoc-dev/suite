@@ -254,9 +254,11 @@ describe("an index over groups", () => {
 });
 
 describe("whether a collection is monotone", () => {
-  it("is so for the blobs held, and for rows, results and links read of them", () => {
+  it("is so for the blobs held, and for rows, items, results and links read of them", () => {
+    const tours = heldBlobs.rowsOf(schema("Tour", { stops: array(link()) }));
     expect(heldBlobs.isMonotone).toBe(true);
     expect(shopRows.isMonotone).toBe(true);
+    expect(tours.itemsAt("stops").isMonotone).toBe(true);
     expect(shopRows.rowsWhere("count", 2).union(shopRows.rowsWhere("count", 3)).isMonotone).toBe(true);
     expect(shopRows.results.isMonotone).toBe(true);
     expect(shopRows.linksAt("home").isMonotone).toBe(true);

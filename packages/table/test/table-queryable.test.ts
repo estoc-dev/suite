@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import { ascending, heldBlobs, NamedFunction, type Rows, rowsInOrderOf } from "@estoc/query";
-import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it, vi } from "vitest";
@@ -380,6 +380,39 @@ describe("the ordered rows a table queryable reads", () => {
     const ordered = pointers.rowsJoinedAt("to", cards).orderedBy(ascending("right"));
     await expect(queryable.rowCountOf(await store.snapshot(), ordered)).rejects.toThrow(refusal);
     expect(tablesKeptOn(store)).toEqual([]);
+  });
+});
+
+describe("the items a table queryable reads", () => {
+  const route = schema("Route", { stops: array(link()) });
+  const stopsTaken = heldBlobs
+    .rowsOf(route)
+    .rowsTaking(schema("Stops", { stops: array(link()) }))
+    .field("stops", "stops")
+    .rows();
+
+  it("are refused where they hold the link of a row that is no object, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal = "a row of Item holds under row the link of a row that is no object, which tables do not read";
+    const items = stopsTaken.itemsAt("stops");
+
+    await expect(queryable.rowsOf(snapshot, items)).rejects.toThrow(refusal);
+    await expect(queryable.rowsOf(snapshot, items.rowsWhere("index", 0))).rejects.toThrow(refusal);
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are counted where that link is not read", async () => {
+    const store = newStore();
+    const toHere = new LinkValue(linkOf(here));
+    const written = [encodeObject(route, { stops: [toHere, toHere] }), encodeObject(route, { stops: [] })];
+    await store.commit({
+      roots: written.map(({ link }) => link),
+      blobs: [...written.map(({ bytes }) => bytes), here, ...route.blobs],
+    });
+    const items = stopsTaken.itemsAt("stops");
+    expect(await new TableQueryable(store).rowCountOf(await store.snapshot(), items)).toBe(2);
   });
 });
 

@@ -254,6 +254,21 @@ function sqlRowsOrdered({ rows, by }: OrderedRows, within: Scope): Sql {
   return sql`SELECT ${joined(columns, ", ")} FROM (${sqlRowsOf(rows, within)}) ordered`;
 }
 
+type RowsOfItems = Extract<RowsExpression, { readonly of: "rowsOfItemsAt" }>;
+
+function sqlItemsOf({ rows, field }: RowsOfItems, within: Scope): Sql {
+  const columns = [
+    ...columnsLinkedAt("row", rows, verbatim("opened")),
+    sql`held.key AS "index"`,
+    sql`held.value AS "item"`,
+    ...keysOf(within, groupsReadBy(rows), verbatim("opened")),
+  ];
+  return sql`
+    SELECT ${joined(columns, ", ")}
+    FROM (${sqlRowsOf(rows, within)}) opened
+    JOIN json_each(opened.${quoted(field)}) held`;
+}
+
 function sqlMembersOf(members: MembersExpression, within: Scope): Sql {
   if (members.of === "blobs") return sql`SELECT link AS _source FROM (${firstBlobs(within.blobCount)})`;
   const columns = [
@@ -303,6 +318,7 @@ function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
   if (expression.of === "rowsJoinedWhere" || expression.of === "rowsLeftJoinedWhere")
     return sqlRowsJoinedBySame(expression, within);
   if (expression.of === "rowsOrderedBy") return sqlRowsOrdered(expression, within);
+  if (expression.of === "rowsOfItemsAt") return sqlItemsOf(expression, within);
   if (expression.of === "rowsOfFunction") return refuseRowsOfFunction(expression);
   const rows = sqlRowsOf(expression.rows, within);
   if (expression.of === "rowsOfGroup") {

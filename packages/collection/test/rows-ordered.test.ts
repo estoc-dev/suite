@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
 import { ascending, descending, type OrderingField, orderedRowSchema } from "@estoc/query";
-import { any, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
+import { any, array, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -108,11 +108,22 @@ describe("the rows of a collection put in order", () => {
     expect(again.map(({ data }) => data.index)).toEqual([0, 1, 2, 3, 4]);
   });
 
-  it("are not read as the rows they link to where they are a union of two orders, which tells no rows there", async () => {
+  it("are not read as the rows they link to where they are a union of two orders", async () => {
     const queryable = await queryableHolding(written);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
     const united = shops.orderedBy(ascending("name")).union(shops.orderedBy(ascending("count")));
-    await expect(snapshot.rowsInOrderOf(united)).rejects.toThrow("nothing tells which rows these ordered rows are of");
+    await expect(snapshot.rowsInOrderOf(united)).rejects.toThrow("rows of Ordered Row are not those of one ordering");
+  });
+
+  it("are not read as the rows they link to where they are the items of an array, as an index is the place of an item in one array alone", async () => {
+    const tour = schema("Tour", { stops: array(link()) });
+    const toured = encodeObject(tour, { stops: written.slice(0, 2).map(({ link }) => new LinkValue(link)) });
+    const queryable = await queryableHolding(written);
+    await queryable.store.commit({ roots: [toured.link], blobs: [toured.bytes, ...tour.blobs] });
+    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
+    const stops = heldBlobs.rowsOf(tour).itemsAt("stops");
+    for (const items of [stops, stops.rowsWithin("index", 0, 1)])
+      await expect(snapshot.rowsInOrderOf(items)).rejects.toThrow("rows of Item are not those of one ordering");
   });
 });
 

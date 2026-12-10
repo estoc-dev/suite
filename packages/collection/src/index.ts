@@ -3,6 +3,7 @@ export {
   descending,
   type FunctionName,
   type HeldBlob,
+  type ItemData,
   NamedFunction,
   type OrderedRowData,
   type OrderingField,

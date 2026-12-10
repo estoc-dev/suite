@@ -21,6 +21,7 @@ import {
   descending,
   entrySchema,
   heldBlobs,
+  itemSchema,
   leftJoinedEntrySchema,
   type OrderingField,
   orderedRowSchema,
@@ -107,6 +108,14 @@ const leftJoinedEntryOf = (left: EncodedObject, right?: { readonly link: Link<un
 
 const moment = schema("Moment", { at: integer() });
 
+const route = schema("Route", { name: string(), stops: array(link()), hubs: set(link()) });
+const routes = heldBlobs.rowsOf(route);
+const routeOf = (name: string, stops: readonly LinkValue<unknown>[], hubs: readonly LinkValue<unknown>[]) =>
+  encodeObject(route, { name, stops, hubs: setOf(hubs) });
+
+const itemOf = ({ link }: { readonly link: Link<unknown> }, index: number, item: LinkValue<unknown>) =>
+  encodeObject(itemSchema, { row: new LinkValue(link), index, item });
+
 const orderedRowOf = (index: number, { link }: { readonly link: Link<unknown> }) =>
   encodeObject(orderedRowSchema, { index, row: new LinkValue(link) });
 
@@ -120,6 +129,7 @@ const blobsWith = (written: readonly { readonly bytes: Uint8Array }[]) => [
   ...parcel.blobs,
   ...other.blobs,
   ...receipt.blobs,
+  ...route.blobs,
 ];
 
 const hold = (store: Store, ...written: readonly { readonly bytes: Uint8Array }[]) =>
@@ -1310,7 +1320,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       );
     });
 
-    it("are not read as the rows they link to where a union of two orders tells none, and nothing is read before that is told", async () => {
+    it("are not read as the rows they link to where they are a union of two orders, and nothing is read before that is told", async () => {
       const { snapshot, queryable } = await recordedStore();
       const rowsRead: unknown[] = [];
       const recording: Queryable = {
@@ -1321,7 +1331,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
         rowCountOf: (readSnapshot, rows) => queryable.rowCountOf(readSnapshot, rows),
       };
       await expect(rowsInOrderOf(recording, snapshot, ordered.union(ordered))).rejects.toThrow(
-        "nothing tells which rows these ordered rows are of",
+        "rows of Ordered Row are not those of one ordering",
       );
       expect(rowsRead).toEqual([]);
     });
@@ -1352,6 +1362,118 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       const queryable = queryableOn(store);
       expect(await queryable.rowsOf(await store.snapshot(), cards.orderedBy(ascending("at")))).toEqual([]);
       expect(await rowsInOrder(queryable, await store.snapshot(), cards, ascending("at"))).toEqual([]);
+    });
+  });
+
+  describe("the items of an array or a set of links", () => {
+    const looped = routeOf("looped", [toHere, toThere, toHere], [toThere, toHere]);
+    const empty = routeOf("empty", [], []);
+    const direct = routeOf("direct", [toThere], [toHere]);
+    const stops = routes.itemsAt("stops");
+
+    async function routesHeld() {
+      const store = newStore();
+      await hold(store, looped, empty, direct);
+      return { store, snapshot: await store.snapshot(), queryable: queryableOn(store) };
+    }
+
+    it("are an item for each item of each row, which holds the link of the row, its index and its link, also where two items hold the same", async () => {
+      const { snapshot, queryable } = await routesHeld();
+      const items = [looped, empty, direct].flatMap((row) =>
+        row.data.stops.map((stop, index) => itemOf(row, index, stop)),
+      );
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, stops))).toEqual(sortedLinksOf(items));
+      expect(await queryable.rowCountOf(snapshot, stops)).toBe(4);
+    });
+
+    it("are those of a set as well, each at its index among the items the set holds", async () => {
+      const { snapshot, queryable } = await routesHeld();
+      const items = [looped, empty, direct].flatMap((row) =>
+        row.data.hubs.map((hub, index) => itemOf(row, index, hub)),
+      );
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, routes.itemsAt("hubs")))).toEqual(sortedLinksOf(items));
+    });
+
+    it("are compared as other rows are, by the row, the index and the link of each", async () => {
+      const { snapshot, queryable } = await routesHeld();
+      const read = async (rows: typeof stops) => sortedLinksOf(await queryable.rowsOf(snapshot, rows));
+      expect(await read(stops.rowsWhere("item", toThere))).toEqual(
+        sortedLinksOf([itemOf(looped, 1, toThere), itemOf(direct, 0, toThere)]),
+      );
+      expect(await read(stops.rowsWithin("index", 1, 9))).toEqual(
+        sortedLinksOf([itemOf(looped, 1, toThere), itemOf(looped, 2, toHere)]),
+      );
+      expect(await read(stops.rowsWhere("row", new LinkValue(direct.link)))).toEqual([itemOf(direct, 0, toThere).link]);
+    });
+
+    it("give the fields of the row each is of to rows taken of them, also where those rows were taken of others", async () => {
+      const { snapshot, queryable } = await routesHeld();
+      const stopOfRoute = schema("Stop Of Route", { name: string(), stop: link() });
+      const namedStops = schema("Named Stops", { name: string(), stops: array(link()) });
+      const taken = routes.rowsTaking(namedStops).field("name", "name").field("stops", "stops").rows();
+      const stopsOfRoutes = [
+        stops.rowsTaking(stopOfRoute).fieldAt("name", "row", "name").field("stop", "item").rows(),
+        taken.itemsAt("stops").rowsTaking(stopOfRoute).fieldAt("name", "row", "name").field("stop", "item").rows(),
+      ];
+      const stopsHeld = [
+        { name: "looped", stop: toHere },
+        { name: "looped", stop: toThere },
+        { name: "direct", stop: toThere },
+      ].map((data) => encodeObject(stopOfRoute, data));
+      for (const rows of stopsOfRoutes)
+        expect(sortedLinksOf(await queryable.rowsOf(snapshot, rows))).toEqual(sortedLinksOf(stopsHeld));
+    });
+
+    it("are joined with other rows where an item holds the link that those hold under a field", async () => {
+      const { store, queryable } = await routesHeld();
+      const [toward, back] = [parcelOf({ at: 1, to: toThere }), parcelOf({ at: 2, to: toHere })];
+      await hold(store, toward, back);
+      const stopReached = schema("Stop Reached", { route: link(), index: integer(), parcel: link() });
+      const reached = stops
+        .rowsJoinedWhere(parcels)
+        .same("item", "to")
+        .rows()
+        .rowsTaking(stopReached)
+        .fieldAt("route", "left", "row")
+        .fieldAt("index", "left", "index")
+        .field("parcel", "right")
+        .rows();
+      const stopsReached = [
+        [looped, 0, back],
+        [looped, 1, toward],
+        [looped, 2, back],
+        [direct, 0, toward],
+      ] as const;
+      expect(sortedLinksOf(await queryable.rowsOf(await store.snapshot(), reached))).toEqual(
+        sortedLinksOf(
+          stopsReached.map(([row, index, parcel]) =>
+            encodeObject(stopReached, { route: new LinkValue(row.link), index, parcel: new LinkValue(parcel.link) }),
+          ),
+        ),
+      );
+    });
+
+    it("are not read as the rows they are items of in the order of their indexes, as an index is the place of an item in one array alone", async () => {
+      const { snapshot, queryable } = await routesHeld();
+      for (const items of [stops, stops.rowsWithin("index", 0, 1)])
+        await expect(rowsInOrderOf(queryable, snapshot, items)).rejects.toThrow(
+          "rows of Item are not those of one ordering",
+        );
+    });
+
+    it("are read within what is given of each group", async () => {
+      const { snapshot, queryable } = await routesHeld();
+      const firstStops = routes
+        .groupedBy("name")
+        .rowsOfEachGroup((group) => group.itemsAt("stops").rowsWhere("index", 0));
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, firstStops))).toEqual(
+        sortedLinksOf([itemOf(looped, 0, toHere), itemOf(direct, 0, toThere)]),
+      );
+    });
+
+    it("are none where there are no rows", async () => {
+      const store = newStore();
+      expect(await queryableOn(store).rowsOf(await store.snapshot(), stops)).toEqual([]);
     });
   });
 

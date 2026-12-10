@@ -17,8 +17,10 @@ import { BlobsBackend, recordSchema, type Snapshot, type SqliteStore, Store } fr
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  descending,
   entrySchema,
   heldBlobs,
+  type OrderingField,
   orderedRowSchema,
   type Queryable,
   type Rows,
@@ -122,7 +124,7 @@ const rowsInOrder = <F extends ValueMap, N extends keyof F & string>(
   queryable: Queryable,
   snapshot: Snapshot,
   rows: Rows<F>,
-  ...by: readonly N[]
+  ...by: readonly (N | OrderingField<N>)[]
 ) => rowsInOrderOf(queryable, snapshot, rows.orderedBy(...by));
 
 type Rank = number | string | boolean | undefined;
@@ -192,6 +194,31 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
         const third = cards.orderedBy(...by).rowsWithin("index", 2, 5);
         expect(linksOf(await rowsInOrderOf(queryable, snapshot, third))).toEqual(ordered.slice(2, 5));
       }
+    });
+
+    it("go the other way by a field that is descending, those that hold nothing under it last, and by the others as they do otherwise", async () => {
+      const store = newStore();
+      const [absent, low, high, alsoHigh] = [
+        cardOf({ at: 4 }),
+        cardOf({ at: 3, rank: 1 }),
+        cardOf({ at: 1, rank: 2 }),
+        cardOf({ at: 5, rank: 2 }),
+      ];
+      await hold(store, low, alsoHigh, absent, high);
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+
+      expect(linksOf(await rowsInOrder(queryable, snapshot, cards, descending("rank")))).toEqual(
+        linksOf([high, alsoHigh, low, absent]),
+      );
+      expect(linksOf(await rowsInOrder(queryable, snapshot, cards, descending("rank"), descending("at")))).toEqual(
+        linksOf([alsoHigh, high, low, absent]),
+      );
+      expect(linksOf(await rowsInOrder(queryable, snapshot, cards, "rank", descending("at")))).toEqual(
+        linksOf([absent, low, alsoHigh, high]),
+      );
+      const greatest = cards.orderedBy(descending("rank"), descending("at")).rowsWithin("index", 0, 1);
+      expect(linksOf(await rowsInOrderOf(queryable, snapshot, greatest))).toEqual([alsoHigh.link]);
     });
 
     it("go by a string in the order of its code points, a longer one before a shorter where it has the lesser", async () => {
@@ -358,10 +385,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
         expect(sortedLinksOf(rows)).toEqual(links.toSorted());
         for (const row of rows) expect(row.bytes).toEqual(await snapshot.get(row.link));
         // why: the two hold the same under every field, so their links alone tell which index each is at.
-        for (const [index, link] of links.toSorted().entries()) {
-          const one = schemas.orderedBy().rowsWithin("index", index, index + 1);
-          expect(linksOf(await rowsInOrderOf(queryable, snapshot, one))).toEqual([link]);
-        }
+        for (const ordered of [schemas.orderedBy(), schemas.orderedBy(descending("title"))])
+          for (const [index, link] of links.toSorted().entries()) {
+            const one = ordered.rowsWithin("index", index, index + 1);
+            expect(linksOf(await rowsInOrderOf(queryable, snapshot, one))).toEqual([link]);
+          }
       }
     });
 

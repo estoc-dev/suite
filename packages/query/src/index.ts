@@ -1,5 +1,6 @@
 export {
   type ComparedValue,
+  descending,
   type EntryData,
   entrySchema,
   type FieldGiving,
@@ -12,6 +13,7 @@ export {
   type MemberOf,
   type MembersExpression,
   type OrderedRowData,
+  type OrderingField,
   orderedRowSchema,
   type RowsExpression,
   type RowsGiven,

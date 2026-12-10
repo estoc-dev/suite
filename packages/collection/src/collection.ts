@@ -10,6 +10,7 @@ import {
   type MemberOf,
   type NamedFunction,
   type OrderedRowData,
+  type OrderingField,
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfFunction,
@@ -208,7 +209,9 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     return new UniformCollection(rowsWithin(this.#rows, field, start, end));
   }
 
-  orderedBy<N extends keyof F & string>(...by: readonly N[]): UniformCollection<OrderedRowData<F>> {
+  orderedBy<N extends keyof F & string>(
+    ...by: readonly (N | OrderingField<N>)[]
+  ): UniformCollection<OrderedRowData<F>> {
     return new UniformCollection(rowsOrderedBy(this.#rows, by));
   }
 }

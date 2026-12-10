@@ -128,9 +128,8 @@ function requireStatementOf(expression: RowsExpression): void {
     case "rowsWithin":
       requireFieldRead(expression.rows, expression.field);
       break;
-    // why: rows go by each of their fields, so that no two of them are at one index.
     case "rowsOrderedBy":
-      requireEachFieldReadOf(expression.rows);
+      for (const { field } of expression.by) requireFieldRead(expression.rows, field);
       break;
     case "rowsTaking":
       for (const [, taken] of expression.taken) {

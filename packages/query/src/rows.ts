@@ -9,6 +9,7 @@ import {
   type MemberOf,
   type MembersExpression,
   type OrderedRowData,
+  type OrderingField,
   type RowsExpression,
   rowsJoinedAt,
   rowsLinkedAt,
@@ -94,7 +95,7 @@ export class Rows<F extends ValueMap> {
     return new Rows(rowsWithin(this.expression, field, start, end));
   }
 
-  orderedBy<N extends keyof F & string>(...by: readonly N[]): Rows<OrderedRowData<F>> {
+  orderedBy<N extends keyof F & string>(...by: readonly (N | OrderingField<N>)[]): Rows<OrderedRowData<F>> {
     return new Rows(rowsOrderedBy(this.expression, by));
   }
 

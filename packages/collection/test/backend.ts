@@ -1,5 +1,5 @@
 import { encodeObject, type Link, linkOf } from "@estoc/object";
-import type { FieldValue } from "@estoc/query";
+import { descending, type FieldValue, type OrderingField } from "@estoc/query";
 import { type DataOf, link, optional, schema, string } from "@estoc/schema";
 import type { BlobsBackend } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
@@ -25,6 +25,7 @@ export const [input, otherInput] = [linkOf(utf8("input")), linkOf(utf8("other in
 
 export const keptObjectOf = (text: string): KeptObject => ({ link: linkOf(utf8(text)), bytes: utf8(text) });
 export const successOf = (row: string) => `${row} was given`;
+const ascending = (field: string): OrderingField => ({ field, direction: "ascending" });
 
 const keptRow = (row: string, values: Readonly<Record<string, FieldValue>> = {}): KeptRow => ({
   row: linkOf(utf8(row)),
@@ -444,8 +445,10 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       };
       await keep(backend, mapping, input, rowsWithValues(valuesByRow));
       const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
-      const namesIn = async (by: readonly string[], stretch?: Stretch) =>
-        (await backend.outcomes.rowsInOrder({ rows, by }, stretch)).map(({ bytes }) => textOf(bytes));
+      const namesIn = async (fields: readonly string[], stretch?: Stretch) =>
+        (await backend.outcomes.rowsInOrder({ rows, by: fields.map(ascending) }, stretch)).map(({ bytes }) =>
+          textOf(bytes),
+        );
       const byRank = ["none", "alsoNine", "nine", "ten", "text", "highInPlane", "astral", "bytes"];
       expect(await namesIn(["rank", "group"])).toEqual(byRank);
       const byLink = Object.keys(valuesByRow).sort((a, b) => (linkOf(utf8(a)) < linkOf(utf8(b)) ? -1 : 1));
@@ -457,8 +460,27 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       expect(await namesIn(["rank", "group"], new Stretch(0, 0))).toEqual([]);
       const ofNine: RowsQuery = { of: "rowsWhere", rows, field: "rank", value: 9 };
       expect(
-        (await backend.outcomes.rowsInOrder({ rows: ofNine, by: ["group"] })).map(({ bytes }) => textOf(bytes)),
+        (await backend.outcomes.rowsInOrder({ rows: ofNine, by: [ascending("group")] })).map(({ bytes }) =>
+          textOf(bytes),
+        ),
       ).toEqual(["alsoNine", "nine"]);
+    });
+
+    it("gives rows the other way by a field that is descending, those that hold nothing under it last", async () => {
+      const backend = await openNew();
+      const valuesByRow = {
+        none: {},
+        low: { rank: 1, group: "a" },
+        high: { rank: 2, group: "a" },
+        alsoHigh: { rank: 2, group: "b" },
+      };
+      await keep(backend, mapping, input, rowsWithValues(valuesByRow));
+      const rows: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
+      const namesIn = async (...by: readonly OrderingField[]) =>
+        (await backend.outcomes.rowsInOrder({ rows, by })).map(({ bytes }) => textOf(bytes));
+      expect(await namesIn(descending("rank"), ascending("group"))).toEqual(["high", "alsoHigh", "low", "none"]);
+      expect(await namesIn(descending("rank"), descending("group"))).toEqual(["alsoHigh", "high", "low", "none"]);
+      expect(await namesIn(ascending("rank"), descending("group"))).toEqual(["none", "low", "alsoHigh", "high"]);
     });
 
     it("gives rows by a number too large for an integer of 64 bits as the number it is", async () => {
@@ -475,7 +497,7 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       expect(namesOf(await backend.outcomes.objectsOf({ of: "rowsWhere", rows, field: "size", value: 1e20 }))).toEqual([
         "a",
       ]);
-      expect(namesOf(await backend.outcomes.rowsInOrder({ rows, by: ["size"] }))).toEqual(["c", "a", "b"]);
+      expect(namesOf(await backend.outcomes.rowsInOrder({ rows, by: [ascending("size")] }))).toEqual(["c", "a", "b"]);
     });
 
     it("gives what mappings gave of the blobs put, of the rows of another, of its results, and of what its rows link to", async () => {

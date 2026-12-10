@@ -12,8 +12,6 @@ import {
 } from "@estoc/object";
 import {
   entrySchema,
-  fieldsOrderingRows,
-  fieldValueOf,
   leftJoinedEntrySchema,
   type OrderedRowData,
   orderedRowSchema,
@@ -34,6 +32,7 @@ import {
   refuseGroupOutside,
   requireEachGroupAtHand,
 } from "./expression.ts";
+import { fieldValueOf } from "./field-value.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep, valuesByFieldOf } from "./kept-steps.ts";
 import {
@@ -136,16 +135,13 @@ export class Source {
     return decodedRows(rows.rowSchema, await this.#backend.objectsOf(await this.#rowsQueryOf(rows, groups)));
   }
 
-  async #objectsInOrder<F extends ValueMap>(
+  async #objectsInOrderOf<F extends ValueMap>(
     rows: RowsExpression<F>,
-    by: readonly string[],
+    field: string,
     groups: GroupsAtHand,
   ): Promise<EncodedObject<F>[]> {
-    const order = fieldsOrderingRows(rows.rowSchema, by);
-    return decodedRows(
-      rows.rowSchema,
-      await this.#backend.rowsInOrder({ rows: await this.#rowsQueryOf(rows, groups), by: order }),
-    );
+    const order = { rows: await this.#rowsQueryOf(rows, groups), by: [{ field, direction: "ascending" as const }] };
+    return decodedRows(rows.rowSchema, await this.#backend.rowsInOrder(order));
   }
 
   async #membersQueryOf(members: MembersExpression, groups: GroupsAtHand = noGroups): Promise<MemberQuery> {
@@ -301,7 +297,7 @@ export class Source {
    * what reads a group reads its closure of what is kept and of the blobs.
    */
   async #groupsOf(rows: RowsExpression, field: string, groupsAtHand: GroupsAtHand): Promise<MemberQuery> {
-    const groups = groupsOfRows(await this.#objectsInOrder(rows, [field], groupsAtHand), field);
+    const groups = groupsOfRows(await this.#objectsInOrderOf(rows, field, groupsAtHand), field);
     await this.#backend.keepObjects(blobsByLinkOf(groups.flatMap(({ group, members }) => [group, members])));
     return { of: "listed", links: new Set(groups.map(({ group }) => group.link)) };
   }

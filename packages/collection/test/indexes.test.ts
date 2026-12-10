@@ -153,23 +153,23 @@ describe("an index over records", () => {
       ]);
     });
 
-    it("orders links by their bytes, and rows that hold the same link by their other fields, whatever their own links", async () => {
+    it("orders links by their bytes, and rows that hold the same link by their own links, whatever their other fields", async () => {
       const linkedObjects = ["x", "y", "z"].map((name) => entryOf(note, { name }));
       const links = linkedObjects.map(({ link }) => link).sort();
       const names = ["d", "c", "b", "a"];
       const entries = links.flatMap((link) => names.map((name) => ({ name, of: new LinkValue(link) })));
       const { snapshot, rows } = await rowsOfEntries(entries, linkedObjects);
-      const expectedRows = links.flatMap((link) => names.toSorted().map((name) => ({ name, of: new LinkValue(link) })));
       const inOrder = await snapshot.rowsInOrderOf(rows.orderedBy("of"));
-      expect(inOrder.map(({ data }) => data)).toEqual(expectedRows);
-      // why: were the rows of one link in the order of their own links, an order by those would pass as well.
+      expect(inOrder.map(({ data }) => data.of?.link)).toEqual(links.flatMap((link) => names.map(() => link)));
       const inOrderOfLinks = links.flatMap((link) =>
         inOrder
           .filter(({ data }) => data.of?.link === link)
           .map((row) => row.link)
           .toSorted(),
       );
-      expect(inOrder.map((row) => row.link)).not.toEqual(inOrderOfLinks);
+      expect(inOrder.map((row) => row.link)).toEqual(inOrderOfLinks);
+      // why: were the rows of one link in the order of their names, an order by those would pass as well.
+      expect(inOrder.map(({ data }) => data.name)).not.toEqual(links.flatMap(() => names.toSorted()));
     });
 
     it.each(["constructor", "__proto__"])(
@@ -242,13 +242,13 @@ describe("an index over records", () => {
       },
     );
 
-    it("is by fields of its rows, and by each of them in the order of their names where none is asked for", async () => {
+    it("is by fields of its rows, and by their links where none is asked for", async () => {
       const { snapshot, rows } = await rowsOfEntries(["d", "c", "b", "a"].map((name) => ({ name })));
       const inOrder = await snapshot.rowsInOrderOf(rows.orderedBy());
-      expect(inOrder.map(({ data }) => data.name)).toEqual(["a", "b", "c", "d"]);
-      // why: were the links of these rows in that order, an order by links alone would pass as well.
       const links = inOrder.map(({ link }) => link);
-      expect(links).not.toEqual(links.toSorted());
+      expect(links).toEqual(links.toSorted());
+      // why: were the names of these rows in the order of their links, an order by names would pass as well.
+      expect(inOrder.map(({ data }) => data.name)).not.toEqual(["a", "b", "c", "d"]);
       // @ts-expect-error: the rows have no field of that name.
       expect(() => rows.orderedBy("title")).toThrow("a row of Entry has no field title");
     });

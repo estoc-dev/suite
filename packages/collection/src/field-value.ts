@@ -1,16 +1,7 @@
-import {
-  decodeValue,
-  encodeValue,
-  type Item,
-  itemsOf,
-  type Link,
-  LinkValue,
-  type Schema,
-  type Value,
-} from "@estoc/object";
+import { encodeValue, LinkValue, type Schema, type Value } from "@estoc/object";
+import { fieldOf } from "@estoc/query";
 import type { SqliteValue } from "@estoc/store/sqlite";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { fieldOf } from "./expression.ts";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 export type FieldValue = NonNullable<SqliteValue>;
 
@@ -30,11 +21,6 @@ function jsonItemOf(rowSchema: Schema, name: string, item: Value): JsonItem {
   return typeof item === "object" ? refuse(rowSchema, name) : item;
 }
 
-function itemOfJson(items: Item, item: JsonItem): Value {
-  if (items.type === "link") return new LinkValue(item as Link<unknown>);
-  return items.type === "bytes" ? hexToBytes(item as string) : item;
-}
-
 /**
  * why: kept as what SQLite holds of the type that the schema tells, so that a statement compares
  * it, puts it in order and opens it. Written to bytes, a longer string would come after a shorter
@@ -52,14 +38,4 @@ export function fieldValueOf(rowSchema: Schema, name: string, value: Value): Fie
   if (value instanceof Uint8Array) return value;
   if (!Array.isArray(value)) return refuse(rowSchema, name);
   return JSON.stringify(value.map((item: Value) => jsonItemOf(rowSchema, name, item)));
-}
-
-export function valueKeptAs(rowSchema: Schema, name: string, fieldValue: FieldValue): Value {
-  const field = fieldOf(rowSchema, name);
-  const items = itemsOf(field);
-  if (items !== undefined)
-    return (JSON.parse(fieldValue as string) as JsonItem[]).map((item) => itemOfJson(items, item));
-  if (field.type === "any") return fieldValue instanceof Uint8Array ? decodeValue(fieldValue) : fieldValue;
-  if (field.type === "boolean") return fieldValue === 1;
-  return field.type === "link" ? new LinkValue(fieldValue as Link<unknown>) : fieldValue;
 }

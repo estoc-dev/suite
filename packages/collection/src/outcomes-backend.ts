@@ -1,5 +1,5 @@
 import type { Link } from "@estoc/object";
-import type { FieldsJoined, FieldValue, OrderingField } from "@estoc/query";
+import type { FieldsJoined, OrderingField } from "@estoc/query";
 import { firstBlobs } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -15,6 +15,7 @@ import {
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
+import type { FieldValue } from "./field-value.ts";
 
 export { Stretch };
 

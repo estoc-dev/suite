@@ -1,9 +1,10 @@
 import { encodeObject, type Link, linkOf } from "@estoc/object";
-import { descending, type FieldValue, type OrderingField } from "@estoc/query";
+import { descending, type OrderingField } from "@estoc/query";
 import { type DataOf, link, optional, schema, string } from "@estoc/schema";
 import type { BlobsBackend } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
+import type { FieldValue } from "../src/field-value.ts";
 import {
   type KeptObject,
   type KeptOutcome,

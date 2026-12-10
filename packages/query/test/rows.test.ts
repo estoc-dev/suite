@@ -5,14 +5,12 @@ import {
   descending,
   type EntryData,
   entrySchema,
-  fieldsOrderingRows,
   type HeldBlobs,
   heldBlobs,
   type LeftJoinedEntryData,
   leftJoinedEntrySchema,
   NamedFunction,
   type OrderedRowData,
-  type OrderingField,
   orderedRowSchema,
   type Rows,
   type RowsExpression,
@@ -585,14 +583,14 @@ describe("rows put in order", () => {
     expectTypeOf(destinations.orderedBy()).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof destination>>>>();
   });
 
-  it("hold every field they go by, those not asked for ascending after those asked for", () => {
-    const others = ["to", "from", "note", "stops"].map((field) => ({ field, direction: "ascending" }));
-    expect(parcels.orderedBy("weight", "at").expression).toMatchObject({
-      by: [{ field: "weight", direction: "ascending" }, { field: "at", direction: "ascending" }, ...others],
-    });
+  it("hold the fields asked for alone, each descending where it was asked so and ascending otherwise", () => {
     expect(parcels.orderedBy(descending("weight"), "at").expression).toMatchObject({
-      by: [{ field: "weight", direction: "descending" }, { field: "at", direction: "ascending" }, ...others],
+      by: [
+        { field: "weight", direction: "descending" },
+        { field: "at", direction: "ascending" },
+      ],
     });
+    expect(parcels.orderedBy().expression).toMatchObject({ by: [] });
   });
 
   it("are not declared by a field that the rows have not, which the types refuse as well", () => {
@@ -857,39 +855,5 @@ describe("the rows that rows link to under a field", () => {
     expect(rowsLinkedAt(receipts.expression, "parcel")).toBeUndefined();
     expect(rowsLinkedAt(receiptsOfParcels.union(receiptsOfParcels).expression, "left")).toBeUndefined();
     expect(rowsLinkedAt(receipts.rowsJoinedAt("parcel", heldBlobs).expression, "right")).toBeUndefined();
-  });
-});
-
-describe("the fields that rows go by", () => {
-  it("are those asked for, then the others in the order their names are written to the schema, a shorter one before one of digits", () => {
-    const namesOf = (fields: readonly OrderingField[]) => fields.map(({ field }) => field);
-    expect(namesOf(fieldsOrderingRows(parcel, []))).toEqual(["at", "to", "from", "note", "stops", "weight"]);
-    expect(namesOf(fieldsOrderingRows(parcel, ["weight", "to"]))).toEqual([
-      "weight",
-      "to",
-      "at",
-      "from",
-      "note",
-      "stops",
-    ]);
-    const numbered = schema("Numbered", { 100: integer(), ab: integer(), 7: integer() });
-    expect(namesOf(fieldsOrderingRows(numbered, []))).toEqual(["7", "ab", "100"]);
-  });
-
-  it("are descending where they were asked for so, and ascending otherwise, as the others are", () => {
-    expect(fieldsOrderingRows(destination, [descending("to")])).toEqual([{ field: "to", direction: "descending" }]);
-    expect(fieldsOrderingRows(destination, [])).toEqual([{ field: "to", direction: "ascending" }]);
-    expect(fieldsOrderingRows(parcel, [descending("weight"), "to"]).map(({ direction }) => direction)).toEqual([
-      "descending",
-      "ascending",
-      "ascending",
-      "ascending",
-      "ascending",
-      "ascending",
-    ]);
-  });
-
-  it("are refused where the schema has not one asked for", () => {
-    expect(() => fieldsOrderingRows(parcel, ["at", "sender"])).toThrow("a row of Parcel has no field sender");
   });
 });

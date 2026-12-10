@@ -1,5 +1,6 @@
 import {
   type EncodedObject,
+  encodedOrderOf,
   encodeObject,
   type Link,
   LinkValue,
@@ -7,15 +8,7 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import {
-  fieldValueOf,
-  type MembersExpression,
-  type RowsExpression,
-  type RowsOfEachGroup,
-  type RowsUnion,
-  type TakenValue,
-  valueKeptAs,
-} from "@estoc/query";
+import type { MembersExpression, RowsExpression, RowsOfEachGroup, RowsUnion, TakenValue } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { firstBlobs } from "@estoc/store";
 import {
@@ -39,6 +32,7 @@ import {
   isMembers,
   refuseRowsOfFunction,
 } from "./expression.ts";
+import { fieldValueOf, valueKeptAs } from "./field-value.ts";
 
 export interface Row {
   readonly source: Link<unknown>;
@@ -236,12 +230,24 @@ const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
   )
   SELECT blob, link FROM closure`;
 
-/** why: the link goes last, as the root schema holds the same under every field as an object written to it does. */
+/**
+ * - why: rows that hold the same under each field of `by` go by their other fields, so they are in one
+ *   order each time they are read. Objects go by their links last, as the root schema holds the same
+ *   under every field as an object written to it does.
+ * - why: the other fields go in the order their names are written to the schema, as a schema declared
+ *   lists them as they were given, and one read of its bytes lists those that are digits before the others.
+ */
 function sqlRowsOrdered({ rows, by }: OrderedRows, within: Scope): Sql {
+  const others = Object.keys(rows.rowSchema.document.fields)
+    .filter((name) => by.every(({ field }) => field !== name))
+    .toSorted(encodedOrderOf);
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
-  const values = by.map(({ field, direction }) =>
-    direction === "descending" ? sql`ordered.${quoted(field)} DESC` : sql`ordered.${quoted(field)}`,
-  );
+  const values = [
+    ...by.map(({ field, direction }) =>
+      direction === "descending" ? sql`ordered.${quoted(field)} DESC` : sql`ordered.${quoted(field)}`,
+    ),
+    ...others.map((field) => sql`ordered.${quoted(field)}`),
+  ];
   const order = joined([...values, ...(givesObjects(rows) ? [sql`ordered._source`] : [])], ", ");
   const keys = keysOf(within, groupsReadBy(rows), verbatim("ordered"));
   const groups = keys.length === 0 ? sql`` : sql`PARTITION BY ${joined(keys, ", ")} `;

@@ -12,8 +12,7 @@
   "dependencies": {
     "@estoc/object": "workspace:*",
     "@estoc/schema": "workspace:*",
-    "@estoc/store": "workspace:*",
-    "@noble/hashes": "^2.4.0"
+    "@estoc/store": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",

@@ -2,7 +2,7 @@ import { type App, type Client, listedAction, receiveBundleFile } from "@estoc/a
 import { peopleFunctions } from "@estoc/people";
 import { describe, expect, it } from "vitest";
 import { clientOf } from "../../app/test/fixtures.ts";
-import { correspondenceFunctions, recordCard } from "../src/index.ts";
+import { recordCard } from "../src/index.ts";
 import { Correspondents } from "./correspondents.ts";
 import { contactsIn } from "./fixtures.ts";
 
@@ -10,7 +10,7 @@ const app: App = {
   lists: [],
   actions: [listedAction(receiveBundleFile), listedAction(recordCard)],
   triggers: [],
-  functions: [...peopleFunctions, ...correspondenceFunctions],
+  functions: peopleFunctions,
 };
 
 async function recordCardInFile(file: Uint8Array, page: Client): Promise<void> {

@@ -11,7 +11,6 @@ import {
   cardSchema,
   contactSchema,
   contacts,
-  correspondenceFunctions,
   type GivenCardData,
   givenCards,
   messages,
@@ -26,10 +25,7 @@ export const { publish, signatures } = identityKit;
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
 
 export const newQueryable = (): CollectionQueryable =>
-  new CollectionQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
-    new FunctionTable([...peopleFunctions, ...correspondenceFunctions]),
-  );
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
 export const tasksOver = (queryable: CollectionQueryable, at = 1_000): Tasks => new Tasks(queryable, () => at);
 
@@ -168,7 +164,7 @@ export async function messagesWithOutboundIn(
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
     .rowsInOrderOf(messages.orderedBy("at", "message")))
-    listed.push([data.message.link, data.hasOutbound]);
+    listed.push([data.message.link, data.outboundBundle !== undefined]);
   return listed;
 }
 
@@ -199,7 +195,7 @@ export async function givenCardsIn(
       name: data.name,
       mailbox: data.mailbox.link,
       at: data.at,
-      hasOutbound: data.hasOutbound,
+      hasOutbound: data.outboundBundle !== undefined,
     });
   return listed;
 }

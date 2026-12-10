@@ -214,7 +214,8 @@ function ConversationView(props: {
       list.scrollTop = list.scrollHeight;
     },
   );
-  const ownUnsentCards = () => props.conversation.ownGivenCards.filter(({ hasOutbound }) => !hasOutbound);
+  const ownUnsentCards = () =>
+    props.conversation.ownGivenCards.filter(({ outboundBundle }) => outboundBundle === undefined);
   return (
     <section class="conversation">
       <header class="foot" title={props.conversation.other}>
@@ -229,7 +230,7 @@ function ConversationView(props: {
             <li class={message().from.link === props.self ? "message mine" : "message"}>
               <p class="text">{message().text}</p>
               <MessageTime at={message().at} />
-              <Show when={message().from.link === props.self && !message().hasOutbound}>
+              <Show when={message().from.link === props.self && message().outboundBundle === undefined}>
                 <SendOfMessage
                   what="this message"
                   startedSend={props.sends.startedSendOf(message().message.link)}

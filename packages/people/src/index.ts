@@ -5,10 +5,7 @@ import type { Reading } from "@estoc/task";
 import { honoredSignaturesOfIdentifier } from "./honored-signatures.ts";
 import { identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
-import {
-  rowsWithArrivalOfObject,
-  signaturesHonoredAsOfArrivalOfIdentifier,
-} from "./signatures-honored-as-of-arrival.ts";
+import { signaturesHonoredAsOfArrivalOfIdentifier } from "./signatures-honored-as-of-arrival.ts";
 import { verifiedSignaturesOfBlob } from "./verified-signatures.ts";
 
 export { honoredSignaturesAmong } from "./honored-signatures.ts";
@@ -28,7 +25,6 @@ export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
   identityVersionsOfBlob,
   verifiedSignaturesOfBlob,
   honoredSignaturesOfIdentifier,
-  rowsWithArrivalOfObject,
   signaturesHonoredAsOfArrivalOfIdentifier,
 ];
 

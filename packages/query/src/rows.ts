@@ -2,7 +2,9 @@ import type { EncodedObject, LinkValue, Schema, ValueMap } from "@estoc/object";
 import {
   type ComparedValue,
   type EntryData,
+  type EntryIfAnyData,
   type FieldGiving,
+  type FieldsJoined,
   type FieldTaking,
   type JoinReach,
   linksAt,
@@ -12,6 +14,8 @@ import {
   type OrderingField,
   type RowsExpression,
   rowsJoinedAt,
+  rowsJoinedIfAnyWhere,
+  rowsJoinedWhere,
   rowsLinkedAt,
   rowsOfEachGroup,
   rowsOfFunction,
@@ -29,9 +33,68 @@ export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unkn
 
 export type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
 
-/** why: asked of the link and not of `FieldGiving` over what it leads to, which takes any name where the link leads to no rows. */
+/**
+ * - why: asked of the link and not of `FieldGiving` over what it leads to, which takes any name where the
+ *   link leads to no rows.
+ * - why: a row that leaves the link out has no row to take a field of, so where the link may be left out
+ *   the field is given to one that may be left out alone.
+ */
 export type FieldGivingAt<F extends ValueMap, K extends keyof F, T> =
-  F[K] extends LinkValue<EncodedObject<infer L extends ValueMap>> ? FieldGiving<L, T> : never;
+  NonNullable<F[K]> extends LinkValue<EncodedObject<infer L extends ValueMap>>
+    ? { [M in keyof L & string]: [L[M] | Extract<F[K], undefined>] extends [T] ? M : never }[keyof L & string]
+    : never;
+
+/** why: a field is joined with one that holds the same type and not one that fits it, as the two are held to be the same value. */
+export type FieldJoinedWith<G extends ValueMap, T> = [ValueComparedWith<T>] extends [never]
+  ? never
+  : {
+      [M in keyof G & string]: [ValueComparedWith<G[M]>] extends [ValueComparedWith<T>]
+        ? [ValueComparedWith<T>] extends [ValueComparedWith<G[M]>]
+          ? M
+          : never
+        : never;
+    }[keyof G & string];
+
+/**
+ * why: each two fields that hold the same are told in a call of their own, as each field that rows take
+ * is, and the entries are made once one is told, so no rows are joined where nothing is compared.
+ */
+export class PartialEntries<F extends ValueMap, G extends ValueMap, C> {
+  readonly #entriesWhere: (same: FieldsJoined) => C;
+  readonly #same: FieldsJoined;
+
+  constructor(entriesWhere: (same: FieldsJoined) => C, same: FieldsJoined) {
+    this.#entriesWhere = entriesWhere;
+    this.#same = same;
+  }
+
+  same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(
+    field: N,
+    rightField: M,
+  ): PartialEntries<F, G, C> {
+    return new PartialEntries(this.#entriesWhere, [...this.#same, [field, rightField]]);
+  }
+
+  rows(): C {
+    return this.#entriesWhere(this.#same);
+  }
+}
+
+/** must: `entriesWhere` gives the entries of rows of `F` on the left and rows of `G` on the right. */
+export class JoinedSides<F extends ValueMap, G extends ValueMap, C> {
+  readonly #entriesWhere: (same: FieldsJoined) => C;
+
+  constructor(entriesWhere: (same: FieldsJoined) => C) {
+    this.#entriesWhere = entriesWhere;
+  }
+
+  same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(
+    field: N,
+    rightField: M,
+  ): PartialEntries<F, G, C> {
+    return new PartialEntries(this.#entriesWhere, [[field, rightField]]);
+  }
+}
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
@@ -130,6 +193,17 @@ export class Rows<F extends ValueMap> {
     right: C,
   ): Rows<EntryData<F, MemberOf<C>>> {
     return entriesOf(this, field, "closure", right);
+  }
+
+  rowsJoinedWhere<G extends ValueMap>(right: Rows<G>): JoinedSides<F, G, Rows<EntryData<F, EncodedObject<G>>>> {
+    return new JoinedSides((same) => new Rows(rowsJoinedWhere(this.expression, right.expression, same)));
+  }
+
+  /** why: a method of its own, as each row on the left gives an entry here, and one that may leave `right` out. */
+  rowsJoinedIfAnyWhere<G extends ValueMap>(
+    right: Rows<G>,
+  ): JoinedSides<F, G, Rows<EntryIfAnyData<F, EncodedObject<G>>>> {
+    return new JoinedSides((same) => new Rows(rowsJoinedIfAnyWhere(this.expression, right.expression, same)));
   }
 
   /**

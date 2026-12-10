@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
 import { heldBlobs, NamedFunction, type Rows, rowsInOrderOf } from "@estoc/query";
-import { type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { describe, expect, it, vi } from "vitest";
@@ -208,6 +208,90 @@ describe("the rows a table queryable reads", () => {
     expect(reached.map(({ link }) => link)).toEqual([first.link, second.link]);
     const moments = ofTaken.rowsTaking(moment).fieldAt("at", "right", "at").rows();
     expect((await queryable.rowsOf(snapshot, moments)).map(({ data }) => data.at).toSorted()).toEqual([1, 2]);
+  });
+});
+
+describe("the rows joined where fields hold the same that a table queryable reads", () => {
+  const pointer = schema("Pointer", { to: link() });
+  const pointers = cards.rowsTaking(pointer).field("to", "to").rows();
+  const named = schema("Named", { name: string() });
+
+  it("are refused where they read the link that an entry holds of a row that is no object, on either side and of either kind, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const leftTaken = pointers.rowsJoinedWhere(cards).same("to", "to").rows();
+    const rightTaken = cards.rowsJoinedIfAnyWhere(pointers).same("to", "to").rows();
+    const side = schema("Side", { side: optional(link()) });
+    const refusalOf = (title: string, name: string) =>
+      `a row of ${title} holds under ${name} the link of a row that is no object, which tables do not read`;
+    const reading: readonly (readonly [refusal: string, rows: Rows<ValueMap>])[] = [
+      [refusalOf("Entry", "left"), leftTaken.rowsWhere("left", new LinkValue(card.link))],
+      [refusalOf("Entry", "left"), leftTaken.rowsTaking(side).field("side", "left").rows()],
+      [refusalOf("Entry", "left"), leftTaken.union(leftTaken)],
+      [refusalOf("Entry If Any", "right"), rightTaken.rowsWhere("right", new LinkValue(card.link))],
+      [refusalOf("Entry If Any", "right"), rightTaken.rowsTaking(side).field("side", "right").rows()],
+      [refusalOf("Entry If Any", "right"), rightTaken.union(rightTaken)],
+    ];
+
+    await expect(queryable.rowsOf(snapshot, leftTaken)).rejects.toThrow(refusalOf("Entry", "left"));
+    await expect(queryable.rowsOf(snapshot, rightTaken)).rejects.toThrow(refusalOf("Entry If Any", "right"));
+    for (const [refusal, rows] of reading) {
+      await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are read of such entries where the link of that row is not: counted, and by the fields of the row on either side", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const [first, second] = [cardOf({ at: 1, name: "a" }), cardOf({ at: 2, name: "b", to: new LinkValue(card.link) })];
+    await hold(store, first, second);
+    const snapshot = await store.snapshot();
+    const ofTaken = pointers.rowsJoinedWhere(cards).same("to", "to").rows();
+
+    expect(await queryable.rowCountOf(snapshot, ofTaken)).toBe(2);
+    expect(await queryable.rowCountOf(snapshot, ofTaken.rowsWhere("right", new LinkValue(second.link)))).toBe(1);
+    const names = ofTaken.rowsTaking(named).fieldAt("name", "right", "name").rows();
+    expect((await queryable.rowsOf(snapshot, names)).map(({ data }) => data.name).toSorted()).toEqual(["a", "b"]);
+  });
+
+  it("are refused, where each row on the left gives an entry, of a row on the left that reads none of a group the rows on the right are of, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal =
+      "entries of Entry If Any are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those";
+    const ofEach = cards
+      .groupedBy("to")
+      .rowsOfEachGroup((group) => cards.rowsJoinedIfAnyWhere(group).same("at", "at").rows());
+    const ofInnerGroups = cards
+      .groupedBy("to")
+      .rowsOfEachGroup((group) =>
+        group.groupedBy("name").rowsOfEachGroup((inner) => group.rowsJoinedIfAnyWhere(inner).same("at", "at").rows()),
+      );
+
+    for (const rows of [ofEach, ofInnerGroups]) {
+      await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are read, where an entry is given of the rows that hold the same alone, of a row on the left that reads none of a group the rows on the right are of", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const [here1, there1, there2] = [
+      cardOf({ at: 1 }),
+      cardOf({ at: 1, to: new LinkValue(card.link) }),
+      cardOf({ at: 2, to: new LinkValue(card.link) }),
+    ];
+    await hold(store, here1, there1, there2);
+    const ofEach = cards
+      .groupedBy("to")
+      .rowsOfEachGroup((group) => cards.rowsJoinedWhere(group).same("at", "at").rows());
+    expect(await queryable.rowCountOf(await store.snapshot(), ofEach)).toBe(5);
   });
 });
 

@@ -11,10 +11,14 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import {
+  entryIfAnySchema,
+  entrySchema,
   fieldsOrderingRows,
   fieldValueOf,
   type OrderedRowData,
   orderedRowSchema,
+  type RowsJoinedIfAnyWhere,
+  type RowsJoinedWhere,
   type RowsOfEachGroup,
   type RowsOfGroup,
   type RowsOrderedBy,
@@ -41,6 +45,7 @@ import {
   mappingTaking,
 } from "./mapping.ts";
 import {
+  type FieldsOfRows,
   type KeptObject,
   type ListedQuery,
   type MemberQuery,
@@ -184,6 +189,9 @@ export class Source {
           field: "right",
           members: await this.#membersQueryOf(rows.right, groups),
         };
+      case "rowsJoinedWhere":
+      case "rowsJoinedIfAnyWhere":
+        return this.#entriesOf(rows, groups);
       case "rowsOrderedBy":
         return this.#orderedRowsOf(rows, groups);
       case "rowsWithin": {
@@ -249,11 +257,51 @@ export class Source {
     const orderedRows = (await this.#backend.rowsInOrder(order, stretch)).map(({ link }, at) =>
       encodeObject(orderedRowSchema, { index: first + at, row: new LinkValue(link) }),
     );
-    await this.#backend.keepRows(
-      orderedRows.map((orderedRow) => ({ row: orderedRow.link, valuesByField: valuesByFieldOf(orderedRow) })),
-      blobsByLinkOf(orderedRows),
+    return this.#rowsListed(orderedRows);
+  }
+
+  /**
+   * why: which rows hold the same turns on all the rows of both sides, so the entries are worked out
+   * each time they are read and are kept as the outcome of no step.
+   */
+  async #entriesOf(
+    joined: RowsJoinedWhere<RowsExpression> | RowsJoinedIfAnyWhere<RowsExpression>,
+    groups: GroupsAtHand,
+  ): Promise<ListedQuery> {
+    const { left, right, same } = joined;
+    const fieldsOfLeft: FieldsOfRows = {
+      rows: await this.#rowsQueryOf(left, groups),
+      fields: same.map(([field]) => field),
+    };
+    const fieldsOfRight: FieldsOfRows = {
+      rows: await this.#rowsQueryOf(right, groups),
+      fields: same.map(([, rightField]) => rightField),
+    };
+    if (joined.of === "rowsJoinedWhere") {
+      const sides = await this.#backend.sidesHoldingSame(fieldsOfLeft, fieldsOfRight);
+      return this.#rowsListed(
+        sides.map(([leftRow, rightRow]) =>
+          encodeObject(entrySchema, { left: linkTo(leftRow), right: linkTo(rightRow) }),
+        ),
+      );
+    }
+    const sides = await this.#backend.sidesIfAnyHoldingSame(fieldsOfLeft, fieldsOfRight);
+    return this.#rowsListed(
+      sides.map(([leftRow, rightRow]) =>
+        encodeObject(
+          entryIfAnySchema,
+          rightRow === undefined ? { left: linkTo(leftRow) } : { left: linkTo(leftRow), right: linkTo(rightRow) },
+        ),
+      ),
     );
-    return { of: "listed", links: new Set(orderedRows.map(({ link }) => link)) };
+  }
+
+  async #rowsListed(rows: readonly EncodedObject[]): Promise<ListedQuery> {
+    await this.#backend.keepRows(
+      rows.map((row) => ({ row: row.link, valuesByField: valuesByFieldOf(row) })),
+      blobsByLinkOf(rows),
+    );
+    return { of: "listed", links: new Set(rows.map(({ link }) => link)) };
   }
 
   /**
@@ -290,6 +338,8 @@ export class Source {
     return bytes;
   }
 }
+
+const linkTo = (link: Link<unknown>): LinkValue<unknown> => new LinkValue(link);
 
 const decodedRows = <F extends ValueMap>(rowSchema: Schema<F>, rows: readonly KeptObject[]): EncodedObject<F>[] =>
   rows.map(({ link, bytes }) => decodeObjectAt(link, bytes, rowSchema));

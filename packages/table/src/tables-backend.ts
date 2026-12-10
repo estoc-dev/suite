@@ -163,33 +163,67 @@ function columnsLinkedAt(linkName: string, rows: RowsExpression, row: Sql): Sql[
   ];
 }
 
+type RowsJoinedBySame = Extract<RowsExpression, { readonly of: "rowsJoinedWhere" | "rowsJoinedIfAnyWhere" }>;
+
+const [leftRow, rightRow] = [verbatim("leftRow"), verbatim("rightRow")];
+
+interface KeysJoined {
+  readonly columns: readonly Sql[];
+  readonly conditions: readonly Sql[];
+}
+
 /** why: a row of one group is joined to those of the same group alone, where the two sides read the rows of one. */
+function keysJoinedOf(left: RowsExpression, right: RowsExpression | MembersExpression, within: Scope): KeysJoined {
+  const [groupsOnLeft, groupsOnRight] = [groupsReadBy(left), groupsReadBy(right)];
+  const [groupsOfBoth, groupsOnRightAlone] = [
+    groupsOnRight.filter((group) => groupsOnLeft.includes(group)),
+    groupsOnRight.filter((group) => !groupsOnLeft.includes(group)),
+  ];
+  return {
+    columns: [...keysOf(within, groupsOnLeft, leftRow), ...keysOf(within, groupsOnRightAlone, rightRow)],
+    conditions: groupsOfBoth.map(
+      (group) => sql`rightRow.${keyColumnOf(within, group)} = leftRow.${keyColumnOf(within, group)}`,
+    ),
+  };
+}
+
 function sqlRowsJoined(expression: JoinedRows, within: Scope): Sql {
   const { left, field, reach, right } = expression;
-  const [leftRow, rightRow] = [verbatim("leftRow"), verbatim("rightRow")];
-  const [groupsOnLeft, groupsOnRight] = [groupsReadBy(left), groupsReadBy(right)];
-  const groupsOnRightAlone = groupsOnRight.filter((group) => !groupsOnLeft.includes(group));
+  const keys = keysJoinedOf(left, right, within);
   const [leftRows, linked] = [sqlRowsOf(left, within), sql`leftRow.${quoted(field)}`];
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     ...(isMembers(right) ? [sql`rightRow._source AS "right"`] : columnsLinkedAt("right", right, rightRow)),
-    ...keysOf(within, groupsOnLeft, leftRow),
-    ...keysOf(within, groupsOnRightAlone, rightRow),
+    ...keys.columns,
   ];
   const rightRows = isMembers(right) ? sqlMembersOf(right, within) : sqlRowsOf(right, within);
-  const inOneGroup = groupsOnRight
-    .filter((group) => groupsOnLeft.includes(group))
-    .map((group) => sql` AND rightRow.${keyColumnOf(within, group)} = leftRow.${keyColumnOf(within, group)}`);
+  const reached = (link: Sql): Sql => joined([sql`rightRow._source = ${link}`, ...keys.conditions], " AND ");
   if (reach === "itself")
     return sql`
       SELECT ${joined(columns, ", ")}
       FROM (${leftRows}) leftRow
-      JOIN (${rightRows}) rightRow ON rightRow._source = ${linked}${joined(inOneGroup, "")}`;
+      JOIN (${rightRows}) rightRow ON ${reached(linked)}`;
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM (${leftRows}) leftRow
     JOIN (${reach === "links" ? sqlLinksOfBlobs : sqlClosuresLinkedAt(leftRows, field)}) reached ON reached.blob = ${linked}
-    JOIN (${rightRows}) rightRow ON rightRow._source = reached.link${joined(inOneGroup, "")}`;
+    JOIN (${rightRows}) rightRow ON ${reached(sql`reached.link`)}`;
+}
+
+function sqlRowsJoinedBySame(expression: RowsJoinedBySame, within: Scope): Sql {
+  const { left, right, same } = expression;
+  const keys = keysJoinedOf(left, right, within);
+  const columns = [
+    ...columnsLinkedAt("left", left, leftRow),
+    ...columnsLinkedAt("right", right, rightRow),
+    ...keys.columns,
+  ];
+  const holdingSame = same.map(([field, rightField]) => sql`rightRow.${quoted(rightField)} = leftRow.${quoted(field)}`);
+  return sql`
+    SELECT ${joined(columns, ", ")}
+    FROM (${sqlRowsOf(left, within)}) leftRow
+    ${verbatim(expression.of === "rowsJoinedIfAnyWhere" ? "LEFT JOIN" : "JOIN")} (${sqlRowsOf(right, within)}) rightRow
+      ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }
 
 const sqlLinksOfBlobs = sql`SELECT blob, link FROM tables.links`;
@@ -265,6 +299,8 @@ function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
     return sqlRowsPutTogether(expression, [given], within);
   }
   if (expression.of === "rowsJoinedAt") return sqlRowsJoined(expression, within);
+  if (expression.of === "rowsJoinedWhere" || expression.of === "rowsJoinedIfAnyWhere")
+    return sqlRowsJoinedBySame(expression, within);
   if (expression.of === "rowsOrderedBy") return sqlRowsOrdered(expression, within);
   if (expression.of === "rowsOfFunction") return refuseRowsOfFunction(expression);
   const rows = sqlRowsOf(expression.rows, within);

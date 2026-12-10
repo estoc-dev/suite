@@ -2,9 +2,11 @@ import { type EncodedObject, LinkValue, type Schema, type ValueMap } from "@esto
 import {
   type ComparedValue,
   type EntryData,
+  type EntryIfAnyData,
   type FieldGiving,
   type FieldGivingAt,
   type FieldTaking,
+  JoinedSides,
   type JoinReach,
   type LinkedRow,
   linksAt,
@@ -14,6 +16,8 @@ import {
   type OrderingField,
   requireKeyAt,
   rowsJoinedAt,
+  rowsJoinedIfAnyWhere,
+  rowsJoinedWhere,
   rowsLinkedAt,
   rowsOfEachGroup,
   rowsOfFunction,
@@ -194,6 +198,18 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     right: C,
   ): UniformCollection<EntryData<F, MemberOf<C>>> {
     return entriesOf(this, field, "closure", right);
+  }
+
+  rowsJoinedWhere<G extends ValueMap>(
+    right: UniformCollection<G>,
+  ): JoinedSides<F, G, UniformCollection<EntryData<F, EncodedObject<G>>>> {
+    return new JoinedSides((same) => new UniformCollection(rowsJoinedWhere(this.#rows, right.#rows, same)));
+  }
+
+  rowsJoinedIfAnyWhere<G extends ValueMap>(
+    right: UniformCollection<G>,
+  ): JoinedSides<F, G, UniformCollection<EntryIfAnyData<F, EncodedObject<G>>>> {
+    return new JoinedSides((same) => new UniformCollection(rowsJoinedIfAnyWhere(this.#rows, right.#rows, same)));
   }
 
   union(...others: readonly UniformCollection<F>[]): UniformCollection<F> {

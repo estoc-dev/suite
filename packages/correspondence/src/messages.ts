@@ -1,9 +1,9 @@
-import { heldBlobs, type Index, NamedFunction, readGroupOfRows } from "@estoc/collection";
+import { heldBlobs, type UniformCollection } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
-import { outboundSchema, recordedOutbounds } from "@estoc/mailbox";
-import { type EncodedObject, readObjectNaming } from "@estoc/object";
+import { recordedOutbounds } from "@estoc/mailbox";
+import type { EncodedObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
-import { boolean, type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
+import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { messageSchema } from "./message.ts";
 
 const messageOfSignerFields = {
@@ -16,7 +16,12 @@ const messageOfSignerFields = {
 
 const messageOfSignerSchema = schema("Message Of Signer", messageOfSignerFields);
 
-const signedMessageSchema = schema("Signed Message", { ...messageOfSignerFields, hasOutbound: boolean() });
+/**
+ * why: `outboundBundle` is the bundle that an Outbound of the message names and not the Outbound or
+ * when it was recorded, as every Outbound of one message names the same bundle. So a message is one
+ * row however many of them the store records, and holds nothing there where it records none.
+ */
+const signedMessageSchema = schema("Signed Message", { ...messageOfSignerFields, outboundBundle: optional(link()) });
 
 export type SignedMessageData = DataOf<typeof signedMessageSchema>;
 
@@ -34,40 +39,24 @@ const messagesOfSigners = honoredMessages
   .fieldAt("at", "right", "at")
   .rows();
 
-const rowOfMessageSchema = schema("Row Of Message", { message: link(), row: link() });
-
-const rowsOfMessages = messagesOfSigners
-  .rowsTaking(rowOfMessageSchema)
-  .field("message", "message")
-  .link("row")
-  .rows()
-  .union(recordedOutbounds.rowsTaking(rowOfMessageSchema).field("message", "bundle").link("row").rows());
-
-export const signedMessageOfMessage = new NamedFunction(
-  "7dd8b766-ecd8-49d0-9300-1102e972fe63",
-  "a signed message, with whether an Outbound of that message is recorded",
-  signedMessageSchema,
-  async function* ({ link }, reader) {
-    const messagesOfSigner: DataOf<typeof messageOfSignerSchema>[] = [];
-    let hasOutbound = false;
-    for (const { data } of (await readGroupOfRows(reader, link, rowOfMessageSchema)).rows) {
-      const messageOfSigner = await readObjectNaming(reader, data.row.link, messageOfSignerSchema);
-      if (messageOfSigner !== undefined) messagesOfSigner.push(messageOfSigner.data);
-      if ((await readObjectNaming(reader, data.row.link, outboundSchema)) !== undefined) hasOutbound = true;
-    }
-    for (const row of messagesOfSigner) yield { ...row, hasOutbound };
-  },
-);
-
 /**
  * - why: by the signatures honored as of when each came and not by the ones honored now, so a message
  *   that came before its identity took out the key that signed it stays listed.
  * - must: a row says who signed a message and not that the signer is a contact, nor that the message
  *   is to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows
  *   checks each where it matters.
- * - must: the function table of a collection queryable that reads this index holds `correspondenceFunctions` and
- *   the `peopleFunctions` of `@estoc/people`.
+ * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions`
+ *   of `@estoc/people`.
  */
-export const messages: Index<SignedMessageData> = rowsOfMessages
-  .groupedBy("message")
-  .rowsOfFunction(signedMessageOfMessage);
+export const messages: UniformCollection<SignedMessageData> = messagesOfSigners
+  .rowsJoinedIfAnyWhere(recordedOutbounds)
+  .same("message", "bundle")
+  .rows()
+  .rowsTaking(signedMessageSchema)
+  .fieldAt("from", "left", "from")
+  .fieldAt("message", "left", "message")
+  .fieldAt("to", "left", "to")
+  .fieldAt("body", "left", "body")
+  .fieldAt("at", "left", "at")
+  .fieldAt("outboundBundle", "right", "bundle")
+  .rows();

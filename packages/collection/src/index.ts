@@ -23,9 +23,11 @@ export { CollectionQueryable } from "./collection-queryable.ts";
 export { type GroupData, type GroupObject, type GroupOfRows, groupSchema, readGroupOfRows } from "./group.ts";
 export { FunctionTable, heldObjectSchema } from "./mapping.ts";
 export type {
+  FieldsOfRows,
   KeptObject,
   KeptOutcome,
   KeptRow,
+  LinksOfSides,
   ListedQuery,
   MemberQuery,
   OutcomeRowsQuery,

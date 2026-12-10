@@ -4,6 +4,8 @@ import type {
   LinksAt,
   RowsGiven,
   RowsJoinedAt,
+  RowsJoinedIfAnyWhere,
+  RowsJoinedWhere,
   RowsOfEachGroup,
   RowsOfFunction,
   RowsOfGroup,
@@ -39,6 +41,8 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
   | RowsJoinedAt<RowsExpression, MembersExpression, F>
+  | RowsJoinedWhere<RowsExpression, F>
+  | RowsJoinedIfAnyWhere<RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
   | RowsOfGroup<RowsExpression, F>
@@ -61,6 +65,8 @@ function membersReadBy(members: MembersExpression): readonly MembersExpression[]
     case "rowsUnion":
       return members.rows;
     case "rowsJoinedAt":
+    case "rowsJoinedWhere":
+    case "rowsJoinedIfAnyWhere":
       return [members.left, members.right];
     case "rowsOfEachGroup":
       return [members.group.rows, members.rows];
@@ -81,6 +87,9 @@ export function isMonotone(members: MembersExpression): boolean {
       return false;
     // why: an ordered row holds the index of its row, which is another once a row comes before that one.
     case "rowsOrderedBy":
+      return false;
+    // why: an entry that leaves `right` out is none once a row on the right holds the same as its row on the left.
+    case "rowsJoinedIfAnyWhere":
       return false;
     default:
       return membersReadBy(members).every(isMonotone);

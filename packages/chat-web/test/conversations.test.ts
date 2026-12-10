@@ -23,7 +23,6 @@ function text(from: Link<never>, to: Link<never>): ChatMessageData {
     to: new LinkValue(to),
     at: written,
     text: `text ${written}`,
-    hasOutbound: false,
   };
 }
 
@@ -42,7 +41,6 @@ function given({ identifier, ...card }: RecordedContactData, to: Link<never>): G
     to: new LinkValue(to),
     message: new LinkValue(linkNamed(`message ${written}`)),
     ...card,
-    hasOutbound: false,
   };
 }
 

@@ -1,43 +1,20 @@
 import { type Index, NamedFunction, readGroupOfRows, type UniformCollection } from "@estoc/collection";
 import { identityKit } from "@estoc/identity";
-import { type LinkValue, readObjectFitting } from "@estoc/object";
+import { readObjectFitting } from "@estoc/object";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
-import { arrivalSchema, earliestArrivals } from "@estoc/task";
+import { earliestArrivals } from "@estoc/task";
 import { type IdentityVersionData, identityVersions, isHonored } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureRowsOf, verifiedSignatureSchema } from "./verified-signatures.ts";
 
 const { signatures } = identityKit;
 
-const rowOfObjectSchema = schema("Row Of Object", { object: link(), row: link() });
+const rowOfIdentifierSchema = schema("Row Of Identifier", { identifier: link(), object: link(), row: link() });
 
 const rowWithArrivalSchema = schema("Row With Arrival", {
   identifier: link(),
   row: link(),
   arrivedAt: optional(unixMilliseconds()),
 });
-
-export const rowsWithArrivalOfObject = new NamedFunction(
-  "ce78209c-075a-496f-a4da-4dd0607a882a",
-  "verified signatures and identity versions with when each came",
-  rowWithArrivalSchema,
-  async function* ({ link }, reader) {
-    const { rows } = await readGroupOfRows(reader, link, rowOfObjectSchema);
-    let arrivedAt: number | undefined;
-    const rowsOfIdentifiers: { readonly identifier: LinkValue<unknown>; readonly row: LinkValue<unknown> }[] = [];
-    for (const { data } of rows) {
-      const { row } = data;
-      const arrivalOfObject = await readObjectFitting(reader, row.link, arrivalSchema);
-      if (arrivalOfObject !== undefined) arrivedAt = arrivalOfObject.data.at;
-      const rowOfIdentifier =
-        (await readObjectFitting(reader, row.link, identityVersions.rowSchema)) ??
-        (await readObjectFitting(reader, row.link, verifiedSignatureSchema));
-      if (rowOfIdentifier !== undefined) rowsOfIdentifiers.push({ identifier: rowOfIdentifier.data.identifier, row });
-    }
-    for (const rowOfIdentifier of rowsOfIdentifiers) {
-      yield arrivedAt === undefined ? rowOfIdentifier : { ...rowOfIdentifier, arrivedAt };
-    }
-  },
-);
 
 export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
   "20fe51b5-1c82-4c35-99f0-419653bbe0ea",
@@ -67,19 +44,28 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {
-  const rowsOfObjects = earliestArrivals
-    .rowsTaking(rowOfObjectSchema)
-    .field("object", "object")
+  const rowsOfIdentifiers = identityVersions
+    .rowsTaking(rowOfIdentifierSchema)
+    .field("identifier", "identifier")
+    .field("object", "signedIdentity")
     .link("row")
     .rows()
-    .union(identityVersions.rowsTaking(rowOfObjectSchema).field("object", "signedIdentity").link("row").rows())
     .union(
       verifiedSignatureRowsOf(verifiedSignatures)
-        .rowsTaking(rowOfObjectSchema)
+        .rowsTaking(rowOfIdentifierSchema)
+        .field("identifier", "identifier")
         .field("object", "signature")
         .link("row")
         .rows(),
     );
-  const rowsWithArrival = rowsOfObjects.groupedBy("object").rowsOfFunction(rowsWithArrivalOfObject);
+  const rowsWithArrival = rowsOfIdentifiers
+    .rowsJoinedIfAnyWhere(earliestArrivals)
+    .same("object", "object")
+    .rows()
+    .rowsTaking(rowWithArrivalSchema)
+    .fieldAt("identifier", "left", "identifier")
+    .fieldAt("row", "left", "row")
+    .fieldAt("arrivedAt", "right", "at")
+    .rows();
   return rowsWithArrival.groupedBy("identifier").rowsOfFunction(signaturesHonoredAsOfArrivalOfIdentifier);
 }

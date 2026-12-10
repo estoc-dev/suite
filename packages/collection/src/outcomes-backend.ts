@@ -80,6 +80,13 @@ export type MemberQuery =
   | ResultsQuery
   | { readonly of: "linksAt"; readonly rows: RowsQuery; readonly field: string };
 
+export interface FieldsOfRows {
+  readonly rows: RowsQuery;
+  readonly fields: readonly string[];
+}
+
+export type LinksOfSides<R = Link<unknown>> = readonly [left: Link<unknown>, right: R];
+
 export interface RowOrder {
   readonly rows: RowsQuery;
   readonly by: readonly OrderingField[];
@@ -172,6 +179,24 @@ function membersOf(query: MemberQuery): Sql {
         JOIN kept.row_values held ON held.row = row.link AND held.field = ${query.field}
         GROUP BY held.value`;
   }
+}
+
+const rowsWithValuesOf = ({ rows, fields }: FieldsOfRows): Sql => sql`
+  SELECT row.link AS link, row.place AS place${joined(
+    fields.map((field, at) => sql`, ${valueHeldUnder(rowLink, field)} AS ${verbatim(`value${at}`)}`),
+    "",
+  )}
+  FROM (${membersOf(rows)}) row`;
+
+/** must: `left` and `right` name as many fields, the ones at each place those that hold the same. */
+function sidesHoldingSame(left: FieldsOfRows, right: FieldsOfRows, join: "JOIN" | "LEFT JOIN"): Sql {
+  const holdingSame = left.fields.map((_, at) => verbatim(`rightRow.value${at} = leftRow.value${at}`));
+  // why: in the order of the rows on the left, and under each in that of those on the right, so the sides come alike each time.
+  return sql`
+    SELECT leftRow.link AS left, rightRow.link AS right
+    FROM (${rowsWithValuesOf(left)}) leftRow
+    ${verbatim(join)} (${rowsWithValuesOf(right)}) rightRow ON ${joined(holdingSame, " AND ")}
+    ORDER BY leftRow.place, rightRow.place`;
 }
 
 function membersInOrder({ rows, by }: RowOrder): Sql {
@@ -314,6 +339,21 @@ export class OutcomesBackend {
     objects: ReadonlyMap<Link<unknown>, Uint8Array>,
   ): Promise<void> {
     runInTransactionOn(this.#connection, sqlKeeping(mapping, input, outcome, objects));
+  }
+
+  /** must: `left` and `right` name as many fields, and one or more, the ones at each place those that hold the same. */
+  async sidesHoldingSame(left: FieldsOfRows, right: FieldsOfRows): Promise<LinksOfSides[]> {
+    const sides = this.#run(sidesHoldingSame(left, right, "JOIN"));
+    return sides.map(({ left, right }) => [left as Link<unknown>, right as Link<unknown>]);
+  }
+
+  /** must: `left` and `right` are as `sidesHoldingSame` takes them. */
+  async sidesIfAnyHoldingSame(
+    left: FieldsOfRows,
+    right: FieldsOfRows,
+  ): Promise<LinksOfSides<Link<unknown> | undefined>[]> {
+    const sides = this.#run(sidesHoldingSame(left, right, "LEFT JOIN"));
+    return sides.map(({ left, right }) => [left as Link<unknown>, (right ?? undefined) as Link<unknown> | undefined]);
   }
 
   /**

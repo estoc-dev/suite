@@ -175,8 +175,11 @@ describe("the source at a snapshot of a store", () => {
       await source.rowsOf(rows);
       return statements.length - before;
     };
+    const linksOf = async (rows: UniformCollection<ValueMap>) =>
+      (await source.rowsOf(rows)).map(({ link }) => link).sort();
     const sameCount = shopRows.rowsJoinedWhere(shopRows).same("count", "count").rows();
-    expect(await source.rowsOf(sameCount)).toHaveLength(5);
+    expect(await linksOf(sameCount)).toHaveLength(5);
+    expect(await linksOf(sameCount.union(sameCount))).toEqual(await linksOf(sameCount));
     expect(await statementCountOf(sameCount.union(sameCount))).toBe(await statementCountOf(sameCount));
   });
 });

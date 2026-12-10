@@ -2,7 +2,7 @@ import type { UniformCollection } from "@estoc/collection";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { earliestArrivals } from "@estoc/task";
 import { currentVersionFirst, identityVersions } from "./identity-versions.ts";
-import { signaturesBySignersAmong, signatureWithIdentitySchema } from "./signers.ts";
+import { signaturesBySignersAmong } from "./signers.ts";
 import type { VerifiedSignatureData } from "./verified-signatures.ts";
 
 const identityVersionWithArrivalSchema = schema("Identity Version With Arrival", {
@@ -78,17 +78,6 @@ export function signaturesHonoredAsOfArrivalAmong(
       .rowsOf(signatureWithIdentityVersionSchema),
   );
   return signaturesBySignersAmong(
-    verifiedSignatures
-      .rowsJoinedWhere(currentVersionsThen)
-      .same("signature", "signature")
-      .rows()
-      .rowsTaking(signatureWithIdentitySchema)
-      .fieldAt("identifier", "left", "identifier")
-      .fieldAt("signedIdentity", "left", "signedIdentity")
-      .fieldAt("signature", "left", "signature")
-      .fieldAt("object", "left", "object")
-      .fieldAt("key", "left", "key")
-      .fieldAt("identity", "right", "identity")
-      .rows(),
+    verifiedSignatures.rowsJoinedWhere(currentVersionsThen).same("signature", "signature").rows(),
   );
 }

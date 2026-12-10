@@ -1,6 +1,6 @@
 import type { UniformCollection } from "@estoc/collection";
 import { currentIdentityVersions } from "./identity-versions.ts";
-import { signaturesBySignersAmong, signatureWithIdentitySchema } from "./signers.ts";
+import { signaturesBySignersAmong } from "./signers.ts";
 import type { VerifiedSignatureData } from "./verified-signatures.ts";
 
 /**
@@ -15,17 +15,6 @@ export function honoredSignaturesAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): UniformCollection<VerifiedSignatureData> {
   return signaturesBySignersAmong(
-    verifiedSignatures
-      .rowsJoinedWhere(currentIdentityVersions)
-      .same("identifier", "identifier")
-      .rows()
-      .rowsTaking(signatureWithIdentitySchema)
-      .fieldAt("identifier", "left", "identifier")
-      .fieldAt("signedIdentity", "left", "signedIdentity")
-      .fieldAt("signature", "left", "signature")
-      .fieldAt("object", "left", "object")
-      .fieldAt("key", "left", "key")
-      .fieldAt("identity", "right", "identity")
-      .rows(),
+    verifiedSignatures.rowsJoinedWhere(currentIdentityVersions).same("identifier", "identifier").rows(),
   );
 }

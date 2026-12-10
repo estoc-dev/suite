@@ -1,6 +1,7 @@
-import type { UniformCollection } from "@estoc/collection";
+import type { EntryData, UniformCollection } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
-import { type DataOf, link, schema } from "@estoc/schema";
+import type { EncodedObject, LinkValue } from "@estoc/object";
+import { link, schema } from "@estoc/schema";
 import { identityVersions } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureFields, verifiedSignatureSchema } from "./verified-signatures.ts";
 
@@ -22,15 +23,25 @@ const signers = identitiesOfVersions
       .rows(),
   );
 
-export const signatureWithIdentitySchema = schema("Verified Signature With Identity", {
+const signatureWithIdentitySchema = schema("Verified Signature With Identity", {
   ...verifiedSignatureFields,
   identity: link(),
 });
 
 export function signaturesBySignersAmong(
-  signaturesWithIdentity: UniformCollection<DataOf<typeof signatureWithIdentitySchema>>,
+  signaturesWithIdentities: UniformCollection<
+    EntryData<VerifiedSignatureData, EncodedObject<{ readonly identity: LinkValue<unknown> }>>
+  >,
 ): UniformCollection<VerifiedSignatureData> {
-  return signaturesWithIdentity
+  return signaturesWithIdentities
+    .rowsTaking(signatureWithIdentitySchema)
+    .fieldAt("identifier", "left", "identifier")
+    .fieldAt("signedIdentity", "left", "signedIdentity")
+    .fieldAt("signature", "left", "signature")
+    .fieldAt("object", "left", "object")
+    .fieldAt("key", "left", "key")
+    .fieldAt("identity", "right", "identity")
+    .rows()
     .rowsJoinedWhere(signers)
     .same("identity", "identity")
     .same("key", "key")

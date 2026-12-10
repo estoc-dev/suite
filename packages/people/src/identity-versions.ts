@@ -44,8 +44,10 @@ export function identityVersionsOver(collection: Collection): Index<IdentityVers
 export const identityVersions = identityVersionsOver(heldBlobs);
 
 /**
- * why: by the link of the signed identity after `at`, as `compareIdentityVersions` orders them, so the
- * version that comes first in this order is the one `peopleIn` takes for the current one.
+ * - why: by the link of the signed identity after `at`, as `compareIdentityVersions` orders them, so the
+ *   version that comes first in this order is the one `peopleIn` takes for the current one.
+ * - must: a queryable that orders rows by this orders `at` in the order of the numbers, and the signed
+ *   identity in the order of the string of its link.
  */
 export const currentVersionFirst = [descending("at"), descending("signedIdentity")] as const;
 
@@ -72,7 +74,7 @@ function currentAmong(heldVersions: readonly IdentityVersionData[]): IdentityVer
   return [...heldVersions].sort(compareIdentityVersions).at(-1);
 }
 
-export async function isHonored(
+async function isHonored(
   { key }: Signature,
   heldVersions: readonly IdentityVersionData[],
   reader: Reader,

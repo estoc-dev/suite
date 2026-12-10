@@ -263,9 +263,10 @@ function requireIntegerAt(rowSchema: Schema, name: string): void {
     throw new Error(`a row of ${rowSchema.document.title} may hold no integer under ${name}`);
 }
 
-export type FieldGiving<F extends ValueMap, T> = {
-  [M in keyof F & string]: [F[M]] extends [T] ? M : never;
-}[keyof F & string];
+/** why: any name is taken where the types name no field, as of a schema read of its bytes, and the schema is asked as the rows are told. */
+export type FieldGiving<F extends ValueMap, T> = string extends keyof F
+  ? string
+  : { [M in keyof F & string]: [F[M]] extends [T] ? M : never }[keyof F & string];
 
 export type FieldTaking<G extends ValueMap, T> = {
   [N in keyof G & string]: [T] extends [G[N]] ? N : never;

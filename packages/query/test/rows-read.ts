@@ -451,6 +451,43 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       const rows = await rowsInOrder(queryableOn(store), await store.snapshot(), cardsOfSchemaRead, "at", "isOpen");
       expect(linksOf(rows)).toEqual(linksOf(inOrder(variedCards, rankUnder("at"), rankUnder("isOpen"))));
     });
+
+    it("are grouped by, kept within a range of and taken of the fields of a schema that was read of its bytes", async () => {
+      const store = newStore();
+      await hold(store, ...variedCards);
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const cardsOfSchemaRead = heldBlobs.rowsOf(decodeSchema(card.bytes));
+      const cardsAt = (to: LinkValue<unknown>) => variedCards.filter(({ data }) => data.to.link === to.link);
+      const firstOf = (rows: readonly Card[]) => inOrder(rows, rankUnder("at"), rankUnder("isOpen"))[0] as Card;
+
+      const firstOfEach = cardsOfSchemaRead
+        .groupedBy("to")
+        .rowsOfEachGroup((group) => group.orderedBy("at", "isOpen").rowsWithin("index", 0, 1));
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, firstOfEach))).toEqual(
+        sortedLinksOf([toHere, toThere].map((to) => orderedRowOf(0, firstOf(cardsAt(to))))),
+      );
+
+      const within = await queryable.rowsOf(snapshot, cardsOfSchemaRead.rowsWithin("at", 5, 301));
+      expect(sortedLinksOf(within)).toEqual(
+        sortedLinksOf(variedCards.filter(({ data }) => data.at >= 5 && data.at < 301)),
+      );
+
+      const moments = cardsOfSchemaRead.rowsTaking(moment).field("at", "at").rows();
+      expect(
+        inOrder(await queryable.rowsOf(snapshot, moments), ({ data }) => data.at).map(({ data }) => data.at),
+      ).toEqual([...new Set(variedCards.map(({ data }) => data.at))].toSorted((one, other) => one - other));
+    });
+
+    it("are refused, as they are told, of a field that a schema read of its bytes holds as another type", () => {
+      const cardsOfSchemaRead = heldBlobs.rowsOf(decodeSchema(card.bytes));
+      expect(() => cardsOfSchemaRead.groupedBy("seal").rowsOfEachGroup((group) => group)).toThrow(
+        "a row of Card may hold no link, string, integer or boolean under seal, which rows are grouped by",
+      );
+      expect(() => cardsOfSchemaRead.rowsWithin("name", 0, 1)).toThrow("a row of Card may hold no integer under name");
+      expect(() => cardsOfSchemaRead.rowsTaking(moment).field("at", "name")).toThrow(
+        "the field at of Moment holds integer, and is given string",
+      );
+    });
   });
 
   describe("the objects of a schema that rows link to", () => {
@@ -1325,7 +1362,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
           await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
         }
     });
+  });
 
+  describe("rows within a range of a field", () => {
     it("are those of the rows compared that hold an integer from the start on and below the end", async () => {
       const { snapshot, queryable } = await recordedStore();
       const atsWithin = async (start: number, end: number) =>

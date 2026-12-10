@@ -1,4 +1,12 @@
-import { type EncodedObject, encodeObject, LinkValue, type Reader, readObject, type Value } from "@estoc/object";
+import {
+  decodeSchema,
+  type EncodedObject,
+  encodeObject,
+  LinkValue,
+  type Reader,
+  readObject,
+  type Value,
+} from "@estoc/object";
 import { any, array, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
@@ -170,6 +178,20 @@ describe("a collection grouped by a field", () => {
     // @ts-expect-error bytes are compared with no value.
     expect(() => sealed.groupedBy("digest")).toThrow(
       "a row of Sealed may hold no link, string, integer or boolean under digest, which rows are grouped by",
+    );
+  });
+
+  it("groups by a field of a schema that was read of its bytes, which is asked where the types name no field", async () => {
+    const queryable = await queryableHolding(open, shut, late);
+    const shopsOfSchemaRead = heldBlobs.rowsOf(decodeSchema(shop.bytes));
+    expect(await namesIn(shopsOfSchemaRead.groupedBy("count"), queryable)).toEqual(
+      new Map([
+        [2, ["late", "open"]],
+        [3, ["shut"]],
+      ]),
+    );
+    expect(() => shopsOfSchemaRead.groupedBy("note")).toThrow(
+      "a row of Shop may hold no link, string, integer or boolean under note, which rows are grouped by",
     );
   });
 

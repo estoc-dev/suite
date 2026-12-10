@@ -233,7 +233,9 @@ describe("the rows joined where fields hold the same that a table queryable read
       [refusalOf("Entry", "left"), leftTaken.rowsWhere("left", new LinkValue(card.link))],
       [refusalOf("Entry", "left"), leftTaken.rowsTaking(side).field("side", "left").rows()],
       [refusalOf("Entry", "left"), leftTaken.union(leftTaken)],
+      [refusalOf("Entry", "left"), leftTaken.rowsAtMost("right", "left")],
       [refusalOf("Left Joined Entry", "right"), rightTaken.rowsWhere("right", new LinkValue(card.link))],
+      [refusalOf("Left Joined Entry", "right"), rightTaken.rowsLacking("right")],
       [refusalOf("Left Joined Entry", "right"), rightTaken.rowsTaking(side).field("side", "right").rows()],
       [refusalOf("Left Joined Entry", "right"), rightTaken.union(rightTaken)],
     ];
@@ -257,6 +259,7 @@ describe("the rows joined where fields hold the same that a table queryable read
 
     expect(await queryable.rowCountOf(snapshot, ofTaken)).toBe(2);
     expect(await queryable.rowCountOf(snapshot, ofTaken.rowsWhere("right", new LinkValue(second.link)))).toBe(1);
+    expect(await queryable.rowCountOf(snapshot, ofTaken.rowsAtMost("right", "right"))).toBe(2);
     const names = ofTaken.rowsTaking(named).fieldAt("name", "right", "name").rows();
     expect((await queryable.rowsOf(snapshot, names)).map(({ data }) => data.name).toSorted()).toEqual(["a", "b"]);
   });

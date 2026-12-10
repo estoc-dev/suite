@@ -15,6 +15,7 @@ import {
   NamedFunction,
   type OrderedRowData,
   orderedRowSchema,
+  orderingOf,
   type Rows,
   type RowsExpression,
   type RowsGiven,
@@ -573,6 +574,118 @@ describe("rows within a range of a field", () => {
       expect(() => parcels.rowsWithin("at", bound, 9)).toThrow(refusal);
       expect(() => parcels.rowsWithin("at", 0, bound)).toThrow(refusal);
     }
+  });
+});
+
+describe("rows where one field holds at most what another does", () => {
+  const leg = schema("Leg", {
+    sent: integer(),
+    received: optional(integer()),
+    from: link<Parcel>(),
+    to: optional(link()),
+    stops: array(string()),
+    marks: array(string()),
+    parcels: array(link<Parcel>()),
+    scans: array(link()),
+    seals: set(link<Parcel>()),
+    checks: set(link()),
+    tag: any(),
+    label: optional(any()),
+  });
+  const legs = heldBlobs.rowsOf(leg);
+
+  it("are of the schema of the rows compared, and hold the field and its bound as they were told", () => {
+    const delivered = legs.rowsAtMost("received", "sent");
+    expect(delivered.rowSchema).toBe(leg);
+    expectTypeOf(delivered).toEqualTypeOf<Rows<DataOf<typeof leg>>>();
+    expect(delivered.expression).toEqual({
+      of: "rowsAtMost",
+      rows: legs.expression,
+      rowSchema: leg,
+      field: "received",
+      boundField: "sent",
+    });
+  });
+
+  it("are declared by fields that may be left out, by links whatever each is said to lead to, also in an array or a set, and by fields of any type", () => {
+    expect(legs.rowsAtMost("sent", "received").expression).toMatchObject({ field: "sent", boundField: "received" });
+    expect(legs.rowsAtMost("from", "to").expression).toMatchObject({ field: "from", boundField: "to" });
+    expect(legs.rowsAtMost("stops", "marks").expression).toMatchObject({ field: "stops", boundField: "marks" });
+    expect(legs.rowsAtMost("parcels", "scans").expression).toMatchObject({ field: "parcels", boundField: "scans" });
+    expect(legs.rowsAtMost("checks", "seals").expression).toMatchObject({ field: "checks", boundField: "seals" });
+    expect(legs.rowsAtMost("label", "tag").expression).toMatchObject({ field: "label", boundField: "tag" });
+  });
+
+  it("are not declared by two fields that hold different types, which the types refuse as well", () => {
+    const refusal = "and a field is compared with one that holds the same type";
+    // @ts-expect-error a leg holds an integer under `sent` and a link under `from`.
+    expect(() => legs.rowsAtMost("sent", "from")).toThrow(
+      `a row of Leg holds integer under sent and link under from, ${refusal}`,
+    );
+    // @ts-expect-error a value of any type may be no integer.
+    expect(() => legs.rowsAtMost("tag", "sent")).toThrow(
+      `a row of Leg holds any under tag and integer under sent, ${refusal}`,
+    );
+    // @ts-expect-error a leg holds strings under `stops` and a link under `to`.
+    expect(() => legs.rowsAtMost("stops", "to")).toThrow(
+      `a row of Leg holds array of string under stops and link under to, ${refusal}`,
+    );
+    // @ts-expect-error a leg holds an array of links under `parcels` and a set of links under `seals`.
+    expect(() => legs.rowsAtMost("parcels", "seals")).toThrow(
+      `a row of Leg holds array of link under parcels and set of link under seals, ${refusal}`,
+    );
+    // @ts-expect-error a leg holds links under `parcels` and strings under `stops`.
+    expect(() => legs.rowsAtMost("parcels", "stops")).toThrow(
+      `a row of Leg holds array of link under parcels and array of string under stops, ${refusal}`,
+    );
+  });
+
+  it("are not declared by a field that the rows have not, which the types refuse as well", () => {
+    // @ts-expect-error a leg has no field `sender`.
+    expect(() => legs.rowsAtMost("sender", "sent")).toThrow("a row of Leg has no field sender");
+    // @ts-expect-error a leg has no field `sender`.
+    expect(() => legs.rowsAtMost("sent", "sender")).toThrow("a row of Leg has no field sender");
+  });
+
+  it("give the rows that the rows compared link to, and the ordering they are of", () => {
+    const ordered = parcels.orderedBy(ascending("at"));
+    const compared = ordered.rowsAtMost("index", "index");
+    expect(rowsLinkedAt(compared.expression, "row")).toBe(parcels.expression);
+    expect(orderingOf(compared.expression)).toBe(ordered.expression);
+    expect(compared.rowsTaking(moment).fieldAt("at", "row", "at").rows().rowSchema).toBe(moment);
+  });
+});
+
+describe("rows that lack a value under a field", () => {
+  it("are of the schema of the rows compared", () => {
+    const weightless = parcels.rowsLacking("weight");
+    expect(weightless.rowSchema).toBe(parcel);
+    expectTypeOf(weightless).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
+    expect(weightless.expression).toEqual({
+      of: "rowsLacking",
+      rows: parcels.expression,
+      rowSchema: parcel,
+      field: "weight",
+    });
+  });
+
+  it("are not declared by a field that each row holds, which the types refuse as well", () => {
+    // @ts-expect-error a parcel holds `at` in each row.
+    expect(() => parcels.rowsLacking("at")).toThrow("each row of Parcel holds a value under at, so none lacks one");
+    const tagged = heldBlobs.rowsOf(schema("Tagged", { tag: any() }));
+    // @ts-expect-error a tagged row holds `tag` in each row, whatever type it holds there.
+    expect(() => tagged.rowsLacking("tag")).toThrow("each row of Tagged holds a value under tag, so none lacks one");
+    // @ts-expect-error a parcel has no field `sender`.
+    expect(() => parcels.rowsLacking("sender")).toThrow("a row of Parcel has no field sender");
+  });
+
+  it("are declared of entries of rows left joined by the link of the row on the right, and give the rows on the left", () => {
+    const leftJoined = receipts.rowsLeftJoinedWhere(parcels).same("at", "at").rows();
+    const unmatched = leftJoined.rowsLacking("right");
+    expect(unmatched.expression).toMatchObject({ of: "rowsLacking", field: "right" });
+    expect(rowsLinkedAt(unmatched.expression, "left")).toBe(receipts.expression);
+    // @ts-expect-error each entry holds the link of the row on the left.
+    expect(() => leftJoined.rowsLacking("left")).toThrow("each row of Left Joined Entry holds a value under left");
   });
 });
 

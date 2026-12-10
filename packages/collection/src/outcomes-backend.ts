@@ -56,6 +56,19 @@ export interface RowsWithinQuery {
   readonly end: number;
 }
 
+export interface RowsAtMostQuery {
+  readonly of: "rowsAtMost";
+  readonly rows: RowsQuery;
+  readonly field: string;
+  readonly boundField: string;
+}
+
+export interface RowsLackingQuery {
+  readonly of: "rowsLacking";
+  readonly rows: RowsQuery;
+  readonly field: string;
+}
+
 /** must: where it stands for rows, each link is that of a row kept with what it holds under its fields. */
 export interface ListedQuery {
   readonly of: "listed";
@@ -67,6 +80,8 @@ export type RowsQuery =
   | ListedQuery
   | RowsWhereQuery
   | RowsWithinQuery
+  | RowsAtMostQuery
+  | RowsLackingQuery
   | RowsUnionQuery
   | RowsLinkingAmongQuery;
 
@@ -123,6 +138,8 @@ function stepsOf(query: RowsQuery): readonly Steps[] {
       return [];
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsAtMost":
+    case "rowsLacking":
     case "rowsLinkingAmong":
       return stepsOf(query.rows);
     case "rowsUnion":
@@ -154,6 +171,18 @@ function membersOf(query: MemberQuery): Sql {
         FROM (${membersOf(query.rows)}) row
         JOIN kept.row_values held ON held.row = row.link AND held.field = ${query.field}
         WHERE held.value >= ${query.start} AND held.value < ${query.end}`;
+    case "rowsAtMost":
+      return sql`
+        SELECT row.link AS link, row.place AS place
+        FROM (${membersOf(query.rows)}) row
+        JOIN kept.row_values held ON held.row = row.link AND held.field = ${query.field}
+        JOIN kept.row_values bound ON bound.row = row.link AND bound.field = ${query.boundField}
+        WHERE held.value <= bound.value`;
+    case "rowsLacking":
+      return sql`
+        SELECT row.link AS link, row.place AS place
+        FROM (${membersOf(query.rows)}) row
+        WHERE ${valueHeldUnder(rowLink, query.field)} IS NULL`;
     case "rowsLinkingAmong":
       return sql`
         SELECT row.link AS link, row.place AS place

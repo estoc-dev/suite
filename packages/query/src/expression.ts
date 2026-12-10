@@ -186,6 +186,25 @@ export interface RowsWithin<R, F extends ValueMap = ValueMap> extends RowsGiven<
 }
 
 /**
+ * - must: the queryable compares the two values in the order that `ascending` puts rows in, so a row is
+ *   kept where the value under `field` comes no later than that under `boundField`.
+ * - why: a row that leaves either field out is not kept, whatever place an order gives it, as a value
+ *   left out comes before or after no other.
+ */
+export interface RowsAtMost<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsAtMost";
+  readonly rows: R;
+  readonly field: string;
+  readonly boundField: string;
+}
+
+export interface RowsLacking<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsLacking";
+  readonly rows: R;
+  readonly field: string;
+}
+
+/**
  * why: what is given of each group is told once, of rows that stand for those of any one group. So a
  * group is the rows that hold one value under the field, and no object of its own.
  */
@@ -223,6 +242,8 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOrderedBy<RowsExpression, F>
   | RowsOfItemsAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
+  | RowsAtMost<RowsExpression, F>
+  | RowsLacking<RowsExpression, F>
   | RowsOfGroup<RowsExpression, F>
   | RowsOfEachGroup<RowsExpression, F>;
 
@@ -257,6 +278,8 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
       return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind> | RowsOfItemsAt<RowsOfAnyKind>).rows : undefined;
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsAtMost":
+    case "rowsLacking":
     case "rowsOfGroup":
       return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind> | RowsWithin<RowsOfAnyKind>).rows, field);
     default:
@@ -274,6 +297,7 @@ export function orderingOf(rows: RowsOfAnyKind): RowsOrderedBy<RowsGiven> {
       return rows as RowsOrderedBy<RowsGiven>;
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsAtMost":
     case "rowsOfGroup":
       return orderingOf((rows as RowsWhere<RowsOfAnyKind> | RowsWithin<RowsOfAnyKind>).rows);
     default:
@@ -340,6 +364,19 @@ function requireIntegerAt(rowSchema: Schema, name: string): void {
   const field = fieldOf(rowSchema, name);
   if (field.type !== "integer" || field.optional === true)
     throw new Error(`a row of ${rowSchema.document.title} may hold no integer under ${name}`);
+}
+
+function requireFieldsOfOneType(rowSchema: Schema, field: string, boundField: string): void {
+  const [type, boundType] = [typeNameOf(fieldOf(rowSchema, field)), typeNameOf(fieldOf(rowSchema, boundField))];
+  if (type !== boundType)
+    throw new Error(
+      `a row of ${rowSchema.document.title} holds ${type} under ${field} and ${boundType} under ${boundField}, and a field is compared with one that holds the same type`,
+    );
+}
+
+function requireOptionalAt(rowSchema: Schema, name: string): void {
+  if (fieldOf(rowSchema, name).optional !== true)
+    throw new Error(`each row of ${rowSchema.document.title} holds a value under ${name}, so none lacks one`);
 }
 
 export type FieldGiving<F extends ValueMap, T> = {
@@ -543,6 +580,23 @@ export function rowsWithin<F extends ValueMap, R extends RowsGiven<F>>(
     if (!isInteger(bound))
       throw new Error(`a range is from one integer to another, and ${bound} is none an object holds`);
   return { of: "rowsWithin", rows, rowSchema: rows.rowSchema, field, start, end };
+}
+
+export function rowsAtMost<F extends ValueMap, R extends RowsGiven<F>>(
+  rows: R & RowsGiven<F>,
+  field: string,
+  boundField: string,
+): RowsAtMost<R, F> {
+  requireFieldsOfOneType(rows.rowSchema, field, boundField);
+  return { of: "rowsAtMost", rows, rowSchema: rows.rowSchema, field, boundField };
+}
+
+export function rowsLacking<F extends ValueMap, R extends RowsGiven<F>>(
+  rows: R & RowsGiven<F>,
+  field: string,
+): RowsLacking<R, F> {
+  requireOptionalAt(rows.rowSchema, field);
+  return { of: "rowsLacking", rows, rowSchema: rows.rowSchema, field };
 }
 
 /**

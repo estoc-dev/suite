@@ -331,6 +331,14 @@ function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
       SELECT * FROM (${rows}) compared
       WHERE compared.${quoted(field)} >= ${start} AND compared.${quoted(field)} < ${end}`;
   }
+  if (expression.of === "rowsAtMost") {
+    const { field, boundField } = expression;
+    return sql`
+      SELECT * FROM (${rows}) compared
+      WHERE compared.${quoted(field)} <= compared.${quoted(boundField)}`;
+  }
+  if (expression.of === "rowsLacking")
+    return sql`SELECT * FROM (${rows}) compared WHERE compared.${quoted(expression.field)} IS NULL`;
   if (expression.of === "rowsWhere") {
     const { rowSchema, field, value } = expression;
     return sql`

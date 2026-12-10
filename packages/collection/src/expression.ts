@@ -2,9 +2,11 @@ import type { ValueMap } from "@estoc/object";
 import type {
   HeldBlobs,
   LinksAt,
+  RowsAtMost,
   RowsGiven,
   RowsJoinedAt,
   RowsJoinedWhere,
+  RowsLacking,
   RowsLeftJoinedWhere,
   RowsOfEachGroup,
   RowsOfFunction,
@@ -47,6 +49,8 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOrderedBy<RowsExpression, F>
   | RowsOfItemsAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
+  | RowsAtMost<RowsExpression, F>
+  | RowsLacking<RowsExpression, F>
   | RowsOfGroup<RowsExpression, F>
   | RowsOfEachGroup<RowsExpression, F>
   | IndexRows<F>;

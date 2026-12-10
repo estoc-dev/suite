@@ -1,4 +1,4 @@
-import type { EncodedObject, LinkValue, Schema, ValueMap } from "@estoc/object";
+import type { EncodedObject, LinkValue, Schema, SetValue, ValueMap } from "@estoc/object";
 import {
   type ComparedValue,
   type EntryData,
@@ -15,8 +15,10 @@ import {
   type OrderedRowData,
   type OrderingField,
   type RowsExpression,
+  rowsAtMost,
   rowsJoinedAt,
   rowsJoinedWhere,
+  rowsLacking,
   rowsLeftJoinedWhere,
   rowsLinkedAt,
   rowsOfEachGroup,
@@ -57,6 +59,32 @@ export type FieldJoinedWith<G extends ValueMap, T> = [ValueComparedWith<T>] exte
           : never
         : never;
     }[keyof G & string];
+
+type ItemOrdered<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : T;
+
+/**
+ * why: links are compared as addresses, so a link, or an array or a set of links, is compared with one
+ * that is said to lead to anything else.
+ */
+type ValueOrdered<T> =
+  T extends SetValue<infer I>
+    ? SetValue<ItemOrdered<I>>
+    : T extends readonly (infer I)[]
+      ? readonly ItemOrdered<I>[]
+      : ItemOrdered<T>;
+
+/** why: a field that may be left out is taken by the type of what it holds, since a row that leaves it out is not kept. */
+export type FieldOrderedWith<F extends ValueMap, T> = {
+  [M in keyof F & string]: [ValueOrdered<NonNullable<F[M]>>] extends [ValueOrdered<NonNullable<T>>]
+    ? [ValueOrdered<NonNullable<T>>] extends [ValueOrdered<NonNullable<F[M]>>]
+      ? M
+      : never
+    : never;
+}[keyof F & string];
+
+export type OptionalField<F extends ValueMap> = {
+  [M in keyof F & string]: undefined extends F[M] ? M : never;
+}[keyof F & string];
 
 /**
  * why: each two fields that hold the same are told in a call of their own, as each field that rows take
@@ -160,6 +188,14 @@ export class Rows<F extends ValueMap> {
   /** why: `start` is within the range and `end` is not, so the ranges of one length that follow each other hold each row once. */
   rowsWithin<N extends FieldGiving<F, number>>(field: N, start: number, end: number): Rows<F> {
     return new Rows(rowsWithin(this.expression, field, start, end));
+  }
+
+  rowsAtMost<N extends keyof F & string, M extends FieldOrderedWith<F, F[N]>>(field: N, boundField: M): Rows<F> {
+    return new Rows(rowsAtMost(this.expression, field, boundField));
+  }
+
+  rowsLacking<N extends OptionalField<F>>(field: N): Rows<F> {
+    return new Rows(rowsLacking(this.expression, field));
   }
 
   orderedBy<N extends keyof F & string>(...by: readonly OrderingField<N>[]): Rows<OrderedRowData<F>> {

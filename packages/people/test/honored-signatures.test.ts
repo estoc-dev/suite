@@ -31,6 +31,7 @@ const signedNoteSchema = schema("Signed Note", {
   signedIdentity: link<EncodedObject<SignedIdentityData>>(),
   signature: link<EncodedObject<SignatureData>>(),
   object: link(),
+  key: link(),
   text: string(),
 });
 
@@ -42,6 +43,7 @@ const signedNotesAmong = (verifiedSignatures: UniformCollection<VerifiedSignatur
     .fieldAt("signedIdentity", "left", "signedIdentity")
     .fieldAt("signature", "left", "signature")
     .fieldAt("object", "left", "object")
+    .fieldAt("key", "left", "key")
     .fieldAt("text", "right", "text")
     .rows();
 
@@ -89,6 +91,7 @@ describe("the honored signatures among verified ones", () => {
         signedIdentity: new LinkValue(first.link),
         signature: new LinkValue(signature.link),
         object: new LinkValue(hello.link),
+        key: new LinkValue(signature.key.link),
       },
     ]);
   });
@@ -101,6 +104,28 @@ describe("the honored signatures among verified ones", () => {
       await signatures.sign(hello, phone, first),
     ];
     expect(await signaturesIn(await queryableHolding(second, byLaptop, byPhone))).toEqual([byPhone.link]);
+  });
+
+  it("hold, of two identity versions at one `at`, the signatures by a key of the one whose signed identity has the greater link", async () => {
+    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
+    const withLaptop = {
+      agent: laptop,
+      version: await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 }),
+    };
+    const withPhone = {
+      agent: phone,
+      version: await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 }),
+    };
+    const [lesser, greater] =
+      withLaptop.version.link < withPhone.version.link ? [withLaptop, withPhone] : [withPhone, withLaptop];
+    const [byLesser, byGreater] = [
+      await signatures.sign(hello, lesser.agent, first),
+      await signatures.sign(hello, greater.agent, first),
+    ];
+    const queryable = await queryableHolding(greater.version, lesser.version, byLesser, byGreater);
+    expect(await signaturesIn(queryable)).toEqual([byGreater.link]);
+    const people = peopleIn(await readingOf(queryable));
+    expect([await people.honors(byLesser), await people.honors(byGreater)]).toEqual([false, true]);
   });
 
   it("lose the row of a signature when an identity version that takes its key out comes to the store", async () => {

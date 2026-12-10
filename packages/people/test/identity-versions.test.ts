@@ -24,14 +24,18 @@ describe("the identity version of a signed identity", () => {
   it.each([
     ["with no agents", () => publish(root, { at: 1_000 })],
     ["with agents", () => publish(root, { agents: [key(ed25519, 2)], at: 1_000 })],
-  ])("is the identifier, the at and the link of an identity %s", async (_, signIdentity) => {
-    const signedIdentity = await signIdentity();
-    expect(identityVersionOf(signedIdentity)).toEqual({
-      identifier: new LinkValue(signedIdentity.identity.identifier),
-      at: 1_000,
-      signedIdentity: new LinkValue(signedIdentity.link),
-    });
-  });
+  ])(
+    "is the identifier and the at of an identity %s, with the links of it and of its signed identity",
+    async (_, signIdentity) => {
+      const signedIdentity = await signIdentity();
+      expect(identityVersionOf(signedIdentity)).toEqual({
+        identifier: new LinkValue(signedIdentity.identity.identifier),
+        at: 1_000,
+        signedIdentity: new LinkValue(signedIdentity.link),
+        identity: new LinkValue(signedIdentity.identity.link),
+      });
+    },
+  );
 });
 
 async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<IdentityVersionData>) {

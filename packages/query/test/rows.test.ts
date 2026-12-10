@@ -1,5 +1,5 @@
-import { type EncodedObject, encodeObject, LinkValue, type Schema } from "@estoc/object";
-import { any, array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { decodeSchema, type EncodedObject, encodeObject, LinkValue, type Schema } from "@estoc/object";
+import { any, array, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   descending,
@@ -109,6 +109,39 @@ describe("rows taken of others", () => {
     expect(() => parcels.rowsTaking(moment).link("at")).toThrow(
       "the field at of Moment holds integer, and is given link",
     );
+  });
+
+  it("take a link of a schema read of its bytes for a link said to lead to anything, and for none said to lead to rows, which the types alone refuse", () => {
+    const receiptsOfSchemaRead = heldBlobs.rowsOf(decodeSchema(receipt.bytes));
+    expect(receiptsOfSchemaRead.rowsTaking(destination).field("to", "parcel").rows().expression).toMatchObject({
+      taken: [["to", { take: "field", name: "parcel" }]],
+    });
+    // @ts-expect-error a schema read of its bytes says of no link what it leads to.
+    expect(() => receiptsOfSchemaRead.rowsTaking(parcelOfReceipt).field("parcel", "parcel")).not.toThrow();
+    const inOrder = receiptsOfSchemaRead.orderedBy("at");
+    // @ts-expect-error nor does the row that an ordered row of such a schema links to.
+    expect(() => inOrder.rowsTaking(parcelOfReceipt).fieldAt("parcel", "row", "parcel")).not.toThrow();
+  });
+
+  it("take a field named as the schema is made for the type that each of its fields holds, and for no other, which the types refuse as well", () => {
+    const names = ["first", "second"];
+    const counts = heldBlobs.rowsOf(schema("Counts", Object.fromEntries(names.map((name) => [name, integer()]))));
+    expect(counts.rowsTaking(moment).field("at", "second").rows().expression).toMatchObject({
+      taken: [["at", { take: "field", name: "second" }]],
+    });
+    expect(counts.rowsWithin("first", 0, 9).expression).toMatchObject({ of: "rowsWithin", field: "first" });
+    // @ts-expect-error each field of the rows holds an integer.
+    expect(() => counts.rowsTaking(schema("Label", { label: string() })).field("label", "first")).toThrow(
+      "the field label of Label holds string, and is given integer",
+    );
+
+    const seals = heldBlobs.rowsOf(schema("Seals", Object.fromEntries(names.map((name) => [name, bytes()]))));
+    // @ts-expect-error each field of the rows holds bytes, which rows are not grouped by.
+    expect(() => seals.groupedBy("first").rowsOfEachGroup((group) => group)).toThrow(
+      "a row of Seals may hold no link, string, integer or boolean under first, which rows are grouped by",
+    );
+    // @ts-expect-error each field of the rows holds bytes.
+    expect(() => seals.rowsWithin("first", 0, 9)).toThrow("a row of Seals may hold no integer under first");
   });
 
   it("are not declared with a field that their schema has not, which the types refuse as well", () => {

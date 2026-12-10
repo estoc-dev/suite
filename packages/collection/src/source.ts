@@ -11,14 +11,14 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import {
-  entryIfAnySchema,
   entrySchema,
   fieldsOrderingRows,
   fieldValueOf,
+  leftJoinedEntrySchema,
   type OrderedRowData,
   orderedRowSchema,
-  type RowsJoinedIfAnyWhere,
   type RowsJoinedWhere,
+  type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
   type RowsOfGroup,
   type RowsOrderedBy,
@@ -189,7 +189,7 @@ export class Source {
           members: await this.#membersQueryOf(rows.right, groups),
         };
       case "rowsJoinedWhere":
-      case "rowsJoinedIfAnyWhere":
+      case "rowsLeftJoinedWhere":
         return this.#entriesOf(rows, groups);
       case "rowsOrderedBy":
         return this.#orderedRowsOf(rows, groups);
@@ -264,7 +264,7 @@ export class Source {
    * each time they are read and are kept as the outcome of no step.
    */
   async #entriesOf(
-    joined: RowsJoinedWhere<RowsExpression> | RowsJoinedIfAnyWhere<RowsExpression>,
+    joined: RowsJoinedWhere<RowsExpression> | RowsLeftJoinedWhere<RowsExpression>,
     groups: GroupsAtHand,
   ): Promise<ListedQuery> {
     const { same } = joined;
@@ -277,11 +277,11 @@ export class Source {
         ),
       );
     }
-    const sides = await this.#backend.sidesIfAnyHoldingSame(left, right, same);
+    const sides = await this.#backend.sidesLeftJoinedHoldingSame(left, right, same);
     return this.#rowsListed(
       sides.map(([leftRow, rightRow]) =>
         encodeObject(
-          entryIfAnySchema,
+          leftJoinedEntrySchema,
           rightRow === undefined ? { left: linkTo(leftRow) } : { left: linkTo(leftRow), right: linkTo(rightRow) },
         ),
       ),

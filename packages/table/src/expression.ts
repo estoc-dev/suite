@@ -2,7 +2,7 @@ import type { Schema } from "@estoc/object";
 import {
   type MembersExpression,
   type RowsExpression,
-  type RowsJoinedIfAnyWhere,
+  type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
   type RowsOfFunction,
   type RowsOfGroup,
@@ -38,7 +38,7 @@ export function holdsColumnOf(expression: RowsExpression, fieldName: string): bo
   switch (expression.of) {
     case "rowsJoinedAt":
     case "rowsJoinedWhere":
-    case "rowsJoinedIfAnyWhere": {
+    case "rowsLeftJoinedWhere": {
       if (expression.of === "rowsJoinedAt" && fieldName === "right" && isMembers(expression.right)) return true;
       const side = rowsLinkedAt(expression, fieldName);
       return side !== undefined && givesObjects(side);
@@ -69,7 +69,7 @@ function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
       return [left, ...(isMembers(right) ? rowsReadByMembers(right) : [right])];
     }
     case "rowsJoinedWhere":
-    case "rowsJoinedIfAnyWhere":
+    case "rowsLeftJoinedWhere":
       return [expression.left, expression.right];
     default:
       return [expression.rows];
@@ -168,7 +168,7 @@ function requireGroupRead({ group, rows, rowSchema }: RowsOfEachGroup<RowsExpres
  * why: a row on the left that reads none of a group is the same in each, and a statement has it once
  * beside the key of none. So a statement cannot tell in which groups no row holds the same as it.
  */
-function requireGroupsOfRightReadOnLeft({ left, right, rowSchema }: RowsJoinedIfAnyWhere<RowsExpression>): void {
+function requireGroupsOfRightReadOnLeft({ left, right, rowSchema }: RowsLeftJoinedWhere<RowsExpression>): void {
   if (!readsEachOf(left, groupsReadBy(right)))
     throw new Error(
       `entries of ${rowSchema.document.title} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,
@@ -214,8 +214,8 @@ function requireStatementOf(expression: RowsExpression): void {
       else requireObjects(expression.right, "rows are joined at a link to");
       break;
     case "rowsJoinedWhere":
-    case "rowsJoinedIfAnyWhere":
-      if (expression.of === "rowsJoinedIfAnyWhere") requireGroupsOfRightReadOnLeft(expression);
+    case "rowsLeftJoinedWhere":
+      if (expression.of === "rowsLeftJoinedWhere") requireGroupsOfRightReadOnLeft(expression);
       for (const [field, rightField] of expression.same) {
         requireFieldRead(expression.left, field);
         requireFieldRead(expression.right, rightField);

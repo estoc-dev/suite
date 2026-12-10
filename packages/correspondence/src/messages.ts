@@ -49,7 +49,7 @@ const messagesOfSigners = honoredMessages
  *   of `@estoc/people`.
  */
 export const messages: UniformCollection<SignedMessageData> = messagesOfSigners
-  .rowsJoinedIfAnyWhere(recordedOutbounds)
+  .rowsLeftJoinedWhere(recordedOutbounds)
   .same("message", "bundle")
   .rows()
   .rowsTaking(signedMessageSchema)

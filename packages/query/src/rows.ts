@@ -2,11 +2,11 @@ import type { EncodedObject, LinkValue, Schema, ValueMap } from "@estoc/object";
 import {
   type ComparedValue,
   type EntryData,
-  type EntryIfAnyData,
   type FieldGiving,
   type FieldsJoined,
   type FieldTaking,
   type JoinReach,
+  type LeftJoinedEntryData,
   linksAt,
   type MemberOf,
   type MembersExpression,
@@ -14,8 +14,8 @@ import {
   type OrderingField,
   type RowsExpression,
   rowsJoinedAt,
-  rowsJoinedIfAnyWhere,
   rowsJoinedWhere,
+  rowsLeftJoinedWhere,
   rowsLinkedAt,
   rowsOfEachGroup,
   rowsOfFunction,
@@ -200,10 +200,10 @@ export class Rows<F extends ValueMap> {
   }
 
   /** why: a method of its own, as each row on the left gives an entry here, and one that may leave `right` out. */
-  rowsJoinedIfAnyWhere<G extends ValueMap>(
+  rowsLeftJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
-  ): JoinedSides<F, G, Rows<EntryIfAnyData<F, EncodedObject<G>>>> {
-    return new JoinedSides((same) => new Rows(rowsJoinedIfAnyWhere(this.expression, right.expression, same)));
+  ): JoinedSides<F, G, Rows<LeftJoinedEntryData<F, EncodedObject<G>>>> {
+    return new JoinedSides((same) => new Rows(rowsLeftJoinedWhere(this.expression, right.expression, same)));
   }
 
   /**

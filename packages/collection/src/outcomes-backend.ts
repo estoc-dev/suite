@@ -341,7 +341,7 @@ export class OutcomesBackend {
     return sides.map(({ left, right }) => [left as Link<unknown>, right as Link<unknown>]);
   }
 
-  async sidesIfAnyHoldingSame(
+  async sidesLeftJoinedHoldingSame(
     left: RowsQuery,
     right: RowsQuery,
     same: FieldsJoined,

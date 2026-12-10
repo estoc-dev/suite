@@ -163,7 +163,7 @@ function columnsLinkedAt(linkName: string, rows: RowsExpression, row: Sql): Sql[
   ];
 }
 
-type RowsJoinedBySame = Extract<RowsExpression, { readonly of: "rowsJoinedWhere" | "rowsJoinedIfAnyWhere" }>;
+type RowsJoinedBySame = Extract<RowsExpression, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
 
 const [leftRow, rightRow] = [verbatim("leftRow"), verbatim("rightRow")];
 
@@ -222,7 +222,7 @@ function sqlRowsJoinedBySame(expression: RowsJoinedBySame, within: Scope): Sql {
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM (${sqlRowsOf(left, within)}) leftRow
-    ${verbatim(expression.of === "rowsJoinedIfAnyWhere" ? "LEFT JOIN" : "JOIN")} (${sqlRowsOf(right, within)}) rightRow
+    ${verbatim(expression.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} (${sqlRowsOf(right, within)}) rightRow
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }
 
@@ -299,7 +299,7 @@ function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
     return sqlRowsPutTogether(expression, [given], within);
   }
   if (expression.of === "rowsJoinedAt") return sqlRowsJoined(expression, within);
-  if (expression.of === "rowsJoinedWhere" || expression.of === "rowsJoinedIfAnyWhere")
+  if (expression.of === "rowsJoinedWhere" || expression.of === "rowsLeftJoinedWhere")
     return sqlRowsJoinedBySame(expression, within);
   if (expression.of === "rowsOrderedBy") return sqlRowsOrdered(expression, within);
   if (expression.of === "rowsOfFunction") return refuseRowsOfFunction(expression);

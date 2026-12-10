@@ -18,9 +18,9 @@ import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   descending,
-  entryIfAnySchema,
   entrySchema,
   heldBlobs,
+  leftJoinedEntrySchema,
   type OrderingField,
   orderedRowSchema,
   type Queryable,
@@ -96,9 +96,9 @@ const receiptOf = ({ link }: { readonly link: Link<unknown> }, at: number) =>
 const entryOf = (left: EncodedObject, right: { readonly link: Link<unknown> }) =>
   encodeObject(entrySchema, { left: new LinkValue(left.link), right: new LinkValue(right.link) });
 
-const entryIfAnyOf = (left: EncodedObject, right?: { readonly link: Link<unknown> }) =>
+const leftJoinedEntryOf = (left: EncodedObject, right?: { readonly link: Link<unknown> }) =>
   encodeObject(
-    entryIfAnySchema,
+    leftJoinedEntrySchema,
     right === undefined
       ? { left: new LinkValue(left.link) }
       : { left: new LinkValue(left.link), right: new LinkValue(right.link) },
@@ -1013,7 +1013,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
     });
   });
 
-  describe("rows joined, if any, where fields hold the same", () => {
+  describe("rows left joined where fields hold the same", () => {
     const [early, late, alone, weightless] = [
       parcelOf({ at: 1, note: "a", weight: 1 }),
       parcelOf({ at: 2, note: "b", weight: 2, to: toThere }),
@@ -1025,14 +1025,14 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       cardOf({ at: 2, name: "b", rank: 5 }),
       cardOf({ at: 2, name: "x", to: toThere }),
     ];
-    const joined = parcels.rowsJoinedIfAnyWhere(cards).same("at", "at").rows();
+    const joined = parcels.rowsLeftJoinedWhere(cards).same("at", "at").rows();
     const entries = [
-      entryIfAnyOf(early, open),
-      entryIfAnyOf(late, shut),
-      entryIfAnyOf(late, ranked),
-      entryIfAnyOf(alone),
-      entryIfAnyOf(weightless, shut),
-      entryIfAnyOf(weightless, ranked),
+      leftJoinedEntryOf(early, open),
+      leftJoinedEntryOf(late, shut),
+      leftJoinedEntryOf(late, ranked),
+      leftJoinedEntryOf(alone),
+      leftJoinedEntryOf(weightless, shut),
+      leftJoinedEntryOf(weightless, ranked),
     ];
 
     async function storeOfBoth() {
@@ -1053,22 +1053,27 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
 
     it("are those of rows that hold the same under each two fields told, and have no right where the rows differ under one", async () => {
       const { snapshot, queryable } = await storeOfBoth();
-      const byBoth = parcels.rowsJoinedIfAnyWhere(cards).same("at", "at").same("to", "to").rows();
+      const byBoth = parcels.rowsLeftJoinedWhere(cards).same("at", "at").same("to", "to").rows();
       expect(sortedLinksOf(await queryable.rowsOf(snapshot, byBoth))).toEqual(
         sortedLinksOf([
-          entryIfAnyOf(early, open),
-          entryIfAnyOf(late, ranked),
-          entryIfAnyOf(alone),
-          entryIfAnyOf(weightless, shut),
+          leftJoinedEntryOf(early, open),
+          leftJoinedEntryOf(late, ranked),
+          leftJoinedEntryOf(alone),
+          leftJoinedEntryOf(weightless, shut),
         ]),
       );
     });
 
     it("have no right of a row on the left that holds nothing under a field joined, nor a right that holds nothing there", async () => {
       const { snapshot, queryable } = await storeOfBoth();
-      const byWeight = parcels.rowsJoinedIfAnyWhere(cards).same("weight", "rank").rows();
+      const byWeight = parcels.rowsLeftJoinedWhere(cards).same("weight", "rank").rows();
       expect(sortedLinksOf(await queryable.rowsOf(snapshot, byWeight))).toEqual(
-        sortedLinksOf([entryIfAnyOf(early, open), entryIfAnyOf(late), entryIfAnyOf(alone), entryIfAnyOf(weightless)]),
+        sortedLinksOf([
+          leftJoinedEntryOf(early, open),
+          leftJoinedEntryOf(late),
+          leftJoinedEntryOf(alone),
+          leftJoinedEntryOf(weightless),
+        ]),
       );
     });
 
@@ -1122,11 +1127,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       const { snapshot, queryable } = await storeOfBoth();
       const ofShut = joined.rowsWhere("right", new LinkValue(shut.link));
       expect(sortedLinksOf(await queryable.rowsOf(snapshot, ofShut))).toEqual(
-        sortedLinksOf([entryIfAnyOf(late, shut), entryIfAnyOf(weightless, shut)]),
+        sortedLinksOf([leftJoinedEntryOf(late, shut), leftJoinedEntryOf(weightless, shut)]),
       );
       const named = schema("Name Of Parcel", { note: string(), name: optional(string()) });
       const names = joined.rowsTaking(named).fieldAt("note", "left", "note").fieldAt("name", "right", "name").rows();
-      const again = names.rowsJoinedIfAnyWhere(parcels).same("name", "note").rows();
+      const again = names.rowsLeftJoinedWhere(parcels).same("name", "note").rows();
       const notes = schema("Notes", { note: string(), at: optional(integer()) });
       const taken = again.rowsTaking(notes).fieldAt("note", "left", "note").fieldAt("at", "right", "at").rows();
       const rows = inOrder(
@@ -1148,19 +1153,19 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       const { snapshot, queryable } = await storeOfBoth();
       const withinEach = parcels
         .groupedBy("to")
-        .rowsOfEachGroup((group) => group.rowsJoinedIfAnyWhere(group.rowsWhere("note", "w")).same("at", "at").rows());
+        .rowsOfEachGroup((group) => group.rowsLeftJoinedWhere(group.rowsWhere("note", "w")).same("at", "at").rows());
       expect(sortedLinksOf(await queryable.rowsOf(snapshot, withinEach))).toEqual(
         sortedLinksOf([
-          entryIfAnyOf(early),
-          entryIfAnyOf(late),
-          entryIfAnyOf(alone),
-          entryIfAnyOf(weightless, weightless),
+          leftJoinedEntryOf(early),
+          leftJoinedEntryOf(late),
+          leftJoinedEntryOf(alone),
+          leftJoinedEntryOf(weightless, weightless),
         ]),
       );
 
       const ofEach = parcels
         .groupedBy("to")
-        .rowsOfEachGroup((group) => group.rowsJoinedIfAnyWhere(cards).same("at", "at").rows());
+        .rowsOfEachGroup((group) => group.rowsLeftJoinedWhere(cards).same("at", "at").rows());
       expect(sortedLinksOf(await queryable.rowsOf(snapshot, ofEach))).toEqual(sortedLinksOf(entries));
     });
 
@@ -1170,7 +1175,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       await hold(store, found);
       const later = await store.snapshot();
       const withFound = entries.map((entry) =>
-        entry.link === entryIfAnyOf(alone).link ? entryIfAnyOf(alone, found) : entry,
+        entry.link === leftJoinedEntryOf(alone).link ? leftJoinedEntryOf(alone, found) : entry,
       );
       expect(sortedLinksOf(await queryable.rowsOf(later, joined))).toEqual(sortedLinksOf(withFound));
       expect(sortedLinksOf(await queryable.rowsOf(snapshot, joined))).toEqual(sortedLinksOf(entries));
@@ -1182,9 +1187,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       await hold(store, early, alone);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
       expect(sortedLinksOf(await queryable.rowsOf(snapshot, joined))).toEqual(
-        sortedLinksOf([entryIfAnyOf(early), entryIfAnyOf(alone)]),
+        sortedLinksOf([leftJoinedEntryOf(early), leftJoinedEntryOf(alone)]),
       );
-      const ofNone = cards.rowsJoinedIfAnyWhere(parcels).same("at", "at").rows();
+      const ofNone = cards.rowsLeftJoinedWhere(parcels).same("at", "at").rows();
       expect(await queryable.rowsOf(snapshot, ofNone)).toEqual([]);
       expect(await queryable.rowCountOf(snapshot, ofNone)).toBe(0);
     });

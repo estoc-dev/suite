@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
-import { entryIfAnySchema, entrySchema } from "@estoc/query";
+import { entrySchema, leftJoinedEntrySchema } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -30,9 +30,9 @@ const shouts = places.rowsOfFunction(shoutOfPlace);
 const entryOf = (left: EncodedObject, right: EncodedObject) =>
   encodeObject(entrySchema, { left: new LinkValue(left.link), right: new LinkValue(right.link) });
 
-const entryIfAnyOf = (left: EncodedObject, right?: EncodedObject) =>
+const leftJoinedEntryOf = (left: EncodedObject, right?: EncodedObject) =>
   encodeObject(
-    entryIfAnySchema,
+    leftJoinedEntrySchema,
     right === undefined
       ? { left: new LinkValue(left.link) }
       : { left: new LinkValue(left.link), right: new LinkValue(right.link) },
@@ -83,7 +83,7 @@ describe("rows joined where fields hold the same, read of a source", () => {
   it("have no results of their own, and rows taken of them have those of each entry, with none of the rows on either side", async () => {
     const faro = encodeObject(place, { city: "Faro" });
     const source = await sourceHolding(open, late, lisbon, porto, faro);
-    const joined = shouts.rowsJoinedIfAnyWhere(shops).same("city", "name").rows();
+    const joined = shouts.rowsLeftJoinedWhere(shops).same("city", "name").rows();
     const named = schema("Named Shout", { city: string(), name: optional(string()) });
     const taken = joined.rowsTaking(named).fieldAt("city", "left", "city").fieldAt("name", "right", "name").rows();
 
@@ -98,16 +98,16 @@ describe("rows joined where fields hold the same, read of a source", () => {
     const source = await sourceHolding(open, shut, late, lisbon, porto);
     const ofEach = shops
       .groupedBy("home")
-      .rowsOfEachGroup((group) => shops.rowsJoinedIfAnyWhere(group).same("count", "count").rows());
+      .rowsOfEachGroup((group) => shops.rowsLeftJoinedWhere(group).same("count", "count").rows());
 
     expect(sortedLinksOf(await source.rowsOf(ofEach))).toEqual(
       sortedLinksOf([
-        entryIfAnyOf(open, open),
-        entryIfAnyOf(late, open),
-        entryIfAnyOf(shut),
-        entryIfAnyOf(open, late),
-        entryIfAnyOf(late, late),
-        entryIfAnyOf(shut, shut),
+        leftJoinedEntryOf(open, open),
+        leftJoinedEntryOf(late, open),
+        leftJoinedEntryOf(shut),
+        leftJoinedEntryOf(open, late),
+        leftJoinedEntryOf(late, late),
+        leftJoinedEntryOf(shut, shut),
       ]),
     );
   });
@@ -117,7 +117,7 @@ describe("rows joined where fields hold the same, read of a source", () => {
     expect(shops.rowsJoinedWhere(shouts).same("name", "city").rows().isMonotone).toBe(true);
     expect(shops.rowsJoinedWhere(firstShops).same("name", "name").rows().isMonotone).toBe(false);
     expect(firstShops.rowsJoinedWhere(shops).same("name", "name").rows().isMonotone).toBe(false);
-    expect(shops.rowsJoinedIfAnyWhere(shouts).same("name", "city").rows().isMonotone).toBe(false);
+    expect(shops.rowsLeftJoinedWhere(shouts).same("name", "city").rows().isMonotone).toBe(false);
   });
 
   it("are declared as the rows of a queryable are: by fields of one type, told one or more, which the types say", () => {
@@ -128,10 +128,10 @@ describe("rows joined where fields hold the same, read of a source", () => {
     expect(() => sides.same("count", "city").rows()).toThrow(
       "a row of Shop holds integer under count and one of Place holds string under city",
     );
-    const joined = shops.rowsJoinedIfAnyWhere(places).same("name", "city").rows();
-    expect(joined.rowSchema).toBe(entryIfAnySchema);
+    const joined = shops.rowsLeftJoinedWhere(places).same("name", "city").rows();
+    expect(joined.rowSchema).toBe(leftJoinedEntrySchema);
     expectTypeOf(joined).not.toHaveProperty("definition");
     // @ts-expect-error an entry may leave out the link of the row on the right.
-    expect(() => joined.linksAt("right")).toThrow("a row of Entry If Any may hold no link under right");
+    expect(() => joined.linksAt("right")).toThrow("a row of Left Joined Entry may hold no link under right");
   });
 });

@@ -444,7 +444,7 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
         [linkTo("one"), linkTo("near")],
         [linkTo("two"), linkTo("far")],
       ]);
-      expect(await backend.outcomes.sidesIfAnyHoldingSame(left, right, byBoth)).toEqual([
+      expect(await backend.outcomes.sidesLeftJoinedHoldingSame(left, right, byBoth)).toEqual([
         [linkTo("one"), linkTo("near")],
         [linkTo("two"), linkTo("far")],
         [linkTo("three"), undefined],
@@ -453,10 +453,10 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       ]);
       const none: RowsQuery = { of: "listed", links: new Set<Link<unknown>>() };
       expect(await backend.outcomes.sidesHoldingSame(left, none, bySize)).toEqual([]);
-      expect(await backend.outcomes.sidesIfAnyHoldingSame(left, none, bySize)).toEqual(
+      expect(await backend.outcomes.sidesLeftJoinedHoldingSame(left, none, bySize)).toEqual(
         ["one", "two", "three", "four", "five"].map((row) => [linkTo(row), undefined]),
       );
-      expect(await backend.outcomes.sidesIfAnyHoldingSame(none, right, bySize)).toEqual([]);
+      expect(await backend.outcomes.sidesLeftJoinedHoldingSame(none, right, bySize)).toEqual([]);
     });
 
     it("gives the rows of several put together each once, where it first comes going through them in turn", async () => {

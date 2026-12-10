@@ -59,7 +59,7 @@ export function signaturesHonoredAsOfArrivalAmong(
         .rows(),
     );
   const rowsWithArrival = rowsOfIdentifiers
-    .rowsJoinedIfAnyWhere(earliestArrivals)
+    .rowsLeftJoinedWhere(earliestArrivals)
     .same("object", "object")
     .rows()
     .rowsTaking(rowWithArrivalSchema)

@@ -101,9 +101,9 @@ export interface RowsJoinedAt<R, M, F extends ValueMap = ValueMap> extends RowsG
  * why: a schema of its own, since each row on the left gives an entry whether or not a row on the right
  * holds the same, and so `right` is left out where none does.
  */
-export const entryIfAnySchema = schema("Entry If Any", { left: link(), right: optional(link()) });
+export const leftJoinedEntrySchema = schema("Left Joined Entry", { left: link(), right: optional(link()) });
 
-export type EntryIfAnyData<L extends ValueMap = ValueMap, T = EncodedObject> = {
+export type LeftJoinedEntryData<L extends ValueMap = ValueMap, T = EncodedObject> = {
   readonly left: LinkValue<EncodedObject<L>>;
   readonly right?: LinkValue<T>;
 };
@@ -119,8 +119,8 @@ export interface RowsJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsG
   readonly same: FieldsJoined;
 }
 
-export interface RowsJoinedIfAnyWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsJoinedIfAnyWhere";
+export interface RowsLeftJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsLeftJoinedWhere";
   readonly left: R;
   readonly right: R;
   readonly same: FieldsJoined;
@@ -199,7 +199,7 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsUnion<RowsExpression, F>
   | RowsJoinedAt<RowsExpression, RowsExpression | MembersExpression, F>
   | RowsJoinedWhere<RowsExpression, F>
-  | RowsJoinedIfAnyWhere<RowsExpression, F>
+  | RowsLeftJoinedWhere<RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
   | RowsOfGroup<RowsExpression, F>
@@ -226,7 +226,7 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
       return field === "right" && "rowSchema" in right ? (right as RowsGiven) : undefined;
     }
     case "rowsJoinedWhere":
-    case "rowsJoinedIfAnyWhere": {
+    case "rowsLeftJoinedWhere": {
       const { left, right } = rows as RowsJoinedWhere<RowsOfAnyKind>;
       if (field === "left") return left;
       return field === "right" ? right : undefined;
@@ -445,8 +445,8 @@ export function rowsJoinedAt<L extends ValueMap, A extends RowsGiven<L>, M exten
 }
 
 // why: the compiler is told what each side links to, as of the entries of the other joins.
-const entryIfAnySchemaOf = <L extends ValueMap, T>(): Schema<EntryIfAnyData<L, T>> =>
-  entryIfAnySchema as Schema<ValueMap> as Schema<EntryIfAnyData<L, T>>;
+const leftJoinedEntrySchemaOf = <L extends ValueMap, T>(): Schema<LeftJoinedEntryData<L, T>> =>
+  leftJoinedEntrySchema as Schema<ValueMap> as Schema<LeftJoinedEntryData<L, T>>;
 
 export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
   left: A & RowsGiven<L>,
@@ -457,7 +457,7 @@ export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extend
   return { of: "rowsJoinedWhere", rowSchema: entrySchemaOf(), left, right, same };
 }
 
-export function rowsJoinedIfAnyWhere<
+export function rowsLeftJoinedWhere<
   L extends ValueMap,
   G extends ValueMap,
   A extends RowsGiven<L>,
@@ -466,9 +466,9 @@ export function rowsJoinedIfAnyWhere<
   left: A & RowsGiven<L>,
   right: B & RowsGiven<G>,
   same: FieldsJoined,
-): RowsJoinedIfAnyWhere<A | B, EntryIfAnyData<L, EncodedObject<G>>> {
+): RowsLeftJoinedWhere<A | B, LeftJoinedEntryData<L, EncodedObject<G>>> {
   for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
-  return { of: "rowsJoinedIfAnyWhere", rowSchema: entryIfAnySchemaOf(), left, right, same };
+  return { of: "rowsLeftJoinedWhere", rowSchema: leftJoinedEntrySchemaOf(), left, right, same };
 }
 
 // why: the compiler is told which rows are put in order, and the one schema of ordered rows does not say.

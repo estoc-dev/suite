@@ -221,7 +221,7 @@ describe("the rows joined where fields hold the same that a table queryable read
     const queryable = new TableQueryable(store);
     const snapshot = await store.snapshot();
     const leftTaken = pointers.rowsJoinedWhere(cards).same("to", "to").rows();
-    const rightTaken = cards.rowsJoinedIfAnyWhere(pointers).same("to", "to").rows();
+    const rightTaken = cards.rowsLeftJoinedWhere(pointers).same("to", "to").rows();
     const side = schema("Side", { side: optional(link()) });
     const refusalOf = (title: string, name: string) =>
       `a row of ${title} holds under ${name} the link of a row that is no object, which tables do not read`;
@@ -229,13 +229,13 @@ describe("the rows joined where fields hold the same that a table queryable read
       [refusalOf("Entry", "left"), leftTaken.rowsWhere("left", new LinkValue(card.link))],
       [refusalOf("Entry", "left"), leftTaken.rowsTaking(side).field("side", "left").rows()],
       [refusalOf("Entry", "left"), leftTaken.union(leftTaken)],
-      [refusalOf("Entry If Any", "right"), rightTaken.rowsWhere("right", new LinkValue(card.link))],
-      [refusalOf("Entry If Any", "right"), rightTaken.rowsTaking(side).field("side", "right").rows()],
-      [refusalOf("Entry If Any", "right"), rightTaken.union(rightTaken)],
+      [refusalOf("Left Joined Entry", "right"), rightTaken.rowsWhere("right", new LinkValue(card.link))],
+      [refusalOf("Left Joined Entry", "right"), rightTaken.rowsTaking(side).field("side", "right").rows()],
+      [refusalOf("Left Joined Entry", "right"), rightTaken.union(rightTaken)],
     ];
 
     await expect(queryable.rowsOf(snapshot, leftTaken)).rejects.toThrow(refusalOf("Entry", "left"));
-    await expect(queryable.rowsOf(snapshot, rightTaken)).rejects.toThrow(refusalOf("Entry If Any", "right"));
+    await expect(queryable.rowsOf(snapshot, rightTaken)).rejects.toThrow(refusalOf("Left Joined Entry", "right"));
     for (const [refusal, rows] of reading) {
       await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
       await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
@@ -262,14 +262,14 @@ describe("the rows joined where fields hold the same that a table queryable read
     const queryable = new TableQueryable(store);
     const snapshot = await store.snapshot();
     const refusal =
-      "entries of Entry If Any are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those";
+      "entries of Left Joined Entry are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those";
     const ofEach = cards
       .groupedBy("to")
-      .rowsOfEachGroup((group) => cards.rowsJoinedIfAnyWhere(group).same("at", "at").rows());
+      .rowsOfEachGroup((group) => cards.rowsLeftJoinedWhere(group).same("at", "at").rows());
     const ofInnerGroups = cards
       .groupedBy("to")
       .rowsOfEachGroup((group) =>
-        group.groupedBy("name").rowsOfEachGroup((inner) => group.rowsJoinedIfAnyWhere(inner).same("at", "at").rows()),
+        group.groupedBy("name").rowsOfEachGroup((inner) => group.rowsLeftJoinedWhere(inner).same("at", "at").rows()),
       );
 
     for (const rows of [ofEach, ofInnerGroups]) {

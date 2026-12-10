@@ -4,12 +4,12 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   descending,
   type EntryData,
-  type EntryIfAnyData,
-  entryIfAnySchema,
   entrySchema,
   fieldsOrderingRows,
   type HeldBlobs,
   heldBlobs,
+  type LeftJoinedEntryData,
+  leftJoinedEntrySchema,
   NamedFunction,
   type OrderedRowData,
   type OrderingField,
@@ -19,8 +19,8 @@ import {
   type RowsGiven,
   rowsInIndexOrder,
   rowsJoinedAt,
-  rowsJoinedIfAnyWhere,
   rowsJoinedWhere,
+  rowsLeftJoinedWhere,
   rowsLinkedAt,
   rowsOfSchema,
   rowsOrderedAs,
@@ -430,16 +430,16 @@ describe("rows joined where fields hold the same", () => {
   });
 });
 
-describe("rows joined, if any, where fields hold the same", () => {
-  const receiptsWithParcels = receipts.rowsJoinedIfAnyWhere(parcels).same("at", "at").rows();
+describe("rows left joined where fields hold the same", () => {
+  const receiptsWithParcels = receipts.rowsLeftJoinedWhere(parcels).same("at", "at").rows();
 
   it("are entries of a schema of their own, which the types say may leave out the link of the row on the right", () => {
-    expect(receiptsWithParcels.rowSchema).toBe(entryIfAnySchema);
-    expect(entryIfAnySchema.link).not.toBe(entrySchema.link);
-    expectTypeOf(receiptsWithParcels).toEqualTypeOf<Rows<EntryIfAnyData<DataOf<typeof receipt>, Parcel>>>();
+    expect(receiptsWithParcels.rowSchema).toBe(leftJoinedEntrySchema);
+    expect(leftJoinedEntrySchema.link).not.toBe(entrySchema.link);
+    expectTypeOf(receiptsWithParcels).toEqualTypeOf<Rows<LeftJoinedEntryData<DataOf<typeof receipt>, Parcel>>>();
     expect(receiptsWithParcels.expression).toEqual({
-      of: "rowsJoinedIfAnyWhere",
-      rowSchema: entryIfAnySchema,
+      of: "rowsLeftJoinedWhere",
+      rowSchema: leftJoinedEntrySchema,
       left: receipts.expression,
       right: parcels.expression,
       same: [["at", "at"]],
@@ -448,9 +448,9 @@ describe("rows joined, if any, where fields hold the same", () => {
 
   it("are no rows before two fields are told to hold the same, and are refused as the other entries are", () => {
     // @ts-expect-error no two fields are told yet.
-    expect(receipts.rowsJoinedIfAnyWhere(parcels).rows).toBeUndefined();
+    expect(receipts.rowsLeftJoinedWhere(parcels).rows).toBeUndefined();
     // @ts-expect-error a receipt holds an integer under `at`, and a parcel a link under `to`.
-    expect(() => receipts.rowsJoinedIfAnyWhere(parcels).same("at", "to").rows()).toThrow(
+    expect(() => receipts.rowsLeftJoinedWhere(parcels).same("at", "to").rows()).toThrow(
       "a row of Receipt holds integer under at and one of Parcel holds link under to",
     );
   });
@@ -466,7 +466,7 @@ describe("rows joined, if any, where fields hold the same", () => {
     expect(taken.rowSchema).toBe(met);
     // @ts-expect-error an entry may leave out the link of the row on the right.
     expect(() => receiptsWithParcels.rowsTaking(moment).fieldAt("at", "right", "at")).toThrow(
-      "the field at of Moment takes a field of what right links to, which a row of Entry If Any may leave out",
+      "the field at of Moment takes a field of what right links to, which a row of Left Joined Entry may leave out",
     );
     // @ts-expect-error a string is taken for an integer.
     expect(() => receiptsWithParcels.rowsTaking(met).fieldAt("weight", "right", "note")).toThrow(
@@ -480,12 +480,12 @@ describe("rows joined, if any, where fields hold the same", () => {
     expect(taken.rowSchema).toBe(paired);
     // @ts-expect-error an entry may leave out the link of the row on the right.
     expect(() => receiptsWithParcels.rowsTaking(paired).field("receipt", "right")).toThrow(
-      "the field receipt of Paired takes the field right, which a row of Entry If Any may leave out",
+      "the field receipt of Paired takes the field right, which a row of Left Joined Entry may leave out",
     );
   });
 
   it("hold on the right no link that members are read at or rows are joined at, which the types refuse as well", () => {
-    const refusal = "a row of Entry If Any may hold no link under right";
+    const refusal = "a row of Left Joined Entry may hold no link under right";
     // @ts-expect-error an entry may leave out the link of the row on the right.
     expect(() => receiptsWithParcels.linksAt("right")).toThrow(refusal);
     // @ts-expect-error an entry may leave out the link of the row on the right.
@@ -496,7 +496,7 @@ describe("rows joined, if any, where fields hold the same", () => {
   it("are declared of expressions of different kinds, which the types take", () => {
     const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
     const light = rowsWhere(held, "weight", 2);
-    const joined = rowsJoinedIfAnyWhere(light, held, [["at", "at"]]);
+    const joined = rowsLeftJoinedWhere(light, held, [["at", "at"]]);
     expectTypeOf(joined.left).toEqualTypeOf<typeof light | typeof held>();
     expect([joined.left, joined.right]).toEqual([light, held]);
   });
@@ -832,13 +832,13 @@ describe("the rows that rows link to under a field", () => {
 
   it("are those on that side of rows joined where fields hold the same, of either kind, also of entries that were compared", () => {
     const joined = receipts.rowsJoinedWhere(parcels).same("at", "at").rows();
-    const joinedIfAny = receipts.rowsJoinedIfAnyWhere(parcels.rowsWhere("at", 1)).same("at", "at").rows();
+    const leftJoined = receipts.rowsLeftJoinedWhere(parcels.rowsWhere("at", 1)).same("at", "at").rows();
     expect(rowsLinkedAt(joined.expression, "left")).toBe(receipts.expression);
     expect(rowsLinkedAt(joined.rowsWhere("left", new LinkValue(parcel.link)).expression, "right")).toBe(
       parcels.expression,
     );
-    expect(rowsLinkedAt(joinedIfAny.expression, "left")).toBe(receipts.expression);
-    expect(rowsLinkedAt(joinedIfAny.expression, "right")).toMatchObject({ of: "rowsWhere", field: "at", value: 1 });
+    expect(rowsLinkedAt(leftJoined.expression, "left")).toBe(receipts.expression);
+    expect(rowsLinkedAt(leftJoined.expression, "right")).toMatchObject({ of: "rowsWhere", field: "at", value: 1 });
     expect(rowsLinkedAt(joined.expression, "at")).toBeUndefined();
   });
 

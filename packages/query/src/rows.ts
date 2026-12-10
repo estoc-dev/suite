@@ -1,4 +1,4 @@
-import type { EncodedObject, LinkValue, Schema, ValueMap } from "@estoc/object";
+import type { EncodedObject, LinkValue, Schema, SetValue, ValueMap } from "@estoc/object";
 import {
   type ComparedValue,
   type EntryData,
@@ -60,8 +60,18 @@ export type FieldJoinedWith<G extends ValueMap, T> = [ValueComparedWith<T>] exte
         : never;
     }[keyof G & string];
 
-/** why: links are compared as addresses, so a link is compared with one that is said to lead to anything else. */
-type ValueOrdered<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : T;
+type ItemOrdered<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : T;
+
+/**
+ * why: links are compared as addresses, so a link, or an array or a set of links, is compared with one
+ * that is said to lead to anything else.
+ */
+type ValueOrdered<T> =
+  T extends SetValue<infer I>
+    ? SetValue<ItemOrdered<I>>
+    : T extends readonly (infer I)[]
+      ? readonly ItemOrdered<I>[]
+      : ItemOrdered<T>;
 
 /** why: a field that may be left out is taken by the type of what it holds, since a row that leaves it out is not kept. */
 export type FieldOrderedWith<F extends ValueMap, T> = {

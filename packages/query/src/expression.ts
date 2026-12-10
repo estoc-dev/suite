@@ -186,8 +186,8 @@ export interface RowsWithin<R, F extends ValueMap = ValueMap> extends RowsGiven<
 }
 
 /**
- * - must: the queryable compares the two values in the order it puts rows in, so a row is kept where the
- *   value under `field` comes no later than that under `boundField`.
+ * - must: the queryable compares the two values in the order that `ascending` puts rows in, so a row is
+ *   kept where the value under `field` comes no later than that under `boundField`.
  * - why: a row that leaves either field out is not kept, whatever place an order gives it, as a value
  *   left out comes before or after no other.
  */

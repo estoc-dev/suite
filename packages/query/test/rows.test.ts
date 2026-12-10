@@ -585,6 +585,10 @@ describe("rows where one field holds at most what another does", () => {
     to: optional(link()),
     stops: array(string()),
     marks: array(string()),
+    parcels: array(link<Parcel>()),
+    scans: array(link()),
+    seals: set(link<Parcel>()),
+    checks: set(link()),
     tag: any(),
     label: optional(any()),
   });
@@ -603,10 +607,12 @@ describe("rows where one field holds at most what another does", () => {
     });
   });
 
-  it("are declared by fields that may be left out, by links whatever each is said to lead to, and by fields of any type", () => {
+  it("are declared by fields that may be left out, by links whatever each is said to lead to, also in an array or a set, and by fields of any type", () => {
     expect(legs.rowsAtMost("sent", "received").expression).toMatchObject({ field: "sent", boundField: "received" });
     expect(legs.rowsAtMost("from", "to").expression).toMatchObject({ field: "from", boundField: "to" });
     expect(legs.rowsAtMost("stops", "marks").expression).toMatchObject({ field: "stops", boundField: "marks" });
+    expect(legs.rowsAtMost("parcels", "scans").expression).toMatchObject({ field: "parcels", boundField: "scans" });
+    expect(legs.rowsAtMost("checks", "seals").expression).toMatchObject({ field: "checks", boundField: "seals" });
     expect(legs.rowsAtMost("label", "tag").expression).toMatchObject({ field: "label", boundField: "tag" });
   });
 
@@ -623,6 +629,14 @@ describe("rows where one field holds at most what another does", () => {
     // @ts-expect-error a leg holds strings under `stops` and a link under `to`.
     expect(() => legs.rowsAtMost("stops", "to")).toThrow(
       `a row of Leg holds array of string under stops and link under to, ${refusal}`,
+    );
+    // @ts-expect-error a leg holds an array of links under `parcels` and a set of links under `seals`.
+    expect(() => legs.rowsAtMost("parcels", "seals")).toThrow(
+      `a row of Leg holds array of link under parcels and set of link under seals, ${refusal}`,
+    );
+    // @ts-expect-error a leg holds links under `parcels` and strings under `stops`.
+    expect(() => legs.rowsAtMost("parcels", "stops")).toThrow(
+      `a row of Leg holds array of link under parcels and array of string under stops, ${refusal}`,
     );
   });
 

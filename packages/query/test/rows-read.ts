@@ -1785,13 +1785,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
     it("hold a row whose values are the same with either field as the bound, one whose values differ with one field alone as the bound, and none that lacks either value", async () => {
       const { snapshot, queryable, namesIn } = await spansHeld();
       const [toLast, toFirst] = [spans.rowsAtMost("first", "last"), spans.rowsAtMost("last", "first")];
-      expect([...(await namesIn(toLast)), ...(await namesIn(toFirst))].toSorted()).toEqual([
-        "even",
-        "even",
-        "falling",
-        "rising",
-      ]);
-      expect(await queryable.rowCountOf(snapshot, toLast)).toBe(2);
+      const [namesToLast, namesToFirst] = [await namesIn(toLast), await namesIn(toFirst)];
+      expect([...namesToLast, ...namesToFirst].toSorted()).toEqual(["even", "even", "falling", "rising"]);
+      expect(await queryable.rowCountOf(snapshot, toLast)).toBe(namesToLast.length);
+      expect(await queryable.rowCountOf(snapshot, toFirst)).toBe(namesToFirst.length);
     });
 
     it("hold a row where its value under the field comes no later than that under the bound in the order the queryable puts rows in, under fields of each type", async () => {
@@ -1802,6 +1799,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
         [boolean(), [true, false]],
         [link(), [toThere, toHere]],
         [array(integer()), [[10], [], [3, 1], [2]]],
+        [set(integer()), [setOf([10]), setOf([]), setOf([3, 1]), setOf([2])]],
         [any(), [true, "b", 3, [1], toHere, "", Uint8Array.of(1), -1, { a: 1 }, false, toHere.link]],
       ];
       for (const [valueField, values] of valuesOfFields)

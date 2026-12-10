@@ -1320,7 +1320,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       );
     });
 
-    it("are not read as the rows they link to where a union of two orders tells none, and nothing is read before that is told", async () => {
+    it("are not read as the rows they link to where they are a union of two orders, and nothing is read before that is told", async () => {
       const { snapshot, queryable } = await recordedStore();
       const rowsRead: unknown[] = [];
       const recording: Queryable = {
@@ -1331,7 +1331,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
         rowCountOf: (readSnapshot, rows) => queryable.rowCountOf(readSnapshot, rows),
       };
       await expect(rowsInOrderOf(recording, snapshot, ordered.union(ordered))).rejects.toThrow(
-        "nothing tells which rows these ordered rows are of",
+        "rows of Ordered Row are not those of one ordering",
       );
       expect(rowsRead).toEqual([]);
     });
@@ -1451,6 +1451,14 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
           ),
         ),
       );
+    });
+
+    it("are not read as the rows they are items of in the order of their indexes, as an index is the place of an item in one array alone", async () => {
+      const { snapshot, queryable } = await routesHeld();
+      for (const items of [stops, stops.rowsWithin("index", 0, 1)])
+        await expect(rowsInOrderOf(queryable, snapshot, items)).rejects.toThrow(
+          "rows of Item are not those of one ordering",
+        );
     });
 
     it("are read within what is given of each group", async () => {

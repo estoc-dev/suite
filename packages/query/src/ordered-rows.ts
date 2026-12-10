@@ -1,6 +1,6 @@
 import type { EncodedObject, Link, ValueMap } from "@estoc/object";
 import type { Snapshot } from "@estoc/store";
-import { type OrderedRowData, rowsLinkedAt } from "./expression.ts";
+import { type OrderedRowData, orderingOf } from "./expression.ts";
 import type { Queryable } from "./queryable.ts";
 import type { Rows } from "./rows.ts";
 
@@ -22,10 +22,9 @@ export function rowsOrderedAs<F extends ValueMap>(
 }
 
 function rowsOrderedIn<F extends ValueMap>(orderedRows: Rows<OrderedRowData<F>>): Rows<F> {
-  const rowsLinked = rowsLinkedAt(orderedRows.expression, "row");
-  if (rowsLinked === undefined) throw new Error("nothing tells which rows these ordered rows are of");
+  const { rows } = orderingOf(orderedRows.expression);
   // why: the compiler is told what an ordered row links to, and the expression is asked which schema that is.
-  return orderedRows.linksAt("row").rowsOf(rowsLinked.rowSchema) as Rows<ValueMap> as Rows<F>;
+  return orderedRows.linksAt("row").rowsOf(rows.rowSchema) as Rows<ValueMap> as Rows<F>;
 }
 
 /**

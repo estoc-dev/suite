@@ -16,13 +16,13 @@ import {
   leftJoinedEntrySchema,
   type OrderedRowData,
   orderedRowSchema,
+  orderingOf,
   type RowsJoinedWhere,
   type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
   type RowsOfGroup,
   type RowsOrderedBy,
   rowsInIndexOrder,
-  rowsLinkedAt,
 } from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import { type Collection, expressionOf, rowsExpressionOf, type UniformCollection } from "./collection.ts";
@@ -102,10 +102,8 @@ export class Source {
     orderedRows: UniformCollection<OrderedRowData<F>>,
   ): Promise<EncodedObject<F>[]> {
     const expression = this.#readable(rowsExpressionOf(orderedRows));
-    const rowsLinked = rowsLinkedAt(expression, "row");
-    if (rowsLinked === undefined) throw new Error("nothing tells which rows these ordered rows are of");
     // why: the compiler is told what an ordered row links to, and the expression is asked which schema that is.
-    const rowSchema = rowsLinked.rowSchema as Schema<ValueMap> as Schema<F>;
+    const rowSchema = orderingOf(expression).rows.rowSchema as Schema<ValueMap> as Schema<F>;
     const links = rowsInIndexOrder(await this.#objectsOf(expression)).map(({ data }) => data.row.link);
     return decodedRows(rowSchema, await this.#backend.objectsOf({ of: "listed", links: new Set(links) }));
   }

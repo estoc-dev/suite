@@ -160,7 +160,7 @@ export interface RowsOrderedBy<R, F extends ValueMap = ValueMap> extends RowsGiv
 
 /**
  * - why: one schema for the items of every array and set, as for the entries of every join. Which rows
- *   they are items of and what they link to is told by the expression and by the types.
+ *   they are items of is told by the expression and by the types, and what they link to by the types alone.
  * - why: an item holds its index as well, so two items of an array that hold the same are two rows.
  */
 export const itemSchema = schema("Item", { row: link(), index: integer(), item: link() });
@@ -261,6 +261,23 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
       return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind> | RowsWithin<RowsOfAnyKind>).rows, field);
     default:
       return undefined;
+  }
+}
+
+/**
+ * why: told by the kind of the rows and not by the rows `row` links to, as the items of an array link to
+ * a row under `row` and hold an index, which is their place in that array alone.
+ */
+export function orderingOf(rows: RowsOfAnyKind): RowsOrderedBy<RowsGiven> {
+  switch (rows.of) {
+    case "rowsOrderedBy":
+      return rows as RowsOrderedBy<RowsGiven>;
+    case "rowsWhere":
+    case "rowsWithin":
+    case "rowsOfGroup":
+      return orderingOf((rows as RowsWhere<RowsOfAnyKind> | RowsWithin<RowsOfAnyKind>).rows);
+    default:
+      throw new Error(`rows of ${rows.rowSchema.document.title} are not those of one ordering`);
   }
 }
 

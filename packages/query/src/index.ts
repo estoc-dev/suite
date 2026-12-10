@@ -22,6 +22,7 @@ export {
   type OrderedRowData,
   type OrderingField,
   orderedRowSchema,
+  orderingOf,
   type RowsExpression,
   type RowsGiven,
   type RowsJoinedAt,

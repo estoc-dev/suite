@@ -429,39 +429,34 @@ export function describeBackend(name: string, openNew: () => Promise<BackendPair
       );
       const left: RowsQuery = { of: "outcomeRows", steps: stepsOf(mapping, input) };
       const right: RowsQuery = { of: "outcomeRows", steps: stepsOf(otherMapping, input) };
-      const named = (sides: readonly (readonly [Link<unknown>, Link<unknown> | undefined])[]) =>
-        sides.map(([leftRow, rightRow]) => [leftRow, rightRow]);
-      const bySize = [
-        { rows: left, fields: ["size"] },
-        { rows: right, fields: ["count"] },
-      ] as const;
+      const bySize = [["size", "count"]] as const;
       const byBoth = [
-        { rows: left, fields: ["size", "name"] },
-        { rows: right, fields: ["count", "label"] },
+        ["size", "count"],
+        ["name", "label"],
       ] as const;
 
-      expect(named(await backend.outcomes.sidesHoldingSame(...bySize))).toEqual([
+      expect(await backend.outcomes.sidesHoldingSame(left, right, bySize)).toEqual([
         [linkTo("one"), linkTo("near")],
         [linkTo("one"), linkTo("twin")],
         [linkTo("two"), linkTo("far")],
       ]);
-      expect(named(await backend.outcomes.sidesHoldingSame(...byBoth))).toEqual([
+      expect(await backend.outcomes.sidesHoldingSame(left, right, byBoth)).toEqual([
         [linkTo("one"), linkTo("near")],
         [linkTo("two"), linkTo("far")],
       ]);
-      expect(named(await backend.outcomes.sidesIfAnyHoldingSame(...byBoth))).toEqual([
+      expect(await backend.outcomes.sidesIfAnyHoldingSame(left, right, byBoth)).toEqual([
         [linkTo("one"), linkTo("near")],
         [linkTo("two"), linkTo("far")],
         [linkTo("three"), undefined],
         [linkTo("four"), undefined],
         [linkTo("five"), undefined],
       ]);
-      const ofNone = { rows: { of: "listed", links: new Set<Link<unknown>>() }, fields: ["count"] } as const;
-      expect(await backend.outcomes.sidesHoldingSame(bySize[0], ofNone)).toEqual([]);
-      expect(named(await backend.outcomes.sidesIfAnyHoldingSame(bySize[0], ofNone))).toEqual(
+      const none: RowsQuery = { of: "listed", links: new Set<Link<unknown>>() };
+      expect(await backend.outcomes.sidesHoldingSame(left, none, bySize)).toEqual([]);
+      expect(await backend.outcomes.sidesIfAnyHoldingSame(left, none, bySize)).toEqual(
         ["one", "two", "three", "four", "five"].map((row) => [linkTo(row), undefined]),
       );
-      expect(await backend.outcomes.sidesIfAnyHoldingSame(ofNone, bySize[1])).toEqual([]);
+      expect(await backend.outcomes.sidesIfAnyHoldingSame(none, right, bySize)).toEqual([]);
     });
 
     it("gives the rows of several put together each once, where it first comes going through them in turn", async () => {

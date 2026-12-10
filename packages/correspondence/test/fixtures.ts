@@ -159,12 +159,12 @@ export async function messagesIn(
 
 export async function messagesWithOutboundIn(
   queryable: CollectionQueryable,
-): Promise<[message: Link<unknown>, hasOutbound: boolean][]> {
-  const listed: [message: Link<unknown>, hasOutbound: boolean][] = [];
+): Promise<[message: Link<unknown>, outboundBundle: Link<unknown> | undefined][]> {
+  const listed: [message: Link<unknown>, outboundBundle: Link<unknown> | undefined][] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
     .rowsInOrderOf(messages.orderedBy("at", "message")))
-    listed.push([data.message.link, data.outboundBundle !== undefined]);
+    listed.push([data.message.link, data.outboundBundle?.link]);
   return listed;
 }
 
@@ -176,7 +176,7 @@ export interface ListedGivenCard {
   readonly name: string;
   readonly mailbox: Link<unknown>;
   readonly at: number;
-  readonly hasOutbound: boolean;
+  readonly outboundBundle: Link<unknown> | undefined;
 }
 
 export async function givenCardsIn(
@@ -195,7 +195,7 @@ export async function givenCardsIn(
       name: data.name,
       mailbox: data.mailbox.link,
       at: data.at,
-      hasOutbound: data.outboundBundle !== undefined,
+      outboundBundle: data.outboundBundle?.link,
     });
   return listed;
 }

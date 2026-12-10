@@ -3,7 +3,7 @@ import { perform } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";
-import { writeTextMessage } from "../src/index.ts";
+import { chatMessages, writeTextMessage } from "../src/index.ts";
 import { chatMessagesIn, chatters, identifierOf, sayText, textRequestOf } from "./chatters.ts";
 
 async function aliceAndBob(correspondents = chatters()) {
@@ -35,12 +35,14 @@ describe("the chat messages of a store", () => {
     ]);
   });
 
-  it("list a text that the store wrote as with no Outbound until the store sends it", async () => {
+  it("list a text that the store wrote as with no Outbound until the store sends it, and then with the message as the bundle that its Outbound names", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
     await perform(alice.tasks, sendMessage, result.data, alice.environment);
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
+    const rows = await alice.queryable.sourceAt(await alice.queryable.store.snapshot()).rowsOf(chatMessages);
+    expect(rows.map(({ data }) => data.outboundBundle?.link)).toEqual([result.data.message.link]);
   });
 
   it("list a text of one whose card the store did not record", async () => {

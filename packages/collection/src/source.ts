@@ -45,7 +45,6 @@ import {
   mappingTaking,
 } from "./mapping.ts";
 import {
-  type FieldsOfRows,
   type KeptObject,
   type ListedQuery,
   type MemberQuery,
@@ -268,24 +267,17 @@ export class Source {
     joined: RowsJoinedWhere<RowsExpression> | RowsJoinedIfAnyWhere<RowsExpression>,
     groups: GroupsAtHand,
   ): Promise<ListedQuery> {
-    const { left, right, same } = joined;
-    const fieldsOfLeft: FieldsOfRows = {
-      rows: await this.#rowsQueryOf(left, groups),
-      fields: same.map(([field]) => field),
-    };
-    const fieldsOfRight: FieldsOfRows = {
-      rows: await this.#rowsQueryOf(right, groups),
-      fields: same.map(([, rightField]) => rightField),
-    };
+    const { same } = joined;
+    const [left, right] = [await this.#rowsQueryOf(joined.left, groups), await this.#rowsQueryOf(joined.right, groups)];
     if (joined.of === "rowsJoinedWhere") {
-      const sides = await this.#backend.sidesHoldingSame(fieldsOfLeft, fieldsOfRight);
+      const sides = await this.#backend.sidesHoldingSame(left, right, same);
       return this.#rowsListed(
         sides.map(([leftRow, rightRow]) =>
           encodeObject(entrySchema, { left: linkTo(leftRow), right: linkTo(rightRow) }),
         ),
       );
     }
-    const sides = await this.#backend.sidesIfAnyHoldingSame(fieldsOfLeft, fieldsOfRight);
+    const sides = await this.#backend.sidesIfAnyHoldingSame(left, right, same);
     return this.#rowsListed(
       sides.map(([leftRow, rightRow]) =>
         encodeObject(

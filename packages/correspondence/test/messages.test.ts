@@ -148,12 +148,12 @@ describe("the messages of a store, as to whether it records an Outbound of each"
   it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob);
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, undefined]]);
 
     await perform(alice.tasks, send, sendRequestOf(message, bob), alice.environment);
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, true]]);
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, message.link]]);
     await receiveWhatWaits(bob);
-    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, undefined]]);
   });
 
   it("list a message that came in as with none when the Outbound that its sender recorded came in too", async () => {
@@ -164,8 +164,8 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     await receiveWhatWaits(bob);
 
     expect((await readObject(bob.queryable.store, outbound.link, outboundSchema)).data.bundle).toEqual(message);
-    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, false]]);
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, true]]);
+    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, undefined]]);
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, message.link]]);
   });
 
   it("list a message that came in as with one once the store sends it on, to whichever mailbox", async () => {
@@ -178,8 +178,8 @@ describe("the messages of a store, as to whether it records an Outbound of each"
 
     await perform(bob.tasks, send, sendRequestOf(message, carol), bob.environment);
     await receiveWhatWaits(carol);
-    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, true]]);
-    expect(await messagesWithOutboundIn(carol.queryable)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, message.link]]);
+    expect(await messagesWithOutboundIn(carol.queryable)).toEqual([[message.link, undefined]]);
   });
 
   it("list a message as with none after a send of it that the mailbox turned back", async () => {
@@ -189,7 +189,7 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     await expect(perform(alice.tasks, send, sendRequestOf(message, bob), alice.environment)).rejects.toThrow(
       UndeliveredMessage,
     );
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, false]]);
+    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, undefined]]);
   });
 
   it("list once a message that the store sent twice, next to one that it wrote and did not send", async () => {
@@ -199,8 +199,8 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     await perform(alice.tasks, send, sendRequestOf(sent, bob), alice.environment);
     const unsent = await write(alice, bob, "lunch at noon?");
     expect(await messagesWithOutboundIn(alice.queryable)).toEqual([
-      [sent.link, true],
-      [unsent.link, false],
+      [sent.link, sent.link],
+      [unsent.link, undefined],
     ]);
   });
 });

@@ -98,6 +98,10 @@ const columnNameOf = (fieldName: string): string => fieldName.replace(/[A-Z]/g, 
 function requireColumnOfEachField({ document }: Schema): void {
   const fieldNames = new Map<string, string>();
   for (const fieldName of Object.keys(document.fields)) {
+    if (fieldName.startsWith("_"))
+      throw new Error(
+        `${document.title} has the field ${fieldName}, and tables keep the columns named from an underscore for what they add to a row`,
+      );
     const other = fieldNames.get(columnNameOf(fieldName));
     if (other !== undefined)
       throw new Error(`${document.title} has the fields ${other} and ${fieldName}, which are one column of a table`);

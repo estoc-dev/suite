@@ -1,5 +1,6 @@
 import { type EncodedObject, LinkValue, type Schema, type ValueMap } from "@estoc/object";
 import {
+  type ComparedValue,
   type EntryData,
   type FieldGiving,
   type FieldGivingAt,
@@ -11,6 +12,7 @@ import {
   type NamedFunction,
   type OrderedRowData,
   type OrderingField,
+  requireKeyAt,
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfEachGroup,
@@ -78,13 +80,6 @@ function entriesOf<F extends ValueMap, C extends Collection>(
   const rows = rowsJoinedAt(rowsExpressionOf(left), field, reach, expressionOf(right));
   // why: the compiler works out what a member is of every collection together, and so of none.
   return new UniformCollection(rows) as UniformCollection<EntryData<F>> as UniformCollection<EntryData<F, MemberOf<C>>>;
-}
-
-function requireValueUnder({ document }: Schema, field: string): void {
-  const rowField = Object.hasOwn(document.fields, field) ? document.fields[field] : undefined;
-  if (rowField === undefined) throw new Error(`a row of ${document.title} has no field ${field}`);
-  if (rowField.optional === true)
-    throw new Error(`a row of ${document.title} may leave out ${field}, and each row grouped has a key`);
 }
 
 export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
@@ -158,8 +153,8 @@ export class UniformCollection<F extends ValueMap> extends Collection {
    * why: a group holds every row of its value among the blobs of the source, so it is worked out
    * each time the collection is read and is kept as the outcome of no step.
    */
-  groupedBy<N extends keyof F & string>(field: N): GroupedCollection<F> {
-    requireValueUnder(this.#rows.rowSchema, field);
+  groupedBy<N extends FieldGiving<F, ComparedValue>>(field: N): GroupedCollection<F> {
+    requireKeyAt(this.#rows.rowSchema, field);
     return new GroupedCollection(this.#rows, field);
   }
 

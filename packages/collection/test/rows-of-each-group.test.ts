@@ -1,4 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { NamedFunction } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
@@ -62,10 +63,35 @@ describe("the rows given of each group that a collection queryable reads", () =>
     expect((await source.rowsInOrderOf(firstOfEach.orderedBy("row"))).map(({ data }) => data.index)).toEqual([0, 0]);
   });
 
-  it("are monotone where what is given of a group is, and not where its rows are put in order", () => {
+  it("are monotone where the rows grouped and what is given of a group both are", () => {
     const grouped = shops.groupedBy("home");
+    const firstShops = shops.orderedBy("name").rowsWithin("index", 0, 1).linksAt("row").rowsOf(shop);
     expect(grouped.rowsOfEachGroup((group) => group.rowsWhere("count", 2)).isMonotone).toBe(true);
     expect(grouped.rowsOfEachGroup((group) => group.linksAt("home").rowsOf(place)).isMonotone).toBe(true);
+    expect(grouped.rowsOfEachGroup(() => places).isMonotone).toBe(true);
     expect(grouped.rowsOfEachGroup((group) => group.orderedBy("name")).isMonotone).toBe(false);
+    expect(firstShops.groupedBy("home").rowsOfEachGroup(() => places).isMonotone).toBe(false);
+  });
+
+  it("are none once the rows grouped are, where they read none of the group", async () => {
+    const firstShops = shops.orderedBy("name").rowsWithin("index", 0, 1).linksAt("row").rowsOf(shop);
+    const placesWhereFirstIsShut = firstShops
+      .rowsWhere("name", "shut")
+      .groupedBy("home")
+      .rowsOfEachGroup(() => places);
+    expect(await (await sourceHolding(shut, porto)).memberCountOf(placesWhereFirstIsShut)).toBe(1);
+    expect(await (await sourceHolding(shut, porto, open, lisbon)).memberCountOf(placesWhereFirstIsShut)).toBe(0);
+  });
+
+  it("are refused of a function that the table of functions lacks, whether or not there is a group", async () => {
+    const lacking = new NamedFunction(crypto.randomUUID(), "lacking", shout, () => []);
+    const shouts = shops.groupedBy("count").rowsOfEachGroup((group) => group.linksAt("home").rowsOfFunction(lacking));
+    const refusal = `rows of Shout of the function named ${lacking.name}, and the table of functions holds none`;
+
+    for (const source of [await sourceHolding(), await sourceHolding(open, lisbon)]) {
+      await expect(source.rowsOf(shouts)).rejects.toThrow(refusal);
+      await expect(source.memberCountOf(shouts)).rejects.toThrow(refusal);
+      await expect(source.membersOf(shouts)).rejects.toThrow(refusal);
+    }
   });
 });

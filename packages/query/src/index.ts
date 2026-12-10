@@ -27,6 +27,7 @@ export {
   type RowsUnion,
   type RowsWhere,
   type RowsWithin,
+  requireKeyAt,
   requireLinkAt,
   rowsJoinedAt,
   rowsLinkedAt,

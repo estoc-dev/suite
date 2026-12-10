@@ -209,7 +209,6 @@ function sqlRowsOrdered({ rows, by }: OrderedRows, within: Scope): Sql {
     direction === "descending" ? sql`ordered.${quoted(field)} DESC` : sql`ordered.${quoted(field)}`,
   );
   const order = joined([...values, ...(givesObjects(rows) ? [sql`ordered._source`] : [])], ", ");
-  // why: the rows of each group have indexes of their own, from zero.
   const keys = keysOf(within, groupsReadBy(rows), verbatim("ordered"));
   const groups = keys.length === 0 ? sql`` : sql`PARTITION BY ${joined(keys, ", ")} `;
   const columns = [

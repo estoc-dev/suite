@@ -70,6 +70,30 @@ describe("the rows a table queryable reads", () => {
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
+  it("are refused of a schema with a field named from an underscore, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+
+    for (const fieldName of ["_source", "_place", "_group0", "_"]) {
+      const named = schema("Named", { bucket: string(), at: integer(), [fieldName]: integer() });
+      const refusal = `Named has the field ${fieldName}, and tables keep the columns named from an underscore`;
+      const firstOfEachBucket = heldBlobs
+        .rowsOf(named)
+        .groupedBy("bucket")
+        .rowsOfEachGroup((group) => group.orderedBy("at").rowsWithin("index", 0, 1));
+      const taken = cards.rowsTaking(named).field("bucket", "name").field("at", "at").field(fieldName, "at").rows();
+
+      for (const rows of [heldBlobs.rowsOf(named), taken]) {
+        await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
+        await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+      }
+      await expect(queryable.rowsOf(snapshot, firstOfEachBucket)).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, firstOfEachBucket)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
   it("are refused where a function gives them or any rows they read, and no table is made", async () => {
     const cardsOfBlob = new NamedFunction(crypto.randomUUID(), "cards", card, () => []);
     const given = heldBlobs.rowsOfFunction(cardsOfBlob);

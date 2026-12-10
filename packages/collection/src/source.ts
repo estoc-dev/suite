@@ -23,7 +23,13 @@ import {
 } from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import { type Collection, expressionOf, rowsExpressionOf, type UniformCollection } from "./collection.ts";
-import type { MembersExpression, RowsExpression } from "./expression.ts";
+import {
+  type MembersExpression,
+  membersReadWithin,
+  type RowsExpression,
+  refuseGroupOutside,
+  requireEachGroupAtHand,
+} from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep, valuesByFieldOf } from "./kept-steps.ts";
 import {
@@ -80,7 +86,7 @@ export class Source {
    * `orderedBy`, which gives each row its index.
    */
   async rowsOf<F extends ValueMap>(rows: UniformCollection<F>): Promise<EncodedObject<F>[]> {
-    return this.#objectsOf(rowsExpressionOf(rows));
+    return this.#objectsOf(this.#readable(rowsExpressionOf(rows)));
   }
 
   /**
@@ -90,7 +96,7 @@ export class Source {
   async rowsInOrderOf<F extends ValueMap>(
     orderedRows: UniformCollection<OrderedRowData<F>>,
   ): Promise<EncodedObject<F>[]> {
-    const expression = rowsExpressionOf(orderedRows);
+    const expression = this.#readable(rowsExpressionOf(orderedRows));
     const rowsLinked = rowsLinkedAt(expression, "row");
     if (rowsLinked === undefined) throw new Error("nothing tells which rows these ordered rows are of");
     // why: the compiler is told what an ordered row links to, and the expression is asked which schema that is.
@@ -100,12 +106,23 @@ export class Source {
   }
 
   async memberCountOf(members: Collection): Promise<number> {
-    return this.#backend.countOf(await this.#membersQueryOf(expressionOf(members)));
+    return this.#backend.countOf(await this.#membersQueryOf(this.#readable(expressionOf(members))));
   }
 
   /** must: of rows, the order the members come in is no part of what a collection gives, as with `rowsOf`. */
   async membersOf(members: Collection, stretch?: Stretch): Promise<Link<unknown>[]> {
-    return this.#backend.linksOf(await this.#membersQueryOf(expressionOf(members)), stretch);
+    return this.#backend.linksOf(await this.#membersQueryOf(this.#readable(expressionOf(members))), stretch);
+  }
+
+  /**
+   * why: asked of the whole expression before any of it is read, since what is given of each group is
+   * read where there is a group alone, and whether it can be read does not turn on what is kept.
+   */
+  #readable<E extends MembersExpression>(members: E): E {
+    requireEachGroupAtHand(members);
+    for (const read of membersReadWithin(members))
+      if (read.of === "rowsOfFunction") mappingOfIndex(read).boundTo(this.#functions);
+    return members;
   }
 
   async #objectsOf<F extends ValueMap>(
@@ -177,25 +194,14 @@ export class Source {
           return this.#orderedRowsOf(compared, groups, { start, end });
         return { of: "rowsWithin", rows: await this.#rowsQueryOf(compared, groups), field, start, end };
       }
-      case "rowsOfGroup": {
-        const rowsOfGroup = groups.get(rows);
-        if (rowsOfGroup === undefined)
-          throw new Error(
-            `the rows of a group of ${rows.rowSchema.document.title} are read outside what is given of each group`,
-          );
-        return rowsOfGroup;
-      }
+      case "rowsOfGroup":
+        return groups.get(rows) ?? refuseGroupOutside(rows);
       case "rowsOfEachGroup":
         return this.#rowsGivenOfEachGroup(rows, groups);
     }
   }
 
-  /**
-   * - why: the rows grouped are read once, and what is given is read of each group in turn with the
-   *   rows of that group listed, as the rows that hold one value under the field.
-   * - why: the rows given are listed as well, since a statement puts together fewer parts than there
-   *   may be groups.
-   */
+  /** why: the rows given are listed, since a statement puts together fewer parts than there may be groups. */
   async #rowsGivenOfEachGroup(
     { group, rows }: RowsOfEachGroup<RowsExpression>,
     groups: GroupsAtHand,
@@ -215,7 +221,6 @@ export class Source {
     return { of: "listed", links: given };
   }
 
-  /** why: the mapping is bound whether or not a step is taken, so whether a function is missing does not turn on what is kept. */
   async #outcomeRowsOf(
     members: MembersExpression,
     mapping: Mapping<ValueMap>,

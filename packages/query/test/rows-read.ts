@@ -1307,24 +1307,25 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       expect(await queryable.rowCountOf(await store.snapshot(), firstOfEach)).toBe(0);
     });
 
-    it("are refused where the rows of a group are read outside what is given of each group", async () => {
-      const { snapshot, queryable } = await storeOfSent();
+    it("are refused where the rows of a group are read outside what is given of that group, whether or not there are rows to group", async () => {
+      const emptyStore = newStore();
+      const empty = { snapshot: await emptyStore.snapshot(), queryable: queryableOn(emptyStore) };
       const rowsOfGroups: Rows<DataOf<typeof parcel>>[] = [];
       parcels.groupedBy("to").rowsOfEachGroup((group) => {
         rowsOfGroups.push(group);
         return group;
       });
       const [group] = rowsOfGroups as [Rows<DataOf<typeof parcel>>];
+      const givenOfAnotherGroup = parcels.groupedBy("at").rowsOfEachGroup((another) => another.union(group));
       const refusal = "the rows of a group of Parcel are read outside what is given of each group";
 
-      for (const rows of [group, group.rowsWhere("at", 10), parcels.union(group)]) {
-        await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
-        await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
-      }
+      for (const { snapshot, queryable } of [await storeOfSent(), empty])
+        for (const rows of [group, group.rowsWhere("at", 10), parcels.union(group), givenOfAnotherGroup]) {
+          await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
+          await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+        }
     });
-  });
 
-  describe("rows within a range of a field", () => {
     it("are those of the rows compared that hold an integer from the start on and below the end", async () => {
       const { snapshot, queryable } = await recordedStore();
       const atsWithin = async (start: number, end: number) =>

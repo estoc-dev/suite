@@ -248,7 +248,7 @@ function requireFieldComparedWith(rowSchema: Schema, name: string, value: Compar
     refuse("the value given holds a lone surrogate, which no string of an object does");
 }
 
-function requireKeyAt(rowSchema: Schema, name: string): void {
+export function requireKeyAt(rowSchema: Schema, name: string): void {
   const field = fieldOf(rowSchema, name);
   // why: a group is the rows that hold one value, so its key is a value that rows are compared with.
   if (field.optional === true || !comparedTypes.includes(typeNameOf(field)))

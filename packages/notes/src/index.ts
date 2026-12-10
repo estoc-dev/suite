@@ -1,5 +1,5 @@
 export { reviseNote, writeNote } from "./actions.ts";
-export { currentNoteVersions, notes, notesFunctions, noteVersions } from "./notes.ts";
+export { currentNoteVersions, notes, noteVersions } from "./notes.ts";
 export {
   type NoteData,
   type NoteObject,

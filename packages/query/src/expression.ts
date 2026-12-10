@@ -136,6 +136,26 @@ export interface RowsWithin<R, F extends ValueMap = ValueMap> extends RowsGiven<
   readonly end: number;
 }
 
+/**
+ * why: what is given of each group is told once, of rows that stand for those of any one group. So a
+ * group is the rows that hold one value under the field, and no object of its own.
+ */
+export interface RowsOfGroup<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsOfGroup";
+  readonly rows: R;
+  readonly field: string;
+}
+
+/**
+ * must: tell the rows of `group` within `rows` by the object it is and not by what it holds, as two
+ * groupings that are declared alike each have rows of their own.
+ */
+export interface RowsOfEachGroup<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsOfEachGroup";
+  readonly group: RowsOfGroup<R>;
+  readonly rows: R;
+}
+
 export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
 
 /**
@@ -150,7 +170,9 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsUnion<RowsExpression, F>
   | RowsJoinedAt<RowsExpression, RowsExpression | MembersExpression, F>
   | RowsOrderedBy<RowsExpression, F>
-  | RowsWithin<RowsExpression, F>;
+  | RowsWithin<RowsExpression, F>
+  | RowsOfGroup<RowsExpression, F>
+  | RowsOfEachGroup<RowsExpression, F>;
 
 type RowsOfAnyKind = RowsGiven & { readonly of: string };
 
@@ -176,6 +198,7 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
       return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind>).rows : undefined;
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsOfGroup":
       return rowsLinkedAt((rows as RowsWhere<RowsOfAnyKind> | RowsWithin<RowsOfAnyKind>).rows, field);
     default:
       return undefined;
@@ -223,6 +246,15 @@ function requireFieldComparedWith(rowSchema: Schema, name: string, value: Compar
   if (typeof value === "number" && !isInteger(value)) refuse("the value given is a number that no object holds");
   if (typeof value === "string" && hasLoneSurrogate(value))
     refuse("the value given holds a lone surrogate, which no string of an object does");
+}
+
+export function requireKeyAt(rowSchema: Schema, name: string): void {
+  const field = fieldOf(rowSchema, name);
+  // why: a group is the rows that hold one value, so its key is a value that rows are compared with.
+  if (field.optional === true || !comparedTypes.includes(typeNameOf(field)))
+    throw new Error(
+      `a row of ${rowSchema.document.title} may hold no link, string, integer or boolean under ${name}, which rows are grouped by`,
+    );
 }
 
 function requireIntegerAt(rowSchema: Schema, name: string): void {
@@ -380,4 +412,19 @@ export function rowsWithin<F extends ValueMap, R extends RowsGiven<F>>(
     if (!isInteger(bound))
       throw new Error(`a range is from one integer to another, and ${bound} is none an object holds`);
   return { of: "rowsWithin", rows, rowSchema: rows.rowSchema, field, start, end };
+}
+
+/**
+ * why: the rows of a group are made here for each call, so those of one grouping stand in what is given
+ * of that grouping alone.
+ */
+export function rowsOfEachGroup<R extends RowsGiven, F extends ValueMap, G extends ValueMap>(
+  rows: R & RowsGiven<F>,
+  field: string,
+  rowsGivenOf: (group: RowsOfGroup<R, F>) => R & RowsGiven<G>,
+): RowsOfEachGroup<R, G> {
+  requireKeyAt(rows.rowSchema, field);
+  const group: RowsOfGroup<R, F> = { of: "rowsOfGroup", rows, rowSchema: rows.rowSchema, field };
+  const given = rowsGivenOf(group);
+  return { of: "rowsOfEachGroup", rowSchema: given.rowSchema, group, rows: given };
 }

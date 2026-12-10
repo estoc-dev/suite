@@ -35,6 +35,7 @@ const rootBytes = objectFormat.encode(new ObjectValue(itself, rootDocument));
 
 export const rootSchema = new Schema<RootData>({ bytes: rootBytes, link: linkOf(rootBytes) }, rootDocument);
 
+/** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
 export function decodeSchema<F extends ValueMap = ValueMap>(bytes: Bytes<Schema>): Schema<F> {
   const blob: Uint8Array = bytes;
   const { link: objectLink, data } = decodeObject(blob, rootSchema);

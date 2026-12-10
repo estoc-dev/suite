@@ -70,6 +70,30 @@ describe("the rows a table queryable reads", () => {
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
+  it("are refused of a schema with a field named from an underscore, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+
+    for (const fieldName of ["_source", "_place", "_group0", "_"]) {
+      const named = schema("Named", { bucket: string(), at: integer(), [fieldName]: integer() });
+      const refusal = `Named has the field ${fieldName}, and tables keep the columns named from an underscore`;
+      const firstOfEachBucket = heldBlobs
+        .rowsOf(named)
+        .groupedBy("bucket")
+        .rowsOfEachGroup((group) => group.orderedBy("at").rowsWithin("index", 0, 1));
+      const taken = cards.rowsTaking(named).field("bucket", "name").field("at", "at").field(fieldName, "at").rows();
+
+      for (const rows of [heldBlobs.rowsOf(named), taken]) {
+        await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
+        await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+      }
+      await expect(queryable.rowsOf(snapshot, firstOfEachBucket)).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, firstOfEachBucket)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
   it("are refused where a function gives them or any rows they read, and no table is made", async () => {
     const cardsOfBlob = new NamedFunction(crypto.randomUUID(), "cards", card, () => []);
     const given = heldBlobs.rowsOfFunction(cardsOfBlob);
@@ -184,6 +208,45 @@ describe("the rows a table queryable reads", () => {
     expect(reached.map(({ link }) => link)).toEqual([first.link, second.link]);
     const moments = ofTaken.rowsTaking(moment).fieldAt("at", "right", "at").rows();
     expect((await queryable.rowsOf(snapshot, moments)).map(({ data }) => data.at).toSorted()).toEqual([1, 2]);
+  });
+});
+
+describe("the rows given of each group that a table queryable reads", () => {
+  it("are refused where a union puts rows of a group together with rows that read none of it, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal =
+      "a union of Card puts rows of a group together with rows that read none of it, which tables do not read";
+    const mixed = cards.groupedBy("to").rowsOfEachGroup((group) => group.union(cards.rowsWhere("at", 5)));
+
+    for (const rows of [mixed, mixed.rowsWhere("at", 5)]) {
+      await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are refused where they read none of the group, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal = "rows of Other are given of each group of Card and read none of it, which tables do not read";
+    const others = cards.groupedBy("to").rowsOfEachGroup(() => heldBlobs.rowsOf(other));
+
+    await expect(queryable.rowsOf(snapshot, others)).rejects.toThrow(refusal);
+    await expect(queryable.rowCountOf(snapshot, others)).rejects.toThrow(refusal);
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are read where a row of a group is joined to rows that read none of it", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const [first, second] = [cardOf({ at: 1 }), cardOf({ at: 2 })];
+    const linking = [first, second].map(({ link }, at) => cardOf({ at: 10 + at, to: new LinkValue(link) }));
+    await hold(store, first, second, ...linking);
+    const joined = cards.groupedBy("at").rowsOfEachGroup((group) => group.rowsJoinedAt("to", cards));
+    expect(await queryable.rowCountOf(await store.snapshot(), joined)).toBe(2);
   });
 });
 

@@ -64,10 +64,6 @@ export const signaturesHonoredAsOfArrivalOfIdentifier = new NamedFunction(
   },
 );
 
-/**
- * must: the function table of a collection queryable that reads this index holds the `arrivalFunctions` of
- * `@estoc/task`.
- */
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,
 ): Index<VerifiedSignatureData> {

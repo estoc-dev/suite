@@ -6,7 +6,7 @@ import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { arrivalFunctions, ReceiveBundleTask, Tasks } from "@estoc/task";
+import { ReceiveBundleTask, Tasks } from "@estoc/task";
 import {
   cardSchema,
   contactSchema,
@@ -28,7 +28,7 @@ export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519
 export const newQueryable = (): CollectionQueryable =>
   new CollectionQueryable(
     new Store(new BlobsBackend(nodeDatabase())),
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...correspondenceFunctions]),
+    new FunctionTable([...peopleFunctions, ...correspondenceFunctions]),
   );
 
 export const tasksOver = (queryable: CollectionQueryable, at = 1_000): Tasks => new Tasks(queryable, () => at);

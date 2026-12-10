@@ -8,14 +8,13 @@ import { peopleFunctions } from "@estoc/people";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { arrivalFunctions, inboundSchema, Tasks } from "@estoc/task";
+import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
   acceptAccountOffer,
   accountOfferSchema,
   fetchService,
   mailboxOfferSchema,
-  mailboxServiceFunctions,
   openInbox,
   receiveArrivals,
 } from "../../src/index.ts";
@@ -38,7 +37,7 @@ const app: App = {
   lists: [],
   actions: [listedAction(fetchService), listedAction(acceptAccountOffer), listedAction(openInbox)],
   triggers: [receiveArrivals],
-  functions: [...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions],
+  functions: peopleFunctions,
 };
 
 // why: the channel of the arrivals is opened again a second after it closed.

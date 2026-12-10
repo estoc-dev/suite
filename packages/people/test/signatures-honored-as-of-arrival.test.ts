@@ -4,7 +4,7 @@ import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from 
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { arrivalFunctions, writtenObjectsOf } from "@estoc/task";
+import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   honoredSignaturesAmong,
@@ -50,10 +50,7 @@ interface HeldObject {
 }
 
 const emptyQueryable = () =>
-  new CollectionQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
-  );
+  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
 async function write(queryable: CollectionQueryable, ...held: readonly HeldObject[]): Promise<void> {
   await queryable.store.commit({

@@ -5,6 +5,7 @@ import {
   type Link,
   LinkValue,
   linkOf,
+  memberOf,
   type Reader,
   type Schema,
   type ValueMap,
@@ -14,13 +15,21 @@ import {
   fieldValueOf,
   type OrderedRowData,
   orderedRowSchema,
+  type RowsOfEachGroup,
+  type RowsOfGroup,
   type RowsOrderedBy,
   rowsInIndexOrder,
   rowsLinkedAt,
 } from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
 import { type Collection, expressionOf, rowsExpressionOf, type UniformCollection } from "./collection.ts";
-import type { MembersExpression, RowsExpression } from "./expression.ts";
+import {
+  type MembersExpression,
+  membersReadWithin,
+  type RowsExpression,
+  refuseGroupOutside,
+  requireEachGroupAtHand,
+} from "./expression.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep, valuesByFieldOf } from "./kept-steps.ts";
 import {
@@ -49,6 +58,11 @@ interface IndexRange {
   readonly end: number;
 }
 
+/** why: the rows of a group stand for those of whichever group is read, so they are told as what is given of that group is read. */
+type GroupsAtHand = ReadonlyMap<RowsOfGroup<RowsExpression>, ListedQuery>;
+
+const noGroups: GroupsAtHand = new Map();
+
 export class Source {
   readonly #blobs: HeldMembersQuery;
   readonly #heldBlobs: Reader;
@@ -72,7 +86,7 @@ export class Source {
    * `orderedBy`, which gives each row its index.
    */
   async rowsOf<F extends ValueMap>(rows: UniformCollection<F>): Promise<EncodedObject<F>[]> {
-    return this.#objectsOf(rowsExpressionOf(rows));
+    return this.#objectsOf(this.#readable(rowsExpressionOf(rows)));
   }
 
   /**
@@ -82,7 +96,7 @@ export class Source {
   async rowsInOrderOf<F extends ValueMap>(
     orderedRows: UniformCollection<OrderedRowData<F>>,
   ): Promise<EncodedObject<F>[]> {
-    const expression = rowsExpressionOf(orderedRows);
+    const expression = this.#readable(rowsExpressionOf(orderedRows));
     const rowsLinked = rowsLinkedAt(expression, "row");
     if (rowsLinked === undefined) throw new Error("nothing tells which rows these ordered rows are of");
     // why: the compiler is told what an ordered row links to, and the expression is asked which schema that is.
@@ -92,85 +106,128 @@ export class Source {
   }
 
   async memberCountOf(members: Collection): Promise<number> {
-    return this.#backend.countOf(await this.#membersQueryOf(expressionOf(members)));
+    return this.#backend.countOf(await this.#membersQueryOf(this.#readable(expressionOf(members))));
   }
 
   /** must: of rows, the order the members come in is no part of what a collection gives, as with `rowsOf`. */
   async membersOf(members: Collection, stretch?: Stretch): Promise<Link<unknown>[]> {
-    return this.#backend.linksOf(await this.#membersQueryOf(expressionOf(members)), stretch);
+    return this.#backend.linksOf(await this.#membersQueryOf(this.#readable(expressionOf(members))), stretch);
   }
 
-  async #objectsOf<F extends ValueMap>(rows: RowsExpression<F>): Promise<EncodedObject<F>[]> {
-    return decodedRows(rows.rowSchema, await this.#backend.objectsOf(await this.#rowsQueryOf(rows)));
+  /**
+   * why: asked of the whole expression before any of it is read, since what is given of each group is
+   * read where there is a group alone, and whether it can be read does not turn on what is kept.
+   */
+  #readable<E extends MembersExpression>(members: E): E {
+    requireEachGroupAtHand(members);
+    for (const read of membersReadWithin(members))
+      if (read.of === "rowsOfFunction") mappingOfIndex(read).boundTo(this.#functions);
+    return members;
+  }
+
+  async #objectsOf<F extends ValueMap>(
+    rows: RowsExpression<F>,
+    groups: GroupsAtHand = noGroups,
+  ): Promise<EncodedObject<F>[]> {
+    return decodedRows(rows.rowSchema, await this.#backend.objectsOf(await this.#rowsQueryOf(rows, groups)));
   }
 
   async #objectsInOrder<F extends ValueMap>(
     rows: RowsExpression<F>,
     by: readonly string[],
+    groups: GroupsAtHand,
   ): Promise<EncodedObject<F>[]> {
     const order = fieldsOrderingRows(rows.rowSchema, by);
     return decodedRows(
       rows.rowSchema,
-      await this.#backend.rowsInOrder({ rows: await this.#rowsQueryOf(rows), by: order }),
+      await this.#backend.rowsInOrder({ rows: await this.#rowsQueryOf(rows, groups), by: order }),
     );
   }
 
-  async #membersQueryOf(members: MembersExpression): Promise<MemberQuery> {
+  async #membersQueryOf(members: MembersExpression, groups: GroupsAtHand = noGroups): Promise<MemberQuery> {
     switch (members.of) {
       case "blobs":
         return this.#blobs;
       case "linksAt":
-        return { of: "linksAt", rows: await this.#rowsQueryOf(members.rows), field: members.field };
+        return { of: "linksAt", rows: await this.#rowsQueryOf(members.rows, groups), field: members.field };
       case "results":
-        return { of: "results", rows: await this.#rowsQueryOf(members.rows) };
+        return { of: "results", rows: await this.#rowsQueryOf(members.rows, groups) };
       case "groups":
-        return this.#groupsOf(members.rows, members.field);
+        return this.#groupsOf(members.rows, members.field, groups);
       default:
-        return this.#rowsQueryOf(members);
+        return this.#rowsQueryOf(members, groups);
     }
   }
 
-  async #rowsQueryOf(rows: RowsExpression): Promise<RowsQuery> {
+  async #rowsQueryOf(rows: RowsExpression, groups: GroupsAtHand): Promise<RowsQuery> {
     switch (rows.of) {
       case "rowsOf":
-        return this.#outcomeRowsOf(rows.members, mappingOf(rows.rowSchema));
+        return this.#outcomeRowsOf(rows.members, mappingOf(rows.rowSchema), groups);
       case "rowsTaking":
-        return this.#outcomeRowsOf(rows.rows, mappingTaking(rows));
+        return this.#outcomeRowsOf(rows.rows, mappingTaking(rows), groups);
       case "rowsOfFunction":
       case "rowsOfObjects":
-        return this.#outcomeRowsOf(rows.members, mappingOfIndex(rows));
+        return this.#outcomeRowsOf(rows.members, mappingOfIndex(rows), groups);
       case "rowsWhere": {
         const value = fieldValueOf(rows.rowSchema, rows.field, rows.value);
-        return { of: "rowsWhere", rows: await this.#rowsQueryOf(rows.rows), field: rows.field, value };
+        return { of: "rowsWhere", rows: await this.#rowsQueryOf(rows.rows, groups), field: rows.field, value };
       }
       case "rowsUnion": {
         const united: RowsQuery[] = [];
-        for (const each of rows.rows) united.push(await this.#rowsQueryOf(each));
+        for (const each of rows.rows) united.push(await this.#rowsQueryOf(each, groups));
         return { of: "rowsUnion", rows: united };
       }
       case "rowsJoinedAt":
         return {
           of: "rowsLinkingAmong",
-          rows: await this.#outcomeRowsOf(rows.left, mappingOfEntries(rows)),
+          rows: await this.#outcomeRowsOf(rows.left, mappingOfEntries(rows), groups),
           field: "right",
-          members: await this.#membersQueryOf(rows.right),
+          members: await this.#membersQueryOf(rows.right, groups),
         };
       case "rowsOrderedBy":
-        return this.#orderedRowsOf(rows);
+        return this.#orderedRowsOf(rows, groups);
       case "rowsWithin": {
         const { rows: compared, field, start, end } = rows;
         // why: the ordered rows are made as they are read, so a part of an order is worked out as that
         // part alone. Made of the whole order first, they would be as many as the rows for each part read.
-        if (compared.of === "rowsOrderedBy" && field === "index") return this.#orderedRowsOf(compared, { start, end });
-        return { of: "rowsWithin", rows: await this.#rowsQueryOf(compared), field, start, end };
+        if (compared.of === "rowsOrderedBy" && field === "index")
+          return this.#orderedRowsOf(compared, groups, { start, end });
+        return { of: "rowsWithin", rows: await this.#rowsQueryOf(compared, groups), field, start, end };
       }
+      case "rowsOfGroup":
+        return groups.get(rows) ?? refuseGroupOutside(rows);
+      case "rowsOfEachGroup":
+        return this.#rowsGivenOfEachGroup(rows, groups);
     }
   }
 
-  /** why: the mapping is bound whether or not a step is taken, so whether a function is missing does not turn on what is kept. */
-  async #outcomeRowsOf(members: MembersExpression, mapping: Mapping<ValueMap>): Promise<OutcomeRowsQuery> {
+  /** why: the rows given are listed, since a statement puts together fewer parts than there may be groups. */
+  async #rowsGivenOfEachGroup(
+    { group, rows }: RowsOfEachGroup<RowsExpression>,
+    groups: GroupsAtHand,
+  ): Promise<ListedQuery> {
+    const linksByKey = new Map<unknown, Set<Link<unknown>>>();
+    for (const { link, data } of await this.#objectsOf(group.rows, groups)) {
+      const key = memberOf(data, group.field);
+      const keyTold = key instanceof LinkValue ? key.link : key;
+      linksByKey.set(keyTold, (linksByKey.get(keyTold) ?? new Set()).add(link));
+    }
+    const given = new Set<Link<unknown>>();
+    for (const links of linksByKey.values()) {
+      const rowsOfGroup: ListedQuery = { of: "listed", links };
+      const rowsGiven = await this.#rowsQueryOf(rows, new Map([...groups, [group, rowsOfGroup]]));
+      for (const link of await this.#backend.linksOf(rowsGiven)) given.add(link);
+    }
+    return { of: "listed", links: given };
+  }
+
+  async #outcomeRowsOf(
+    members: MembersExpression,
+    mapping: Mapping<ValueMap>,
+    groups: GroupsAtHand,
+  ): Promise<OutcomeRowsQuery> {
     const boundMapping = mapping.boundTo(this.#functions);
-    const steps: Steps = { inputs: await this.#membersQueryOf(members), mapping: mapping.definition.link };
+    const steps: Steps = { inputs: await this.#membersQueryOf(members, groups), mapping: mapping.definition.link };
     for (const input of await this.#backend.inputsLackingOutcome(steps))
       await takeStep(this.#backend, steps.mapping, boundMapping, await this.#blobAt(input));
     return { of: "outcomeRows", steps };
@@ -181,10 +238,14 @@ export class Source {
    * each time the rows are read, as a group is. It is kept with what it holds as the outcome of no
    * step, since a step is taken on one blob and reads its closure, and an index is told by no one row.
    */
-  async #orderedRowsOf({ rows, by }: RowsOrderedBy<RowsExpression>, within?: IndexRange): Promise<ListedQuery> {
+  async #orderedRowsOf(
+    { rows, by }: RowsOrderedBy<RowsExpression>,
+    groups: GroupsAtHand,
+    within?: IndexRange,
+  ): Promise<ListedQuery> {
     const first = Math.max(within?.start ?? 0, 0);
     const stretch = within === undefined ? undefined : new Stretch(first, Math.max(within.end - first, 0));
-    const order = { rows: await this.#rowsQueryOf(rows), by };
+    const order = { rows: await this.#rowsQueryOf(rows, groups), by };
     const orderedRows = (await this.#backend.rowsInOrder(order, stretch)).map(({ link }, at) =>
       encodeObject(orderedRowSchema, { index: first + at, row: new LinkValue(link) }),
     );
@@ -199,8 +260,8 @@ export class Source {
    * why: the groups are kept, with the collection object of each, beside the rows they hold, since
    * what reads a group reads its closure of what is kept and of the blobs.
    */
-  async #groupsOf(rows: RowsExpression, field: string): Promise<MemberQuery> {
-    const groups = groupsOfRows(await this.#objectsInOrder(rows, [field]), field);
+  async #groupsOf(rows: RowsExpression, field: string, groupsAtHand: GroupsAtHand): Promise<MemberQuery> {
+    const groups = groupsOfRows(await this.#objectsInOrder(rows, [field], groupsAtHand), field);
     await this.#backend.keepObjects(blobsByLinkOf(groups.flatMap(({ group, members }) => [group, members])));
     return { of: "listed", links: new Set(groups.map(({ group }) => group.link)) };
   }

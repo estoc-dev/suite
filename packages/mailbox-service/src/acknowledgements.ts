@@ -1,5 +1,5 @@
-import { type FunctionName, heldBlobs, NamedFunction, readGroupOfRows } from "@estoc/collection";
-import { type EncodedObject, type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
+import { heldBlobs, type UniformCollection } from "@estoc/collection";
+import { type EncodedObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
 import { verifiedSignaturesOf } from "@estoc/people";
 import { link, schema } from "@estoc/schema";
 import { type Reading, recordedWrittenObjects } from "@estoc/task";
@@ -22,43 +22,13 @@ export const acknowledgements = signedAcknowledgements
   .fieldAt("acknowledgement", "left", "signature")
   .rows();
 
-function leastAcknowledgementAmong<F extends { readonly acknowledgement: LinkValue<unknown> }>(
-  name: FunctionName,
-  label: string,
-  rows: Schema<F>,
-): NamedFunction<F> {
-  return new NamedFunction(name, label, rows, async function* ({ link }, reader) {
-    const group = await readGroupOfRows(reader, link, rows);
-    yield group.rows
-      .map(({ data }) => data)
-      .reduce((least, row) => (row.acknowledgement.link < least.acknowledgement.link ? row : least));
-  });
+async function leastAcknowledgementAmong<F extends ValueMap & { readonly acknowledgement: LinkValue<unknown> }>(
+  rows: UniformCollection<F>,
+  reading: Reading,
+): Promise<Link<unknown> | undefined> {
+  const [least] = await reading.snapshot.rowsInOrderOf(rows.orderedBy("acknowledgement").rowsWithin("index", 0, 1));
+  return least?.data.acknowledgement.link;
 }
-
-const leastAcknowledgementOfAcceptance = leastAcknowledgementAmong(
-  "290dabc4-0804-403f-8d31-a0000b5b76fa",
-  "least acknowledgement of an acceptance",
-  acknowledgements.rowSchema,
-);
-
-const leastAcknowledgementOfTransport = leastAcknowledgementAmong(
-  "6e19079c-040c-4e96-9ee4-c056fa589ba8",
-  "least acknowledgement of a transport",
-  openedMailboxes.rowSchema,
-);
-
-export const mailboxServiceFunctions: readonly NamedFunction<ValueMap>[] = [
-  leastAcknowledgementOfAcceptance,
-  leastAcknowledgementOfTransport,
-];
-
-const acknowledgementOfEachAcceptance = acknowledgements
-  .groupedBy("acceptance")
-  .rowsOfFunction(leastAcknowledgementOfAcceptance);
-
-const acknowledgementOfEachTransport = openedMailboxes
-  .groupedBy("transport")
-  .rowsOfFunction(leastAcknowledgementOfTransport);
 
 /**
  * why: requests of one acceptance at once can each sign an acknowledgement, and every service
@@ -68,9 +38,7 @@ export async function acknowledgementOfAcceptance(
   acceptance: Link<unknown>,
   reading: Reading,
 ): Promise<Link<unknown> | undefined> {
-  const ofAcceptance = acknowledgementOfEachAcceptance.rowsWhere("acceptance", new LinkValue(acceptance));
-  for (const { data } of await reading.snapshot.rowsOf(ofAcceptance)) return data.acknowledgement.link;
-  return undefined;
+  return leastAcknowledgementAmong(acknowledgements.rowsWhere("acceptance", new LinkValue(acceptance)), reading);
 }
 
 /**
@@ -83,7 +51,5 @@ export async function acknowledgementOpening(
   transport: Link<EncodedObject>,
   reading: Reading,
 ): Promise<Link<unknown> | undefined> {
-  const ofTransport = acknowledgementOfEachTransport.rowsWhere("transport", new LinkValue(transport));
-  for (const { data } of await reading.snapshot.rowsOf(ofTransport)) return data.acknowledgement.link;
-  return undefined;
+  return leastAcknowledgementAmong(openedMailboxes.rowsWhere("transport", new LinkValue(transport)), reading);
 }

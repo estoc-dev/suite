@@ -4,7 +4,7 @@ import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { arrivalFunctions, earliestArrivals } from "@estoc/task";
+import { earliestArrivals } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   actorSigningWith,
@@ -167,10 +167,7 @@ describe("an identity version received from elsewhere", () => {
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
   const emptyQueryable = () =>
-    new CollectionQueryable(
-      new Store(new BlobsBackend(nodeDatabase())),
-      new FunctionTable([...arrivalFunctions, ...peopleFunctions]),
-    );
+    new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
   it("is held with those it follows, and is current to the people of a reading after", async () => {
     const first = await publish(root, { at: 1_000 });

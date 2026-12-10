@@ -21,10 +21,10 @@ import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming, type Valu
 import { peopleFunctions } from "@estoc/people";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { arrivalFunctions, type Reading, type Task, Tasks, writtenObjectSchema } from "@estoc/task";
+import { type Reading, type Task, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, onTestFinished } from "vitest";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
-import { type MailboxTerms, mailboxServiceFunctions, type ServiceData, serviceSchema } from "../src/index.ts";
+import { type MailboxTerms, type ServiceData, serviceSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
 import { serve } from "../src/node.ts";
 import { loadMailboxService, type MailboxService } from "../src/server.ts";
@@ -34,10 +34,7 @@ export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
 export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): CollectionQueryable =>
-  new CollectionQueryable(
-    new Store(backend),
-    new FunctionTable([...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions]),
-  );
+  new CollectionQueryable(new Store(backend), new FunctionTable(peopleFunctions));
 
 export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Uint8Array[] }) {
   const bytes = blobs.find((each) => linkOf(each) === link);

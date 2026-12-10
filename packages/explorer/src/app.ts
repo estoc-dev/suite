@@ -7,7 +7,6 @@ import {
   acknowledgements,
   fetchService,
   locations,
-  mailboxServiceFunctions,
   openedMailboxes,
   openInbox,
   receiveArrivals,
@@ -15,7 +14,7 @@ import {
   recordedSignatures,
 } from "@estoc/mailbox-service";
 import { identityVersions, peopleFunctions } from "@estoc/people";
-import { arrivalFunctions, earliestArrivals } from "@estoc/task";
+import { earliestArrivals } from "@estoc/task";
 
 const environment: Options = { transports: [httpTransport] };
 
@@ -48,5 +47,5 @@ export const explorerApp: App = {
     listedAction(openInbox, environment),
   ],
   triggers: [receiveArrivals],
-  functions: [...arrivalFunctions, ...peopleFunctions, ...mailboxServiceFunctions],
+  functions: peopleFunctions,
 };

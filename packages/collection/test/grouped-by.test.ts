@@ -1,5 +1,13 @@
-import { type EncodedObject, encodeObject, LinkValue, type Reader, readObject, type Value } from "@estoc/object";
-import { any, array, boolean, integer, link, optional, schema, string } from "@estoc/schema";
+import {
+  decodeSchema,
+  type EncodedObject,
+  encodeObject,
+  LinkValue,
+  type Reader,
+  readObject,
+  type Value,
+} from "@estoc/object";
+import { any, array, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -162,10 +170,32 @@ describe("a collection grouped by a field", () => {
     expect(await shopsByCity(earlier, shops)).toEqual({ Lisbon: ["open"], Porto: ["shut"] });
   });
 
-  it("refuses a field that a row may leave out", () => {
-    expect(() => shopRows.groupedBy("note")).toThrow(
-      "a row of Shop may leave out note, and each row grouped has a key",
+  it("refuses a field that a row may leave out or that holds what is not compared, which the types refuse as well", () => {
+    const refusal = "a row of Shop may hold no link, string, integer or boolean under";
+    // @ts-expect-error a shop may leave out its note.
+    expect(() => shopRows.groupedBy("note")).toThrow(`${refusal} note, which rows are grouped by`);
+    const sealed = heldBlobs.rowsOf(schema("Sealed", { digest: bytes() }));
+    // @ts-expect-error bytes are compared with no value.
+    expect(() => sealed.groupedBy("digest")).toThrow(
+      "a row of Sealed may hold no link, string, integer or boolean under digest, which rows are grouped by",
     );
+  });
+
+  it("groups by a field of a schema that was read of its bytes, which is asked for a field that the types are told of", async () => {
+    const queryable = await queryableHolding(open, shut, late);
+    const shopRead = decodeSchema<{ readonly name: string; readonly count: number; readonly note: string }>(shop.bytes);
+    const shopsOfSchemaRead = heldBlobs.rowsOf(shopRead);
+    expect(await namesIn(shopsOfSchemaRead.groupedBy("count"), queryable)).toEqual(
+      new Map([
+        [2, ["late", "open"]],
+        [3, ["shut"]],
+      ]),
+    );
+    expect(() => shopsOfSchemaRead.groupedBy("note")).toThrow(
+      "a row of Shop may hold no link, string, integer or boolean under note, which rows are grouped by",
+    );
+    // @ts-expect-error the types are told no field of the schema.
+    expect(() => heldBlobs.rowsOf(decodeSchema(shop.bytes)).groupedBy("count")).not.toThrow();
   });
 
   it("groups rows that were read of groups", async () => {

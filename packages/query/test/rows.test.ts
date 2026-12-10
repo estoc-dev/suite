@@ -1,5 +1,5 @@
-import { type EncodedObject, encodeObject, LinkValue, type Schema } from "@estoc/object";
-import { any, array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { decodeSchema, type EncodedObject, encodeObject, LinkValue, type Schema } from "@estoc/object";
+import { any, array, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   descending,
@@ -109,6 +109,41 @@ describe("rows taken of others", () => {
     expect(() => parcels.rowsTaking(moment).link("at")).toThrow(
       "the field at of Moment holds integer, and is given link",
     );
+  });
+
+  it("take a link named as the schema is made for a link to what each link of the schema leads to, and for no other, which the types alone refuse", () => {
+    const linkingAt = (name: string) => heldBlobs.rowsOf(schema("Linking", { [name]: link<Parcel>() }));
+    expect(linkingAt("parcel").rowsTaking(parcelOfReceipt).field("parcel", "parcel").rows().expression).toMatchObject({
+      taken: [["parcel", { take: "field", name: "parcel" }]],
+    });
+    const linkingAlsoAt = (name: string) =>
+      heldBlobs.rowsOf(schema("Linking Also", { [name]: link<Parcel>(), to: link() }));
+    // @ts-expect-error a link of the rows is said to lead to anything, and the types tell no name from another.
+    expect(() => linkingAlsoAt("parcel").rowsTaking(parcelOfReceipt).field("parcel", "to")).not.toThrow();
+    const inOrder = linkingAlsoAt("parcel").orderedBy("to");
+    // @ts-expect-error nor do they of the row that an ordered row links to.
+    expect(() => inOrder.rowsTaking(parcelOfReceipt).fieldAt("parcel", "row", "to")).not.toThrow();
+  });
+
+  it("take a field named as the schema is made for the type that each of its fields holds, and for no other, which the types refuse as well", () => {
+    const names = ["first", "second"];
+    const counts = heldBlobs.rowsOf(schema("Counts", Object.fromEntries(names.map((name) => [name, integer()]))));
+    expect(counts.rowsTaking(moment).field("at", "second").rows().expression).toMatchObject({
+      taken: [["at", { take: "field", name: "second" }]],
+    });
+    expect(counts.rowsWithin("first", 0, 9).expression).toMatchObject({ of: "rowsWithin", field: "first" });
+    // @ts-expect-error each field of the rows holds an integer.
+    expect(() => counts.rowsTaking(schema("Label", { label: string() })).field("label", "first")).toThrow(
+      "the field label of Label holds string, and is given integer",
+    );
+
+    const seals = heldBlobs.rowsOf(schema("Seals", Object.fromEntries(names.map((name) => [name, bytes()]))));
+    // @ts-expect-error each field of the rows holds bytes, which rows are not grouped by.
+    expect(() => seals.groupedBy("first").rowsOfEachGroup((group) => group)).toThrow(
+      "a row of Seals may hold no link, string, integer or boolean under first, which rows are grouped by",
+    );
+    // @ts-expect-error each field of the rows holds bytes.
+    expect(() => seals.rowsWithin("first", 0, 9)).toThrow("a row of Seals may hold no integer under first");
   });
 
   it("are not declared with a field that their schema has not, which the types refuse as well", () => {
@@ -434,6 +469,95 @@ describe("rows put in order", () => {
     const within = rowsWithin(ordered, "index", 0, 9);
     expectTypeOf(within.rows).toEqualTypeOf(ordered);
     expectTypeOf(within.rowSchema).toEqualTypeOf(ordered.rowSchema);
+  });
+});
+
+describe("rows of a schema that was read of its bytes", () => {
+  const label = schema("Label", { label: string() });
+
+  it("are taken of, kept within a range of, grouped by and linked at the fields that the types are told of the schema", () => {
+    const receiptRead = decodeSchema<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt.bytes);
+    const receiptsRead = heldBlobs.rowsOf(receiptRead);
+    expect(receiptsRead.rowsTaking(moment).field("at", "at").rows().expression).toMatchObject({
+      taken: [["at", { take: "field", name: "at" }]],
+    });
+    expect(receiptsRead.rowsWithin("at", 0, 9).expression).toMatchObject({ of: "rowsWithin", field: "at" });
+    expect(receiptsRead.groupedBy("parcel").rowsOfEachGroup((group) => group).rowSchema).toBe(receiptRead);
+    expect(receiptsRead.linksAt("parcel").rowsOf(parcel).rowSchema).toBe(parcel);
+  });
+
+  it("are not declared with a field that the types are told holds another type than the schema says", () => {
+    const receiptsMistold = heldBlobs.rowsOf(
+      decodeSchema<{ readonly parcel: number; readonly at: string }>(receipt.bytes),
+    );
+    expect(() => receiptsMistold.rowsTaking(label).field("label", "at")).toThrow(
+      "the field label of Label holds string, and is given integer",
+    );
+    expect(() => receiptsMistold.rowsWithin("parcel", 0, 9)).toThrow(
+      "a row of Receipt may hold no integer under parcel",
+    );
+  });
+
+  it("are taken of, kept within a range of and grouped by no field where the types are told none, which the types alone refuse", () => {
+    const receiptsUntold = heldBlobs.rowsOf(decodeSchema(receipt.bytes));
+    // @ts-expect-error the types are told no field of the schema.
+    expect(() => receiptsUntold.rowsTaking(moment).field("at", "at")).not.toThrow();
+    // @ts-expect-error the types are told no field of the schema.
+    expect(() => receiptsUntold.rowsWithin("at", 0, 9)).not.toThrow();
+    // @ts-expect-error the types are told no field of the schema.
+    expect(() => receiptsUntold.groupedBy("parcel").rowsOfEachGroup((group) => group)).not.toThrow();
+  });
+});
+
+describe("the rows given of each group", () => {
+  const firstByAt = (group: Rows<DataOf<typeof parcel>>) => group.orderedBy("at").rowsWithin("index", 0, 1);
+  const groupOf = ({ expression }: Rows<OrderedRowData<DataOf<typeof parcel>>>) =>
+    expression.of === "rowsOfEachGroup" ? expression.group : undefined;
+
+  it("are of the schema of what is given, which is told once, of rows of the schema grouped", () => {
+    const groups: Rows<DataOf<typeof parcel>>[] = [];
+    const firstOfEach = parcels.groupedBy("to").rowsOfEachGroup((group) => {
+      groups.push(group);
+      return firstByAt(group);
+    });
+    const [group] = groups;
+    expect(groups).toHaveLength(1);
+    expect(group?.expression).toEqual({ of: "rowsOfGroup", rows: parcels.expression, rowSchema: parcel, field: "to" });
+    expect(firstOfEach.rowSchema).toBe(orderedRowSchema);
+    expectTypeOf(firstOfEach).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
+    expect(firstOfEach.expression).toMatchObject({ of: "rowsOfEachGroup", rows: { of: "rowsWithin" } });
+    expect(groupOf(firstOfEach)).toBe(group?.expression);
+  });
+
+  it("are told of rows of their own each time they are declared, also of one grouping", () => {
+    const grouped = parcels.groupedBy("to");
+    const [one, other] = [grouped.rowsOfEachGroup(firstByAt), grouped.rowsOfEachGroup(firstByAt)];
+    expect(one.expression).toEqual(other.expression);
+    expect(groupOf(one)).not.toBe(groupOf(other));
+  });
+
+  it("are not declared of rows grouped by a field that may be left out or holds what is not compared, which the types refuse as well", () => {
+    const refusal = "a row of Parcel may hold no link, string, integer or boolean under";
+    // @ts-expect-error a parcel may leave out its weight.
+    expect(() => parcels.groupedBy("weight").rowsOfEachGroup(firstByAt)).toThrow(
+      `${refusal} weight, which rows are grouped by`,
+    );
+    // @ts-expect-error an array is compared with no value.
+    expect(() => parcels.groupedBy("stops").rowsOfEachGroup(firstByAt)).toThrow(
+      `${refusal} stops, which rows are grouped by`,
+    );
+    // @ts-expect-error a parcel has no field `sender`.
+    expect(() => parcels.groupedBy("sender").rowsOfEachGroup(firstByAt)).toThrow("a row of Parcel has no field sender");
+  });
+
+  it("give the fields of what the rows grouped link to, and tell no rows that the rows given link to", () => {
+    const atsOfEach = receiptsOfParcels
+      .groupedBy("right")
+      .rowsOfEachGroup((group) => group.rowsTaking(moment).fieldAt("at", "left", "at").rows());
+    expect(atsOfEach.rowSchema).toBe(moment);
+    expect(() =>
+      parcels.groupedBy("to").rowsOfEachGroup(firstByAt).rowsTaking(moment).fieldAt("at", "row", "at"),
+    ).toThrow("nothing tells which rows a row of Ordered Row links to there");
   });
 });
 

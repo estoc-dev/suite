@@ -9,6 +9,7 @@ export {
 export {
   type Collection,
   type FieldNames,
+  type GroupedCollection,
   heldBlobs,
   heldObjects,
   heldObjectsOf,

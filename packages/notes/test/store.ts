@@ -1,19 +1,11 @@
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { perform, Tasks } from "@estoc/task";
-import {
-  type NoteObject,
-  type NoteVersionObject,
-  noteSchema,
-  notesFunctions,
-  reviseNote,
-  writeNote,
-} from "../src/index.ts";
+import { type NoteObject, type NoteVersionObject, noteSchema, reviseNote, writeNote } from "../src/index.ts";
 
-export const newQueryable = () =>
-  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(notesFunctions));
+export const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
 
 export const tasksAt = (queryable: CollectionQueryable, at: number) => new Tasks(queryable, () => at);
 

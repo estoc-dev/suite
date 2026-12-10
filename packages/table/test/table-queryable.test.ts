@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import { heldBlobs, NamedFunction, type Rows, rowsInOrderOf } from "@estoc/query";
+import { ascending, heldBlobs, NamedFunction, type Rows, rowsInOrderOf } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
@@ -81,7 +81,7 @@ describe("the rows a table queryable reads", () => {
       const firstOfEachBucket = heldBlobs
         .rowsOf(named)
         .groupedBy("bucket")
-        .rowsOfEachGroup((group) => group.orderedBy("at").rowsWithin("index", 0, 1));
+        .rowsOfEachGroup((group) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1));
       const taken = cards.rowsTaking(named).field("bucket", "name").field("at", "at").field(fieldName, "at").rows();
 
       for (const rows of [heldBlobs.rowsOf(named), taken]) {
@@ -204,7 +204,11 @@ describe("the rows a table queryable reads", () => {
 
     expect(await queryable.rowCountOf(snapshot, ofTaken)).toBe(2);
     expect(await queryable.rowCountOf(snapshot, ofTaken.rowsWhere("right", new LinkValue(second.link)))).toBe(1);
-    const reached = await rowsInOrderOf(queryable, snapshot, ofTaken.linksAt("right").rowsOf(card).orderedBy("at"));
+    const reached = await rowsInOrderOf(
+      queryable,
+      snapshot,
+      ofTaken.linksAt("right").rowsOf(card).orderedBy(ascending("at")),
+    );
     expect(reached.map(({ link }) => link)).toEqual([first.link, second.link]);
     const moments = ofTaken.rowsTaking(moment).fieldAt("at", "right", "at").rows();
     expect((await queryable.rowsOf(snapshot, moments)).map(({ data }) => data.at).toSorted()).toEqual([1, 2]);
@@ -345,7 +349,7 @@ describe("the ordered rows a table queryable reads", () => {
     const snapshot = await store.snapshot();
     const refusal =
       "a row of Ordered Row holds under row the link of a row that is no object, which tables do not read";
-    const ordered = pointers.orderedBy("to");
+    const ordered = pointers.orderedBy(ascending("to"));
 
     await expect(queryable.rowsOf(snapshot, ordered)).rejects.toThrow(refusal);
     await expect(queryable.rowsOf(snapshot, ordered.rowsWithin("index", 0, 1))).rejects.toThrow(refusal);
@@ -359,7 +363,7 @@ describe("the ordered rows a table queryable reads", () => {
     const [first, second] = [cardOf({ at: 1 }), cardOf({ at: 2 })];
     await hold(store, first, second, cardOf({ at: 3, to: new LinkValue(first.link) }));
     const snapshot = await store.snapshot();
-    const ordered = pointers.orderedBy("to");
+    const ordered = pointers.orderedBy(ascending("to"));
     const taken = ordered.rowsTaking(pointerAtIndex).field("index", "index").fieldAt("to", "row", "to").rows();
 
     expect(await queryable.rowCountOf(snapshot, ordered)).toBe(2);
@@ -373,7 +377,7 @@ describe("the ordered rows a table queryable reads", () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const refusal = "a row of Entry holds under left the link of a row that is no object, which tables do not read";
-    const ordered = pointers.rowsJoinedAt("to", cards).orderedBy("right");
+    const ordered = pointers.rowsJoinedAt("to", cards).orderedBy(ascending("right"));
     await expect(queryable.rowCountOf(await store.snapshot(), ordered)).rejects.toThrow(refusal);
     expect(tablesKeptOn(store)).toEqual([]);
   });
@@ -395,8 +399,8 @@ describe("a table", () => {
     const queryable = new TableQueryable(store);
     await hold(store, ...varied);
     const snapshot = await store.snapshot();
-    const rows = await rowsInOrderOf(queryable, snapshot, cards.orderedBy("at"));
-    expect(await rowsInOrderOf(queryable, snapshot, heldBlobs.rowsOf(card).orderedBy("at"))).toEqual(rows);
+    const rows = await rowsInOrderOf(queryable, snapshot, cards.orderedBy(ascending("at")));
+    expect(await rowsInOrderOf(queryable, snapshot, heldBlobs.rowsOf(card).orderedBy(ascending("at")))).toEqual(rows);
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 
@@ -439,7 +443,7 @@ describe("a table", () => {
     const blobCount = await hold(store, second);
     const middle = await store.snapshotAt(blobCount);
     expect(await countReadBy(() => queryable.rowsOf(middle, cards))).toBe(blobCount);
-    expect(await countReadBy(() => queryable.rowsOf(middle, cards.orderedBy("at")))).toBe(0);
+    expect(await countReadBy(() => queryable.rowsOf(middle, cards.orderedBy(ascending("at"))))).toBe(0);
     expect(await countReadBy(() => queryable.rowsOf(early, cards))).toBe(0);
 
     const late = await store.snapshotAt(await hold(store, third));

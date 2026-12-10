@@ -11,7 +11,7 @@ export async function heldRowsInOrder<F extends ValueMap, N extends keyof F & st
   queryableOn: (store: SqliteStore) => Queryable,
   rowSchema: Schema<F>,
   written: readonly NoInfer<F>[],
-  ...by: readonly (N | OrderingField<N>)[]
+  ...by: readonly OrderingField<N>[]
 ): Promise<EncodedObject<F>[]> {
   const store = new Store(new BlobsBackend(memoryDatabase()));
   const objects = written.map((data) => encodeObject(rowSchema, data));

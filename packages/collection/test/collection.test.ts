@@ -14,6 +14,7 @@ import { BlobsBackend, recordSchema, Store, sendableBlobs } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  ascending,
   type Collection,
   CollectionQueryable,
   collectionOf,
@@ -70,7 +71,7 @@ async function collectionIn(queryable: CollectionQueryable, members: readonly Li
 
 async function rowDataOf(source: Source, rows: TextRows): Promise<Text[]> {
   const data: Text[] = [];
-  for (const row of await source.rowsInOrderOf(rows.orderedBy("text"))) data.push(row.data);
+  for (const row of await source.rowsInOrderOf(rows.orderedBy(ascending("text")))) data.push(row.data);
   return data;
 }
 

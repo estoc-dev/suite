@@ -1,5 +1,5 @@
 import { encodeObject, LinkValue } from "@estoc/object";
-import { descending, heldBlobs, type OrderingField, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
+import { ascending, descending, heldBlobs, type OrderingField, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
 import { any, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ describe("the rows a table queryable puts in order", () => {
       queryableOn,
       held,
       values.map((value) => ({ value })),
-      "value",
+      ascending("value"),
     );
     expect(rows.map(({ data }) => data.value)).toEqual([least, -24, -2, -1, 0, 1, 24, greatest - 1, greatest]);
   });
@@ -28,7 +28,7 @@ describe("the rows a table queryable puts in order", () => {
     const values = ["alice", "\u{1F600}", "Bob", "Al", "Zoë", "￿", "Bobby", "", "Alice"];
     const withU0000 = ["a\u0000b", "a", "a\u0000", "\u0000", "draft", "﻿draft", "﻿"];
     const written = [...values, ...withU0000].map((value) => ({ value }));
-    const rows = await heldRowsInOrder(queryableOn, held, written, "value");
+    const rows = await heldRowsInOrder(queryableOn, held, written, ascending("value"));
     expect(rows.map(({ data }) => data.value)).toEqual([
       "",
       "\u0000",
@@ -56,7 +56,7 @@ describe("the rows a table queryable puts in order", () => {
       queryableOn,
       held,
       values.map((value) => ({ value })),
-      "value",
+      ascending("value"),
     );
     expect(rows.map(({ data }) => data.value)).toEqual([
       Uint8Array.of(),
@@ -68,11 +68,21 @@ describe("the rows a table queryable puts in order", () => {
 
   it("go by a boolean with false first, and by a link in the order of its string", async () => {
     const answered = schema("Answered", { value: boolean() });
-    const answers = await heldRowsInOrder(queryableOn, answered, [{ value: true }, { value: false }], "value");
+    const answers = await heldRowsInOrder(
+      queryableOn,
+      answered,
+      [{ value: true }, { value: false }],
+      ascending("value"),
+    );
     expect(answers.map(({ data }) => data.value)).toEqual([false, true]);
 
     const pointed = schema("Pointed", { value: link() });
-    const pointers = await heldRowsInOrder(queryableOn, pointed, [{ value: toThere }, { value: toHere }], "value");
+    const pointers = await heldRowsInOrder(
+      queryableOn,
+      pointed,
+      [{ value: toThere }, { value: toHere }],
+      ascending("value"),
+    );
     expect(pointers.map(({ data }) => data.value.link)).toEqual([toHere.link, toThere.link].toSorted());
   });
 
@@ -80,19 +90,19 @@ describe("the rows a table queryable puts in order", () => {
     const ranked = schema("Ranked", { rank: optional(integer()), at: integer() });
     const [absent, low, high, alsoHigh] = [{ at: 4 }, { at: 3, rank: 1 }, { at: 1, rank: 2 }, { at: 5, rank: 2 }];
     const written = [low, alsoHigh, absent, high];
-    const dataBy = async (...by: readonly ("rank" | "at" | OrderingField<"rank" | "at">)[]) =>
+    const dataBy = async (...by: readonly OrderingField<"rank" | "at">[]) =>
       (await heldRowsInOrder(queryableOn, ranked, written, ...by)).map(({ data }) => data);
 
-    expect(await dataBy("rank", "at")).toEqual([absent, low, high, alsoHigh]);
-    expect(await dataBy(descending("rank"), "at")).toEqual([high, alsoHigh, low, absent]);
+    expect(await dataBy(ascending("rank"), ascending("at"))).toEqual([absent, low, high, alsoHigh]);
+    expect(await dataBy(descending("rank"), ascending("at"))).toEqual([high, alsoHigh, low, absent]);
     expect(await dataBy(descending("rank"), descending("at"))).toEqual([alsoHigh, high, low, absent]);
-    expect(await dataBy("rank", descending("at"))).toEqual([absent, low, alsoHigh, high]);
+    expect(await dataBy(ascending("rank"), descending("at"))).toEqual([absent, low, alsoHigh, high]);
   });
 
   it("go under a field that holds a value of any type by integers, then strings, then the rest in the order of the bytes each is written to", async () => {
     const tagged = schema("Tagged", { tag: optional(any()) });
     const tags = [true, "b", 3, [1], toHere, "", Uint8Array.of(1), -1, { a: 1 }, "10", false, toHere.link];
-    const rows = await heldRowsInOrder(queryableOn, tagged, [{}, ...tags.map((tag) => ({ tag }))], "tag");
+    const rows = await heldRowsInOrder(queryableOn, tagged, [{}, ...tags.map((tag) => ({ tag }))], ascending("tag"));
     expect(rows.map(({ data }) => data.tag)).toEqual([
       undefined,
       -1,
@@ -121,7 +131,7 @@ describe("the rows a table queryable puts in order", () => {
       tier: integer(),
       aisle: string(),
     });
-    const loadsInOrder = (by: readonly "weight"[]) =>
+    const loadsInOrder = (by: readonly OrderingField<"weight">[]) =>
       loads
         .rows()
         .orderedBy(...by)
@@ -145,7 +155,7 @@ describe("the rows a table queryable puts in order", () => {
     const snapshot = await store.snapshot();
     const queryable = queryableOn(store);
 
-    const read = async (by: readonly "weight"[]) =>
+    const read = async (by: readonly OrderingField<"weight">[]) =>
       [
         await rowsInOrderOf(queryable, snapshot, crates.orderedBy(...by)),
         rowsInIndexOrder(await queryable.rowsOf(snapshot, loadsInOrder(by))),
@@ -162,7 +172,7 @@ describe("the rows a table queryable puts in order", () => {
       [1, 8, ""],
       [2, 9, ""],
     ];
-    expect(await read(["weight"])).toEqual([byWeight, byWeight]);
+    expect(await read([ascending("weight")])).toEqual([byWeight, byWeight]);
     expect(await read([])).toEqual([byTier, byTier]);
   });
 });

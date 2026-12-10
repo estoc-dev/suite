@@ -4,6 +4,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  ascending,
   type Collection,
   CollectionQueryable,
   failureSchema,
@@ -88,7 +89,9 @@ describe("the source at a snapshot of a store", () => {
   it("gives rows in the order of the fields named", async () => {
     const queryable = await queryableHolding(open, shut, late);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
-    const names = (await snapshot.rowsInOrderOf(shopRows.orderedBy("count", "name"))).map(({ data }) => data.name);
+    const names = (await snapshot.rowsInOrderOf(shopRows.orderedBy(ascending("count"), ascending("name")))).map(
+      ({ data }) => data.name,
+    );
     expect(names).toEqual(["late", "open", "shut"]);
   });
 

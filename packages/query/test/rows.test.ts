@@ -2,6 +2,7 @@ import { decodeSchema, type EncodedObject, encodeObject, LinkValue, type Schema 
 import { any, array, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
+  ascending,
   descending,
   type EntryData,
   entrySchema,
@@ -122,7 +123,7 @@ describe("rows taken of others", () => {
       heldBlobs.rowsOf(schema("Linking Also", { [name]: link<Parcel>(), to: link() }));
     // @ts-expect-error a link of the rows is said to lead to anything, and the types tell no name from another.
     expect(() => linkingAlsoAt("parcel").rowsTaking(parcelOfReceipt).field("parcel", "to")).not.toThrow();
-    const inOrder = linkingAlsoAt("parcel").orderedBy("to");
+    const inOrder = linkingAlsoAt("parcel").orderedBy(ascending("to"));
     // @ts-expect-error nor do they of the row that an ordered row links to.
     expect(() => inOrder.rowsTaking(parcelOfReceipt).fieldAt("parcel", "row", "to")).not.toThrow();
   });
@@ -575,16 +576,16 @@ describe("rows within a range of a field", () => {
 
 describe("rows put in order", () => {
   it("are ordered rows, which the types say link to the rows put in order", () => {
-    const ordered = parcels.orderedBy("weight", "at");
+    const ordered = parcels.orderedBy(ascending("weight"), ascending("at"));
     expect(ordered.rowSchema).toBe(orderedRowSchema);
     expectTypeOf(ordered).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
-    expectTypeOf(parcels.orderedBy(descending("weight"), "at")).toEqualTypeOf(ordered);
+    expectTypeOf(parcels.orderedBy(descending("weight"), ascending("at"))).toEqualTypeOf(ordered);
     expect(ordered.expression).toMatchObject({ of: "rowsOrderedBy", rows: parcels.expression });
     expectTypeOf(destinations.orderedBy()).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof destination>>>>();
   });
 
-  it("hold the fields asked for alone, each descending where it was asked so and ascending otherwise", () => {
-    expect(parcels.orderedBy(descending("weight"), "at").expression).toMatchObject({
+  it("hold the fields asked for alone, each in the direction asked for", () => {
+    expect(parcels.orderedBy(descending("weight"), ascending("at")).expression).toMatchObject({
       by: [
         { field: "weight", direction: "descending" },
         { field: "at", direction: "ascending" },
@@ -595,15 +596,21 @@ describe("rows put in order", () => {
 
   it("are not declared by a field that the rows have not, which the types refuse as well", () => {
     // @ts-expect-error a parcel has no field `sender`.
-    expect(() => parcels.orderedBy("at", "sender")).toThrow("a row of Parcel has no field sender");
-    // @ts-expect-error a parcel has no field `sender`, descending or not.
-    expect(() => parcels.orderedBy("at", descending("sender"))).toThrow("a row of Parcel has no field sender");
+    expect(() => parcels.orderedBy(ascending("at"), ascending("sender"))).toThrow(
+      "a row of Parcel has no field sender",
+    );
+    // @ts-expect-error a parcel has no field `sender`.
+    expect(() => parcels.orderedBy(ascending("at"), descending("sender"))).toThrow(
+      "a row of Parcel has no field sender",
+    );
     // @ts-expect-error an ordered row has the fields `index` and `row`, and none of the row it is of.
-    expect(() => parcels.orderedBy("at").orderedBy("at")).toThrow("a row of Ordered Row has no field at");
+    expect(() => parcels.orderedBy(ascending("at")).orderedBy(ascending("at"))).toThrow(
+      "a row of Ordered Row has no field at",
+    );
   });
 
   it("are compared by their indexes and by the links of their rows, which the types take", () => {
-    const ordered = parcels.orderedBy("at");
+    const ordered = parcels.orderedBy(ascending("at"));
     expectTypeOf(ordered.rowsWithin("index", 0, 9)).toEqualTypeOf(ordered);
     expectTypeOf(ordered.rowsWhere("index", 0)).toEqualTypeOf(ordered);
     expectTypeOf(ordered.rowsWhere("row", new LinkValue(parcel.link))).toEqualTypeOf(ordered);
@@ -614,7 +621,7 @@ describe("rows put in order", () => {
   it("give the fields of the row each is of to rows taken of them, also once they were compared", () => {
     const momentAtIndex = schema("Moment At Index", { index: integer(), at: integer() });
     const taken = parcels
-      .orderedBy("at")
+      .orderedBy(ascending("at"))
       .rowsWithin("index", 0, 9)
       .rowsWhere("index", 3)
       .rowsTaking(momentAtIndex)
@@ -636,7 +643,7 @@ describe("rows put in order", () => {
   it("are declared of expressions of different kinds, which the types take", () => {
     const held = rowsOfSchema({ of: "blobs" } satisfies HeldBlobs, parcel);
     const light = rowsWhere(held, "weight", 2);
-    const ordered = rowsOrderedBy(light, ["at"]);
+    const ordered = rowsOrderedBy(light, [ascending("at")]);
     expectTypeOf(ordered.rows).toEqualTypeOf(light);
     expectTypeOf(ordered.rowSchema).toEqualTypeOf<Schema<OrderedRowData<DataOf<typeof parcel>>>>();
     const within = rowsWithin(ordered, "index", 0, 9);
@@ -683,7 +690,7 @@ describe("rows of a schema that was read of its bytes", () => {
 });
 
 describe("the rows given of each group", () => {
-  const firstByAt = (group: Rows<DataOf<typeof parcel>>) => group.orderedBy("at").rowsWithin("index", 0, 1);
+  const firstByAt = (group: Rows<DataOf<typeof parcel>>) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1);
   const groupOf = ({ expression }: Rows<OrderedRowData<DataOf<typeof parcel>>>) =>
     expression.of === "rowsOfEachGroup" ? expression.group : undefined;
 
@@ -841,7 +848,7 @@ describe("the rows that rows link to under a field", () => {
   });
 
   it("are those put in order, under the link of an ordered row, also of ordered rows that were compared", () => {
-    const ordered = parcels.orderedBy("at");
+    const ordered = parcels.orderedBy(ascending("at"));
     expect(rowsLinkedAt(ordered.expression, "row")).toBe(parcels.expression);
     expect(rowsLinkedAt(ordered.rowsWithin("index", 0, 9).rowsWhere("index", 1).expression, "row")).toBe(
       parcels.expression,

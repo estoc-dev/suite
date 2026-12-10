@@ -18,6 +18,7 @@ import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { afterEach, assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  ascending,
   CollectionQueryable,
   heldBlobs,
   heldObjectSchema,
@@ -71,7 +72,7 @@ const rowDataOf = async <F extends ValueMap>(source: Source, rows: UniformCollec
   (await source.rowsOf(rows)).map(({ data }) => data);
 
 const titlesIn = async (queryable: CollectionQueryable, index: UniformCollection<{ readonly title: string }>) =>
-  (await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), index.orderedBy("title"))).map(
+  (await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), index.orderedBy(ascending("title")))).map(
     ({ title }) => title,
   );
 
@@ -84,7 +85,7 @@ describe("rows taken of the statements recorded", () => {
     const [first, second] = [cardOf("b"), cardOf("a")];
     const queryable = await queryableRecording(first, second, lisbon);
     expect(
-      await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), cardRows.orderedBy("title")),
+      await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), cardRows.orderedBy(ascending("title"))),
     ).toEqual([
       { card: new LinkValue(second.link), title: "a", owner: new LinkValue(ada.link) },
       { card: new LinkValue(first.link), title: "b", owner: new LinkValue(ada.link) },
@@ -105,7 +106,10 @@ describe("rows taken of the statements recorded", () => {
     const labeled = schema("Labeled", { ["__proto__"]: field });
     const labels = recordedStatements.rowsOf(card).rowsTaking(labeled).field("__proto__", "title").rows();
     const queryable = await queryableRecording(cardOf("a"), cardOf("b"));
-    const rows = await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), labels.orderedBy("__proto__"));
+    const rows = await dataInOrder(
+      queryable.sourceAt(await queryable.store.snapshot()),
+      labels.orderedBy(ascending("__proto__")),
+    );
     expect(rows.map((row) => Object.entries(row))).toEqual([[["__proto__", "a"]], [["__proto__", "b"]]]);
   });
 
@@ -174,7 +178,7 @@ describe("rows taken of the Records", () => {
     const queryable = await queryableRecording(statement);
     const [row, ...others] = await dataInOrder(
       queryable.sourceAt(await queryable.store.snapshot()),
-      statementsOfRecords.orderedBy("statement"),
+      statementsOfRecords.orderedBy(ascending("statement")),
     );
     expect(others).toEqual([]);
     expect(row?.statement).toEqual(new LinkValue(statement.link));

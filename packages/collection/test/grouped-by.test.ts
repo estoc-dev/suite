@@ -12,6 +12,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  ascending,
   type Collection,
   CollectionQueryable,
   heldBlobs,
@@ -272,7 +273,7 @@ describe("whether a collection is monotone", () => {
   });
 
   it("is not so for rows put in order, nor for what is read of them, and is so for those within a range of a field", () => {
-    const ordered = shopRows.orderedBy("name");
+    const ordered = shopRows.orderedBy(ascending("name"));
     expect(ordered.isMonotone).toBe(false);
     expect(ordered.rowsWithin("index", 0, 2).isMonotone).toBe(false);
     expect(ordered.linksAt("row").rowsOf(shopRows.rowSchema).isMonotone).toBe(false);

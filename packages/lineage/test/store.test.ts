@@ -1,4 +1,5 @@
 import {
+  ascending,
   CollectionQueryable,
   FunctionTable,
   type Index,
@@ -71,7 +72,7 @@ async function readHeads(
   const heads: Link<LineageNodeObject>[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(rows.rowsWhere("of", new LinkValue(key)).orderedBy("head")))
+    .rowsInOrderOf(rows.rowsWhere("of", new LinkValue(key)).orderedBy(ascending("head"))))
     heads.push(data.head.link);
   return heads;
 }
@@ -149,7 +150,7 @@ describe("an index that reads by a schema lineage", () => {
     const rows: DataOf<typeof titled>[] = [];
     for (const { data } of await queryable
       .sourceAt(await queryable.store.snapshot())
-      .rowsInOrderOf(titledNotes.orderedBy("text")))
+      .rowsInOrderOf(titledNotes.orderedBy(ascending("text"))))
       rows.push(data);
     expect(rows).toEqual([
       { text: "titled", title: "Greeting" },

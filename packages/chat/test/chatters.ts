@@ -1,4 +1,4 @@
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
+import { ascending, CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { sendMessage } from "@estoc/correspondence";
 import { type Link, LinkValue } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -32,7 +32,7 @@ export async function chatMessagesIn({ queryable }: Correspondent): Promise<List
   const listed: ListedChatMessage[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(chatMessages.orderedBy("at", "message")))
+    .rowsInOrderOf(chatMessages.orderedBy(ascending("at"), ascending("message"))))
     listed.push([data.from.link, data.to.link, data.text, data.outboundBundle !== undefined]);
   return listed;
 }

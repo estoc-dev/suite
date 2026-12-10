@@ -13,6 +13,7 @@ import type { SqliteConnection, SqliteDatabase, SqliteValue } from "@estoc/store
 import { wasmMemoryDatabase } from "@estoc/store/wasm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
+  ascending,
   CollectionQueryable,
   FunctionTable,
   failureSchema,
@@ -509,7 +510,7 @@ describe("a store whose backend has its outcomes in a file", () => {
       const snapshot = queryable.sourceAt(await queryable.store.snapshot());
       const rows = heldBlobs.rowsOfFunction(textsOfBlob);
       const texts: string[] = [];
-      for (const { data } of await snapshot.rowsInOrderOf(rows.orderedBy("text"))) texts.push(data.text);
+      for (const { data } of await snapshot.rowsInOrderOf(rows.orderedBy(ascending("text")))) texts.push(data.text);
       const failures: string[] = [];
       for (const { data } of await snapshot.rowsOf(rows.results.rowsOf(failureSchema))) failures.push(data.error);
       const inputsBySuccess = new Map<Link<unknown>, Link<unknown>>();
@@ -622,7 +623,7 @@ describe("a store whose backend has its outcomes in a file", () => {
     });
     const rows = await queryable
       .sourceAt(await queryable.store.snapshot())
-      .rowsInOrderOf(heldBlobs.rowsOf(rankSchema).orderedBy("rank"));
+      .rowsInOrderOf(heldBlobs.rowsOf(rankSchema).orderedBy(ascending("rank")));
     backend.close();
     expect(rows.map(({ link }) => link)).toEqual([ofItsText.link, ofOtherText.link, ofLink.link]);
     const rowsBySql = openDatabaseAt(files.keptOutcomesPath)

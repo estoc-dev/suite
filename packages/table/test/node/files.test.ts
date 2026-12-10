@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { encodeObject, linkOf } from "@estoc/object";
-import { heldBlobs, rowsInOrderOf } from "@estoc/query";
+import { ascending, heldBlobs, rowsInOrderOf } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -14,7 +14,7 @@ import { TableQueryable } from "../../src/index.ts";
 const entry = schema("Entry", { at: integer() });
 const entries = heldBlobs.rowsOf(entry);
 const entryAt = (at: number) => encodeObject(entry, { at });
-const entriesInOrder = entries.orderedBy("at");
+const entriesInOrder = entries.orderedBy(ascending("at"));
 
 async function makeFolder(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "tables-"));

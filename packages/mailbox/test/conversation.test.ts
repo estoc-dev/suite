@@ -1,5 +1,12 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable, FunctionTable, heldBlobs, NamedFunction, recordedStatements } from "@estoc/collection";
+import {
+  ascending,
+  CollectionQueryable,
+  FunctionTable,
+  heldBlobs,
+  NamedFunction,
+  recordedStatements,
+} from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
@@ -48,7 +55,7 @@ async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): P
   const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<never>>();
     const selectedRows = deliveries.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox));
-    return (await reading.snapshot.rowsInOrderOf(selectedRows.orderedBy("at", "bundle")))
+    return (await reading.snapshot.rowsInOrderOf(selectedRows.orderedBy(ascending("at"), ascending("bundle"))))
       .map(({ data }) => data)
       .filter(({ bundle }) => {
         const isFirst = !seenBundles.has(bundle.link);
@@ -112,7 +119,11 @@ async function chat(faults: Faults = {}) {
   const recorded = async ({ queryable }: Person, direction: Direction) =>
     queryable
       .sourceAt(await queryable.store.snapshot())
-      .rowsInOrderOf(deliveries.rowsWhere("direction", direction).orderedBy("mailbox", "at", "bundle"));
+      .rowsInOrderOf(
+        deliveries
+          .rowsWhere("direction", direction)
+          .orderedBy(ascending("mailbox"), ascending("at"), ascending("bundle")),
+      );
 
   return {
     alice: {

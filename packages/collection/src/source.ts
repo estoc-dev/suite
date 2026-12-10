@@ -11,6 +11,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import {
+  ascending,
   entrySchema,
   leftJoinedEntrySchema,
   type OrderedRowData,
@@ -140,7 +141,7 @@ export class Source {
     field: string,
     groups: GroupsAtHand,
   ): Promise<EncodedObject<F>[]> {
-    const order = { rows: await this.#rowsQueryOf(rows, groups), by: [{ field, direction: "ascending" as const }] };
+    const order = { rows: await this.#rowsQueryOf(rows, groups), by: [ascending(field)] };
     return decodedRows(rows.rowSchema, await this.#backend.rowsInOrder(order));
   }
 

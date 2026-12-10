@@ -3,7 +3,7 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { CollectionQueryable, heldObjectsOf, recordedStatements } from "../src/index.ts";
+import { ascending, CollectionQueryable, heldObjectsOf, recordedStatements } from "../src/index.ts";
 import { failuresOf, functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn } from "./objects.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -33,7 +33,7 @@ async function namesIn(queryable: CollectionQueryable, index = takenNames): Prom
   const names: string[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(index.orderedBy("at")))
+    .rowsInOrderOf(index.orderedBy(ascending("at"))))
     names.push(data.name);
   return names;
 }
@@ -333,7 +333,7 @@ describe("an index over records", () => {
     await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(index);
     await queryable.store.commit(batchOf([taken(alice, 2)]));
     expect(
-      (await queryable.sourceAt(await queryable.store.snapshot()).rowsInOrderOf(index.orderedBy("at"))).map(
+      (await queryable.sourceAt(await queryable.store.snapshot()).rowsInOrderOf(index.orderedBy(ascending("at")))).map(
         ({ data }) => data.at,
       ),
     ).toEqual([1, 2]);
@@ -367,7 +367,9 @@ describe("an index over blobs", () => {
       blobs: [sentStatement.bytes, alice.bytes, ...cardSchema.blobs, ...takenSchema.blobs],
     });
     await queryable.store.commit(batchOf([taken(alice, 1)]));
-    const rows = await queryable.sourceAt(await queryable.store.snapshot()).rowsInOrderOf(index.orderedBy("at"));
+    const rows = await queryable
+      .sourceAt(await queryable.store.snapshot())
+      .rowsInOrderOf(index.orderedBy(ascending("at")));
     expect(rows.map(({ data }) => data.at)).toEqual([0, 1]);
   });
 });

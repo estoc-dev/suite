@@ -1,4 +1,4 @@
-import { type CollectionQueryable, heldBlobs, type UniformCollection } from "@estoc/collection";
+import { ascending, type CollectionQueryable, heldBlobs, type UniformCollection } from "@estoc/collection";
 import {
   ed25519,
   eip191,
@@ -68,7 +68,7 @@ async function rowsIn(
   const rows: VerifiedSignatureData[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(collection.orderedBy("signature")))
+    .rowsInOrderOf(collection.orderedBy(ascending("signature"))))
     rows.push(data);
   return rows;
 }

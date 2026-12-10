@@ -31,7 +31,15 @@ describe("a signature by an agent, as identity versions follow one another", () 
     expect(await (await peopleHavingSeen(later)).honors(signature)).toBe(false);
   });
 
-  it("is not honored until the reader holds the identity version it carries", async () => {
+  it("is honored when the latest identity version the reader has seen lists its agent, though the reader does not hold the one it carries", async () => {
+    const first = await publish(wallet, { at: 500 });
+    const carried = await publish(wallet, { prior: first, agents: [laptop.key], at: 1_000 });
+    const later = await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 });
+    const signature = await signatures.sign(hello, laptop, carried);
+    expect(await (await peopleHavingSeen(later)).honors(signature)).toBe(true);
+  });
+
+  it("is not honored, by an agent newly listed, until the reader holds the identity version that lists it", async () => {
     const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
     const second = await publish(wallet, { prior: first, agents: [laptop.key, phone.key], at: 2_000 });
     const signature = await signatures.sign(hello, phone, second);

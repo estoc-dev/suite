@@ -1,4 +1,11 @@
-import { type Collection, heldBlobs, type Index, NamedFunction } from "@estoc/collection";
+import {
+  type Collection,
+  descending,
+  heldBlobs,
+  type Index,
+  NamedFunction,
+  type UniformCollection,
+} from "@estoc/collection";
 import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
@@ -11,6 +18,7 @@ const identityVersionSchema = schema("Identity Version", {
   identifier: link(),
   at: unixMilliseconds(),
   signedIdentity: link(),
+  identity: link(),
 });
 
 export type IdentityVersionData = DataOf<typeof identityVersionSchema>;
@@ -35,8 +43,25 @@ export function identityVersionsOver(collection: Collection): Index<IdentityVers
  */
 export const identityVersions = identityVersionsOver(heldBlobs);
 
+export const currentIdentityVersions: UniformCollection<IdentityVersionData> = identityVersions
+  .groupedBy("identifier")
+  .rowsOfEachGroup((versions) =>
+    versions
+      // why: by the link of the signed identity after `at`, as `compareIdentityVersions` orders them, so
+      // these and `peopleIn` take one version for the current one.
+      .orderedBy(descending("at"), descending("signedIdentity"))
+      .rowsWithin("index", 0, 1)
+      .linksAt("row")
+      .rowsOf(identityVersionSchema),
+  );
+
 export function identityVersionOf({ identity, link }: SignedIdentityObject): IdentityVersionData {
-  return { identifier: new LinkValue(identity.identifier), at: identity.at, signedIdentity: new LinkValue(link) };
+  return {
+    identifier: new LinkValue(identity.identifier),
+    at: identity.at,
+    signedIdentity: new LinkValue(link),
+    identity: new LinkValue(identity.link),
+  };
 }
 
 function currentAmong(heldVersions: readonly IdentityVersionData[]): IdentityVersionData | undefined {
@@ -44,13 +69,12 @@ function currentAmong(heldVersions: readonly IdentityVersionData[]): IdentityVer
 }
 
 export async function isHonored(
-  { signedIdentity, key }: Signature,
+  { key }: Signature,
   heldVersions: readonly IdentityVersionData[],
   reader: Reader,
 ): Promise<boolean> {
   const current = currentAmong(heldVersions);
-  const isCarriedVersionHeld = heldVersions.some((version) => version.signedIdentity.link === signedIdentity.link);
-  if (current === undefined || !isCarriedVersionHeld) return false;
+  if (current === undefined) return false;
   const { identity } = await signedIdentities.read(current.signedIdentity.link, reader);
   return hasSigner(identity, key);
 }

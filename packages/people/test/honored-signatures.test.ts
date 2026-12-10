@@ -1,4 +1,11 @@
-import { ascending, type CollectionQueryable, heldBlobs, type UniformCollection } from "@estoc/collection";
+import {
+  ascending,
+  type CollectionQueryable,
+  collectionOf,
+  heldBlobs,
+  type Source,
+  type UniformCollection,
+} from "@estoc/collection";
 import {
   ed25519,
   eip191,
@@ -7,7 +14,7 @@ import {
   type SignedIdentityData,
   type SignedIdentityObject,
 } from "@estoc/identity";
-import { blobsOf, type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -31,6 +38,7 @@ const signedNoteSchema = schema("Signed Note", {
   signedIdentity: link<EncodedObject<SignedIdentityData>>(),
   signature: link<EncodedObject<SignatureData>>(),
   object: link(),
+  key: link(),
   text: string(),
 });
 
@@ -42,6 +50,7 @@ const signedNotesAmong = (verifiedSignatures: UniformCollection<VerifiedSignatur
     .fieldAt("signedIdentity", "left", "signedIdentity")
     .fieldAt("signature", "left", "signature")
     .fieldAt("object", "left", "object")
+    .fieldAt("key", "left", "key")
     .fieldAt("text", "right", "text")
     .rows();
 
@@ -61,20 +70,33 @@ async function write(
   });
 }
 
-async function rowsIn(
-  queryable: CollectionQueryable,
-  collection: UniformCollection<VerifiedSignatureData> = honoredSignatures,
-) {
+async function rowsOfSource(source: Source, collection: UniformCollection<VerifiedSignatureData>) {
   const rows: VerifiedSignatureData[] = [];
-  for (const { data } of await queryable
-    .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(collection.orderedBy(ascending("signature"))))
-    rows.push(data);
+  for (const { data } of await source.rowsInOrderOf(collection.orderedBy(ascending("signature")))) rows.push(data);
   return rows;
 }
 
+const rowsIn = async (
+  queryable: CollectionQueryable,
+  collection: UniformCollection<VerifiedSignatureData> = honoredSignatures,
+) => rowsOfSource(queryable.sourceAt(await queryable.store.snapshot()), collection);
+
 const signaturesIn = async (queryable: CollectionQueryable, collection?: UniformCollection<VerifiedSignatureData>) =>
   (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
+
+async function writeCollection(
+  queryable: CollectionQueryable,
+  ...members: readonly { readonly link: Link<unknown> }[]
+): Promise<Link<unknown>> {
+  const listed = collectionOf(members.map(({ link }) => link));
+  await queryable.store.commit({ roots: [listed.link], blobs: blobsOf(listed) });
+  return listed.link;
+}
+
+const signaturesInCollection = async (queryable: CollectionQueryable, collection: Link<unknown>) =>
+  (await rowsOfSource(await queryable.sourceOfCollection(collection), honoredSignatures)).map(
+    ({ signature }) => signature.link,
+  );
 
 describe("the honored signatures among verified ones", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];
@@ -89,6 +111,7 @@ describe("the honored signatures among verified ones", () => {
         signedIdentity: new LinkValue(first.link),
         signature: new LinkValue(signature.link),
         object: new LinkValue(hello.link),
+        key: new LinkValue(signature.key.link),
       },
     ]);
   });
@@ -101,6 +124,45 @@ describe("the honored signatures among verified ones", () => {
       await signatures.sign(hello, phone, first),
     ];
     expect(await signaturesIn(await queryableHolding(second, byLaptop, byPhone))).toEqual([byPhone.link]);
+  });
+
+  it("hold, of two identity versions at one `at`, the signatures by a key of the one whose signed identity has the greater link", async () => {
+    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
+    const withLaptop = {
+      agent: laptop,
+      version: await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 }),
+    };
+    const withPhone = {
+      agent: phone,
+      version: await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 }),
+    };
+    const [lesser, greater] =
+      withLaptop.version.link < withPhone.version.link ? [withLaptop, withPhone] : [withPhone, withLaptop];
+    const [byLesser, byGreater] = [
+      await signatures.sign(hello, lesser.agent, first),
+      await signatures.sign(hello, greater.agent, first),
+    ];
+    const queryable = await queryableHolding(greater.version, lesser.version, byLesser, byGreater);
+    expect(await signaturesIn(queryable)).toEqual([byGreater.link]);
+    const people = peopleIn(await readingOf(queryable));
+    expect([await people.honors(byLesser), await people.honors(byGreater)]).toEqual([false, true]);
+  });
+
+  it("hold, of a collection that lists a signature and the identity version it carries and no identity, the row of the signature", async () => {
+    const published = await publish(wallet, { agents: [laptop.key], at: 1_000 });
+    const signature = await signatures.sign(hello, laptop, published);
+    const queryable = await queryableHolding(signature);
+    const collection = await writeCollection(queryable, signature, published);
+    expect(await signaturesInCollection(queryable, collection)).toEqual([signature.link]);
+  });
+
+  it("hold, of a collection that lists a signature and a later identity version that lists its key, the row of the signature, though the collection does not list the one it carries", async () => {
+    const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
+    const second = await publish(wallet, { prior: first, agents: [laptop.key, phone.key], at: 2_000 });
+    const signature = await signatures.sign(hello, laptop, first);
+    const queryable = await queryableHolding(second, signature);
+    const collection = await writeCollection(queryable, signature, second);
+    expect(await signaturesInCollection(queryable, collection)).toEqual([signature.link]);
   });
 
   it("lose the row of a signature when an identity version that takes its key out comes to the store", async () => {

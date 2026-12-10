@@ -26,6 +26,7 @@ const signedNoteSchema = schema("Signed Note", {
   signedIdentity: link<EncodedObject<SignedIdentityData>>(),
   signature: link<EncodedObject<SignatureData>>(),
   object: link(),
+  key: link(),
   text: string(),
 });
 
@@ -37,6 +38,7 @@ const signedNotesAmong = (verifiedSignatures: UniformCollection<VerifiedSignatur
     .fieldAt("signedIdentity", "left", "signedIdentity")
     .fieldAt("signature", "left", "signature")
     .fieldAt("object", "left", "object")
+    .fieldAt("key", "left", "key")
     .fieldAt("text", "right", "text")
     .rows();
 
@@ -99,6 +101,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
         signedIdentity: new LinkValue(first.link),
         signature: new LinkValue(signature.link),
         object: new LinkValue(hello.link),
+        key: new LinkValue(signature.key.link),
       },
     ]);
     expect(await signaturesIn(queryable, honoredSignaturesAmong(verifiedSignaturesOver(heldBlobs)))).toEqual([]);

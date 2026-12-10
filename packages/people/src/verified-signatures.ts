@@ -10,6 +10,7 @@ export const verifiedSignatureSchema = schema("Verified Signature", {
   signedIdentity: link<EncodedObject<SignedIdentityData>>(),
   signature: link<EncodedObject<SignatureData>>(),
   object: link(),
+  key: link(),
 });
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
@@ -27,6 +28,7 @@ export const verifiedSignaturesOfBlob = new NamedFunction(
       signedIdentity: new LinkValue(signature.signedIdentity.link),
       signature: new LinkValue(signature.link),
       object: new LinkValue(signature.object),
+      key: new LinkValue(signature.key.link),
     };
   },
 );
@@ -52,6 +54,7 @@ export function verifiedSignatureRowsOf(
     .field("signedIdentity", "signedIdentity")
     .field("signature", "signature")
     .field("object", "object")
+    .field("key", "key")
     .rows();
 }
 

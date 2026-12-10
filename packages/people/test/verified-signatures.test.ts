@@ -33,11 +33,12 @@ async function signatureBy(fill: number, object: { readonly link: Link<unknown> 
   return signatures.sign(object, by, await publish(by, { at: 1_000 }));
 }
 
-const rowOf = ({ link, signedIdentity, object }: Signature): VerifiedSignatureData => ({
+const rowOf = ({ link, signedIdentity, object, key }: Signature): VerifiedSignatureData => ({
   identifier: new LinkValue(signedIdentity.identity.identifier),
   signedIdentity: new LinkValue(signedIdentity.link),
   signature: new LinkValue(link),
   object: new LinkValue(object),
+  key: new LinkValue(key.link),
 });
 
 async function queryableHolding(

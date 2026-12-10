@@ -141,10 +141,9 @@ export interface OrderingField<N extends string = string> {
   readonly direction: "ascending" | "descending";
 }
 
-export const descending = <N extends string>(field: N): OrderingField<N> => ({ field, direction: "descending" });
+export const ascending = <N extends string>(field: N): OrderingField<N> => ({ field, direction: "ascending" });
 
-const orderingFieldOf = (given: string | OrderingField): OrderingField =>
-  typeof given === "string" ? { field: given, direction: "ascending" } : given;
+export const descending = <N extends string>(field: N): OrderingField<N> => ({ field, direction: "descending" });
 
 /**
  * - why: the order is held by the rows it gives, each under `index`, and not by the place a row is read
@@ -466,11 +465,10 @@ const orderedRowSchemaOf = <F extends ValueMap>(): Schema<OrderedRowData<F>> =>
 
 export function rowsOrderedBy<F extends ValueMap, R extends RowsGiven<F>>(
   rows: R & RowsGiven<F>,
-  by: readonly (string | OrderingField)[],
+  by: readonly OrderingField[],
 ): RowsOrderedBy<R, OrderedRowData<F>> {
-  const fields = by.map(orderingFieldOf);
-  for (const { field } of fields) fieldOf(rows.rowSchema, field);
-  return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by: fields };
+  for (const { field } of by) fieldOf(rows.rowSchema, field);
+  return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by };
 }
 
 export function rowsWithin<F extends ValueMap, R extends RowsGiven<F>>(

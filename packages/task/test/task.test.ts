@@ -1,4 +1,4 @@
-import { CollectionQueryable } from "@estoc/collection";
+import { ascending, CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, linkOf, readObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -20,7 +20,7 @@ const listedNotes = indexOverObjects(
 
 async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   const texts: string[] = [];
-  for (const { data } of await reading.snapshot.rowsInOrderOf(listedNotes.orderedBy("text"))) {
+  for (const { data } of await reading.snapshot.rowsInOrderOf(listedNotes.orderedBy(ascending("text")))) {
     texts.push((await readObject(reading, data.note.link, noteSchema)).data.text);
   }
   return texts;

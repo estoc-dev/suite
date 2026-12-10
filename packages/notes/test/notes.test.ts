@@ -1,4 +1,4 @@
-import type { CollectionQueryable, Source } from "@estoc/collection";
+import { ascending, type CollectionQueryable, type Source } from "@estoc/collection";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import {
@@ -39,7 +39,7 @@ describe("the versions of a note", () => {
     await revise(queryable, note, "milk, eggs", 2000);
     const versions = noteVersions.rowsWhere("note", new LinkValue(note));
     const texts: string[] = [];
-    for (const { data } of await (await snapshotOf(queryable)).rowsInOrderOf(versions.orderedBy("at")))
+    for (const { data } of await (await snapshotOf(queryable)).rowsInOrderOf(versions.orderedBy(ascending("at"))))
       texts.push(data.text);
     expect(texts).toEqual(["milk", "milk, eggs"]);
   });

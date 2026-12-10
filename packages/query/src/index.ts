@@ -1,4 +1,5 @@
 export {
+  ascending,
   type ComparedValue,
   descending,
   type EntryData,

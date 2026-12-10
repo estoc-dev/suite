@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
-import { descending, type OrderingField, orderedRowSchema } from "@estoc/query";
+import { ascending, descending, type OrderingField, orderedRowSchema } from "@estoc/query";
 import { any, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
@@ -34,7 +34,7 @@ const namesOf = (rows: readonly EncodedObject<Shop>[]) => rows.map(({ data }) =>
 
 describe("the rows of a collection put in order", () => {
   it("are ordered rows, which the types say link to the rows put in order", () => {
-    const ordered = shops.orderedBy("name");
+    const ordered = shops.orderedBy(ascending("name"));
     expectTypeOf(ordered).toEqualTypeOf<UniformCollection<OrderedRowData<Shop>>>();
     expectTypeOf((source: Source) => source.rowsInOrderOf(ordered)).returns.resolves.toEqualTypeOf<
       EncodedObject<Shop>[]
@@ -46,20 +46,30 @@ describe("the rows of a collection put in order", () => {
   it("are read as the rows they link to, in the order of their indexes, whatever order they come in", async () => {
     const queryable = await queryableHolding(written);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
-    expect(namesOf(await snapshot.rowsInOrderOf(shops.orderedBy("name")))).toEqual(["a", "b", "c", "d", "e"]);
-    expect(namesOf(await snapshot.rowsInOrderOf(shops.orderedBy("count")))).toEqual(["d", "a", "e", "b", "c"]);
-    expect(namesOf(await snapshot.rowsInOrderOf(shops.rowsWithin("count", 1, 4).orderedBy("name")))).toEqual([
+    expect(namesOf(await snapshot.rowsInOrderOf(shops.orderedBy(ascending("name"))))).toEqual([
       "a",
       "b",
+      "c",
+      "d",
       "e",
     ]);
+    expect(namesOf(await snapshot.rowsInOrderOf(shops.orderedBy(ascending("count"))))).toEqual([
+      "d",
+      "a",
+      "e",
+      "b",
+      "c",
+    ]);
+    expect(namesOf(await snapshot.rowsInOrderOf(shops.rowsWithin("count", 1, 4).orderedBy(ascending("name"))))).toEqual(
+      ["a", "b", "e"],
+    );
   });
 
   it("are worked out of a range of indexes for the rows of that range alone", async () => {
     const backend = new BlobsBackend(memoryDatabase());
     const queryable = await queryableHolding(written, backend);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
-    const ordered = shops.orderedBy("name");
+    const ordered = shops.orderedBy(ascending("name"));
     const orderedRowCount = () =>
       runOn(backend.connection, sql`SELECT count(*) AS orderedRowCount FROM kept.row_values WHERE field = 'index'`)[0]
         ?.orderedRowCount;
@@ -75,7 +85,7 @@ describe("the rows of a collection put in order", () => {
   it("hold a row at one index whichever range of the order it is read in", async () => {
     const queryable = await queryableHolding(written);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
-    const ordered = shops.orderedBy("name");
+    const ordered = shops.orderedBy(ascending("name"));
     const third = encodeObject(shop, { name: "c", count: 4 });
     const atThird = encodeObject(orderedRowSchema, { index: 2, row: new LinkValue(third.link) });
 
@@ -92,16 +102,16 @@ describe("the rows of a collection put in order", () => {
     const queryable = await queryableHolding(written);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
 
-    const inOrder = await snapshot.rowsInOrderOf(names.orderedBy("name"));
+    const inOrder = await snapshot.rowsInOrderOf(names.orderedBy(ascending("name")));
     expect(inOrder.map(({ data }) => data.name)).toEqual(["A", "B", "C", "D", "E"]);
-    const again = await snapshot.rowsInOrderOf(shops.orderedBy("name").orderedBy("index"));
+    const again = await snapshot.rowsInOrderOf(shops.orderedBy(ascending("name")).orderedBy(ascending("index")));
     expect(again.map(({ data }) => data.index)).toEqual([0, 1, 2, 3, 4]);
   });
 
   it("are not read as the rows they link to where they are a union of two orders, which tells no rows there", async () => {
     const queryable = await queryableHolding(written);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
-    const united = shops.orderedBy("name").union(shops.orderedBy("count"));
+    const united = shops.orderedBy(ascending("name")).union(shops.orderedBy(ascending("count")));
     await expect(snapshot.rowsInOrderOf(united)).rejects.toThrow("nothing tells which rows these ordered rows are of");
   });
 });
@@ -117,7 +127,7 @@ describe("the rows a collection queryable puts in order", () => {
       queryableOn,
       held,
       values.map((value) => ({ value })),
-      "value",
+      ascending("value"),
     );
     expect(rows.map(({ data }) => data.value)).toEqual([least, -24, -2, -1, 0, 1, 24, greatest - 1, greatest]);
   });
@@ -127,7 +137,7 @@ describe("the rows a collection queryable puts in order", () => {
     const values = ["alice", "\u{1F600}", "Bob", "Al", "Zoë", "￿", "Bobby", "", "Alice"];
     const withU0000 = ["a\u0000b", "a", "a\u0000", "\u0000", "draft", "﻿draft", "﻿"];
     const written = [...values, ...withU0000].map((value) => ({ value }));
-    const rows = await heldRowsInOrder(queryableOn, held, written, "value");
+    const rows = await heldRowsInOrder(queryableOn, held, written, ascending("value"));
     expect(rows.map(({ data }) => data.value)).toEqual([
       "",
       "\u0000",
@@ -155,7 +165,7 @@ describe("the rows a collection queryable puts in order", () => {
       queryableOn,
       held,
       values.map((value) => ({ value })),
-      "value",
+      ascending("value"),
     );
     expect(rows.map(({ data }) => data.value)).toEqual([
       Uint8Array.of(),
@@ -167,11 +177,21 @@ describe("the rows a collection queryable puts in order", () => {
 
   it("go by a boolean with false first, and by a link in the order of its string", async () => {
     const answered = schema("Answered", { value: boolean() });
-    const answers = await heldRowsInOrder(queryableOn, answered, [{ value: true }, { value: false }], "value");
+    const answers = await heldRowsInOrder(
+      queryableOn,
+      answered,
+      [{ value: true }, { value: false }],
+      ascending("value"),
+    );
     expect(answers.map(({ data }) => data.value)).toEqual([false, true]);
 
     const pointed = schema("Pointed", { value: link() });
-    const pointers = await heldRowsInOrder(queryableOn, pointed, [{ value: toThere }, { value: toHere }], "value");
+    const pointers = await heldRowsInOrder(
+      queryableOn,
+      pointed,
+      [{ value: toThere }, { value: toHere }],
+      ascending("value"),
+    );
     expect(pointers.map(({ data }) => data.value.link)).toEqual([toHere.link, toThere.link].toSorted());
   });
 
@@ -179,19 +199,19 @@ describe("the rows a collection queryable puts in order", () => {
     const ranked = schema("Ranked", { rank: optional(integer()), at: integer() });
     const [absent, low, high, alsoHigh] = [{ at: 4 }, { at: 3, rank: 1 }, { at: 1, rank: 2 }, { at: 5, rank: 2 }];
     const written = [low, alsoHigh, absent, high];
-    const dataBy = async (...by: readonly ("rank" | "at" | OrderingField<"rank" | "at">)[]) =>
+    const dataBy = async (...by: readonly OrderingField<"rank" | "at">[]) =>
       (await heldRowsInOrder(queryableOn, ranked, written, ...by)).map(({ data }) => data);
 
-    expect(await dataBy("rank", "at")).toEqual([absent, low, high, alsoHigh]);
-    expect(await dataBy(descending("rank"), "at")).toEqual([high, alsoHigh, low, absent]);
+    expect(await dataBy(ascending("rank"), ascending("at"))).toEqual([absent, low, high, alsoHigh]);
+    expect(await dataBy(descending("rank"), ascending("at"))).toEqual([high, alsoHigh, low, absent]);
     expect(await dataBy(descending("rank"), descending("at"))).toEqual([alsoHigh, high, low, absent]);
-    expect(await dataBy("rank", descending("at"))).toEqual([absent, low, alsoHigh, high]);
+    expect(await dataBy(ascending("rank"), descending("at"))).toEqual([absent, low, alsoHigh, high]);
   });
 
   it("go under a field that holds a value of any type by integers, then strings, then the rest in the order of the bytes each is written to", async () => {
     const tagged = schema("Tagged", { tag: optional(any()) });
     const tags = [true, "b", 3, [1], toHere, "", Uint8Array.of(1), -1, { a: 1 }, "10", false, toHere.link];
-    const rows = await heldRowsInOrder(queryableOn, tagged, [{}, ...tags.map((tag) => ({ tag }))], "tag");
+    const rows = await heldRowsInOrder(queryableOn, tagged, [{}, ...tags.map((tag) => ({ tag }))], ascending("tag"));
     expect(rows.map(({ data }) => data.tag)).toEqual([
       undefined,
       -1,

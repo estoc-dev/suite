@@ -1,5 +1,5 @@
 import { encodeObject, type Link, linkOf } from "@estoc/object";
-import { descending, type OrderingField } from "@estoc/query";
+import { ascending, descending, type OrderingField } from "@estoc/query";
 import { type DataOf, link, optional, schema, string } from "@estoc/schema";
 import type { BlobsBackend } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
@@ -26,7 +26,6 @@ export const [input, otherInput] = [linkOf(utf8("input")), linkOf(utf8("other in
 
 export const keptObjectOf = (text: string): KeptObject => ({ link: linkOf(utf8(text)), bytes: utf8(text) });
 export const successOf = (row: string) => `${row} was given`;
-const ascending = (field: string): OrderingField => ({ field, direction: "ascending" });
 
 const keptRow = (row: string, values: Readonly<Record<string, FieldValue>> = {}): KeptRow => ({
   row: linkOf(utf8(row)),

@@ -4,7 +4,7 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { CollectionQueryable, heldBlobs, type Source } from "../src/index.ts";
+import { ascending, CollectionQueryable, heldBlobs, type Source } from "../src/index.ts";
 import { functionOverObjects, functionsMade } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -58,23 +58,25 @@ describe("the rows given of each group that a collection queryable reads", () =>
     const source = await sourceHolding(open, shut, late, lisbon, porto);
     const firstOfEach = shops
       .groupedBy("home")
-      .rowsOfEachGroup((group) => group.orderedBy("name").rowsWithin("index", 0, 1));
+      .rowsOfEachGroup((group) => group.orderedBy(ascending("name")).rowsWithin("index", 0, 1));
     expect((await source.membersOf(firstOfEach.linksAt("row"))).toSorted()).toEqual(sortedLinksOf([open, late]));
-    expect((await source.rowsInOrderOf(firstOfEach.orderedBy("row"))).map(({ data }) => data.index)).toEqual([0, 0]);
+    expect((await source.rowsInOrderOf(firstOfEach.orderedBy(ascending("row")))).map(({ data }) => data.index)).toEqual(
+      [0, 0],
+    );
   });
 
   it("are monotone where the rows grouped and what is given of a group both are", () => {
     const grouped = shops.groupedBy("home");
-    const firstShops = shops.orderedBy("name").rowsWithin("index", 0, 1).linksAt("row").rowsOf(shop);
+    const firstShops = shops.orderedBy(ascending("name")).rowsWithin("index", 0, 1).linksAt("row").rowsOf(shop);
     expect(grouped.rowsOfEachGroup((group) => group.rowsWhere("count", 2)).isMonotone).toBe(true);
     expect(grouped.rowsOfEachGroup((group) => group.linksAt("home").rowsOf(place)).isMonotone).toBe(true);
     expect(grouped.rowsOfEachGroup(() => places).isMonotone).toBe(true);
-    expect(grouped.rowsOfEachGroup((group) => group.orderedBy("name")).isMonotone).toBe(false);
+    expect(grouped.rowsOfEachGroup((group) => group.orderedBy(ascending("name"))).isMonotone).toBe(false);
     expect(firstShops.groupedBy("home").rowsOfEachGroup(() => places).isMonotone).toBe(false);
   });
 
   it("are none once the rows grouped are, where they read none of the group", async () => {
-    const firstShops = shops.orderedBy("name").rowsWithin("index", 0, 1).linksAt("row").rowsOf(shop);
+    const firstShops = shops.orderedBy(ascending("name")).rowsWithin("index", 0, 1).linksAt("row").rowsOf(shop);
     const placesWhereFirstIsShut = firstShops
       .rowsWhere("name", "shut")
       .groupedBy("home")

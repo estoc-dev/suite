@@ -17,6 +17,7 @@ import { type Batch, BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  ascending,
   CollectionQueryable,
   collectionOf,
   heldBlobs,
@@ -69,7 +70,7 @@ const dataInOrder = async <F extends ValueMap>(source: Source, orderedRows: Unif
   (await source.rowsInOrderOf(orderedRows)).map(({ data }) => data);
 
 const namesOf = async (source: Source, rows: UniformCollection<Named>) =>
-  (await dataInOrder(source, rows.orderedBy("name"))).map(({ name }) => name);
+  (await dataInOrder(source, rows.orderedBy(ascending("name")))).map(({ name }) => name);
 
 const backendGetting = (
   get: (link: Link<unknown>, readStoredBytes: () => Promise<Uint8Array | undefined>) => Promise<Uint8Array | undefined>,
@@ -144,7 +145,7 @@ describe("an index over records", () => {
     it("gives a row that leaves a field out before those that hold any value, and numbers in their order", async () => {
       const entries = [{ name: "b", n: 2 }, { name: "a", n: 10 }, { name: "a", n: 9 }, { name: "a" }, { name: "ab" }];
       const { snapshot, rows } = await rowsOfEntries(entries);
-      expect(await dataInOrder(snapshot, rows.orderedBy("name", "n"))).toEqual([
+      expect(await dataInOrder(snapshot, rows.orderedBy(ascending("name"), ascending("n")))).toEqual([
         { name: "a" },
         { name: "a", n: 9 },
         { name: "a", n: 10 },
@@ -159,7 +160,7 @@ describe("an index over records", () => {
       const names = ["d", "c", "b", "a"];
       const entries = links.flatMap((link) => names.map((name) => ({ name, of: new LinkValue(link) })));
       const { snapshot, rows } = await rowsOfEntries(entries, linkedObjects);
-      const inOrder = await snapshot.rowsInOrderOf(rows.orderedBy("of"));
+      const inOrder = await snapshot.rowsInOrderOf(rows.orderedBy(ascending("of")));
       expect(inOrder.map(({ data }) => data.of?.link)).toEqual(links.flatMap((link) => names.map(() => link)));
       const inOrderOfLinks = links.flatMap((link) =>
         inOrder
@@ -180,7 +181,7 @@ describe("an index over records", () => {
         const labeledRows = indexOverObjects(recordedStatements, note, labeled, () => entries);
         const queryable = newQueryable();
         await recordIn(queryable, [entryOf(note, {})], schemas);
-        const rows = labeledRows.orderedBy(field);
+        const rows = labeledRows.orderedBy(ascending(field));
         expect(
           (await dataInOrder(queryable.sourceAt(await queryable.store.snapshot()), rows)).map(({ id }) => id),
         ).toEqual(["without", "with"]);
@@ -190,7 +191,7 @@ describe("an index over records", () => {
     it("orders strings by their code points", async () => {
       const entries = [{ name: "\u{1F600}" }, { name: "\uFF5E" }, { name: "a" }];
       const { snapshot, rows } = await rowsOfEntries(entries);
-      expect((await dataInOrder(snapshot, rows.orderedBy("name"))).map(({ name }) => name)).toEqual([
+      expect((await dataInOrder(snapshot, rows.orderedBy(ascending("name")))).map(({ name }) => name)).toEqual([
         "a",
         "\uFF5E",
         "\u{1F600}",
@@ -200,7 +201,9 @@ describe("an index over records", () => {
     it("gives the rows whose indexes are within a range, and fewer where it holds no more", async () => {
       const { snapshot, rows } = await rowsOfEntries(["c", "a", "e", "b", "d"].map((name) => ({ name })));
       const namesWithin = async (start: number, end: number) =>
-        (await dataInOrder(snapshot, rows.orderedBy("name").rowsWithin("index", start, end))).map(({ name }) => name);
+        (await dataInOrder(snapshot, rows.orderedBy(ascending("name")).rowsWithin("index", start, end))).map(
+          ({ name }) => name,
+        );
       expect(await namesWithin(1, 3)).toEqual(["b", "c"]);
       expect(await namesWithin(3, 8)).toEqual(["d", "e"]);
       expect(await namesWithin(5, 6)).toEqual([]);
@@ -220,7 +223,7 @@ describe("an index over records", () => {
       const queryable = newQueryable();
       await recordIn(queryable, [entryOf(note, {})], schemas);
       const snapshot = queryable.sourceAt(await queryable.store.snapshot());
-      const rows = wideRows.orderedBy(...names);
+      const rows = wideRows.orderedBy(...names.map(ascending));
       const byLink = entries.map((each) => encodeObject(wide, each)).sort((a, b) => (a.link < b.link ? -1 : 1));
       expect(byLink.map(({ data }) => data.field63)).not.toEqual([1, 2, 3, 4]);
       expect((await dataInOrder(snapshot, rows)).map(({ field63 }) => field63)).toEqual([1, 2, 3, 4]);
@@ -236,7 +239,7 @@ describe("an index over records", () => {
       "is not declared within a range from %s to %s, which are not both integers that an object holds",
       async (start, end) => {
         const { rows } = await rowsOfEntries([{ name: "a" }]);
-        expect(() => rows.orderedBy("name").rowsWithin("index", start, end)).toThrow(
+        expect(() => rows.orderedBy(ascending("name")).rowsWithin("index", start, end)).toThrow(
           "a range is from one integer to another",
         );
       },
@@ -250,7 +253,7 @@ describe("an index over records", () => {
       // why: were the names of these rows in the order of their links, an order by names would pass as well.
       expect(inOrder.map(({ data }) => data.name)).not.toEqual(["a", "b", "c", "d"]);
       // @ts-expect-error: the rows have no field of that name.
-      expect(() => rows.orderedBy("title")).toThrow("a row of Entry has no field title");
+      expect(() => rows.orderedBy(ascending("title"))).toThrow("a row of Entry has no field title");
     });
   });
 
@@ -542,9 +545,9 @@ describe("the rows of an index", () => {
     entryOf(note, { name: "b", n: 2 }),
   ];
   const sortedNamesOf = async (source: Source, rows: UniformCollection<DataOf<typeof counted>>) =>
-    (await dataInOrder(source, rows.orderedBy("name"))).map(({ name }) => name);
+    (await dataInOrder(source, rows.orderedBy(ascending("name")))).map(({ name }) => name);
   const sortedCountsOf = async (source: Source, rows: UniformCollection<DataOf<typeof counted>>) =>
-    (await dataInOrder(source, rows.orderedBy("n"))).map(({ n }) => n);
+    (await dataInOrder(source, rows.orderedBy(ascending("n")))).map(({ n }) => n);
 
   it("are each given once when read", async () => {
     const queryable = newQueryable();
@@ -568,12 +571,12 @@ describe("the rows of an index", () => {
     const queryable = newQueryable();
     await recordIn(queryable, [first, second, third], schemas);
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
-    expect(await dataInOrder(snapshot, countedNotes.orderedBy("name"))).toEqual([
+    expect(await dataInOrder(snapshot, countedNotes.orderedBy(ascending("name")))).toEqual([
       { name: "a", n: 3 },
       { name: "b", n: 2 },
       { name: "c", n: 1 },
     ]);
-    expect(await dataInOrder(snapshot, countedNotes.orderedBy("n"))).toEqual([
+    expect(await dataInOrder(snapshot, countedNotes.orderedBy(ascending("n")))).toEqual([
       { name: "c", n: 1 },
       { name: "b", n: 2 },
       { name: "a", n: 3 },

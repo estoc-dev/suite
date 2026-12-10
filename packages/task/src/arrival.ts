@@ -1,4 +1,4 @@
-import { heldBlobs, recordedStatements, type UniformCollection } from "@estoc/collection";
+import { ascending, heldBlobs, recordedStatements, type UniformCollection } from "@estoc/collection";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import { inboundSchema } from "./inbound.ts";
 import { recordedWrittenObjects } from "./written-object.ts";
@@ -28,7 +28,7 @@ export const earliestArrivals: UniformCollection<ArrivalData> = rootArrivals
   .groupedBy("object")
   .rowsOfEachGroup((arrivals) =>
     arrivals
-      .orderedBy("at")
+      .orderedBy(ascending("at"))
       .rowsWithin("index", 0, 1)
       .rowsTaking(arrivalSchema)
       .fieldAt("object", "row", "object")

@@ -1,6 +1,12 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
-import { type CollectionQueryable, heldObjects, type Source, type UniformCollection } from "@estoc/collection";
+import {
+  ascending,
+  type CollectionQueryable,
+  heldObjects,
+  type Source,
+  type UniformCollection,
+} from "@estoc/collection";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
@@ -35,7 +41,9 @@ async function linkPageOf<N extends string>(
 ): Promise<LinkPageData> {
   const linkCount = await snapshot.memberCountOf(rows);
   const range = indexRangeIn(linkCount, start, limit);
-  const shown = await snapshot.rowsInOrderOf(rows.orderedBy(field).rowsWithin("index", range.start, range.end));
+  const shown = await snapshot.rowsInOrderOf(
+    rows.orderedBy(ascending(field)).rowsWithin("index", range.start, range.end),
+  );
   return {
     start: range.start,
     linkCount,

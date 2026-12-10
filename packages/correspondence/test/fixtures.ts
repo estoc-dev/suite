@@ -1,4 +1,10 @@
-import { CollectionQueryable, FunctionTable, recordedStatements, type UniformCollection } from "@estoc/collection";
+import {
+  ascending,
+  CollectionQueryable,
+  FunctionTable,
+  recordedStatements,
+  type UniformCollection,
+} from "@estoc/collection";
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
@@ -97,7 +103,7 @@ export async function contactsIn(
   const listed: ListedContact[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(rows.orderedBy("identifier", "name", "mailbox", "card")))
+    .rowsInOrderOf(rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card"))))
     listed.push({
       identifier: data.identifier.link,
       card: data.card.link,
@@ -119,7 +125,7 @@ export async function writtenCardsIn(
   const listed: ListedWrittenCard[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(rows.orderedBy("identifier", "name", "mailbox", "card")))
+    .rowsInOrderOf(rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card"))))
     listed.push({
       signedIdentity: data.signedIdentity.link,
       identifier: data.identifier.link,
@@ -146,7 +152,7 @@ export async function messagesIn(
   const listed: ListedMessage[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(rows.orderedBy("at", "message")))
+    .rowsInOrderOf(rows.orderedBy(ascending("at"), ascending("message"))))
     listed.push({
       from: data.from.link,
       message: data.message.link,
@@ -163,7 +169,7 @@ export async function messagesWithOutboundIn(
   const listed: [message: Link<unknown>, outboundBundle: Link<unknown> | undefined][] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(messages.orderedBy("at", "message")))
+    .rowsInOrderOf(messages.orderedBy(ascending("at"), ascending("message"))))
     listed.push([data.message.link, data.outboundBundle?.link]);
   return listed;
 }
@@ -186,7 +192,7 @@ export async function givenCardsIn(
   const listed: ListedGivenCard[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(rows.orderedBy("at", "message")))
+    .rowsInOrderOf(rows.orderedBy(ascending("at"), ascending("message"))))
     listed.push({
       from: data.from.link,
       to: data.to.link,

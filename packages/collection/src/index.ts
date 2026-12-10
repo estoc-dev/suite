@@ -1,4 +1,5 @@
 export {
+  ascending,
   descending,
   type FunctionName,
   type HeldBlob,

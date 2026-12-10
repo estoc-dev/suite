@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable } from "@estoc/collection";
+import { ascending, CollectionQueryable } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -114,7 +114,7 @@ describe("an object slipped into a bundle", () => {
     const names: string[] = [];
     for (const { data } of await bob
       .sourceAt(await bob.store.snapshot())
-      .rowsInOrderOf(writtenContacts.orderedBy("name")))
+      .rowsInOrderOf(writtenContacts.orderedBy(ascending("name"))))
       names.push(data.name);
     expect(names).toEqual(["Alice"]);
   });

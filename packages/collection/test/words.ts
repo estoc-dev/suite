@@ -3,6 +3,7 @@ import { integer, schema, string } from "@estoc/schema";
 import { type BlobsBackend, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import {
+  ascending,
   CollectionQueryable,
   type HeldBlob,
   heldBlobs,
@@ -35,7 +36,7 @@ export function wordsCalling(onRead: (link: Link<unknown>) => void): Index<WordR
 
 export async function wordsOf(source: Source, rows: UniformCollection<WordRow>): Promise<string[]> {
   const words: string[] = [];
-  for (const { data } of await source.rowsInOrderOf(rows.orderedBy("word"))) words.push(data.word);
+  for (const { data } of await source.rowsInOrderOf(rows.orderedBy(ascending("word")))) words.push(data.word);
   return words;
 }
 

@@ -4,7 +4,7 @@ import { integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { CollectionQueryable, heldBlobs, type Source, successSchema } from "../src/index.ts";
+import { ascending, CollectionQueryable, heldBlobs, type Source, successSchema } from "../src/index.ts";
 import { failuresOf, functionOverObjects, functionsMade } from "./objects.ts";
 
 const place = schema("Place", { city: string() });
@@ -113,7 +113,7 @@ describe("rows joined where fields hold the same, read of a source", () => {
   });
 
   it("are monotone where the rows of both sides are and an entry is given of the rows that hold the same alone", () => {
-    const firstShops = shops.orderedBy("name").rowsWithin("index", 0, 1).linksAt("row").rowsOf(shop);
+    const firstShops = shops.orderedBy(ascending("name")).rowsWithin("index", 0, 1).linksAt("row").rowsOf(shop);
     expect(shops.rowsJoinedWhere(shouts).same("name", "city").rows().isMonotone).toBe(true);
     expect(shops.rowsJoinedWhere(firstShops).same("name", "name").rows().isMonotone).toBe(false);
     expect(firstShops.rowsJoinedWhere(shops).same("name", "name").rows().isMonotone).toBe(false);

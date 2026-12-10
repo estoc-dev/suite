@@ -1,4 +1,4 @@
-import type { FieldNames, Source, UniformCollection } from "@estoc/collection";
+import { ascending, type FieldNames, type Source, type UniformCollection } from "@estoc/collection";
 import type { Schema, ValueMap } from "@estoc/object";
 import type { Store } from "@estoc/store";
 import type { Page } from "./calls.ts";
@@ -29,7 +29,9 @@ export function listOf<F extends ValueMap>(rows: UniformCollection<F>, name: str
     async page(_store, snapshot, start, limit) {
       const rowCount = await snapshot.memberCountOf(rows);
       const range = indexRangeIn(rowCount, start, limit);
-      const shown = await snapshot.rowsInOrderOf(rows.orderedBy(...order).rowsWithin("index", range.start, range.end));
+      const shown = await snapshot.rowsInOrderOf(
+        rows.orderedBy(...order.map(ascending)).rowsWithin("index", range.start, range.end),
+      );
       return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: shown.map(({ bytes }) => bytes) };
     },
   };

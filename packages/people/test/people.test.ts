@@ -1,4 +1,4 @@
-import { CollectionQueryable, FunctionTable, failureSchema } from "@estoc/collection";
+import { ascending, CollectionQueryable, FunctionTable, failureSchema } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -37,7 +37,7 @@ describe("the index of the people of a store", () => {
     const snapshot = queryable.sourceAt(await queryable.store.snapshot());
     const signedIdentitiesOfRows = [];
     for (const { data } of await snapshot.rowsInOrderOf(
-      identityVersions.orderedBy("identifier", "at", "signedIdentity"),
+      identityVersions.orderedBy(ascending("identifier"), ascending("at"), ascending("signedIdentity")),
     ))
       signedIdentitiesOfRows.push(data.signedIdentity.link);
     expect(signedIdentitiesOfRows).toEqual([first.link, second.link]);

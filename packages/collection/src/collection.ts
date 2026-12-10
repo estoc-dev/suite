@@ -4,6 +4,7 @@ import {
   type EntryData,
   type FieldGiving,
   type FieldGivingAt,
+  type FieldOrderedWith,
   type FieldTaking,
   type ItemData,
   JoinedSides,
@@ -14,11 +15,14 @@ import {
   linksAt,
   type MemberOf,
   type NamedFunction,
+  type OptionalField,
   type OrderedRowData,
   type OrderingField,
   requireKeyAt,
+  rowsAtMost,
   rowsJoinedAt,
   rowsJoinedWhere,
+  rowsLacking,
   rowsLeftJoinedWhere,
   rowsLinkedAt,
   rowsOfEachGroup,
@@ -228,6 +232,17 @@ export class UniformCollection<F extends ValueMap> extends Collection {
   /** why: `start` is within the range and `end` is not, so the ranges of one length that follow each other hold each row once. */
   rowsWithin<N extends FieldGiving<F, number>>(field: N, start: number, end: number): UniformCollection<F> {
     return new UniformCollection(rowsWithin(this.#rows, field, start, end));
+  }
+
+  rowsAtMost<N extends keyof F & string, M extends FieldOrderedWith<F, F[N]>>(
+    field: N,
+    boundField: M,
+  ): UniformCollection<F> {
+    return new UniformCollection(rowsAtMost(this.#rows, field, boundField));
+  }
+
+  rowsLacking<N extends OptionalField<F>>(field: N): UniformCollection<F> {
+    return new UniformCollection(rowsLacking(this.#rows, field));
   }
 
   orderedBy<N extends keyof F & string>(...by: readonly OrderingField<N>[]): UniformCollection<OrderedRowData<F>> {

@@ -17,6 +17,8 @@ export function givesObjects(expression: RowsExpression): boolean {
       return true;
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsAtMost":
+    case "rowsLacking":
     case "rowsOfGroup":
     case "rowsOfEachGroup":
       return givesObjects(expression.rows);
@@ -48,6 +50,8 @@ export function holdsColumnOf(expression: RowsExpression, fieldName: string): bo
       return fieldName !== "row" || givesObjects(expression.rows);
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsAtMost":
+    case "rowsLacking":
     case "rowsOfGroup":
       return holdsColumnOf(expression.rows, fieldName);
     default:
@@ -187,9 +191,14 @@ function requireStatementOf(expression: RowsExpression): void {
       break;
     case "rowsWhere":
     case "rowsWithin":
+    case "rowsLacking":
     case "rowsOfGroup":
     case "rowsOfItemsAt":
       requireFieldRead(expression.rows, expression.field);
+      break;
+    case "rowsAtMost":
+      requireFieldRead(expression.rows, expression.field);
+      requireFieldRead(expression.rows, expression.boundField);
       break;
     case "rowsOfEachGroup":
       requireGroupRead(expression);

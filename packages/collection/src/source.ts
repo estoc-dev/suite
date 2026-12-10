@@ -199,6 +199,12 @@ export class Source {
           return this.#orderedRowsOf(compared, groups, { start, end });
         return { of: "rowsWithin", rows: await this.#rowsQueryOf(compared, groups), field, start, end };
       }
+      case "rowsAtMost": {
+        const { field, boundField } = rows;
+        return { of: "rowsAtMost", rows: await this.#rowsQueryOf(rows.rows, groups), field, boundField };
+      }
+      case "rowsLacking":
+        return { of: "rowsLacking", rows: await this.#rowsQueryOf(rows.rows, groups), field: rows.field };
       case "rowsOfGroup":
         return groups.get(rows) ?? refuseGroupOutside(rows);
       case "rowsOfEachGroup":

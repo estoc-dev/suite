@@ -10,9 +10,23 @@ import {
   objectFormat,
   rootSchema,
   setOf,
+  type Value,
   type ValueMap,
 } from "@estoc/object";
-import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
+import {
+  any,
+  array,
+  boolean,
+  bytes,
+  type DataOf,
+  type FieldOf,
+  integer,
+  link,
+  optional,
+  schema,
+  set,
+  string,
+} from "@estoc/schema";
 import { BlobsBackend, recordSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -107,6 +121,17 @@ const leftJoinedEntryOf = (left: EncodedObject, right?: { readonly link: Link<un
   );
 
 const moment = schema("Moment", { at: integer() });
+
+const span = schema("Span", { name: string(), first: optional(integer()), last: optional(integer()) });
+const spans = heldBlobs.rowsOf(span);
+const writtenSpans = [
+  { name: "even", first: 4, last: 4 },
+  { name: "rising", first: -3, last: 70_000 },
+  { name: "falling", first: 2 ** 40, last: 1 },
+  { name: "opened", first: 4 },
+  { name: "closed", last: 4 },
+  { name: "empty" },
+].map((data) => encodeObject(span, data));
 
 const route = schema("Route", { name: string(), stops: array(link()), hubs: set(link()) });
 const routes = heldBlobs.rowsOf(route);
@@ -1718,6 +1743,110 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       const moments = recordedParcels.rowsTaking(moment).field("at", "at").rows();
       const rows = inOrder(await queryable.rowsOf(snapshot, moments.rowsWithin("at", 7, 301)), ({ data }) => data.at);
       expect(rows.map(({ data }) => data.at)).toEqual([7, 23, 300]);
+    });
+  });
+
+  async function spansHeld() {
+    const store = newStore();
+    await store.commit({
+      roots: linksOf(writtenSpans),
+      blobs: [...writtenSpans.map(({ bytes }) => bytes), ...span.blobs],
+    });
+    const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+    const namesIn = async (rows: Rows<DataOf<typeof span>>) =>
+      (await queryable.rowsOf(snapshot, rows)).map(({ data }) => data.name).toSorted();
+    return { snapshot, queryable, namesIn };
+  }
+
+  async function pairsAtMostUnlikeOrder(valueField: FieldOf<Value>, values: readonly Value[]) {
+    const held = schema("Held", { value: valueField });
+    const pair = schema("Pair", { one: valueField, other: valueField, oneAt: integer(), otherAt: integer() });
+    const store = newStore();
+    const heldValues = values.map((value) => encodeObject(held, { value }));
+    await store.commit({
+      roots: linksOf(heldValues),
+      blobs: [...heldValues.map(({ bytes }) => bytes), here, there, ...held.blobs],
+    });
+    const queryable = queryableOn(store);
+    const ordered = await rowsInOrder(queryable, await store.snapshot(), heldBlobs.rowsOf(held), ascending("value"));
+    const valuesInOrder = ordered.map(({ data }) => data.value);
+    const pairs = valuesInOrder.flatMap((one, oneAt) =>
+      valuesInOrder.map((other, otherAt) => encodeObject(pair, { one, other, oneAt, otherAt })),
+    );
+    await store.commit({ roots: linksOf(pairs), blobs: [...pairs.map(({ bytes }) => bytes), ...pair.blobs] });
+    const kept = await queryable.rowsOf(await store.snapshot(), heldBlobs.rowsOf(pair).rowsAtMost("one", "other"));
+    const keptLinks = new Set(linksOf(kept));
+    return pairs
+      .filter(({ link, data }) => keptLinks.has(link) !== data.oneAt <= data.otherAt)
+      .map(({ data }) => [data.one, data.other]);
+  }
+
+  describe("rows where one field holds at most what another does", () => {
+    it("hold a row whose values are the same with either field as the bound, one whose values differ with one field alone as the bound, and none that lacks either value", async () => {
+      const { snapshot, queryable, namesIn } = await spansHeld();
+      const [toLast, toFirst] = [spans.rowsAtMost("first", "last"), spans.rowsAtMost("last", "first")];
+      expect([...(await namesIn(toLast)), ...(await namesIn(toFirst))].toSorted()).toEqual([
+        "even",
+        "even",
+        "falling",
+        "rising",
+      ]);
+      expect(await queryable.rowCountOf(snapshot, toLast)).toBe(2);
+    });
+
+    it("hold a row where its value under the field comes no later than that under the bound in the order the queryable puts rows in, under fields of each type", async () => {
+      const valuesOfFields: readonly (readonly [FieldOf<Value>, readonly Value[]])[] = [
+        [integer(), [Number.MAX_SAFE_INTEGER, -24, 0, 2 ** 40, -1, 24, Number.MIN_SAFE_INTEGER, 1]],
+        [string(), ["alice", "", "\u{1F600}", "Zoë", "a\u0000b", "\u0000", "Al", "￿"]],
+        [bytes(), [Uint8Array.of(1, 1), Uint8Array.of(2), Uint8Array.of(), Uint8Array.of(1)]],
+        [boolean(), [true, false]],
+        [link(), [toThere, toHere]],
+        [array(integer()), [[10], [], [3, 1], [2]]],
+        [any(), [true, "b", 3, [1], toHere, "", Uint8Array.of(1), -1, { a: 1 }, false, toHere.link]],
+      ];
+      for (const [valueField, values] of valuesOfFields)
+        expect(await pairsAtMostUnlikeOrder(valueField, values)).toEqual([]);
+    });
+
+    it("are those of rows taken of others whose fields hold the values compared", async () => {
+      const { snapshot, queryable } = await recordedStore();
+      const weighed = schema("Weighed", { at: integer(), weight: optional(integer()) });
+      const weighings = recordedParcels.rowsTaking(weighed).field("at", "at").field("weight", "weight").rows();
+      const atsIn = async (rows: Rows<DataOf<typeof weighed>>) =>
+        (await queryable.rowsOf(snapshot, rows)).map(({ data }) => data.at);
+      const ats = [
+        ...(await atsIn(weighings.rowsAtMost("weight", "at"))),
+        ...(await atsIn(weighings.rowsAtMost("at", "weight"))),
+      ];
+      expect(ats.toSorted((one, other) => one - other)).toEqual([5, 23, 300, 70_000]);
+    });
+  });
+
+  describe("rows that lack a value under a field", () => {
+    it("are those of the rows compared that hold nothing under it", async () => {
+      const { snapshot, queryable } = await recordedStore();
+      const weightless = recordedParcels.rowsLacking("weight");
+      expect(linksOf(await queryable.rowsOf(snapshot, weightless))).toEqual(
+        linksOf(variedParcels.filter(({ data }) => data.weight === undefined)),
+      );
+      expect(await queryable.rowCountOf(snapshot, weightless)).toBe(1);
+    });
+
+    it("hold once a row that lacks a value under each of two fields, where those that lack one are put together with those that lack the other", async () => {
+      const { snapshot, queryable, namesIn } = await spansHeld();
+      const lackingEither = spans.rowsLacking("first").union(spans.rowsLacking("last"));
+      expect(await namesIn(lackingEither)).toEqual(["closed", "empty", "opened"]);
+      expect(await queryable.rowCountOf(snapshot, lackingEither)).toBe(3);
+    });
+
+    it("are, of entries of rows left joined, those of a row on the left that no row on the right holds the same as", async () => {
+      const store = newStore();
+      const [matched, alone] = [parcelOf({ at: 1 }), parcelOf({ at: 9 })];
+      await hold(store, matched, alone, cardOf({ at: 1 }));
+      const unmatched = parcels.rowsLeftJoinedWhere(cards).same("at", "at").rows().rowsLacking("right");
+      expect(linksOf(await queryableOn(store).rowsOf(await store.snapshot(), unmatched))).toEqual([
+        leftJoinedEntryOf(alone).link,
+      ]);
     });
   });
 }

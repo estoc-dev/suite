@@ -1,36 +1,34 @@
-import { heldBlobs, type UniformCollection } from "@estoc/collection";
+import type { UniformCollection } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
 import { link, schema } from "@estoc/schema";
 import { currentIdentityVersions } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureSchema } from "./verified-signatures.ts";
 
-const signerSchema = schema("Signer", { identity: link(), key: link() });
+const signerSchema = schema("Signer", { identifier: link(), key: link() });
 
-const signerOfIdentifierSchema = schema("Signer Of Identifier", { identifier: link(), key: link() });
+const currentIdentities = currentIdentityVersions.linksAt("identity").rowsOf(identitySchema);
 
-const identities = heldBlobs.rowsOf(identitySchema);
-
-const signersOfIdentities = identities
+// why: the root of an identity is its identifier, so each signer holds the identifier it signs for.
+const currentSigners = currentIdentities
   .rowsTaking(signerSchema)
-  .link("identity")
+  .field("identifier", "root")
   .field("key", "root")
   .rows()
-  .union(identities.itemsAt("agents").rowsTaking(signerSchema).field("identity", "row").field("key", "item").rows());
-
-const currentSigners = currentIdentityVersions
-  .rowsJoinedWhere(signersOfIdentities)
-  .same("identity", "identity")
-  .rows()
-  .rowsTaking(signerOfIdentifierSchema)
-  .fieldAt("identifier", "left", "identifier")
-  .fieldAt("key", "right", "key")
-  .rows();
+  .union(
+    currentIdentities
+      .itemsAt("agents")
+      .rowsTaking(signerSchema)
+      .fieldAt("identifier", "row", "root")
+      .field("key", "item")
+      .rows(),
+  );
 
 /**
- * - must: `verifiedSignatures` are the rows that the verified signatures give, or rows taken of them,
- *   as the identifier and the key that each holds are not verified again.
- * - why: the identity version that a signature carries is not looked for among those held, as it is
- *   in the closure of the signature, which the store holds with it.
+ * - must: in each row of `verifiedSignatures`, the fields that a Verified Signature holds are those of
+ *   one row that the verified signatures give, as its identifier and key are not verified again.
+ * - why: the identity version that a signature carries is not looked for among those of the source, so
+ *   a signature is not refused for a blob of its closure that the source leaves unlisted. That version
+ *   lists the key, so listing it as well would honor the signature all the same.
  */
 export function honoredSignaturesAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,

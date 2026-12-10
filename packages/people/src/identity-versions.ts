@@ -51,12 +51,8 @@ export const currentIdentityVersions: UniformCollection<IdentityVersionData> = i
       // these and `peopleIn` take one version for the current one.
       .orderedBy(descending("at"), descending("signedIdentity"))
       .rowsWithin("index", 0, 1)
-      .rowsTaking(identityVersionSchema)
-      .fieldAt("identifier", "row", "identifier")
-      .fieldAt("at", "row", "at")
-      .fieldAt("signedIdentity", "row", "signedIdentity")
-      .fieldAt("identity", "row", "identity")
-      .rows(),
+      .linksAt("row")
+      .rowsOf(identityVersionSchema),
   );
 
 export function identityVersionOf({ identity, link }: SignedIdentityObject): IdentityVersionData {
@@ -73,13 +69,12 @@ function currentAmong(heldVersions: readonly IdentityVersionData[]): IdentityVer
 }
 
 export async function isHonored(
-  { signedIdentity, key }: Signature,
+  { key }: Signature,
   heldVersions: readonly IdentityVersionData[],
   reader: Reader,
 ): Promise<boolean> {
   const current = currentAmong(heldVersions);
-  const isCarriedVersionHeld = heldVersions.some((version) => version.signedIdentity.link === signedIdentity.link);
-  if (current === undefined || !isCarriedVersionHeld) return false;
+  if (current === undefined) return false;
   const { identity } = await signedIdentities.read(current.signedIdentity.link, reader);
   return hasSigner(identity, key);
 }

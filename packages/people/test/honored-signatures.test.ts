@@ -84,15 +84,19 @@ const rowsIn = async (
 const signaturesIn = async (queryable: CollectionQueryable, collection?: UniformCollection<VerifiedSignatureData>) =>
   (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
 
-async function signaturesListing(
+async function writeCollection(
   queryable: CollectionQueryable,
   ...members: readonly { readonly link: Link<unknown> }[]
-): Promise<Link<unknown>[]> {
+): Promise<Link<unknown>> {
   const listed = collectionOf(members.map(({ link }) => link));
   await queryable.store.commit({ roots: [listed.link], blobs: blobsOf(listed) });
-  const rows = await rowsOfSource(await queryable.sourceOfCollection(listed.link), honoredSignatures);
-  return rows.map(({ signature }) => signature.link);
+  return listed.link;
 }
+
+const signaturesInCollection = async (queryable: CollectionQueryable, collection: Link<unknown>) =>
+  (await rowsOfSource(await queryable.sourceOfCollection(collection), honoredSignatures)).map(
+    ({ signature }) => signature.link,
+  );
 
 describe("the honored signatures among verified ones", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];
@@ -148,7 +152,8 @@ describe("the honored signatures among verified ones", () => {
     const published = await publish(wallet, { agents: [laptop.key], at: 1_000 });
     const signature = await signatures.sign(hello, laptop, published);
     const queryable = await queryableHolding(signature);
-    expect(await signaturesListing(queryable, signature, published)).toEqual([signature.link]);
+    const collection = await writeCollection(queryable, signature, published);
+    expect(await signaturesInCollection(queryable, collection)).toEqual([signature.link]);
   });
 
   it("hold, of a collection that lists a signature and a later identity version that lists its key, the row of the signature, though the collection does not list the one it carries", async () => {
@@ -156,7 +161,8 @@ describe("the honored signatures among verified ones", () => {
     const second = await publish(wallet, { prior: first, agents: [laptop.key, phone.key], at: 2_000 });
     const signature = await signatures.sign(hello, laptop, first);
     const queryable = await queryableHolding(second, signature);
-    expect(await signaturesListing(queryable, signature, second)).toEqual([signature.link]);
+    const collection = await writeCollection(queryable, signature, second);
+    expect(await signaturesInCollection(queryable, collection)).toEqual([signature.link]);
   });
 
   it("lose the row of a signature when an identity version that takes its key out comes to the store", async () => {

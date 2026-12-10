@@ -28,7 +28,8 @@ const currentSigners = currentIdentities
  *   one row that the verified signatures give, as its identifier and key are not verified again.
  * - why: the identity version that a signature carries is not looked for among those of the source, so
  *   a signature is not refused for a blob of its closure that the source leaves unlisted. That version
- *   lists the key, so listing it as well would honor the signature all the same.
+ *   lists the key, so where the current version lists it too, a source that listed that version as well
+ *   would honor the signature all the same.
  */
 export function honoredSignaturesAmong(
   verifiedSignatures: UniformCollection<VerifiedSignatureData>,

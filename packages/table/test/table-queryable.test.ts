@@ -58,6 +58,7 @@ const otherPointers = cards
   .field("to", "to")
   .rows();
 const pointersOfTwoSchemasInOrder = pointersInOrder.union(otherPointers.orderedBy(ascending("to")));
+const pointersAndCardsInOrder = pointersInOrder.union(cards.orderedBy(ascending("at")));
 const linkedUnknown = "and nothing tells whether those are blobs or rows given of others, so tables do not read them";
 
 describe("the rows a table queryable reads", () => {
@@ -172,6 +173,10 @@ describe("the rows a table queryable reads", () => {
       [
         pointersOfTwoSchemasInOrder.rowsJoinedAtLinksOf("row", heldBlobs),
         `rows are joined at the links of what rows of Ordered Row link to under row, ${linkedUnknown}`,
+      ],
+      [
+        pointersAndCardsInOrder.linksAt("row").rowsOf(pointer),
+        `rows of Pointer are read of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
         copiedTwice.linksAt("pointer").rowsOf(pointer),
@@ -384,6 +389,10 @@ describe("the table of the rows a function gives", () => {
       [pointersReadAgainInOrder, ofPointers],
       [
         pointersOfTwoSchemasInOrder,
+        `rows of Other are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
+      ],
+      [
+        pointersAndCardsInOrder,
         `rows of Other are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
     ] as const;

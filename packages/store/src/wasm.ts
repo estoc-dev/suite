@@ -83,8 +83,8 @@ class WasmConnection implements SqliteConnection {
             this.#valueOf(wasm.peekPtr(wasm.ptr.add(valueArray, wasm.ptr.size * at))),
           );
           const result = resultOf(values);
-          // why: left to the library, a number without a fraction is given as an integer of 32 or 64 bits, and
-          // one too large for them as another number.
+          // why: a number is given as a double, as one bound to a statement is, so SQL divides what a function
+          // gives as it divides what is bound. The library gives one without a fraction as an integer.
           if (typeof result === "number") capi.sqlite3_result_double(context, result);
           else capi.sqlite3_result_js(context, result);
         } catch (error) {

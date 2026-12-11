@@ -185,7 +185,6 @@ function sqlLinked({ rowSchema }: RowsExpression, rows: Sql): Sql {
 
 type RowsPutTogether = RowsUnion<RowsExpression> | RowsOfEachGroup<RowsExpression>;
 
-/** why: each of the rows put together holds beside a link the fields of the rows it is told to lead to, and so do they. */
 const columnNamesOf = (rows: RowsPutTogether): string[] => [
   "_source",
   ...fieldNamesOf(rows.rowSchema).flatMap((fieldName) => [fieldName, ...columnNamesBesideLinkAt(rows, fieldName)]),
@@ -206,7 +205,11 @@ type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
 
 type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
 
-const columnNameOn = (linkName: string, fieldName: string): string => `${linkName}.${fieldName}`;
+/**
+ * why: named from an underscore, which no field is, and with the two names kept apart, since the names of
+ * fields may hold any character.
+ */
+const columnNameOn = (linkName: string, fieldName: string): string => `_${JSON.stringify([linkName, fieldName])}`;
 
 function columnNamesBesideLinkAt(rows: RowsExpression, field: string): string[] {
   const rowsLinked = rowsLinkedAt(rows, field);
@@ -370,7 +373,6 @@ function sqlRowsOfSchema(expression: RowsOfSchema<MembersExpression>, within: Sc
 
 type RowsTaken = Extract<RowsExpression, { readonly of: "rowsTaking" }>;
 
-/** why: a link taken of the rows read, or under a field of theirs, keeps beside it the fields of the rows it is told to lead to. */
 function columnsTakenBy(expression: RowsTaken, [rowField, taken]: TakenField): Sql[] {
   const columnTaken = sql`read.${columnTakenBy(taken)} AS ${quoted(rowField)}`;
   const rowsLinked = rowsLinkedAt(expression, rowField);

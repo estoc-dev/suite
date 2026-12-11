@@ -53,12 +53,13 @@ function isHeldInBlobs(expression: RowsExpression): boolean {
 }
 
 /**
- * why: a link that rows hold where the expression tells no rows there is read as one of a blob where it
- * was read of an object or given by a function. Any other may be the link of a row given of others, whose
- * fields a statement holds beside the links the expression tells alone.
+ * why: a link that rows hold is read as one of a blob where the expression tells rows held in blobs there,
+ * or where it was read of an object or given by a function. Any other may be the link of a row given of
+ * others, whose fields a statement holds beside the links the expression tells alone.
  */
 function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
-  if (rowsLinkedAt(rows, field) !== undefined) return false;
+  const rowsLinked = rowsLinkedAt(rows, field);
+  if (rowsLinked !== undefined) return isHeldInBlobs(rowsLinked);
   switch (rows.of) {
     case "rowsOf": {
       const rowsRead = rowsBesideLinksOf(rows);
@@ -69,8 +70,9 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
       return true;
     case "rowsTaking": {
       const taken = rows.taken.find(([rowField]) => rowField === field)?.[1];
-      if (taken === undefined || taken.take === "link") return false;
-      const rowsRead = taken.take === "field" ? rows.rows : rowsLinkedAt(rows.rows, taken.link);
+      if (taken?.take === "field") return linksToBlobsAt(rows.rows, taken.name);
+      if (taken?.take !== "fieldAt") return false;
+      const rowsRead = rowsLinkedAt(rows.rows, taken.link);
       return rowsRead !== undefined && linksToBlobsAt(rowsRead, taken.name);
     }
     case "rowsUnion":

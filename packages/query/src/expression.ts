@@ -521,10 +521,11 @@ export function rowsOfObjects<L extends RowsGiven>(links: L): RowsOfObjects<L, H
   return { of: "rowsOfObjects", links, rowSchema: heldObjectSchema };
 }
 
-export function linksAt<R extends RowsOfAnyKind>(rows: R, field: string): RowsTaking<R, LinkData> {
+export function linksAt<R extends RowsGiven>(rows: R, field: string): RowsTaking<R, LinkData> {
   requireLinkAt(rows.rowSchema, field);
-  const taken = new TakenFields(rows, linkSchema, (name) => rowsLinkedAt(rows, name));
-  return taken.takingField("link", field).rowsExpression();
+  // why: not told through TakenFields, which asks the kind of the rows to tell what they link to, and the one
+  // field taken here is of the rows themselves.
+  return { of: "rowsTaking", rows, rowSchema: linkSchema, taken: [["link", { take: "field", name: field }]] };
 }
 
 export function rowsWhere<F extends ValueMap, R extends RowsGiven<F>>(

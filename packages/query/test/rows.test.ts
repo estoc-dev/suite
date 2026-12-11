@@ -998,6 +998,19 @@ describe("the links that rows hold under a field", () => {
     expect(ofCounted).toMatchObject({ of: "rowsTaking", rows: counted, rowSchema: linkSchema });
   });
 
+  it("are declared of rows told by no more than their schema, as the rows an ordering orders are", () => {
+    const ordered = parcels.orderedBy(ascending("at"));
+    const { rows } = orderingOf(ordered.expression);
+    const ofOrdered = linksAt(rows, "to");
+    expectTypeOf(ofOrdered.rows).toEqualTypeOf<RowsGiven>();
+    expect(ofOrdered).toEqual({
+      of: "rowsTaking",
+      rows: parcels.expression,
+      rowSchema: linkSchema,
+      taken: [["link", { take: "field", name: "to" }]],
+    });
+  });
+
   it("are not declared of a field that may hold no link, which the types refuse as well", () => {
     // @ts-expect-error a parcel holds an integer under `at`.
     expect(() => parcels.linksAt("at")).toThrow("a row of Parcel may hold no link under at");

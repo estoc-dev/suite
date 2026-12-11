@@ -7,8 +7,16 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import type { MembersExpression, RowsExpression, RowsOfEachGroup, RowsUnion, TakenValue } from "@estoc/query";
-import { link, schema } from "@estoc/schema";
+import type {
+  FunctionName,
+  MembersExpression,
+  RowsExpression,
+  RowsOfEachGroup,
+  RowsOfFunction,
+  RowsUnion,
+  TakenValue,
+} from "@estoc/query";
+import { link, schema, string } from "@estoc/schema";
 import { firstBlobs } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -29,8 +37,7 @@ import {
   groupsReadBy,
   holdsColumnOf,
   isMembers,
-  isOfNoTable,
-  refuseRowsOfNoTable,
+  refuseRowsOfObjects,
 } from "./expression.ts";
 import { fieldValueOf, valueKeptAs } from "./field-value.ts";
 
@@ -45,12 +52,26 @@ export interface PlacedObject<F extends ValueMap> {
   readonly place: number;
 }
 
+export interface GivenRow<F extends ValueMap> {
+  readonly input: Link<unknown>;
+  readonly row: EncodedObject<F>;
+  readonly place: number;
+}
+
 const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<Schema>() });
+
+const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<Schema>() });
 
 const definitionOf = (rowSchema: Schema): Link<unknown> =>
   encodeObject(rowsOfSchemaSchema, { rows: new LinkValue(rowSchema.link) }).link;
 
+const definitionOfFunction = (name: FunctionName, rowSchema: Schema): Link<unknown> =>
+  encodeObject(rowsOfFunctionSchema, { name, rows: new LinkValue(rowSchema.link) }).link;
+
 const nameOf = (rowSchema: Schema): Sql => sql`tables.${quoted(definitionOf(rowSchema))}`;
+
+const nameOfFunction = (name: FunctionName, rowSchema: Schema): Sql =>
+  sql`tables.${quoted(definitionOfFunction(name, rowSchema))}`;
 
 const fieldNamesOf = ({ document }: Schema): string[] => Object.keys(document.fields);
 
@@ -66,18 +87,39 @@ const sqlMaking = (rowSchema: Schema): Sql => sql`
     ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)}
   ) WITHOUT ROWID`;
 
-function sqlPlacing<F extends ValueMap>(rowSchema: Schema<F>, { object, place }: PlacedObject<F>): Sql {
-  const values = fieldNamesOf(rowSchema).map((fieldName) => {
-    const value = memberOf(object.data, fieldName);
-    return value === undefined ? null : fieldValueOf(rowSchema, fieldName, value);
-  });
-  return sql`
-    INSERT OR IGNORE INTO ${nameOf(rowSchema)} (_source, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
-    VALUES (${object.link}, ${place} ${joined(
-      values.map((value) => sql`, ${value}`),
-      "",
-    )})`;
-}
+const valuesOf = <F extends ValueMap>(rowSchema: Schema<F>, { data }: EncodedObject<F>): Sql =>
+  joined(
+    fieldNamesOf(rowSchema).map((fieldName) => {
+      const value = memberOf(data, fieldName);
+      return sql`, ${value === undefined ? null : fieldValueOf(rowSchema, fieldName, value)}`;
+    }),
+    "",
+  );
+
+const sqlPlacing = <F extends ValueMap>(rowSchema: Schema<F>, { object, place }: PlacedObject<F>): Sql => sql`
+  INSERT OR IGNORE INTO ${nameOf(rowSchema)} (_source, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
+  VALUES (${object.link}, ${place} ${valuesOf(rowSchema, object)})`;
+
+/**
+ * why: a row is kept under the blob it is given of beside its own link, since what reads the rows
+ * of some blobs alone tells them by the blob, and a row may be given of more than one.
+ */
+const sqlMakingOfFunction = (name: FunctionName, rowSchema: Schema): Sql => sql`
+  CREATE TABLE IF NOT EXISTS ${nameOfFunction(name, rowSchema)} (
+    _input TEXT NOT NULL,
+    _row TEXT NOT NULL,
+    _place INTEGER NOT NULL
+    ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)},
+    PRIMARY KEY (_input, _row)
+  ) WITHOUT ROWID`;
+
+const sqlGiving = <F extends ValueMap>(
+  name: FunctionName,
+  rowSchema: Schema<F>,
+  { input, row, place }: GivenRow<F>,
+) => sql`
+  INSERT OR IGNORE INTO ${nameOfFunction(name, rowSchema)} (_input, _row, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
+  VALUES (${input}, ${row.link}, ${place} ${valuesOf(rowSchema, row)})`;
 
 const linksOfBlobsDefinition = encodeObject(schema("Links Of Blobs", {}), {}).link;
 
@@ -107,6 +149,15 @@ function* sqlPlacingEach<F extends ValueMap>(
 ): Iterable<Sql> {
   yield sqlMaking(rowSchema);
   for (const placedObject of placedObjects) yield sqlPlacing(rowSchema, placedObject);
+}
+
+function* sqlGivingEach<F extends ValueMap>(
+  name: FunctionName,
+  rowSchema: Schema<F>,
+  givenRows: Iterable<GivenRow<F>>,
+): Iterable<Sql> {
+  yield sqlMakingOfFunction(name, rowSchema);
+  for (const givenRow of givenRows) yield sqlGiving(name, rowSchema, givenRow);
 }
 
 function* sqlKeepingLinks(linksByBlob: ReadonlyMap<Link<unknown>, Iterable<Link<unknown>>>): Iterable<Sql> {
@@ -279,6 +330,22 @@ function sqlMembersOf(members: MembersExpression, within: Scope): Sql {
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM (${sqlRowsOf(members.rows, within)}) linking`;
 }
 
+/**
+ * why: given with no link, as rows taken of others are, since what reads the objects of a schema at
+ * their links reads those held alone. So two rows are one where their fields are.
+ */
+function sqlRowsOfFunction({ members, name, rowSchema }: RowsOfFunction<MembersExpression>, within: Scope): Sql {
+  const given = sql`${nameOfFunction(name, rowSchema)} given`;
+  const fields = fieldNamesOf(rowSchema).map((fieldName) => sql`given.${quoted(fieldName)}`);
+  if (members.of === "blobs")
+    return sql`SELECT DISTINCT ${joined(fields, ", ")} FROM ${given} WHERE given._place <= ${within.blobCount}`;
+  const columns = [...fields, ...keysOf(within, groupsReadBy(members), verbatim("member"))];
+  return sql`
+    SELECT DISTINCT ${joined(columns, ", ")} FROM ${given}
+    JOIN (${sqlMembersOf(members, within)}) member ON member._source = given._input
+    WHERE given._place <= ${within.blobCount}`;
+}
+
 function sqlRowsPutTogether(expression: RowsPutTogether, rows: readonly Sql[], within: Scope): Sql {
   // why: the columns are named, as a union takes them by their places, and rows taken of others have theirs
   // in the order they were told. The key of a group whose rows are all put together here is left out, so a
@@ -320,7 +387,8 @@ function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
     return sqlRowsJoinedBySame(expression, within);
   if (expression.of === "rowsOrderedBy") return sqlRowsOrdered(expression, within);
   if (expression.of === "rowsOfItemsAt") return sqlItemsOf(expression, within);
-  if (isOfNoTable(expression)) return refuseRowsOfNoTable(expression);
+  if (expression.of === "rowsOfFunction") return sqlRowsOfFunction(expression, within);
+  if (expression.of === "rowsOfObjects") return refuseRowsOfObjects(expression);
   const rows = sqlRowsOf(expression.rows, within);
   if (expression.of === "rowsOfGroup") {
     const key = sql`grouped.${quoted(expression.field)} AS ${keyColumnOf(within, expression)}`;
@@ -387,6 +455,10 @@ export class TablesBackend {
     return this.#blobCountFilledUnder(definitionOf(rowSchema));
   }
 
+  blobCountFilledOfFunction(name: FunctionName, rowSchema: Schema): number | undefined {
+    return this.#blobCountFilledUnder(definitionOfFunction(name, rowSchema));
+  }
+
   blobCountFilledOfLinks(): number | undefined {
     return this.#blobCountFilledUnder(linksOfBlobsDefinition);
   }
@@ -407,6 +479,20 @@ export class TablesBackend {
   fill<F extends ValueMap>(rowSchema: Schema<F>, placedObjects: Iterable<PlacedObject<F>>, blobCount: number): void {
     const placed = sqlPlacingEach(rowSchema, placedObjects);
     runInTransactionOn(this.#connection, sqlFilling(definitionOf(rowSchema), blobCount, placed));
+  }
+
+  /**
+   * must: `givenRows` holds every row that the function of `name` gives of each blob among the first
+   * `blobCount` that is placed after those its table was found filled with.
+   */
+  fillOfFunction<F extends ValueMap>(
+    name: FunctionName,
+    rowSchema: Schema<F>,
+    givenRows: Iterable<GivenRow<F>>,
+    blobCount: number,
+  ): void {
+    const given = sqlGivingEach(name, rowSchema, givenRows);
+    runInTransactionOn(this.#connection, sqlFilling(definitionOfFunction(name, rowSchema), blobCount, given));
   }
 
   /**

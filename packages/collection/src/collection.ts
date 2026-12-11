@@ -80,8 +80,8 @@ export class Collection {
     return new Index(rowsOfObjects(this.#expression));
   }
 
-  rowsOfFunction<F extends ValueMap>(named: NamedFunction<F>): Index<F> {
-    return new Index(rowsOfFunction(this.#expression, named));
+  rowsOfFunction<F extends ValueMap>(namedFunction: NamedFunction<F>): Index<F> {
+    return new Index(rowsOfFunction(this.#expression, namedFunction));
   }
 
   rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {

@@ -1,3 +1,4 @@
+export { BlobWithClosure } from "./blob-with-closure.ts";
 export {
   ascending,
   type ComparedValue,
@@ -65,7 +66,7 @@ export {
   TakenFields,
   type TakenValue,
 } from "./expression.ts";
-export { type FunctionName, type HeldBlob, NamedFunction } from "./named-function.ts";
+export { type FunctionName, FunctionTable, type HeldBlob, NamedFunction } from "./named-function.ts";
 export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
 export type { Queryable } from "./queryable.ts";
 export {

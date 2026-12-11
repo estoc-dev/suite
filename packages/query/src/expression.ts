@@ -321,6 +321,11 @@ export function fieldOf({ document }: Schema, name: string): Field {
   return field;
 }
 
+export function requireFieldIn({ document }: Schema): void {
+  if (Object.keys(document.fields).length === 0)
+    throw new Error(`rows of ${document.title} hold no field, so they tell only whether there are any`);
+}
+
 export function requireLinkAt({ document }: Schema, name: string): void {
   const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
   if (field?.type !== "link" || field.optional === true)
@@ -406,6 +411,7 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
 
   /** must: `rowsLinkedAt` gives the rows that `rowsRead` link to under a field, or none where the expression does not tell. */
   constructor(rowsRead: R, rowSchema: Schema<G>, rowsLinkedAt: (field: string) => RowsGiven | undefined) {
+    requireFieldIn(rowSchema);
     this.#rowsRead = rowsRead;
     this.#rowSchema = rowSchema;
     this.#rowsLinkedAt = rowsLinkedAt;
@@ -441,7 +447,6 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
     const { title, fields } = this.#rowSchema.document;
     const untold = Object.keys(fields).filter((name) => !this.#isTold(name));
     if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
-    if (this.#fields.length === 0) throw new Error(`rows of ${title} take no field, and so read nothing`);
     return { of: "rowsTaking", rows: this.#rowsRead, rowSchema: this.#rowSchema, taken: this.#fields };
   }
 

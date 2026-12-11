@@ -1,9 +1,8 @@
 import type { EncodedObject, Link, ValueMap } from "@estoc/object";
-import type { Queryable, Rows } from "@estoc/query";
+import { FunctionTable, type Queryable, type Rows } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { readMembers } from "./collection-object.ts";
-import { FunctionTable } from "./mapping.ts";
 import { OutcomesBackend } from "./outcomes-backend.ts";
 import { type HeldMembersQuery, Source } from "./source.ts";
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { encodeObject, linkOf } from "@estoc/object";
-import { ascending, heldBlobs, rowsInOrderOf } from "@estoc/query";
+import { ascending, FunctionTable, heldBlobs, rowsInOrderOf } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -25,7 +25,11 @@ async function makeFolder(): Promise<string> {
 function openIn(folder: string) {
   const blobs = new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
   const store = new Store(blobs);
-  return { blobs, store, queryable: new TableQueryable(store, nodeDatabase(join(folder, "tables.db"))) };
+  return {
+    blobs,
+    store,
+    queryable: new TableQueryable(store, new FunctionTable([]), nodeDatabase(join(folder, "tables.db"))),
+  };
 }
 
 function openUntilFinishedIn(folder: string) {

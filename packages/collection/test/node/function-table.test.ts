@@ -43,7 +43,7 @@ describe("a queryable that keeps to the file another kept to", () => {
     const index = heldBlobs.rowsOfFunction(texts);
     for (const functions of [new FunctionTable([]), new FunctionTable([textsNamed()])])
       await expect(textsOf(await snapshotOn(files, functions), index)).rejects.toThrow(
-        `an index reads rows of Text of the function named ${texts.name}, and the table of functions holds none`,
+        `rows of Text are given by the function named ${texts.name}, and the table of functions holds none`,
       );
     const queryable = queryableOn(files, new FunctionTable([texts]));
     expect(await textsOf(queryable.sourceAt(await queryable.store.snapshot()), index)).toEqual(["read"]);

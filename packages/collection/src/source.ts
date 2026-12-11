@@ -12,7 +12,9 @@ import {
 } from "@estoc/object";
 import {
   ascending,
+  BlobWithClosure,
   entrySchema,
+  type FunctionTable,
   leftJoinedEntrySchema,
   type OrderedRowData,
   orderedRowSchema,
@@ -24,7 +26,6 @@ import {
   type RowsOrderedBy,
   rowsInIndexOrder,
 } from "@estoc/query";
-import { BlobWithClosure } from "./blob-with-closure.ts";
 import { expressionOf, type MembersRead, type RowsRead, rowsExpressionOf } from "./collection.ts";
 import {
   type MembersExpression,
@@ -36,15 +37,7 @@ import {
 import { fieldValueOf } from "./field-value.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep, valuesByFieldOf } from "./kept-steps.ts";
-import {
-  type FunctionTable,
-  type Mapping,
-  mappingOf,
-  mappingOfEntries,
-  mappingOfIndex,
-  mappingOfItems,
-  mappingTaking,
-} from "./mapping.ts";
+import { type Mapping, mappingOf, mappingOfEntries, mappingOfIndex, mappingOfItems, mappingTaking } from "./mapping.ts";
 import {
   type KeptObject,
   type ListedQuery,

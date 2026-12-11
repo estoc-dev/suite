@@ -1,5 +1,14 @@
-import { type EncodedObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import { ascending, heldBlobs, heldObjects, NamedFunction, type Rows, rowsInOrderOf } from "@estoc/query";
+import { type EncodedObject, encodeObject, LinkValue, linkOf, readObjectFitting, type ValueMap } from "@estoc/object";
+import {
+  ascending,
+  FunctionTable,
+  heldBlobs,
+  heldObjects,
+  NamedFunction,
+  type Rows,
+  recordedStatements,
+  rowsInOrderOf,
+} from "@estoc/query";
 import { array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
@@ -10,6 +19,7 @@ import { TableQueryable } from "../src/index.ts";
 const card = schema("Card", { at: integer(), to: link(), name: string() });
 const cards = heldBlobs.rowsOf(card);
 const other = schema("Other", { at: integer() });
+const cardLink = schema("Card Link", { card: link<Card>() });
 
 type Card = EncodedObject<DataOf<typeof card>>;
 
@@ -94,24 +104,19 @@ describe("the rows a table queryable reads", () => {
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
-  it("are refused where a function gives them or any rows they read, and no table is made", async () => {
+  it("are refused where they read the rows a function gives as objects, and no table is made", async () => {
     const cardsOfBlob = new NamedFunction(crypto.randomUUID(), "cards", card, () => []);
     const given = heldBlobs.rowsOfFunction(cardsOfBlob);
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, new FunctionTable([cardsOfBlob]));
     const snapshot = await store.snapshot();
-    const refusal = `rows of Card are given by the function named ${cardsOfBlob.name}, and tables read no rows that a function gives`;
 
-    const reading: readonly Rows<ValueMap>[] = [
-      given,
-      given.rowsWhere("at", 1),
-      given.rowsTaking(other).field("at", "at").rows(),
-      given.linksAt("to").rowsOf(other),
-      cards.union(given),
-      cards.rowsJoinedAt("to", given),
-      given.rowsJoinedAtClosureOf("to", heldBlobs),
+    const refused: readonly (readonly [Rows<ValueMap>, string])[] = [
+      [cards.union(given), "a union of Card puts objects together with rows taken of others"],
+      [cards.rowsJoinedAt("to", given), "rows are joined at a link to rows of Card that are no objects"],
+      [given.rowsTaking(cardLink).link("card").rows(), "the link is taken of rows of Card that are no objects"],
     ];
-    for (const rows of reading) {
+    for (const [rows, refusal] of refused) {
       await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
       await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
     }
@@ -505,6 +510,93 @@ describe("a table", () => {
     const late = await store.snapshotAt(await hold(store, third));
     expect(await countReadBy(() => queryable.rowsOf(late, cards))).toBe(late.blobCount - blobCount);
     expect(await countReadBy(() => queryable.rowsOf(late, heldBlobs.rowsOf(other)))).toBe(late.blobCount);
+  });
+});
+
+describe("the table of the rows a function gives", () => {
+  const momentOf = (at: number) => ({ at });
+  const momentsNamed = (name = crypto.randomUUID(), onRun = () => {}) =>
+    new NamedFunction(name, "moments", other, async function* ({ link }, reader) {
+      onRun();
+      const object = await readObjectFitting(reader, link, card);
+      if (object !== undefined) yield momentOf(object.data.at);
+    });
+
+  it("is made as the rows are first read, and not as they are declared", async () => {
+    const store = newStore();
+    const moments = momentsNamed();
+    const queryable = new TableQueryable(store, new FunctionTable([moments]));
+    await hold(store, ...varied);
+    const given = heldBlobs.rowsOfFunction(moments);
+    expect(tablesKeptOn(store)).toEqual([]);
+    expect(await queryable.rowCountOf(await store.snapshot(), given)).toBe(varied.length);
+    expect(tablesKeptOn(store)).toHaveLength(1);
+  });
+
+  it("is one for each name and schema of the rows, whichever blobs they are given of", async () => {
+    const store = newStore();
+    const [moments, others] = [momentsNamed(), momentsNamed()];
+    const queryable = new TableQueryable(store, new FunctionTable([moments, others]));
+    await hold(store, ...varied);
+    const snapshot = await store.snapshot();
+    const read = [
+      [heldBlobs.rowsOfFunction(moments), varied.length],
+      [heldBlobs.rowsOfFunction(others), varied.length],
+      [recordedStatements.rowsOfFunction(moments), 0],
+    ] as const;
+    for (const [rows, rowCount] of read) expect(await queryable.rowCountOf(snapshot, rows)).toBe(rowCount);
+    expect(tablesKeptOn(store)).toHaveLength(3);
+  });
+
+  it("is not made, and the function not run, where the rows are given of the blobs at a link that tables do not read", async () => {
+    const store = newStore();
+    let runCount = 0;
+    const moments = momentsNamed(undefined, () => {
+      runCount += 1;
+    });
+    const queryable = new TableQueryable(store, new FunctionTable([moments]));
+    await hold(store, ...varied);
+    const snapshot = await store.snapshot();
+    const pointers = cards
+      .rowsTaking(schema("Pointer", { to: link() }))
+      .field("to", "to")
+      .rows();
+    const given = pointers.orderedBy(ascending("to")).linksAt("row").rowsOfFunction(moments);
+    const refusal =
+      "a row of Ordered Row holds under row the link of a row that is no object, which tables do not read";
+
+    await expect(queryable.rowsOf(snapshot, given)).rejects.toThrow(refusal);
+    await expect(queryable.rowCountOf(snapshot, given)).rejects.toThrow(refusal);
+    expect(runCount).toBe(0);
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("is filled with the blobs written since it was last filled, the function run once on each, and with none on a snapshot it holds", async () => {
+    const store = newStore();
+    let runCount = 0;
+    const moments = momentsNamed(undefined, () => {
+      runCount += 1;
+    });
+    const queryable = new TableQueryable(store, new FunctionTable([moments]));
+    const given = heldBlobs.rowsOfFunction(moments);
+    const [first, second, third] = varied as [Card, Card, Card];
+    const countRunBy = async (read: () => Promise<unknown>) => {
+      runCount = 0;
+      await read();
+      return runCount;
+    };
+
+    const early = await store.snapshotAt(await hold(store, first));
+    const blobCount = await hold(store, second);
+    const middle = await store.snapshotAt(blobCount);
+    expect(await countRunBy(() => queryable.rowsOf(middle, given))).toBe(blobCount);
+    expect(await countRunBy(() => queryable.rowCountOf(middle, given.rowsWhere("at", first.data.at)))).toBe(0);
+    expect(await countRunBy(() => queryable.rowCountOf(early, given))).toBe(0);
+    expect(await queryable.rowCountOf(early, given)).toBe(1);
+
+    const late = await store.snapshotAt(await hold(store, third));
+    expect(await countRunBy(() => queryable.rowsOf(late, given))).toBe(late.blobCount - blobCount);
+    expect(await queryable.rowCountOf(late, given)).toBe(3);
   });
 });
 

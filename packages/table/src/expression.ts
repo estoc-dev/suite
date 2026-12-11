@@ -102,6 +102,11 @@ export const schemasOfTablesReadBy = (expression: RowsExpression): Schema[] => [
   ...rowsReadBy(expression).flatMap(schemasOfTablesReadBy),
 ];
 
+export const rowsOfFunctionsReadBy = (expression: RowsExpression): RowsOfFunction<MembersExpression>[] => [
+  ...(expression.of === "rowsOfFunction" ? [expression] : []),
+  ...rowsReadBy(expression).flatMap(rowsOfFunctionsReadBy),
+];
+
 export const readsLinksOfBlobs = (expression: RowsExpression): boolean =>
   (expression.of === "rowsJoinedAt" && expression.reach !== "itself") || rowsReadBy(expression).some(readsLinksOfBlobs);
 
@@ -250,26 +255,15 @@ function requireStatementOfEach(expression: RowsExpression): void {
   for (const rows of rowsReadBy(expression)) requireStatementOfEach(rows);
 }
 
-type RowsOfNoTable = RowsOfFunction<MembersExpression> | RowsOfObjects<MembersExpression>;
-
-export const isOfNoTable = (expression: RowsExpression): expression is RowsOfNoTable =>
-  expression.of === "rowsOfFunction" || expression.of === "rowsOfObjects";
-
-/**
- * why: a statement runs no function, and no table is filled of what one gives, nor of the schema
- * that each blob names.
- */
-export function refuseRowsOfNoTable(expression: RowsOfNoTable): never {
-  const { title } = expression.rowSchema.document;
-  if (expression.of === "rowsOfFunction")
-    throw new Error(
-      `rows of ${title} are given by the function named ${expression.name}, and tables read no rows that a function gives`,
-    );
-  throw new Error(`rows of ${title} tell the schema that each blob names, and tables read no such rows`);
+/** why: no table is filled of the schema that each blob names. */
+export function refuseRowsOfObjects({ rowSchema }: RowsOfObjects<MembersExpression>): never {
+  throw new Error(
+    `rows of ${rowSchema.document.title} tell the schema that each blob names, and tables read no such rows`,
+  );
 }
 
 function requireTableOfEachIn(expression: RowsExpression): void {
-  if (isOfNoTable(expression)) refuseRowsOfNoTable(expression);
+  if (expression.of === "rowsOfObjects") refuseRowsOfObjects(expression);
   for (const rows of rowsReadBy(expression)) requireTableOfEachIn(rows);
 }
 

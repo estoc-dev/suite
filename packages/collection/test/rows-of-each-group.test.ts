@@ -88,7 +88,7 @@ describe("the rows given of each group that a collection queryable reads", () =>
   it("are refused of a function that the table of functions lacks, whether or not there is a group", async () => {
     const lacking = new NamedFunction(crypto.randomUUID(), "lacking", shout, () => []);
     const shouts = shops.groupedBy("count").rowsOfEachGroup((group) => group.linksAt("home").rowsOfFunction(lacking));
-    const refusal = `rows of Shout of the function named ${lacking.name}, and the table of functions holds none`;
+    const refusal = `rows of Shout are given by the function named ${lacking.name}, and the table of functions holds none`;
 
     for (const source of [await sourceHolding(), await sourceHolding(open, lisbon)]) {
       await expect(source.rowsOf(shouts)).rejects.toThrow(refusal);

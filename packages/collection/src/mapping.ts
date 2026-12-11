@@ -3,7 +3,6 @@ import {
   encodeObject,
   type Link,
   LinkValue,
-  linksIn,
   memberOf,
   type Reader,
   readObjectFitting,
@@ -12,13 +11,14 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import {
+  type BlobWithClosure,
   entrySchema,
   type FunctionName,
+  type FunctionTable,
   type HeldObjectData,
   heldObjectSchema,
   itemSchema,
   type JoinReach,
-  type NamedFunction,
   type RowsJoinedAt,
   type RowsOfItemsAt,
   type RowsTaking,
@@ -26,7 +26,6 @@ import {
   type TakenValue,
 } from "@estoc/query";
 import { any, type DataOf, link, schema, string } from "@estoc/schema";
-import type { BlobWithClosure } from "./blob-with-closure.ts";
 import type { IndexRows, RowsExpression } from "./expression.ts";
 
 /**
@@ -191,50 +190,14 @@ export function mappingOfItems({
   return { definition: encodeObject(itemsOfRowsSchema, { rows: linkTo(rows), field }), boundTo: () => bound };
 }
 
-let functionIn: <F extends ValueMap>(functions: FunctionTable, name: FunctionName, rows: Schema<F>) => NamedFunction<F>;
-
-export class FunctionTable {
-  readonly #functions = new Map<FunctionName, NamedFunction<ValueMap>>();
-
-  static {
-    functionIn = <F extends ValueMap>(functions: FunctionTable, name: FunctionName, rows: Schema<F>) => {
-      const named = functions.#functions.get(name);
-      if (named?.rows.link !== rows.link)
-        throw new Error(
-          `an index reads rows of ${rows.document.title} of the function named ${name}, and the table of functions holds none`,
-        );
-      // why: two schemas of one link are one schema, which the compiler cannot tell.
-      return named as NamedFunction<F>;
-    };
-  }
-
-  constructor(functions: Iterable<NamedFunction<ValueMap>>) {
-    for (const named of functions) {
-      const other = this.#functions.get(named.name);
-      if (other !== undefined) throw new Error(`${other.label} and ${named.label} are both named ${named.name}`);
-      this.#functions.set(named.name, named);
-    }
-  }
-}
-
 const rowsNamedSchema = schema("Rows Named", { name: string(), rows: link<Schema>() });
 
 export function mappingNamed<F extends ValueMap>(name: FunctionName, rows: Schema<F>): Mapping<F> {
   return {
     definition: encodeObject(rowsNamedSchema, { name, rows: linkTo(rows) }),
     boundTo(functions) {
-      const named = functionIn(functions, name, rows);
-      return {
-        async *rowsOf({ link, bytes, reader, closure }) {
-          for await (const row of named.rowsOfBlob({ link, bytes }, reader)) {
-            const object = encodeObject(rows, row);
-            for (const linked of linksIn(object.data))
-              if (!closure.has(linked))
-                throw new Error(`a row of ${link} links to ${linked}, which is not in its closure`);
-            yield object;
-          }
-        },
-      };
+      const named = functions.functionNamed(name, rows);
+      return { rowsOf: (blob) => named.rowsOfBlob(blob) };
     },
   };
 }

@@ -8,6 +8,7 @@ import {
   linkOf,
   ObjectValue,
   objectFormat,
+  readObjectFitting,
   rootSchema,
   setOf,
   type Value,
@@ -34,9 +35,11 @@ import {
   ascending,
   descending,
   entrySchema,
+  FunctionTable,
   heldBlobs,
   itemSchema,
   leftJoinedEntrySchema,
+  NamedFunction,
   type OrderingField,
   orderedRowSchema,
   type Queryable,
@@ -95,6 +98,20 @@ const variedParcels: readonly Parcel[] = [
 ];
 
 const recordedParcels = recordedStatements.rowsOf(parcel);
+
+const label = schema("Label", { note: string(), to: link() });
+
+const labelsOfParcel = new NamedFunction(crypto.randomUUID(), "labels", label, async function* ({ link }, reader) {
+  const object = await readObjectFitting(reader, link, parcel);
+  if (object === undefined) return;
+  const { note, to, weight } = object.data;
+  yield { note, to };
+  if (weight === 0) throw new Error("a parcel of no weight is given no label");
+});
+
+const labels = heldBlobs.rowsOfFunction(labelsOfParcel);
+
+const labelOf = (note: string, to: LinkValue<unknown>) => encodeObject(label, { note, to });
 
 const takenParcel = schema("Taken Parcel", { to: link(), parcel: link() });
 const takenParcels = recordedParcels.rowsTaking(takenParcel).field("to", "to").link("parcel").rows();
@@ -195,7 +212,7 @@ function inOrder<T extends EncodedObject>(rows: readonly T[], ...ranksOf: readon
   return sorted;
 }
 
-export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryable): void {
+export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?: FunctionTable) => Queryable): void {
   async function recordedStore() {
     const store = newStore();
     await record(store, ...variedParcels, encodeObject(other, { at: 1 }));
@@ -424,6 +441,115 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       const strangers = takenParcels.linksAt("to").rowsOf(parcel);
       expect(await queryable.rowsOf(snapshot, strangers)).toEqual([]);
       expect(await queryable.rowCountOf(snapshot, strangers)).toBe(0);
+    });
+  });
+
+  describe("the rows a function gives of each blob", () => {
+    const functions = new FunctionTable([labelsOfParcel]);
+
+    it("are those it gives of each blob held, and a row given of two blobs is one", async () => {
+      const store = newStore();
+      await hold(store, ...variedParcels.filter(({ data }) => data.weight !== 0), encodeObject(other, { at: 1 }));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store, functions);
+
+      const given = [labelOf("", toThere), labelOf("fragile", toHere), labelOf("", toHere)];
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, labels))).toEqual(sortedLinksOf(given));
+      expect(await queryable.rowCountOf(snapshot, labels)).toBe(given.length);
+      expect(await queryable.rowCountOf(snapshot, labels.rowsWhere("note", ""))).toBe(2);
+    });
+
+    it("are none of a blob it throws on, though it gave some before it threw, and those of the others are read", async () => {
+      const store = newStore();
+      const [weighed, ofNoWeight] = [parcelOf({ at: 1, weight: 3, note: "weighed" }), parcelOf({ at: 2, weight: 0 })];
+      await hold(store, weighed, ofNoWeight);
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store, functions);
+
+      expect(linksOf(await queryable.rowsOf(snapshot, labels))).toEqual([labelOf("weighed", toHere).link]);
+      expect(await queryable.rowCountOf(snapshot, labels)).toBe(1);
+    });
+
+    it("are those of the members alone, where they are given of the blobs that rows link to", async () => {
+      const store = newStore();
+      await record(store, parcelOf({ at: 1, note: "recorded" }));
+      await hold(store, parcelOf({ at: 2, note: "held" }));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store, functions);
+
+      const ofRecorded = recordedStatements.rowsOfFunction(labelsOfParcel);
+      expect(linksOf(await queryable.rowsOf(snapshot, ofRecorded))).toEqual([labelOf("recorded", toHere).link]);
+      expect(await queryable.rowCountOf(snapshot, ofRecorded)).toBe(1);
+    });
+
+    it("are those of the snapshot read, also once those written after it were read", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store, functions);
+      await hold(store, parcelOf({ at: 1, note: "early" }));
+      const early = await store.snapshot();
+      await hold(store, parcelOf({ at: 2, note: "late" }));
+      const late = await store.snapshot();
+
+      const [ofEarly, ofLate] = [labelOf("early", toHere), labelOf("late", toHere)];
+      expect(sortedLinksOf(await queryable.rowsOf(late, labels))).toEqual(sortedLinksOf([ofEarly, ofLate]));
+      expect(await queryable.rowCountOf(late, labels)).toBe(2);
+      expect(linksOf(await queryable.rowsOf(early, labels))).toEqual([ofEarly.link]);
+      expect(await queryable.rowCountOf(early, labels)).toBe(1);
+    });
+
+    it("are given by the function the table holds under their name, whichever function they were declared of", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 1, note: "held" }));
+      const snapshot = await store.snapshot();
+      const ofTable = new NamedFunction(labelsOfParcel.name, "labels of the table", label, () => [
+        { note: "of the table", to: toHere },
+      ]);
+      const queryable = queryableOn(store, new FunctionTable([ofTable]));
+
+      expect(linksOf(await queryable.rowsOf(snapshot, labels))).toEqual([labelOf("of the table", toHere).link]);
+    });
+
+    it("are refused where the table holds no function of their name that gives rows of their schema", async () => {
+      const refusal = `rows of Label are given by the function named ${labelsOfParcel.name}, and the table of functions holds none`;
+      const ofOtherRows = new NamedFunction(labelsOfParcel.name, "moments", moment, () => []);
+
+      for (const functions of [undefined, new FunctionTable([ofOtherRows])]) {
+        const store = newStore();
+        await hold(store, parcelOf({ at: 1 }));
+        const snapshot = await store.snapshot();
+        const queryable = queryableOn(store, functions);
+        await expect(queryable.rowsOf(snapshot, labels)).rejects.toThrow(refusal);
+        await expect(queryable.rowCountOf(snapshot, labels)).rejects.toThrow(refusal);
+      }
+    });
+
+    it("are given with the closure of the blob alone to read", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 1 }));
+      const snapshot = await store.snapshot();
+      const readable = new NamedFunction(crypto.randomUUID(), "readable", label, async function* (_, reader) {
+        for (const to of [toHere, toThere]) if ((await reader.get(to.link)) !== undefined) yield { note: "read", to };
+      });
+      const queryable = queryableOn(store, new FunctionTable([readable]));
+
+      const ofParcels = parcels.linksAt("to").rowsOfFunction(readable);
+      expect(linksOf(await queryable.rowsOf(snapshot, ofParcels))).toEqual([labelOf("read", toHere).link]);
+    });
+
+    it("are none of a blob where one of them links outside its closure", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 1, note: "here" }), parcelOf({ at: 2, note: "there", to: toThere }));
+      const snapshot = await store.snapshot();
+      const leading = new NamedFunction(crypto.randomUUID(), "leading", label, async function* ({ link }, reader) {
+        const object = await readObjectFitting(reader, link, parcel);
+        if (object === undefined) return;
+        yield { note: object.data.note, to: object.data.to };
+        yield { note: object.data.note, to: toThere };
+      });
+      const queryable = queryableOn(store, new FunctionTable([leading]));
+
+      const given = await queryable.rowsOf(snapshot, heldBlobs.rowsOfFunction(leading));
+      expect(linksOf(given)).toEqual([labelOf("there", toThere).link]);
     });
   });
 

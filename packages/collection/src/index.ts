@@ -3,6 +3,7 @@ export {
   descending,
   type EntryData,
   type FunctionName,
+  FunctionTable,
   type HeldBlob,
   heldObjectSchema,
   type ItemData,
@@ -28,7 +29,6 @@ export {
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
 export { CollectionQueryable } from "./collection-queryable.ts";
 export { type GroupData, type GroupObject, type GroupOfRows, groupSchema, readGroupOfRows } from "./group.ts";
-export { FunctionTable } from "./mapping.ts";
 export type {
   KeptObject,
   KeptOutcome,

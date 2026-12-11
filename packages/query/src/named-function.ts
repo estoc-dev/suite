@@ -1,4 +1,13 @@
-import type { Link, Reader, Schema, ValueMap } from "@estoc/object";
+import {
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  linksIn,
+  type Reader,
+  type Schema,
+  type ValueMap,
+} from "@estoc/object";
+import type { BlobWithClosure } from "./blob-with-closure.ts";
 
 export interface HeldBlob {
   readonly link: Link<unknown>;
@@ -34,10 +43,37 @@ export class NamedFunction<F extends ValueMap> {
     this.#rowsOf = rowsOf;
   }
 
-  /** must: give a reader of the closure of `blob` alone, since nothing here holds the function to read no more. */
-  rowsOfBlob(blob: HeldBlob, reader: Reader): Iterable<F> | AsyncIterable<F> {
+  async *rowsOfBlob(blob: BlobWithClosure): AsyncIterable<EncodedObject<F>> {
     // why: called apart from `this`, so the function is given a blob and a reader and no receiver.
     const rowsOf = this.#rowsOf;
-    return rowsOf(blob, reader);
+    for await (const row of rowsOf(blob, blob.reader)) {
+      const object = encodeObject(this.rows, row);
+      for (const linked of linksIn(object.data))
+        if (!blob.closure.has(linked))
+          throw new Error(`a row of ${blob.link} links to ${linked}, which is not in its closure`);
+      yield object;
+    }
+  }
+}
+
+export class FunctionTable {
+  readonly #functions = new Map<FunctionName, NamedFunction<ValueMap>>();
+
+  constructor(functions: Iterable<NamedFunction<ValueMap>>) {
+    for (const named of functions) {
+      const other = this.#functions.get(named.name);
+      if (other !== undefined) throw new Error(`${other.label} and ${named.label} are both named ${named.name}`);
+      this.#functions.set(named.name, named);
+    }
+  }
+
+  functionNamed<F extends ValueMap>(name: FunctionName, rows: Schema<F>): NamedFunction<F> {
+    const named = this.#functions.get(name);
+    if (named?.rows.link !== rows.link)
+      throw new Error(
+        `rows of ${rows.document.title} are given by the function named ${name}, and the table of functions holds none`,
+      );
+    // why: two schemas of one link are one schema, which the compiler cannot tell.
+    return named as NamedFunction<F>;
   }
 }

@@ -1,11 +1,11 @@
-import type { CollectionQueryable, Source } from "@estoc/collection";
 import type { Bytes, Link } from "@estoc/object";
+import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Batch, Snapshot } from "@estoc/store";
 
 export interface Reading {
   readonly at: UnixMilliseconds;
-  readonly snapshot: Source;
+  readonly snapshot: QueryableSnapshot;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
@@ -45,10 +45,10 @@ export async function settledOutcomeOf<O>(task: Task<O>, reading: Reading): Prom
 
 class StoreReading implements Reading {
   readonly at: UnixMilliseconds;
-  readonly snapshot: Source;
+  readonly snapshot: QueryableSnapshot;
   readonly #blobs: Snapshot;
 
-  constructor(at: UnixMilliseconds, blobs: Snapshot, snapshot: Source) {
+  constructor(at: UnixMilliseconds, blobs: Snapshot, snapshot: QueryableSnapshot) {
     this.at = at;
     this.#blobs = blobs;
     this.snapshot = snapshot;
@@ -66,12 +66,12 @@ class StoreReading implements Reading {
 }
 
 class StoreTasks implements Tasks {
-  readonly #queryable: CollectionQueryable;
+  readonly #queryable: Queryable;
   readonly #clock: () => UnixMilliseconds;
   readonly #tellBlobCount: (blobCount: number) => void;
 
   constructor(
-    queryable: CollectionQueryable,
+    queryable: Queryable,
     clock: () => UnixMilliseconds,
     tellBlobCount: (blobCount: number) => void = () => {},
   ) {
@@ -87,7 +87,7 @@ class StoreTasks implements Tasks {
      * later than `at`.
      */
     const blobs = await this.#queryable.store.snapshot();
-    return new StoreReading(this.#clock(), blobs, this.#queryable.sourceAt(blobs));
+    return new StoreReading(this.#clock(), blobs, new QueryableSnapshot(this.#queryable, blobs));
   }
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
@@ -102,7 +102,7 @@ class StoreTasks implements Tasks {
  * the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
  */
 export const Tasks: new (
-  queryable: CollectionQueryable,
+  queryable: Queryable,
   clock: () => UnixMilliseconds,
   tellBlobCount?: (blobCount: number) => void,
 ) => Tasks = StoreTasks;

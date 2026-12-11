@@ -1,6 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519, eip191, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import {
   type EncodedObject,
@@ -13,9 +12,11 @@ import {
   readObjectNaming,
 } from "@estoc/object";
 import { peopleFunctions, peopleIn } from "@estoc/people";
+import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { earliestArrivals, recordedWrittenObjects, Tasks } from "@estoc/task";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -81,8 +82,8 @@ const getRoot = (service: MailboxService) => service.fetch(request("/"));
 const post = (service: MailboxService, id: string, body: Uint8Array<ArrayBuffer>) =>
   service.fetch(request(`/${id}`, { method: "POST", body }));
 const bundleOf = async (response: Response) => decodeBundle(new Uint8Array(await response.arrayBuffer()));
-const recordedObjectsOf = async (queryable: CollectionQueryable) => (await writtenObjectsIn(queryable)).sort();
-async function recordedSignaturesOf(queryable: CollectionQueryable) {
+const recordedObjectsOf = async (queryable: Queryable) => (await writtenObjectsIn(queryable)).sort();
+async function recordedSignaturesOf(queryable: Queryable) {
   const links: Link<never>[] = [];
   for (const link of await recordedObjectsOf(queryable))
     if ((await readObjectNaming(queryable.store, link, signatures.schema)) !== undefined) links.push(link);
@@ -559,13 +560,13 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
 
   it("has a location of the Service that the service signed", async () => {
     const { queryable, service, at } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(queryable.sourceAt(await queryable.store.snapshot()), locations);
+    const rows = await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), locations);
     expect(rows).toEqual([{ identifier, at, service: new LinkValue(service.link) }]);
   });
 
   it("has the acknowledgement by the acceptance it answers", async () => {
     const { queryable, acceptance, acknowledgement } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(queryable.sourceAt(await queryable.store.snapshot()), acknowledgements);
+    const rows = await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), acknowledgements);
     expect(rows).toEqual([
       { acceptance: new LinkValue(acceptance.signature.link), acknowledgement: new LinkValue(acknowledgement.link) },
     ]);
@@ -573,7 +574,10 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
 
   it("has the identity version that the service was set up with", async () => {
     const { queryable, signedIdentity } = await setUpAcknowledgedAcceptance();
-    const rows = await dataOf(queryable.sourceAt(await queryable.store.snapshot()), recordedIdentityVersions);
+    const rows = await dataOf(
+      new QueryableSnapshot(queryable, await queryable.store.snapshot()),
+      recordedIdentityVersions,
+    );
     expect(rows).toEqual([{ identifier, signedIdentity: new LinkValue(signedIdentity.link) }]);
   });
 
@@ -583,7 +587,7 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     const { at } = (await readObject(acknowledgement, object, acknowledgementSchema)).data;
     const { link } = acceptance.signature.signedIdentity;
     const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(link));
-    expect(await dataOf(queryable.sourceAt(await queryable.store.snapshot()), arrivals)).toEqual([
+    expect(await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), arrivals)).toEqual([
       { object: new LinkValue(link), at: at - 1 },
     ]);
   });
@@ -595,7 +599,7 @@ describe("the store of a mailbox service that acknowledged an acceptance", () =>
     const writtenAt = async (link: Link<unknown>) =>
       (
         await dataOf(
-          queryable.sourceAt(await queryable.store.snapshot()),
+          new QueryableSnapshot(queryable, await queryable.store.snapshot()),
           recordedWrittenObjects.rowsWhere("object", new LinkValue(link)),
         )
       ).map((data) => data.at);
@@ -667,6 +671,7 @@ describe("a mailbox service started again", () => {
     await recordIdentityVersion(queryable, first, 100);
     await recordSecretKey(queryable.store);
     await memoryService({ queryable, start: 1_000 });
+    const writtenBefore = new Set(await writtenObjectsIn(queryable));
 
     const holder = taskHolder(SignCurrentServiceTask, "reading");
     holder.isHolding = true;
@@ -676,7 +681,9 @@ describe("a mailbox service started again", () => {
     holder.release();
     await starting;
 
-    const signedAtStart = (await writtenObjectsIn(queryable)).at(-1);
+    const writtenAtStart = (await writtenObjectsIn(queryable)).filter((link) => !writtenBefore.has(link));
+    expect(writtenAtStart).toHaveLength(1);
+    const [signedAtStart] = writtenAtStart;
     assert.exists(signedAtStart);
     const signature = await signatures.read(signedAtStart, queryable.store);
     expect(signature.signedIdentity.link).toBe(first.link);
@@ -685,7 +692,7 @@ describe("a mailbox service started again", () => {
       at: 2_000,
     });
     const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(later.link));
-    expect(await dataOf(queryable.sourceAt(await queryable.store.snapshot()), arrivals)).toEqual([]);
+    expect(await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), arrivals)).toEqual([]);
 
     const startedAgain = await memoryService({ queryable, origin: "https://parcel.example", start: 3_000 });
     expect((await rootOf(startedAgain.service)).signature.signedIdentity.link).toBe(later.link);
@@ -780,7 +787,7 @@ function sqliteParts(path: string) {
     mailboxes.close();
   };
   return {
-    queryable: new CollectionQueryable(new Store(backend), new FunctionTable(peopleFunctions)),
+    queryable: new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions)),
     accounts,
     mailboxes,
     close,

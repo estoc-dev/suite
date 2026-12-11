@@ -1,7 +1,8 @@
 import { Runtime } from "@estoc/app";
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
+import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { explorerApp } from "./app.ts";
 import { serve } from "./node.ts";
 
@@ -10,13 +11,13 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   console.error("Usage: main.ts <database> <folder of the pages> [port]");
   process.exitCode = 1;
 } else {
-  // must: what the lists read of the store is kept from one run to the next, so when the packages come
-  // to give other rows of the same blobs, whoever runs this deletes the file of the kept outcomes while
+  // must: the tables that the lists read are kept from one run to the next, so when the packages come
+  // to give other rows of the same blobs, whoever runs this deletes the file of the tables while
   // nothing has it open.
-  const queryable = new CollectionQueryable(
+  const queryable = new TableQueryable(
     new Store(new BlobsBackend(nodeDatabase(database))),
     new FunctionTable(explorerApp.functions),
-    nodeDatabase(`${database}-outcomes`),
+    nodeDatabase(`${database}-tables`),
   );
   const runtime = new Runtime(queryable, explorerApp);
   const server = await serve(runtime, pages, Number(port));

@@ -1,10 +1,11 @@
 import { access, open } from "node:fs/promises";
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { CreateIdentityTask } from "@estoc/keyring";
 import { peopleFunctions } from "@estoc/people";
+import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { Tasks } from "@estoc/task";
 import { serve } from "./node.ts";
 import { loadMailboxService } from "./server.ts";
@@ -35,7 +36,7 @@ async function start(): Promise<void> {
   const backend = new BlobsBackend(nodeDatabase(database));
   const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
-  const queryable = new CollectionQueryable(new Store(backend), new FunctionTable(peopleFunctions));
+  const queryable = new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
   const service = await loadMailboxService({
     origin,
     tasks: new Tasks(queryable, Date.now),
@@ -77,7 +78,7 @@ async function setUp(): Promise<void> {
   await (await open(database, "wx", 0o600)).close();
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    const queryable = new CollectionQueryable(new Store(backend), new FunctionTable(peopleFunctions));
+    const queryable = new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
     const tasks = new Tasks(queryable, Date.now);
     const signedIdentity = await tasks.run(new CreateIdentityTask(ed25519));
     console.log(signedIdentity.identity.identifier);

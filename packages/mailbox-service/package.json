@@ -15,7 +15,6 @@
     "@estoc/app": "workspace:*",
     "@estoc/bundle": "workspace:*",
     "@estoc/channel": "workspace:*",
-    "@estoc/collection": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@estoc/mailbox": "workspace:*",
@@ -24,6 +23,7 @@
     "@estoc/query": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
+    "@estoc/table": "workspace:*",
     "@estoc/task": "workspace:*",
     "@estoc/websocket": "workspace:*",
     "@scure/base": "^2.4.0"

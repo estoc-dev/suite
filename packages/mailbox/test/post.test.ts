@@ -1,11 +1,11 @@
 import type { Bundle } from "@estoc/bundle";
-import { CollectionQueryable } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { recordedStatements } from "@estoc/query";
+import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import {
@@ -32,18 +32,18 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(
   network: MemoryNetwork,
-  queryable = new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase()))),
+  queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase()))),
 ) {
   let now = 1000;
   return { queryable, post: new Post(new Tasks(queryable, () => now++), { transports: [network.transport] }) };
 }
 
-async function handOver({ queryable }: { readonly queryable: CollectionQueryable }, mailbox: Bundle) {
+async function handOver({ queryable }: { readonly queryable: Queryable }, mailbox: Bundle) {
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
-  const at = await postAt(network, new CollectionQueryable(new Store(backend)));
+  const at = await postAt(network, new TableQueryable(new Store(backend)));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await handOver(at, mailbox);
@@ -51,7 +51,7 @@ async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(
 }
 
 async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
-  const at = await postAt(network, new CollectionQueryable(new Store(backend)));
+  const at = await postAt(network, new TableQueryable(new Store(backend)));
   const queue = network.queue();
   const inbox = await at.post.openInbox(() => queue.transport);
   return { ...at, queue, inbox };
@@ -59,7 +59,7 @@ async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(n
 
 async function sendTo(
   network: MemoryNetwork,
-  queryable: CollectionQueryable,
+  queryable: Queryable,
   mailbox: Link<EncodedObject<MailboxData>>,
   blobs: Uint8Array[],
 ) {
@@ -207,7 +207,7 @@ describe("an inbox", () => {
   it("is opened at a mailbox of its key and the transport object given, which the store holds and records, with a record of its Mailbox Key and the Secret that links to", async () => {
     const network = new MemoryNetwork();
     const { queryable, queue, inbox } = await openReceiver(network);
-    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox]);
+    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
 
     const { data } = await readObject(queryable.store, inbox.key, mailboxKeySchema);
     expect(data.mailbox.link).toBe(inbox.mailbox);
@@ -227,10 +227,10 @@ describe("an inbox", () => {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeDatabase());
-    const { queryable, post } = await postAt(network, new CollectionQueryable(new Store(backend)));
+    const { queryable, post } = await postAt(network, new TableQueryable(new Store(backend)));
 
     const inbox = await post.openInbox(() => network.queue().transport);
-    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox]);
+    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
   });
 
   it("is made again from its key, found by an index of the Mailbox Keys that are recorded", async () => {
@@ -245,9 +245,9 @@ describe("an inbox", () => {
       .link("key")
       .rows();
     const keys = [];
-    for (const { data } of await queryable
-      .sourceAt(await queryable.store.snapshot())
-      .rowsOf(keysOfMailboxes.rowsWhere("mailbox", new LinkValue(inbox.mailbox))))
+    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(
+      keysOfMailboxes.rowsWhere("mailbox", new LinkValue(inbox.mailbox)),
+    ))
       keys.push(data.key.link);
     expect(keys).toEqual([inbox.key]);
 
@@ -271,7 +271,9 @@ describe("an inbox", () => {
       { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1001 },
       { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1002 },
     ]);
-    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)]);
+    expect(await recordedIn(queryable)).toEqual(
+      [inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)].sort(),
+    );
     expect((await signatures.read(signature.link, queryable.store)).object).toBe(hello.link);
   });
 
@@ -313,7 +315,7 @@ describe("an inbox", () => {
     await sendTo(network, queryable, inbox.mailbox, [...signature.blobs, ...note.blobs]);
 
     expect(await inbox.receive(queue.takeOne())).toBeUndefined();
-    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox]);
+    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
     expect(await queryable.store.get(signature.link)).toBeUndefined();
   });
 
@@ -324,7 +326,7 @@ describe("an inbox", () => {
     await sendTo(network, other.queryable, other.inbox.mailbox, signatureBlobs);
 
     expect(await inbox.receive(other.queue.takeOne())).toBeUndefined();
-    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox]);
+    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
   });
 
   it("is not opened at a transport object that no transport given takes, and writes nothing", async () => {

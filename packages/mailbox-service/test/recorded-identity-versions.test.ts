@@ -1,6 +1,6 @@
-import type { CollectionQueryable } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedIdentityVersions } from "../src/index.ts";
@@ -10,15 +10,15 @@ async function queryableRecording(
   recordedLinks: readonly Link<unknown>[],
   roots: readonly Link<unknown>[],
   blobs: readonly Uint8Array[],
-): Promise<CollectionQueryable> {
+): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   await queryable.store.commit(writtenObjectsOf(recordedLinks, 1));
   return queryable;
 }
 
-const recordedIdentityVersionsIn = async (queryable: CollectionQueryable) =>
-  dataOf(queryable.sourceAt(await queryable.store.snapshot()), recordedIdentityVersions);
+const recordedIdentityVersionsIn = async (queryable: Queryable) =>
+  dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedIdentityVersions);
 
 describe("the recorded identity versions", () => {
   it("hold the identifier and the link of a Signed Identity that a Written Object among the records links to, and none of one that is held and not recorded", async () => {

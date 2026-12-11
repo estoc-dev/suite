@@ -32,9 +32,6 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
@@ -47,6 +44,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -172,9 +172,9 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
-      '@estoc/collection':
+      '@estoc/table':
         specifier: workspace:*
-        version: link:../collection
+        version: link:../table
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -224,12 +224,15 @@ importers:
         specifier: 2.0.3
         version: 2.0.3
     devDependencies:
-      '@estoc/collection':
+      '@estoc/query':
         specifier: workspace:*
-        version: link:../collection
+        version: link:../query
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@solidjs/vite-plugin':
         specifier: 3.0.1
         version: 3.0.1(@solidjs/web@2.0.3(solid-js@2.0.3))(solid-js@2.0.3)(vite@8.3.8(@types/node@26.6.5))
@@ -288,9 +291,6 @@ importers:
 
   packages/correspondence:
     dependencies:
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -322,6 +322,9 @@ importers:
       '@estoc/app':
         specifier: workspace:*
         version: link:../app
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -340,9 +343,6 @@ importers:
       '@estoc/blog':
         specifier: workspace:*
         version: link:../blog
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -370,6 +370,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -556,9 +559,9 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
-      '@estoc/collection':
+      '@estoc/table':
         specifier: workspace:*
-        version: link:../collection
+        version: link:../table
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -578,15 +581,15 @@ importers:
         specifier: workspace:*
         version: link:../schema
     devDependencies:
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -627,12 +630,12 @@ importers:
         specifier: ^2.4.0
         version: 2.4.0
     devDependencies:
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -654,9 +657,6 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -681,6 +681,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -722,12 +725,12 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -756,12 +759,15 @@ importers:
         specifier: 2.0.3
         version: 2.0.3
     devDependencies:
-      '@estoc/collection':
+      '@estoc/query':
         specifier: workspace:*
-        version: link:../collection
+        version: link:../query
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@solidjs/vite-plugin':
         specifier: 3.0.1
         version: 3.0.1(@solidjs/web@2.0.3(solid-js@2.0.3))(solid-js@2.0.3)(vite@8.3.8(@types/node@26.6.5))
@@ -824,12 +830,12 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -939,9 +945,6 @@ importers:
 
   packages/task:
     dependencies:
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
@@ -958,6 +961,9 @@ importers:
       '@estoc/bundle':
         specifier: workspace:*
         version: link:../bundle
+      '@estoc/table':
+        specifier: workspace:*
+        version: link:../table
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

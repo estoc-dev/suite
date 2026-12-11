@@ -16,8 +16,9 @@
     "solid-js": "2.0.3"
   },
   "devDependencies": {
-    "@estoc/collection": "workspace:*",
+    "@estoc/query": "workspace:*",
     "@estoc/store": "workspace:*",
+    "@estoc/table": "workspace:*",
     "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "^26.6.2",
     "happy-dom": "^21.0.4",

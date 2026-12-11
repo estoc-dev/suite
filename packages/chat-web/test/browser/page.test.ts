@@ -5,14 +5,15 @@ import { fileURLToPath } from "node:url";
 import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { chatApp, writtenCardsList } from "@estoc/chat/app";
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { makeCard } from "@estoc/correspondence";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { fetchService, openInbox } from "@estoc/mailbox-service";
 import { type EncodedObject, type Link, readObject } from "@estoc/object";
+import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
@@ -158,7 +159,7 @@ describe("the pages of a chat that two browsers keep", () => {
  * and these are two of one identity that name a mailbox each.
  */
 async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier: string, later: string]) {
-  const queryable = new CollectionQueryable(
+  const queryable = new TableQueryable(
     new Store(new BlobsBackend(nodeDatabase())),
     new FunctionTable(chatApp.functions),
   );

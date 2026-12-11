@@ -6,12 +6,7 @@ import { readMembers } from "./collection-object.ts";
 import { OutcomesBackend } from "./outcomes-backend.ts";
 import { type HeldMembersQuery, Source } from "./source.ts";
 
-/**
- * why: it carries its store and stands for none, so a blob is written, or read outside a snapshot, in
- * one place, and a caller is handed either a store or this.
- */
 export interface CollectionQueryable extends Queryable {
-  readonly store: Store;
   sourceOfCollection(link: Link<unknown>): Promise<Source>;
   sourceAt(snapshot: Snapshot): Source;
 }

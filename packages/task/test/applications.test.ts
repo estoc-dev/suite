@@ -1,5 +1,4 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -10,11 +9,13 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { ascending } from "@estoc/query";
+import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
+import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it } from "vitest";
-import { functionsMade, recordedStatementsIn, rowsOverObjects } from "../../collection/test/objects.ts";
+import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 
@@ -24,12 +25,9 @@ const receivedSchema = schema("Received", { bundle: link<never>() });
 const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
-const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
-async function recordsOf<F extends ValueMap>(
-  queryable: CollectionQueryable,
-  schema: Schema<F>,
-): Promise<EncodedObject<F>[]> {
+async function recordsOf<F extends ValueMap>(queryable: Queryable, schema: Schema<F>): Promise<EncodedObject<F>[]> {
   const statements: EncodedObject<F>[] = [];
   for (const link of await recordedStatementsIn(queryable)) {
     const statement = await readObjectNaming(queryable.store, link, schema);
@@ -38,7 +36,7 @@ async function recordsOf<F extends ValueMap>(
   return statements;
 }
 
-async function receive(queryable: CollectionQueryable, file: Uint8Array) {
+async function receive(queryable: Queryable, file: Uint8Array) {
   const bundle = decodeBundle(file);
   await queryable.store.commit({ roots: [bundle.link], blobs: [...schemas, ...bundle.blobs()] });
   const received = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.link) });
@@ -113,9 +111,9 @@ describe("an object slipped into a bundle", () => {
       "Mallory, a friend of Bob's",
     );
     const names: string[] = [];
-    for (const { data } of await bob
-      .sourceAt(await bob.store.snapshot())
-      .rowsInOrderOf(writtenContacts.orderedBy(ascending("name"))))
+    for (const { data } of await new QueryableSnapshot(bob, await bob.store.snapshot()).rowsInOrderOf(
+      writtenContacts.orderedBy(ascending("name")),
+    ))
       names.push(data.name);
     expect(names).toEqual(["Alice"]);
   });

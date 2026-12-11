@@ -1,9 +1,9 @@
-import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
-import { ascending } from "@estoc/query";
+import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
@@ -24,7 +24,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function prepareSender() {
   const network = new MemoryNetwork();
-  const queryable = new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
+  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
@@ -60,7 +60,7 @@ describe("Send", () => {
       environment,
     );
     expect(commits).toEqual([result.data.outbound.link]);
-    expect(await recordedIn(queryable)).toEqual([...recordedBefore, ...commits]);
+    expect(await recordedIn(queryable)).toEqual([...recordedBefore, ...commits].sort());
   });
 
   it("fails as the transport does when the mailbox turns back what it sends, and records nothing", async () => {
@@ -98,11 +98,11 @@ describe("Send", () => {
 });
 
 describe("the recorded Outbounds of a store", () => {
-  async function outboundsIn(queryable: CollectionQueryable) {
+  async function outboundsIn(queryable: Queryable) {
     const listed: [bundle: unknown, mailbox: unknown, at: number][] = [];
-    for (const { data } of await queryable
-      .sourceAt(await queryable.store.snapshot())
-      .rowsInOrderOf(recordedOutbounds.orderedBy(ascending("at"))))
+    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+      recordedOutbounds.orderedBy(ascending("at")),
+    ))
       listed.push([data.bundle.link, data.mailbox.link, data.at]);
     return listed;
   }
@@ -138,7 +138,7 @@ describe("the recorded Outbounds of a store", () => {
     queue.take();
     await perform(tasks, send, { root: outbound, mailbox: request.mailbox }, environment);
 
-    const receiver = new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
+    const receiver = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
     await tasksAt(receiver).run(new ReceiveBundleTask(await bob.open(queue.takeOne())));
     expect((await readObject(receiver.store, outbound.link, outboundSchema)).data.bundle.link).toBe(hello.link);
     expect(await outboundsIn(receiver)).toEqual([]);

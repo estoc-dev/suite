@@ -1,10 +1,11 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { recordedStatements } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import { QueryableSnapshot } from "@estoc/query";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it } from "vitest";
+import { recordedStatementsIn } from "../../../query/test/links-read.ts";
 import {
   accountOfferSchema,
   acknowledgementSchema,
@@ -107,7 +108,9 @@ describe("an account offer", () => {
     const { queryable, services } = client();
     const account = await (await accountAt(services, origin)).accept(await actorOf(alice));
     expect((await signatures.read(account.link, queryable.store)).signedIdentity.link).toBe(account.service.link);
-    expect(await dataOf(queryable.sourceAt(await queryable.store.snapshot()), acknowledgements)).toEqual([]);
+    expect(await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), acknowledgements)).toEqual(
+      [],
+    );
   });
 
   it("accepted by an agent that an identity lists opens the account of whoever it signs for", async () => {
@@ -211,7 +214,7 @@ describe("a service's offer of mailboxes", () => {
     const transport = await offer.open(actor, keyOf(7));
     expect(await queryable.store.get(transport.link)).toEqual(transport.bytes);
     const openedMailboxes = [];
-    for (const statement of await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)) {
+    for (const statement of await recordedStatementsIn(queryable)) {
       const openedMailbox = await readObjectNaming(queryable.store, statement, openedMailboxSchema);
       if (openedMailbox !== undefined) openedMailboxes.push(openedMailbox);
     }

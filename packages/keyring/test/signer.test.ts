@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import {
   type CurveScheme,
   curveScheme,
@@ -17,15 +16,17 @@ import {
 import { type Link, readObject } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { GenerateKeyTask, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const digest = new Uint8Array(32).fill(7);
 
-const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
 
 function keysOver(queryable = newQueryable()) {
   const tasks = new Tasks(queryable, () => 0);
@@ -40,13 +41,13 @@ describe("GenerateKeyTask", () => {
     const queryable = newQueryable();
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
     await expect(keysOver(queryable).generate(elsewhere)).rejects.toThrow(/not one written here/);
-    expect(await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)).toEqual([]);
+    expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 
   it("records the Secret Key of the key it gives, and writes the Secret with it", async () => {
     const queryable = newQueryable();
     const key = await keysOver(queryable).generate(ed25519);
-    const statements = await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
+    const statements = await recordedStatementsIn(queryable);
     expect(statements).toHaveLength(1);
     const { data } = await readObject(queryable.store, statements[0] as Link<unknown>, secretKeys.schema);
     expect(data.key.link).toBe(key.link);
@@ -76,12 +77,12 @@ describe("the signer for a key", () => {
     onTestFinished(() => rm(folder, { recursive: true }));
     const open = () => new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
     const first = open();
-    const storedKeys = keysOver(new CollectionQueryable(new Store(first)));
+    const storedKeys = keysOver(new TableQueryable(new Store(first)));
     const generatedKeys = [await storedKeys.generate(ed25519), await storedKeys.generate(ed25519)];
     first.close();
     const again = open();
     onTestFinished(() => again.close());
-    const keysOpenedAgain = keysOver(new CollectionQueryable(new Store(again)));
+    const keysOpenedAgain = keysOver(new TableQueryable(new Store(again)));
     for (const key of generatedKeys) {
       const signer = await keysOpenedAgain.signerFor(key.link);
       assert.exists(signer);

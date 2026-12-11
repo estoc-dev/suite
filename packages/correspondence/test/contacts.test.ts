@@ -1,6 +1,6 @@
-import type { CollectionQueryable } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -36,7 +36,7 @@ const [homeCard, workCard, carolCard] = [
 const signedBy = async (card: HeldObject, by = aliceKey, signedIdentity = alice): Promise<HeldSignature> =>
   heldWith(await signatures.sign(card, by.signer, signedIdentity), card);
 
-const record = (card: Link<EncodedObject<SignatureData>>, queryable: CollectionQueryable) =>
+const record = (card: Link<EncodedObject<SignatureData>>, queryable: Queryable) =>
   perform(tasksOver(queryable), recordCard, { card: new LinkValue(card) });
 
 describe("the contacts of a store", () => {

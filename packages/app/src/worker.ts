@@ -1,6 +1,7 @@
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
+import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { openOriginDirectory } from "@estoc/store/wasm";
+import { TableQueryable } from "@estoc/table";
 import type { App } from "./app.ts";
 import { Runtime } from "./runtime.ts";
 import { serveRuntimeChannels } from "./worker-channels.ts";
@@ -8,15 +9,15 @@ import { serveRuntimeChannels } from "./worker-channels.ts";
 export interface AppFiles {
   readonly directory: string;
   readonly blobsName: string;
-  readonly keptOutcomesName: string;
+  readonly tablesName: string;
 }
 
-async function openRuntime(app: App, { directory, blobsName, keptOutcomesName }: AppFiles): Promise<Runtime> {
+async function openRuntime(app: App, { directory, blobsName, tablesName }: AppFiles): Promise<Runtime> {
   const functions = new FunctionTable(app.functions);
   const queryable = await openOriginDirectory(
     directory,
-    [blobsName, keptOutcomesName],
-    ([blobs, keptOutcomes]) => new CollectionQueryable(new Store(new BlobsBackend(blobs)), functions, keptOutcomes),
+    [blobsName, tablesName],
+    ([blobs, tables]) => new TableQueryable(new Store(new BlobsBackend(blobs)), functions, tables),
   );
   const runtime = new Runtime(queryable, app);
   // why: a page ends the triggers by terminating the worker, so nothing here aborts their signal.
@@ -32,8 +33,8 @@ async function openRuntime(app: App, { directory, blobsName, keptOutcomesName }:
  *   open at once a directory of its own.
  * - must: the files are of the origin and are not encrypted, so any page of the origin reads the
  *   Secrets in them: give the pages that start this worker an origin to themselves.
- * - must: what the lists read of the store is kept from one load of a page to the next, so when the
- *   app comes to give other rows of the same blobs, give the kept outcomes a name that names no file yet.
+ * - must: the tables that the lists read are kept from one load of a page to the next, so when the
+ *   app comes to give other rows of the same blobs, give the tables a name that names no file yet.
  */
 export function serveInWorker(app: App, files: AppFiles): void {
   serveRuntimeChannels(self, openRuntime(app, files));

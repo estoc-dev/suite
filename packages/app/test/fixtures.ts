@@ -1,10 +1,10 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { type EncodedObject, encodeObject, LinkValue, linkOf, rootSchema, type ValueMap } from "@estoc/object";
-import type { NamedFunction } from "@estoc/query";
+import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { actionOver, type Task } from "@estoc/task";
 import { onTestFinished } from "vitest";
 import { type App, Client, type List, type ListedAction, Runtime, storeLists, type Trigger } from "../src/index.ts";
@@ -15,10 +15,10 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: new
 
 export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
 
-export const emptyQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
+export const emptyQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
 
-export async function queryableOfNote(backend = new BlobsBackend(nodeDatabase())): Promise<CollectionQueryable> {
-  const queryable = new CollectionQueryable(new Store(backend));
+export async function queryableOfNote(backend = new BlobsBackend(nodeDatabase())): Promise<Queryable> {
+  const queryable = new TableQueryable(new Store(backend));
   await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
   return queryable;
 }
@@ -84,10 +84,10 @@ export const appListing = (
   triggers: readonly Trigger[] = [],
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
-export const queryableOfApp = ({ functions }: App): CollectionQueryable =>
-  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(functions));
+export const queryableOfApp = ({ functions }: App): Queryable =>
+  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(functions));
 
-export function clientOf(queryable: CollectionQueryable, app: App = appListing()): Client {
+export function clientOf(queryable: Queryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();
   new Runtime(queryable, app).serve(far);
   return new Client(near);

@@ -1,10 +1,10 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import type { CollectionQueryable } from "@estoc/collection";
-import { recordedStatements } from "@estoc/collection";
 import { blobsOf, encodeObject, LinkValue, linkOf, readObject, rootSchema } from "@estoc/object";
+import type { Queryable } from "@estoc/query";
 import { secretSchema } from "@estoc/schema";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { listedAction, receiveBundleFile } from "../src/index.ts";
 import {
   appListing,
@@ -19,7 +19,7 @@ import {
 
 const sortedLinksOf = (blobs: Iterable<Uint8Array>) => Array.from(blobs, (bytes) => linkOf(bytes)).sort();
 
-const blobCountOf = async (queryable: CollectionQueryable) => (await queryable.store.snapshot()).blobCount;
+const blobCountOf = async (queryable: Queryable) => (await queryable.store.snapshot()).blobCount;
 
 describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {
@@ -64,9 +64,7 @@ describe("Receive Bundle File", () => {
     const inbound = await readObject(queryable.store, result.data.inbound.link, inboundSchema);
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 7_000 });
     expect(commits).toEqual([note.link, inbound.link]);
-    expect(await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)).toEqual([
-      inbound.link,
-    ]);
+    expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
     expect(sortedLinksOf((await queryable.store.closure(note.link)).values())).toEqual(sortedLinksOf(noteBlobs));
   });
 

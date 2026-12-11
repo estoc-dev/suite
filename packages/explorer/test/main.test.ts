@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, orderingFieldSchema } from "@estoc/app";
-import { CollectionQueryable, FunctionTable, heldBlobs, recordedStatements } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
@@ -15,14 +14,16 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import { placedBlobSchema } from "@estoc/query";
+import { ascending, FunctionTable, placedBlobSchema, placedBlobs, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { startService } from "../../mailbox-service/test/fixtures.ts";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { explorerApp } from "../src/app.ts";
 import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";
 
@@ -61,8 +62,11 @@ async function start(args: readonly string[]) {
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    const queryable = new CollectionQueryable(new Store(backend));
-    return await queryable.sourceAt(await queryable.store.snapshot()).membersOf(heldBlobs);
+    const store = new Store(backend);
+    const placed = await new QueryableSnapshot(new TableQueryable(store), await store.snapshot()).rowsInOrderOf(
+      placedBlobs.orderedBy(ascending("place")),
+    );
+    return placed.map(({ data }) => data.blob.link);
   } finally {
     backend.close();
   }
@@ -99,7 +103,7 @@ async function writeSignedNote(database: string) {
 async function openInboxAt(origin: string, database: string, signedIdentity: Link<unknown>) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    const queryable = new CollectionQueryable(new Store(backend), new FunctionTable(explorerApp.functions));
+    const queryable = new TableQueryable(new Store(backend), new FunctionTable(explorerApp.functions));
     const tasks = new Tasks(queryable, Date.now);
     const {
       accountOffers: [accountOffer],
@@ -243,9 +247,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
     const reopened = new BlobsBackend(nodeDatabase(database));
     onTestFinished(() => reopened.close());
-    const queryable = new CollectionQueryable(new Store(reopened));
+    const queryable = new TableQueryable(new Store(reopened));
     const outbounds: unknown[] = [];
-    for (const statement of await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)) {
+    for (const statement of await recordedStatementsIn(queryable)) {
       const outbound = await readObjectNaming(queryable.store, statement, outboundSchema);
       if (outbound !== undefined) outbounds.push(outbound.data);
     }
@@ -258,7 +262,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { mailbox, blobs } = await openInboxAt((await startService()).origin, database, signedIdentity.link);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
-    const sender = new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
+    const sender = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
     await sender.store.commit({ roots: [mailbox, posted.link], blobs: [...blobs, ...blobsOf(posted)] });
     const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
     await outbox.send(posted.link);
@@ -283,20 +287,20 @@ describe("main.ts", { timeout: 20_000 }, () => {
       expect(await runtime.stop()).toBe(0);
       return page;
     }
-    const keptOutcomeCount = () => {
-      const kept = new DatabaseSync(`${database}-outcomes`, { readOnly: true });
+    const filledTables = () => {
+      const tables = new DatabaseSync(`${database}-tables`, { readOnly: true });
       try {
-        return kept.prepare("SELECT count(*) AS outcomeCount FROM outcomes").get()?.outcomeCount;
+        return tables.prepare("SELECT definition, blobCount FROM filled ORDER BY definition").all();
       } finally {
-        kept.close();
+        tables.close();
       }
     };
     const first = await arrivalsShown();
     expect(first.rowCount).toBeGreaterThan(0);
-    const outcomeCount = keptOutcomeCount();
-    expect(outcomeCount).toBeGreaterThan(0);
+    const filled = filledTables();
+    expect(filled.length).toBeGreaterThan(0);
     expect(await arrivalsShown()).toEqual(first);
-    expect(keptOutcomeCount()).toBe(outcomeCount);
+    expect(filledTables()).toEqual(filled);
   });
 
   it("says how it is run when it is given no folder of pages", async () => {

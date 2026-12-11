@@ -1,6 +1,8 @@
 import { LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import { QueryableSnapshot } from "@estoc/query";
 import { earliestArrivals, perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {
   blobCountOf,
@@ -8,7 +10,6 @@ import {
   mailboxNamed,
   publish,
   queryableHolding,
-  recordedIn,
   recordSecretKey,
   secretKey,
   signatures,
@@ -48,12 +49,12 @@ describe("Make Card", () => {
 
   it("commits the Signature and a Written Object of it at the time of the reading, and nothing else", async () => {
     const queryable = await aliceQueryable(mailbox);
-    const recordedBefore = await recordedIn(queryable);
+    const recordedBefore = await recordedStatementsIn(queryable);
     const { result, commits } = await perform(tasksOver(queryable, 2_000), makeCard, request);
     const [first, ...statements] = commits;
     expect(first).toBe(result.data.card.link);
     expect(statements).toHaveLength(1);
-    expect(await recordedIn(queryable)).toEqual(expect.arrayContaining([...recordedBefore, ...statements]));
+    expect(await recordedStatementsIn(queryable)).toEqual(expect.arrayContaining([...recordedBefore, ...statements]));
     const [statement] = statements;
     assert.exists(statement);
     const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
@@ -65,7 +66,7 @@ describe("Make Card", () => {
     const { result } = await perform(tasksOver(queryable, 2_000), makeCard, request);
     const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(result.data.card.link));
     const times: number[] = [];
-    for (const { data } of await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(arrivals))
+    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(arrivals))
       times.push(data.at);
     expect(times).toEqual([2_000]);
   });

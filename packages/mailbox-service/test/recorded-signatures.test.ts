@@ -1,6 +1,6 @@
-import { type CollectionQueryable, failureSchema, uniformCollectionOf } from "@estoc/collection";
 import { signatureSchema } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -17,48 +17,45 @@ const signature = encodeObject(signatureSchema, {
 });
 const blobs = [signature.bytes, note.bytes, signer.bytes, ...signatureSchema.blobs, ...noteSchema.blobs];
 
-async function queryableHolding(more: readonly Uint8Array[] = []): Promise<CollectionQueryable> {
+async function queryableHolding(more: readonly Uint8Array[] = []): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots: [signature.link, ...more.map(linkOf)], blobs: [...blobs, ...more] });
   return queryable;
 }
-
-const failuresIn = async (queryable: CollectionQueryable) =>
-  dataOf(
-    queryable.sourceAt(await queryable.store.snapshot()),
-    uniformCollectionOf(recordedSignatures).results.rowsOf(failureSchema),
-  );
 
 describe("the recorded signatures", () => {
   it("are those that a Written Object among the records links to, each once however often it was written", async () => {
     const queryable = await queryableHolding();
     await queryable.store.commit(writtenObjectsOf([signature.link], 1));
     await queryable.store.commit(writtenObjectsOf([signature.link], 2));
-    expect(await dataOf(queryable.sourceAt(await queryable.store.snapshot()), recordedSignatures)).toEqual([
-      { object: new LinkValue(note.link), signature: new LinkValue(signature.link) },
-    ]);
-    expect(await failuresIn(queryable)).toEqual([]);
+    expect(
+      await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedSignatures),
+    ).toEqual([{ object: new LinkValue(note.link), signature: new LinkValue(signature.link) }]);
   });
 
   it("are none of a signature that is held and not recorded", async () => {
     const queryable = await queryableHolding();
     await queryable.store.commit(writtenObjectsOf([note.link], 1));
-    expect(await dataOf(queryable.sourceAt(await queryable.store.snapshot()), recordedSignatures)).toEqual([]);
+    expect(
+      await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedSignatures),
+    ).toEqual([]);
   });
 
-  it("are none of what was written that is not a Signature, and that is no failure", async () => {
+  it("are none of what was written that is not a Signature", async () => {
     const image = new TextEncoder().encode("an image");
     const queryable = await queryableHolding([image]);
     await queryable.store.commit(writtenObjectsOf([note.link, linkOf(image)], 1));
-    expect(await dataOf(queryable.sourceAt(await queryable.store.snapshot()), recordedSignatures)).toEqual([]);
-    expect(await failuresIn(queryable)).toEqual([]);
+    expect(
+      await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedSignatures),
+    ).toEqual([]);
   });
 
-  it("are none of a Signature written that does not fit its schema, and that is no failure", async () => {
+  it("are none of a Signature written that does not fit its schema", async () => {
     const misfit = objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 }));
     const queryable = await queryableHolding([misfit]);
     await queryable.store.commit(writtenObjectsOf([signature.link, linkOf(misfit)], 1));
-    expect(await dataOf(queryable.sourceAt(await queryable.store.snapshot()), recordedSignatures)).toHaveLength(1);
-    expect(await failuresIn(queryable)).toEqual([]);
+    expect(
+      await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedSignatures),
+    ).toHaveLength(1);
   });
 });

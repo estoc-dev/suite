@@ -74,6 +74,7 @@ export {
 export { type FunctionName, FunctionTable, type HeldBlob, NamedFunction } from "./named-function.ts";
 export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
 export type { Queryable } from "./queryable.ts";
+export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export {
   type FieldGivingAt,
   type FieldJoinedWith,

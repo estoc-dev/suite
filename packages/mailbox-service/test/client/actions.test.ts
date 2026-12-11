@@ -1,11 +1,11 @@
-import type { CollectionQueryable } from "@estoc/collection";
-import { recordedStatements } from "@estoc/collection";
 import { identityKit, signedIdentitySchema } from "@estoc/identity";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
+import type { Queryable } from "@estoc/query";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { recordedStatementsIn } from "../../../query/test/links-read.ts";
 import {
   acceptAccountOffer,
   accountOfferSchema,
@@ -27,8 +27,7 @@ const mailboxOffer = new LinkValue(
   encodeObject(mailboxOfferSchema, { identity: new LinkValue(serviceRoot.link), ...terms }).link,
 );
 const clock = () => 9_000;
-const tasksOf = (queryable: CollectionQueryable, tasksClock: () => number = Date.now) =>
-  new Tasks(queryable, tasksClock);
+const tasksOf = (queryable: Queryable, tasksClock: () => number = Date.now) => new Tasks(queryable, tasksClock);
 
 async function clientAtService() {
   let postCount = 0;
@@ -55,10 +54,7 @@ async function clientWithAccount() {
   return client;
 }
 
-const statementsIn = async (queryable: CollectionQueryable) =>
-  queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
-
-function schemasAt(queryable: CollectionQueryable, links: readonly Link<unknown>[]) {
+function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
   return Promise.all(
     links.map(async (link) => {
       const bytes = await queryable.store.get(link);
@@ -68,7 +64,7 @@ function schemasAt(queryable: CollectionQueryable, links: readonly Link<unknown>
   );
 }
 
-async function inboundAt(queryable: CollectionQueryable, link: Link<unknown> | undefined) {
+async function inboundAt(queryable: Queryable, link: Link<unknown> | undefined) {
   assert.exists(link);
   return (await readObject(queryable.store, link, inboundSchema)).data;
 }
@@ -96,14 +92,14 @@ describe("Fetch Service", () => {
   it("commits the bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startService();
     const { queryable } = await personWithRootSecretKey();
-    const recordedBefore = await statementsIn(queryable);
+    const recordedBefore = await recordedStatementsIn(queryable);
 
     const { result, commits } = await perform(tasksOf(queryable, clock), fetchService, { origin });
     expect(commits).toHaveLength(2);
     const [bundle, inbound] = commits;
     expect(bundle).toBe(result.data.service.link);
     expect(await inboundAt(queryable, inbound)).toMatchObject({ bundle: { link: bundle }, at: 9_000 });
-    expect(await statementsIn(queryable)).toEqual([...recordedBefore, inbound]);
+    expect(await recordedStatementsIn(queryable)).toEqual([...recordedBefore, inbound].sort());
   });
 });
 
@@ -122,7 +118,7 @@ describe("Accept Account Offer", () => {
 
   it("commits the acknowledgement it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
     const { queryable, actor } = await clientAtService();
-    const recordedBefore = await statementsIn(queryable);
+    const recordedBefore = await recordedStatementsIn(queryable);
 
     const { result, commits } = await perform(tasksOf(queryable, clock), acceptAccountOffer, {
       actor,
@@ -132,7 +128,7 @@ describe("Accept Account Offer", () => {
     const [bundle, inbound] = commits;
     expect(bundle).toBe(result.data.acknowledgement.link);
     expect(await inboundAt(queryable, inbound)).toMatchObject({ bundle: { link: bundle }, at: 9_000 });
-    expect(await statementsIn(queryable)).toEqual([...recordedBefore, inbound]);
+    expect(await recordedStatementsIn(queryable)).toEqual([...recordedBefore, inbound].sort());
   });
 
   it("says that its actor takes a Signed Identity, and its offer an Account offer", () => {
@@ -141,12 +137,12 @@ describe("Accept Account Offer", () => {
 
   it("fails for an actor whose keys the store records no Secret Key of, and posts nothing to the service", async () => {
     const { queryable, service, postCount } = await clientAtService();
-    const recordedBefore = await statementsIn(queryable);
+    const recordedBefore = await recordedStatementsIn(queryable);
 
     const request = { actor: service, offer: accountOffer };
     await expect(perform(tasksOf(queryable), acceptAccountOffer, request)).rejects.toThrow(/no Secret Key/);
     expect(postCount()).toBe(0);
-    expect(await statementsIn(queryable)).toEqual(recordedBefore);
+    expect(await recordedStatementsIn(queryable)).toEqual(recordedBefore);
   });
 });
 
@@ -164,7 +160,7 @@ describe("Open Inbox", () => {
 
   it("commits the acknowledgement it took, the Inbound of it, the Opened mailbox, the Mailbox Key and the Written Object of the mailbox, and nothing else", async () => {
     const { queryable, actor } = await clientWithAccount();
-    const recordedBefore = await statementsIn(queryable);
+    const recordedBefore = await recordedStatementsIn(queryable);
 
     const { result, commits } = await perform(tasksOf(queryable, clock), openInbox, { actor, offer: mailboxOffer });
     expect(await schemasAt(queryable, commits)).toEqual([
@@ -182,7 +178,7 @@ describe("Open Inbox", () => {
       object: { link: result.data.mailbox.link },
       at: 9_000,
     });
-    expect(await statementsIn(queryable)).toEqual([...recordedBefore, ...commits.slice(1)]);
+    expect(await recordedStatementsIn(queryable)).toEqual([...recordedBefore, ...commits.slice(1)].sort());
   });
 
   it("says that its actor takes a Signed Identity, and its offer a Mailbox offer", () => {
@@ -192,11 +188,11 @@ describe("Open Inbox", () => {
   it("fails for an actor whose keys the store records no Secret Key of, and posts nothing to the service", async () => {
     const { queryable, service, postCount } = await clientWithAccount();
     const postCountBefore = postCount();
-    const recordedBefore = await statementsIn(queryable);
+    const recordedBefore = await recordedStatementsIn(queryable);
 
     const request = { actor: service, offer: mailboxOffer };
     await expect(perform(tasksOf(queryable), openInbox, request)).rejects.toThrow(/no Secret Key/);
     expect(postCount()).toBe(postCountBefore);
-    expect(await statementsIn(queryable)).toEqual(recordedBefore);
+    expect(await recordedStatementsIn(queryable)).toEqual(recordedBefore);
   });
 });

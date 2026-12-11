@@ -1979,6 +1979,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const { snapshot, queryable } = await recordedStore();
       const rowsRead: unknown[] = [];
       const recording: Queryable = {
+        store: queryable.store,
         rowsOf(readSnapshot, rows) {
           rowsRead.push(rows);
           return queryable.rowsOf(readSnapshot, rows);

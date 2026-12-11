@@ -1,9 +1,9 @@
-import { CollectionQueryable } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { mailboxAt, mailboxKeySchema, Post, receive } from "../src/index.ts";
@@ -18,7 +18,7 @@ const signature = await signatures.sign(hello, alice, await publish(alice, { at:
 const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
 
 async function openReceiver(network = new MemoryNetwork()) {
-  const queryable = new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())));
+  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
   let latestTime = 1000;
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();
@@ -63,7 +63,7 @@ describe("Receive", () => {
 
     const { result, commits } = await perform(tasks, receive, { mailboxKey, ciphertext });
     expect(commits).toEqual([signature.link, result.data.inbound?.link]);
-    expect(await recordedIn(queryable)).toEqual([...recordedBefore, commits[1]]);
+    expect(await recordedIn(queryable)).toEqual([...recordedBefore, commits[1]].sort());
   });
 
   it("gives no Inbound of what does not open with the Mailbox Key, and commits nothing", async () => {

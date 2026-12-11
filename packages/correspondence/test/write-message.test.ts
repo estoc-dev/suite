@@ -2,9 +2,10 @@ import { signedIdentitySchema } from "@estoc/identity";
 import { LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
 import { type Correspondent, Correspondents, recordCardOf, writeNote, writeRequestOf } from "./correspondents.ts";
-import { blobCountOf, messagesIn, recordedIn, signatures, tasksOver } from "./fixtures.ts";
+import { blobCountOf, messagesIn, signatures, tasksOver } from "./fixtures.ts";
 
 async function aliceWithContactBob(correspondents = new Correspondents()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -28,7 +29,7 @@ describe("Write Message", () => {
 
   it("commits the Signature and a Written Object of it at the time its Message says, and nothing else, and sends nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
-    const recordedBefore = await recordedIn(alice.queryable);
+    const recordedBefore = await recordedStatementsIn(alice.queryable);
     const { result, commits } = await writeFrom(alice, writeRequestOf(alice, bob, body.link));
     const [first, writtenObjectLink, ...others] = commits;
     expect(first).toBe(result.data.message.link);
@@ -38,7 +39,7 @@ describe("Write Message", () => {
     const signature = await signatures.read(result.data.message.link, alice.queryable.store);
     const { at } = (await readObject(alice.queryable.store, signature.object, messageSchema)).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
-    expect(await recordedIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink]);
+    expect(await recordedStatementsIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());
     expect(bob.queue.take()).toEqual([]);
   });
 

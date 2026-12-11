@@ -1,4 +1,4 @@
-import type { CollectionQueryable } from "@estoc/collection";
+import type { Queryable } from "@estoc/query";
 import { Tasks } from "@estoc/task";
 
-export const tasksAt = (queryable: CollectionQueryable, at = 0): Tasks => new Tasks(queryable, () => at);
+export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);

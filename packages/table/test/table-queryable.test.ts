@@ -548,6 +548,29 @@ describe("the table of the rows a function gives", () => {
     expect(tablesKeptOn(store)).toHaveLength(3);
   });
 
+  it("is not made, and the function not run, where the rows are given of the blobs at a link that tables do not read", async () => {
+    const store = newStore();
+    let runCount = 0;
+    const moments = momentsNamed(undefined, () => {
+      runCount += 1;
+    });
+    const queryable = new TableQueryable(store, new FunctionTable([moments]));
+    await hold(store, ...varied);
+    const snapshot = await store.snapshot();
+    const pointers = cards
+      .rowsTaking(schema("Pointer", { to: link() }))
+      .field("to", "to")
+      .rows();
+    const given = pointers.orderedBy(ascending("to")).linksAt("row").rowsOfFunction(moments);
+    const refusal =
+      "a row of Ordered Row holds under row the link of a row that is no object, which tables do not read";
+
+    await expect(queryable.rowsOf(snapshot, given)).rejects.toThrow(refusal);
+    await expect(queryable.rowCountOf(snapshot, given)).rejects.toThrow(refusal);
+    expect(runCount).toBe(0);
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
   it("is filled with the blobs written since it was last filled, the function run once on each, and with none on a snapshot it holds", async () => {
     const store = newStore();
     let runCount = 0;

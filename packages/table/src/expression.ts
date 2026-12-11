@@ -194,6 +194,7 @@ function requireMembersRead(members: MembersExpression): void {
 function requireStatementOf(expression: RowsExpression): void {
   switch (expression.of) {
     case "rowsOf":
+    case "rowsOfFunction":
       requireMembersRead(expression.members);
       break;
     case "rowsWhere":
@@ -255,7 +256,6 @@ function requireStatementOfEach(expression: RowsExpression): void {
   for (const rows of rowsReadBy(expression)) requireStatementOfEach(rows);
 }
 
-/** why: no table is filled of the schema that each blob names. */
 export function refuseRowsOfObjects({ rowSchema }: RowsOfObjects<MembersExpression>): never {
   throw new Error(
     `rows of ${rowSchema.document.title} tell the schema that each blob names, and tables read no such rows`,

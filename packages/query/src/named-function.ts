@@ -8,6 +8,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
+import { requireFieldIn } from "./expression.ts";
 
 export interface HeldBlob {
   readonly link: Link<unknown>;
@@ -37,6 +38,7 @@ export class NamedFunction<F extends ValueMap> {
   // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a queryable holds functions
   // of any rows together.
   constructor(name: FunctionName, label: string, rows: Schema<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
+    requireFieldIn(rows);
     this.name = name;
     this.label = label;
     this.rows = rows;
@@ -46,7 +48,7 @@ export class NamedFunction<F extends ValueMap> {
   async *rowsOfBlob(blob: BlobWithClosure): AsyncIterable<EncodedObject<F>> {
     // why: called apart from `this`, so the function is given a blob and a reader and no receiver.
     const rowsOf = this.#rowsOf;
-    for await (const row of rowsOf(blob, blob.reader)) {
+    for await (const row of rowsOf({ link: blob.link, bytes: blob.bytes }, blob.reader)) {
       const object = encodeObject(this.rows, row);
       for (const linked of linksIn(object.data))
         if (!blob.closure.has(linked))
@@ -60,20 +62,21 @@ export class FunctionTable {
   readonly #functions = new Map<FunctionName, NamedFunction<ValueMap>>();
 
   constructor(functions: Iterable<NamedFunction<ValueMap>>) {
-    for (const named of functions) {
-      const other = this.#functions.get(named.name);
-      if (other !== undefined) throw new Error(`${other.label} and ${named.label} are both named ${named.name}`);
-      this.#functions.set(named.name, named);
+    for (const namedFunction of functions) {
+      const other = this.#functions.get(namedFunction.name);
+      if (other !== undefined)
+        throw new Error(`${other.label} and ${namedFunction.label} are both named ${namedFunction.name}`);
+      this.#functions.set(namedFunction.name, namedFunction);
     }
   }
 
   functionNamed<F extends ValueMap>(name: FunctionName, rows: Schema<F>): NamedFunction<F> {
-    const named = this.#functions.get(name);
-    if (named?.rows.link !== rows.link)
+    const namedFunction = this.#functions.get(name);
+    if (namedFunction?.rows.link !== rows.link)
       throw new Error(
         `rows of ${rows.document.title} are given by the function named ${name}, and the table of functions holds none`,
       );
     // why: two schemas of one link are one schema, which the compiler cannot tell.
-    return named as NamedFunction<F>;
+    return namedFunction as NamedFunction<F>;
   }
 }

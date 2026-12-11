@@ -36,6 +36,7 @@ import {
   descending,
   entrySchema,
   FunctionTable,
+  type HeldBlob,
   heldBlobs,
   itemSchema,
   leftJoinedEntrySchema,
@@ -521,6 +522,20 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         await expect(queryable.rowsOf(snapshot, labels)).rejects.toThrow(refusal);
         await expect(queryable.rowCountOf(snapshot, labels)).rejects.toThrow(refusal);
       }
+    });
+
+    it("are given of the link and the bytes of each blob, and no more", async () => {
+      const store = newStore();
+      const recorded = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+      await record(store, ...recorded);
+      const snapshot = await store.snapshot();
+      const blobGiven = schema("Blob Given", { link: string(), bytes: bytes() });
+      const blobsGiven = new NamedFunction(crypto.randomUUID(), "blobs given", blobGiven, (blob: HeldBlob) => [blob]);
+      const queryable = queryableOn(store, new FunctionTable([blobsGiven]));
+
+      const given = recorded.map(({ link, bytes }) => encodeObject(blobGiven, { link, bytes }));
+      const ofRecorded = recordedStatements.rowsOfFunction(blobsGiven);
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, ofRecorded))).toEqual(sortedLinksOf(given));
     });
 
     it("are given with the closure of the blob alone to read", async () => {

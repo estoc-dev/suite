@@ -297,8 +297,8 @@ export class Links {
     return new Rows(rowsOfSchema(this.members, rowSchema));
   }
 
-  rowsOfFunction<F extends ValueMap>(named: NamedFunction<F>): Rows<F> {
-    return new Rows(rowsOfFunction(this.members, named));
+  rowsOfFunction<F extends ValueMap>(namedFunction: NamedFunction<F>): Rows<F> {
+    return new Rows(rowsOfFunction(this.members, namedFunction));
   }
 
   rowsOfObjects(): Rows<HeldObjectData> {

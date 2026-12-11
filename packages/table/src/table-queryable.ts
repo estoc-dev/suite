@@ -33,12 +33,12 @@ import { type GivenRow, type PlacedObject, TablesBackend } from "./tables-backen
  * send a blob that a function fails on.
  */
 async function rowsGivenOf<F extends ValueMap>(
-  named: NamedFunction<F>,
+  namedFunction: NamedFunction<F>,
   blob: BlobWithClosure,
 ): Promise<EncodedObject<F>[]> {
   const rows: EncodedObject<F>[] = [];
   try {
-    for await (const row of named.rowsOfBlob(blob)) rows.push(row);
+    for await (const row of namedFunction.rowsOfBlob(blob)) rows.push(row);
   } catch {
     return [];
   }
@@ -102,21 +102,21 @@ export class TableQueryable implements Queryable {
       this.#functions.functionNamed(name, rowSchema),
     );
     for (const rowSchema of schemasOfTablesReadBy(expression)) await this.#fill(rowSchema, snapshot.blobCount);
-    for (const named of functions) await this.#fillOfFunction(named, snapshot.blobCount);
+    for (const namedFunction of functions) await this.#fillOfFunction(namedFunction, snapshot.blobCount);
     if (readsLinksOfBlobs(expression)) await this.#fillLinks(snapshot.blobCount);
   }
 
-  async #fillOfFunction<F extends ValueMap>(named: NamedFunction<F>, blobCount: number): Promise<void> {
-    const filledBlobCount = this.#backend.blobCountFilledOfFunction(named.name, named.rows);
+  async #fillOfFunction<F extends ValueMap>(namedFunction: NamedFunction<F>, blobCount: number): Promise<void> {
+    const filledBlobCount = this.#backend.blobCountFilledOfFunction(namedFunction.name, namedFunction.rows);
     if (filledBlobCount !== undefined && filledBlobCount >= blobCount) return;
     const skippedBlobCount = filledBlobCount ?? 0;
     const givenRows: GivenRow<F>[] = [];
     for (const [at, link] of this.#backend.linksAmongFirst(blobCount, skippedBlobCount).entries()) {
       const place = skippedBlobCount + at + 1;
-      for (const row of await rowsGivenOf(named, await BlobWithClosure.readFrom(this.store, link)))
+      for (const row of await rowsGivenOf(namedFunction, await BlobWithClosure.readFrom(this.store, link)))
         givenRows.push({ input: link, row, place });
     }
-    this.#backend.fillOfFunction(named.name, named.rows, givenRows, blobCount);
+    this.#backend.fillOfFunction(namedFunction.name, namedFunction.rows, givenRows, blobCount);
   }
 
   async #fillLinks(blobCount: number): Promise<void> {

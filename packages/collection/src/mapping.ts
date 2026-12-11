@@ -196,8 +196,8 @@ export function mappingNamed<F extends ValueMap>(name: FunctionName, rows: Schem
   return {
     definition: encodeObject(rowsNamedSchema, { name, rows: linkTo(rows) }),
     boundTo(functions) {
-      const named = functions.functionNamed(name, rows);
-      return { rowsOf: (blob) => named.rowsOfBlob(blob) };
+      const namedFunction = functions.functionNamed(name, rows);
+      return { rowsOf: (blob) => namedFunction.rowsOfBlob(blob) };
     },
   };
 }

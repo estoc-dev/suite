@@ -29,11 +29,18 @@ describe("a named function", () => {
   });
 
   it("is, to the compiler, no object that holds a name, a label, the rows and a function", () => {
-    const texts = { name: crypto.randomUUID(), label: "texts", rows: text, rowsOfBlob: () => [{ text: "read" }] };
+    const { name, label, rows, rowsOfBlob } = textsNamed();
+    const texts = { name, label, rows, rowsOfBlob };
     // @ts-expect-error: rows are given by what `NamedFunction` made.
     heldBlobs.rowsOfFunction(texts);
     // @ts-expect-error: a table holds what `NamedFunction` made.
     new FunctionTable([texts]);
+  });
+
+  it("is run, to the compiler, on what `BlobWithClosure` made and on no object that holds the same", async () => {
+    const { link, bytes, reader, closure } = await blobOf(note);
+    // @ts-expect-error: a blob is given with the reader that `BlobWithClosure` made of its closure.
+    await expect(rowsOf(textsNamed().rowsOfBlob({ link, bytes, reader, closure }))).resolves.toHaveLength(1);
   });
 
   it("is run on a blob with no receiver, and gives each row as an object of its rows", async () => {

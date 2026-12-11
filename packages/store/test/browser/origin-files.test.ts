@@ -133,10 +133,6 @@ describe("a backend in a directory of an origin", () => {
     expect(await putAndReadHeldTexts(page, { medium, texts: [] })).toEqual([["kept"]]);
   });
 
-  /**
-   * must: the room left is where the Chromium of Playwright 1.65.1 fails at the step named, and the two
-   * failures of SQLite read the same; find the room again where Playwright is updated.
-   */
   const lacksOfRoom = [
     { neededRoom: "the files of its pool", keptTexts: [], fileNamePrefix: "", spareByteCount: 1, failure: "quota" },
     {
@@ -151,14 +147,14 @@ describe("a backend in a directory of an origin", () => {
       keptTexts: [],
       fileNamePrefix: "",
       spareByteCount: 32 * 1024,
-      failure: "SQLITE_IOERR",
+      failure: /\bblobs: .*SQLITE_IOERR/,
     },
     {
       neededRoom: "the tables beside its blobs",
       keptTexts: [],
       fileNamePrefix: "",
       spareByteCount: 64 * 1024,
-      failure: "SQLITE_IOERR",
+      failure: /\btables: .*SQLITE_IOERR/,
     },
   ];
 

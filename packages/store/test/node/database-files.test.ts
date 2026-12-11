@@ -147,8 +147,8 @@ describe("a backend of blobs with a derived database, each in a file", () => {
   }
 
   /**
-   * why: `unix-none` gives the connections to a file no memory to share, as the files of an origin that
-   * workers share give none, and SQLite keeps no log beside such a file.
+   * why: `unix-none` gives the connections to a file no memory to share, so SQLite, in the locking mode a
+   * connection opens in, keeps a journal beside the file and not a log.
    */
   class DatabaseWithoutSharedMemory implements SqliteDatabase {
     readonly name: string;

@@ -11,11 +11,22 @@ interface OpenBackend {
 
 const openBackends = new Map<string, Promise<OpenBackend>>();
 
+/** why: where the origin has no room, SQLite fails either step with the same error, so the step is named with it. */
+function runStepNamed<T>(step: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    throw new Error(`${step}: ${error}`);
+  }
+}
+
 function blobsWithTablesOn(blobs: SqliteDatabase, tables?: SqliteDatabase): BlobsBackend {
-  const backend = new BlobsBackend(blobs);
-  attachDerivedDatabase(backend.connection, "tables", tables, [
-    sql`CREATE TABLE IF NOT EXISTS tables.filled (definition TEXT PRIMARY KEY, blobCount INTEGER NOT NULL) WITHOUT ROWID`,
-  ]);
+  const backend = runStepNamed("blobs", () => new BlobsBackend(blobs));
+  runStepNamed("tables", () =>
+    attachDerivedDatabase(backend.connection, "tables", tables, [
+      sql`CREATE TABLE IF NOT EXISTS tables.filled (definition TEXT PRIMARY KEY, blobCount INTEGER NOT NULL) WITHOUT ROWID`,
+    ]),
+  );
   return backend;
 }
 

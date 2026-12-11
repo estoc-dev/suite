@@ -1,10 +1,11 @@
-import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, linkOf, readObject } from "@estoc/object";
-import { ascending } from "@estoc/query";
+import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
+import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
-import { functionsMade, heldLinksIn, rowsOverObjects } from "../../collection/test/objects.ts";
+import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
+import { heldLinksIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { type Reading, recordedWrittenObjects, type Task, Tasks, writtenObjectsOf } from "../src/index.ts";
 
@@ -27,7 +28,7 @@ async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   return texts;
 }
 
-const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
 const ticking = (start: number) => {
   let at = start;
@@ -49,7 +50,7 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
   },
 });
 
-async function record(queryable: CollectionQueryable, text: string, at: number): Promise<void> {
+async function record(queryable: Queryable, text: string, at: number): Promise<void> {
   const { link, bytes } = note(text);
   await queryable.store.commit({ roots: [link], blobs: [bytes, ...noteSchema.blobs] });
   await queryable.store.commit(writtenObjectsOf([link], at));
@@ -69,7 +70,7 @@ describe("a reading", () => {
     const reading = await new Tasks(queryable, ticking(1000)).reading();
     await record(queryable, "salad", reading.at);
     expect(await textsOfNotesListedIn(reading)).toEqual(["soup"]);
-    expect(await reading.snapshot.memberCountOf(listedNotes)).toBe(1);
+    expect(await reading.snapshot.rowCountOf(listedNotes)).toBe(1);
   });
 
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {

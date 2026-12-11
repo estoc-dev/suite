@@ -5,11 +5,12 @@ import { type AddressInfo, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { CollectionQueryable } from "@estoc/collection";
 import { isSameKey } from "@estoc/identity";
 import { signerFor } from "@estoc/keyring";
+import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { openTestMailbox } from "../src/smoke.ts";
@@ -75,10 +76,10 @@ async function start(settings: Readonly<Record<string, string>>, workingDirector
   };
 }
 
-function openQueryable(path: string): CollectionQueryable {
+function openQueryable(path: string): Queryable {
   const backend = new BlobsBackend(nodeDatabase(path));
   onTestFinished(() => backend.close());
-  return new CollectionQueryable(new Store(backend));
+  return new TableQueryable(new Store(backend));
 }
 
 describe("main.ts", { timeout: 20_000 }, () => {

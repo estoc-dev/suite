@@ -16,6 +16,7 @@ import {
   type Queryable,
   type Rows,
   type RowsExpression,
+  type SnapshotReads,
 } from "@estoc/query";
 import { linksIn, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
@@ -71,35 +72,39 @@ export class TableQueryable implements Queryable {
     this.#backend = new TablesBackend(store.connection, database);
   }
 
-  async rowsOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<EncodedObject<F>[]> {
+  readsAt(snapshot: Snapshot): SnapshotReads {
+    if (!snapshot.isOf(this.store))
+      throw new Error("the snapshot is of another store than the one this queryable reads");
+    const { blobCount } = snapshot;
+    return {
+      rowsOf: (rows) => this.#rowsAmongFirst(blobCount, rows),
+      rowCountOf: (rows) => this.#rowCountAmongFirst(blobCount, rows),
+    };
+  }
+
+  async #rowsAmongFirst<F extends ValueMap>(blobCount: number, { expression }: Rows<F>): Promise<EncodedObject<F>[]> {
     const { rowSchema } = expression;
-    this.#requireReadOf(snapshot, expression);
-    await this.#fillFor(snapshot, expression);
+    requireReadOfTables(expression);
+    await this.#fillFor(blobCount, expression);
     return this.#backend
-      .rowsOf(expression, snapshot.blobCount)
+      .rowsOf(expression, blobCount)
       .map(({ source, data }) => encodeObjectAt(source, rowSchema, rowSchema.validate(data)));
   }
 
-  async rowCountOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<number> {
-    this.#requireReadOf(snapshot, expression);
-    await this.#fillFor(snapshot, expression);
-    return this.#backend.rowCountOf(expression, snapshot.blobCount);
-  }
-
-  #requireReadOf(snapshot: Snapshot, expression: RowsExpression): void {
-    if (!snapshot.isOf(this.store))
-      throw new Error("the snapshot is of another store than the one this queryable reads");
+  async #rowCountAmongFirst<F extends ValueMap>(blobCount: number, { expression }: Rows<F>): Promise<number> {
     requireReadOfTables(expression);
+    await this.#fillFor(blobCount, expression);
+    return this.#backend.rowCountOf(expression, blobCount);
   }
 
-  async #fillFor(snapshot: Snapshot, expression: RowsExpression): Promise<void> {
+  async #fillFor(blobCount: number, expression: RowsExpression): Promise<void> {
     const functions = rowsOfFunctionsReadBy(expression).map(({ name, rowSchema }) =>
       this.#functions.functionNamed(name, rowSchema),
     );
-    for (const rowSchema of schemasOfTablesReadBy(expression)) await this.#fill(rowSchema, snapshot.blobCount);
-    for (const namedFunction of functions) await this.#fillOfFunction(namedFunction, snapshot.blobCount);
-    if (readsLinksOfBlobs(expression)) await this.#fillLinks(snapshot.blobCount);
-    if (readsPlacedBlobs(expression)) await this.#fillPlacedBlobs(snapshot.blobCount);
+    for (const rowSchema of schemasOfTablesReadBy(expression)) await this.#fill(rowSchema, blobCount);
+    for (const namedFunction of functions) await this.#fillOfFunction(namedFunction, blobCount);
+    if (readsLinksOfBlobs(expression)) await this.#fillLinks(blobCount);
+    if (readsPlacedBlobs(expression)) await this.#fillPlacedBlobs(blobCount);
   }
 
   async #fillOfFunction<F extends ValueMap>(namedFunction: NamedFunction<F>, blobCount: number): Promise<void> {

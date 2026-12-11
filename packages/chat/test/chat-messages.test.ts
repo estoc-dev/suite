@@ -1,4 +1,5 @@
 import { sendMessage } from "@estoc/correspondence";
+import { QueryableSnapshot } from "@estoc/query";
 import { perform } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
@@ -41,7 +42,9 @@ describe("the chat messages of a store", () => {
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
     await perform(alice.tasks, sendMessage, result.data, alice.environment);
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
-    const rows = await alice.queryable.sourceAt(await alice.queryable.store.snapshot()).rowsOf(chatMessages);
+    const rows = await new QueryableSnapshot(alice.queryable, await alice.queryable.store.snapshot()).rowsOf(
+      chatMessages,
+    );
     expect(rows.map(({ data }) => data.outboundBundle?.link)).toEqual([result.data.message.link]);
   });
 

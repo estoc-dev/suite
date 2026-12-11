@@ -1,14 +1,12 @@
-import type { Source } from "@estoc/collection";
 import type { Schema, ValueMap } from "@estoc/object";
-import type { OrderingField, Rows } from "@estoc/query";
-import type { Store } from "@estoc/store";
+import type { OrderingField, QueryableSnapshot, Rows } from "@estoc/query";
 import type { Page } from "./calls.ts";
 
 export interface List<F extends ValueMap = ValueMap> {
   readonly name: string;
   readonly rowSchema: Schema<F>;
   readonly order: readonly OrderingField[];
-  page(store: Store, snapshot: Source, start: number, limit?: number): Promise<Page>;
+  page(snapshot: QueryableSnapshot, start: number, limit?: number): Promise<Page>;
 }
 
 function stretchIn(count: number, start: number, limit = count): { start: number; count: number } {
@@ -31,8 +29,8 @@ export function listOf<F extends ValueMap>(
     name,
     rowSchema: rows.rowSchema,
     order,
-    async page(_store, snapshot, start, limit) {
-      const rowCount = await snapshot.memberCountOf(rows);
+    async page(snapshot, start, limit) {
+      const rowCount = await snapshot.rowCountOf(rows);
       const range = indexRangeIn(rowCount, start, limit);
       const shown = await snapshot.rowsInOrderOf(rows.orderedBy(...order).rowsWithin("index", range.start, range.end));
       return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: shown.map(({ bytes }) => bytes) };

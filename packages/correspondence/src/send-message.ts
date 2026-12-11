@@ -10,7 +10,7 @@ import { messages } from "./messages.ts";
  * - why: the mailbox is read each time the message is sent and is not kept from when it was written. A
  *   Message names no mailbox, and a card that the one it is to gave since says where to write from
  *   then on, so a message that is sent again goes where the next one written would.
- * - must: the function table of the collection queryable holds the `peopleFunctions` of `@estoc/people`.
+ * - must: the function table of the queryable holds the `peopleFunctions` of `@estoc/people`.
  */
 export const sendMessage = actionOver(
   schema("Send Message", { message: link<EncodedObject<SignatureData>>() }),

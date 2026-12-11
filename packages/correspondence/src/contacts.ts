@@ -19,7 +19,7 @@ export type RecordedContactData = DataOf<typeof recordedContactSchema>;
 const honoredCards = honoredCardsAmong(recordedStatements.rowsOf(contactSchema).linksAt("card"));
 
 /**
- * must: the function table of a collection queryable that reads these rows holds the `peopleFunctions` of
+ * must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
  * `@estoc/people`.
  */
 export const contacts = honoredCards

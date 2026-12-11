@@ -1,6 +1,6 @@
-import type { CollectionQueryable } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { locations, serviceSchema } from "../src/index.ts";
@@ -12,17 +12,14 @@ const service = encodeObject(serviceSchema, { origin: "https://mail.example", at
 const misfit = objectFormat.encode(new ObjectValue(serviceSchema.link, { at: "soon" }));
 const signedBlobs = [note.bytes, service.bytes, misfit, ...noteSchema.blobs, ...serviceSchema.blobs];
 
-async function queryableHolding(
-  roots: readonly Link<unknown>[],
-  blobs: readonly Uint8Array[],
-): Promise<CollectionQueryable> {
+async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return queryable;
 }
 
-const locationsIn = async (queryable: CollectionQueryable) =>
-  dataOf(queryable.sourceAt(await queryable.store.snapshot()), locations);
+const locationsIn = async (queryable: Queryable) =>
+  dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), locations);
 
 describe("the locations", () => {
   it("hold the identifier that signed a Service, its at and the Signature, and none of a Signature over anything else", async () => {

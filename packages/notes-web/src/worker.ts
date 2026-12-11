@@ -4,5 +4,5 @@ import { notesApp } from "@estoc/notes/app";
 serveInWorker(notesApp, {
   directory: "/notes",
   blobsName: "blobs",
-  keptOutcomesName: "kept-outcomes",
+  tablesName: "tables",
 });

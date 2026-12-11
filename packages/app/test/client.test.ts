@@ -1,5 +1,4 @@
 import { answerCalls, answerTo } from "@estoc/channel";
-import type { CollectionQueryable } from "@estoc/collection";
 import {
   decodeObject,
   type EncodedObject,
@@ -12,7 +11,15 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { ascending, heldObjectSchema, NamedFunction, placedBlobSchema, recordedStatements } from "@estoc/query";
+import {
+  ascending,
+  heldObjectSchema,
+  NamedFunction,
+  placedBlobSchema,
+  type Queryable,
+  QueryableSnapshot,
+  recordedStatements,
+} from "@estoc/query";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -425,13 +432,13 @@ describe("a client of a runtime that is given the list of an index", () => {
   const notesList = listOf(notedTexts, "Notes by text", [ascending("text")]);
   const notesApp = appListing([notesList], [], [notedTextsOfNote]);
 
-  async function queryableRecording(...texts: readonly string[]): Promise<CollectionQueryable> {
+  async function queryableRecording(...texts: readonly string[]): Promise<Queryable> {
     const queryable = queryableOfApp(notesApp);
     await recordNotes(queryable, ...texts);
     return queryable;
   }
 
-  async function recordNotes(queryable: CollectionQueryable, ...texts: readonly string[]): Promise<void> {
+  async function recordNotes(queryable: Queryable, ...texts: readonly string[]): Promise<void> {
     const notes = texts.map((text) => encodeObject(noteSchema, { text }));
     await queryable.store.commit({
       statements: notes.map(({ link }) => link),
@@ -439,8 +446,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     });
   }
 
-  const blobCountOf = async (queryable: CollectionQueryable): Promise<number> =>
-    (await queryable.store.snapshot()).blobCount;
+  const blobCountOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).blobCount;
 
   const textsIn = (rows: readonly Uint8Array[]) => rows.map((bytes) => decodeObject(bytes, notedTextSchema).data.text);
 
@@ -526,7 +532,9 @@ describe("a client of a runtime that is given the list of an index", () => {
     const queryable = queryableOfApp(countedTextsApp);
     await recordNotes(queryable, "a");
     const texts: string[] = [];
-    for (const { data } of await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(countedTexts))
+    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(
+      countedTexts,
+    ))
       texts.push(data.text);
     expect(texts).toEqual(["a"]);
     const page = await clientOf(queryable, countedTextsApp).page("Counted texts", 0, 1);

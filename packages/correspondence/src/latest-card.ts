@@ -1,7 +1,7 @@
-import type { Source } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import type { EncodedObject, Link } from "@estoc/object";
+import type { QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { contacts, type RecordedContactData } from "./contacts.ts";
 import { type GivenCardData, givenCards } from "./given-cards.ts";
@@ -43,7 +43,7 @@ export function latestCardGivenBy(
 export async function readLatestCardGivenBy(
   correspondent: Link<unknown>,
   recipient: Link<unknown>,
-  snapshot: Source,
+  snapshot: QueryableSnapshot,
 ): Promise<CardOfCorrespondent> {
   const cards = { contacts: [] as RecordedContactData[], givenCards: [] as GivenCardData[] };
   for (const { data } of await snapshot.rowsOf(contacts)) cards.contacts.push(data);

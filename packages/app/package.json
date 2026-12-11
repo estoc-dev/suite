@@ -13,11 +13,11 @@
   "dependencies": {
     "@estoc/bundle": "workspace:*",
     "@estoc/channel": "workspace:*",
-    "@estoc/collection": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/query": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
+    "@estoc/table": "workspace:*",
     "@estoc/task": "workspace:*"
   },
   "devDependencies": {

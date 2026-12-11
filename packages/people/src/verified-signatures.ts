@@ -43,10 +43,6 @@ export function verifiedSignaturesOver(collection: Rows<LinkData>): Rows<Verifie
   return collection.rowsOfFunction(verifiedSignaturesOfBlob);
 }
 
-/**
- * why: a Signature that signs anything but a row of `schema` is left out before it is verified, so
- * the function does not fail on one that would not verify.
- */
 export function verifiedSignaturesOf(schema: Schema, collection: Rows<LinkData>): Rows<VerifiedSignatureData> {
   return verifiedSignaturesOver(
     collection.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).linksAt("left"),

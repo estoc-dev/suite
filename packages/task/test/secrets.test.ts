@@ -1,11 +1,11 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, type Link, LinkValue } from "@estoc/object";
-import { recordedStatements } from "@estoc/query";
+import { QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
+import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
-import { functionsMade, rowsOverObjects } from "../../collection/test/objects.ts";
+import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { ReceiveBundleTask } from "../src/index.ts";
 import { tasksAt } from "./tasks.ts";
@@ -18,7 +18,7 @@ const recordedKeys = rowsOverObjects(recordedStatements, keySchema, keySchema, (
 
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
-    const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+    const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(
@@ -26,6 +26,6 @@ describe("ReceiveBundleTask", () => {
     );
     await tasksAt(queryable).run(new ReceiveBundleTask(bundle));
     expect(await queryable.store.get(secret.link)).toEqual(secret.bytes);
-    expect(await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(recordedKeys)).toEqual([]);
+    expect(await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(recordedKeys)).toEqual([]);
   });
 });

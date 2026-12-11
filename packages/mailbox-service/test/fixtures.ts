@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CollectionQueryable, FunctionTable, type RowsRead, recordedStatements, type Source } from "@estoc/collection";
 import {
   type CurveScheme,
   ed25519,
@@ -13,10 +12,13 @@ import {
 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming, type ValueMap } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
+import { FunctionTable, type Queryable, type QueryableSnapshot, type Rows } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { type Reading, type Task, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, onTestFinished } from "vitest";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { type MailboxTerms, type ServiceData, serviceSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
@@ -27,8 +29,8 @@ import { WriteIdentityVersionTask } from "../src/write-identity-version-task.ts"
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
-export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): CollectionQueryable =>
-  new CollectionQueryable(new Store(backend), new FunctionTable(peopleFunctions));
+export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): Queryable =>
+  new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
 
 export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Uint8Array[] }) {
   const bytes = blobs.find((each) => linkOf(each) === link);
@@ -36,16 +38,16 @@ export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonl
   return bytes;
 }
 
-export async function writtenObjectsIn(queryable: CollectionQueryable): Promise<Link<never>[]> {
+export async function writtenObjectsIn(queryable: Queryable): Promise<Link<never>[]> {
   const links: Link<never>[] = [];
-  for (const statement of await queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements)) {
+  for (const statement of await recordedStatementsIn(queryable)) {
     const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
     if (writtenObject !== undefined) links.push(writtenObject.data.object.link as Link<never>);
   }
   return links;
 }
 
-export const dataOf = async <F extends ValueMap>(source: Source, rows: RowsRead<F>): Promise<F[]> =>
+export const dataOf = async <F extends ValueMap>(source: QueryableSnapshot, rows: Rows<F>): Promise<F[]> =>
   (await source.rowsOf(rows)).map(({ data }) => data);
 
 export async function makeTemporaryPath(): Promise<string> {
@@ -59,10 +61,9 @@ export const { keys, identities, signedIdentities, signatures, publish } = ident
 export const secretKey = (scheme: CurveScheme, fill: number) =>
   identityKit.secretKeys.encode(scheme, new Uint8Array(32).fill(fill));
 
-export const tasksAt = (queryable: CollectionQueryable, at = 0): Tasks => new Tasks(queryable, () => at);
+export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);
 
-export const readingOf = (queryable: CollectionQueryable, at = 0): Promise<Reading> =>
-  new Tasks(queryable, () => at).reading();
+export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new Tasks(queryable, () => at).reading();
 
 export const actorSigningBy = (by: Signer, signedIdentity: SignedIdentityObject) => ({
   identifier: signedIdentity.identity.identifier,
@@ -99,7 +100,7 @@ export async function setUpService({
 }: {
   readonly start?: number;
   readonly by?: SecretKeyObject;
-  readonly queryable: CollectionQueryable;
+  readonly queryable: Queryable;
 }) {
   await recordSecretKey(queryable.store, by);
   const signedIdentity = await publish(by.signer, { at: start });
@@ -110,13 +111,10 @@ export async function setUpService({
 export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
   store.commit({ statements: [link], blobs });
 
-export const recordIdentityVersion = (
-  queryable: CollectionQueryable,
-  signedIdentity: SignedIdentityObject,
-  at: number,
-) => tasksAt(queryable, at).run(new WriteIdentityVersionTask(signedIdentity));
+export const recordIdentityVersion = (queryable: Queryable, signedIdentity: SignedIdentityObject, at: number) =>
+  tasksAt(queryable, at).run(new WriteIdentityVersionTask(signedIdentity));
 
-async function recordsIdentityVersion(queryable: CollectionQueryable): Promise<boolean> {
+async function recordsIdentityVersion(queryable: Queryable): Promise<boolean> {
   for (const link of await writtenObjectsIn(queryable))
     if ((await readObjectNaming(queryable.store, link, signedIdentities.schema)) !== undefined) return true;
   return false;
@@ -168,7 +166,7 @@ export async function memoryService({
   readonly start?: number;
   readonly by?: SecretKeyObject;
   readonly origin?: string;
-  readonly queryable?: CollectionQueryable;
+  readonly queryable?: Queryable;
   readonly offeredTerms?: MailboxTerms;
   readonly clock?: { now: number };
   readonly accounts?: Accounts;

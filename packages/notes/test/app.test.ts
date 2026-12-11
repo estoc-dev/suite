@@ -1,15 +1,16 @@
 import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { LinkValue } from "@estoc/object";
+import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { notesApp, notesList } from "../src/app.ts";
 import { reviseNote, writeNote } from "../src/index.ts";
 
 function clientOfNotes(): Client {
-  const queryable = new CollectionQueryable(
+  const queryable = new TableQueryable(
     new Store(new BlobsBackend(nodeDatabase())),
     new FunctionTable(notesApp.functions),
   );

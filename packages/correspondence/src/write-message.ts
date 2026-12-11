@@ -8,7 +8,7 @@ import { WriteMessageTask } from "./write-message-task.ts";
 /**
  * - why: the message is written here and not sent. One action that also sent it and failed over the
  *   sending would have written a message and given no link to it; `sendMessage` takes what this gives.
- * - must: the function table of the collection queryable holds the `peopleFunctions` of `@estoc/people`.
+ * - must: the function table of the queryable holds the `peopleFunctions` of `@estoc/people`.
  */
 export const writeMessage = actionOver(
   schema("Write Message", {

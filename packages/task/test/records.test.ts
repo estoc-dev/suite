@@ -1,4 +1,3 @@
-import { CollectionQueryable } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -8,11 +7,13 @@ import {
   readObject,
   readObjectNaming,
 } from "@estoc/object";
-import { ascending, recordedStatements } from "@estoc/query";
+import { ascending, type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
+import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
-import { functionGiving, functionsMade, recordedStatementsIn, rowsOverObjects } from "../../collection/test/objects.ts";
+import { functionGiving, functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
 import { readingOf } from "./tasks.ts";
@@ -30,7 +31,7 @@ const batchOf = (statements: readonly EncodedObject[], blobs: readonly Uint8Arra
   blobs: [...statements.map(({ bytes }) => bytes), ...blobs],
 });
 
-const newQueryable = () => new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
 describe("a store given a batch with roots and statements", () => {
   const [alice, bob] = [card("Alice"), card("Bob")];
@@ -47,7 +48,7 @@ describe("a store given a batch with roots and statements", () => {
     );
     expect(await queryable.store.get(alice.link)).toEqual(alice.bytes);
     const [writtenObjectLink] = writtenObjectsOf([alice.link], 2).statements;
-    expect(await recordedStatementsIn(queryable)).toEqual([statement.link, writtenObjectLink]);
+    expect(await recordedStatementsIn(queryable)).toEqual([statement.link, writtenObjectLink].sort());
   });
 });
 
@@ -72,10 +73,12 @@ describe("an index over written objects", () => {
     namedSchema,
     ({ data }) => [{ name: data.name, at: 0 }],
   );
-  const namesByName = async (queryable: CollectionQueryable, index: typeof writtenNames) =>
-    (await queryable.sourceAt(await queryable.store.snapshot()).rowsInOrderOf(index.orderedBy(ascending("name")))).map(
-      ({ data }) => data.name,
-    );
+  const namesByName = async (queryable: Queryable, index: typeof writtenNames) =>
+    (
+      await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+        index.orderedBy(ascending("name")),
+      )
+    ).map(({ data }) => data.name);
 
   it("reads the objects that the Written Objects among the records link to", async () => {
     const queryable = newQueryable();
@@ -109,7 +112,7 @@ describe("an index over written objects", () => {
     expect(await namesByName(queryable, writtenNames)).toEqual([]);
   });
 
-  it("reads of a later snapshot only what was recorded since, among statements of other schemas", async () => {
+  it("gives of a later snapshot the rows of what was recorded since, among statements of other schemas, and runs its function once on each object", async () => {
     const readNames: string[] = [];
     const index = rowsOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => {
       readNames.push(data.name);
@@ -127,7 +130,7 @@ describe("an index over written objects", () => {
     await queryable.store.commit(batchOf([taken(bob, 2)]));
     await queryable.store.commit(writtenObjectsOf([alice.link], 2));
     expect(await namesByName(queryable, index)).toEqual(["Alice", "Bob"]);
-    expect(readNames).toEqual(["Bob", "Alice"]);
+    expect(readNames.sort()).toEqual(["Alice", "Bob"]);
   });
 
   it("gives the rows of an object once that was written again, which is recorded with the time of each", async () => {
@@ -145,13 +148,15 @@ describe("an index over written objects", () => {
     const times: number[] = [];
     for (const statement of await recordedStatementsIn(queryable))
       times.push((await readObjectNaming(queryable.store, statement, writtenObjectSchema))?.data.at ?? -1);
-    expect(times).toEqual([1, 2]);
+    expect(times.sort()).toEqual([1, 2]);
   });
 });
 
 describe("the Written Objects among the records", () => {
-  const writtenLinksIn = async (queryable: CollectionQueryable) =>
-    (await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(recordedWrittenObjects)).map(({ link }) => link);
+  const writtenLinksIn = async (queryable: Queryable) =>
+    (await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(recordedWrittenObjects)).map(
+      ({ link }) => link,
+    );
 
   it("are rows with the links of the Written Objects, and none of a statement of another schema", async () => {
     const queryable = newQueryable();
@@ -186,7 +191,7 @@ describe("the Written Objects among the records", () => {
     });
     await queryable.store.commit(writtenObjectsOf([alice.link, linkOf(image)], 1));
     await queryable.store.commit(writtenObjectsOf([alice.link], 2));
-    const links = (await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(readLinks)).map(
+    const links = (await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(readLinks)).map(
       ({ data }) => data.card.link,
     );
     expect(links.sort()).toEqual([alice.link, linkOf(image)].sort());

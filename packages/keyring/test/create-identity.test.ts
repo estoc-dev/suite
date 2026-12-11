@@ -1,12 +1,14 @@
-import { CollectionQueryable, FunctionTable, recordedStatements } from "@estoc/collection";
 import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
+import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { earliestArrivals, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
@@ -15,12 +17,9 @@ const note = encodeObject(schema("Note", { text: string() }), { text: "hello" })
 const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
-  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
-const tasksOver = (queryable: CollectionQueryable, tellBlobCount?: (blobCount: number) => void) =>
+  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+const tasksOver = (queryable: Queryable, tellBlobCount?: (blobCount: number) => void) =>
   new Tasks(queryable, () => NOW, tellBlobCount);
-
-const recordsOf = async (queryable: CollectionQueryable): Promise<Link<unknown>[]> =>
-  queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
 
 describe("Create Identity", () => {
   it.each(schemes)(
@@ -55,7 +54,7 @@ describe("Create Identity", () => {
     const { signedIdentity } = result.data;
     const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(signedIdentity.link));
     const times: number[] = [];
-    for (const { data } of await queryable.sourceAt(await queryable.store.snapshot()).rowsOf(arrivals))
+    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(arrivals))
       times.push(data.at);
     expect(times).toEqual([NOW]);
   });
@@ -69,7 +68,7 @@ describe("Create Identity", () => {
     const { link, identity } = await signedIdentities.read(result.data.signedIdentity.link, queryable.store);
     const [first, ...statements] = commits;
     expect(first).toBe(link);
-    expect([...statements].sort()).toEqual((await recordsOf(queryable)).sort());
+    expect(statements.toSorted()).toEqual(await recordedStatementsIn(queryable));
     expect(statements).toHaveLength(2);
 
     const [secretKey, written] = statements as [Link<unknown>, Link<unknown>];
@@ -84,7 +83,7 @@ describe("Create Identity", () => {
   it("fails for a name no scheme has, and records nothing", async () => {
     const queryable = newQueryable();
     await expect(perform(tasksOver(queryable), createIdentity, { scheme: "ed448" })).rejects.toThrow(/ed448/);
-    expect(await recordsOf(queryable)).toEqual([]);
+    expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 });
 
@@ -93,6 +92,6 @@ describe("CreateIdentityTask", () => {
     const queryable = newQueryable();
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
     await expect(tasksOver(queryable).run(new CreateIdentityTask(elsewhere))).rejects.toThrow(/not one written here/);
-    expect(await recordsOf(queryable)).toEqual([]);
+    expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 });

@@ -157,8 +157,8 @@ describe("the rows a table queryable puts in order", () => {
 
     const read = async (by: readonly OrderingField<"weight">[]) =>
       [
-        await rowsInOrderOf(queryable, snapshot, crates.orderedBy(...by)),
-        rowsInIndexOrder(await queryable.rowsOf(snapshot, loadsInOrder(by))),
+        await rowsInOrderOf(queryable.readsAt(snapshot), crates.orderedBy(...by)),
+        rowsInIndexOrder(await queryable.readsAt(snapshot).rowsOf(loadsInOrder(by))),
       ].map((rows) => rows.map(({ data }) => [data.weight, data.tier, data.aisle]));
     const byWeight = [
       [1, 8, ""],

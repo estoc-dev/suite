@@ -117,8 +117,8 @@ describe("a collection that a store holds", () => {
     const refusal = "a place is that of a blob in the store, and the members of a Collection are given none";
 
     const snapshot = await queryable.store.snapshot();
-    const objects = await queryable.rowsOf(snapshot, heldObjects);
-    expect(await queryable.rowsOf(snapshot, placedObjects)).toHaveLength(objects.length);
+    const objects = await queryable.readsAt(snapshot).rowsOf(heldObjects);
+    expect(await queryable.readsAt(snapshot).rowsOf(placedObjects)).toHaveLength(objects.length);
     for (const { link } of [attachments, notes]) {
       const collection = await queryable.sourceOfCollection(link);
       await expect(collection.rowsOf(placedObjects)).rejects.toThrow(refusal);

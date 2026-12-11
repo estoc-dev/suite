@@ -1,10 +1,11 @@
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519, identityKit, isSameKey, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
 import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
+import { FunctionTable, type Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { type Reading, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { actorFor, GenerateKeyTask, signerFor } from "../src/index.ts";
@@ -16,18 +17,18 @@ const walletRoot = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill
 const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key;
 
 const newQueryable = () =>
-  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
-const tasksOf = (queryable: CollectionQueryable) => new Tasks(queryable, () => 0);
+const tasksOf = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
-const readingOf = (queryable: CollectionQueryable): Promise<Reading> => tasksOf(queryable).reading();
+const readingOf = (queryable: Queryable): Promise<Reading> => tasksOf(queryable).reading();
 
-const hold = (queryable: CollectionQueryable, { link, blobs }: SignedIdentityObject) =>
+const hold = (queryable: Queryable, { link, blobs }: SignedIdentityObject) =>
   queryable.store.commit({ roots: [link], blobs });
 
-const generateKey = (queryable: CollectionQueryable) => tasksOf(queryable).run(new GenerateKeyTask(ed25519));
+const generateKey = (queryable: Queryable) => tasksOf(queryable).run(new GenerateKeyTask(ed25519));
 
-async function generateSigner(queryable: CollectionQueryable) {
+async function generateSigner(queryable: Queryable) {
   const key = await generateKey(queryable);
   const signer = await signerFor(key.link, await readingOf(queryable));
   if (signer === undefined) throw new Error(`the store records no Secret Key of ${key.link}, which was just generated`);

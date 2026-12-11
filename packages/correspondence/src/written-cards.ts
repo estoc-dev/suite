@@ -21,7 +21,7 @@ const honoredCards = honoredCardsAmong(recordedWrittenObjects.linksAt("object"))
 /**
  * - why: not only the cards of an identity that the store records a Secret Key of, as `actorFor`
  *   of `@estoc/keyring` tells whether the store signs for an identity when an action is performed.
- * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions` of
+ * - must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
  *   `@estoc/people`.
  */
 export const writtenCards = honoredCards

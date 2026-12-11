@@ -18,7 +18,9 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 26
+          # why: Node 26.13 and later bundle SQLite 3.54, which copies a named node into each place that reads
+          # it as it prepares a statement, and refuses the one that reads Given Cards for the cursors of the copies.
+          node-version: 26.9.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @estoc/explorer-web exec playwright install --with-deps --only-shell chromium

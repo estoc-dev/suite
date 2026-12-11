@@ -1,11 +1,11 @@
 import { getEventListeners, once } from "node:events";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import type { CollectionQueryable } from "@estoc/collection";
 import { ed25519, type Signer } from "@estoc/identity";
 import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { ReceiveBundleTask, Tasks } from "@estoc/task";
 import { hex } from "@scure/base";
@@ -56,14 +56,14 @@ import {
 
 const postTo = (url: string, ciphertext: Uint8Array<ArrayBuffer>) => fetch(url, { method: "POST", body: ciphertext });
 
-async function pickupOf(queryable: CollectionQueryable, mailbox: Link<EncodedObject<MailboxData>>, actor: FixedActor) {
+async function pickupOf(queryable: Queryable, mailbox: Link<EncodedObject<MailboxData>>, actor: FixedActor) {
   const reading = () => new Tasks(queryable, Date.now).reading();
   const serviceMailbox = await serviceMailboxAt(mailbox, await reading());
   assert.exists(serviceMailbox);
   return serviceMailbox.pickup(actor, reading);
 }
 
-async function heldServiceMailbox(queryable: CollectionQueryable, mailbox: Link<EncodedObject<MailboxData>>) {
+async function heldServiceMailbox(queryable: Queryable, mailbox: Link<EncodedObject<MailboxData>>) {
   const serviceMailbox = await serviceMailboxAt(mailbox, await readingOf(queryable));
   assert.exists(serviceMailbox);
   return serviceMailbox;

@@ -1,16 +1,16 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import type { CollectionQueryable } from "@estoc/collection";
-import { recordedStatements } from "@estoc/collection";
 import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
+import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { recordedStatementsIn } from "../../../query/test/links-read.ts";
 import {
   acceptAccountOffer,
   accountOfferSchema,
@@ -109,12 +109,12 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabas
   };
 }
 
-async function sendUrlOf(queryable: CollectionQueryable, mailbox: Link<EncodedObject<MailboxData>>): Promise<URL> {
+async function sendUrlOf(queryable: Queryable, mailbox: Link<EncodedObject<MailboxData>>): Promise<URL> {
   const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
   return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
 }
 
-async function sendNote(queryable: CollectionQueryable, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
+async function sendNote(queryable: Queryable, mailbox: Link<EncodedObject<MailboxData>>, sentNote = note) {
   const sender = memoryQueryable();
   await sender.store.commit({
     roots: [mailbox, sentNote.link],
@@ -124,22 +124,15 @@ async function sendNote(queryable: CollectionQueryable, mailbox: Link<EncodedObj
   await (await post.outbox(mailbox)).send(sentNote.link);
 }
 
-async function waitingCountAt(
-  mailboxes: Mailboxes,
-  queryable: CollectionQueryable,
-  mailbox: Link<EncodedObject<MailboxData>>,
-) {
+async function waitingCountAt(mailboxes: Mailboxes, queryable: Queryable, mailbox: Link<EncodedObject<MailboxData>>) {
   let count = 0;
   for await (const _ of mailboxes.queue((await sendUrlOf(queryable, mailbox)).pathname.slice(1), 0)) count += 1;
   return count;
 }
 
-const statementsIn = async (queryable: CollectionQueryable) =>
-  queryable.sourceAt(await queryable.store.snapshot()).membersOf(recordedStatements);
-
-async function inboundCountOf(queryable: CollectionQueryable, bundle: Link<unknown>): Promise<number> {
+async function inboundCountOf(queryable: Queryable, bundle: Link<unknown>): Promise<number> {
   let count = 0;
-  for (const statement of await statementsIn(queryable)) {
+  for (const statement of await recordedStatementsIn(queryable)) {
     const inbound = await readObjectNaming(queryable.store, statement, inboundSchema);
     if (inbound?.data.bundle.link === bundle) count += 1;
   }
@@ -215,13 +208,13 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     const { origin, mailboxes } = await startService();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
-    const recordedBefore = await statementsIn(queryable);
+    const recordedBefore = await recordedStatementsIn(queryable);
     const response = await fetch(await sendUrlOf(queryable, mailbox), { method: "POST", body: new Uint8Array(64) });
     expect(response.status).toBe(204);
 
     runTriggers();
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
-    expect(await statementsIn(queryable)).toEqual(recordedBefore);
+    expect(await recordedStatementsIn(queryable)).toEqual(recordedBefore);
   });
 
   it("leaves at the service what the store fails to take, and has it received once the store takes it", async () => {
@@ -280,8 +273,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
         const connection = database.open();
         return {
           run(statement, values) {
-            if (readsLeftToRefuse === 0 || !statement.includes("kept.objects"))
-              return connection.run(statement, values);
+            if (readsLeftToRefuse === 0 || !statement.includes("tables.")) return connection.run(statement, values);
             readsLeftToRefuse -= 1;
             throw new Error("the disk does not answer");
           },

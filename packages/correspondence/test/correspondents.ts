@@ -1,7 +1,7 @@
-import type { CollectionQueryable } from "@estoc/collection";
 import type { SignatureData, SignedIdentityObject } from "@estoc/identity";
 import { type Inbox, type Options, Post } from "@estoc/mailbox";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
@@ -11,7 +11,7 @@ import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from ".
 export const noteSchema = schema("Note", { text: string() });
 
 export interface Correspondent {
-  readonly queryable: CollectionQueryable;
+  readonly queryable: Queryable;
   readonly tasks: Tasks;
   readonly signedIdentity: SignedIdentityObject;
   readonly inbox: Inbox;
@@ -22,11 +22,11 @@ export interface Correspondent {
 
 export class Correspondents {
   readonly network: MemoryNetwork;
-  readonly #emptyQueryable: () => CollectionQueryable;
+  readonly #emptyQueryable: () => Queryable;
   #now = 0;
   #keyFill = 0;
 
-  constructor(faults: Faults = {}, emptyQueryable: () => CollectionQueryable = newQueryable) {
+  constructor(faults: Faults = {}, emptyQueryable: () => Queryable = newQueryable) {
     this.network = new MemoryNetwork(faults);
     this.#emptyQueryable = emptyQueryable;
   }

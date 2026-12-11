@@ -19,5 +19,8 @@ export async function heldRowsInOrder<F extends ValueMap, N extends keyof F & st
     roots: objects.map(({ link }) => link),
     blobs: [...objects.map(({ bytes }) => bytes), here, there, ...rowSchema.blobs],
   });
-  return rowsInOrderOf(queryableOn(store), await store.snapshot(), heldBlobs.rowsOf(rowSchema).orderedBy(...by));
+  return rowsInOrderOf(
+    queryableOn(store).readsAt(await store.snapshot()),
+    heldBlobs.rowsOf(rowSchema).orderedBy(...by),
+  );
 }

@@ -1,6 +1,5 @@
-import type { CollectionQueryable, Source } from "@estoc/collection";
 import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { ascending } from "@estoc/query";
+import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import {
   currentNoteVersions,
@@ -12,12 +11,15 @@ import {
 } from "../src/index.ts";
 import { newQueryable, noteAt, record, revise, write } from "./store.ts";
 
-const snapshotOf = async (queryable: CollectionQueryable) => queryable.sourceAt(await queryable.store.snapshot());
+const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryable, await queryable.store.snapshot());
 
-const currentVersions = async (queryable: CollectionQueryable): Promise<Link<NoteVersionObject>[]> =>
+const currentVersions = async (queryable: Queryable): Promise<Link<NoteVersionObject>[]> =>
   (await (await snapshotOf(queryable)).rowsOf(currentNoteVersions)).map(({ link }) => link).sort();
 
-async function currentVersionOf(snapshot: Source, note: Link<NoteObject>): Promise<NoteVersionObject | undefined> {
+async function currentVersionOf(
+  snapshot: QueryableSnapshot,
+  note: Link<NoteObject>,
+): Promise<NoteVersionObject | undefined> {
   const [version] = await snapshot.rowsOf(currentNoteVersions.rowsWhere("note", new LinkValue(note)));
   return version;
 }
@@ -28,7 +30,7 @@ describe("the notes of a store", () => {
     const note = await write(queryable, "milk", 1000);
     const heldNote = noteAt(5);
     await queryable.store.commit({ roots: [heldNote.link], blobs: blobsOf(heldNote) });
-    expect(await queryable.sourceAt(await queryable.store.snapshot()).membersOf(notes)).toEqual([note]);
+    expect((await (await snapshotOf(queryable)).rowsOf(notes)).map(({ link }) => link)).toEqual([note]);
   });
 });
 

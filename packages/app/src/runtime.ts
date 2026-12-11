@@ -1,8 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
-import type { CollectionQueryable, Source } from "@estoc/collection";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
-import { ascending, heldObjects, type Rows } from "@estoc/query";
+import { ascending, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
@@ -29,13 +28,13 @@ import type { Trigger } from "./trigger.ts";
 
 /** why: each row holds another link under `field`, so the count of rows is the count of links. */
 async function linkPageOf<N extends string>(
-  snapshot: Source,
+  snapshot: QueryableSnapshot,
   rows: Rows<{ readonly [K in N]: LinkValue<unknown> }>,
   field: N,
   start: number,
   limit: number,
 ): Promise<LinkPageData> {
-  const linkCount = await snapshot.memberCountOf(rows);
+  const linkCount = await snapshot.rowCountOf(rows);
   const range = indexRangeIn(linkCount, start, limit);
   const shown = await snapshot.rowsInOrderOf(
     rows.orderedBy(ascending(field)).rowsWithin("index", range.start, range.end),
@@ -70,7 +69,7 @@ export class Runtime {
    * - must: what is written to its store and is to be told to pages and triggers is written by the actions of
    *   this runtime, since a batch that is put another way is told to none of them.
    */
-  constructor(queryable: CollectionQueryable, { lists, actions, triggers }: App) {
+  constructor(queryable: Queryable, { lists, actions, triggers }: App) {
     const { store } = queryable;
     this.#store = store;
     this.#triggers = triggers;
@@ -123,8 +122,9 @@ export class Runtime {
       shownSchemas.flatMap(({ blobs }) => blobs.map((bytes) => [linkOf(bytes), bytes])),
     );
     const snapshotOf = async (blobCount: number | undefined) =>
-      queryable.sourceAt(
-        await (blobCount === undefined ? queryable.store.snapshot() : queryable.store.snapshotAt(blobCount)),
+      new QueryableSnapshot(
+        queryable,
+        await (blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount)),
       );
     // why: told as each batch is put and not as an action answers, since an action that fails may
     // have written before it did.
@@ -146,7 +146,7 @@ export class Runtime {
       answerTo(pageCall, async ({ list: name, start, limit, blobCount }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
-        return list.page(store, await snapshotOf(blobCount), start, limit);
+        return list.page(await snapshotOf(blobCount), start, limit);
       }),
       answerTo(objectsCall, async ({ schema, start, limit, blobCount }) => {
         const rows = heldObjects.rowsWhere("schema", schema);

@@ -45,7 +45,7 @@ const messagesOfSigners = honoredMessages
  * - must: a row says who signed a message and not that the signer is a contact, nor that the message
  *   is to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows
  *   checks each where it matters.
- * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions`
+ * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
 export const messages: Rows<SignedMessageData> = messagesOfSigners

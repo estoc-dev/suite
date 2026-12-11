@@ -1,5 +1,5 @@
-import type { CollectionQueryable } from "@estoc/collection";
 import { LinkValue } from "@estoc/object";
+import type { Queryable } from "@estoc/query";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { makeCard, writtenCards } from "../src/index.ts";
@@ -20,13 +20,13 @@ const aliceKey = secretKey(1);
 const alice = await publish(aliceKey.signer, { at: 0 });
 const [home, work] = [mailboxNamed("home"), mailboxNamed("work")];
 
-async function aliceQueryable(signedIdentity = alice): Promise<CollectionQueryable> {
+async function aliceQueryable(signedIdentity = alice): Promise<Queryable> {
   const queryable = await queryableHolding(alice, signedIdentity, home, work);
   await recordSecretKey(queryable.store, aliceKey);
   return queryable;
 }
 
-const makeCardIn = async (queryable: CollectionQueryable, name: string, mailbox = home, at = 1_000) =>
+const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at = 1_000) =>
   (
     await perform(tasksOver(queryable, at), makeCard, {
       actor: new LinkValue(alice.link),

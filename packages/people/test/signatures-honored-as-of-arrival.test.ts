@@ -1,10 +1,10 @@
-import { CollectionQueryable, FunctionTable, uniformCollectionOf } from "@estoc/collection";
 import { ed25519, eip191, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { ascending, heldBlobs, type Rows } from "@estoc/query";
+import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
@@ -53,16 +53,16 @@ interface HeldObject {
 }
 
 const emptyQueryable = () =>
-  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
-async function write(queryable: CollectionQueryable, ...held: readonly HeldObject[]): Promise<void> {
+async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
   await queryable.store.commit({
     roots: held.map(({ link }) => link),
     blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
   });
 }
 
-async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<CollectionQueryable> {
+async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {
   const queryable = emptyQueryable();
   for (const [held, at] of arrivals) {
     await write(queryable, held);
@@ -71,17 +71,17 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
   return queryable;
 }
 
-async function rowsIn(queryable: CollectionQueryable, collection: Rows<VerifiedSignatureData>) {
+async function rowsIn(queryable: Queryable, collection: Rows<VerifiedSignatureData>) {
   const rows: VerifiedSignatureData[] = [];
-  for (const { data } of await queryable
-    .sourceAt(await queryable.store.snapshot())
-    .rowsInOrderOf(collection.orderedBy(ascending("signature"))))
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+    collection.orderedBy(ascending("signature")),
+  ))
     rows.push(data);
   return rows;
 }
 
 const signaturesIn = async (
-  queryable: CollectionQueryable,
+  queryable: Queryable,
   collection: Rows<VerifiedSignatureData> = signaturesHonoredAsOfArrival,
 ) => (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
 
@@ -134,7 +134,6 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
     await write(queryable, second);
     expect(await signaturesIn(queryable)).toEqual([]);
-    expect(uniformCollectionOf(signaturesHonoredAsOfArrival).isMonotone).toBe(false);
   });
 
   it("hold, of two signatures by one key, the one that came before an identity version that takes the key out, and not the one that came after", async () => {

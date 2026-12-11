@@ -1,11 +1,12 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { CollectionQueryable } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import { ascending, recordedStatements } from "@estoc/query";
+import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
+import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
-import { functionsMade, recordedStatementsIn, rowsOverObjects } from "../../collection/test/objects.ts";
+import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { inboundSchema, ReceiveBundleTask, type ReceivedBundle } from "../src/index.ts";
 import { tasksAt } from "./tasks.ts";
@@ -24,7 +25,7 @@ const bundleOf = (root: EncodedObject, blobs: Iterable<Uint8Array> = [...anythin
   decodeBundle(encodeBundle(root.link, [root.bytes, ...blobs]));
 
 function sides() {
-  const queryable = new CollectionQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+  const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
   return {
     queryable,
     receive: async (bundle: ReceivedBundle, at: number, via?: EncodedObject) =>
@@ -93,7 +94,7 @@ describe("ReceiveBundleTask", () => {
     const bundle = bundleOf(object({ text: "hello" }));
     const first = await receive(bundle, 1000);
     const second = await receive(bundle, 1001);
-    expect(await recordedStatementsIn(queryable)).toEqual([first.link, second.link]);
+    expect(await recordedStatementsIn(queryable)).toEqual([first.link, second.link].sort());
   });
 
   it("records a bundle once when it comes in twice at the same time", async () => {
@@ -152,9 +153,9 @@ describe("what ReceiveBundleTask records", () => {
     const bundle = bundleOf(object({ text: "hello" }));
     await receive(bundle, 1000);
     await receive(bundle, 1001);
-    const rows = await queryable
-      .sourceAt(await queryable.store.snapshot())
-      .rowsInOrderOf(cameIn.rowsWhere("bundle", new LinkValue(bundle.link)).orderedBy(ascending("at")));
+    const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+      cameIn.rowsWhere("bundle", new LinkValue(bundle.link)).orderedBy(ascending("at")),
+    );
     expect(rows.map(({ data }) => data.at)).toEqual([1000, 1001]);
   });
 
@@ -164,9 +165,9 @@ describe("what ReceiveBundleTask records", () => {
     const sentInbound = encodeObject(inboundSchema, { bundle: new LinkValue(note.link as Link<never>), at: 0 });
     await receive(bundleOf(sentInbound, [note.bytes, ...anything.blobs, ...inboundSchema.blobs]), 1000);
     expect(await queryable.store.get(sentInbound.link)).toEqual(sentInbound.bytes);
-    const rows = await queryable
-      .sourceAt(await queryable.store.snapshot())
-      .rowsInOrderOf(cameIn.orderedBy(ascending("bundle"), ascending("at")));
+    const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+      cameIn.orderedBy(ascending("bundle"), ascending("at")),
+    );
     expect(rows.map(({ data }) => data)).toEqual([{ bundle: new LinkValue(sentInbound.link), at: 1000 }]);
   });
 });

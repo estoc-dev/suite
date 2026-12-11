@@ -2,13 +2,14 @@ import { workerData } from "node:worker_threads";
 import { Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { chatApp } from "@estoc/chat/app";
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
+import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 
 const { calls, growth } = workerData as { readonly calls: MessagePort; readonly growth: MessagePort };
 const runtime = new Runtime(
-  new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(chatApp.functions)),
+  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(chatApp.functions)),
   chatApp,
 );
 void runtime.serve(portChannel(calls));

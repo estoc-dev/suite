@@ -1,10 +1,10 @@
-import { CollectionQueryable, FunctionTable, failureSchema, uniformCollectionOf } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
-import { ascending } from "@estoc/query";
+import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { earliestArrivals } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,7 +21,7 @@ const { signatures, signedIdentities, publish } = identityKit;
 const note = schema("Note", { text: string() });
 
 describe("the index of the people of a store", () => {
-  it("gives no row of a signed identity that its root did not sign, and lists it among the failures", async () => {
+  it("gives no row of a signed identity that its root did not sign", async () => {
     const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
     const first = await publish(alice, { at: 1_000 });
     const second = await publish(alice, { prior: first, at: 2_000 });
@@ -29,23 +29,19 @@ describe("the index of the people of a store", () => {
       identity: new LinkValue(second.identity.link),
       signature: new Uint8Array(64),
     });
-    const queryable = new CollectionQueryable(
+    const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
 
-    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
+    const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
     const signedIdentitiesOfRows = [];
     for (const { data } of await snapshot.rowsInOrderOf(
       identityVersions.orderedBy(ascending("identifier"), ascending("at"), ascending("signedIdentity")),
     ))
       signedIdentitiesOfRows.push(data.signedIdentity.link);
     expect(signedIdentitiesOfRows).toEqual([first.link, second.link]);
-    const failedInputs = [];
-    for (const { data } of await snapshot.rowsOf(uniformCollectionOf(identityVersions).results.rowsOf(failureSchema)))
-      failedInputs.push(data.input.link);
-    expect(failedInputs).toEqual([forged.link]);
     const people = peopleIn(await readingOf(queryable));
     expect((await people.currentIdentityVersionOf(first.identity.identifier)).link).toBe(second.link);
   });
@@ -57,7 +53,7 @@ describe("a person of a store, found by their identifier", () => {
   it("has as current the latest identity version the store holds", async () => {
     const published = await publish(root, { at: 1_000 });
     const later = await publish(root, { prior: published, at: 2_000 });
-    const queryable = new CollectionQueryable(
+    const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
@@ -74,7 +70,7 @@ describe("a person of a store, found by their identifier", () => {
     const other = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(9));
     const published = await publish(root, { at: 1_000 });
     const ofOther = await publish(other, { at: 2_000 });
-    const queryable = new CollectionQueryable(
+    const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
@@ -92,7 +88,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
   it("is honored when the current identity version the store holds lists the agent", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
-    const queryable = new CollectionQueryable(
+    const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
@@ -105,7 +101,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
-    const queryable = new CollectionQueryable(
+    const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
@@ -129,7 +125,7 @@ describe("an actor signing with a signer", () => {
 
   it("signs by the identity version that is current in the reading it signs in", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
-    const queryable = new CollectionQueryable(
+    const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
@@ -149,7 +145,7 @@ describe("an actor signing with a signer", () => {
 
   it("signs nothing in a reading whose current identity version does not list its key", async () => {
     const listing = await publish(root, { agents: [agent.key], at: 1_000 });
-    const queryable = new CollectionQueryable(
+    const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
@@ -168,7 +164,7 @@ describe("an identity version received from elsewhere", () => {
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
   const emptyQueryable = () =>
-    new CollectionQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+    new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
   it("is held with those it follows, and is current to the people of a reading after", async () => {
     const first = await publish(root, { at: 1_000 });
@@ -196,7 +192,7 @@ describe("an identity version received from elsewhere", () => {
     const queryable = emptyQueryable();
     await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(later));
 
-    const snapshot = queryable.sourceAt(await queryable.store.snapshot());
+    const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
     for (const { link } of [later, first]) {
       const times: number[] = [];
       for (const { data } of await snapshot.rowsOf(earliestArrivals.rowsWhere("object", new LinkValue(link))))

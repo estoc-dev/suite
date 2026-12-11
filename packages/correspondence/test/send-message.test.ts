@@ -3,6 +3,7 @@ import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox
 import { type Link, LinkValue, readObject } from "@estoc/object";
 import { perform, ReceiveBundleTask } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { sendMessage, writeMessage } from "../src/index.ts";
 import {
   type Correspondent,
@@ -14,7 +15,7 @@ import {
   writeNote,
   writeRequestOf,
 } from "./correspondents.ts";
-import { messagesIn, recordedIn } from "./fixtures.ts";
+import { messagesIn } from "./fixtures.ts";
 
 async function aliceWithContactBob(correspondents = new Correspondents()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -51,7 +52,7 @@ describe("Send Message", () => {
     const { alice, bob } = await aliceWithContactBob();
     const written = await write(alice, bob);
     const { outbound } = (await send(alice, written)).result.data;
-    expect(await recordedIn(alice.queryable)).toContain(outbound.link);
+    expect(await recordedStatementsIn(alice.queryable)).toContain(outbound.link);
     expect((await readObject(alice.queryable.store, outbound.link, outboundSchema)).data).toMatchObject({
       bundle: written.message,
       mailbox: new LinkValue(bob.inbox.mailbox),

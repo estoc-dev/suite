@@ -1,13 +1,13 @@
-import type { Schema } from "@estoc/object";
+import type { EncodedObject, Schema } from "@estoc/object";
 import { ascending, descending, heldBlobs, heldObjects, placedBlobs } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { recordSchema } from "@estoc/store";
 import { type List, listOf } from "./list.ts";
 
-const placedRecordSchema = schema("Placed Record", { object: link(), place: integer() });
+const placedRecordSchema = schema("Placed Record", { object: link<EncodedObject>(), place: integer() });
 
 export const recordedStatementSchema = schema("Recorded Statement", {
-  statement: link(),
+  statement: link<EncodedObject>(),
   schema: link<Schema>(),
   place: integer(),
 });

@@ -583,6 +583,18 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await queryable.rowCountOf(early, placedBlobs)).toBe(early.blobCount);
     });
 
+    it("are at the place of the blob in the store, which no snapshot of fewer blobs holds", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 1 }));
+      await hold(store, parcelOf({ at: 2 }));
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+
+      for (const { data } of await queryable.rowsOf(snapshot, placedBlobs)) {
+        expect(await (await store.snapshotAt(data.place)).get(data.blob.link)).toBeDefined();
+        expect(await (await store.snapshotAt(data.place - 1)).get(data.blob.link)).toBeUndefined();
+      }
+    });
+
     it("go by their place where they are put in order by it", async () => {
       const store = newStore();
       const [first, second] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];

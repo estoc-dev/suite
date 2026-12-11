@@ -141,8 +141,8 @@ export const mappingOfObjects: Mapping<HeldObjectData> = {
 };
 
 /**
- * why: what the bytes of a blob tell is kept as the outcome of a step, so each blob is read once, and its
- * place is put beside it as the rows are read.
+ * why: what the bytes of a blob tell is kept as the outcome of a step, which a later read takes again, and
+ * its place, which the store tells, is put beside it as the rows are read.
  */
 export const sizedBlobSchema = schema("Sized Blob", {
   blob: link(),

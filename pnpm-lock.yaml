@@ -361,6 +361,9 @@ importers:
       '@estoc/people':
         specifier: workspace:*
         version: link:../people
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -374,9 +377,6 @@ importers:
         specifier: workspace:*
         version: link:../websocket
     devDependencies:
-      '@estoc/query':
-        specifier: workspace:*
-        version: link:../query
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

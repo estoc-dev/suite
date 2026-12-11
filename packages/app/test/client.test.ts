@@ -17,7 +17,7 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { blobCall } from "../src/calls.ts";
 import {
   Client,
@@ -207,6 +207,9 @@ describe("a client of a runtime", () => {
         place: placeOfRecord.get(statement),
       })),
     );
+    expectTypeOf(recordedStatementsIn(page.rows))
+      .items.toHaveProperty("statement")
+      .toEqualTypeOf<LinkValue<EncodedObject>>();
   });
 
   it("reads a page of Records with a statement held before it was recorded at the place of its Record", async () => {

@@ -9,6 +9,7 @@ import {
   objectFormat,
   readObject,
 } from "@estoc/object";
+import { placedBlobs } from "@estoc/query";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store, sendableBlobs } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";
@@ -103,6 +104,16 @@ describe("a collection that a store holds", () => {
     const collections = await Promise.all(listed.map(({ link }) => queryable.sourceOfCollection(link)));
     const textsByCollection = collections.map(async (collection) => textsOf(collection, texts));
     expect(await Promise.all(textsByCollection)).toEqual([["soup"]]);
+  });
+
+  it("gives no rows of Placed Blob, as its members have no place in the store", async () => {
+    const queryable = newQueryable();
+    const soup = note("soup");
+    await keepIn(queryable, [soup]);
+    const collection = await collectionIn(queryable, [soup.link]);
+    await expect(collection.rowsOf(placedBlobs)).rejects.toThrow(
+      "a place is that of a blob in the store, and the members of a Collection are given none",
+    );
   });
 
   it("is refused where the object is written to another schema", async () => {

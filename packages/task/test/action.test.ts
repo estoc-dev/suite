@@ -1,11 +1,11 @@
 import { runInNewContext } from "node:vm";
-import { CollectionQueryable, heldObjectsOf, type Source } from "@estoc/collection";
+import { CollectionQueryable, type Source } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { ascending } from "@estoc/query";
+import { ascending, heldBlobs } from "@estoc/query";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";
-import { functionsMade, heldLinksIn, indexOverObjects, recordedStatementsIn } from "../../collection/test/objects.ts";
+import { functionsMade, heldLinksIn, recordedStatementsIn } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { actionOver, perform, type Task, Tasks, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
 
@@ -14,7 +14,7 @@ const card = (name: string) => encodeObject(cardSchema, { name });
 const writtenAt = (object: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(writtenObjectSchema, { object: new LinkValue(object.link), at });
 
-const heldCards = indexOverObjects(heldObjectsOf(cardSchema), cardSchema, cardSchema, ({ data }) => [data]);
+const heldCards = heldBlobs.rowsOf(cardSchema);
 
 async function cardNamesIn(snapshot: Source): Promise<string[]> {
   const names: string[] = [];

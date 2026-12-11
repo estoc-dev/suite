@@ -21,6 +21,7 @@ import {
   type OrderedRowData,
   type OrderingField,
   type Rows,
+  recordedStatements as recordedStatementLinks,
   requireKeyAt,
   rowsAtMost,
   rowsJoinedAt,
@@ -40,7 +41,6 @@ import {
   TakenFields,
   type ValueComparedWith,
 } from "@estoc/query";
-import { type RecordData, recordSchema } from "@estoc/store";
 import { type IndexRows, isMonotone, type MembersExpression, type RowsExpression } from "./expression.ts";
 import { mappingOfIndex } from "./mapping.ts";
 
@@ -312,9 +312,7 @@ export function heldObjectsOf(schema: Schema): Collection {
   return heldObjects.rowsWhere("schema", new LinkValue(schema.link)).linksAt("object");
 }
 
-export const heldRecords: UniformCollection<RecordData> = heldObjectsOf(recordSchema).rowsOf(recordSchema);
-
-export const recordedStatements: Collection = heldRecords.linksAt("object");
+export const recordedStatements: Collection = new Collection(recordedStatementLinks.members);
 
 export const uniformCollectionOf = <F extends ValueMap>(rows: Rows<F>): UniformCollection<F> =>
   new UniformCollection(rows.expression);

@@ -286,6 +286,14 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
     case "rowsOrderedBy":
     case "rowsOfItemsAt":
       return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind> | RowsOfItemsAt<RowsOfAnyKind>).rows : undefined;
+    case "rowsTaking": {
+      const { rows: rowsRead, taken } = rows as RowsTaking<RowsOfAnyKind>;
+      const takenValue = taken.find(([rowField]) => rowField === field)?.[1];
+      if (takenValue?.take === "link") return rowsRead;
+      return takenValue?.take === "field" ? rowsLinkedAt(rowsRead, takenValue.name) : undefined;
+    }
+    case "rowsUnion":
+      return rowsLinkedAtEach((rows as RowsUnion<RowsOfAnyKind>).rows, field);
     case "rowsWhere":
     case "rowsWithin":
     case "rowsAtMost":
@@ -295,6 +303,17 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
     default:
       return undefined;
   }
+}
+
+/**
+ * why: rows put together link to those that each of them links to, put together as well, which one union
+ * holds only where they are of one schema.
+ */
+function rowsLinkedAtEach(rowsPutTogether: readonly RowsOfAnyKind[], field: string): RowsGiven | undefined {
+  const [first, ...others] = rowsPutTogether.map((rows) => rowsLinkedAt(rows, field));
+  if (first === undefined) return undefined;
+  const othersOfOneSchema = others.filter((each): each is RowsGiven => each?.rowSchema.link === first.rowSchema.link);
+  return othersOfOneSchema.length === others.length ? rowsUnion([first, ...othersOfOneSchema]) : undefined;
 }
 
 /**

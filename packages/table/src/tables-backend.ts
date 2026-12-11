@@ -8,16 +8,18 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import type {
-  FunctionName,
-  LinksAt,
-  MembersExpression,
-  RowsExpression,
-  RowsOfEachGroup,
-  RowsOfFunction,
-  RowsOfSchema,
-  RowsUnion,
-  TakenValue,
+import {
+  type FunctionName,
+  type LinksAt,
+  type MembersExpression,
+  type RowsExpression,
+  type RowsOfEachGroup,
+  type RowsOfFunction,
+  type RowsOfSchema,
+  type RowsUnion,
+  rowsLinkedAt,
+  type TakenField,
+  type TakenValue,
 } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { firstBlobs } from "@estoc/store";
@@ -183,7 +185,11 @@ function sqlLinked({ rowSchema }: RowsExpression, rows: Sql): Sql {
 
 type RowsPutTogether = RowsUnion<RowsExpression> | RowsOfEachGroup<RowsExpression>;
 
-const columnNamesOf = (rows: RowsPutTogether): string[] => ["_source", ...fieldNamesOf(rows.rowSchema)];
+/** why: each of the rows put together holds beside a link the fields of the rows it is told to lead to, and so do they. */
+const columnNamesOf = (rows: RowsPutTogether): string[] => [
+  "_source",
+  ...fieldNamesOf(rows.rowSchema).flatMap((fieldName) => [fieldName, ...columnNamesBesideLinkAt(rows, fieldName)]),
+];
 
 /** must: `groupsAtHand` holds each group whose rows the expression a statement is written of reads. */
 interface Scope {
@@ -201,6 +207,12 @@ type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
 type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
 
 const columnNameOn = (linkName: string, fieldName: string): string => `${linkName}.${fieldName}`;
+
+function columnNamesBesideLinkAt(rows: RowsExpression, field: string): string[] {
+  const rowsLinked = rowsLinkedAt(rows, field);
+  if (rowsLinked === undefined) return [];
+  return fieldNamesOf(rowsLinked.rowSchema).map((fieldName) => columnNameOn(field, fieldName));
+}
 
 function columnTakenBy(taken: TakenValue): Sql {
   if (taken.take === "link") return sql`_source`;
@@ -358,9 +370,23 @@ function sqlRowsOfSchema(expression: RowsOfSchema<MembersExpression>, within: Sc
 
 type RowsTaken = Extract<RowsExpression, { readonly of: "rowsTaking" }>;
 
+/** why: a link taken of the rows read, or under a field of theirs, keeps beside it the fields of the rows it is told to lead to. */
+function columnsTakenBy(expression: RowsTaken, [rowField, taken]: TakenField): Sql[] {
+  const columnTaken = sql`read.${columnTakenBy(taken)} AS ${quoted(rowField)}`;
+  const rowsLinked = rowsLinkedAt(expression, rowField);
+  if (rowsLinked === undefined || taken.take === "fieldAt") return [columnTaken];
+  const columnRead = (fieldName: string) => (taken.take === "link" ? fieldName : columnNameOn(taken.name, fieldName));
+  return [
+    columnTaken,
+    ...fieldNamesOf(rowsLinked.rowSchema).map(
+      (fieldName) => sql`read.${quoted(columnRead(fieldName))} AS ${quoted(columnNameOn(rowField, fieldName))}`,
+    ),
+  ];
+}
+
 function sqlRowsTaken(expression: RowsTaken, within: Scope): Sql {
   const columns = [
-    ...expression.taken.map(([rowField, taken]) => sql`read.${columnTakenBy(taken)} AS ${quoted(rowField)}`),
+    ...expression.taken.flatMap((taken) => columnsTakenBy(expression, taken)),
     ...keysOf(within, groupsReadBy(expression), verbatim("read")),
   ];
   // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.

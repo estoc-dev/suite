@@ -118,6 +118,19 @@ describe("a string that a statement gives", () => {
 });
 
 describe("a function defined on a connection", () => {
+  const values: readonly SqliteValue[] = [
+    "",
+    "﻿draft",
+    "\u0000draft",
+    "\u{1F600}",
+    0,
+    -1.5,
+    2 ** 53,
+    null,
+    new Uint8Array([]),
+    new Uint8Array([0, 255]),
+  ];
+
   it("is given each value a statement passes as a statement gives that of a column, of any count of them, and gives the statement its result", () => {
     const connection = memoryDatabase().open();
     onTestFinished(() => connection.close());
@@ -126,18 +139,6 @@ describe("a function defined on a connection", () => {
       given.push(values);
       return `${values.length} values`;
     });
-    const values: readonly SqliteValue[] = [
-      "",
-      "﻿draft",
-      "\u0000draft",
-      "\u{1F600}",
-      0,
-      -1.5,
-      2 ** 53 - 1,
-      null,
-      new Uint8Array([]),
-      new Uint8Array([0, 255]),
-    ];
     const passed = joined(
       values.map((value) => sql`${value}`),
       ", ",
@@ -146,6 +147,17 @@ describe("a function defined on a connection", () => {
     expect(runOn(connection, sql`SELECT counted(${passed}) AS result`)).toEqual([{ result: "10 values" }]);
     expect(runOn(connection, sql`SELECT counted() AS result`)).toEqual([{ result: "0 values" }]);
     expect(given).toEqual([values, []]);
+  });
+
+  it("gives the statement what it returns as a statement gives that of a column, a number as one that may have a fraction", () => {
+    const connection = memoryDatabase().open();
+    onTestFinished(() => connection.close());
+    connection.defineFunctionNamed("same", ([value]) => value ?? null);
+
+    for (const value of values)
+      expect(runOn(connection, sql`SELECT same(${value}) AS result`)).toEqual([{ result: value }]);
+    const halved = runOn(connection, sql`SELECT typeof(same(${3})) AS type, same(${3}) / 2 AS half`);
+    expect(halved).toEqual([{ type: "real", half: 1.5 }]);
   });
 
   it("fails the statement where it throws", () => {

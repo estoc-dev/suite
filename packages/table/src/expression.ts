@@ -17,21 +17,27 @@ export const isMembers = (joinedTo: RowsExpression | MembersExpression): joinedT
   joinedTo.of === "blobs" || joinedTo.of === "linksAt";
 
 /**
- * why: the rows of a schema at the links that rows hold are those the expression tells there, where it
- * tells rows of that schema, so their fields are read beside each link. A row given of others is kept
- * in no table to read them of.
+ * why: rows of a schema at the links that rows hold are those the expression tells there, where it tells
+ * rows of that schema, so their fields are read beside each link. The table of a schema holds the objects
+ * of blobs alone.
  */
+function rowsBesideLinksOf({ members, rowSchema }: RowsOfSchema<MembersExpression>): RowsExpression | undefined {
+  if (members.of !== "linksAt") return undefined;
+  const rowsLinked = rowsLinkedAt(members.rows, members.field);
+  return rowsLinked?.rowSchema.link === rowSchema.link ? rowsLinked : undefined;
+}
+
 export const readsFieldsBesideLinks = (
   expression: RowsOfSchema<MembersExpression>,
-): expression is RowsOfSchema<LinksAt<RowsExpression>> =>
-  expression.members.of === "linksAt" &&
-  rowsLinkedAt(expression.members.rows, expression.members.field)?.rowSchema.link === expression.rowSchema.link;
+): expression is RowsOfSchema<LinksAt<RowsExpression>> => rowsBesideLinksOf(expression) !== undefined;
 
 /** why: asked of the expression and not of the class of the rows, since a statement is written from the expression alone. */
 function isHeldInBlobs(expression: RowsExpression): boolean {
   switch (expression.of) {
-    case "rowsOf":
-      return true;
+    case "rowsOf": {
+      const rowsRead = rowsBesideLinksOf(expression);
+      return rowsRead === undefined || isHeldInBlobs(rowsRead);
+    }
     case "rowsWhere":
     case "rowsWithin":
     case "rowsAtMost":
@@ -41,6 +47,48 @@ function isHeldInBlobs(expression: RowsExpression): boolean {
       return isHeldInBlobs(expression.rows);
     case "rowsUnion":
       return expression.rows.every(isHeldInBlobs);
+    default:
+      return false;
+  }
+}
+
+/**
+ * why: a link that rows hold where the expression tells no rows there is read as one of a blob where it
+ * was read of an object or given by a function. Any other may be the link of a row given of others, whose
+ * fields a statement holds beside the links the expression tells alone.
+ */
+function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
+  if (rowsLinkedAt(rows, field) !== undefined) return false;
+  switch (rows.of) {
+    case "rowsOf": {
+      const rowsRead = rowsBesideLinksOf(rows);
+      return rowsRead === undefined || linksToBlobsAt(rowsRead, field);
+    }
+    case "rowsOfFunction":
+    case "rowsOfObjects":
+      return true;
+    case "rowsTaking": {
+      const taken = rows.taken.find(([rowField]) => rowField === field)?.[1];
+      if (taken === undefined || taken.take === "link") return false;
+      const rowsRead = taken.take === "field" ? rows.rows : rowsLinkedAt(rows.rows, taken.link);
+      return rowsRead !== undefined && linksToBlobsAt(rowsRead, taken.name);
+    }
+    case "rowsUnion":
+      return rows.rows.every((each) => linksToBlobsAt(each, field));
+    case "rowsJoinedAt": {
+      const { right } = rows;
+      if (field !== "right" || !isMembers(right)) return false;
+      return right.of === "blobs" || linksToBlobsAt(right.rows, right.field);
+    }
+    case "rowsOfItemsAt":
+      return field === "item" && linksToBlobsAt(rows.rows, rows.field);
+    case "rowsWhere":
+    case "rowsWithin":
+    case "rowsAtMost":
+    case "rowsLacking":
+    case "rowsOfGroup":
+    case "rowsOfEachGroup":
+      return linksToBlobsAt(rows.rows, field);
     default:
       return false;
   }
@@ -113,11 +161,19 @@ function requireColumnOfEachField({ document }: Schema): void {
   }
 }
 
+function requireLinksToldAt(rows: RowsExpression, field: string, reading: string): void {
+  if (rowsLinkedAt(rows, field) === undefined && !linksToBlobsAt(rows, field))
+    throw new Error(
+      `${reading} what rows of ${rows.rowSchema.document.title} link to under ${field}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
+    );
+}
+
 /**
  * why: a function is run of a blob, and the links that rows are joined at are kept of the blobs alone, so
  * neither reaches a row given of others, which no blob holds.
  */
 function requireBlobsLinkedAt(rows: RowsExpression, field: string, reading: string): void {
+  requireLinksToldAt(rows, field, reading);
   const rowsLinked = rowsLinkedAt(rows, field);
   if (rowsLinked !== undefined && !isHeldInBlobs(rowsLinked))
     throw new Error(
@@ -158,6 +214,12 @@ function requireGroupsOfRightReadOnLeft({ left, right, rowSchema }: RowsLeftJoin
 
 function requireStatementOf(expression: RowsExpression): void {
   switch (expression.of) {
+    case "rowsOf": {
+      const { members, rowSchema } = expression;
+      if (members.of === "linksAt")
+        requireLinksToldAt(members.rows, members.field, `rows of ${rowSchema.document.title} are read of`);
+      break;
+    }
     case "rowsOfFunction": {
       const { members, rowSchema } = expression;
       if (members.of === "linksAt")

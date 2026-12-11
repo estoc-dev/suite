@@ -473,6 +473,18 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await queryable.rowCountOf(snapshot, labels)).toBe(1);
     });
 
+    it("are given of the objects read again at the links that ordered rows hold, as of those ordered", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 1, note: "first" }), parcelOf({ at: 2, note: "second" }));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store, functions);
+
+      const readAgain = parcels.orderedBy(ascending("at")).linksAt("row").rowsOf(parcel);
+      const given = readAgain.orderedBy(ascending("at")).linksAt("row").rowsOfFunction(labelsOfParcel);
+      const labelsGiven = [labelOf("first", toHere), labelOf("second", toHere)];
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, given))).toEqual(sortedLinksOf(labelsGiven));
+    });
+
     it("are those of the members alone, where they are given of the blobs that rows link to", async () => {
       const store = newStore();
       await record(store, parcelOf({ at: 1, note: "recorded" }));
@@ -698,6 +710,26 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const there = new LinkValue(destinationOf(toThere).link);
       expect(await queryable.rowCountOf(snapshot, links.rowsWhere("destination", there))).toBe(1);
     });
+
+    it("give the rows whose links they took, or copied, and the fields of those rows to what reads the rows linked to", async () => {
+      const { snapshot, queryable } = await recordedStore();
+      const linkedDestination = schema("Linked Destination", {
+        destination: link<EncodedObject<DataOf<typeof destination>>>(),
+      });
+      const taken = destinations.rowsTaking(linkedDestination).link("destination").rows();
+      const copied = destinations
+        .orderedBy(ascending("to"))
+        .rowsTaking(linkedDestination)
+        .field("destination", "row")
+        .rows();
+
+      for (const links of [taken, copied]) {
+        const read = await queryable.rowsOf(snapshot, links.linksAt("destination").rowsOf(destination));
+        expect(sortedLinksOf(read)).toEqual(sortedLinksOf(destinationsWritten));
+        const fieldsRead = links.rowsTaking(destination).fieldAt("to", "destination", "to").rows();
+        expect(sortedLinksOf(await queryable.rowsOf(snapshot, fieldsRead))).toEqual(sortedLinksOf(destinationsWritten));
+      }
+    });
   });
 
   describe("rows where a field holds a value", () => {
@@ -811,6 +843,24 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const takenOfEach = takenParcels.rowsWhere("to", toHere).union(takenParcels.rowsWhere("to", toThere));
       const linked = await queryable.rowsOf(snapshot, takenOfEach.linksAt("parcel").rowsOf(parcel));
       expect(sortedLinksOf(linked)).toEqual(sortedLinksOf(variedParcels));
+    });
+
+    it("gives the rows that each of those put together links to, and their fields, to what reads the rows linked to", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 5 }), parcelOf({ at: 7, to: toThere }), cardOf({ at: 5 }), cardOf({ at: 9 }));
+      const snapshot = await store.snapshot();
+      const queryable = queryableOn(store);
+      const ordered = stopsOfParcels.orderedBy(ascending("at")).union(stopsOfCards.orderedBy(ascending("to")));
+
+      const united = [
+        { at: 5, to: toHere },
+        { at: 7, to: toThere },
+        { at: 9, to: toHere },
+      ].map((data) => encodeObject(stop, data));
+      const read = await queryable.rowsOf(snapshot, ordered.linksAt("row").rowsOf(stop));
+      expect(sortedLinksOf(read)).toEqual(sortedLinksOf(united));
+      const fieldsRead = ordered.rowsTaking(stop).fieldAt("at", "row", "at").fieldAt("to", "row", "to").rows();
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, fieldsRead))).toEqual(sortedLinksOf(united));
     });
 
     it("holds the root schema and an object written to it with the same fields apart", async () => {

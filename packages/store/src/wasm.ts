@@ -74,20 +74,27 @@ class WasmConnection implements SqliteConnection {
   /** why: installed here and not by `createFunction`, which gives the function each value as the library reads it. */
   defineFunctionNamed(name: string, resultOf: (values: readonly SqliteValue[]) => SqliteValue): void {
     const { capi, wasm } = this.#sqlite3;
-    const giving = wasm.installFunction("v(pip)", (context: WasmPointer, valueCount: number, values: WasmPointer) => {
-      try {
-        const given = Array.from({ length: valueCount }, (_, at) =>
-          // @ts-expect-error: the types of sqlite-wasm 3.55.0 declare `ptrSizeof`, which it lacks, and not `ptr`, which it has.
-          this.#valueOf(wasm.peekPtr(wasm.ptr.add(values, wasm.ptr.size * at))),
-        );
-        capi.sqlite3_result_js(context, resultOf(given));
-      } catch (error) {
-        capi.sqlite3_result_error_js(context, error as Error);
-      }
-    });
-    this.#installedFunctions.push(giving);
+    const functionPointer = wasm.installFunction(
+      "v(pip)",
+      (context: WasmPointer, valueCount: number, valueArray: WasmPointer) => {
+        try {
+          const values = Array.from({ length: valueCount }, (_, at) =>
+            // @ts-expect-error: the types of sqlite-wasm 3.55.0 declare `ptrSizeof`, which it lacks, and not `ptr`, which it has.
+            this.#valueOf(wasm.peekPtr(wasm.ptr.add(valueArray, wasm.ptr.size * at))),
+          );
+          const result = resultOf(values);
+          // why: left to the library, a number without a fraction is given as an integer of 32 or 64 bits, and
+          // one too large for them as another number.
+          if (typeof result === "number") capi.sqlite3_result_double(context, result);
+          else capi.sqlite3_result_js(context, result);
+        } catch (error) {
+          capi.sqlite3_result_error_js(context, error as Error);
+        }
+      },
+    );
+    this.#installedFunctions.push(functionPointer);
     this.#database.checkRc(
-      capi.sqlite3_create_function_v2(this.#database, name, -1, capi.SQLITE_UTF8, 0, giving, 0, 0, 0),
+      capi.sqlite3_create_function_v2(this.#database, name, -1, capi.SQLITE_UTF8, 0, functionPointer, 0, 0, 0),
     );
   }
 
@@ -108,7 +115,10 @@ class WasmConnection implements SqliteConnection {
 
   close(): void {
     this.#database.close();
-    for (const installed of this.#installedFunctions) this.#sqlite3.wasm.uninstallFunction(installed);
+    // why: taken out as they are uninstalled, as a directory closes again the connections it opened, and the
+    // place of a function uninstalled goes to the next one installed.
+    for (const functionPointer of this.#installedFunctions.splice(0))
+      this.#sqlite3.wasm.uninstallFunction(functionPointer);
   }
 }
 

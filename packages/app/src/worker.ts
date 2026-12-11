@@ -33,8 +33,9 @@ async function openRuntime(app: App, { directory, blobsName, tablesName }: AppFi
  *   open at once a directory of its own.
  * - must: the files are of the origin and are not encrypted, so any page of the origin reads the
  *   Secrets in them: give the pages that start this worker an origin to themselves.
- * - must: the tables that the lists read are kept from one load of a page to the next, so when the
- *   app comes to give other rows of the same blobs, give the tables a name that names no file yet.
+ * - must: the tables that the lists read are kept from one load of a page to the next, and say nothing
+ *   of which blobs or which code filled them. Give a `tablesName` with one `blobsName` only, and give the
+ *   tables a name that names no file yet when the app comes to give other rows of the same blobs.
  */
 export function serveInWorker(app: App, files: AppFiles): void {
   serveRuntimeChannels(self, openRuntime(app, files));

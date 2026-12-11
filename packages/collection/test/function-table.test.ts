@@ -37,16 +37,16 @@ describe("a queryable", () => {
       new FunctionTable([textsNamed(texts.name, "table")]),
     );
     const snapshot = await queryable.store.snapshot();
-    expect((await queryable.rowsOf(snapshot, declared)).map(({ data }) => data)).toEqual([{ text: "table" }]);
-    expect(await queryable.rowCountOf(snapshot, declared.rowsWhere("text", "table"))).toBe(1);
-    expect(await queryable.rowCountOf(snapshot, declared.rowsWhere("text", "read"))).toBe(0);
+    expect((await queryable.readsAt(snapshot).rowsOf(declared)).map(({ data }) => data)).toEqual([{ text: "table" }]);
+    expect(await queryable.readsAt(snapshot).rowCountOf(declared.rowsWhere("text", "table"))).toBe(1);
+    expect(await queryable.readsAt(snapshot).rowCountOf(declared.rowsWhere("text", "read"))).toBe(0);
   });
 
   it("refuses rows declared of a function where its table holds none of that name", async () => {
     const texts = textsNamed();
     const queryable = new CollectionQueryable(new Store(await backendHoldingNote()), new FunctionTable([]));
     await expect(
-      queryable.rowsOf(await queryable.store.snapshot(), declaredBlobs.rowsOfFunction(texts)),
+      queryable.readsAt(await queryable.store.snapshot()).rowsOf(declaredBlobs.rowsOfFunction(texts)),
     ).rejects.toThrow(
       `rows of Text are given by the function named ${texts.name}, and the table of functions holds none`,
     );

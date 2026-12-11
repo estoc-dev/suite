@@ -68,7 +68,7 @@ describe("Create Identity", () => {
     const { link, identity } = await signedIdentities.read(result.data.signedIdentity.link, queryable.store);
     const [first, ...statements] = commits;
     expect(first).toBe(link);
-    expect([...statements].sort()).toEqual((await recordedStatementsIn(queryable)).sort());
+    expect(statements.toSorted()).toEqual(await recordedStatementsIn(queryable));
     expect(statements).toHaveLength(2);
 
     const [secretKey, written] = statements as [Link<unknown>, Link<unknown>];

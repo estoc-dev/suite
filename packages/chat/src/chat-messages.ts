@@ -21,7 +21,7 @@ const messagesOfTexts = messages.rowsJoinedAt("body", heldBlobs.rowsOf(textSchem
 /**
  * - must: what shows the rows as the conversations of an identity checks `from` and `to` against that
  *   identity.
- * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions` of
+ * - must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
  *   `@estoc/people`.
  */
 export const chatMessages: Rows<ChatMessageData> = messagesOfTexts

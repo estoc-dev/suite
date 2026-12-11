@@ -1,7 +1,6 @@
 import type { EncodedObject, Link, ValueMap } from "@estoc/object";
-import type { Snapshot } from "@estoc/store";
 import { type OrderedRowData, orderingOf } from "./expression.ts";
-import type { Queryable } from "./queryable.ts";
+import type { SnapshotReads } from "./queryable.ts";
 import type { Rows } from "./rows.ts";
 
 export type IndexedRow = ValueMap & { readonly index: number };
@@ -32,10 +31,9 @@ function rowsOrderedIn<F extends ValueMap>(orderedRows: Rows<OrderedRowData<F>>)
  * objects those links lead to, and put in the order of the indexes here.
  */
 export async function rowsInOrderOf<F extends ValueMap>(
-  queryable: Queryable,
-  snapshot: Snapshot,
+  reads: SnapshotReads,
   orderedRows: Rows<OrderedRowData<F>>,
 ): Promise<EncodedObject<F>[]> {
   const rows = rowsOrderedIn(orderedRows);
-  return rowsOrderedAs(await queryable.rowsOf(snapshot, orderedRows), await queryable.rowsOf(snapshot, rows));
+  return rowsOrderedAs(await reads.rowsOf(orderedRows), await reads.rowsOf(rows));
 }

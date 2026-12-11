@@ -1,5 +1,5 @@
-import type { EncodedObject, Link, ValueMap } from "@estoc/object";
-import { FunctionTable, type Queryable, type Rows } from "@estoc/query";
+import type { Link } from "@estoc/object";
+import { FunctionTable, type Queryable, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { readMembers } from "./collection-object.ts";
@@ -32,12 +32,9 @@ class CollectionQueryableOf implements CollectionQueryable {
     return this.#sourceOf({ of: "blobs", blobCount: snapshot.blobCount });
   }
 
-  async rowsOf<F extends ValueMap>(snapshot: Snapshot, rows: Rows<F>): Promise<EncodedObject<F>[]> {
-    return this.sourceAt(snapshot).rowsOf(rows);
-  }
-
-  async rowCountOf<F extends ValueMap>(snapshot: Snapshot, rows: Rows<F>): Promise<number> {
-    return this.sourceAt(snapshot).memberCountOf(rows);
+  readsAt(snapshot: Snapshot): SnapshotReads {
+    const source = this.sourceAt(snapshot);
+    return { rowsOf: (rows) => source.rowsOf(rows), rowCountOf: (rows) => source.memberCountOf(rows) };
   }
 
   #sourceOf(blobs: HeldMembersQuery): Source {

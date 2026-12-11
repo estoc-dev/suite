@@ -18,7 +18,7 @@ export { ReceiveIdentityVersionTask } from "./receive-identity-version-task.ts";
 export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
-/** must: the function table of a collection queryable that reads the rows declared here holds each of these. */
+/** must: the function table of a queryable that reads the rows declared here holds each of these. */
 export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [identityVersionsOfBlob, verifiedSignaturesOfBlob];
 
 export interface Actor {

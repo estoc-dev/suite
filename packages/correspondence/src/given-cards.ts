@@ -29,7 +29,7 @@ const honoredCards = honoredCardsAmong(messages.linksAt("body"));
  *   apart by when each says it was made, however each came.
  * - must: a row says who gave a card to whom and not that either is an identity of this store; what
  *   reads the rows checks `from` and `to` where it matters.
- * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions`
+ * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
 export const givenCards: Rows<GivenCardData> = messages

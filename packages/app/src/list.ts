@@ -1,17 +1,17 @@
-import type { FieldNames, Source } from "@estoc/collection";
+import type { Source } from "@estoc/collection";
 import type { Schema, ValueMap } from "@estoc/object";
-import { ascending, type Rows } from "@estoc/query";
+import type { OrderingField, Rows } from "@estoc/query";
 import type { Store } from "@estoc/store";
 import type { Page } from "./calls.ts";
 
 export interface List<F extends ValueMap = ValueMap> {
   readonly name: string;
   readonly rowSchema: Schema<F>;
-  readonly order: readonly string[];
+  readonly order: readonly OrderingField[];
   page(store: Store, snapshot: Source, start: number, limit?: number): Promise<Page>;
 }
 
-export function stretchIn(count: number, start: number, limit = count): { start: number; count: number } {
+function stretchIn(count: number, start: number, limit = count): { start: number; count: number } {
   const first = start < 0 ? Math.max(count + start, 0) : Math.min(start, count);
   return { start: first, count: Math.max(limit, 0) };
 }
@@ -22,7 +22,11 @@ export function indexRangeIn(count: number, start: number, limit?: number): { st
   return { start: stretch.start, end: Math.min(stretch.start + stretch.count, count) };
 }
 
-export function listOf<F extends ValueMap>(rows: Rows<F>, name: string, order: FieldNames<F>): List<F> {
+export function listOf<F extends ValueMap>(
+  rows: Rows<F>,
+  name: string,
+  order: readonly OrderingField<keyof F & string>[],
+): List<F> {
   return {
     name,
     rowSchema: rows.rowSchema,
@@ -30,9 +34,7 @@ export function listOf<F extends ValueMap>(rows: Rows<F>, name: string, order: F
     async page(_store, snapshot, start, limit) {
       const rowCount = await snapshot.memberCountOf(rows);
       const range = indexRangeIn(rowCount, start, limit);
-      const shown = await snapshot.rowsInOrderOf(
-        rows.orderedBy(...order.map(ascending)).rowsWithin("index", range.start, range.end),
-      );
+      const shown = await snapshot.rowsInOrderOf(rows.orderedBy(...order).rowsWithin("index", range.start, range.end));
       return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: shown.map(({ bytes }) => bytes) };
     },
   };

@@ -11,6 +11,8 @@ import {
 import {
   type FunctionName,
   type LinkData,
+  type PlacedBlobData,
+  placedBlobSchema,
   type RowsExpression,
   type RowsOfEachGroup,
   type RowsUnion,
@@ -33,7 +35,7 @@ import {
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
-import { type GroupRows, groupsReadBy, readsFieldsBesideLinks, refuseRowsOfObjects } from "./expression.ts";
+import { type GroupRows, groupsReadBy, readsFieldsBesideLinks } from "./expression.ts";
 import { fieldValueOf, valueKeptAs } from "./field-value.ts";
 
 export interface Row {
@@ -63,10 +65,16 @@ const definitionOf = (rowSchema: Schema): Link<unknown> =>
 const definitionOfFunction = (name: FunctionName, rowSchema: Schema): Link<unknown> =>
   encodeObject(rowsOfFunctionSchema, { name, rows: new LinkValue(rowSchema.link) }).link;
 
-const nameOf = (rowSchema: Schema): Sql => sql`tables.${quoted(definitionOf(rowSchema))}`;
+const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
+
+const nameOf = (rowSchema: Schema): Sql => tableUnder(definitionOf(rowSchema));
+
+const placedBlobsDefinition = encodeObject(schema("Placed Blobs", {}), {}).link;
+
+const placedBlobsTable = tableUnder(placedBlobsDefinition);
 
 const nameOfFunction = (name: FunctionName, rowSchema: Schema): Sql =>
-  sql`tables.${quoted(definitionOfFunction(name, rowSchema))}`;
+  tableUnder(definitionOfFunction(name, rowSchema));
 
 const fieldNamesOf = ({ document }: Schema): string[] => Object.keys(document.fields);
 
@@ -75,8 +83,8 @@ const columnsOf = (rowSchema: Schema, column: (fieldName: string) => Sql): Sql =
 
 // why: the column of a field is given no type, so that a number, a string and bytes are each kept as what
 // they are, and SQLite puts them in the order of their kind.
-const sqlMaking = (rowSchema: Schema): Sql => sql`
-  CREATE TABLE IF NOT EXISTS ${nameOf(rowSchema)} (
+const sqlMaking = (table: Sql, rowSchema: Schema): Sql => sql`
+  CREATE TABLE IF NOT EXISTS ${table} (
     _source TEXT PRIMARY KEY,
     _place INTEGER NOT NULL
     ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)}
@@ -91,8 +99,12 @@ const valuesOf = <F extends ValueMap>(rowSchema: Schema<F>, { data }: EncodedObj
     "",
   );
 
-const sqlPlacing = <F extends ValueMap>(rowSchema: Schema<F>, { object, place }: PlacedObject<F>): Sql => sql`
-  INSERT OR IGNORE INTO ${nameOf(rowSchema)} (_source, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
+const sqlPlacing = <F extends ValueMap>(
+  table: Sql,
+  rowSchema: Schema<F>,
+  { object, place }: PlacedObject<F>,
+): Sql => sql`
+  INSERT OR IGNORE INTO ${table} (_source, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
   VALUES (${object.link}, ${place} ${valuesOf(rowSchema, object)})`;
 
 /**
@@ -139,11 +151,12 @@ function* sqlFilling(definition: Link<unknown>, blobCount: number, kept: Iterabl
 }
 
 function* sqlPlacingEach<F extends ValueMap>(
+  table: Sql,
   rowSchema: Schema<F>,
   placedObjects: Iterable<PlacedObject<F>>,
 ): Iterable<Sql> {
-  yield sqlMaking(rowSchema);
-  for (const placedObject of placedObjects) yield sqlPlacing(rowSchema, placedObject);
+  yield sqlMaking(table, rowSchema);
+  for (const placedObject of placedObjects) yield sqlPlacing(table, rowSchema, placedObject);
 }
 
 function* sqlGivingEach<F extends ValueMap>(
@@ -401,6 +414,9 @@ function sqlRowsTaken(expression: RowsTaken, within: Scope): Sql {
 
 const sqlHeldBlobs = (within: Scope): Sql => sql`SELECT link AS "link" FROM (${firstBlobs(within.blobCount)})`;
 
+const sqlPlacedBlobs = (within: Scope): Sql =>
+  sql`SELECT * FROM ${placedBlobsTable} WHERE _place <= ${within.blobCount}`;
+
 function sqlLinksHeldBy(links: RowsExpression<LinkData>, within: Scope): Sql {
   const columns = [sql`linking."link" AS _source`, ...keysOf(within, groupsReadBy(links), verbatim("linking"))];
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM (${sqlRowsOf(links, within)}) linking`;
@@ -421,6 +437,20 @@ function sqlRowsOfFunction({ links, name, rowSchema }: RowsOfFunction, within: S
     SELECT DISTINCT ${joined(columns, ", ")} FROM ${given}
     JOIN (${sqlLinksHeldBy(links, within)}) linkRow ON linkRow._source = given._input
     WHERE given._place <= ${within.blobCount}`;
+}
+
+type RowsOfObjects = Extract<RowsExpression, { readonly of: "rowsOfObjects" }>;
+
+function sqlObjectsOf({ links }: RowsOfObjects, within: Scope): Sql {
+  const fields = [sql`placed."schema" AS "schema"`, sql`placed."blob" AS "object"`];
+  const placed = sql`(${sqlPlacedBlobs(within)}) placed`;
+  if (links.of === "heldBlobs")
+    return sql`SELECT ${joined(fields, ", ")} FROM ${placed} WHERE placed."schema" IS NOT NULL`;
+  const columns = [...fields, ...keysOf(within, groupsReadBy(links), verbatim("linkRow"))];
+  return sql`
+    SELECT DISTINCT ${joined(columns, ", ")} FROM ${placed}
+    JOIN (${sqlLinksHeldBy(links, within)}) linkRow ON linkRow._source = placed."blob"
+    WHERE placed."schema" IS NOT NULL`;
 }
 
 function sqlRowsPutTogether(expression: RowsPutTogether, rows: readonly Sql[], within: Scope): Sql {
@@ -444,12 +474,14 @@ function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
   switch (expression.of) {
     case "heldBlobs":
       return sqlLinked(expression, sqlHeldBlobs(within));
+    case "placedBlobs":
+      return sqlPlacedBlobs(within);
     case "rowsOf":
       return sqlRowsOfSchema(expression, within);
     case "rowsOfFunction":
       return sqlRowsOfFunction(expression, within);
     case "rowsOfObjects":
-      return refuseRowsOfObjects(expression);
+      return sqlLinked(expression, sqlObjectsOf(expression, within));
     case "rowsUnion":
       return sqlRowsPutTogether(
         expression,
@@ -542,6 +574,10 @@ export class TablesBackend {
     return this.#blobCountFilledUnder(linksOfBlobsDefinition);
   }
 
+  blobCountFilledOfPlacedBlobs(): number | undefined {
+    return this.#blobCountFilledUnder(placedBlobsDefinition);
+  }
+
   linksAmongFirst(blobCount: number, skippedBlobCount: number): Link<unknown>[] {
     const blobs = this.#run(
       sql`SELECT link FROM (${firstBlobs(blobCount)}) ORDER BY place LIMIT -1 OFFSET ${skippedBlobCount}`,
@@ -556,8 +592,17 @@ export class TablesBackend {
    *   often it is placed, and the count only grows, so two that fill the same table leave it whole.
    */
   fill<F extends ValueMap>(rowSchema: Schema<F>, placedObjects: Iterable<PlacedObject<F>>, blobCount: number): void {
-    const placed = sqlPlacingEach(rowSchema, placedObjects);
+    const placed = sqlPlacingEach(nameOf(rowSchema), rowSchema, placedObjects);
     runInTransactionOn(this.#connection, sqlFilling(definitionOf(rowSchema), blobCount, placed));
+  }
+
+  /**
+   * must: `placedBlobs` holds the row of every blob among the first `blobCount` that is placed after those
+   * the table was found filled with.
+   */
+  fillPlacedBlobs(placedBlobs: Iterable<PlacedObject<PlacedBlobData>>, blobCount: number): void {
+    const placed = sqlPlacingEach(placedBlobsTable, placedBlobSchema, placedBlobs);
+    runInTransactionOn(this.#connection, sqlFilling(placedBlobsDefinition, blobCount, placed));
   }
 
   /**

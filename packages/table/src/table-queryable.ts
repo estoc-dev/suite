@@ -11,13 +11,21 @@ import {
   BlobWithClosure,
   FunctionTable,
   type NamedFunction,
+  type PlacedBlobData,
+  placedBlobOf,
   type Queryable,
   type Rows,
   type RowsExpression,
 } from "@estoc/query";
 import { linksIn, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
-import { readsLinksOfBlobs, requireReadOfTables, rowsOfFunctionsReadBy, schemasOfTablesReadBy } from "./expression.ts";
+import {
+  readsLinksOfBlobs,
+  readsPlacedBlobs,
+  requireReadOfTables,
+  rowsOfFunctionsReadBy,
+  schemasOfTablesReadBy,
+} from "./expression.ts";
 import { type GivenRow, type PlacedObject, TablesBackend } from "./tables-backend.ts";
 
 /**
@@ -91,6 +99,7 @@ export class TableQueryable implements Queryable {
     for (const rowSchema of schemasOfTablesReadBy(expression)) await this.#fill(rowSchema, snapshot.blobCount);
     for (const namedFunction of functions) await this.#fillOfFunction(namedFunction, snapshot.blobCount);
     if (readsLinksOfBlobs(expression)) await this.#fillLinks(snapshot.blobCount);
+    if (readsPlacedBlobs(expression)) await this.#fillPlacedBlobs(snapshot.blobCount);
   }
 
   async #fillOfFunction<F extends ValueMap>(namedFunction: NamedFunction<F>, blobCount: number): Promise<void> {
@@ -113,6 +122,18 @@ export class TableQueryable implements Queryable {
     for (const link of this.#backend.linksAmongFirst(blobCount, filledBlobCount ?? 0))
       linksByBlob.set(link, linksIn(link, await readBlob(this.store, link)));
     this.#backend.fillLinks(linksByBlob, blobCount);
+  }
+
+  async #fillPlacedBlobs(blobCount: number): Promise<void> {
+    const filledBlobCount = this.#backend.blobCountFilledOfPlacedBlobs();
+    if (filledBlobCount !== undefined && filledBlobCount >= blobCount) return;
+    const skippedBlobCount = filledBlobCount ?? 0;
+    const placedBlobs: PlacedObject<PlacedBlobData>[] = [];
+    for (const [at, link] of this.#backend.linksAmongFirst(blobCount, skippedBlobCount).entries()) {
+      const place = skippedBlobCount + at + 1;
+      placedBlobs.push({ object: placedBlobOf(link, place, await readBlob(this.store, link)), place });
+    }
+    this.#backend.fillPlacedBlobs(placedBlobs, blobCount);
   }
 
   async #fill<F extends ValueMap>(rowSchema: Schema<F>, blobCount: number): Promise<void> {

@@ -1,4 +1,4 @@
-import type { Client, ListData } from "@estoc/app";
+import { type Client, type ListData, type OrderingFieldData, orderingFieldSchema } from "@estoc/app";
 import { decodeObject, type Field, type Link, memberOf, type Schema, type Value } from "@estoc/object";
 import { readSchema } from "./schema.ts";
 
@@ -31,16 +31,8 @@ export interface ListPage {
   readonly next?: number;
 }
 
-/**
- * why: a list sorted by no field is shown last row first, so that where it adds rows at its end, as one
- * of what a store records does, the newest come first.
- */
-export const isShownLastFirst = ({ order }: ListData) => order.length === 0;
-
-function spanFrom(near: number, step: number): [start: number, limit: number] {
-  const far = Math.max(near + step * pageSize, 0);
-  return [Math.min(near, far), Math.abs(far - near)];
-}
+export const orderOf = ({ order }: ListData): OrderingFieldData[] =>
+  order.map((bytes) => decodeObject(bytes, orderingFieldSchema).data);
 
 export async function readListPage(
   source: Source,
@@ -49,19 +41,13 @@ export async function readListPage(
   from: number | undefined,
   blobCount?: number,
 ): Promise<ListPage> {
-  const step = isShownLastFirst(list) ? -1 : 1;
-  const inOrderShown = <T>(front: T, end: T): [T, T] => (step > 0 ? [front, end] : [end, front]);
-  // why: where a list shown last row first begins is not known before it is read, and the runtime counts a
-  // negative start from the end of the list.
-  const page = await (from === undefined && step < 0
-    ? source.page(list.name, -pageSize, pageSize, blobCount)
-    : source.page(list.name, ...spanFrom(from ?? 0, step), blobCount));
-  const [near, far] = inOrderShown(page.start, page.start + page.rows.length);
-  const [first, last] = inOrderShown(0, page.rowCount);
+  const page = await source.page(list.name, from ?? 0, pageSize, blobCount);
+  const end = page.start + page.rows.length;
+  const fieldsOrdered = orderOf(list).map(({ field }) => field);
   // why: the fields a list is sorted by come first, so the order of its rows is read off the first columns.
   const shownColumns = [
-    ...list.order.flatMap((name) => columns.filter((column) => column.name === name)),
-    ...columns.filter(({ name }) => !list.order.includes(name)),
+    ...fieldsOrdered.flatMap((name) => columns.filter((column) => column.name === name)),
+    ...columns.filter(({ name }) => !fieldsOrdered.includes(name)),
   ];
   const rows = page.rows.map((bytes) => {
     const { data } = decodeObject(bytes, schema);
@@ -69,11 +55,11 @@ export async function readListPage(
   });
   return {
     columns: shownColumns,
-    rows: step > 0 ? rows : rows.reverse(),
+    rows,
     start: page.start,
     rowCount: page.rowCount,
     blobCount: page.blobCount,
-    ...(near !== first && { previous: Math.min(Math.max(near - step * pageSize, 0), page.rowCount) }),
-    ...(far !== last && { next: far }),
+    ...(page.start > 0 && { previous: Math.max(page.start - pageSize, 0) }),
+    ...(end < page.rowCount && { next: end }),
   };
 }

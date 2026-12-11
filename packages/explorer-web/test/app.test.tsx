@@ -20,6 +20,7 @@ import { App } from "../src/app.tsx";
 import type { LinkSource } from "../src/link-page.ts";
 import type { Source } from "../src/list-page.ts";
 import {
+  ascendingBy,
   entriesOf,
   entrySchema,
   type GivenAction,
@@ -173,14 +174,14 @@ describe("the page", () => {
     expect(textsOf(root, "header [aria-current]")).toEqual(["Entries"]);
   });
 
-  it("shows a column for each field of the row schema and a row for each row of the page, the last first", async () => {
+  it("shows a column for each field of the row schema and a row for each row of the page, in the order of the list", async () => {
     const root = show(sourceOf(listOf("Entries", entriesOf(3))));
     await vi.waitFor(() => expect(cellsOf(root)).toHaveLength(3));
     expect(textsOf(root, "th")).toEqual(["to", "name", "count"]);
     expect(cellsOf(root)).toEqual([
-      ["", "entry 2", "2"],
-      ["", "entry 1", "1"],
       ["", "entry 0", "0"],
+      ["", "entry 1", "1"],
+      ["", "entry 2", "2"],
     ]);
     expect(textsOf(root, ".turns")).toEqual(["Rows 1 to 3 of 3"]);
   });
@@ -207,30 +208,38 @@ describe("the page", () => {
     const root = show(sourceOf(listOf("Entries", []), listOf("Others", entriesOf(200))));
     await vi.waitFor(() => expect(cellsOf(root)).toHaveLength(50));
     expect(textsOf(root, "h1")).toEqual(["Others"]);
-    expect(cellsOf(root)[0]).toEqual(["", "entry 119", "119"]);
+    expect(cellsOf(root)[0]).toEqual(["", "entry 120", "120"]);
     expect(hrefsOf(root, ".turns a")).toEqual([
-      ["Previous", "#list=Others&from=170&blobCount=200"],
-      ["Next", "#list=Others&from=70&blobCount=200"],
+      ["Previous", "#list=Others&from=70&blobCount=200"],
+      ["Next", "#list=Others&from=170&blobCount=200"],
     ]);
-    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 200"]);
+    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 121 to 170 of 200"]);
   });
 
   it("shows another page once the fragment names it", async () => {
     const root = show(sourceOf(listOf("Entries", entriesOf(120)), listOf("Others", entriesOf(1))));
-    await vi.waitFor(() => expect(cellsOf(root)[0]).toEqual(["", "entry 119", "119"]));
+    await vi.waitFor(() => expect(cellsOf(root)[0]).toEqual(["", "entry 0", "0"]));
     await open("#list=Entries&from=70");
-    expect(cellsOf(root)[0]).toEqual(["", "entry 69", "69"]);
+    expect(cellsOf(root)[0]).toEqual(["", "entry 70", "70"]);
     await open("#list=Others");
     expect(cellsOf(root)).toEqual([["", "entry 0", "0"]]);
     expect(textsOf(root, "header [aria-current]")).toEqual(["Others"]);
   });
 
   it("says how a list is ordered", async () => {
-    const root = show(sourceOf(listOf("Sorted", entriesOf(2), ["name", "count"]), listOf("Unsorted", [])));
+    const root = show(
+      sourceOf(
+        listOf("Sorted", entriesOf(2), ascendingBy("name", "count")),
+        listOf("Newest", entriesOf(2), [{ field: "count", isDescending: true }, ...ascendingBy("name")]),
+        listOf("Unsorted", []),
+      ),
+    );
     await vi.waitFor(() => expect(cellsOf(root)[0]).toEqual(["entry 0", "0", ""]));
     expect(textsOf(root, "main > .note")).toEqual(["Sorted by name, count."]);
+    await open("#list=Newest");
+    expect(textsOf(root, "main > .note")).toEqual(["Sorted by count (descending), name."]);
     await open("#list=Unsorted");
-    expect(textsOf(root, "main > .note")).toEqual(["Sorted by no field. The last rows are shown first."]);
+    expect(textsOf(root, "main > .note")).toEqual(["Sorted by no field."]);
     expect(textsOf(root, ".card")).toEqual(["The page has no rows."]);
     expect(textsOf(root, ".turns")).toEqual(["0 rows"]);
   });
@@ -391,7 +400,7 @@ describe("the page", () => {
   it("shows nothing where a row leaves out a field, whatever every object inherits under its name", async () => {
     const vehicleSchema = schema("Vehicle", { name: string(), constructor: optional(string()) });
     const vehicles: ValueMap[] = [{ name: "One" }, { name: "Two", constructor: "Factory" }];
-    const root = show(sourceOf(listOf("Vehicles", vehicles, ["name"], vehicleSchema)));
+    const root = show(sourceOf(listOf("Vehicles", vehicles, ascendingBy("name"), vehicleSchema)));
     await vi.waitFor(() =>
       expect(cellsOf(root)).toEqual([
         ["One", ""],
@@ -402,18 +411,18 @@ describe("the page", () => {
 
   it("shows the page a link beside a page led to as the list was on that page, once more rows are written", async () => {
     const list = listOf("Entries", entriesOf(120));
-    location.hash = "#list=Entries&from=70";
+    location.hash = "#list=Entries&from=20";
     const root = show(sourceOf(list));
-    const previous = "#list=Entries&from=120&blobCount=120";
-    await vi.waitFor(() => expect(hrefsOf(root, ".turns a")[0]).toEqual(["Previous", previous]));
+    const next = "#list=Entries&from=70&blobCount=120";
+    await vi.waitFor(() => expect(hrefsOf(root, ".turns a")[1]).toEqual(["Next", next]));
     list.rows.push(...entriesOf(180).slice(120));
-    await open(previous);
+    await open(next);
     expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 120"]);
-    expect(cellsOf(root)[0]).toEqual(["", "entry 119", "119"]);
-    expect(hrefsOf(root, ".turns a")).toEqual([["Next", "#list=Entries&from=70&blobCount=120"]]);
-    await open("#list=Entries");
-    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 131 to 180 of 180"]);
-    expect(cellsOf(root)[0]).toEqual(["", "entry 179", "179"]);
+    expect(cellsOf(root)[0]).toEqual(["", "entry 70", "70"]);
+    expect(hrefsOf(root, ".turns a")).toEqual([["Previous", "#list=Entries&from=20&blobCount=120"]]);
+    await open("#list=Entries&from=70");
+    expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 180"]);
+    expect(hrefsOf(root, ".turns a")[1]).toEqual(["Next", "#list=Entries&from=120&blobCount=180"]);
   });
 
   it("says that the runtime gives no list of the name the fragment holds", async () => {
@@ -427,12 +436,12 @@ describe("the page", () => {
     const root = show({
       ...source,
       page: (list, start, limit) =>
-        start < 0 ? Promise.reject(new Error("the channel is closed")) : source.page(list, start, limit),
+        start === 0 ? Promise.reject(new Error("the channel is closed")) : source.page(list, start, limit),
     });
     await vi.waitFor(() => expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]));
     expect(textsOf(root, "header a")).toEqual(["Entries", "Actions"]);
     await open("#list=Entries&from=70");
-    expect(cellsOf(root)[0]).toEqual(["", "entry 69", "69"]);
+    expect(cellsOf(root)[0]).toEqual(["", "entry 70", "70"]);
     expect(textsOf(root, "[role=alert]")).toEqual([]);
   });
 
@@ -441,7 +450,7 @@ describe("the page", () => {
     const root = show({
       ...source,
       page: (list, start, limit) =>
-        start < 0 ? source.page(list, start, limit) : Promise.reject(new Error("the channel is closed")),
+        start === 0 ? source.page(list, start, limit) : Promise.reject(new Error("the channel is closed")),
     });
     await vi.waitFor(() => expect(cellsOf(root)).toHaveLength(50));
     await open("#list=Entries&from=70");

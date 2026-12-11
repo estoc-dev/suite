@@ -14,6 +14,7 @@ import {
   recordedSignatures,
 } from "@estoc/mailbox-service";
 import { identityVersions, peopleFunctions } from "@estoc/people";
+import { ascending } from "@estoc/query";
 import { earliestArrivals } from "@estoc/task";
 
 const environment: Options = { transports: [httpTransport] };
@@ -27,16 +28,23 @@ const environment: Options = { transports: [httpTransport] };
 export const explorerApp: App = {
   lists: [
     ...storeLists,
-    listOf(heldKeys, "Held Keys", ["key"]),
-    listOf(identityVersions, "Identity Versions", ["identifier", "at", "signedIdentity"]),
-    listOf(heldMailboxKeys, "Held Mailbox Keys", ["key"]),
-    listOf(recordedOutbounds, "Recorded Outbounds", ["at", "bundle", "mailbox"]),
-    listOf(earliestArrivals, "Earliest Arrivals", ["object"]),
-    listOf(locations, "Locations", ["identifier", "at", "service"]),
-    listOf(acknowledgements, "Acknowledgements", ["acceptance", "acknowledgement"]),
-    listOf(openedMailboxes, "Opened Mailboxes", ["transport", "acknowledgement"]),
-    listOf(recordedIdentityVersions, "Recorded Identity Versions", ["identifier", "signedIdentity"]),
-    listOf(recordedSignatures, "Recorded Signatures", ["object", "signature"]),
+    listOf(heldKeys, "Held Keys", [ascending("key")]),
+    listOf(identityVersions, "Identity Versions", [
+      ascending("identifier"),
+      ascending("at"),
+      ascending("signedIdentity"),
+    ]),
+    listOf(heldMailboxKeys, "Held Mailbox Keys", [ascending("key")]),
+    listOf(recordedOutbounds, "Recorded Outbounds", [ascending("at"), ascending("bundle"), ascending("mailbox")]),
+    listOf(earliestArrivals, "Earliest Arrivals", [ascending("object")]),
+    listOf(locations, "Locations", [ascending("identifier"), ascending("at"), ascending("service")]),
+    listOf(acknowledgements, "Acknowledgements", [ascending("acceptance"), ascending("acknowledgement")]),
+    listOf(openedMailboxes, "Opened Mailboxes", [ascending("transport"), ascending("acknowledgement")]),
+    listOf(recordedIdentityVersions, "Recorded Identity Versions", [
+      ascending("identifier"),
+      ascending("signedIdentity"),
+    ]),
+    listOf(recordedSignatures, "Recorded Signatures", [ascending("object"), ascending("signature")]),
   ],
   actions: [
     listedAction(generateKey, environment),

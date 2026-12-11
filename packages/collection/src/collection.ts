@@ -49,8 +49,6 @@ import {
 } from "./expression.ts";
 import { mappingOfIndex } from "./mapping.ts";
 
-export type FieldNames<F> = readonly (keyof F & string)[];
-
 export type RowsRead<F extends ValueMap> = Rows<F> | UniformCollection<F>;
 
 export type MembersRead<F extends ValueMap> = RowsRead<F> | Collection;

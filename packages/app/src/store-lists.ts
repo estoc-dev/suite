@@ -1,68 +1,35 @@
-import { type Collection, heldBlobs, recordedStatements, Stretch } from "@estoc/collection";
-import {
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  namedSchemaOf,
-  type Schema,
-  schemaOf,
-  type ValueMap,
-} from "@estoc/object";
-import { heldObjects } from "@estoc/query";
-import { integer, link, optional, schema } from "@estoc/schema";
-import type { Store } from "@estoc/store";
-import { type List, listOf, stretchIn } from "./list.ts";
+import type { EncodedObject, Schema } from "@estoc/object";
+import { ascending, descending, heldBlobs, heldObjects, placedBlobs } from "@estoc/query";
+import { integer, link, schema } from "@estoc/schema";
+import { recordSchema } from "@estoc/store";
+import { type List, listOf } from "./list.ts";
 
-async function heldBytesOf(store: Store, blob: Link<unknown>): Promise<Uint8Array> {
-  const bytes = await store.get(blob);
-  if (bytes === undefined) throw new Error(`the store lists ${blob} and does not hold it`);
-  return bytes;
-}
-
-/** must: `rowOf` says what the blob of its link alone tells, so a page is made from its own blobs alone. */
-function listInWrittenOrder<F extends ValueMap>(
-  name: string,
-  rowSchema: Schema<F>,
-  members: Collection,
-  rowOf: (link: Link<unknown>, bytes: Uint8Array) => F,
-): List<F> {
-  return {
-    name,
-    rowSchema,
-    order: [],
-    async page(store, snapshot, start, limit) {
-      const rowCount = await snapshot.memberCountOf(members);
-      const stretch = stretchIn(rowCount, start, limit);
-      const rows: Uint8Array[] = [];
-      for (const link of await snapshot.membersOf(members, new Stretch(stretch.start, stretch.count))) {
-        rows.push(encodeObject(rowSchema, rowOf(link, await heldBytesOf(store, link))).bytes);
-      }
-      return { start: stretch.start, rowCount, blobCount: snapshot.blobCount, rows };
-    },
-  };
-}
+const placedRecordSchema = schema("Placed Record", { object: link<EncodedObject>(), place: integer() });
 
 export const recordedStatementSchema = schema("Recorded Statement", {
   statement: link<EncodedObject>(),
   schema: link<Schema>(),
+  place: integer(),
 });
 
-const recordsList = listInWrittenOrder("Records", recordedStatementSchema, recordedStatements, (statement, bytes) => ({
-  statement: new LinkValue(statement),
-  schema: new LinkValue(schemaOf(bytes)),
-}));
-
-export const heldBlobSchema = schema("Held Blob", { blob: link(), size: integer(), schema: optional(link<Schema>()) });
-
-const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, heldBlobs, (blob, bytes) => {
-  const schema = namedSchemaOf(bytes);
-  return {
-    blob: new LinkValue(blob),
-    size: bytes.length,
-    ...(schema === undefined ? {} : { schema: new LinkValue(schema) }),
-  };
-});
+/**
+ * why: each statement is placed where its Record is and not where the statement is, since a statement
+ * may be held before the runtime records it, as one a stranger sent.
+ */
+const recordedStatementRows = placedBlobs
+  .rowsJoinedAt("blob", heldBlobs.rowsOf(recordSchema))
+  .rowsTaking(placedRecordSchema)
+  .fieldAt("object", "right", "object")
+  .fieldAt("place", "left", "place")
+  .rows()
+  .rowsJoinedWhere(heldObjects)
+  .same("object", "object")
+  .rows()
+  .rowsTaking(recordedStatementSchema)
+  .fieldAt("statement", "left", "object")
+  .fieldAt("schema", "right", "schema")
+  .fieldAt("place", "left", "place")
+  .rows();
 
 export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
 
@@ -74,8 +41,8 @@ export const heldLinks = heldObjects
   .rows();
 
 export const storeLists: readonly List[] = [
-  recordsList,
-  blobsList,
-  listOf(heldObjects, "Schemas", ["schema", "object"]),
-  listOf(heldLinks, "Links", ["target", "source"]),
+  listOf(recordedStatementRows, "Records", [descending("place")]),
+  listOf(placedBlobs, "Blobs", [descending("place")]),
+  listOf(heldObjects, "Schemas", [ascending("schema"), ascending("object")]),
+  listOf(heldLinks, "Links", [ascending("target"), ascending("source")]),
 ];

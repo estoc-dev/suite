@@ -11,4 +11,16 @@ describe("a connection opened on a database that `wasmMemoryDatabase` gave", () 
     runOn(connection, sql`INSERT INTO beside.items VALUES (1)`);
     expect(runOn(connection, sql`SELECT id FROM beside.items`)).toEqual([{ id: 1 }]);
   });
+
+  it("leaves the functions of another connection where it is closed again", async () => {
+    const database = await wasmMemoryDatabase();
+    const closed = database.open();
+    closed.defineFunctionNamed("first", () => 1);
+    closed.close();
+    const connection = database.open();
+    onTestFinished(() => connection.close());
+    connection.defineFunctionNamed("second", () => 2);
+    closed.close();
+    expect(runOn(connection, sql`SELECT second() AS result`)).toEqual([{ result: 2 }]);
+  });
 });

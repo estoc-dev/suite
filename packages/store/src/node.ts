@@ -43,6 +43,11 @@ class NodeConnection implements SqliteConnection {
     this.run("ATTACH DATABASE ? AS ?", [database?.name ?? memoryName, schemaName]);
   }
 
+  defineFunctionNamed(name: string, resultOf: (values: readonly SqliteValue[]) => SqliteValue): void {
+    // why: an integer comes to the function as a bigint only where it is told to take them so.
+    this.#database.function(name, { varargs: true }, (...values) => resultOf(values as SqliteValue[]));
+  }
+
   get isInTransaction(): boolean {
     return this.#database.isTransaction;
   }

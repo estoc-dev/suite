@@ -59,6 +59,9 @@ const receipt = schema("Receipt", { parcel: link<Parcel>(), at: integer() });
 const receipts = heldBlobs.rowsOf(receipt);
 const parcelOfReceipt = schema("Parcel Of Receipt", { parcel: link<Parcel>() });
 const receiptsOfParcels = receipts.rowsJoinedAt("parcel", parcels);
+const otherReceiptsOfParcels = heldBlobs
+  .rowsOf(schema("Other Receipt", { parcel: link<Parcel>(), at: integer() }))
+  .rowsJoinedAt("parcel", parcels);
 const moment = schema("Moment", { at: integer() });
 
 describe("rows taken of others", () => {
@@ -218,8 +221,15 @@ describe("rows taken of others", () => {
     expect(() => receipts.rowsTaking(moment).fieldAt("at", "parcel", "at")).toThrow(
       `${refusal} Receipt links to there`,
     );
-    const united = receiptsOfParcels.union(receiptsOfParcels);
+    const united = receiptsOfParcels.union(otherReceiptsOfParcels);
     expect(() => united.rowsTaking(moment).fieldAt("at", "left", "at")).toThrow(`${refusal} Entry links to there`);
+  });
+
+  it("take a field of what a link leads to where the rows read took it of the rows they read, or are put together of rows that tell rows of one schema there", () => {
+    const linkingParcels = parcels.rowsTaking(parcelOfReceipt).link("parcel").rows();
+    expect(linkingParcels.rowsTaking(moment).fieldAt("at", "parcel", "at").rows().rowSchema).toBe(moment);
+    const united = receiptsOfParcels.union(receipts.rowsWhere("at", 1).rowsJoinedAt("parcel", parcels));
+    expect(united.rowsTaking(moment).fieldAt("at", "left", "at").rows().rowSchema).toBe(moment);
   });
 
   it("take a field of the row on a side as they take one of the rows read: of its type, and none that it may leave out", () => {
@@ -1030,13 +1040,32 @@ describe("the rows that rows link to under a field", () => {
       parcels.expression,
     );
     expect(rowsLinkedAt(ordered.expression, "index")).toBeUndefined();
-    expect(rowsLinkedAt(ordered.union(ordered).expression, "row")).toBeUndefined();
+  });
+
+  it("are the rows read under a field that took their link, and those the rows read link to under a field it took", () => {
+    const pointer = schema("Pointer", { to: link() });
+    const taken = parcels.rowsTaking(takenParcel).field("to", "to").link("parcel").rows();
+    expect(rowsLinkedAt(taken.expression, "parcel")).toBe(parcels.expression);
+    expect(rowsLinkedAt(taken.expression, "to")).toBeUndefined();
+    const copied = parcels.orderedBy(ascending("at")).rowsTaking(pointer).field("to", "row").rows();
+    expect(rowsLinkedAt(copied.rowsWhere("to", new LinkValue(parcel.link)).expression, "to")).toBe(parcels.expression);
+    const ofRight = receiptsOfParcels.rowsTaking(pointer).fieldAt("to", "right", "to").rows();
+    expect(rowsLinkedAt(ofRight.expression, "to")).toBeUndefined();
+  });
+
+  it("are, of rows put together, those each of them links to put together, where these are of one schema", () => {
+    const light = parcels.rowsWhere("weight", 2);
+    const ordered = parcels.orderedBy(ascending("at")).union(light.orderedBy(ascending("at")));
+    expect(rowsLinkedAt(ordered.expression, "row")).toEqual(rowsUnion([parcels.expression, light.expression]));
+    const entries = receiptsOfParcels.union(otherReceiptsOfParcels);
+    expect(rowsLinkedAt(entries.expression, "right")).toEqual(rowsUnion([parcels.expression, parcels.expression]));
+    expect(rowsLinkedAt(entries.expression, "left")).toBeUndefined();
   });
 
   it("are none where the expression tells no rows there", () => {
     expect(rowsLinkedAt(parcels.expression, "to")).toBeUndefined();
     expect(rowsLinkedAt(receipts.expression, "parcel")).toBeUndefined();
-    expect(rowsLinkedAt(receiptsOfParcels.union(receiptsOfParcels).expression, "left")).toBeUndefined();
+    expect(rowsLinkedAt(destinations.expression, "to")).toBeUndefined();
     expect(rowsLinkedAt(receipts.rowsJoinedAt("parcel", heldBlobs).expression, "right")).toBeUndefined();
   });
 });

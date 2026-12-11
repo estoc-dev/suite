@@ -10,6 +10,7 @@ export interface SqliteConnection {
    *   else reads.
    */
   attach(schemaName: string, database?: SqliteDatabase): void;
+  defineFunctionNamed(name: string, resultOf: (values: readonly SqliteValue[]) => SqliteValue): void;
   readonly isInTransaction: boolean;
   close(): void;
 }

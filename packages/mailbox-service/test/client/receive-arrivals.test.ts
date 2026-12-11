@@ -286,6 +286,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
             throw new Error("the disk does not answer");
           },
           attach: (schemaName, attached) => connection.attach(schemaName, attached),
+          defineFunctionNamed: (name, resultOf) => connection.defineFunctionNamed(name, resultOf),
           get isInTransaction() {
             return connection.isInTransaction;
           },

@@ -160,6 +160,7 @@ describe("the source at a snapshot of a store", () => {
             return connection.run(statement, values);
           },
           attach: (schemaName, database) => connection.attach(schemaName, database),
+          defineFunctionNamed: (name, resultOf) => connection.defineFunctionNamed(name, resultOf),
           get isInTransaction() {
             return connection.isInTransaction;
           },

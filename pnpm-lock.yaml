@@ -896,8 +896,8 @@ importers:
         specifier: workspace:*
         version: link:../schema
       '@sqlite.org/sqlite-wasm':
-        specifier: 3.54.1-build1
-        version: 3.54.1-build1
+        specifier: 3.55.0-build1
+        version: 3.55.0-build1
     devDependencies:
       '@types/node':
         specifier: ^26.6.2
@@ -1282,8 +1282,8 @@ packages:
     peerDependencies:
       solid-js: ^2.0.3
 
-  '@sqlite.org/sqlite-wasm@3.54.1-build1':
-    resolution: {integrity: sha512-foW427VBLJ3G87bsnvQTZCc9zYe0Fq1wH0pz1I6BlKLKXcArIAyTkHtq0iT2llmhcMQt9T/p6l5PpQQh+6O8uQ==}
+  '@sqlite.org/sqlite-wasm@3.55.0-build1':
+    resolution: {integrity: sha512-2ajHNbyUy2uYQRSRJzHOV/AofeV2Cf0EuXg/3oCvlvJa7QXurx2BEn5YiDsCpnUcilXbtc178Tf5um1ZpYZ5BA==}
     engines: {node: '>=22'}
 
   '@tybys/wasm-util@0.10.5':
@@ -2101,7 +2101,7 @@ snapshots:
       seroval-plugins: 1.8.0(seroval@1.8.2)
       solid-js: 2.0.3
 
-  '@sqlite.org/sqlite-wasm@3.54.1-build1': {}
+  '@sqlite.org/sqlite-wasm@3.55.0-build1': {}
 
   '@tybys/wasm-util@0.10.5':
     dependencies:

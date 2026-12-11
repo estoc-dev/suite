@@ -1,5 +1,5 @@
 import { answerCalls, answerTo } from "@estoc/channel";
-import { type CollectionQueryable, heldObjectSchema, NamedFunction, recordedStatements } from "@estoc/collection";
+import type { CollectionQueryable } from "@estoc/collection";
 import {
   decodeObject,
   type EncodedObject,
@@ -12,6 +12,7 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
+import { heldObjectSchema, NamedFunction, recordedStatements } from "@estoc/query";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";

@@ -1,9 +1,10 @@
-import { ascending, CollectionQueryable } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, linkOf, readObject } from "@estoc/object";
+import { ascending } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
-import { functionsMade, heldLinksIn, indexOverObjects } from "../../collection/test/objects.ts";
+import { functionsMade, heldLinksIn, rowsOverObjects } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { type Reading, recordedWrittenObjects, type Task, Tasks, writtenObjectsOf } from "../src/index.ts";
 
@@ -11,7 +12,7 @@ const noteSchema = schema("Note", { text: string() });
 
 const listedSchema = schema("Listed", { text: string(), note: link() });
 
-const listedNotes = indexOverObjects(
+const listedNotes = rowsOverObjects(
   recordedWrittenObjects.linksAt("object"),
   noteSchema,
   listedSchema,

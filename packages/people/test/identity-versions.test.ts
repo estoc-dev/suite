@@ -1,6 +1,7 @@
-import { CollectionQueryable, FunctionTable, failureSchema, type UniformCollection } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, failureSchema, uniformCollectionOf } from "@estoc/collection";
 import { ed25519, eip191, type SignedIdentityObject } from "@estoc/identity";
 import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
+import type { Rows } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
@@ -38,12 +39,12 @@ describe("the identity version of a signed identity", () => {
   );
 });
 
-async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<IdentityVersionData>) {
+async function readingOf(queryable: CollectionQueryable, collection: Rows<IdentityVersionData>) {
   const snapshot = queryable.sourceAt(await queryable.store.snapshot());
   const data: IdentityVersionData[] = [];
   for (const row of await snapshot.rowsOf(collection)) data.push(row.data);
   const failedInputs: Link<unknown>[] = [];
-  for (const failure of await snapshot.rowsOf(collection.results.rowsOf(failureSchema)))
+  for (const failure of await snapshot.rowsOf(uniformCollectionOf(collection).results.rowsOf(failureSchema)))
     failedInputs.push(failure.data.input.link);
   return { data, failedInputs };
 }

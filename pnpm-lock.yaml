@@ -38,6 +38,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -132,9 +135,6 @@ importers:
       '@estoc/app':
         specifier: workspace:*
         version: link:../app
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/correspondence':
         specifier: workspace:*
         version: link:../correspondence
@@ -156,6 +156,9 @@ importers:
       '@estoc/people':
         specifier: workspace:*
         version: link:../people
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -169,6 +172,9 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
+      '@estoc/collection':
+        specifier: workspace:*
+        version: link:../collection
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -300,6 +306,9 @@ importers:
       '@estoc/people':
         specifier: workspace:*
         version: link:../people
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -352,6 +361,9 @@ importers:
       '@estoc/people':
         specifier: workspace:*
         version: link:../people
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -522,9 +534,6 @@ importers:
 
   packages/keyring:
     dependencies:
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -534,6 +543,9 @@ importers:
       '@estoc/people':
         specifier: workspace:*
         version: link:../people
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -544,6 +556,9 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/collection':
+        specifier: workspace:*
+        version: link:../collection
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -566,6 +581,9 @@ importers:
       '@estoc/collection':
         specifier: workspace:*
         version: link:../collection
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -587,12 +605,12 @@ importers:
       '@estoc/bundle':
         specifier: workspace:*
         version: link:../bundle
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -609,6 +627,9 @@ importers:
         specifier: ^2.4.0
         version: 2.4.0
     devDependencies:
+      '@estoc/collection':
+        specifier: workspace:*
+        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -651,6 +672,9 @@ importers:
       '@estoc/people':
         specifier: workspace:*
         version: link:../people
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -682,12 +706,12 @@ importers:
       '@estoc/app':
         specifier: workspace:*
         version: link:../app
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -698,6 +722,9 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
+      '@estoc/collection':
+        specifier: workspace:*
+        version: link:../collection
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -781,15 +808,15 @@ importers:
 
   packages/people:
     dependencies:
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -797,6 +824,9 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/collection':
+        specifier: workspace:*
+        version: link:../collection
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -915,6 +945,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/query':
+        specifier: workspace:*
+        version: link:../query
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema

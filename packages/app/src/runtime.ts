@@ -1,13 +1,8 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
-import {
-  ascending,
-  type CollectionQueryable,
-  heldObjects,
-  type Source,
-  type UniformCollection,
-} from "@estoc/collection";
+import type { CollectionQueryable, Source } from "@estoc/collection";
 import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
+import { ascending, heldObjects, type Rows } from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
@@ -34,7 +29,7 @@ import type { Trigger } from "./trigger.ts";
 /** why: each row holds another link under `field`, so the count of rows is the count of links. */
 async function linkPageOf<N extends string>(
   snapshot: Source,
-  rows: UniformCollection<{ readonly [K in N]: LinkValue<unknown> }>,
+  rows: Rows<{ readonly [K in N]: LinkValue<unknown> }>,
   field: N,
   start: number,
   limit: number,

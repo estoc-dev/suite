@@ -19,6 +19,7 @@
     "@estoc/mailbox-service": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/people": "workspace:*",
+    "@estoc/query": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/task": "workspace:*",

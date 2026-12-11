@@ -6,6 +6,7 @@ import {
   type RowsOfEachGroup,
   type RowsOfFunction,
   type RowsOfGroup,
+  type RowsOfObjects,
   type RowsUnion,
   rowsLinkedAt,
 } from "@estoc/query";
@@ -66,6 +67,7 @@ function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
   switch (expression.of) {
     case "rowsOf":
     case "rowsOfFunction":
+    case "rowsOfObjects":
       return rowsReadByMembers(expression.members);
     case "rowsUnion":
       return expression.rows;
@@ -248,16 +250,27 @@ function requireStatementOfEach(expression: RowsExpression): void {
   for (const rows of rowsReadBy(expression)) requireStatementOfEach(rows);
 }
 
-/** why: a statement runs no function, and no table is filled of what one gives. */
-export function refuseRowsOfFunction({ rowSchema, name }: RowsOfFunction<unknown>): never {
-  throw new Error(
-    `rows of ${rowSchema.document.title} are given by the function named ${name}, and tables read no rows that a function gives`,
-  );
+type RowsOfNoTable = RowsOfFunction<MembersExpression> | RowsOfObjects<MembersExpression>;
+
+export const isOfNoTable = (expression: RowsExpression): expression is RowsOfNoTable =>
+  expression.of === "rowsOfFunction" || expression.of === "rowsOfObjects";
+
+/**
+ * why: a statement runs no function, and no table is filled of what one gives, nor of the schema
+ * that each blob names.
+ */
+export function refuseRowsOfNoTable(expression: RowsOfNoTable): never {
+  const { title } = expression.rowSchema.document;
+  if (expression.of === "rowsOfFunction")
+    throw new Error(
+      `rows of ${title} are given by the function named ${expression.name}, and tables read no rows that a function gives`,
+    );
+  throw new Error(`rows of ${title} tell the schema that each blob names, and tables read no such rows`);
 }
 
-function requireNoRowsOfFunctionIn(expression: RowsExpression): void {
-  if (expression.of === "rowsOfFunction") refuseRowsOfFunction(expression);
-  for (const rows of rowsReadBy(expression)) requireNoRowsOfFunctionIn(rows);
+function requireTableOfEachIn(expression: RowsExpression): void {
+  if (isOfNoTable(expression)) refuseRowsOfNoTable(expression);
+  for (const rows of rowsReadBy(expression)) requireTableOfEachIn(rows);
 }
 
 function requireEachGroupAtHand(expression: RowsExpression): void {
@@ -265,9 +278,9 @@ function requireEachGroupAtHand(expression: RowsExpression): void {
     throw new Error(`the rows of a group of ${rowSchema.document.title} are read outside what is given of each group`);
 }
 
-/** why: a function is looked for in the whole expression first, so rows that one gives are refused as such wherever they stand. */
+/** why: rows that no table holds are looked for in the whole expression first, so they are refused as such wherever they stand. */
 export function requireReadOfTables(expression: RowsExpression): void {
-  requireNoRowsOfFunctionIn(expression);
+  requireTableOfEachIn(expression);
   requireEachGroupAtHand(expression);
   requireStatementOfEach(expression);
 }

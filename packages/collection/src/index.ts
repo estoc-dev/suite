@@ -4,6 +4,7 @@ export {
   type EntryData,
   type FunctionName,
   type HeldBlob,
+  heldObjectSchema,
   type ItemData,
   NamedFunction,
   type OrderedRowData,
@@ -17,14 +18,17 @@ export {
   heldObjects,
   heldObjectsOf,
   type Index,
+  type MembersRead,
   type PartialUniformCollection,
+  type RowsRead,
   recordedStatements,
   type UniformCollection,
+  uniformCollectionOf,
 } from "./collection.ts";
 export { type CollectionData, type CollectionObject, collectionOf, collectionSchema } from "./collection-object.ts";
 export { CollectionQueryable } from "./collection-queryable.ts";
 export { type GroupData, type GroupObject, type GroupOfRows, groupSchema, readGroupOfRows } from "./group.ts";
-export { FunctionTable, heldObjectSchema } from "./mapping.ts";
+export { FunctionTable } from "./mapping.ts";
 export type {
   KeptObject,
   KeptOutcome,

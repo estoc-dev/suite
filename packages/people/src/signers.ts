@@ -1,6 +1,6 @@
-import type { EntryData, UniformCollection } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
 import type { EncodedObject, LinkValue } from "@estoc/object";
+import type { EntryData, Rows } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { identityVersions } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureFields, verifiedSignatureSchema } from "./verified-signatures.ts";
@@ -29,10 +29,10 @@ const signatureWithIdentitySchema = schema("Verified Signature With Identity", {
 });
 
 export function signaturesBySignersAmong(
-  signaturesWithIdentities: UniformCollection<
+  signaturesWithIdentities: Rows<
     EntryData<VerifiedSignatureData, EncodedObject<{ readonly identity: LinkValue<unknown> }>>
   >,
-): UniformCollection<VerifiedSignatureData> {
+): Rows<VerifiedSignatureData> {
   return signaturesWithIdentities
     .rowsTaking(signatureWithIdentitySchema)
     .fieldAt("identifier", "left", "identifier")

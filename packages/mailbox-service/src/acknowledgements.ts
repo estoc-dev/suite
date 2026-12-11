@@ -1,6 +1,6 @@
-import { ascending, heldBlobs, type UniformCollection } from "@estoc/collection";
 import { type EncodedObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
 import { verifiedSignaturesOf } from "@estoc/people";
+import { ascending, heldBlobs, type Rows } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { type Reading, recordedWrittenObjects } from "@estoc/task";
 import { openedMailboxes } from "./opened-mailboxes.ts";
@@ -23,7 +23,7 @@ export const acknowledgements = signedAcknowledgements
   .rows();
 
 async function leastAcknowledgementAmong<F extends ValueMap & { readonly acknowledgement: LinkValue<unknown> }>(
-  rows: UniformCollection<F>,
+  rows: Rows<F>,
   reading: Reading,
 ): Promise<Link<unknown> | undefined> {
   const [least] = await reading.snapshot.rowsInOrderOf(

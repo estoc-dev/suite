@@ -1,6 +1,7 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { CollectionQueryable, FunctionTable, type NamedFunction } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { type EncodedObject, encodeObject, LinkValue, linkOf, rootSchema, type ValueMap } from "@estoc/object";
+import type { NamedFunction } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";

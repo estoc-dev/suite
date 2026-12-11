@@ -1,10 +1,17 @@
 import { type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
-import { entrySchema, type JoinReach, rowsJoinedAt, rowsLinkedAt, rowsOfSchema, TakenFields } from "@estoc/query";
+import {
+  entrySchema,
+  heldObjectSchema,
+  type JoinReach,
+  rowsJoinedAt,
+  rowsLinkedAt,
+  rowsOfSchema,
+  TakenFields,
+} from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import type { RowsExpression } from "../src/expression.ts";
 import {
-  heldObjectSchema,
   type Mapping,
   mappingNamed,
   mappingOf,

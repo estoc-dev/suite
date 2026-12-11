@@ -14,6 +14,8 @@ import {
 import {
   entrySchema,
   type FunctionName,
+  type HeldObjectData,
+  heldObjectSchema,
   itemSchema,
   type JoinReach,
   type NamedFunction,
@@ -126,11 +128,9 @@ export function mappingOf<F extends ValueMap>(rows: Schema<F>): Mapping<F> {
   return { definition: encodeObject(rowsOfSchemaSchema, { rows: linkTo(rows) }), boundTo: () => bound };
 }
 
-export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), object: link() });
-
 const rowsOfObjectsSchema = schema("Rows Of Objects", { rows: link<Schema>() });
 
-export const mappingOfObjects: Mapping<DataOf<typeof heldObjectSchema>> = {
+export const mappingOfObjects: Mapping<HeldObjectData> = {
   definition: encodeObject(rowsOfObjectsSchema, { rows: linkTo(heldObjectSchema) }),
   boundTo: () => ({
     async *rowsOf({ link, namedSchema }) {

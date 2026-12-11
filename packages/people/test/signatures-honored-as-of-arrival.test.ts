@@ -1,6 +1,7 @@
-import { ascending, CollectionQueryable, FunctionTable, heldBlobs, type UniformCollection } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, uniformCollectionOf } from "@estoc/collection";
 import { ed25519, eip191, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { ascending, heldBlobs, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -30,7 +31,7 @@ const signedNoteSchema = schema("Signed Note", {
   text: string(),
 });
 
-const signedNotesAmong = (verifiedSignatures: UniformCollection<VerifiedSignatureData>) =>
+const signedNotesAmong = (verifiedSignatures: Rows<VerifiedSignatureData>) =>
   verifiedSignatures
     .rowsJoinedAt("object", heldBlobs.rowsOf(noteSchema))
     .rowsTaking(signedNoteSchema)
@@ -70,7 +71,7 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
   return queryable;
 }
 
-async function rowsIn(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
+async function rowsIn(queryable: CollectionQueryable, collection: Rows<VerifiedSignatureData>) {
   const rows: VerifiedSignatureData[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
@@ -81,7 +82,7 @@ async function rowsIn(queryable: CollectionQueryable, collection: UniformCollect
 
 const signaturesIn = async (
   queryable: CollectionQueryable,
-  collection: UniformCollection<VerifiedSignatureData> = signaturesHonoredAsOfArrival,
+  collection: Rows<VerifiedSignatureData> = signaturesHonoredAsOfArrival,
 ) => (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
 
 describe("the signatures honored as of when each came, among verified ones", () => {
@@ -133,7 +134,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
     await write(queryable, second);
     expect(await signaturesIn(queryable)).toEqual([]);
-    expect(signaturesHonoredAsOfArrival.isMonotone).toBe(false);
+    expect(uniformCollectionOf(signaturesHonoredAsOfArrival).isMonotone).toBe(false);
   });
 
   it("hold, of two signatures by one key, the one that came before an identity version that takes the key out, and not the one that came after", async () => {

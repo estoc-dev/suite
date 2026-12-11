@@ -1,11 +1,4 @@
-import {
-  ascending,
-  type CollectionQueryable,
-  collectionOf,
-  heldBlobs,
-  type Source,
-  type UniformCollection,
-} from "@estoc/collection";
+import { type CollectionQueryable, collectionOf, type Source, uniformCollectionOf } from "@estoc/collection";
 import {
   ed25519,
   eip191,
@@ -15,6 +8,7 @@ import {
   type SignedIdentityObject,
 } from "@estoc/identity";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { ascending, heldBlobs, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -42,7 +36,7 @@ const signedNoteSchema = schema("Signed Note", {
   text: string(),
 });
 
-const signedNotesAmong = (verifiedSignatures: UniformCollection<VerifiedSignatureData>) =>
+const signedNotesAmong = (verifiedSignatures: Rows<VerifiedSignatureData>) =>
   verifiedSignatures
     .rowsJoinedAt("object", heldBlobs.rowsOf(noteSchema))
     .rowsTaking(signedNoteSchema)
@@ -70,18 +64,16 @@ async function write(
   });
 }
 
-async function rowsOfSource(source: Source, collection: UniformCollection<VerifiedSignatureData>) {
+async function rowsOfSource(source: Source, collection: Rows<VerifiedSignatureData>) {
   const rows: VerifiedSignatureData[] = [];
   for (const { data } of await source.rowsInOrderOf(collection.orderedBy(ascending("signature")))) rows.push(data);
   return rows;
 }
 
-const rowsIn = async (
-  queryable: CollectionQueryable,
-  collection: UniformCollection<VerifiedSignatureData> = honoredSignatures,
-) => rowsOfSource(queryable.sourceAt(await queryable.store.snapshot()), collection);
+const rowsIn = async (queryable: CollectionQueryable, collection: Rows<VerifiedSignatureData> = honoredSignatures) =>
+  rowsOfSource(queryable.sourceAt(await queryable.store.snapshot()), collection);
 
-const signaturesIn = async (queryable: CollectionQueryable, collection?: UniformCollection<VerifiedSignatureData>) =>
+const signaturesIn = async (queryable: CollectionQueryable, collection?: Rows<VerifiedSignatureData>) =>
   (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
 
 async function writeCollection(
@@ -176,7 +168,7 @@ describe("the honored signatures among verified ones", () => {
     expect(await signaturesIn(queryable)).toEqual(sortedLinksOf([byLaptop, byPhone]));
     await write(queryable, second);
     expect(await signaturesIn(queryable)).toEqual([byPhone.link]);
-    expect(honoredSignatures.isMonotone).toBe(false);
+    expect(uniformCollectionOf(honoredSignatures).isMonotone).toBe(false);
   });
 
   it("hold rows of the verified signatures they are among, and of no other signature that is honored", async () => {

@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { ascending, CollectionQueryable } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -10,10 +10,11 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
+import { ascending } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
-import { functionsMade, indexOverObjects, recordedStatementsIn } from "../../collection/test/objects.ts";
+import { functionsMade, recordedStatementsIn, rowsOverObjects } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 
@@ -93,7 +94,7 @@ describe("an object slipped into a bundle", () => {
   });
 
   it("is not among what the receiver recorded when it is in the closure of the bundle's root, though it is of a schema the receiver writes", async () => {
-    const writtenContacts = indexOverObjects(
+    const writtenContacts = rowsOverObjects(
       recordedWrittenObjects.linksAt("object"),
       contactSchema,
       contactSchema,

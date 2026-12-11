@@ -1,7 +1,7 @@
-import { descending, heldBlobs } from "@estoc/collection";
 import { identityKit, type Signature } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import { honoredSignaturesAmong, verifiedSignaturesOf } from "@estoc/people";
+import { descending, heldBlobs } from "@estoc/query";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
 import { serviceSchema } from "./schemas.ts";

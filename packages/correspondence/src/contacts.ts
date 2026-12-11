@@ -1,7 +1,7 @@
-import { recordedStatements } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import type { EncodedObject } from "@estoc/object";
+import { recordedStatements } from "@estoc/query";
 import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { contactSchema } from "./contact.ts";
 import { honoredCardsAmong } from "./honored-cards.ts";

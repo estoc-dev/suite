@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import { ascending, heldBlobs, NamedFunction, type Rows, rowsInOrderOf } from "@estoc/query";
+import { ascending, heldBlobs, heldObjects, NamedFunction, type Rows, rowsInOrderOf } from "@estoc/query";
 import { array, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
@@ -110,6 +110,26 @@ describe("the rows a table queryable reads", () => {
       cards.union(given),
       cards.rowsJoinedAt("to", given),
       given.rowsJoinedAtClosureOf("to", heldBlobs),
+    ];
+    for (const rows of reading) {
+      await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are refused where they tell the schema each blob names, or any rows they read do, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal = "rows of Held Object tell the schema that each blob names, and tables read no such rows";
+
+    const reading: readonly Rows<ValueMap>[] = [
+      heldObjects,
+      heldObjects.rowsWhere("schema", new LinkValue(card.link)),
+      heldObjects.linksAt("object").rowsOf(card),
+      cards.rowsJoinedAt("to", heldObjects),
+      heldObjects.rowsJoinedAtLinksOf("object", heldBlobs),
     ];
     for (const rows of reading) {
       await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);

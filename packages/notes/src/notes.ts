@@ -1,11 +1,11 @@
-import { ascending, descending, recordedStatements, type UniformCollection } from "@estoc/collection";
+import { ascending, descending, type Rows, recordedStatements } from "@estoc/query";
 import { type NoteVersionData, noteSchema, noteVersionSchema } from "./schema.ts";
 
 export const notes = recordedStatements.rowsOf(noteSchema);
 
 export const noteVersions = recordedStatements.rowsOf(noteVersionSchema);
 
-export const currentNoteVersions: UniformCollection<NoteVersionData> = noteVersions
+export const currentNoteVersions: Rows<NoteVersionData> = noteVersions
   .groupedBy("note")
   .rowsOfEachGroup((versions) =>
     versions

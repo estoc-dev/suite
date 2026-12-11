@@ -9,7 +9,7 @@ import {
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
-import { integer, link, optional, schema } from "@estoc/schema";
+import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
 import type { FunctionName, NamedFunction } from "./named-function.ts";
 
 export interface RowsGiven<F extends ValueMap = ValueMap> {
@@ -43,6 +43,15 @@ export interface RowsOfFunction<M, F extends ValueMap = ValueMap> extends RowsGi
   readonly of: "rowsOfFunction";
   readonly members: M;
   readonly name: FunctionName;
+}
+
+export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), object: link() });
+
+export type HeldObjectData = DataOf<typeof heldObjectSchema>;
+
+export interface RowsOfObjects<M, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsOfObjects";
+  readonly members: M;
 }
 
 export type ComparedValue = LinkValue<unknown> | string | number | boolean;
@@ -233,6 +242,7 @@ export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
 export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOfSchema<MembersExpression, F>
   | RowsOfFunction<MembersExpression, F>
+  | RowsOfObjects<MembersExpression, F>
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
@@ -473,6 +483,12 @@ export const rowsOfFunction = <M, F extends ValueMap>(
   members: M,
   { name, rows }: NamedFunction<F>,
 ): RowsOfFunction<M, F> => ({ of: "rowsOfFunction", members, name, rowSchema: rows });
+
+export const rowsOfObjects = <M>(members: M): RowsOfObjects<M, HeldObjectData> => ({
+  of: "rowsOfObjects",
+  members,
+  rowSchema: heldObjectSchema,
+});
 
 export function linksAt<R extends RowsGiven>(rows: R, field: string): LinksAt<R> {
   requireLinkAt(rows.rowSchema, field);

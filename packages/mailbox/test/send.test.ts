@@ -1,5 +1,6 @@
-import { ascending, CollectionQueryable } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
+import { ascending } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";

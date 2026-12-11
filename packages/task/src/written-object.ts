@@ -1,5 +1,5 @@
-import { recordedStatements, type UniformCollection } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type Rows, recordedStatements } from "@estoc/query";
 import { type DataOf, link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { Batch } from "@estoc/store";
 
@@ -22,5 +22,4 @@ export function writtenObjectsOf(
   };
 }
 
-export const recordedWrittenObjects: UniformCollection<WrittenObjectData> =
-  recordedStatements.rowsOf(writtenObjectSchema);
+export const recordedWrittenObjects: Rows<WrittenObjectData> = recordedStatements.rowsOf(writtenObjectSchema);

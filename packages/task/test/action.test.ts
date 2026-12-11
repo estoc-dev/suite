@@ -1,6 +1,7 @@
 import { runInNewContext } from "node:vm";
-import { ascending, CollectionQueryable, heldObjectsOf, type Source } from "@estoc/collection";
+import { CollectionQueryable, heldObjectsOf, type Source } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { ascending } from "@estoc/query";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";

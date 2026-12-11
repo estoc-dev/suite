@@ -1,4 +1,4 @@
-import { ascending, CollectionQueryable, recordedStatements } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -8,15 +8,11 @@ import {
   readObject,
   readObjectNaming,
 } from "@estoc/object";
+import { ascending, recordedStatements } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
-import {
-  functionGiving,
-  functionsMade,
-  indexOverObjects,
-  recordedStatementsIn,
-} from "../../collection/test/objects.ts";
+import { functionGiving, functionsMade, recordedStatementsIn, rowsOverObjects } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
 import { readingOf } from "./tasks.ts";
@@ -57,7 +53,7 @@ describe("a store given a batch with roots and statements", () => {
 
 describe("an index over records", () => {
   it("gives, of the snapshot of a reading, rows that link to what the reading reads", async () => {
-    const takenStatements = indexOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
+    const takenStatements = rowsOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
     const queryable = newQueryable();
     const alice = card("Alice");
     await queryable.store.commit({ roots: [alice.link], blobs: [alice.bytes, ...cardSchema.blobs] });
@@ -70,7 +66,7 @@ describe("an index over records", () => {
 });
 
 describe("an index over written objects", () => {
-  const writtenNames = indexOverObjects(
+  const writtenNames = rowsOverObjects(
     recordedWrittenObjects.linksAt("object"),
     cardSchema,
     namedSchema,
@@ -115,7 +111,7 @@ describe("an index over written objects", () => {
 
   it("reads of a later snapshot only what was recorded since, among statements of other schemas", async () => {
     const readNames: string[] = [];
-    const index = indexOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => {
+    const index = rowsOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => {
       readNames.push(data.name);
       return [{ name: data.name, at: 0 }];
     });
@@ -135,7 +131,7 @@ describe("an index over written objects", () => {
   });
 
   it("gives the rows of an object once that was written again, which is recorded with the time of each", async () => {
-    const index = indexOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => [
+    const index = rowsOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => [
       { name: data.name, at: 0 },
     ]);
     const queryable = newQueryable();

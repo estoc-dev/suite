@@ -1,13 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  ascending,
-  CollectionQueryable,
-  FunctionTable,
-  heldBlobs,
-  NamedFunction,
-  recordedStatements,
-} from "@estoc/collection";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import { ascending, heldBlobs, NamedFunction, recordedStatements } from "@estoc/query";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";

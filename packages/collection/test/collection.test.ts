@@ -9,7 +9,7 @@ import {
   objectFormat,
   readObject,
 } from "@estoc/object";
-import { placedBlobs } from "@estoc/query";
+import { heldObjects, placedBlobs } from "@estoc/query";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store, sendableBlobs } from "@estoc/store";
 import { assert, describe, expect, it, test } from "vitest";
@@ -106,14 +106,25 @@ describe("a collection that a store holds", () => {
     expect(await Promise.all(textsByCollection)).toEqual([["soup"]]);
   });
 
-  it("gives no rows of Placed Blob, as its members have no place in the store", async () => {
+  it("refuses rows of Placed Blob, as a Collection gives its members no place, whether or not there is a group", async () => {
     const queryable = newQueryable();
-    const soup = note("soup");
-    await keepIn(queryable, [soup]);
-    const collection = await collectionIn(queryable, [soup.link]);
-    await expect(collection.rowsOf(placedBlobs)).rejects.toThrow(
-      "a place is that of a blob in the store, and the members of a Collection are given none",
-    );
+    const [soup, attachment] = [note("soup"), utf8("an attachment")];
+    const [attachments, notes] = [collectionOf([linkOf(attachment)]), collectionOf([soup.link])];
+    await keepIn(queryable, [soup, attachments, notes], [attachment]);
+    const placedObjects = heldObjects
+      .groupedBy("schema")
+      .rowsOfEachGroup((group) => placedBlobs.rowsJoinedWhere(group).same("blob", "object").rows());
+    const refusal = "a place is that of a blob in the store, and the members of a Collection are given none";
+
+    const snapshot = await queryable.store.snapshot();
+    const objects = await queryable.rowsOf(snapshot, heldObjects);
+    expect(await queryable.rowsOf(snapshot, placedObjects)).toHaveLength(objects.length);
+    for (const { link } of [attachments, notes]) {
+      const collection = await queryable.sourceOfCollection(link);
+      await expect(collection.rowsOf(placedObjects)).rejects.toThrow(refusal);
+      await expect(collection.memberCountOf(placedObjects)).rejects.toThrow(refusal);
+      await expect(collection.membersOf(placedObjects)).rejects.toThrow(refusal);
+    }
   });
 
   it("is refused where the object is written to another schema", async () => {

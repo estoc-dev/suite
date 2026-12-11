@@ -159,9 +159,18 @@ export class Source {
    */
   #readable<E extends MembersExpression>(members: E): E {
     requireEachGroupAtHand(members);
-    for (const read of membersReadWithin(members))
+    for (const read of membersReadWithin(members)) {
       if (read.of === "rowsOfFunction") mappingOfIndex(read).boundTo(this.#functions);
+      if (read.of === "placedBlobs") this.#blobsOfSnapshot();
+    }
     return members;
+  }
+
+  #blobsOfSnapshot(): Extract<HeldMembersQuery, { readonly of: "blobs" }> {
+    const blobs = this.#blobs;
+    if (blobs.of === "listed")
+      throw new Error("a place is that of a blob in the store, and the members of a Collection are given none");
+    return blobs;
   }
 
   async #objectsOf<F extends ValueMap>(rows: RowsExpression<F>, read: ReadAtHand): Promise<EncodedObject<F>[]> {
@@ -319,9 +328,7 @@ export class Source {
    * read, as ordered rows are, and kept as the outcome of no step.
    */
   async #placedBlobs(): Promise<ListedQuery> {
-    const blobs = this.#blobs;
-    if (blobs.of === "listed")
-      throw new Error("a place is that of a blob in the store, and the members of a Collection are given none");
+    const blobs = this.#blobsOfSnapshot();
     const sizedBlobs = await this.#outcomeRowsOf(blobs, mappingOfSizedBlobs);
     const placeOf = new Map((await this.#backend.linksOf(blobs)).map((blob, at) => [blob, at + 1]));
     const placedBlobs = decodedRows(sizedBlobSchema, await this.#backend.objectsOf(sizedBlobs)).map(({ data }) => {

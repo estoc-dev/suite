@@ -1,4 +1,5 @@
 import {
+  decodeSchema,
   type EncodedObject,
   encodeObject,
   type Link,
@@ -9,10 +10,12 @@ import {
 } from "@estoc/object";
 import type {
   FunctionName,
+  LinksAt,
   MembersExpression,
   RowsExpression,
   RowsOfEachGroup,
   RowsOfFunction,
+  RowsOfSchema,
   RowsUnion,
   TakenValue,
 } from "@estoc/query";
@@ -31,14 +34,7 @@ import {
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
-import {
-  type GroupRows,
-  givesObjects,
-  groupsReadBy,
-  holdsColumnOf,
-  isMembers,
-  refuseRowsOfObjects,
-} from "./expression.ts";
+import { type GroupRows, groupsReadBy, isMembers, readsFieldsBesideLinks, refuseRowsOfObjects } from "./expression.ts";
 import { fieldValueOf, valueKeptAs } from "./field-value.ts";
 
 export interface Row {
@@ -166,12 +162,28 @@ function* sqlKeepingLinks(linksByBlob: ReadonlyMap<Link<unknown>, Iterable<Link<
     for (const link of links) yield sql`INSERT OR IGNORE INTO tables.links VALUES (${blob}, ${link})`;
 }
 
+const linkFunctionName = "link_of_object";
+
+function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): SqliteValue {
+  const rowSchema = decodeSchema(schemaBytes as Uint8Array);
+  const kept = Object.fromEntries(fieldNamesOf(rowSchema).map((fieldName, at) => [fieldName, fieldValues[at] ?? null]));
+  return encodeObject(rowSchema, dataOf(rowSchema, kept)).link;
+}
+
+/**
+ * why: worked out in the statement, so what compares, joins at or takes the link of a row given of
+ * others reads it there, as it does that of an object.
+ */
+function sqlLinked({ rowSchema }: RowsExpression, rows: Sql): Sql {
+  const fields = fieldNamesOf(rowSchema).map((fieldName) => sql`, derived.${quoted(fieldName)}`);
+  return sql`
+    SELECT ${verbatim(linkFunctionName)}(${rowSchema.bytes} ${joined(fields, "")}) AS _source, derived.*
+    FROM (${rows}) derived`;
+}
+
 type RowsPutTogether = RowsUnion<RowsExpression> | RowsOfEachGroup<RowsExpression>;
 
-const columnNamesOf = (rows: RowsPutTogether): string[] => [
-  ...(givesObjects(rows) ? ["_source"] : []),
-  ...fieldNamesOf(rows.rowSchema),
-];
+const columnNamesOf = (rows: RowsPutTogether): string[] => ["_source", ...fieldNamesOf(rows.rowSchema)];
 
 /** must: `groupsAtHand` holds each group whose rows the expression a statement is written of reads. */
 interface Scope {
@@ -196,17 +208,15 @@ function columnTakenBy(taken: TakenValue): Sql {
 }
 
 /**
- * why: the fields of a row linked to go beside its link, so what takes a field of it reads it of the
- * same statement. A link that the statement has not is left out, and so is a field of the row
- * linked to that is one.
+ * why: the fields of a row linked to go beside its link, so what takes a field of it, or reads the rows
+ * linked to, reads them of the same statement.
  */
-function columnsLinkedAt(linkName: string, rows: RowsExpression, row: Sql): Sql[] {
-  const fieldNames = fieldNamesOf(rows.rowSchema).filter((fieldName) => holdsColumnOf(rows, fieldName));
-  return [
-    ...(givesObjects(rows) ? [sql`${row}._source AS ${quoted(linkName)}`] : []),
-    ...fieldNames.map((fieldName) => sql`${row}.${quoted(fieldName)} AS ${quoted(columnNameOn(linkName, fieldName))}`),
-  ];
-}
+const columnsLinkedAt = (linkName: string, { rowSchema }: RowsExpression, row: Sql): Sql[] => [
+  sql`${row}._source AS ${quoted(linkName)}`,
+  ...fieldNamesOf(rowSchema).map(
+    (fieldName) => sql`${row}.${quoted(fieldName)} AS ${quoted(columnNameOn(linkName, fieldName))}`,
+  ),
+];
 
 type RowsJoinedBySame = Extract<RowsExpression, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
 
@@ -283,8 +293,8 @@ const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
 
 /**
  * why: rows that hold the same under each field of `by` go by their other fields, so they are in one
- * order each time they are read. Objects go by their links last, as the root schema holds the same
- * under every field as an object written to it does.
+ * order each time they are read. They go by their links last, as the root schema holds the same under
+ * every field as an object written to it does.
  */
 function sqlRowsOrdered({ rows, by }: OrderedRows, within: Scope): Sql {
   const others = Object.keys(rows.rowSchema.document.fields).filter((name) => by.every(({ field }) => field !== name));
@@ -295,7 +305,7 @@ function sqlRowsOrdered({ rows, by }: OrderedRows, within: Scope): Sql {
     ),
     ...others.map((field) => sql`ordered.${quoted(field)}`),
   ];
-  const order = joined([...values, ...(givesObjects(rows) ? [sql`ordered._source`] : [])], ", ");
+  const order = joined([...values, sql`ordered._source`], ", ");
   const keys = keysOf(within, groupsReadBy(rows), verbatim("ordered"));
   const groups = keys.length === 0 ? sql`` : sql`PARTITION BY ${joined(keys, ", ")} `;
   const columns = [
@@ -321,6 +331,42 @@ function sqlItemsOf({ rows, field }: RowsOfItems, within: Scope): Sql {
     JOIN json_each(opened.${quoted(field)}) held`;
 }
 
+function sqlRowsBesideLinks(members: LinksAt<RowsExpression>, rowSchema: Schema, within: Scope): Sql {
+  const { rows, field } = members;
+  const columns = [
+    sql`linking.${quoted(field)} AS _source`,
+    ...fieldNamesOf(rowSchema).map(
+      (fieldName) => sql`linking.${quoted(columnNameOn(field, fieldName))} AS ${quoted(fieldName)}`,
+    ),
+    ...keysOf(within, groupsReadBy(members), verbatim("linking")),
+  ];
+  return sql`
+    SELECT DISTINCT ${joined(columns, ", ")} FROM (${sqlRowsOf(rows, within)}) linking
+    WHERE linking.${quoted(field)} IS NOT NULL`;
+}
+
+function sqlRowsOfSchema(expression: RowsOfSchema<MembersExpression>, within: Scope): Sql {
+  if (readsFieldsBesideLinks(expression)) return sqlRowsBesideLinks(expression.members, expression.rowSchema, within);
+  const { members, rowSchema } = expression;
+  const held = sql`SELECT * FROM ${nameOf(rowSchema)} WHERE _place <= ${within.blobCount}`;
+  if (members.of === "blobs") return held;
+  const columns = [sql`linked.*`, ...keysOf(within, groupsReadBy(members), verbatim("member"))];
+  return sql`
+    SELECT ${joined(columns, ", ")} FROM (${held}) linked
+    JOIN (${sqlMembersOf(members, within)}) member ON member._source = linked._source`;
+}
+
+type RowsTaken = Extract<RowsExpression, { readonly of: "rowsTaking" }>;
+
+function sqlRowsTaken(expression: RowsTaken, within: Scope): Sql {
+  const columns = [
+    ...expression.taken.map(([rowField, taken]) => sql`read.${columnTakenBy(taken)} AS ${quoted(rowField)}`),
+    ...keysOf(within, groupsReadBy(expression), verbatim("read")),
+  ];
+  // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM (${sqlRowsOf(expression.rows, within)}) read`;
+}
+
 function sqlMembersOf(members: MembersExpression, within: Scope): Sql {
   if (members.of === "blobs") return sql`SELECT link AS _source FROM (${firstBlobs(within.blobCount)})`;
   const columns = [
@@ -330,13 +376,12 @@ function sqlMembersOf(members: MembersExpression, within: Scope): Sql {
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM (${sqlRowsOf(members.rows, within)}) linking`;
 }
 
-/**
- * why: given with no link, as rows taken of others are, since what reads the objects of a schema at
- * their links reads those held alone. So two rows are one where their fields are.
- */
 function sqlRowsOfFunction({ members, name, rowSchema }: RowsOfFunction<MembersExpression>, within: Scope): Sql {
   const given = sql`${nameOfFunction(name, rowSchema)} given`;
-  const fields = fieldNamesOf(rowSchema).map((fieldName) => sql`given.${quoted(fieldName)}`);
+  const fields = [
+    sql`given._row AS _source`,
+    ...fieldNamesOf(rowSchema).map((fieldName) => sql`given.${quoted(fieldName)}`),
+  ];
   if (members.of === "blobs")
     return sql`SELECT DISTINCT ${joined(fields, ", ")} FROM ${given} WHERE given._place <= ${within.blobCount}`;
   const columns = [...fields, ...keysOf(within, groupsReadBy(members), verbatim("member"))];
@@ -364,31 +409,36 @@ function sqlRowsPutTogether(expression: RowsPutTogether, rows: readonly Sql[], w
 }
 
 function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
-  if (expression.of === "rowsOf") {
-    const { members, rowSchema } = expression;
-    const held = sql`SELECT * FROM ${nameOf(rowSchema)} WHERE _place <= ${within.blobCount}`;
-    if (members.of === "blobs") return held;
-    const columns = [sql`linked.*`, ...keysOf(within, groupsReadBy(members), verbatim("member"))];
-    return sql`
-      SELECT ${joined(columns, ", ")} FROM (${held}) linked
-      JOIN (${sqlMembersOf(members, within)}) member ON member._source = linked._source`;
+  switch (expression.of) {
+    case "rowsOf":
+      return sqlRowsOfSchema(expression, within);
+    case "rowsOfFunction":
+      return sqlRowsOfFunction(expression, within);
+    case "rowsOfObjects":
+      return refuseRowsOfObjects(expression);
+    case "rowsUnion":
+      return sqlRowsPutTogether(
+        expression,
+        expression.rows.map((rows) => sqlRowsOf(rows, within)),
+        within,
+      );
+    case "rowsOfEachGroup": {
+      const { group, rows } = expression;
+      const given = sqlRowsOf(rows, { ...within, groupsAtHand: [...within.groupsAtHand, group] });
+      return sqlRowsPutTogether(expression, [given], within);
+    }
+    case "rowsTaking":
+      return sqlLinked(expression, sqlRowsTaken(expression, within));
+    case "rowsJoinedAt":
+      return sqlLinked(expression, sqlRowsJoined(expression, within));
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere":
+      return sqlLinked(expression, sqlRowsJoinedBySame(expression, within));
+    case "rowsOrderedBy":
+      return sqlLinked(expression, sqlRowsOrdered(expression, within));
+    case "rowsOfItemsAt":
+      return sqlLinked(expression, sqlItemsOf(expression, within));
   }
-  if (expression.of === "rowsUnion") {
-    const united = expression.rows.map((rows) => sqlRowsOf(rows, within));
-    return sqlRowsPutTogether(expression, united, within);
-  }
-  if (expression.of === "rowsOfEachGroup") {
-    const { group, rows } = expression;
-    const given = sqlRowsOf(rows, { ...within, groupsAtHand: [...within.groupsAtHand, group] });
-    return sqlRowsPutTogether(expression, [given], within);
-  }
-  if (expression.of === "rowsJoinedAt") return sqlRowsJoined(expression, within);
-  if (expression.of === "rowsJoinedWhere" || expression.of === "rowsLeftJoinedWhere")
-    return sqlRowsJoinedBySame(expression, within);
-  if (expression.of === "rowsOrderedBy") return sqlRowsOrdered(expression, within);
-  if (expression.of === "rowsOfItemsAt") return sqlItemsOf(expression, within);
-  if (expression.of === "rowsOfFunction") return sqlRowsOfFunction(expression, within);
-  if (expression.of === "rowsOfObjects") return refuseRowsOfObjects(expression);
   const rows = sqlRowsOf(expression.rows, within);
   if (expression.of === "rowsOfGroup") {
     const key = sql`grouped.${quoted(expression.field)} AS ${keyColumnOf(within, expression)}`;
@@ -408,18 +458,10 @@ function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
   }
   if (expression.of === "rowsLacking")
     return sql`SELECT * FROM (${rows}) compared WHERE compared.${quoted(expression.field)} IS NULL`;
-  if (expression.of === "rowsWhere") {
-    const { rowSchema, field, value } = expression;
-    return sql`
-      SELECT * FROM (${rows}) compared
-      WHERE compared.${quoted(field)} = ${fieldValueOf(rowSchema, field, value)}`;
-  }
-  const columns = [
-    ...expression.taken.map(([rowField, taken]) => sql`read.${columnTakenBy(taken)} AS ${quoted(rowField)}`),
-    ...keysOf(within, groupsReadBy(expression), verbatim("read")),
-  ];
-  // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM (${rows}) read`;
+  const { rowSchema, field, value } = expression;
+  return sql`
+    SELECT * FROM (${rows}) compared
+    WHERE compared.${quoted(field)} = ${fieldValueOf(rowSchema, field, value)}`;
 }
 
 function dataOf(rowSchema: Schema, kept: Record<string, SqliteValue>): ValueMap {
@@ -442,6 +484,7 @@ export class TablesBackend {
   /** must: `connection` is that of the blobs whose objects the tables hold. */
   constructor(connection: SqliteConnection, database?: SqliteDatabase) {
     this.#connection = connection;
+    connection.defineFunctionNamed(linkFunctionName, linkOfObject);
     attachDerivedDatabase(connection, "tables", database, [
       sql`
         CREATE TABLE IF NOT EXISTS tables.filled (
@@ -504,17 +547,9 @@ export class TablesBackend {
     runInTransactionOn(this.#connection, sqlFilling(linksOfBlobsDefinition, blobCount, kept));
   }
 
-  /**
-   * - must: `rows` are objects, each with the link it is kept under.
-   * - must: fill every table that `rows` read with the first `blobCount` blobs before.
-   */
-  objectRowsOf(rows: RowsExpression, blobCount: number): Row[] {
-    return this.#run(sqlRowsOf(rows, { blobCount, groupsAtHand: [] })).map((row) => rowOf(rows.rowSchema, row));
-  }
-
   /** must: fill every table that `rows` read with the first `blobCount` blobs before. */
-  rowsOf(rows: RowsExpression, blobCount: number): ValueMap[] {
-    return this.#run(sqlRowsOf(rows, { blobCount, groupsAtHand: [] })).map((row) => dataOf(rows.rowSchema, row));
+  rowsOf(rows: RowsExpression, blobCount: number): Row[] {
+    return this.#run(sqlRowsOf(rows, { blobCount, groupsAtHand: [] })).map((row) => rowOf(rows.rowSchema, row));
   }
 
   /** must: fill every table that `rows` read with the first `blobCount` blobs before. */

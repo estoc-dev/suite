@@ -331,6 +331,9 @@ describe("a pair of backends with its outcomes and its blobs in files", () => {
             throw new Error("the database to attach is not one without shared memory");
           run("ATTACH DATABASE ? AS ?", [database?.name ?? ":memory:", schemaName]);
         },
+        defineFunctionNamed(name, resultOf) {
+          connection.function(name, { varargs: true }, (...values) => resultOf(values as SqliteValue[]));
+        },
         get isInTransaction() {
           return connection.isTransaction;
         },

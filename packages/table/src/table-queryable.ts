@@ -1,6 +1,5 @@
 import {
   type EncodedObject,
-  encodeObject,
   encodeObjectAt,
   type Link,
   readBlob,
@@ -18,14 +17,7 @@ import {
 } from "@estoc/query";
 import { linksIn, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
-import {
-  givesObjects,
-  readsLinksOfBlobs,
-  requireEachFieldReadOf,
-  requireReadOfTables,
-  rowsOfFunctionsReadBy,
-  schemasOfTablesReadBy,
-} from "./expression.ts";
+import { readsLinksOfBlobs, requireReadOfTables, rowsOfFunctionsReadBy, schemasOfTablesReadBy } from "./expression.ts";
 import { type GivenRow, type PlacedObject, TablesBackend } from "./tables-backend.ts";
 
 /**
@@ -74,15 +66,10 @@ export class TableQueryable implements Queryable {
   async rowsOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<EncodedObject<F>[]> {
     const { rowSchema } = expression;
     this.#requireReadOf(snapshot, expression);
-    requireEachFieldReadOf(expression);
     await this.#fillFor(snapshot, expression);
-    if (givesObjects(expression))
-      return this.#backend
-        .objectRowsOf(expression, snapshot.blobCount)
-        .map(({ source, data }) => encodeObjectAt(source, rowSchema, rowSchema.validate(data)));
     return this.#backend
       .rowsOf(expression, snapshot.blobCount)
-      .map((data) => encodeObject(rowSchema, rowSchema.validate(data)));
+      .map(({ source, data }) => encodeObjectAt(source, rowSchema, rowSchema.validate(data)));
   }
 
   async rowCountOf<F extends ValueMap>(snapshot: Snapshot, { expression }: Rows<F>): Promise<number> {

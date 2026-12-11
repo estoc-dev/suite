@@ -1,4 +1,9 @@
-import sqlite3InitModule, { type Database, type PreparedStatement, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
+import sqlite3InitModule, {
+  type Database,
+  type PreparedStatement,
+  type Sqlite3Static,
+  type WasmPointer,
+} from "@sqlite.org/sqlite-wasm";
 import type { SqliteConnection, SqliteDatabase, SqliteValue } from "./sqlite.ts";
 
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -22,6 +27,7 @@ class WasmConnection implements SqliteConnection {
   readonly #sqlite3: Sqlite3Static;
   readonly #database: Database;
   readonly #directory: DirectoryInPool | undefined;
+  readonly #installedFunctions: WasmPointer[] = [];
 
   constructor(sqlite3: Sqlite3Static, { name, directory }: WasmDatabase) {
     this.#sqlite3 = sqlite3;
@@ -49,10 +55,40 @@ class WasmConnection implements SqliteConnection {
   }
 
   #valueAt(prepared: PreparedStatement, at: number): SqliteValue {
-    const { capi } = this.#sqlite3;
-    if (capi.sqlite3_column_type(prepared, at) !== capi.SQLITE_TEXT) return prepared.get(at) as SqliteValue;
-    // why: left to the library, a string is read by a decoder that leaves out a U+FEFF it starts with.
-    return utf8.decode(prepared.get(at, capi.SQLITE_BLOB) as Uint8Array);
+    return this.#valueOf(this.#sqlite3.capi.sqlite3_column_value(prepared, at));
+  }
+
+  /**
+   * why: left to the library, a string is read up to a U+0000 in it, by a decoder that leaves out a U+FEFF it
+   * starts with, and bytes of none are read as no value.
+   */
+  #valueOf(value: WasmPointer): SqliteValue {
+    const { capi, wasm } = this.#sqlite3;
+    const type = capi.sqlite3_value_type(value);
+    if (type !== capi.SQLITE_TEXT && type !== capi.SQLITE_BLOB) return capi.sqlite3_value_to_js(value) as SqliteValue;
+    const start = capi.sqlite3_value_blob(value);
+    const bytes = wasm.heap8u().slice(start, start + capi.sqlite3_value_bytes(value));
+    return type === capi.SQLITE_TEXT ? utf8.decode(bytes) : bytes;
+  }
+
+  /** why: installed here and not by `createFunction`, which gives the function each value as the library reads it. */
+  defineFunctionNamed(name: string, resultOf: (values: readonly SqliteValue[]) => SqliteValue): void {
+    const { capi, wasm } = this.#sqlite3;
+    const giving = wasm.installFunction("v(pip)", (context: WasmPointer, valueCount: number, values: WasmPointer) => {
+      try {
+        const given = Array.from({ length: valueCount }, (_, at) =>
+          // @ts-expect-error: the types of sqlite-wasm 3.54.1 declare `ptrSizeof`, which it lacks, and not `ptr`, which it has.
+          this.#valueOf(wasm.peekPtr(wasm.ptr.add(values, wasm.ptr.size * at))),
+        );
+        capi.sqlite3_result_js(context, resultOf(given));
+      } catch (error) {
+        capi.sqlite3_result_error_js(context, error as Error);
+      }
+    });
+    this.#installedFunctions.push(giving);
+    this.#database.checkRc(
+      capi.sqlite3_create_function_v2(this.#database, name, -1, capi.SQLITE_UTF8, 0, giving, 0, 0, 0),
+    );
   }
 
   attach(schemaName: string, database?: SqliteDatabase): void {
@@ -72,6 +108,7 @@ class WasmConnection implements SqliteConnection {
 
   close(): void {
     this.#database.close();
+    for (const installed of this.#installedFunctions) this.#sqlite3.wasm.uninstallFunction(installed);
   }
 }
 

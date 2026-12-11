@@ -16,32 +16,30 @@ export interface RowsGiven<F extends ValueMap = ValueMap> {
   readonly rowSchema: Schema<F>;
 }
 
-export interface HeldBlobs {
-  readonly of: "blobs";
+export const linkSchema = schema("Link", { link: link() });
+
+export type LinkData = DataOf<typeof linkSchema>;
+
+export interface HeldBlobs<F extends ValueMap = LinkData> extends RowsGiven<F> {
+  readonly of: "heldBlobs";
 }
 
 /**
- * why: what an expression reads is a parameter of it and not one of the expressions below, so a
- * queryable that reads more kinds of them than are declared here puts these among its own.
+ * why: the rows of links read are a parameter of it and not one of the expressions below, so a queryable
+ * that reads links of more kinds than are declared here puts these among its own.
  */
-export interface LinksAt<R> {
-  readonly of: "linksAt";
-  readonly rows: R;
-  readonly field: string;
-}
-
-export interface RowsOfSchema<M, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export interface RowsOfSchema<L, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsOf";
-  readonly members: M;
+  readonly links: L;
 }
 
 /**
  * why: the function is told by its name alone, so an expression is data, and a queryable that runs
  * functions looks the name up among those it was given.
  */
-export interface RowsOfFunction<M, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export interface RowsOfFunction<L, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsOfFunction";
-  readonly members: M;
+  readonly links: L;
   readonly name: FunctionName;
 }
 
@@ -49,9 +47,9 @@ export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), 
 
 export type HeldObjectData = DataOf<typeof heldObjectSchema>;
 
-export interface RowsOfObjects<M, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export interface RowsOfObjects<L, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsOfObjects";
-  readonly members: M;
+  readonly links: L;
 }
 
 export type ComparedValue = LinkValue<unknown> | string | number | boolean;
@@ -92,18 +90,24 @@ export type EntryData<L extends ValueMap = ValueMap, T = EncodedObject> = {
   readonly right: LinkValue<T>;
 };
 
-export type JoinReach = "itself" | "links" | "closure";
+export interface RowsJoinedAt<A, B, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsJoinedAt";
+  readonly left: A;
+  readonly field: string;
+  readonly right: B;
+}
+
+export type JoinReach = "links" | "closure";
 
 /**
- * why: what stands on the right is a parameter apart from the rows, since an entry is given of any
- * member there and not of a row alone.
+ * why: no rows stand on the right, as what a row on the left links to tells every link its entries
+ * reach, and entries are kept to the rows of others by joining them at `right`.
  */
-export interface RowsJoinedAt<R, M, F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsJoinedAt";
+export interface RowsReached<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+  readonly of: "rowsReached";
   readonly left: R;
   readonly field: string;
   readonly reach: JoinReach;
-  readonly right: M;
 }
 
 /**
@@ -121,17 +125,17 @@ export type SameFields = readonly [field: string, rightField: string];
 
 export type FieldsJoined = readonly [SameFields, ...SameFields[]];
 
-export interface RowsJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export interface RowsJoinedWhere<A, B, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsJoinedWhere";
-  readonly left: R;
-  readonly right: R;
+  readonly left: A;
+  readonly right: B;
   readonly same: FieldsJoined;
 }
 
-export interface RowsLeftJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export interface RowsLeftJoinedWhere<A, B, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsLeftJoinedWhere";
-  readonly left: R;
-  readonly right: R;
+  readonly left: A;
+  readonly right: B;
   readonly same: FieldsJoined;
 }
 
@@ -233,22 +237,22 @@ export interface RowsOfEachGroup<R, F extends ValueMap = ValueMap> extends RowsG
   readonly rows: R;
 }
 
-export type MembersExpression = HeldBlobs | LinksAt<RowsExpression>;
-
 /**
  * must: one is made by what this module gives alone, which holds each field named to the rows read,
  * since a queryable may read it without checking them again.
  */
 export type RowsExpression<F extends ValueMap = ValueMap> =
-  | RowsOfSchema<MembersExpression, F>
-  | RowsOfFunction<MembersExpression, F>
-  | RowsOfObjects<MembersExpression, F>
+  | HeldBlobs<F>
+  | RowsOfSchema<RowsExpression<LinkData>, F>
+  | RowsOfFunction<RowsExpression<LinkData>, F>
+  | RowsOfObjects<RowsExpression<LinkData>, F>
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
-  | RowsJoinedAt<RowsExpression, RowsExpression | MembersExpression, F>
-  | RowsJoinedWhere<RowsExpression, F>
-  | RowsLeftJoinedWhere<RowsExpression, F>
+  | RowsJoinedAt<RowsExpression, RowsExpression, F>
+  | RowsReached<RowsExpression, F>
+  | RowsJoinedWhere<RowsExpression, RowsExpression, F>
+  | RowsLeftJoinedWhere<RowsExpression, RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
   | RowsOfItemsAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
@@ -266,20 +270,19 @@ type RowsOfAnyKind = RowsGiven & { readonly of: string };
  *   no more is told than the schema they give.
  * - must: such a queryable gives no kind of its own a name declared here, and makes the kinds declared
  *   here by what this module gives, which holds the rows they read to give a schema.
- * - must: of what such a queryable lets stand on the right of a join, the rows alone hold a `rowSchema`.
  */
 export function rowsLinkedAt(rows: RowsExpression, field: string): RowsExpression | undefined;
 export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined;
 export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | undefined {
   switch (rows.of) {
-    case "rowsJoinedAt": {
-      const { left, right } = rows as RowsJoinedAt<RowsOfAnyKind, object>;
-      if (field === "left") return left;
-      return field === "right" && "rowSchema" in right ? (right as RowsGiven) : undefined;
-    }
+    case "rowsReached":
+      return field === "left" ? (rows as RowsReached<RowsOfAnyKind>).left : undefined;
+    case "rowsJoinedAt":
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere": {
-      const { left, right } = rows as RowsJoinedWhere<RowsOfAnyKind>;
+      const { left, right } = rows as
+        | RowsJoinedAt<RowsOfAnyKind, RowsOfAnyKind>
+        | RowsJoinedWhere<RowsOfAnyKind, RowsOfAnyKind>;
       if (field === "left") return left;
       return field === "right" ? right : undefined;
     }
@@ -497,26 +500,32 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
   }
 }
 
-export const rowsOfSchema = <M, F extends ValueMap>(members: M, rowSchema: Schema<F>): RowsOfSchema<M, F> => ({
-  of: "rowsOf",
-  members,
-  rowSchema,
-});
+export function rowsOfSchema<L extends RowsGiven, F extends ValueMap>(
+  links: L,
+  rowSchema: Schema<F>,
+): RowsOfSchema<L, F> {
+  requireLinkAt(links.rowSchema, "link");
+  return { of: "rowsOf", links, rowSchema };
+}
 
-export const rowsOfFunction = <M, F extends ValueMap>(
-  members: M,
+export function rowsOfFunction<L extends RowsGiven, F extends ValueMap>(
+  links: L,
   { name, rows }: NamedFunction<F>,
-): RowsOfFunction<M, F> => ({ of: "rowsOfFunction", members, name, rowSchema: rows });
+): RowsOfFunction<L, F> {
+  requireLinkAt(links.rowSchema, "link");
+  return { of: "rowsOfFunction", links, name, rowSchema: rows };
+}
 
-export const rowsOfObjects = <M>(members: M): RowsOfObjects<M, HeldObjectData> => ({
-  of: "rowsOfObjects",
-  members,
-  rowSchema: heldObjectSchema,
-});
+export function rowsOfObjects<L extends RowsGiven>(links: L): RowsOfObjects<L, HeldObjectData> {
+  requireLinkAt(links.rowSchema, "link");
+  return { of: "rowsOfObjects", links, rowSchema: heldObjectSchema };
+}
 
-export function linksAt<R extends RowsGiven>(rows: R, field: string): LinksAt<R> {
+export function linksAt<R extends RowsGiven>(rows: R, field: string): RowsTaking<R, LinkData> {
   requireLinkAt(rows.rowSchema, field);
-  return { of: "linksAt", rows, field };
+  // why: not told through TakenFields, which asks the kind of the rows to tell what they link to, and the one
+  // field taken here is of the rows themselves.
+  return { of: "rowsTaking", rows, rowSchema: linkSchema, taken: [["link", { take: "field", name: field }]] };
 }
 
 export function rowsWhere<F extends ValueMap, R extends RowsGiven<F>>(
@@ -542,16 +551,22 @@ export function rowsUnion<F extends ValueMap, Rs extends readonly [RowsGiven<F>,
 const entrySchemaOf = <L extends ValueMap, T>(): Schema<EntryData<L, T>> =>
   entrySchema as Schema<ValueMap> as Schema<EntryData<L, T>>;
 
-export type MemberOf<M> = M extends RowsGiven<infer G> ? EncodedObject<G> : unknown;
+export function rowsJoinedAt<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
+  left: A & RowsGiven<L>,
+  field: string,
+  right: B & RowsGiven<G>,
+): RowsJoinedAt<A, B, EntryData<L, EncodedObject<G>>> {
+  requireLinkAt(left.rowSchema, field);
+  return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, right };
+}
 
-export function rowsJoinedAt<L extends ValueMap, A extends RowsGiven<L>, M extends object>(
+export function rowsReached<L extends ValueMap, A extends RowsGiven<L>>(
   left: A & RowsGiven<L>,
   field: string,
   reach: JoinReach,
-  right: M,
-): RowsJoinedAt<A, M, EntryData<L, MemberOf<M>>> {
+): RowsReached<A, EntryData<L, unknown>> {
   requireLinkAt(left.rowSchema, field);
-  return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, reach, right };
+  return { of: "rowsReached", rowSchema: entrySchemaOf(), left, field, reach };
 }
 
 // why: the compiler is told what each side links to, as of the entries of the other joins.
@@ -562,7 +577,7 @@ export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extend
   left: A & RowsGiven<L>,
   right: B & RowsGiven<G>,
   same: FieldsJoined,
-): RowsJoinedWhere<A | B, EntryData<L, EncodedObject<G>>> {
+): RowsJoinedWhere<A, B, EntryData<L, EncodedObject<G>>> {
   for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
   return { of: "rowsJoinedWhere", rowSchema: entrySchemaOf(), left, right, same };
 }
@@ -576,7 +591,7 @@ export function rowsLeftJoinedWhere<
   left: A & RowsGiven<L>,
   right: B & RowsGiven<G>,
   same: FieldsJoined,
-): RowsLeftJoinedWhere<A | B, LeftJoinedEntryData<L, EncodedObject<G>>> {
+): RowsLeftJoinedWhere<A, B, LeftJoinedEntryData<L, EncodedObject<G>>> {
   for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
   return { of: "rowsLeftJoinedWhere", rowSchema: leftJoinedEntrySchemaOf(), left, right, same };
 }

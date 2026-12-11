@@ -1,9 +1,9 @@
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, recordedStatements } from "@estoc/collection";
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { ascending, type Rows, recordedStatements } from "@estoc/query";
+import { ascending, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";

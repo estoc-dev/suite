@@ -1,7 +1,6 @@
-import { CollectionQueryable } from "@estoc/collection";
+import { CollectionQueryable, recordedStatements } from "@estoc/collection";
 import { ed25519, eip191, identityKit, solanaOffchain, verify } from "@estoc/identity";
 import { type Link, readObject } from "@estoc/object";
-import { recordedStatements } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { perform, Tasks } from "@estoc/task";

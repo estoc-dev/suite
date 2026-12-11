@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CollectionQueryable, FunctionTable, type RowsRead, type Source } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, type RowsRead, recordedStatements, type Source } from "@estoc/collection";
 import {
   type CurveScheme,
   ed25519,
@@ -13,7 +13,6 @@ import {
 } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, readObjectNaming, type ValueMap } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { recordedStatements } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { type Reading, type Task, Tasks, writtenObjectSchema } from "@estoc/task";

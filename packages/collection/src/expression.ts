@@ -1,8 +1,9 @@
 import type { ValueMap } from "@estoc/object";
 import type {
   HeldBlobs,
-  LinksAt,
+  LinkData,
   RowsAtMost,
+  RowsGiven,
   RowsJoinedAt,
   RowsJoinedWhere,
   RowsLacking,
@@ -14,11 +15,30 @@ import type {
   RowsOfObjects,
   RowsOfSchema,
   RowsOrderedBy,
+  RowsReached,
   RowsTaking,
   RowsUnion,
   RowsWhere,
   RowsWithin,
 } from "@estoc/query";
+
+export interface BlobsHeld {
+  readonly of: "blobs";
+}
+
+export interface LinksAt<R> {
+  readonly of: "linksAt";
+  readonly rows: R;
+  readonly field: string;
+}
+
+/** why: rows are read of the links of the members themselves, as of those that rows of Link hold, so no row of Link is made of a member. */
+export interface LinksOfMembers extends RowsGiven<LinkData> {
+  readonly of: "linksOfMembers";
+  readonly members: MembersExpression;
+}
+
+export type LinksRead = RowsExpression<LinkData> | LinksOfMembers;
 
 export interface ResultsBehind {
   readonly of: "results";
@@ -31,18 +51,18 @@ export interface GroupsBy {
   readonly field: string;
 }
 
-export type IndexRows<F extends ValueMap = ValueMap> =
-  | RowsOfFunction<MembersExpression, F>
-  | RowsOfObjects<MembersExpression, F>;
+export type IndexRows<F extends ValueMap = ValueMap> = RowsOfFunction<LinksRead, F> | RowsOfObjects<LinksRead, F>;
 
 export type RowsExpression<F extends ValueMap = ValueMap> =
-  | RowsOfSchema<MembersExpression, F>
+  | HeldBlobs<F>
+  | RowsOfSchema<LinksRead, F>
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
-  | RowsJoinedAt<RowsExpression, MembersExpression, F>
-  | RowsJoinedWhere<RowsExpression, F>
-  | RowsLeftJoinedWhere<RowsExpression, F>
+  | RowsJoinedAt<RowsExpression, RowsExpression, F>
+  | RowsReached<RowsExpression, F>
+  | RowsJoinedWhere<RowsExpression, RowsExpression, F>
+  | RowsLeftJoinedWhere<RowsExpression, RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
   | RowsOfItemsAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
@@ -53,20 +73,26 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | IndexRows<F>;
 
 /** why: rows are members as well, each by the link of the object it is kept as. */
-export type MembersExpression = HeldBlobs | LinksAt<RowsExpression> | ResultsBehind | GroupsBy | RowsExpression;
+export type MembersExpression = BlobsHeld | LinksAt<RowsExpression> | ResultsBehind | GroupsBy | RowsExpression;
+
+export const membersAt = (links: LinksRead): MembersExpression =>
+  links.of === "linksOfMembers" ? links.members : links;
 
 function membersReadBy(members: MembersExpression): readonly MembersExpression[] {
   switch (members.of) {
     case "blobs":
+    case "heldBlobs":
     // why: the rows grouped are read by what gives rows of each group, whether or not those read the group.
     case "rowsOfGroup":
       return [];
     case "rowsOf":
     case "rowsOfFunction":
     case "rowsOfObjects":
-      return [members.members];
+      return [membersAt(members.links)];
     case "rowsUnion":
       return members.rows;
+    case "rowsReached":
+      return [members.left];
     case "rowsJoinedAt":
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere":

@@ -6,7 +6,7 @@ import {
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import type { Links, Rows } from "@estoc/query";
+import type { LinkData, Rows } from "@estoc/query";
 import {
   type Collection,
   type CollectionQueryable,
@@ -83,7 +83,7 @@ export function indexOverRows<S extends ValueMap, F extends ValueMap>(
 }
 
 export function rowsOverObjects<S extends ValueMap, F extends ValueMap>(
-  links: Links,
+  links: Rows<LinkData>,
   objectSchema: Schema<S>,
   rowSchema: Schema<F>,
   rows: (object: EncodedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,

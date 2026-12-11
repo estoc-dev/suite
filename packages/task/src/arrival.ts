@@ -1,4 +1,4 @@
-import { ascending, heldBlobs, type Rows, recordedStatements } from "@estoc/query";
+import { ascending, type Rows, recordedStatements } from "@estoc/query";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import { inboundSchema } from "./inbound.ts";
 import { recordedWrittenObjects } from "./written-object.ts";
@@ -20,7 +20,7 @@ const rootArrivals = recordedStatements
  * by someone else change no time unless they are recorded as coming in.
  */
 export const earliestArrivals: Rows<ArrivalData> = rootArrivals
-  .rowsJoinedAtClosureOf("object", heldBlobs)
+  .rowsJoinedAtClosureOf("object")
   .rowsTaking(arrivalSchema)
   .field("object", "right")
   .fieldAt("at", "left", "at")

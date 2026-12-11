@@ -1,7 +1,6 @@
 import type { Schema } from "@estoc/object";
 import {
-  type LinksAt,
-  type MembersExpression,
+  type LinkData,
   type RowsExpression,
   type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
@@ -13,23 +12,18 @@ import {
   rowsLinkedAt,
 } from "@estoc/query";
 
-export const isMembers = (joinedTo: RowsExpression | MembersExpression): joinedTo is MembersExpression =>
-  joinedTo.of === "blobs" || joinedTo.of === "linksAt";
-
 /**
  * why: rows of a schema at the links that rows hold are those the expression tells there, where it tells
  * rows of that schema, so their fields are read beside each link. The table of a schema holds the objects
  * of blobs alone.
  */
-function rowsBesideLinksOf({ members, rowSchema }: RowsOfSchema<MembersExpression>): RowsExpression | undefined {
-  if (members.of !== "linksAt") return undefined;
-  const rowsLinked = rowsLinkedAt(members.rows, members.field);
+function rowsBesideLinksOf({ links, rowSchema }: RowsOfSchema<RowsExpression<LinkData>>): RowsExpression | undefined {
+  const rowsLinked = rowsLinkedAt(links, "link");
   return rowsLinked?.rowSchema.link === rowSchema.link ? rowsLinked : undefined;
 }
 
-export const readsFieldsBesideLinks = (
-  expression: RowsOfSchema<MembersExpression>,
-): expression is RowsOfSchema<LinksAt<RowsExpression>> => rowsBesideLinksOf(expression) !== undefined;
+export const readsFieldsBesideLinks = (expression: RowsOfSchema<RowsExpression<LinkData>>): boolean =>
+  rowsBesideLinksOf(expression) !== undefined;
 
 /** why: asked of the expression and not of the class of the rows, since a statement is written from the expression alone. */
 function isHeldInBlobs(expression: RowsExpression): boolean {
@@ -65,9 +59,12 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
       const rowsRead = rowsBesideLinksOf(rows);
       return rowsRead === undefined || linksToBlobsAt(rowsRead, field);
     }
+    case "heldBlobs":
     case "rowsOfFunction":
     case "rowsOfObjects":
       return true;
+    case "rowsReached":
+      return field === "right";
     case "rowsTaking": {
       const taken = rows.taken.find(([rowField]) => rowField === field)?.[1];
       if (taken?.take === "field") return linksToBlobsAt(rows.rows, taken.name);
@@ -77,11 +74,6 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
     }
     case "rowsUnion":
       return rows.rows.every((each) => linksToBlobsAt(each, field));
-    case "rowsJoinedAt": {
-      const { right } = rows;
-      if (field !== "right" || !isMembers(right)) return false;
-      return right.of === "blobs" || linksToBlobsAt(right.rows, right.field);
-    }
     case "rowsOfItemsAt":
       return field === "item" && linksToBlobsAt(rows.rows, rows.field);
     case "rowsWhere":
@@ -96,21 +88,19 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
   }
 }
 
-const rowsReadByMembers = (members: MembersExpression): readonly RowsExpression[] =>
-  members.of === "linksAt" ? [members.rows] : [];
-
 function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
   switch (expression.of) {
+    case "heldBlobs":
+      return [];
     case "rowsOf":
     case "rowsOfFunction":
     case "rowsOfObjects":
-      return rowsReadByMembers(expression.members);
+      return [expression.links];
     case "rowsUnion":
       return expression.rows;
-    case "rowsJoinedAt": {
-      const { left, right } = expression;
-      return [left, ...(isMembers(right) ? rowsReadByMembers(right) : [right])];
-    }
+    case "rowsReached":
+      return [expression.left];
+    case "rowsJoinedAt":
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere":
       return [expression.left, expression.right];
@@ -125,8 +115,7 @@ export type GroupRows = RowsOfGroup<RowsExpression>;
  * why: a statement tells the rows of every group at once, each beside the key of its group, so what
  * reads the rows of a group carries that key up to where the rows given of each group are put together.
  */
-export function groupsReadBy(expression: RowsExpression | MembersExpression): readonly GroupRows[] {
-  if (isMembers(expression)) return rowsReadByMembers(expression).flatMap(groupsReadBy);
+export function groupsReadBy(expression: RowsExpression): readonly GroupRows[] {
   const groups = new Set(rowsReadBy(expression).flatMap(groupsReadBy));
   if (expression.of === "rowsOfGroup") groups.add(expression);
   if (expression.of === "rowsOfEachGroup") groups.delete(expression.group);
@@ -138,13 +127,13 @@ export const schemasOfTablesReadBy = (expression: RowsExpression): Schema[] => [
   ...rowsReadBy(expression).flatMap(schemasOfTablesReadBy),
 ];
 
-export const rowsOfFunctionsReadBy = (expression: RowsExpression): RowsOfFunction<MembersExpression>[] => [
+export const rowsOfFunctionsReadBy = (expression: RowsExpression): RowsOfFunction<RowsExpression<LinkData>>[] => [
   ...(expression.of === "rowsOfFunction" ? [expression] : []),
   ...rowsReadBy(expression).flatMap(rowsOfFunctionsReadBy),
 ];
 
 export const readsLinksOfBlobs = (expression: RowsExpression): boolean =>
-  (expression.of === "rowsJoinedAt" && expression.reach !== "itself") || rowsReadBy(expression).some(readsLinksOfBlobs);
+  expression.of === "rowsReached" || rowsReadBy(expression).some(readsLinksOfBlobs);
 
 // why: SQLite takes two names of columns for one where they differ in the case of ASCII letters alone.
 const columnNameOf = (fieldName: string): string => fieldName.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
@@ -207,7 +196,11 @@ function requireGroupRead({ group, rows, rowSchema }: RowsOfEachGroup<RowsExpres
  * why: a row on the left that reads none of a group is the same in each, and a statement has it once
  * beside the key of none. So a statement cannot tell in which groups no row holds the same as it.
  */
-function requireGroupsOfRightReadOnLeft({ left, right, rowSchema }: RowsLeftJoinedWhere<RowsExpression>): void {
+function requireGroupsOfRightReadOnLeft({
+  left,
+  right,
+  rowSchema,
+}: RowsLeftJoinedWhere<RowsExpression, RowsExpression>): void {
   if (!readsEachOf(left, groupsReadBy(right)))
     throw new Error(
       `entries of ${rowSchema.document.title} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,
@@ -216,27 +209,20 @@ function requireGroupsOfRightReadOnLeft({ left, right, rowSchema }: RowsLeftJoin
 
 function requireStatementOf(expression: RowsExpression): void {
   switch (expression.of) {
-    case "rowsOf": {
-      const { members, rowSchema } = expression;
-      if (members.of === "linksAt")
-        requireLinksToldAt(members.rows, members.field, `rows of ${rowSchema.document.title} are read of`);
+    case "rowsOf":
+      requireLinksToldAt(expression.links, "link", `rows of ${expression.rowSchema.document.title} are read of`);
       break;
-    }
-    case "rowsOfFunction": {
-      const { members, rowSchema } = expression;
-      if (members.of === "linksAt")
-        requireBlobsLinkedAt(members.rows, members.field, `rows of ${rowSchema.document.title} are given of`);
+    case "rowsOfFunction":
+      requireBlobsLinkedAt(expression.links, "link", `rows of ${expression.rowSchema.document.title} are given of`);
       break;
-    }
     case "rowsOfEachGroup":
       requireGroupRead(expression);
       break;
     case "rowsUnion":
       requireOneGroupingIn(expression);
       break;
-    case "rowsJoinedAt":
-      if (expression.reach !== "itself")
-        requireBlobsLinkedAt(expression.left, expression.field, `rows are joined at the ${expression.reach} of`);
+    case "rowsReached":
+      requireBlobsLinkedAt(expression.left, expression.field, `rows are joined at the ${expression.reach} of`);
       break;
     case "rowsLeftJoinedWhere":
       requireGroupsOfRightReadOnLeft(expression);
@@ -250,7 +236,7 @@ function requireStatementOfEach(expression: RowsExpression): void {
   for (const rows of rowsReadBy(expression)) requireStatementOfEach(rows);
 }
 
-export function refuseRowsOfObjects({ rowSchema }: RowsOfObjects<MembersExpression>): never {
+export function refuseRowsOfObjects({ rowSchema }: RowsOfObjects<RowsExpression<LinkData>>): never {
   throw new Error(
     `rows of ${rowSchema.document.title} tell the schema that each blob names, and tables read no such rows`,
   );

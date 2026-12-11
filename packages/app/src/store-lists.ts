@@ -1,4 +1,4 @@
-import { Stretch } from "@estoc/collection";
+import { type Collection, heldBlobs, recordedStatements, Stretch } from "@estoc/collection";
 import {
   type EncodedObject,
   encodeObject,
@@ -9,7 +9,7 @@ import {
   schemaOf,
   type ValueMap,
 } from "@estoc/object";
-import { heldBlobs, heldObjects, type Links, recordedStatements } from "@estoc/query";
+import { heldObjects } from "@estoc/query";
 import { integer, link, optional, schema } from "@estoc/schema";
 import type { Store } from "@estoc/store";
 import { type List, listOf, stretchIn } from "./list.ts";
@@ -24,7 +24,7 @@ async function heldBytesOf(store: Store, blob: Link<unknown>): Promise<Uint8Arra
 function listInWrittenOrder<F extends ValueMap>(
   name: string,
   rowSchema: Schema<F>,
-  members: Links,
+  members: Collection,
   rowOf: (link: Link<unknown>, bytes: Uint8Array) => F,
 ): List<F> {
   return {
@@ -67,7 +67,7 @@ const blobsList = listInWrittenOrder("Blobs", heldBlobSchema, heldBlobs, (blob, 
 export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
 
 export const heldLinks = heldObjects
-  .rowsJoinedAtLinksOf("object", heldBlobs)
+  .rowsJoinedAtLinksOf("object")
   .rowsTaking(heldLinkSchema)
   .field("target", "right")
   .fieldAt("source", "left", "object")

@@ -16,6 +16,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  ascending,
   CollectionQueryable,
   collectionOf,
   heldBlobs,
@@ -214,21 +215,21 @@ describe("rows joined at a link to others, read of a source", () => {
     // @ts-expect-error: a string links to nothing.
     expect(() => trips.rowsJoinedAt("name", routes)).toThrow(refusal);
     // @ts-expect-error: a string links to nothing.
-    expect(() => trips.rowsJoinedAtLinksOf("name", heldBlobs)).toThrow(refusal);
+    expect(() => trips.rowsJoinedAtLinksOf("name")).toThrow(refusal);
     // @ts-expect-error: a string links to nothing.
-    expect(() => trips.rowsJoinedAtClosureOf("name", heldBlobs)).toThrow(refusal);
+    expect(() => trips.rowsJoinedAtClosureOf("name")).toThrow(refusal);
   });
 });
 
 describe("rows joined at the links and at the closure of what a link leads to, read of a source", () => {
   const linked = schema("Linked", { source: link(), target: link() });
   const linksOfObjects = heldObjects
-    .rowsJoinedAtLinksOf("object", heldBlobs)
+    .rowsJoinedAtLinksOf("object")
     .rowsTaking(linked)
     .fieldAt("source", "left", "object")
     .field("target", "right")
     .rows();
-  const closureOfTrips = trips.rowsJoinedAtClosureOf("route", heldBlobs);
+  const closureOfTrips = trips.rowsJoinedAtClosureOf("route");
 
   it("are of each object and a link written in it where the rows are those of the objects held, and none of a blob that is no object", async () => {
     const image = new TextEncoder().encode("an image");
@@ -248,7 +249,7 @@ describe("rows joined at the links and at the closure of what a link leads to, r
     const queryable = await queryableHolding(north);
     await queryable.store.commit({ roots: [pictured.link], blobs: [pictured.bytes, image] });
     const ofPictured = new LinkValue(tripRowOf(pictured).link);
-    const ofLinks = trips.rowsJoinedAtLinksOf("route", heldBlobs);
+    const ofLinks = trips.rowsJoinedAtLinksOf("route");
     expect(await readOf(queryable, ofLinks.rowsWhere("left", ofPictured))).toEqual([]);
     expect(
       (await readOf(queryable, closureOfTrips.rowsWhere("left", ofPictured))).map(({ right }) => right.link),
@@ -257,16 +258,32 @@ describe("rows joined at the links and at the closure of what a link leads to, r
     expect(await failuresIn(queryable, closureOfTrips)).toEqual([]);
   });
 
-  it("hold no entry to a blob that is none of the members read, where a collection lists them", async () => {
+  it("reach from a row given of others as from a blob, also blobs that the store does not hold", async () => {
+    const queryable = await queryableHolding(north);
+    const ordered = trips.orderedBy(ascending("name"));
+    const linksReached = await readOf(queryable, ordered.rowsJoinedAtLinksOf("row"));
+    expect(linksReached.map(({ right }) => right.link).toSorted()).toEqual([tripRow.link, northward.link].toSorted());
+    expect(await queryable.store.get(tripRow.link)).toBeUndefined();
+    const closureReached = await readOf(queryable, ordered.rowsJoinedAtClosureOf("row"));
+    const closure = new Set([
+      ...blobsOf(tripRowOf(north)).map(linkOf),
+      ...(await queryable.store.closure(northward.link)).keys(),
+    ]);
+    expect(closureReached.map(({ right }) => right.link).toSorted()).toEqual([...closure].toSorted());
+  });
+
+  it("hold an entry to each blob in the closure, also one that a collection does not list", async () => {
     const queryable = await queryableHolding(north, south);
     const listed = collectionOf([north.link, porto.link, faro.link]);
     await queryable.store.commit({ roots: [listed.link], blobs: blobsOf(listed) });
     const entries = await rowsOf(await queryable.sourceOfCollection(listed.link), closureOfTrips);
-    expect(entries.map(({ left, right }) => [left.link, right.link])).toEqual([[tripRowOf(north).link, porto.link]]);
+    const closure = [...(await queryable.store.closure(northward.link)).keys()];
+    expect(entries.map(({ left }) => left.link)).toEqual(closure.map(() => tripRowOf(north).link));
+    expect(entries.map(({ right }) => right.link).toSorted()).toEqual(closure.toSorted());
   });
 
-  it("are monotone where the rows on the left and the members on the right are", () => {
+  it("are monotone where the rows on the left are", () => {
     expect(closureOfTrips.isMonotone).toBe(true);
-    expect(trips.rowsJoinedAtLinksOf("route", routes.groupedBy("from")).isMonotone).toBe(false);
+    expect(trips.orderedBy(ascending("name")).rowsJoinedAtLinksOf("row").isMonotone).toBe(false);
   });
 });

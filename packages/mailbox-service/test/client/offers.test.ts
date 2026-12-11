@@ -1,8 +1,8 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
+import { recordedStatements } from "@estoc/collection";
 import { ed25519 } from "@estoc/identity";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
-import { recordedStatements } from "@estoc/query";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it } from "vitest";
 import {

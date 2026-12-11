@@ -323,9 +323,7 @@ export function fieldOf({ document }: Schema, name: string): Field {
 
 export function requireFieldIn({ document }: Schema): void {
   if (Object.keys(document.fields).length === 0)
-    throw new Error(
-      `rows of ${document.title} hold no field, so they tell only whether there are any, which a count of rows tells`,
-    );
+    throw new Error(`rows of ${document.title} hold no field, so they tell only whether there are any`);
 }
 
 export function requireLinkAt({ document }: Schema, name: string): void {

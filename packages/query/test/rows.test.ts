@@ -176,7 +176,7 @@ describe("rows taken of others", () => {
 
   it("are not declared of a schema with no fields", () => {
     expect(() => parcels.rowsTaking(schema("Nothing", {}))).toThrow(
-      "rows of Nothing hold no field, so they tell only whether there are any, which a count of rows tells",
+      "rows of Nothing hold no field, so they tell only whether there are any",
     );
   });
 
@@ -256,15 +256,9 @@ describe("the rows a function gives of each member", () => {
     });
   });
 
-  it("are, to the compiler, given by what `NamedFunction` made and by no object that holds the same", () => {
-    const { name, label, rows } = destinationOfBlob;
-    // @ts-expect-error: the function is told by what `NamedFunction` made.
-    heldBlobs.rowsOfFunction({ name, label, rows, rowsOfBlob: () => [] });
-  });
-
   it("are not given by a function of a schema with no fields", () => {
     expect(() => new NamedFunction(crypto.randomUUID(), "nothing", schema("Nothing", {}), () => [{}])).toThrow(
-      "rows of Nothing hold no field, so they tell only whether there are any, which a count of rows tells",
+      "rows of Nothing hold no field, so they tell only whether there are any",
     );
   });
 

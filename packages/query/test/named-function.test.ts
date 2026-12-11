@@ -1,12 +1,16 @@
 import { type Link, LinkValue, linkOf } from "@estoc/object";
-import { integer, link, schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
-import { BlobWithClosure, FunctionTable, type HeldBlob, heldBlobs, NamedFunction } from "../src/index.ts";
+import { type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { BlobWithClosure, FunctionTable, type HeldBlob, type heldBlobs, NamedFunction } from "../src/index.ts";
 
 const text = schema("Text", { text: string() });
 
 const textsNamed = (name = crypto.randomUUID(), label = "texts") =>
   new NamedFunction(name, label, text, () => [{ text: label }]);
+
+type Texts = NamedFunction<DataOf<typeof text>>;
+
+type PublicMembersOf<T> = Pick<T, keyof T>;
 
 const note = new TextEncoder().encode("note");
 
@@ -28,19 +32,15 @@ describe("a named function", () => {
     new NamedFunction(crypto.randomUUID(), "texts", text, () => [{}]);
   });
 
-  it("is, to the compiler, no object that holds a name, a label, the rows and a function", () => {
-    const { name, label, rows, rowsOfBlob } = textsNamed();
-    const texts = { name, label, rows, rowsOfBlob };
-    // @ts-expect-error: rows are given by what `NamedFunction` made.
-    heldBlobs.rowsOfFunction(texts);
-    // @ts-expect-error: a table holds what `NamedFunction` made.
-    new FunctionTable([texts]);
+  it("is, to the compiler, no object that holds each public member of one", () => {
+    expectTypeOf<PublicMembersOf<Texts>>().not.toExtend<
+      Parameters<typeof heldBlobs.rowsOfFunction<DataOf<typeof text>>>[0]
+    >();
+    expectTypeOf<Iterable<PublicMembersOf<Texts>>>().not.toExtend<ConstructorParameters<typeof FunctionTable>[0]>();
   });
 
-  it("is run, to the compiler, on what `BlobWithClosure` made and on no object that holds the same", async () => {
-    const { link, bytes, reader, closure } = await blobOf(note);
-    // @ts-expect-error: a blob is given with the reader that `BlobWithClosure` made of its closure.
-    await expect(rowsOf(textsNamed().rowsOfBlob({ link, bytes, reader, closure }))).resolves.toHaveLength(1);
+  it("is run, to the compiler, on what `BlobWithClosure` made and on no object that holds each public member of one", () => {
+    expectTypeOf<PublicMembersOf<BlobWithClosure>>().not.toExtend<Parameters<Texts["rowsOfBlob"]>[0]>();
   });
 
   it("is run on a blob with no receiver, and gives each row as an object of its rows", async () => {

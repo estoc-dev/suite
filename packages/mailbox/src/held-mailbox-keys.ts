@@ -11,8 +11,8 @@ const heldMailboxKeySchema = schema("Held Mailbox Key", {
 
 export const heldMailboxKeys = recordedStatements
   .rowsOf(mailboxKeySchema)
-  .rowsTaking(heldMailboxKeySchema)
-  .link("key")
-  .field("mailbox", "mailbox")
-  .field("secret", "secret")
-  .rows();
+  .rowsTaking(heldMailboxKeySchema, (taking) => [
+    taking.link("key"),
+    taking.field("mailbox", "mailbox"),
+    taking.field("secret", "secret"),
+  ]);

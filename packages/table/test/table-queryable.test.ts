@@ -51,13 +51,10 @@ const tablesKeptOn = ({ connection }: SqliteStore) =>
 const varied: readonly Card[] = [cardOf({ at: 300 }), cardOf({ at: 5 }), cardOf({ at: 23 })];
 
 const pointer = schema("Pointer", { to: link() });
-const pointers = cards.rowsTaking(pointer).field("to", "to").rows();
+const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
 const pointersInOrder = pointers.orderedBy(ascending("to"));
 const pointersReadAgainInOrder = pointersInOrder.linksAt("row").rowsOf(pointer).orderedBy(ascending("to"));
-const otherPointers = cards
-  .rowsTaking(schema("Other Pointer", { to: link() }))
-  .field("to", "to")
-  .rows();
+const otherPointers = cards.rowsTaking(schema("Other Pointer", { to: link() }), (taking) => [taking.field("to", "to")]);
 const pointersOfTwoSchemasInOrder = pointersInOrder.union(otherPointers.orderedBy(ascending("to")));
 const pointersAndCardsInOrder = pointersInOrder.union(cards.orderedBy(ascending("at")));
 const linkedUnknown = "and nothing tells whether those are blobs or rows given of others, so tables do not read them";
@@ -81,16 +78,16 @@ describe("the rows a table queryable reads", () => {
     const snapshot = await store.snapshot();
     const refusal = "Cased has the fields VALUE and value, which are one column of a table";
     const linked = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(cased);
-    const taken = cards.rowsTaking(cased).field("value", "at").field("VALUE", "at").rows();
+    const taken = cards.rowsTaking(cased, (taking) => [taking.field("value", "at"), taking.field("VALUE", "at")]);
 
     for (const rows of [heldBlobs.rowsOf(cased), linked, taken, taken.rowsWhere("value", 1)]) {
       await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
     }
-    const linkedByCased = heldBlobs.rowsOf(cased).rowsTaking(schema("Count", { count: integer() }));
-    await expect(queryable.readsAt(snapshot).rowCountOf(linkedByCased.field("count", "value").rows())).rejects.toThrow(
-      refusal,
-    );
+    const linkedByCased = heldBlobs
+      .rowsOf(cased)
+      .rowsTaking(schema("Count", { count: integer() }), (taking) => [taking.field("count", "value")]);
+    await expect(queryable.readsAt(snapshot).rowCountOf(linkedByCased)).rejects.toThrow(refusal);
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
@@ -106,7 +103,11 @@ describe("the rows a table queryable reads", () => {
         .rowsOf(named)
         .groupedBy("bucket")
         .rowsOfEachGroup((group) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1));
-      const taken = cards.rowsTaking(named).field("bucket", "name").field("at", "at").field(fieldName, "at").rows();
+      const taken = cards.rowsTaking(named, (taking) => [
+        taking.field("bucket", "name"),
+        taking.field("at", "at"),
+        taking.field(fieldName, "at"),
+      ]);
 
       for (const rows of [heldBlobs.rowsOf(named), taken]) {
         await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
@@ -141,13 +142,9 @@ describe("the rows a table queryable reads", () => {
     const snapshot = await store.snapshot();
     const pointing = schema("Pointing", { pointer: link<EncodedObject<DataOf<typeof pointer>>>() });
     const copiedTwice = pointers
-      .rowsTaking(pointing)
-      .link("pointer")
-      .rows()
+      .rowsTaking(pointing, (taking) => [taking.link("pointer")])
       .orderedBy(ascending("pointer"))
-      .rowsTaking(pointing)
-      .fieldAt("pointer", "row", "pointer")
-      .rows();
+      .rowsTaking(pointing, (taking) => [taking.fieldAt("pointer", "row", "pointer")]);
     const refused: readonly (readonly [Rows<ValueMap>, string])[] = [
       [
         pointersOfTwoSchemasInOrder.linksAt("row").rowsOf(pointer),
@@ -197,11 +194,13 @@ describe("the rows joined where fields hold the same that a table queryable read
       "entries of Left Joined Entry are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those";
     const ofEach = cards
       .groupedBy("to")
-      .rowsOfEachGroup((group) => cards.rowsLeftJoinedWhere(group).same("at", "at").rows());
+      .rowsOfEachGroup((group) => cards.rowsLeftJoinedWhere(group, (sides) => [sides.same("at", "at")]));
     const ofInnerGroups = cards
       .groupedBy("to")
       .rowsOfEachGroup((group) =>
-        group.groupedBy("name").rowsOfEachGroup((inner) => group.rowsLeftJoinedWhere(inner).same("at", "at").rows()),
+        group
+          .groupedBy("name")
+          .rowsOfEachGroup((inner) => group.rowsLeftJoinedWhere(inner, (sides) => [sides.same("at", "at")])),
       );
 
     for (const rows of [ofEach, ofInnerGroups]) {
@@ -222,7 +221,7 @@ describe("the rows joined where fields hold the same that a table queryable read
     await hold(store, here1, there1, there2);
     const ofEach = cards
       .groupedBy("to")
-      .rowsOfEachGroup((group) => cards.rowsJoinedWhere(group).same("at", "at").rows());
+      .rowsOfEachGroup((group) => cards.rowsJoinedWhere(group, (sides) => [sides.same("at", "at")]));
     expect(await queryable.readsAt(await store.snapshot()).rowCountOf(ofEach)).toBe(5);
   });
 });
@@ -294,8 +293,12 @@ describe("a table", () => {
     const queryable = new TableQueryable(store);
     await record(store, ...varied);
     const moment = schema("Moment", { at: integer() });
-    const moments = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(card).rowsTaking(moment);
-    await queryable.readsAt(await store.snapshot()).rowsOf(moments.field("at", "at").rows());
+    const moments = heldBlobs
+      .rowsOf(recordSchema)
+      .linksAt("object")
+      .rowsOf(card)
+      .rowsTaking(moment, (taking) => [taking.field("at", "at")]);
+    await queryable.readsAt(await store.snapshot()).rowsOf(moments);
     expect(tablesKeptOn(store)).toHaveLength(2);
   });
 
@@ -305,10 +308,8 @@ describe("a table", () => {
     await hold(store, ...varied, encodeObject(other, { at: 5 }));
     const moment = schema("Moment", { at: integer() });
     const moments = cards
-      .rowsTaking(moment)
-      .field("at", "at")
-      .rows()
-      .union(heldBlobs.rowsOf(other).rowsTaking(moment).field("at", "at").rows());
+      .rowsTaking(moment, (taking) => [taking.field("at", "at")])
+      .union(heldBlobs.rowsOf(other).rowsTaking(moment, (taking) => [taking.field("at", "at")]));
     expect(await queryable.readsAt(await store.snapshot()).rowCountOf(moments)).toBe(varied.length);
     expect(tablesKeptOn(store)).toHaveLength(2);
   });

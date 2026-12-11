@@ -124,7 +124,11 @@ describe("the rows a table queryable puts in order", () => {
     const crate = schema("Crate", { weight: integer(), tier: integer(), aisle: string(), from: link() });
     const load = schema("Load", { weight: integer(), tier: integer(), aisle: string() });
     const crates = heldBlobs.rowsOf(crate);
-    const loads = crates.rowsTaking(load).field("aisle", "aisle").field("weight", "weight").field("tier", "tier");
+    const loads = crates.rowsTaking(load, (taking) => [
+      taking.field("aisle", "aisle"),
+      taking.field("weight", "weight"),
+      taking.field("tier", "tier"),
+    ]);
     const loadAtIndex = schema("Load At Index", {
       index: integer(),
       weight: integer(),
@@ -133,14 +137,13 @@ describe("the rows a table queryable puts in order", () => {
     });
     const loadsInOrder = (by: readonly OrderingField<"weight">[]) =>
       loads
-        .rows()
         .orderedBy(...by)
-        .rowsTaking(loadAtIndex)
-        .field("index", "index")
-        .fieldAt("weight", "row", "weight")
-        .fieldAt("tier", "row", "tier")
-        .fieldAt("aisle", "row", "aisle")
-        .rows();
+        .rowsTaking(loadAtIndex, (taking) => [
+          taking.field("index", "index"),
+          taking.fieldAt("weight", "row", "weight"),
+          taking.fieldAt("tier", "row", "tier"),
+          taking.fieldAt("aisle", "row", "aisle"),
+        ]);
     const written = [
       { weight: 2, tier: 9, aisle: "" },
       { weight: 2, tier: 4, aisle: "b" },

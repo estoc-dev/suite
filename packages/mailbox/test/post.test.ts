@@ -240,10 +240,7 @@ describe("an inbox", () => {
     const keyOfMailbox = schema("Key of mailbox", { mailbox: link(), key: link() });
     const keysOfMailboxes = recordedStatements
       .rowsOf(mailboxKeySchema)
-      .rowsTaking(keyOfMailbox)
-      .field("mailbox", "mailbox")
-      .link("key")
-      .rows();
+      .rowsTaking(keyOfMailbox, (taking) => [taking.field("mailbox", "mailbox"), taking.link("key")]);
     const keys = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(
       keysOfMailboxes.rowsWhere("mailbox", new LinkValue(inbox.mailbox)),

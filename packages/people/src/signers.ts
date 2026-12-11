@@ -10,17 +10,11 @@ const signerSchema = schema("Signer", { identity: link(), key: link() });
 const identitiesOfVersions = identityVersions.linksAt("identity").rowsOf(identitySchema);
 
 const signers = identitiesOfVersions
-  .rowsTaking(signerSchema)
-  .link("identity")
-  .field("key", "root")
-  .rows()
+  .rowsTaking(signerSchema, (taking) => [taking.link("identity"), taking.field("key", "root")])
   .union(
     identitiesOfVersions
       .itemsAt("agents")
-      .rowsTaking(signerSchema)
-      .field("identity", "row")
-      .field("key", "item")
-      .rows(),
+      .rowsTaking(signerSchema, (taking) => [taking.field("identity", "row"), taking.field("key", "item")]),
   );
 
 const signatureWithIdentitySchema = schema("Verified Signature With Identity", {
@@ -34,23 +28,20 @@ export function signaturesBySignersAmong(
   >,
 ): Rows<VerifiedSignatureData> {
   return signaturesWithIdentities
-    .rowsTaking(signatureWithIdentitySchema)
-    .fieldAt("identifier", "left", "identifier")
-    .fieldAt("signedIdentity", "left", "signedIdentity")
-    .fieldAt("signature", "left", "signature")
-    .fieldAt("object", "left", "object")
-    .fieldAt("key", "left", "key")
-    .fieldAt("identity", "right", "identity")
-    .rows()
-    .rowsJoinedWhere(signers)
-    .same("identity", "identity")
-    .same("key", "key")
-    .rows()
-    .rowsTaking(verifiedSignatureSchema)
-    .fieldAt("identifier", "left", "identifier")
-    .fieldAt("signedIdentity", "left", "signedIdentity")
-    .fieldAt("signature", "left", "signature")
-    .fieldAt("object", "left", "object")
-    .fieldAt("key", "left", "key")
-    .rows();
+    .rowsTaking(signatureWithIdentitySchema, (taking) => [
+      taking.fieldAt("identifier", "left", "identifier"),
+      taking.fieldAt("signedIdentity", "left", "signedIdentity"),
+      taking.fieldAt("signature", "left", "signature"),
+      taking.fieldAt("object", "left", "object"),
+      taking.fieldAt("key", "left", "key"),
+      taking.fieldAt("identity", "right", "identity"),
+    ])
+    .rowsJoinedWhere(signers, (sides) => [sides.same("identity", "identity"), sides.same("key", "key")])
+    .rowsTaking(verifiedSignatureSchema, (taking) => [
+      taking.fieldAt("identifier", "left", "identifier"),
+      taking.fieldAt("signedIdentity", "left", "signedIdentity"),
+      taking.fieldAt("signature", "left", "signature"),
+      taking.fieldAt("object", "left", "object"),
+      taking.fieldAt("key", "left", "key"),
+    ]);
 }

@@ -38,14 +38,14 @@ const signedNoteSchema = schema("Signed Note", {
 const signedNotesAmong = (verifiedSignatures: Rows<VerifiedSignatureData>) =>
   verifiedSignatures
     .rowsJoinedAt("object", heldBlobs.rowsOf(noteSchema))
-    .rowsTaking(signedNoteSchema)
-    .fieldAt("identifier", "left", "identifier")
-    .fieldAt("signedIdentity", "left", "signedIdentity")
-    .fieldAt("signature", "left", "signature")
-    .fieldAt("object", "left", "object")
-    .fieldAt("key", "left", "key")
-    .fieldAt("text", "right", "text")
-    .rows();
+    .rowsTaking(signedNoteSchema, (taking) => [
+      taking.fieldAt("identifier", "left", "identifier"),
+      taking.fieldAt("signedIdentity", "left", "signedIdentity"),
+      taking.fieldAt("signature", "left", "signature"),
+      taking.fieldAt("object", "left", "object"),
+      taking.fieldAt("key", "left", "key"),
+      taking.fieldAt("text", "right", "text"),
+    ]);
 
 async function queryableHolding(...held: readonly (Signature | SignedIdentityObject)[]): Promise<Queryable> {
   const queryable = await queryableHavingSeen();

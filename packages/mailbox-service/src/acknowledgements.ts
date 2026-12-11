@@ -16,11 +16,10 @@ const signedAcknowledgements = verifiedSignaturesOf(
   recordedWrittenObjects.linksAt("object"),
 ).rowsJoinedAt("object", heldBlobs.rowsOf(acknowledgementSchema));
 
-export const acknowledgements = signedAcknowledgements
-  .rowsTaking(acknowledgementRowSchema)
-  .fieldAt("acceptance", "right", "acceptance")
-  .fieldAt("acknowledgement", "left", "signature")
-  .rows();
+export const acknowledgements = signedAcknowledgements.rowsTaking(acknowledgementRowSchema, (taking) => [
+  taking.fieldAt("acceptance", "right", "acceptance"),
+  taking.fieldAt("acknowledgement", "left", "signature"),
+]);
 
 async function leastAcknowledgementAmong<F extends ValueMap & { readonly acknowledgement: LinkValue<unknown> }>(
   rows: Rows<F>,

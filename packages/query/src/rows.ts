@@ -12,13 +12,14 @@ import {
   rowsJoinedWhere,
   rowsLeftJoinedWhere,
   rowsReached,
+  type SameFields,
 } from "./joins.ts";
 import { rowsAtMost, rowsLacking, rowsUnion, rowsWhere, rowsWithin } from "./kept-rows.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
 import type { ComparedValue } from "./row-fields.ts";
 import { type HeldObjectData, rowsOfFunction, rowsOfObjects, rowsOfSchema } from "./rows-of-links.ts";
-import { linksAt, TakenFields } from "./taken-fields.ts";
+import { linksAt, rowsTaking } from "./taken-fields.ts";
 
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
@@ -82,80 +83,81 @@ export type OptionalField<F extends ValueMap> = {
 }[keyof F & string];
 
 /**
- * why: each two fields that hold the same are told in a call of their own, as each field that rows take
- * is, and the entries are made once one is told, so no rows are joined where nothing is compared.
+ * why: a class with a private field and not a pair, so that a pair written out, whose names the types
+ * have not held to the fields of each side, is not taken.
  */
-export class PartialEntries<F extends ValueMap, G extends ValueMap, C> {
-  readonly #entriesWhere: (same: FieldsJoined) => C;
-  readonly #same: FieldsJoined;
+export class SameFieldsTold {
+  readonly #sameFields: SameFields;
 
-  constructor(entriesWhere: (same: FieldsJoined) => C, same: FieldsJoined) {
-    this.#entriesWhere = entriesWhere;
-    this.#same = same;
+  constructor(sameFields: SameFields) {
+    this.#sameFields = sameFields;
   }
 
-  same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(
-    field: N,
-    rightField: M,
-  ): PartialEntries<F, G, C> {
-    return new PartialEntries(this.#entriesWhere, [...this.#same, [field, rightField]]);
-  }
-
-  rows(): C {
-    return this.#entriesWhere(this.#same);
+  get sameFields(): SameFields {
+    return this.#sameFields;
   }
 }
 
-/** must: `entriesWhere` gives the entries of rows of `F` on the left and rows of `G` on the right. */
-export class JoinedSides<F extends ValueMap, G extends ValueMap, C> {
-  readonly #entriesWhere: (same: FieldsJoined) => C;
-
-  constructor(entriesWhere: (same: FieldsJoined) => C) {
-    this.#entriesWhere = entriesWhere;
-  }
-
-  same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(
-    field: N,
-    rightField: M,
-  ): PartialEntries<F, G, C> {
-    return new PartialEntries(this.#entriesWhere, [[field, rightField]]);
+/**
+ * - why: the variance is written out, since `F` and `G` stand only in the bounds of `same`, which the
+ *   compiler does not compare, and a function written for sides of other fields would be taken.
+ * - why: `F` is `out`, and the list that a function gives is not held to both sides as the fields that rows
+ *   take are, since `Rows` hands `F` on and takes rows of narrower types for rows of wider ones, while two
+ *   fields that hold the same hold one type. A function written for wider types is taken, and declaring the
+ *   rows refuses two fields it tells that hold two types here.
+ */
+export class JoinedSides<out F extends ValueMap, in out G extends ValueMap> {
+  same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(field: N, rightField: M): SameFieldsTold {
+    return new SameFieldsTold([field, rightField]);
   }
 }
+
+function fieldsJoinedOf([first, ...others]: readonly [SameFieldsTold, ...SameFieldsTold[]]): FieldsJoined {
+  return [first.sameFields, ...others.map(({ sameFields }) => sameFields)];
+}
+
+/**
+ * why: the list that a function gives is held to both schemas, and not each call alone, as a field may be
+ * told by a method of other rows or kept from another list. The calls are held as well, so that a name
+ * that does not fit is refused where it is written.
+ */
+type TakenFieldFitting<F extends ValueMap, G extends ValueMap> =
+  | {
+      [N in keyof G & string]: readonly [N, { readonly take: "field"; readonly name: FieldGiving<F, G[N]> }];
+    }[keyof G & string]
+  | {
+      [N in keyof G & string]: {
+        [K in keyof F & string]: readonly [
+          N,
+          { readonly take: "fieldAt"; readonly link: K; readonly name: FieldGivingAt<F, K, G[N]> },
+        ];
+      }[keyof F & string];
+    }[keyof G & string]
+  | readonly [FieldTaking<G, LinkValue<EncodedObject<F>>>, { readonly take: "link" }];
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
  * the types check a name that is given alone against the fields of the schema, and let an object
  * have keys that the schema has not.
  */
-export class PartialRows<F extends ValueMap, G extends ValueMap> {
-  readonly #taken: TakenFields<RowsExpression<F>, G>;
-
-  constructor(taken: TakenFields<RowsExpression<F>, G>) {
-    this.#taken = taken;
-  }
-
-  field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(rowField: N, field: M): PartialRows<F, G> {
-    return new PartialRows(this.#taken.takingField(rowField, field));
+export class TakenFields<F extends ValueMap, G extends ValueMap> {
+  field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(
+    rowField: N,
+    field: M,
+  ): readonly [N, { readonly take: "field"; readonly name: M }] {
+    return [rowField, { take: "field", name: field }];
   }
 
   fieldAt<N extends keyof G & string, K extends keyof F & string, M extends FieldGivingAt<F, K, G[N]>>(
     rowField: N,
     link: K,
     field: M,
-  ): PartialRows<F, G> {
-    return new PartialRows(this.#taken.takingFieldAt(rowField, link, field));
+  ): readonly [N, { readonly take: "fieldAt"; readonly link: K; readonly name: M }] {
+    return [rowField, { take: "fieldAt", link, name: field }];
   }
 
-  link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): PartialRows<F, G> {
-    return new PartialRows(this.#taken.takingLink(rowField));
-  }
-
-  /**
-   * why: the rows are made in a step of their own and not as the last field is told what it takes,
-   * since the types may see fewer fields of a schema than it has, and so cannot say which is the last.
-   */
-  rows(): Rows<G> {
-    return new Rows(this.#taken.rowsExpression());
+  link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): readonly [N, { readonly take: "link" }] {
+    return [rowField, { take: "link" }];
   }
 }
 
@@ -171,9 +173,13 @@ export class Rows<F extends ValueMap> {
     return this.expression.rowSchema;
   }
 
-  rowsTaking<G extends ValueMap>(rowSchema: Schema<G>): PartialRows<F, G> {
+  rowsTaking<G extends ValueMap>(
+    rowSchema: Schema<G>,
+    takenFieldsOf: (fields: TakenFields<F, G>) => readonly [TakenFieldFitting<F, G>, ...TakenFieldFitting<F, G>[]],
+  ): Rows<G> {
     const { expression } = this;
-    return new PartialRows(new TakenFields(expression, rowSchema, (field) => rowsLinkedAt(expression, field)));
+    const taken = takenFieldsOf(new TakenFields());
+    return new Rows(rowsTaking(expression, rowSchema, taken, (field) => rowsLinkedAt(expression, field)));
   }
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
@@ -225,15 +231,21 @@ export class Rows<F extends ValueMap> {
     return new Rows(rowsReached(this.expression, field, "closure"));
   }
 
-  rowsJoinedWhere<G extends ValueMap>(right: Rows<G>): JoinedSides<F, G, Rows<EntryData<F, EncodedObject<G>>>> {
-    return new JoinedSides((same) => new Rows(rowsJoinedWhere(this.expression, right.expression, same)));
+  rowsJoinedWhere<G extends ValueMap>(
+    right: Rows<G>,
+    sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
+  ): Rows<EntryData<F, EncodedObject<G>>> {
+    const same = fieldsJoinedOf(sameFieldsOf(new JoinedSides()));
+    return new Rows(rowsJoinedWhere(this.expression, right.expression, same));
   }
 
   /** why: a method of its own, as each row on the left gives an entry here, and one that may leave `right` out. */
   rowsLeftJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
-  ): JoinedSides<F, G, Rows<LeftJoinedEntryData<F, EncodedObject<G>>>> {
-    return new JoinedSides((same) => new Rows(rowsLeftJoinedWhere(this.expression, right.expression, same)));
+    sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
+  ): Rows<LeftJoinedEntryData<F, EncodedObject<G>>> {
+    const same = fieldsJoinedOf(sameFieldsOf(new JoinedSides()));
+    return new Rows(rowsLeftJoinedWhere(this.expression, right.expression, same));
   }
 
   /**

@@ -6,7 +6,4 @@ const heldKeySchema = schema("Held Key", { key: link(), secretKey: link() });
 
 export const heldKeys = recordedStatements
   .rowsOf(secretKeySchema)
-  .rowsTaking(heldKeySchema)
-  .field("key", "key")
-  .link("secretKey")
-  .rows();
+  .rowsTaking(heldKeySchema, (taking) => [taking.field("key", "key"), taking.link("secretKey")]);

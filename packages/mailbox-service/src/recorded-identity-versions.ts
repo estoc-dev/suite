@@ -9,8 +9,7 @@ const recordedIdentityVersionSchema = schema("Recorded identity version", {
 
 const recordedVersions = identityVersionsOver(recordedWrittenObjects.linksAt("object"));
 
-export const recordedIdentityVersions = recordedVersions
-  .rowsTaking(recordedIdentityVersionSchema)
-  .field("identifier", "identifier")
-  .field("signedIdentity", "signedIdentity")
-  .rows();
+export const recordedIdentityVersions = recordedVersions.rowsTaking(recordedIdentityVersionSchema, (taking) => [
+  taking.field("identifier", "identifier"),
+  taking.field("signedIdentity", "signedIdentity"),
+]);

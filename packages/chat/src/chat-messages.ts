@@ -24,12 +24,11 @@ const messagesOfTexts = messages.rowsJoinedAt("body", heldBlobs.rowsOf(textSchem
  * - must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
  *   `@estoc/people`.
  */
-export const chatMessages: Rows<ChatMessageData> = messagesOfTexts
-  .rowsTaking(chatMessageSchema)
-  .fieldAt("from", "left", "from")
-  .fieldAt("message", "left", "message")
-  .fieldAt("to", "left", "to")
-  .fieldAt("at", "left", "at")
-  .fieldAt("text", "right", "text")
-  .fieldAt("outboundBundle", "left", "outboundBundle")
-  .rows();
+export const chatMessages: Rows<ChatMessageData> = messagesOfTexts.rowsTaking(chatMessageSchema, (taking) => [
+  taking.fieldAt("from", "left", "from"),
+  taking.fieldAt("message", "left", "message"),
+  taking.fieldAt("to", "left", "to"),
+  taking.fieldAt("at", "left", "at"),
+  taking.fieldAt("text", "right", "text"),
+  taking.fieldAt("outboundBundle", "left", "outboundBundle"),
+]);

@@ -26,14 +26,14 @@ export type HonoredCardData = DataOf<typeof honoredCardSchema>;
 export function honoredCardsAmong(links: Rows<LinkData>): Rows<HonoredCardData> {
   return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, links))
     .rowsJoinedAt("object", heldBlobs.rowsOf(cardSchema))
-    .rowsTaking(honoredCardSchema)
-    .fieldAt("identifier", "left", "identifier")
-    .fieldAt("signedIdentity", "left", "signedIdentity")
-    .fieldAt("signature", "left", "signature")
-    .fieldAt("name", "right", "name")
-    .fieldAt("mailbox", "right", "mailbox")
-    .fieldAt("at", "right", "at")
-    .rows()
+    .rowsTaking(honoredCardSchema, (taking) => [
+      taking.fieldAt("identifier", "left", "identifier"),
+      taking.fieldAt("signedIdentity", "left", "signedIdentity"),
+      taking.fieldAt("signature", "left", "signature"),
+      taking.fieldAt("name", "right", "name"),
+      taking.fieldAt("mailbox", "right", "mailbox"),
+      taking.fieldAt("at", "right", "at"),
+    ])
     .rowsJoinedAt("mailbox", heldBlobs.rowsOf(mailboxSchema))
     .linksAt("left")
     .rowsOf(honoredCardSchema);

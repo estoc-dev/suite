@@ -94,7 +94,7 @@ export class TakenFields<R extends RowsGiven, G extends ValueMap> {
 
 export function linksAt<R extends RowsGiven>(rows: R, field: string): RowsTaking<R, LinkData> {
   requireLinkAt(rows.rowSchema, field);
-  // why: not told through TakenFields, which asks the kind of the rows to tell what they link to, and the one
+  // why: not told through TakenFields, which is given what the rows link to for `takingFieldAt`, and the one
   // field taken here is of the rows themselves.
   return { of: "rowsTaking", rows, rowSchema: linkSchema, taken: [["link", { take: "field", name: field }]] };
 }

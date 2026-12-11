@@ -1,4 +1,4 @@
-import { type EncodedObject, itemsOf, type LinkValue, type Schema, type ValueMap } from "@estoc/object";
+import { type EncodedObject, itemsOf, type LinkValue, memberOf, type Schema, type ValueMap } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
 import type { RowsGiven } from "./rows-given.ts";
 
@@ -22,7 +22,7 @@ export interface RowsOfItemsAt<R, F extends ValueMap = ValueMap> extends RowsGiv
 }
 
 function requireLinksAt({ document }: Schema, name: string): void {
-  const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
+  const field = memberOf(document.fields, name);
   if (field === undefined || itemsOf(field)?.type !== "link")
     throw new Error(`a row of ${document.title} may hold no array or set of links under ${name}`);
 }

@@ -1,4 +1,4 @@
-import { type Field, isValueMap, itemsOf, type Value } from "@estoc/object";
+import { type Field, isValueMap, itemsOf, memberOf, type Value } from "@estoc/object";
 import type { Inspection } from "./inspection.ts";
 import { meaningOf } from "./meaning.ts";
 
@@ -49,7 +49,7 @@ export function fieldTableOf({ data, schema }: InspectedObject): FieldTable {
     };
   };
   const rowOf = (name: string, value: Value | undefined): FieldRow => {
-    const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+    const field = memberOf(fields, name);
     return { name, field, slot: slotAt(`#/${name}`, value, field) };
   };
   const rows = [

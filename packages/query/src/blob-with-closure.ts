@@ -1,13 +1,5 @@
-import {
-  type EncodedObject,
-  type Link,
-  namedSchemaAt,
-  type Reader,
-  readObjectFitting,
-  type Schema,
-  type ValueMap,
-} from "@estoc/object";
-import { closureIn, linksIn } from "@estoc/store";
+import type { Link, Reader } from "@estoc/object";
+import { closureIn } from "@estoc/store";
 
 export class BlobWithClosure {
   readonly link: Link<unknown>;
@@ -33,21 +25,5 @@ export class BlobWithClosure {
     const bytes = closure.get(link);
     if (bytes === undefined) throw new Error(`the closure of ${link} leaves it out`);
     return new BlobWithClosure(link, bytes, closure);
-  }
-
-  blobAt(link: Link<unknown>): Promise<BlobWithClosure> {
-    return link === this.link ? Promise.resolve(this) : BlobWithClosure.readFrom(this.reader, link);
-  }
-
-  get namedSchema(): Link<Schema> | undefined {
-    return namedSchemaAt(this.link, this.bytes);
-  }
-
-  get links(): Iterable<Link<unknown>> {
-    return linksIn(this.link, this.bytes);
-  }
-
-  objectOf<F extends ValueMap>(schema: Schema<F>): Promise<EncodedObject<F> | undefined> {
-    return readObjectFitting(this.reader, this.link, schema);
   }
 }

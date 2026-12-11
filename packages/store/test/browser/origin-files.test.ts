@@ -143,11 +143,18 @@ describe("a backend in a directory of an origin", () => {
       failure: "No space available",
     },
     {
-      neededRoom: "its tables",
+      neededRoom: "the table of its blobs",
       keptTexts: [],
       fileNamePrefix: "",
       spareByteCount: 32 * 1024,
-      failure: "SQLITE_IOERR",
+      failure: /\bblobs: .*SQLITE_IOERR/,
+    },
+    {
+      neededRoom: "the tables beside its blobs",
+      keptTexts: [],
+      fileNamePrefix: "",
+      spareByteCount: 64 * 1024,
+      failure: /\btables: .*SQLITE_IOERR/,
     },
   ];
 

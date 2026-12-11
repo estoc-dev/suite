@@ -1,22 +1,34 @@
-import { linkOf } from "@estoc/object";
-import { BlobsBackend } from "@estoc/store";
-import { runInTransactionOn, runOn, type SqliteDatabase, sql } from "@estoc/store/sqlite";
-import { openOriginDirectory, wasmMemoryDatabase } from "@estoc/store/wasm";
-import { OutcomesBackend } from "../../../src/outcomes-backend.ts";
+import { type Link, linkOf } from "@estoc/object";
+import { BlobsBackend, firstBlobs } from "../../../src/index.ts";
+import { attachDerivedDatabase, runInTransactionOn, runOn, type SqliteDatabase, sql } from "../../../src/sqlite.ts";
+import { openOriginDirectory, wasmMemoryDatabase } from "../../../src/wasm.ts";
 import type { Attachment, Call, Medium, Put, PutBeside, Reply } from "./calls.ts";
 
 interface OpenBackend {
   readonly blobs: BlobsBackend;
-  readonly outcomes: OutcomesBackend;
   readonly otherDatabases: readonly SqliteDatabase[];
 }
 
 const openBackends = new Map<string, Promise<OpenBackend>>();
 
-const pairOn = (blobs: BlobsBackend, database?: SqliteDatabase) => ({
-  blobs,
-  outcomes: new OutcomesBackend(blobs.connection, database),
-});
+/** why: where the origin has no room, SQLite fails either step with the same error, so the step is named with it. */
+function runStepNamed<T>(step: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    throw new Error(`${step}: ${error}`);
+  }
+}
+
+function blobsWithTablesOn(blobs: SqliteDatabase, tables?: SqliteDatabase): BlobsBackend {
+  const backend = runStepNamed("blobs", () => new BlobsBackend(blobs));
+  runStepNamed("tables", () =>
+    attachDerivedDatabase(backend.connection, "tables", tables, [
+      sql`CREATE TABLE IF NOT EXISTS tables.filled (definition TEXT PRIMARY KEY, blobCount INTEGER NOT NULL) WITHOUT ROWID`,
+    ]),
+  );
+  return backend;
+}
 
 const open = async (
   medium: Medium,
@@ -25,14 +37,11 @@ const open = async (
   otherNames: readonly string[],
 ): Promise<OpenBackend> =>
   medium === "memory"
-    ? { ...pairOn(new BlobsBackend(await wasmMemoryDatabase())), otherDatabases: [] }
+    ? { blobs: blobsWithTablesOn(await wasmMemoryDatabase()), otherDatabases: [] }
     : openOriginDirectory(
         directory,
-        [`${fileNamePrefix}blobs`, `${fileNamePrefix}kept-outcomes`, ...otherNames],
-        ([blobs, keptOutcomes, ...otherDatabases]) => ({
-          ...pairOn(new BlobsBackend(blobs), keptOutcomes),
-          otherDatabases,
-        }),
+        [`${fileNamePrefix}blobs`, `${fileNamePrefix}tables`, ...otherNames],
+        ([blobs, tables, ...otherDatabases]) => ({ blobs: blobsWithTablesOn(blobs, tables), otherDatabases }),
       );
 
 function openBackendIn(
@@ -49,14 +58,13 @@ function openBackendIn(
   return backend;
 }
 
-async function putAndReadTexts({ blobs, outcomes }: OpenBackend, texts: readonly string[]): Promise<string[]> {
+async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   for (const text of texts) {
     const bytes = new TextEncoder().encode(text);
     await blobs.put(new Map([[linkOf(bytes), bytes]]));
   }
-  const links = await outcomes.linksOf({ of: "blobs", blobCount: await blobs.blobCount() });
-  const held = await Promise.all(links.map((link) => blobs.get(link)));
-  return held.map((bytes) => new TextDecoder().decode(bytes));
+  const held = runOn(blobs.connection, firstBlobs(await blobs.blobCount()));
+  return Promise.all(held.map(async ({ link }) => new TextDecoder().decode(await blobs.get(link as Link<unknown>))));
 }
 
 async function putAndReadHeldTexts({ medium, directory, fileNamePrefix, texts }: Put): Promise<string[]> {

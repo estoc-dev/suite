@@ -47,8 +47,10 @@ gives no meaning and no reader an advantage.
 - `@estoc/store`: the blobs that come to a user and those they write,
   kept on their device, with the Records of what their programs said and
   the Secrets, which they keep to themselves, among them.
-- `@estoc/collection`: the blobs of a store as collections to query, and
-  the indexes an application fills from them, kept beside the store.
+- `@estoc/query`: rows of the blobs of a store, written as expressions to
+  read at a snapshot, and the functions that give rows of a blob.
+- `@estoc/table`: a queryable that reads those expressions in SQL, from
+  tables of the rows that functions give, kept beside the store.
 - `@estoc/task`: what a program reads of a store at one time and what it
   writes of that, as tasks and the actions a user performs; with what
   receives a bundle from elsewhere and tells when it came.
@@ -66,11 +68,12 @@ gives no meaning and no reader an advantage.
   Node, and under Node the channels that an HTTP server serves, one for
   each WebSocket it is asked to open.
 - `@estoc/app`: what an application gives of itself, as its lists, its
-  actions and the functions its indexes name, and a runtime that holds a
-  store and answers the calls of the pages of the application over a
-  channel: the lists it has, a page of one, a blob by its link, the
-  actions it performs, and one of them performed on a request. A page asks with the list or the action that
-  the application gave. A worker of the page opens the runtime on a store
+  actions, its triggers and the functions that the rows they read name,
+  and a runtime that holds a store and answers the calls of the pages of
+  the application over a channel: the lists it has, a page of one, a
+  blob by its link, the actions it performs, and one of them performed
+  on a request. A page asks with the list or the action that the
+  application gave. A worker of the page opens the runtime on a store
   that the browser keeps for the site.
 - `@estoc/explorer`: the application that lists what a store holds, with
   the lists and the actions of the semantics below. It runs under Node,

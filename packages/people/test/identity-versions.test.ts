@@ -39,10 +39,10 @@ describe("the identity version of a signed identity", () => {
   );
 });
 
-async function readingOf(queryable: Queryable, collection: Rows<IdentityVersionData>) {
+async function readingOf(queryable: Queryable, rows: Rows<IdentityVersionData>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   const data: IdentityVersionData[] = [];
-  for (const row of await snapshot.rowsOf(collection)) data.push(row.data);
+  for (const row of await snapshot.rowsOf(rows)) data.push(row.data);
   return data;
 }
 
@@ -108,7 +108,7 @@ describe("the index of identity versions", () => {
   });
 });
 
-describe("the identity versions over a collection", () => {
+describe("the identity versions over links", () => {
   const recordedVersions = identityVersionsOver(recordedWrittenObjects.linksAt("object"));
 
   it("hold the row of a Signed Identity given, and none of one that is held and not given", async () => {
@@ -122,7 +122,7 @@ describe("the identity versions over a collection", () => {
     expect(await readingOf(queryable, recordedVersions)).toEqual([identityVersionOf(recordedVersion)]);
   });
 
-  it("hold none of what the collection gives that is not a Signed Identity", async () => {
+  it("hold none of what the links give that is not a Signed Identity", async () => {
     const rootKey = keys.encode(signer(ed25519, 4).key);
     const queryable = await queryableHolding([rootKey.link], rootKey.blobs);
     await queryable.store.commit(writtenObjectsOf([rootKey.link], 1));

@@ -62,7 +62,7 @@ export function isValueMap(value: Value): value is ValueMap {
 }
 
 /** why: a map holds a member under a name of its own alone, and not what every object inherits, such as `constructor`. */
-export function memberOf(map: ValueMap, name: string): Value | undefined {
+export function memberOf<T>(map: { readonly [name: string]: T }, name: string): T | undefined {
   return Object.hasOwn(map, name) ? map[name] : undefined;
 }
 

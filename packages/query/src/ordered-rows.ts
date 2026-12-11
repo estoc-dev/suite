@@ -1,5 +1,6 @@
 import type { EncodedObject, Link, ValueMap } from "@estoc/object";
-import { type OrderedRowData, orderingOf } from "./expression.ts";
+import { orderingOf } from "./expression.ts";
+import type { OrderedRowData } from "./ordering.ts";
 import type { SnapshotReads } from "./queryable.ts";
 import type { Rows } from "./rows.ts";
 

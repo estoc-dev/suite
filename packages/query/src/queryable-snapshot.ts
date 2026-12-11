@@ -1,7 +1,7 @@
 import type { EncodedObject, ValueMap } from "@estoc/object";
 import type { Snapshot } from "@estoc/store";
-import type { OrderedRowData } from "./expression.ts";
 import { rowsInOrderOf } from "./ordered-rows.ts";
+import type { OrderedRowData } from "./ordering.ts";
 import type { Queryable, SnapshotReads } from "./queryable.ts";
 import type { Rows } from "./rows.ts";
 

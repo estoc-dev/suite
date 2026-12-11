@@ -1,47 +1,37 @@
 import type { EncodedObject, LinkValue, Schema, SetValue, ValueMap } from "@estoc/object";
 import { recordSchema } from "@estoc/store";
+import { type LinkData, linkSchema, type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
+import { type RowsExpression, rowsLinkedAt } from "./expression.ts";
+import { rowsOfEachGroup } from "./groups.ts";
+import { type ItemData, type LinkedByItemsAt, rowsOfItemsAt } from "./items.ts";
 import {
-  type ComparedValue,
   type EntryData,
-  type FieldGiving,
   type FieldsJoined,
-  type FieldTaking,
-  type HeldObjectData,
-  type ItemData,
   type LeftJoinedEntryData,
-  type LinkData,
-  type LinkedByItemsAt,
-  linkSchema,
-  linksAt,
-  type OrderedRowData,
-  type OrderingField,
-  type PlacedBlobData,
-  placedBlobSchema,
-  type RowsExpression,
-  rowsAtMost,
   rowsJoinedAt,
   rowsJoinedWhere,
-  rowsLacking,
   rowsLeftJoinedWhere,
-  rowsLinkedAt,
-  rowsOfEachGroup,
-  rowsOfFunction,
-  rowsOfItemsAt,
-  rowsOfObjects,
-  rowsOfSchema,
-  rowsOrderedBy,
   rowsReached,
-  rowsUnion,
-  rowsWhere,
-  rowsWithin,
-  TakenFields,
-} from "./expression.ts";
+} from "./joins.ts";
+import { rowsAtMost, rowsLacking, rowsUnion, rowsWhere, rowsWithin } from "./kept-rows.ts";
 import type { NamedFunction } from "./named-function.ts";
+import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
+import type { ComparedValue } from "./row-fields.ts";
+import { type HeldObjectData, rowsOfFunction, rowsOfObjects, rowsOfSchema } from "./rows-of-links.ts";
+import { linksAt, TakenFields } from "./taken-fields.ts";
 
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
 
 export type LinkedRow<N extends string> = Readonly<Record<N, LinkValue<unknown>>>;
+
+export type FieldGiving<F extends ValueMap, T> = {
+  [M in keyof F & string]: [F[M]] extends [T] ? M : never;
+}[keyof F & string];
+
+export type FieldTaking<G extends ValueMap, T> = {
+  [N in keyof G & string]: [T] extends [G[N]] ? N : never;
+}[keyof G & string];
 
 /**
  * - why: asked of the link and not of `FieldGiving` over what it leads to, which takes any name where the

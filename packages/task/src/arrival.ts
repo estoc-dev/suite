@@ -9,11 +9,13 @@ export type ArrivalData = DataOf<typeof arrivalSchema>;
 
 const rootArrivals = recordedStatements
   .rowsOf(inboundSchema)
-  .rowsTaking(arrivalSchema)
-  .field("object", "bundle")
-  .field("at", "at")
-  .rows()
-  .union(recordedWrittenObjects.rowsTaking(arrivalSchema).field("object", "object").field("at", "at").rows());
+  .rowsTaking(arrivalSchema, (taking) => [taking.field("object", "bundle"), taking.field("at", "at")])
+  .union(
+    recordedWrittenObjects.rowsTaking(arrivalSchema, (taking) => [
+      taking.field("object", "object"),
+      taking.field("at", "at"),
+    ]),
+  );
 
 /**
  * why: the time comes of the records and not of where a store keeps a blob, so the same bytes sent
@@ -21,17 +23,14 @@ const rootArrivals = recordedStatements
  */
 export const earliestArrivals: Rows<ArrivalData> = rootArrivals
   .rowsJoinedAtClosureOf("object")
-  .rowsTaking(arrivalSchema)
-  .field("object", "right")
-  .fieldAt("at", "left", "at")
-  .rows()
+  .rowsTaking(arrivalSchema, (taking) => [taking.field("object", "right"), taking.fieldAt("at", "left", "at")])
   .groupedBy("object")
   .rowsOfEachGroup((arrivals) =>
     arrivals
       .orderedBy(ascending("at"))
       .rowsWithin("index", 0, 1)
-      .rowsTaking(arrivalSchema)
-      .fieldAt("object", "row", "object")
-      .fieldAt("at", "row", "at")
-      .rows(),
+      .rowsTaking(arrivalSchema, (taking) => [
+        taking.fieldAt("object", "row", "object"),
+        taking.fieldAt("at", "row", "at"),
+      ]),
   );

@@ -13,6 +13,6 @@ import type { VerifiedSignatureData } from "./verified-signatures.ts";
  */
 export function honoredSignaturesAmong(verifiedSignatures: Rows<VerifiedSignatureData>): Rows<VerifiedSignatureData> {
   return signaturesBySignersAmong(
-    verifiedSignatures.rowsJoinedWhere(currentIdentityVersions).same("identifier", "identifier").rows(),
+    verifiedSignatures.rowsJoinedWhere(currentIdentityVersions, (sides) => [sides.same("identifier", "identifier")]),
   );
 }

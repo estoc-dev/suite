@@ -22,11 +22,10 @@ const honoredCards = honoredCardsAmong(recordedStatements.rowsOf(contactSchema).
  * must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
  * `@estoc/people`.
  */
-export const contacts = honoredCards
-  .rowsTaking(recordedContactSchema)
-  .field("identifier", "identifier")
-  .field("card", "signature")
-  .field("name", "name")
-  .field("mailbox", "mailbox")
-  .field("at", "at")
-  .rows();
+export const contacts = honoredCards.rowsTaking(recordedContactSchema, (taking) => [
+  taking.field("identifier", "identifier"),
+  taking.field("card", "signature"),
+  taking.field("name", "name"),
+  taking.field("mailbox", "mailbox"),
+  taking.field("at", "at"),
+]);

@@ -63,14 +63,15 @@ export {
   type GroupedRows,
   heldBlobs,
   heldObjects,
-  JoinedSides,
+  type JoinedSides,
   type LinkedRow,
   type OptionalField,
-  type PartialEntries,
-  type PartialRows,
   placedBlobs,
   type Rows,
   recordedStatements,
+  type SameFieldsTold,
+  type TakenFields,
+  type TakenFieldTold,
   type ValueComparedWith,
 } from "./rows.ts";
 export type { RowsGiven } from "./rows-given.ts";
@@ -84,4 +85,4 @@ export {
   rowsOfObjects,
   rowsOfSchema,
 } from "./rows-of-links.ts";
-export { linksAt, type RowsTaking, type TakenField, TakenFields, type TakenValue } from "./taken-fields.ts";
+export { linksAt, type RowsTaking, rowsTaking, type TakenField, type TakenValue } from "./taken-fields.ts";

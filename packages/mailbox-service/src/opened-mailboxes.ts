@@ -10,7 +10,7 @@ const openedMailboxRowSchema = schema("Opened mailbox row", {
 
 export const openedMailboxes = recordedStatements
   .rowsOf(openedMailboxSchema)
-  .rowsTaking(openedMailboxRowSchema)
-  .field("transport", "transport")
-  .field("acknowledgement", "acknowledgement")
-  .rows();
+  .rowsTaking(openedMailboxRowSchema, (taking) => [
+    taking.field("transport", "transport"),
+    taking.field("acknowledgement", "acknowledgement"),
+  ]);

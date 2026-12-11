@@ -33,17 +33,14 @@ const honoredCards = honoredCardsAmong(messages.linksAt("body"));
  *   of `@estoc/people`.
  */
 export const givenCards: Rows<GivenCardData> = messages
-  .rowsJoinedWhere(honoredCards)
-  .same("body", "signature")
-  .same("from", "identifier")
-  .rows()
-  .rowsTaking(givenCardSchema)
-  .fieldAt("from", "left", "from")
-  .fieldAt("to", "left", "to")
-  .fieldAt("message", "left", "message")
-  .fieldAt("card", "right", "signature")
-  .fieldAt("name", "right", "name")
-  .fieldAt("mailbox", "right", "mailbox")
-  .fieldAt("at", "right", "at")
-  .fieldAt("outboundBundle", "left", "outboundBundle")
-  .rows();
+  .rowsJoinedWhere(honoredCards, (sides) => [sides.same("body", "signature"), sides.same("from", "identifier")])
+  .rowsTaking(givenCardSchema, (taking) => [
+    taking.fieldAt("from", "left", "from"),
+    taking.fieldAt("to", "left", "to"),
+    taking.fieldAt("message", "left", "message"),
+    taking.fieldAt("card", "right", "signature"),
+    taking.fieldAt("name", "right", "name"),
+    taking.fieldAt("mailbox", "right", "mailbox"),
+    taking.fieldAt("at", "right", "at"),
+    taking.fieldAt("outboundBundle", "left", "outboundBundle"),
+  ]);

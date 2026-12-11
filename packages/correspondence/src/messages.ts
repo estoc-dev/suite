@@ -30,14 +30,13 @@ const honoredMessages = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(m
   heldBlobs.rowsOf(messageSchema),
 );
 
-const messagesOfSigners = honoredMessages
-  .rowsTaking(messageOfSignerSchema)
-  .fieldAt("from", "left", "identifier")
-  .fieldAt("message", "left", "signature")
-  .fieldAt("to", "right", "to")
-  .fieldAt("body", "right", "body")
-  .fieldAt("at", "right", "at")
-  .rows();
+const messagesOfSigners = honoredMessages.rowsTaking(messageOfSignerSchema, (taking) => [
+  taking.fieldAt("from", "left", "identifier"),
+  taking.fieldAt("message", "left", "signature"),
+  taking.fieldAt("to", "right", "to"),
+  taking.fieldAt("body", "right", "body"),
+  taking.fieldAt("at", "right", "at"),
+]);
 
 /**
  * - why: by the signatures honored as of when each came and not by the ones honored now, so a message
@@ -49,14 +48,12 @@ const messagesOfSigners = honoredMessages
  *   of `@estoc/people`.
  */
 export const messages: Rows<SignedMessageData> = messagesOfSigners
-  .rowsLeftJoinedWhere(recordedOutbounds)
-  .same("message", "bundle")
-  .rows()
-  .rowsTaking(signedMessageSchema)
-  .fieldAt("from", "left", "from")
-  .fieldAt("message", "left", "message")
-  .fieldAt("to", "left", "to")
-  .fieldAt("body", "left", "body")
-  .fieldAt("at", "left", "at")
-  .fieldAt("outboundBundle", "right", "bundle")
-  .rows();
+  .rowsLeftJoinedWhere(recordedOutbounds, (sides) => [sides.same("message", "bundle")])
+  .rowsTaking(signedMessageSchema, (taking) => [
+    taking.fieldAt("from", "left", "from"),
+    taking.fieldAt("message", "left", "message"),
+    taking.fieldAt("to", "left", "to"),
+    taking.fieldAt("body", "left", "body"),
+    taking.fieldAt("at", "left", "at"),
+    taking.fieldAt("outboundBundle", "right", "bundle"),
+  ]);

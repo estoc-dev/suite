@@ -11,7 +11,4 @@ const recordedSignatureSchema = schema("Recorded signature", { object: link(), s
 export const recordedSignatures = recordedWrittenObjects
   .linksAt("object")
   .rowsOf(signatureSchema)
-  .rowsTaking(recordedSignatureSchema)
-  .field("object", "object")
-  .link("signature")
-  .rows();
+  .rowsTaking(recordedSignatureSchema, (taking) => [taking.field("object", "object"), taking.link("signature")]);

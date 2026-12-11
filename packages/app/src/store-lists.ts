@@ -18,27 +18,25 @@ export const recordedStatementSchema = schema("Recorded Statement", {
  */
 const recordedStatementRows = placedBlobs
   .rowsJoinedAt("blob", heldBlobs.rowsOf(recordSchema))
-  .rowsTaking(placedRecordSchema)
-  .fieldAt("object", "right", "object")
-  .fieldAt("place", "left", "place")
-  .rows()
-  .rowsJoinedWhere(heldObjects)
-  .same("object", "object")
-  .rows()
-  .rowsTaking(recordedStatementSchema)
-  .fieldAt("statement", "left", "object")
-  .fieldAt("schema", "right", "schema")
-  .fieldAt("place", "left", "place")
-  .rows();
+  .rowsTaking(placedRecordSchema, (taking) => [
+    taking.fieldAt("object", "right", "object"),
+    taking.fieldAt("place", "left", "place"),
+  ])
+  .rowsJoinedWhere(heldObjects, (sides) => [sides.same("object", "object")])
+  .rowsTaking(recordedStatementSchema, (taking) => [
+    taking.fieldAt("statement", "left", "object"),
+    taking.fieldAt("schema", "right", "schema"),
+    taking.fieldAt("place", "left", "place"),
+  ]);
 
 export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
 
 export const heldLinks = heldObjects
   .rowsJoinedAtLinksOf("object")
-  .rowsTaking(heldLinkSchema)
-  .field("target", "right")
-  .fieldAt("source", "left", "object")
-  .rows();
+  .rowsTaking(heldLinkSchema, (taking) => [
+    taking.field("target", "right"),
+    taking.fieldAt("source", "left", "object"),
+  ]);
 
 export const storeLists: readonly List[] = [
   listOf(recordedStatementRows, "Records", [descending("place")]),

@@ -547,9 +547,7 @@ describe("a runtime", () => {
   it("is not made with two lists of one name", async () => {
     const texts = recordedStatements
       .rowsOf(noteSchema)
-      .rowsTaking(schema("Text", { text: string() }))
-      .field("text", "text")
-      .rows();
+      .rowsTaking(schema("Text", { text: string() }), (taking) => [taking.field("text", "text")]);
     const queryable = await queryableOfNote();
     const lists = [listOf(texts, "Notes", [ascending("text")]), listOf(texts, "Notes", [ascending("text")])];
     expect(() => new Runtime(queryable, appListing(lists))).toThrow("two lists are named Notes");

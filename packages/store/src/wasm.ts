@@ -77,7 +77,7 @@ class WasmConnection implements SqliteConnection {
     const giving = wasm.installFunction("v(pip)", (context: WasmPointer, valueCount: number, values: WasmPointer) => {
       try {
         const given = Array.from({ length: valueCount }, (_, at) =>
-          // @ts-expect-error: the types of sqlite-wasm 3.54.1 declare `ptrSizeof`, which it lacks, and not `ptr`, which it has.
+          // @ts-expect-error: the types of sqlite-wasm 3.55.0 declare `ptrSizeof`, which it lacks, and not `ptr`, which it has.
           this.#valueOf(wasm.peekPtr(wasm.ptr.add(values, wasm.ptr.size * at))),
         );
         capi.sqlite3_result_js(context, resultOf(given));
@@ -263,7 +263,7 @@ export async function openOriginDirectory<const Names extends readonly string[],
       preserveOnInitFailure: true,
       // why: SQLite keeps the failure of a pool under its name as well, and gives it to whatever asks for
       // the pool after.
-      // @ts-expect-error: the types of sqlite-wasm 3.54.1 name this option in a comment and do not declare it.
+      // @ts-expect-error: the types of sqlite-wasm 3.55.0 name this option in a comment and do not declare it.
       forceReinitIfPreviouslyFailed: true,
     });
     const directory = new DirectoryInPool(sqlite3, poolName);

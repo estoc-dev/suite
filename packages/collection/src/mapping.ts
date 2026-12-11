@@ -26,7 +26,7 @@ import {
   rowsLinkedAt,
   type TakenValue,
 } from "@estoc/query";
-import { any, type DataOf, link, schema, string } from "@estoc/schema";
+import { any, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import type { IndexRows, RowsExpression } from "./expression.ts";
 
 /**
@@ -136,6 +136,31 @@ export const mappingOfObjects: Mapping<HeldObjectData> = {
     async *rowsOf({ link, namedSchema }) {
       if (namedSchema !== undefined)
         yield encodeObject(heldObjectSchema, { schema: new LinkValue(namedSchema), object: new LinkValue(link) });
+    },
+  }),
+};
+
+/**
+ * why: what the bytes of a blob tell is kept as the outcome of a step, so each blob is read once, and its
+ * place is put beside it as the rows are read.
+ */
+export const sizedBlobSchema = schema("Sized Blob", {
+  blob: link(),
+  size: integer(),
+  schema: optional(link<Schema>()),
+});
+
+const rowsOfBlobsSchema = schema("Rows Of Blobs", { rows: link<Schema>() });
+
+export const mappingOfSizedBlobs: Mapping<DataOf<typeof sizedBlobSchema>> = {
+  definition: encodeObject(rowsOfBlobsSchema, { rows: linkTo(sizedBlobSchema) }),
+  boundTo: () => ({
+    async *rowsOf({ link, bytes, namedSchema }) {
+      yield encodeObject(sizedBlobSchema, {
+        blob: new LinkValue(link),
+        size: bytes.length,
+        ...(namedSchema === undefined ? {} : { schema: new LinkValue(namedSchema) }),
+      });
     },
   }),
 };

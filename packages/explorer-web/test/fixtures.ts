@@ -1,4 +1,11 @@
-import { actionSchema, type LinkPage, type ListData, listSchema } from "@estoc/app";
+import {
+  actionSchema,
+  type LinkPage,
+  type ListData,
+  listSchema,
+  type OrderingFieldData,
+  orderingFieldSchema,
+} from "@estoc/app";
 import {
   encodeObject,
   itself,
@@ -30,13 +37,17 @@ export interface GivenList {
   readonly rows: ValueMap[];
 }
 
+export const ascendingBy = (...fields: readonly string[]): OrderingFieldData[] =>
+  fields.map((field) => ({ field, isDescending: false }));
+
 export function listOf(
   name: string,
   rows: ValueMap[],
-  order: readonly string[] = [],
+  order: readonly OrderingFieldData[] = [],
   rowSchema: Schema = entrySchema,
 ): GivenList {
-  return { description: { name, rows: new LinkValue(rowSchema.link), order }, rowSchema, rows };
+  const orderWritten = order.map((orderingField) => encodeObject(orderingFieldSchema, orderingField).bytes);
+  return { description: { name, rows: new LinkValue(rowSchema.link), order: orderWritten }, rowSchema, rows };
 }
 
 function pageIn<T>(items: readonly T[], start: number, limit = items.length): { start: number; items: T[] } {

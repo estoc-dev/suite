@@ -6,7 +6,6 @@ import {
   type RowsOfEachGroup,
   type RowsOfFunction,
   type RowsOfGroup,
-  type RowsOfObjects,
   type RowsOfSchema,
   type RowsUnion,
   rowsLinkedAt,
@@ -60,6 +59,7 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
       return rowsRead === undefined || linksToBlobsAt(rowsRead, field);
     }
     case "heldBlobs":
+    case "placedBlobs":
     case "rowsOfFunction":
     case "rowsOfObjects":
       return true;
@@ -91,6 +91,7 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
 function rowsReadBy(expression: RowsExpression): readonly RowsExpression[] {
   switch (expression.of) {
     case "heldBlobs":
+    case "placedBlobs":
       return [];
     case "rowsOf":
     case "rowsOfFunction":
@@ -135,6 +136,9 @@ export const rowsOfFunctionsReadBy = (expression: RowsExpression): RowsOfFunctio
 export const readsLinksOfBlobs = (expression: RowsExpression): boolean =>
   expression.of === "rowsReached" || rowsReadBy(expression).some(readsLinksOfBlobs);
 
+export const readsPlacedBlobs = (expression: RowsExpression): boolean =>
+  expression.of === "placedBlobs" || expression.of === "rowsOfObjects" || rowsReadBy(expression).some(readsPlacedBlobs);
+
 // why: SQLite takes two names of columns for one where they differ in the case of ASCII letters alone.
 const columnNameOf = (fieldName: string): string => fieldName.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
@@ -160,8 +164,8 @@ function requireLinksToldAt(rows: RowsExpression, field: string, reading: string
 }
 
 /**
- * why: a function is run of a blob, and the links that rows are joined at are kept of the blobs alone, so
- * neither reaches a row given of others, which no blob holds.
+ * why: a function is run of a blob, and the links that rows are joined at and the schemas that blobs name
+ * are kept of the blobs alone, so none of them reaches a row given of others, which no blob holds.
  */
 function requireBlobsLinkedAt(rows: RowsExpression, field: string, reading: string): void {
   requireLinksToldAt(rows, field, reading);
@@ -213,6 +217,7 @@ function requireStatementOf(expression: RowsExpression): void {
       requireLinksToldAt(expression.links, "link", `rows of ${expression.rowSchema.document.title} are read of`);
       break;
     case "rowsOfFunction":
+    case "rowsOfObjects":
       requireBlobsLinkedAt(expression.links, "link", `rows of ${expression.rowSchema.document.title} are given of`);
       break;
     case "rowsOfEachGroup":
@@ -236,25 +241,12 @@ function requireStatementOfEach(expression: RowsExpression): void {
   for (const rows of rowsReadBy(expression)) requireStatementOfEach(rows);
 }
 
-export function refuseRowsOfObjects({ rowSchema }: RowsOfObjects<RowsExpression<LinkData>>): never {
-  throw new Error(
-    `rows of ${rowSchema.document.title} tell the schema that each blob names, and tables read no such rows`,
-  );
-}
-
-function requireTableOfEachIn(expression: RowsExpression): void {
-  if (expression.of === "rowsOfObjects") refuseRowsOfObjects(expression);
-  for (const rows of rowsReadBy(expression)) requireTableOfEachIn(rows);
-}
-
 function requireEachGroupAtHand(expression: RowsExpression): void {
   for (const { rowSchema } of groupsReadBy(expression))
     throw new Error(`the rows of a group of ${rowSchema.document.title} are read outside what is given of each group`);
 }
 
-/** why: rows that no table holds are looked for in the whole expression first, so they are refused as such wherever they stand. */
 export function requireReadOfTables(expression: RowsExpression): void {
-  requireTableOfEachIn(expression);
   requireEachGroupAtHand(expression);
   requireStatementOfEach(expression);
 }

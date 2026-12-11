@@ -37,7 +37,9 @@ import {
   entrySchema,
   FunctionTable,
   type HeldBlob,
+  type HeldObjectData,
   heldBlobs,
+  heldObjects,
   itemSchema,
   type LinkData,
   leftJoinedEntrySchema,
@@ -45,6 +47,8 @@ import {
   NamedFunction,
   type OrderingField,
   orderedRowSchema,
+  type PlacedBlobData,
+  placedBlobs,
   type Queryable,
   type Rows,
   recordedStatements,
@@ -190,6 +194,12 @@ const record = (store: Store, ...written: readonly EncodedObject[]) =>
   store.commit({ statements: written.map(({ link }) => link), blobs: blobsWith(written) });
 
 const linksOf = (rows: readonly EncodedObject[]) => rows.map(({ link }) => link);
+
+async function sortedLinksHeldBy(store: Store, written: readonly { readonly link: Link<unknown> }[]) {
+  const held = new Set<Link<unknown>>();
+  for (const { link } of written) for (const reached of (await store.closure(link)).keys()) held.add(reached);
+  return [...held].toSorted();
+}
 
 // why: the order rows are read in is no part of what a queryable gives, so what is read is put in one here.
 const sortedLinksOf = (rows: readonly EncodedObject[]) => linksOf(rows).toSorted();
@@ -526,6 +536,149 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await queryable.rowsOf(snapshot, receipts.rowsJoinedAt("parcel", heldBlobs))).toEqual([]);
       expect(await queryable.rowCountOf(snapshot, receipts.rowsJoinedAt("parcel", parcels.linksAt("to")))).toBe(0);
       expect(await queryable.rowCountOf(snapshot, receipts.rowsJoinedAt("parcel", heldBlobs.rowsOf(parcel)))).toBe(1);
+    });
+  });
+
+  describe("the blobs held, each beside its place", () => {
+    const placeOf = (rows: readonly EncodedObject<PlacedBlobData>[], { link }: { readonly link: Link<unknown> }) =>
+      rows.find(({ data }) => data.blob.link === link)?.data.place;
+
+    it("are a row of Placed Blob for each blob held, which holds its size and the schema its bytes name", async () => {
+      const store = newStore();
+      const sent = parcelOf({ at: 1 });
+      await hold(store, sent);
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const rows = await queryable.rowsOf(snapshot, placedBlobs);
+
+      expect(rows.map(({ data }) => data.blob.link).toSorted()).toEqual(await sortedLinksHeldBy(store, [sent]));
+      expect(rows.map(({ data }) => data.place).toSorted((one, other) => one - other)).toEqual(
+        Array.from({ length: snapshot.blobCount }, (_, at) => at + 1),
+      );
+      for (const { data } of rows) expect(data.size).toBe((await store.get(data.blob.link))?.length);
+      const schemaOf = (blob: Uint8Array) => rows.find(({ data }) => data.blob.link === linkOf(blob))?.data.schema;
+      expect(schemaOf(sent.bytes)).toEqual(new LinkValue(parcel.link));
+      expect(schemaOf(parcel.bytes)).toEqual(new LinkValue(rootSchema.link));
+      expect(schemaOf(here)).toBeUndefined();
+      expect(await queryable.rowCountOf(snapshot, placedBlobs)).toBe(snapshot.blobCount);
+    });
+
+    it("are placed after the blobs held before them, and are the same rows in each snapshot that holds them", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store);
+      const [first, second] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+      await hold(store, first);
+      const early = await store.snapshot();
+      await hold(store, second);
+      const late = await store.snapshot();
+      const [earlyRows, lateRows] = [
+        await queryable.rowsOf(early, placedBlobs),
+        await queryable.rowsOf(late, placedBlobs),
+      ];
+
+      expect(earlyRows.map(({ data }) => data.blob.link).toSorted()).toEqual(await sortedLinksHeldBy(store, [first]));
+      expect(placeOf(lateRows, second)).toBeGreaterThan(early.blobCount);
+      expect(sortedLinksOf(lateRows.filter(({ data }) => data.place <= early.blobCount))).toEqual(
+        sortedLinksOf(earlyRows),
+      );
+      expect(await queryable.rowCountOf(early, placedBlobs)).toBe(early.blobCount);
+    });
+
+    it("go by their place where they are put in order by it", async () => {
+      const store = newStore();
+      const [first, second] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+      await hold(store, first);
+      await hold(store, second);
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const newestFirst = await rowsInOrder(queryable, snapshot, placedBlobs, descending("place"));
+
+      expect(newestFirst.map(({ data }) => data.place)).toEqual(
+        Array.from({ length: snapshot.blobCount }, (_, at) => snapshot.blobCount - at),
+      );
+      expect(newestFirst[0]?.data.blob.link).toBe(second.link);
+    });
+
+    it("give their fields to rows taken of what is joined at the blob they hold", async () => {
+      const store = newStore();
+      const [first, second] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+      await hold(store, first);
+      await hold(store, second);
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const placedParcel = schema("Placed Parcel", { at: integer(), place: integer() });
+      const placedParcels = placedBlobs
+        .rowsJoinedAt("blob", parcels)
+        .rowsTaking(placedParcel)
+        .fieldAt("at", "right", "at")
+        .fieldAt("place", "left", "place")
+        .rows();
+      const placed = await queryable.rowsOf(snapshot, placedBlobs);
+
+      expect(sortedLinksOf(await queryable.rowsOf(snapshot, placedParcels))).toEqual(
+        sortedLinksOf(
+          [first, second].map((sent) =>
+            encodeObject(placedParcel, { at: sent.data.at, place: placeOf(placed, sent) ?? 0 }),
+          ),
+        ),
+      );
+    });
+  });
+
+  describe("the objects held, each beside the schema it names", () => {
+    it("are a row of Held Object for each blob held whose bytes name a schema, and none for the others", async () => {
+      const store = newStore();
+      const sent = parcelOf({ at: 1 });
+      await hold(store, sent);
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const rows = await queryable.rowsOf(snapshot, heldObjects);
+      const objectLinks = (await sortedLinksHeldBy(store, [sent])).filter((link) => link !== linkOf(here));
+
+      expect(rows.map(({ data }) => data.object.link).toSorted()).toEqual(objectLinks);
+      expect(rows.find(({ data }) => data.object.link === sent.link)?.data.schema).toEqual(new LinkValue(parcel.link));
+      expect(await queryable.rowCountOf(snapshot, heldObjects)).toBe(objectLinks.length);
+    });
+
+    it("are those of the blobs that rows of Link link to, where they are read of those", async () => {
+      const store = newStore();
+      const [sent, kept] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+      await hold(store, sent, kept, receiptOf(sent, 10));
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const objectsOf = (rows: readonly EncodedObject<HeldObjectData>[]) =>
+        rows.map(({ data }) => [data.schema.link, data.object.link]);
+
+      expect(objectsOf(await queryable.rowsOf(snapshot, receipts.linksAt("parcel").rowsOfObjects()))).toEqual([
+        [parcel.link, sent.link],
+      ]);
+      expect(await queryable.rowCountOf(snapshot, parcels.linksAt("to").rowsOfObjects())).toBe(0);
+    });
+
+    it("are found by the schema they name, also one they do not fit", async () => {
+      const store = newStore();
+      const sent = parcelOf({ at: 1 });
+      const misfit = objectFormat.encode(new ObjectValue(parcel.link, { at: "late" }));
+      await hold(store, sent, { bytes: misfit });
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const ofParcel = heldObjects.rowsWhere("schema", new LinkValue(parcel.link));
+
+      expect((await queryable.rowsOf(snapshot, ofParcel)).map(({ data }) => data.object.link).toSorted()).toEqual(
+        [sent.link, linkOf(misfit)].toSorted(),
+      );
+      expect(linksOf(await queryable.rowsOf(snapshot, parcels))).toEqual([sent.link]);
+    });
+
+    it("are those of the snapshot read, also once those written after it were read", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store);
+      const [first, second] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+      await hold(store, first);
+      const early = await store.snapshot();
+      await hold(store, second);
+      const late = await store.snapshot();
+      const parcelsOf = async (snapshot: Snapshot) =>
+        (await queryable.rowsOf(snapshot, heldObjects.rowsWhere("schema", new LinkValue(parcel.link))))
+          .map(({ data }) => data.object.link)
+          .toSorted();
+
+      expect(await parcelsOf(late)).toEqual([first.link, second.link].toSorted());
+      expect(await parcelsOf(early)).toEqual([first.link]);
     });
   });
 

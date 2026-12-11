@@ -1,9 +1,14 @@
 import type { ListData } from "@estoc/app";
 import { createMemo, For, Show } from "solid-js";
-import { isShownLastFirst, readListPage, readRowSchema, type Source } from "./list-page.ts";
+import { orderOf, readListPage, readRowSchema, type Source } from "./list-page.ts";
 import { fragmentOf, type ListPlace } from "./place.ts";
 import { quantityOf } from "./text.ts";
 import { valueView } from "./value-view.tsx";
+
+function orderTold(list: ListData): string {
+  const fields = orderOf(list).map(({ field, isDescending }) => (isDescending ? `${field} (descending)` : field));
+  return fields.length === 0 ? "Sorted by no field." : `Sorted by ${fields.join(", ")}.`;
+}
 
 export function ListView(props: {
   source: Source;
@@ -18,11 +23,7 @@ export function ListView(props: {
   return (
     <>
       <h1>{props.list.name}</h1>
-      <p class="note">
-        {isShownLastFirst(props.list)
-          ? "Sorted by no field. The last rows are shown first."
-          : `Sorted by ${props.list.order.join(", ")}.`}
-      </p>
+      <p class="note">{orderTold(props.list)}</p>
       <section class="card">
         <Show when={page().rows.length > 0} fallback={<p class="note">The page has no rows.</p>}>
           <table>

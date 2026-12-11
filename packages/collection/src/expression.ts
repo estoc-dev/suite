@@ -2,6 +2,7 @@ import type { ValueMap } from "@estoc/object";
 import type {
   HeldBlobs,
   LinkData,
+  PlacedBlobs,
   RowsAtMost,
   RowsGiven,
   RowsJoinedAt,
@@ -55,6 +56,7 @@ export type IndexRows<F extends ValueMap = ValueMap> = RowsOfFunction<LinksRead,
 
 export type RowsExpression<F extends ValueMap = ValueMap> =
   | HeldBlobs<F>
+  | PlacedBlobs<F>
   | RowsOfSchema<LinksRead, F>
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
@@ -82,6 +84,7 @@ function membersReadBy(members: MembersExpression): readonly MembersExpression[]
   switch (members.of) {
     case "blobs":
     case "heldBlobs":
+    case "placedBlobs":
     // why: the rows grouped are read by what gives rows of each group, whether or not those read the group.
     case "rowsOfGroup":
       return [];

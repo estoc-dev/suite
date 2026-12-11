@@ -13,7 +13,6 @@ export {
 } from "@estoc/query";
 export {
   type Collection,
-  type FieldNames,
   type GroupedCollection,
   heldBlobs,
   heldObjects,

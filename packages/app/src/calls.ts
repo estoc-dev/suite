@@ -1,5 +1,5 @@
 import type { Schema } from "@estoc/object";
-import { any, array, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 
 export const blobCall = {
   name: "blob",
@@ -19,10 +19,15 @@ export const listsCall = {
   result: schema("Lists Result", { lists: array(bytes()) }),
 };
 
+export const orderingFieldSchema = schema("Ordering Field", { field: string(), isDescending: boolean() });
+
+export type OrderingFieldData = DataOf<typeof orderingFieldSchema>;
+
+/** must: write each item of `order` as an object of Ordering Field, the first field the rows go by first. */
 export const listSchema = schema("List", {
   name: string(),
   rows: link<Schema>(),
-  order: array(string()),
+  order: array(bytes()),
 });
 
 export type ListData = DataOf<typeof listSchema>;

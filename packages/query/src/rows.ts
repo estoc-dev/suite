@@ -15,6 +15,8 @@ import {
   linksAt,
   type OrderedRowData,
   type OrderingField,
+  type PlacedBlobData,
+  placedBlobSchema,
   type RowsExpression,
   rowsAtMost,
   rowsJoinedAt,
@@ -292,6 +294,12 @@ export class GroupedRows<F extends ValueMap> {
 
 /** must: a blob may be an attachment or what a stranger sent as well as an object of the store's own. */
 export const heldBlobs: Rows<LinkData> = new Rows({ of: "heldBlobs", rowSchema: linkSchema });
+
+/**
+ * must: take no blob for an object of the schema it names, nor for one of the store's own, since anyone
+ * can send a bundle with any blob in it.
+ */
+export const placedBlobs: Rows<PlacedBlobData> = new Rows({ of: "placedBlobs", rowSchema: placedBlobSchema });
 
 /**
  * must: take no object for one that fits the schema it names, nor for one of the store's own, since

@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { Client, heldBlobSchema } from "@estoc/app";
+import { Client, orderingFieldSchema } from "@estoc/app";
 import { CollectionQueryable, FunctionTable, heldBlobs, recordedStatements } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring";
@@ -15,6 +15,7 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
 import { blobsOf, decodeObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
+import { placedBlobSchema } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
@@ -125,9 +126,11 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await (await fetch(runtime.origin)).text()).toBe("<!doctype html>");
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
-    const page = await new Client(socketChannel(socket)).page("Blobs", -3, 3);
-    expect(page).toMatchObject({ start: blobs.length - 3, rowCount: blobs.length, blobCount: blobs.length });
-    expect(page.rows.map((bytes) => decodeObject(bytes, heldBlobSchema).data.blob.link)).toEqual(blobs.slice(-3));
+    const page = await new Client(socketChannel(socket)).page("Blobs", 0, 3);
+    expect(page).toMatchObject({ start: 0, rowCount: blobs.length, blobCount: blobs.length });
+    expect(page.rows.map((bytes) => decodeObject(bytes, placedBlobSchema).data.blob.link)).toEqual(
+      blobs.slice(-3).toReversed(),
+    );
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
   });
@@ -140,7 +143,14 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => socket.terminate());
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
-    expect((await client.lists()).slice(4).map(({ data }) => [data.name, data.order])).toEqual([
+    const fieldsAscending = (order: readonly Uint8Array[]) =>
+      order
+        .map((bytes) => decodeObject(bytes, orderingFieldSchema).data)
+        .map(({ field, isDescending }) => {
+          expect(isDescending).toBe(false);
+          return field;
+        });
+    expect((await client.lists()).slice(4).map(({ data }) => [data.name, fieldsAscending(data.order)])).toEqual([
       ["Held Keys", ["key"]],
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],

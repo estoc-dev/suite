@@ -13,18 +13,27 @@ import type { Options } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, receiveArrivals } from "@estoc/mailbox-service";
 import { peopleFunctions } from "@estoc/people";
+import { ascending } from "@estoc/query";
 import { chatMessages } from "./chat-messages.ts";
 import { writeTextMessage } from "./write-text-message.ts";
 
 const environment: Options = { transports: [httpTransport] };
 
-export const contactsList = listOf(contacts, "Contacts", ["name", "identifier", "card"]);
+export const contactsList = listOf(contacts, "Contacts", [
+  ascending("name"),
+  ascending("identifier"),
+  ascending("card"),
+]);
 
-export const writtenCardsList = listOf(writtenCards, "Written Cards", ["name", "identifier", "card"]);
+export const writtenCardsList = listOf(writtenCards, "Written Cards", [
+  ascending("name"),
+  ascending("identifier"),
+  ascending("card"),
+]);
 
-export const givenCardsList = listOf(givenCards, "Given Cards", ["at", "message"]);
+export const givenCardsList = listOf(givenCards, "Given Cards", [ascending("at"), ascending("message")]);
 
-export const chatMessagesList = listOf(chatMessages, "Chat Messages", ["at", "message"]);
+export const chatMessagesList = listOf(chatMessages, "Chat Messages", [ascending("at"), ascending("message")]);
 
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any

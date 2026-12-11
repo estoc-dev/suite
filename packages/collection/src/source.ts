@@ -19,6 +19,7 @@ import {
   type OrderedRowData,
   orderedRowSchema,
   orderingOf,
+  placedBlobSchema,
   type RowsJoinedWhere,
   type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
@@ -45,7 +46,9 @@ import {
   mappingOfIndex,
   mappingOfItems,
   mappingOfLinks,
+  mappingOfSizedBlobs,
   mappingTaking,
+  sizedBlobSchema,
 } from "./mapping.ts";
 import {
   type KeptObject,
@@ -204,6 +207,8 @@ export class Source {
     switch (rows.of) {
       case "heldBlobs":
         return this.#outcomeRowsOf(this.#blobs, mappingOfLinks);
+      case "placedBlobs":
+        return this.#placedBlobs();
       case "rowsOf":
         return this.#outcomeRowsOf(await this.#linksQueryOf(rows.links, read), mappingOf(rows.rowSchema));
       case "rowsTaking":
@@ -307,6 +312,22 @@ export class Source {
       encodeObject(orderedRowSchema, { index: first + at, row: new LinkValue(link) }),
     );
     return this.#rowsListed(orderedRows);
+  }
+
+  /**
+   * why: a place is told by the store and by no one blob, so the rows are worked out each time they are
+   * read, as ordered rows are, and kept as the outcome of no step.
+   */
+  async #placedBlobs(): Promise<ListedQuery> {
+    const sizedBlobs = await this.#outcomeRowsOf(this.#blobs, mappingOfSizedBlobs);
+    const placeOf = new Map((await this.#backend.linksOf(this.#blobs)).map((blob, at) => [blob, at + 1]));
+    const placedBlobs = decodedRows(sizedBlobSchema, await this.#backend.objectsOf(sizedBlobs)).map(({ data }) => {
+      const place = placeOf.get(data.blob.link);
+      if (place === undefined)
+        throw new Error(`a step gave a row of ${data.blob.link}, which is none of the blobs read`);
+      return encodeObject(placedBlobSchema, { ...data, place });
+    });
+    return this.#rowsListed(placedBlobs);
   }
 
   /**

@@ -5,6 +5,7 @@ import {
   heldBlobs,
   heldObjects,
   NamedFunction,
+  placedBlobs,
   type Rows,
   recordedStatements,
   rowsInOrderOf,
@@ -111,26 +112,6 @@ describe("the rows a table queryable reads", () => {
       }
       await expect(queryable.rowsOf(snapshot, firstOfEachBucket)).rejects.toThrow(refusal);
       await expect(queryable.rowCountOf(snapshot, firstOfEachBucket)).rejects.toThrow(refusal);
-    }
-    expect(tablesKeptOn(store)).toEqual([]);
-  });
-
-  it("are refused where they tell the schema each blob names, or any rows they read do, and no table is made", async () => {
-    const store = newStore();
-    const queryable = new TableQueryable(store);
-    const snapshot = await store.snapshot();
-    const refusal = "rows of Held Object tell the schema that each blob names, and tables read no such rows";
-
-    const reading: readonly Rows<ValueMap>[] = [
-      heldObjects,
-      heldObjects.rowsWhere("schema", new LinkValue(card.link)),
-      heldObjects.linksAt("object").rowsOf(card),
-      cards.rowsJoinedAt("to", heldObjects),
-      heldObjects.rowsJoinedAtLinksOf("object"),
-    ];
-    for (const rows of reading) {
-      await expect(queryable.rowsOf(snapshot, rows)).rejects.toThrow(refusal);
-      await expect(queryable.rowCountOf(snapshot, rows)).rejects.toThrow(refusal);
     }
     expect(tablesKeptOn(store)).toEqual([]);
   });
@@ -497,5 +478,68 @@ describe("the table of the links that blobs hold", () => {
     expect(await countReadBy(() => queryable.rowCountOf(early, ofLinks))).toBe(0);
     expect(await queryable.rowCountOf(early, ofLinks)).toBe(2);
     expect(await queryable.rowCountOf(late, ofLinks)).toBe(4);
+  });
+});
+
+describe("the table of the blobs held, each beside its place", () => {
+  it("is made as rows of Placed Blob or of Held Object are first read, and is one for both", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    await hold(store, ...varied);
+    const snapshot = await store.snapshot();
+    expect(tablesKeptOn(store)).toEqual([]);
+    expect(await queryable.rowCountOf(snapshot, placedBlobs)).toBe(snapshot.blobCount);
+    expect(tablesKeptOn(store)).toHaveLength(1);
+    expect(await queryable.rowCountOf(snapshot, heldObjects.rowsWhere("schema", new LinkValue(card.link)))).toBe(3);
+    expect(tablesKeptOn(store)).toHaveLength(1);
+  });
+
+  it("is not made where rows of Held Object are told of the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    await hold(store, ...varied);
+    const snapshot = await store.snapshot();
+    const ofPointers =
+      "rows of Held Object are given of the blobs that rows of Link link to under link, which are rows of Pointer that no blob holds, and tables do not read those";
+    const refused = [
+      [pointersInOrder, ofPointers],
+      [pointersReadAgainInOrder, ofPointers],
+      [
+        pointersOfTwoSchemasInOrder,
+        `rows of Held Object are given of what rows of Link link to under link, ${linkedUnknown}`,
+      ],
+      [
+        pointersAndCardsInOrder,
+        `rows of Held Object are given of what rows of Link link to under link, ${linkedUnknown}`,
+      ],
+    ] as const;
+
+    for (const [ordered, refusal] of refused) {
+      const objects = ordered.linksAt("row").rowsOfObjects();
+      await expect(queryable.rowsOf(snapshot, objects)).rejects.toThrow(refusal);
+      await expect(queryable.rowCountOf(snapshot, objects)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const [first, second] = varied as [Card, Card, Card];
+    const early = await store.snapshotAt(await hold(store, first));
+    const blobsRead = vi.spyOn(store, "get");
+    const countReadBy = async (read: () => Promise<unknown>) => {
+      blobsRead.mockClear();
+      await read();
+      return blobsRead.mock.calls.length;
+    };
+
+    expect(await countReadBy(() => queryable.rowCountOf(early, placedBlobs))).toBe(early.blobCount);
+    expect(await countReadBy(() => queryable.rowCountOf(early, heldObjects))).toBe(0);
+    const late = await store.snapshotAt(await hold(store, second));
+    expect(await countReadBy(() => queryable.rowCountOf(late, heldObjects))).toBe(late.blobCount - early.blobCount);
+    expect(await countReadBy(() => queryable.rowCountOf(early, placedBlobs))).toBe(0);
+    expect(await queryable.rowCountOf(early, placedBlobs)).toBe(early.blobCount);
+    expect(await queryable.rowCountOf(late, placedBlobs)).toBe(late.blobCount);
   });
 });

@@ -17,6 +17,7 @@ import {
   listSchema,
   listsCall,
   objectsCall,
+  orderingFieldSchema,
   pageCall,
   performCall,
   sourcesCall,
@@ -81,7 +82,14 @@ export class Runtime {
     const listDescriptions = Array.from(
       listsByName.values(),
       ({ name, rowSchema, order }) =>
-        encodeObject(listSchema, { name, rows: new LinkValue(rowSchema.link), order: [...order] }).bytes,
+        encodeObject(listSchema, {
+          name,
+          rows: new LinkValue(rowSchema.link),
+          order: order.map(
+            ({ field, direction }) =>
+              encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" }).bytes,
+          ),
+        }).bytes,
     );
     const actionsByRequestSchema = new Map<Link<unknown>, ListedAction>();
     for (const action of actions) {

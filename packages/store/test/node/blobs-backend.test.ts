@@ -1,13 +1,15 @@
+import { once } from "node:events";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { encodeObject } from "@estoc/object";
+import { Worker } from "node:worker_threads";
+import { encodeObject, linkOf } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend, Store } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
-import { describeBlobsBackend } from "../blobs-backend.ts";
+import { blobsOf, describeBlobsBackend, firstLinksIn, utf8 } from "../blobs-backend.ts";
 
 const anything = schema("Anything", { text: string() });
 
@@ -24,6 +26,69 @@ function openBlobs(path: string): BlobsBackend {
 }
 
 describeBlobsBackend("a backend of blobs in a file", async () => openBlobs(await makeTemporaryPath()));
+
+describe("a backend of blobs in a file", () => {
+  it("gives what was put before, when the file is opened again", async () => {
+    const path = await makeTemporaryPath();
+    const blobs = blobsOf("one", "two");
+    const writer = new BlobsBackend(nodeDatabase(path));
+    await writer.put(blobs);
+    writer.close();
+    const reader = openBlobs(path);
+    for (const [link, bytes] of blobs) expect(await reader.get(link)).toEqual(bytes);
+    expect(await firstLinksIn(reader)).toEqual([...blobs.keys()]);
+  });
+
+  it("gives what another backend open on the same file puts", async () => {
+    const path = await makeTemporaryPath();
+    const [writer, reader] = [openBlobs(path), openBlobs(path)];
+    const blobs = blobsOf("one");
+    await writer.put(blobs);
+    expect(await reader.get(linkOf(utf8("one")))).toEqual(utf8("one"));
+    expect(await firstLinksIn(reader)).toEqual([...blobs.keys()]);
+  });
+
+  it("gives the first so many of its blobs by their order, where their rowids skip some", async () => {
+    const [a, b, c] = [linkOf(utf8("one")), linkOf(utf8("two")), linkOf(utf8("three"))];
+    const path = await makeTemporaryPath();
+    const database = new DatabaseSync(path);
+    database.exec("CREATE TABLE blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)");
+    const insert = database.prepare("INSERT INTO blobs (rowid, link, bytes) VALUES (?, ?, ?)");
+    insert.run(1, a, utf8("one"));
+    insert.run(2, b, utf8("two"));
+    insert.run(7, c, utf8("three"));
+    database.close();
+    const reader = openBlobs(path);
+    expect(await reader.blobCount()).toBe(3);
+    expect(await firstLinksIn(reader, 3)).toEqual([a, b, c]);
+    expect(await firstLinksIn(reader, 2)).toEqual([a, b]);
+  });
+
+  it("puts once another connection has committed what it was writing to the file", async () => {
+    const path = await makeTemporaryPath();
+    const backend = openBlobs(path);
+    const writer = new Worker(
+      `
+        const { DatabaseSync } = require("node:sqlite");
+        const { parentPort, workerData } = require("node:worker_threads");
+        const database = new DatabaseSync(workerData.path);
+        database.exec("BEGIN IMMEDIATE");
+        parentPort.postMessage("writing");
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+        database.exec("COMMIT");
+        database.close();
+      `,
+      { eval: true, workerData: { path } },
+    );
+    onTestFinished(async () => {
+      await writer.terminate();
+    });
+    await once(writer, "message");
+    const blobs = blobsOf("one");
+    await backend.put(blobs);
+    expect(await firstLinksIn(backend)).toEqual([...blobs.keys()]);
+  });
+});
 
 describe("a store whose backend has its blobs in a file", () => {
   it("refuses to give a blob whose bytes were changed in the file", async () => {

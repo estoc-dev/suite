@@ -24,10 +24,11 @@ type RowsOfBlob<F extends ValueMap> = (blob: HeldBlob, reader: Reader) => Iterab
  * - must: the rows depend on the closure of the blob alone, as the rows of a blob are kept for
  *   wherever it is read. What depends on what else is written, such as whether something replaced
  *   an object, is worked out from the rows when they are read.
- * - must: a queryable keeps what `rowsOf` did with a blob under `name` and `rows`, and a function of
- *   that name is taken to do the same with that blob each time. Nothing checks that it does, so give
- *   another name to a function that would give other rows of some blob or the same in another order,
- *   throw where the other gave rows, or throw with another message, as after a change to what it calls.
+ * - must: a queryable keeps the set of rows that `rowsOf` gave of a blob under `name` and `rows`, and no
+ *   rows of a blob it threw on, and takes a function of that name and rows to give the same set of that
+ *   blob each time. Nothing checks that it does, so give another name to a function that would give
+ *   another set of some blob with the same `rows`, as by throwing where the other gave rows or after a
+ *   change to what it calls.
  */
 export class NamedFunction<F extends ValueMap> {
   readonly name: FunctionName;

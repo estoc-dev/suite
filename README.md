@@ -68,11 +68,12 @@ gives no meaning and no reader an advantage.
   Node, and under Node the channels that an HTTP server serves, one for
   each WebSocket it is asked to open.
 - `@estoc/app`: what an application gives of itself, as its lists, its
-  actions and the functions its indexes name, and a runtime that holds a
-  store and answers the calls of the pages of the application over a
-  channel: the lists it has, a page of one, a blob by its link, the
-  actions it performs, and one of them performed on a request. A page asks with the list or the action that
-  the application gave. A worker of the page opens the runtime on a store
+  actions, its triggers and the functions that the rows they read name,
+  and a runtime that holds a store and answers the calls of the pages of
+  the application over a channel: the lists it has, a page of one, a
+  blob by its link, the actions it performs, and one of them performed
+  on a request. A page asks with the list or the action that the
+  application gave. A worker of the page opens the runtime on a store
   that the browser keeps for the site.
 - `@estoc/explorer`: the application that lists what a store holds, with
   the lists and the actions of the semantics below. It runs under Node,

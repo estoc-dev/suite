@@ -201,9 +201,9 @@ const columnNamesOf = (rows: RowsPutTogether): string[] => [
 ];
 
 /**
- * why: each node of the expression is written once, at the head of the statement under a name that the places
- * reading it go by, as SQLite works out once a common table expression that more than one place reads. Written
- * into each place, a node would be worked out in each.
+ * why: each node of the expression is written once, at the head of the statement, and the places reading it go by
+ * its name. Written into each place, the statement would hold a copy of the node for each, which SQLite works out
+ * apart; under one name, SQLite can choose to work it out once.
  */
 class Statement {
   readonly blobCount: number;
@@ -217,13 +217,13 @@ class Statement {
 
   static sqlReading(rows: RowsExpression, blobCount: number, columns: Sql): Sql {
     const statement = new Statement(blobCount);
-    const name = statement.nameOf(rows);
+    const name = statement.nameRows(rows);
     return sql`WITH ${joined(statement.#definitions, ", ")} SELECT ${columns} FROM ${name}`;
   }
 
-  nameOf(rows: RowsExpression): Sql {
-    const named = this.#names.get(rows);
-    if (named !== undefined) return named;
+  nameRows(rows: RowsExpression): Sql {
+    const existingName = this.#names.get(rows);
+    if (existingName !== undefined) return existingName;
     const definition = sqlRowsOf(rows, this);
     const name = quoted(`_rows${this.#names.size}`);
     this.#names.set(rows, name);
@@ -311,12 +311,12 @@ function sqlRowsJoined(expression: JoinedRows, statement: Statement): Sql {
   const linked = joined([sql`rightRow._source = leftRow.${quoted(field)}`, ...keys.conditions], " AND ");
   return sql`
     SELECT ${joined(columns, ", ")}
-    FROM ${statement.nameOf(left)} leftRow
-    JOIN ${statement.nameOf(right)} rightRow ON ${linked}`;
+    FROM ${statement.nameRows(left)} leftRow
+    JOIN ${statement.nameRows(right)} rightRow ON ${linked}`;
 }
 
 function sqlRowsReached({ left, field, reach }: ReachedRows, statement: Statement): Sql {
-  const leftRows = statement.nameOf(left);
+  const leftRows = statement.nameRows(left);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     sql`reached.link AS "right"`,
@@ -340,8 +340,8 @@ function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Statement)
   const holdingSame = same.map(([field, rightField]) => sql`rightRow.${quoted(rightField)} = leftRow.${quoted(field)}`);
   return sql`
     SELECT ${joined(columns, ", ")}
-    FROM ${statement.nameOf(left)} leftRow
-    ${verbatim(expression.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameOf(right)} rightRow
+    FROM ${statement.nameRows(left)} leftRow
+    ${verbatim(expression.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameRows(right)} rightRow
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }
 
@@ -377,7 +377,7 @@ function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement): Sql {
     ...columnsLinkedAt("row", rows, verbatim("ordered")),
     ...keys,
   ];
-  return sql`SELECT ${joined(columns, ", ")} FROM ${statement.nameOf(rows)} ordered`;
+  return sql`SELECT ${joined(columns, ", ")} FROM ${statement.nameRows(rows)} ordered`;
 }
 
 type RowsOfItems = Extract<RowsExpression, { readonly of: "rowsOfItemsAt" }>;
@@ -391,7 +391,7 @@ function sqlItemsOf({ rows, field }: RowsOfItems, statement: Statement): Sql {
   ];
   return sql`
     SELECT ${joined(columns, ", ")}
-    FROM ${statement.nameOf(rows)} opened
+    FROM ${statement.nameRows(rows)} opened
     JOIN json_each(opened.${quoted(field)}) held`;
 }
 
@@ -403,7 +403,7 @@ function sqlRowsBesideLinks(links: RowsExpression<LinkData>, rowSchema: Schema, 
     ),
     ...keysOf(statement, groupsReadBy(links), verbatim("linking")),
   ];
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameOf(links)} linking`;
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
 }
 
 type RowsOfSchema = Extract<RowsExpression, { readonly of: "rowsOf" }>;
@@ -440,7 +440,7 @@ function sqlRowsTaken(expression: RowsTaken, statement: Statement): Sql {
     ...keysOf(statement, groupsReadBy(expression), verbatim("read")),
   ];
   // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameOf(expression.rows)} read`;
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows)} read`;
 }
 
 const sqlHeldBlobs = (blobCount: number): Sql => sql`SELECT link AS "link" FROM (${firstBlobs(blobCount)})`;
@@ -449,7 +449,7 @@ const sqlPlacedBlobs = (blobCount: number): Sql => sql`SELECT * FROM ${placedBlo
 
 function sqlLinksHeldBy(links: RowsExpression<LinkData>, statement: Statement): Sql {
   const columns = [sql`linking."link" AS _source`, ...keysOf(statement, groupsReadBy(links), verbatim("linking"))];
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameOf(links)} linking`;
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
 }
 
 type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>;
@@ -515,11 +515,11 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
     case "rowsUnion":
       return sqlRowsPutTogether(
         expression,
-        expression.rows.map((rows) => statement.nameOf(rows)),
+        expression.rows.map((rows) => statement.nameRows(rows)),
         statement,
       );
     case "rowsOfEachGroup":
-      return sqlRowsPutTogether(expression, [statement.nameOf(expression.rows)], statement);
+      return sqlRowsPutTogether(expression, [statement.nameRows(expression.rows)], statement);
     case "rowsTaking":
       return sqlLinked(expression, sqlRowsTaken(expression, statement));
     case "rowsJoinedAt":
@@ -534,7 +534,7 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
     case "rowsOfItemsAt":
       return sqlLinked(expression, sqlItemsOf(expression, statement));
   }
-  const rows = statement.nameOf(expression.rows);
+  const rows = statement.nameRows(expression.rows);
   if (expression.of === "rowsOfGroup") {
     const key = sql`grouped.${quoted(expression.field)} AS ${statement.keyColumnOf(expression)}`;
     return sql`SELECT grouped.*, ${key} FROM ${rows} grouped`;

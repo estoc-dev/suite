@@ -1,5 +1,5 @@
 import { type EncodedObject, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
-import { integer, link, schema, string } from "@estoc/schema";
+import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
@@ -36,7 +36,7 @@ const cityRowsAmong = (collection: Collection) =>
   collection.rowsOf(place).rowsTaking(cityRow).field("city", "city").rows();
 const shopRows = shopRowsAmong(heldBlobs);
 const places = heldBlobs.rowsOf(place);
-const cityOfShop = (entries: ReturnType<typeof shopRows.rowsJoinedAt<"home", typeof places>>) =>
+const cityOfShop = (entries: ReturnType<typeof shopRows.rowsJoinedAt<"home", DataOf<typeof place>>>) =>
   entries.rowsTaking(cityRow).fieldAt("city", "right", "city").rows();
 
 const lisbon = encodeObject(place, { city: "Lisbon" });
@@ -248,11 +248,9 @@ describe("the source at a snapshot taken before more was written", () => {
     const snapshot = await snapshotBeforeLate();
     expect(await namesOf(snapshot, shopRows.rowsWhere("count", 2))).toEqual(["open"]);
     expect(await citiesOf(snapshot, shopRows.linksAt("home").rowsOf(place))).toEqual(["Lisbon", "Porto"]);
-    expect(await snapshot.rowsOf(shopRows.rowsJoinedAtLinksOf("home", heldBlobs))).toHaveLength(2);
+    expect(await snapshot.rowsOf(shopRows.rowsJoinedAtLinksOf("home"))).toHaveLength(2);
     const closureSizeOfPlace = 3;
-    expect(await snapshot.rowsOf(shopRows.rowsJoinedAtClosureOf("home", heldBlobs))).toHaveLength(
-      2 * closureSizeOfPlace,
-    );
+    expect(await snapshot.rowsOf(shopRows.rowsJoinedAtClosureOf("home"))).toHaveLength(2 * closureSizeOfPlace);
     expect(await citiesOf(snapshot, cityOfShop(shopRows.rowsJoinedAt("home", places)))).toEqual(["Lisbon", "Porto"]);
     expect(await namesOf(snapshot, shopRows.rowsWhere("count", 2).union(shopRows.rowsWhere("count", 3)))).toEqual([
       "open",

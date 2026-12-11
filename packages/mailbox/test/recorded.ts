@@ -1,6 +1,6 @@
 import type { CollectionQueryable } from "@estoc/collection";
+import { recordedStatements } from "@estoc/collection";
 import { type Link, readObjectNaming } from "@estoc/object";
-import { recordedStatements } from "@estoc/query";
 import { writtenObjectSchema } from "@estoc/task";
 
 export async function recordedIn(queryable: CollectionQueryable): Promise<Link<unknown>[]> {

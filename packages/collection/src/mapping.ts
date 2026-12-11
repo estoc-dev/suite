@@ -19,7 +19,8 @@ import {
   heldObjectSchema,
   itemSchema,
   type JoinReach,
-  type RowsJoinedAt,
+  type LinkData,
+  linkSchema,
   type RowsOfItemsAt,
   type RowsTaking,
   rowsLinkedAt,
@@ -139,12 +140,25 @@ export const mappingOfObjects: Mapping<HeldObjectData> = {
   }),
 };
 
+const linksOfBlobsSchema = schema("Links Of Blobs", { rows: link<Schema>() });
+
+export const mappingOfLinks: Mapping<LinkData> = {
+  definition: encodeObject(linksOfBlobsSchema, { rows: linkTo(linkSchema) }),
+  boundTo: () => ({
+    async *rowsOf({ link }) {
+      yield encodeObject(linkSchema, { link: new LinkValue(link) });
+    },
+  }),
+};
+
 const entriesOfRowsSchema = schema("Entries Of Rows", { rows: link<Schema>(), field: string(), reach: string() });
+
+export type EntryReach = "itself" | JoinReach;
 
 async function linksReachedOf(
   row: BlobWithClosure,
   linked: Link<unknown>,
-  reach: JoinReach,
+  reach: EntryReach,
 ): Promise<Iterable<Link<unknown>>> {
   if (reach === "itself") return [linked];
   const linkedBlob = await row.blobAt(linked);
@@ -153,14 +167,10 @@ async function linksReachedOf(
 
 /**
  * why: a row on the left alone tells every link that an entry of it may hold on the right, so its
- * entries are given of that row in a step that is kept, whatever is on the right. Those whose right
- * is no member there are left out as the rows are read.
+ * entries are given of that row in a step that is kept, whatever rows are on the right. Where rows
+ * are joined at the link itself, those whose right is no row there are left out as the rows are read.
  */
-export function mappingOfEntries({
-  left: { rowSchema: rows },
-  field,
-  reach,
-}: RowsJoinedAt<RowsExpression, unknown>): Mapping<DataOf<typeof entrySchema>> {
+export function mappingOfEntries(rows: Schema, field: string, reach: EntryReach): Mapping<DataOf<typeof entrySchema>> {
   const bound: BoundMapping<DataOf<typeof entrySchema>> = {
     async *rowsOf(blob) {
       const row = await blob.objectOf(rows);

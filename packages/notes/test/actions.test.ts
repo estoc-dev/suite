@@ -1,6 +1,6 @@
 import type { CollectionQueryable } from "@estoc/collection";
+import { recordedStatements } from "@estoc/collection";
 import { encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
-import { recordedStatements } from "@estoc/query";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { noteSchema, noteVersionSchema, reviseNote, writeNote } from "../src/index.ts";

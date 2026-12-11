@@ -1,8 +1,9 @@
 import { type Link, LinkValue, type Schema, type ValueMap } from "@estoc/object";
 import {
   entrySchema,
+  heldBlobs,
   heldObjectSchema,
-  type JoinReach,
+  linkSchema,
   rowsJoinedAt,
   rowsLinkedAt,
   rowsOfSchema,
@@ -12,10 +13,12 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import type { RowsExpression } from "../src/expression.ts";
 import {
+  type EntryReach,
   type Mapping,
   mappingNamed,
   mappingOf,
   mappingOfEntries,
+  mappingOfLinks,
   mappingOfObjects,
   mappingTaking,
 } from "../src/mapping.ts";
@@ -25,7 +28,7 @@ const cardRow = schema("Card Row", { card: link(), title: string() });
 const titled = schema("Titled", { title: string() });
 const owned = schema("Owned", { owner: link() });
 
-const heldRowsOf = (rowSchema: Schema): RowsExpression => rowsOfSchema({ of: "blobs" }, rowSchema);
+const heldRowsOf = (rowSchema: Schema): RowsExpression => rowsOfSchema(heldBlobs.expression, rowSchema);
 const fieldsTakenOf = <F extends ValueMap>(rowsRead: RowsExpression, rowSchema: Schema<F>) =>
   new TakenFields(rowsRead, rowSchema, (field) => rowsLinkedAt(rowsRead, field));
 const titlesOf = <F extends ValueMap>(rowsRead: Schema, rowSchema: Schema<F>, field = "title") =>
@@ -36,13 +39,12 @@ const cardRowsOf = (rowsRead: Schema) =>
   );
 const titlesOfOwners = (linked: Schema) =>
   mappingTaking(
-    fieldsTakenOf(rowsJoinedAt(heldRowsOf(owned), "owner", "itself", heldRowsOf(linked)), titled)
+    fieldsTakenOf(rowsJoinedAt(heldRowsOf(owned), "owner", heldRowsOf(linked)), titled)
       .takingFieldAt("title", "right", "title")
       .rowsExpression(),
   );
 
-const entriesOf = (rowsRead: Schema, field: string, reach: JoinReach) =>
-  mappingOfEntries(rowsJoinedAt(heldRowsOf(rowsRead), field, reach, heldRowsOf(titled)));
+const entriesOf = (rowsRead: Schema, field: string, reach: EntryReach) => mappingOfEntries(rowsRead, field, reach);
 
 const linkTo = ({ link }: { readonly link: Link<unknown> }) => new LinkValue(link);
 const [noTitles, titles] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -58,6 +60,10 @@ describe("the definition of a mapping", () => {
 
   it("holds, where each object gives a row with the schema it names, the schema of the rows", () => {
     expect(mappingOfObjects.definition.data).toEqual({ rows: linkTo(heldObjectSchema) });
+  });
+
+  it("holds, where each blob gives a row of Link, the schema of the rows", () => {
+    expect(mappingOfLinks.definition.data).toEqual({ rows: linkTo(linkSchema) });
   });
 
   it("holds, where the objects of a schema are the rows, the schema", () => {
@@ -90,6 +96,7 @@ describe("the definition of a mapping", () => {
         titlesOf(card, titled),
         cardRowsOf(card),
         mappingOf(titled),
+        mappingOfLinks,
         entriesOf(owned, "owner", "itself"),
         entriesOf(owned, "owner", "links"),
         entriesOf(owned, "owner", "closure"),

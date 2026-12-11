@@ -8,12 +8,11 @@ import {
   type FieldTaking,
   type HeldObjectData,
   type ItemData,
-  type JoinReach,
   type LeftJoinedEntryData,
+  type LinkData,
   type LinkedByItemsAt,
+  linkSchema,
   linksAt,
-  type MemberOf,
-  type MembersExpression,
   type OrderedRowData,
   type OrderingField,
   type RowsExpression,
@@ -29,6 +28,7 @@ import {
   rowsOfObjects,
   rowsOfSchema,
   rowsOrderedBy,
+  rowsReached,
   rowsUnion,
   rowsWhere,
   rowsWithin,
@@ -217,28 +217,20 @@ export class Rows<F extends ValueMap> {
     return new GroupedRows(this.expression, field);
   }
 
-  rowsJoinedAt<N extends string, C extends Rows<ValueMap> | Links>(
+  rowsJoinedAt<N extends string, G extends ValueMap>(
     this: Rows<F & LinkedRow<N>>,
     field: N,
-    right: C,
-  ): Rows<EntryData<F, MemberOf<C>>> {
-    return entriesOf(this, field, "itself", right);
+    right: Rows<G>,
+  ): Rows<EntryData<F, EncodedObject<G>>> {
+    return new Rows(rowsJoinedAt(this.expression, field, right.expression));
   }
 
-  rowsJoinedAtLinksOf<N extends string, C extends Rows<ValueMap> | Links>(
-    this: Rows<F & LinkedRow<N>>,
-    field: N,
-    right: C,
-  ): Rows<EntryData<F, MemberOf<C>>> {
-    return entriesOf(this, field, "links", right);
+  rowsJoinedAtLinksOf<N extends string>(this: Rows<F & LinkedRow<N>>, field: N): Rows<EntryData<F, unknown>> {
+    return new Rows(rowsReached(this.expression, field, "links"));
   }
 
-  rowsJoinedAtClosureOf<N extends string, C extends Rows<ValueMap> | Links>(
-    this: Rows<F & LinkedRow<N>>,
-    field: N,
-    right: C,
-  ): Rows<EntryData<F, MemberOf<C>>> {
-    return entriesOf(this, field, "closure", right);
+  rowsJoinedAtClosureOf<N extends string>(this: Rows<F & LinkedRow<N>>, field: N): Rows<EntryData<F, unknown>> {
+    return new Rows(rowsReached(this.expression, field, "closure"));
   }
 
   rowsJoinedWhere<G extends ValueMap>(right: Rows<G>): JoinedSides<F, G, Rows<EntryData<F, EncodedObject<G>>>> {
@@ -257,8 +249,20 @@ export class Rows<F extends ValueMap> {
    * the store recorded may link to what a stranger sent. Where it has to be a statement of the
    * store, ask whether a Record links to it.
    */
-  linksAt<N extends string>(this: Rows<LinkedRow<N>>, field: N): Links {
-    return new Links(linksAt(this.expression, field));
+  linksAt<N extends string>(this: Rows<LinkedRow<N>>, field: N): Rows<LinkData> {
+    return new Rows(linksAt(this.expression, field));
+  }
+
+  rowsOf<G extends ValueMap>(this: Rows<LinkData>, rowSchema: Schema<G>): Rows<G> {
+    return new Rows(rowsOfSchema(this.expression, rowSchema));
+  }
+
+  rowsOfFunction<G extends ValueMap>(this: Rows<LinkData>, namedFunction: NamedFunction<G>): Rows<G> {
+    return new Rows(rowsOfFunction(this.expression, namedFunction));
+  }
+
+  rowsOfObjects(this: Rows<LinkData>): Rows<HeldObjectData> {
+    return new Rows(rowsOfObjects(this.expression));
   }
 }
 
@@ -286,39 +290,8 @@ export class GroupedRows<F extends ValueMap> {
   }
 }
 
-export class Links {
-  readonly members: MembersExpression;
-
-  constructor(members: MembersExpression) {
-    this.members = members;
-  }
-
-  rowsOf<F extends ValueMap>(rowSchema: Schema<F>): Rows<F> {
-    return new Rows(rowsOfSchema(this.members, rowSchema));
-  }
-
-  rowsOfFunction<F extends ValueMap>(namedFunction: NamedFunction<F>): Rows<F> {
-    return new Rows(rowsOfFunction(this.members, namedFunction));
-  }
-
-  rowsOfObjects(): Rows<HeldObjectData> {
-    return new Rows(rowsOfObjects(this.members));
-  }
-}
-
-function entriesOf<F extends ValueMap, C extends Rows<ValueMap> | Links>(
-  left: Rows<F>,
-  field: string,
-  reach: JoinReach,
-  right: C,
-): Rows<EntryData<F, MemberOf<C>>> {
-  const joined = rowsJoinedAt(left.expression, field, reach, right instanceof Rows ? right.expression : right.members);
-  // why: the compiler works out what a member is of the two classes together, and so of neither.
-  return new Rows(joined) as Rows<EntryData<F>> as Rows<EntryData<F, MemberOf<C>>>;
-}
-
 /** must: a blob may be an attachment or what a stranger sent as well as an object of the store's own. */
-export const heldBlobs: Links = new Links({ of: "blobs" });
+export const heldBlobs: Rows<LinkData> = new Rows({ of: "heldBlobs", rowSchema: linkSchema });
 
 /**
  * must: take no object for one that fits the schema it names, nor for one of the store's own, since
@@ -326,4 +299,4 @@ export const heldBlobs: Links = new Links({ of: "blobs" });
  */
 export const heldObjects: Rows<HeldObjectData> = heldBlobs.rowsOfObjects();
 
-export const recordedStatements: Links = heldBlobs.rowsOf(recordSchema).linksAt("object");
+export const recordedStatements: Rows<LinkData> = heldBlobs.rowsOf(recordSchema).linksAt("object");

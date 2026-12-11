@@ -1,8 +1,7 @@
-import { CollectionQueryable, FunctionTable } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, recordedStatements } from "@estoc/collection";
 import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { recordedStatements } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";

@@ -9,20 +9,17 @@ import {
   type HeldObjectData,
   type ItemData,
   JoinedSides,
-  type JoinReach,
   type LeftJoinedEntryData,
   type LinkedByItemsAt,
   type LinkedRow,
-  type Links,
-  linksAt,
-  type MemberOf,
+  linkSchema,
   type NamedFunction,
   type OptionalField,
   type OrderedRowData,
   type OrderingField,
   type Rows,
-  recordedStatements as recordedStatementLinks,
   requireKeyAt,
+  requireLinkAt,
   rowsAtMost,
   rowsJoinedAt,
   rowsJoinedWhere,
@@ -35,20 +32,28 @@ import {
   rowsOfObjects,
   rowsOfSchema,
   rowsOrderedBy,
+  rowsReached,
   rowsUnion,
   rowsWhere,
   rowsWithin,
   TakenFields,
   type ValueComparedWith,
 } from "@estoc/query";
-import { type IndexRows, isMonotone, type MembersExpression, type RowsExpression } from "./expression.ts";
+import { recordSchema } from "@estoc/store";
+import {
+  type IndexRows,
+  isMonotone,
+  type LinksOfMembers,
+  type MembersExpression,
+  type RowsExpression,
+} from "./expression.ts";
 import { mappingOfIndex } from "./mapping.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
 export type RowsRead<F extends ValueMap> = Rows<F> | UniformCollection<F>;
 
-export type MembersRead<F extends ValueMap> = Links | RowsRead<F> | Collection;
+export type MembersRead<F extends ValueMap> = RowsRead<F> | Collection;
 
 // why: a source reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
 export let expressionOf: <F extends ValueMap>(members: MembersRead<F>) => MembersExpression;
@@ -58,10 +63,7 @@ export class Collection {
   readonly #expression: MembersExpression;
 
   static {
-    expressionOf = (members) => {
-      if (#expression in members) return members.#expression;
-      return "members" in members ? members.members : members.expression;
-    };
+    expressionOf = (members) => (#expression in members ? members.#expression : members.expression);
   }
 
   constructor(expression: MembersExpression) {
@@ -76,32 +78,25 @@ export class Collection {
     return isMonotone(this.#expression);
   }
 
+  get #links(): LinksOfMembers {
+    return { of: "linksOfMembers", members: this.#expression, rowSchema: linkSchema };
+  }
+
   rowsOfObjects(): Index<HeldObjectData> {
-    return new Index(rowsOfObjects(this.#expression));
+    return new Index(rowsOfObjects(this.#links));
   }
 
   rowsOfFunction<F extends ValueMap>(namedFunction: NamedFunction<F>): Index<F> {
-    return new Index(rowsOfFunction(this.#expression, namedFunction));
+    return new Index(rowsOfFunction(this.#links, namedFunction));
   }
 
   rowsOf<F extends ValueMap>(schema: Schema<F>): UniformCollection<F> {
-    return new UniformCollection(rowsOfSchema(this.#expression, schema));
+    return new UniformCollection(rowsOfSchema(this.#links, schema));
   }
 }
 
 /** must: a member may be an attachment or what a stranger sent as well as an object of the store's own. */
 export const heldBlobs: Collection = new Collection({ of: "blobs" });
-
-function entriesOf<F extends ValueMap, C extends Collection>(
-  left: UniformCollection<F>,
-  field: string,
-  reach: JoinReach,
-  right: C,
-): UniformCollection<EntryData<F, MemberOf<C>>> {
-  const rows = rowsJoinedAt(rowsExpressionOf(left), field, reach, expressionOf(right));
-  // why: the compiler works out what a member is of every collection together, and so of none.
-  return new UniformCollection(rows) as UniformCollection<EntryData<F>> as UniformCollection<EntryData<F, MemberOf<C>>>;
-}
 
 export class PartialUniformCollection<F extends ValueMap, G extends ValueMap> {
   readonly #taken: TakenFields<RowsExpression<F>, G>;
@@ -167,7 +162,8 @@ export class UniformCollection<F extends ValueMap> extends Collection {
    * store, ask whether a Record links to it.
    */
   linksAt<N extends string>(this: UniformCollection<LinkedRow<N>>, field: N): Collection {
-    return new Collection(linksAt(this.#rows, field));
+    requireLinkAt(this.#rows.rowSchema, field);
+    return new Collection({ of: "linksAt", rows: this.#rows, field });
   }
 
   /**
@@ -193,28 +189,26 @@ export class UniformCollection<F extends ValueMap> extends Collection {
     return new PartialUniformCollection(taken);
   }
 
-  rowsJoinedAt<N extends string, C extends Collection>(
+  rowsJoinedAt<N extends string, G extends ValueMap>(
     this: UniformCollection<F & LinkedRow<N>>,
     field: N,
-    right: C,
-  ): UniformCollection<EntryData<F, MemberOf<C>>> {
-    return entriesOf(this, field, "itself", right);
+    right: UniformCollection<G>,
+  ): UniformCollection<EntryData<F, EncodedObject<G>>> {
+    return new UniformCollection(rowsJoinedAt(this.#rows, field, right.#rows));
   }
 
-  rowsJoinedAtLinksOf<N extends string, C extends Collection>(
+  rowsJoinedAtLinksOf<N extends string>(
     this: UniformCollection<F & LinkedRow<N>>,
     field: N,
-    right: C,
-  ): UniformCollection<EntryData<F, MemberOf<C>>> {
-    return entriesOf(this, field, "links", right);
+  ): UniformCollection<EntryData<F, unknown>> {
+    return new UniformCollection(rowsReached(this.#rows, field, "links"));
   }
 
-  rowsJoinedAtClosureOf<N extends string, C extends Collection>(
+  rowsJoinedAtClosureOf<N extends string>(
     this: UniformCollection<F & LinkedRow<N>>,
     field: N,
-    right: C,
-  ): UniformCollection<EntryData<F, MemberOf<C>>> {
-    return entriesOf(this, field, "closure", right);
+  ): UniformCollection<EntryData<F, unknown>> {
+    return new UniformCollection(rowsReached(this.#rows, field, "closure"));
   }
 
   rowsJoinedWhere<G extends ValueMap>(
@@ -312,7 +306,7 @@ export function heldObjectsOf(schema: Schema): Collection {
   return heldObjects.rowsWhere("schema", new LinkValue(schema.link)).linksAt("object");
 }
 
-export const recordedStatements: Collection = new Collection(recordedStatementLinks.members);
+export const recordedStatements: Collection = heldBlobs.rowsOf(recordSchema).linksAt("object");
 
 export const uniformCollectionOf = <F extends ValueMap>(rows: Rows<F>): UniformCollection<F> =>
   new UniformCollection(rows.expression);

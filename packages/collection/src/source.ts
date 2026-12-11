@@ -28,6 +28,7 @@ import {
 } from "@estoc/query";
 import { expressionOf, type MembersRead, type RowsRead, rowsExpressionOf } from "./collection.ts";
 import {
+  type LinksRead,
   type MembersExpression,
   membersReadWithin,
   type RowsExpression,
@@ -37,7 +38,15 @@ import {
 import { fieldValueOf } from "./field-value.ts";
 import { groupsOfRows } from "./group.ts";
 import { blobsByLinkOf, takeStep, valuesByFieldOf } from "./kept-steps.ts";
-import { type Mapping, mappingOf, mappingOfEntries, mappingOfIndex, mappingOfItems, mappingTaking } from "./mapping.ts";
+import {
+  type Mapping,
+  mappingOf,
+  mappingOfEntries,
+  mappingOfIndex,
+  mappingOfItems,
+  mappingOfLinks,
+  mappingTaking,
+} from "./mapping.ts";
 import {
   type KeptObject,
   type ListedQuery,
@@ -180,19 +189,28 @@ export class Source {
     }
   }
 
+  /** why: the links of the blobs held are those of the blobs, so they are read with no row of Link made. */
+  async #linksQueryOf(links: LinksRead, read: ReadAtHand): Promise<MemberQuery> {
+    if (links.of === "linksOfMembers") return this.#membersQueryOf(links.members, read);
+    if (links.of === "heldBlobs") return this.#blobs;
+    return { of: "linksAt", rows: await this.#rowsQueryOf(links, read), field: "link" };
+  }
+
   #rowsQueryOf(rows: RowsExpression, read: ReadAtHand): Promise<RowsQuery> {
     return read.queryOf(rows, () => this.#rowsQueryWorkedOutOf(rows, read));
   }
 
   async #rowsQueryWorkedOutOf(rows: RowsExpression, read: ReadAtHand): Promise<RowsQuery> {
     switch (rows.of) {
+      case "heldBlobs":
+        return this.#outcomeRowsOf(this.#blobs, mappingOfLinks);
       case "rowsOf":
-        return this.#outcomeRowsOf(rows.members, mappingOf(rows.rowSchema), read);
+        return this.#outcomeRowsOf(await this.#linksQueryOf(rows.links, read), mappingOf(rows.rowSchema));
       case "rowsTaking":
-        return this.#outcomeRowsOf(rows.rows, mappingTaking(rows), read);
+        return this.#outcomeRowsOf(await this.#rowsQueryOf(rows.rows, read), mappingTaking(rows));
       case "rowsOfFunction":
       case "rowsOfObjects":
-        return this.#outcomeRowsOf(rows.members, mappingOfIndex(rows), read);
+        return this.#outcomeRowsOf(await this.#linksQueryOf(rows.links, read), mappingOfIndex(rows));
       case "rowsWhere": {
         const value = fieldValueOf(rows.rowSchema, rows.field, rows.value);
         return { of: "rowsWhere", rows: await this.#rowsQueryOf(rows.rows, read), field: rows.field, value };
@@ -202,20 +220,27 @@ export class Source {
         for (const each of rows.rows) united.push(await this.#rowsQueryOf(each, read));
         return { of: "rowsUnion", rows: united };
       }
-      case "rowsJoinedAt":
+      case "rowsJoinedAt": {
+        const { left, field, right } = rows;
+        const entries = mappingOfEntries(left.rowSchema, field, "itself");
         return {
           of: "rowsLinkingAmong",
-          rows: await this.#outcomeRowsOf(rows.left, mappingOfEntries(rows), read),
+          rows: await this.#outcomeRowsOf(await this.#rowsQueryOf(left, read), entries),
           field: "right",
-          members: await this.#membersQueryOf(rows.right, read),
+          members: await this.#rowsQueryOf(right, read),
         };
+      }
+      case "rowsReached": {
+        const { left, field, reach } = rows;
+        return this.#outcomeRowsOf(await this.#rowsQueryOf(left, read), mappingOfEntries(left.rowSchema, field, reach));
+      }
       case "rowsJoinedWhere":
       case "rowsLeftJoinedWhere":
         return this.#entriesOf(rows, read);
       case "rowsOrderedBy":
         return this.#orderedRowsOf(rows, read);
       case "rowsOfItemsAt":
-        return this.#outcomeRowsOf(rows.rows, mappingOfItems(rows), read);
+        return this.#outcomeRowsOf(await this.#rowsQueryOf(rows.rows, read), mappingOfItems(rows));
       case "rowsWithin": {
         const { rows: compared, field, start, end } = rows;
         // why: the ordered rows are made as they are read, so a part of an order is worked out as that
@@ -257,13 +282,9 @@ export class Source {
     return { of: "listed", links: given };
   }
 
-  async #outcomeRowsOf(
-    members: MembersExpression,
-    mapping: Mapping<ValueMap>,
-    read: ReadAtHand,
-  ): Promise<OutcomeRowsQuery> {
+  async #outcomeRowsOf(inputs: MemberQuery, mapping: Mapping<ValueMap>): Promise<OutcomeRowsQuery> {
     const boundMapping = mapping.boundTo(this.#functions);
-    const steps: Steps = { inputs: await this.#membersQueryOf(members, read), mapping: mapping.definition.link };
+    const steps: Steps = { inputs, mapping: mapping.definition.link };
     for (const input of await this.#backend.inputsLackingOutcome(steps))
       await takeStep(this.#backend, steps.mapping, boundMapping, await this.#blobAt(input));
     return { of: "outcomeRows", steps };

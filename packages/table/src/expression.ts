@@ -196,7 +196,11 @@ function requireGroupRead({ group, rows, rowSchema }: RowsOfEachGroup<RowsExpres
  * why: a row on the left that reads none of a group is the same in each, and a statement has it once
  * beside the key of none. So a statement cannot tell in which groups no row holds the same as it.
  */
-function requireGroupsOfRightReadOnLeft({ left, right, rowSchema }: RowsLeftJoinedWhere<RowsExpression>): void {
+function requireGroupsOfRightReadOnLeft({
+  left,
+  right,
+  rowSchema,
+}: RowsLeftJoinedWhere<RowsExpression, RowsExpression>): void {
   if (!readsEachOf(left, groupsReadBy(right)))
     throw new Error(
       `entries of ${rowSchema.document.title} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,

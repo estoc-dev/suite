@@ -32,7 +32,7 @@ export interface LinksAt<R> {
   readonly field: string;
 }
 
-/** why: the members of a collection are read at as the links that rows of Link hold are, though no such rows are read. */
+/** why: rows are read of the links of the members themselves, as of those that rows of Link hold, so no row of Link is made of a member. */
 export interface LinksOfMembers extends RowsGiven<LinkData> {
   readonly of: "linksOfMembers";
   readonly members: MembersExpression;
@@ -59,10 +59,10 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
-  | RowsJoinedAt<RowsExpression, F>
+  | RowsJoinedAt<RowsExpression, RowsExpression, F>
   | RowsReached<RowsExpression, F>
-  | RowsJoinedWhere<RowsExpression, F>
-  | RowsLeftJoinedWhere<RowsExpression, F>
+  | RowsJoinedWhere<RowsExpression, RowsExpression, F>
+  | RowsLeftJoinedWhere<RowsExpression, RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
   | RowsOfItemsAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>

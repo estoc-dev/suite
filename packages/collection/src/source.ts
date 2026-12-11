@@ -314,7 +314,7 @@ export class Source {
    * each time they are read and are kept as the outcome of no step.
    */
   async #entriesOf(
-    joined: RowsJoinedWhere<RowsExpression> | RowsLeftJoinedWhere<RowsExpression>,
+    joined: RowsJoinedWhere<RowsExpression, RowsExpression> | RowsLeftJoinedWhere<RowsExpression, RowsExpression>,
     read: ReadAtHand,
   ): Promise<ListedQuery> {
     const { same } = joined;

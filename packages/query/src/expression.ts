@@ -90,18 +90,18 @@ export type EntryData<L extends ValueMap = ValueMap, T = EncodedObject> = {
   readonly right: LinkValue<T>;
 };
 
-export interface RowsJoinedAt<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export interface RowsJoinedAt<A, B, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsJoinedAt";
-  readonly left: R;
+  readonly left: A;
   readonly field: string;
-  readonly right: R;
+  readonly right: B;
 }
 
 export type JoinReach = "links" | "closure";
 
 /**
- * why: no rows stand on the right, as a snapshot holds the closure of each of its blobs, so every link
- * reached is that of a blob it holds.
+ * why: no rows stand on the right, as what a row on the left links to tells every link its entries
+ * reach, and entries are kept to the rows of others by joining them at `right`.
  */
 export interface RowsReached<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsReached";
@@ -125,17 +125,17 @@ export type SameFields = readonly [field: string, rightField: string];
 
 export type FieldsJoined = readonly [SameFields, ...SameFields[]];
 
-export interface RowsJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export interface RowsJoinedWhere<A, B, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsJoinedWhere";
-  readonly left: R;
-  readonly right: R;
+  readonly left: A;
+  readonly right: B;
   readonly same: FieldsJoined;
 }
 
-export interface RowsLeftJoinedWhere<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
+export interface RowsLeftJoinedWhere<A, B, F extends ValueMap = ValueMap> extends RowsGiven<F> {
   readonly of: "rowsLeftJoinedWhere";
-  readonly left: R;
-  readonly right: R;
+  readonly left: A;
+  readonly right: B;
   readonly same: FieldsJoined;
 }
 
@@ -249,10 +249,10 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsWhere<RowsExpression, F>
   | RowsTaking<RowsExpression, F>
   | RowsUnion<RowsExpression, F>
-  | RowsJoinedAt<RowsExpression, F>
+  | RowsJoinedAt<RowsExpression, RowsExpression, F>
   | RowsReached<RowsExpression, F>
-  | RowsJoinedWhere<RowsExpression, F>
-  | RowsLeftJoinedWhere<RowsExpression, F>
+  | RowsJoinedWhere<RowsExpression, RowsExpression, F>
+  | RowsLeftJoinedWhere<RowsExpression, RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
   | RowsOfItemsAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
@@ -280,7 +280,9 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
     case "rowsJoinedAt":
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere": {
-      const { left, right } = rows as RowsJoinedAt<RowsOfAnyKind> | RowsJoinedWhere<RowsOfAnyKind>;
+      const { left, right } = rows as
+        | RowsJoinedAt<RowsOfAnyKind, RowsOfAnyKind>
+        | RowsJoinedWhere<RowsOfAnyKind, RowsOfAnyKind>;
       if (field === "left") return left;
       return field === "right" ? right : undefined;
     }
@@ -519,7 +521,7 @@ export function rowsOfObjects<L extends RowsGiven>(links: L): RowsOfObjects<L, H
   return { of: "rowsOfObjects", links, rowSchema: heldObjectSchema };
 }
 
-export function linksAt(rows: RowsExpression, field: string): RowsTaking<RowsExpression, LinkData> {
+export function linksAt<R extends RowsOfAnyKind>(rows: R, field: string): RowsTaking<R, LinkData> {
   requireLinkAt(rows.rowSchema, field);
   const taken = new TakenFields(rows, linkSchema, (name) => rowsLinkedAt(rows, name));
   return taken.takingField("link", field).rowsExpression();
@@ -552,7 +554,7 @@ export function rowsJoinedAt<L extends ValueMap, G extends ValueMap, A extends R
   left: A & RowsGiven<L>,
   field: string,
   right: B & RowsGiven<G>,
-): RowsJoinedAt<A | B, EntryData<L, EncodedObject<G>>> {
+): RowsJoinedAt<A, B, EntryData<L, EncodedObject<G>>> {
   requireLinkAt(left.rowSchema, field);
   return { of: "rowsJoinedAt", rowSchema: entrySchemaOf(), left, field, right };
 }
@@ -574,7 +576,7 @@ export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extend
   left: A & RowsGiven<L>,
   right: B & RowsGiven<G>,
   same: FieldsJoined,
-): RowsJoinedWhere<A | B, EntryData<L, EncodedObject<G>>> {
+): RowsJoinedWhere<A, B, EntryData<L, EncodedObject<G>>> {
   for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
   return { of: "rowsJoinedWhere", rowSchema: entrySchemaOf(), left, right, same };
 }
@@ -588,7 +590,7 @@ export function rowsLeftJoinedWhere<
   left: A & RowsGiven<L>,
   right: B & RowsGiven<G>,
   same: FieldsJoined,
-): RowsLeftJoinedWhere<A | B, LeftJoinedEntryData<L, EncodedObject<G>>> {
+): RowsLeftJoinedWhere<A, B, LeftJoinedEntryData<L, EncodedObject<G>>> {
   for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
   return { of: "rowsLeftJoinedWhere", rowSchema: leftJoinedEntrySchemaOf(), left, right, same };
 }

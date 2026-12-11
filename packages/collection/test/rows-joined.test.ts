@@ -258,6 +258,20 @@ describe("rows joined at the links and at the closure of what a link leads to, r
     expect(await failuresIn(queryable, closureOfTrips)).toEqual([]);
   });
 
+  it("reach from a row given of others as from a blob, also blobs that the store does not hold", async () => {
+    const queryable = await queryableHolding(north);
+    const ordered = trips.orderedBy(ascending("name"));
+    const linksReached = await readOf(queryable, ordered.rowsJoinedAtLinksOf("row"));
+    expect(linksReached.map(({ right }) => right.link).toSorted()).toEqual([tripRow.link, northward.link].toSorted());
+    expect(await queryable.store.get(tripRow.link)).toBeUndefined();
+    const closureReached = await readOf(queryable, ordered.rowsJoinedAtClosureOf("row"));
+    const closure = new Set([
+      ...blobsOf(tripRowOf(north)).map(linkOf),
+      ...(await queryable.store.closure(northward.link)).keys(),
+    ]);
+    expect(closureReached.map(({ right }) => right.link).toSorted()).toEqual([...closure].toSorted());
+  });
+
   it("hold an entry to each blob in the closure, also one that a collection does not list", async () => {
     const queryable = await queryableHolding(north, south);
     const listed = collectionOf([north.link, porto.link, faro.link]);

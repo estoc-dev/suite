@@ -13,6 +13,7 @@ import {
   type LinkData,
   leftJoinedEntrySchema,
   linkSchema,
+  linksAt,
   NamedFunction,
   type OrderedRowData,
   orderedRowSchema,
@@ -335,7 +336,8 @@ describe("rows joined at a link to others", () => {
     const held = rowsOfSchema(heldBlobs.expression, parcel);
     const light = rowsWhere(held, "weight", 2);
     const joined = rowsJoinedAt(light, "to", held);
-    expectTypeOf(joined.left).toEqualTypeOf<typeof light | typeof held>();
+    expectTypeOf(joined.left).toEqualTypeOf<typeof light>();
+    expectTypeOf(joined.right).toEqualTypeOf<typeof held>();
     expect([joined.left, joined.right]).toEqual([light, held]);
   });
 });
@@ -434,7 +436,8 @@ describe("rows joined where fields hold the same", () => {
     const held = rowsOfSchema(heldBlobs.expression, parcel);
     const light = rowsWhere(held, "weight", 2);
     const joined = rowsJoinedWhere(light, held, [["at", "at"]]);
-    expectTypeOf(joined.left).toEqualTypeOf<typeof light | typeof held>();
+    expectTypeOf(joined.left).toEqualTypeOf<typeof light>();
+    expectTypeOf(joined.right).toEqualTypeOf<typeof held>();
     expect([joined.left, joined.right]).toEqual([light, held]);
   });
 });
@@ -506,7 +509,8 @@ describe("rows left joined where fields hold the same", () => {
     const held = rowsOfSchema(heldBlobs.expression, parcel);
     const light = rowsWhere(held, "weight", 2);
     const joined = rowsLeftJoinedWhere(light, held, [["at", "at"]]);
-    expectTypeOf(joined.left).toEqualTypeOf<typeof light | typeof held>();
+    expectTypeOf(joined.left).toEqualTypeOf<typeof light>();
+    expectTypeOf(joined.right).toEqualTypeOf<typeof held>();
     expect([joined.left, joined.right]).toEqual([light, held]);
   });
 });
@@ -981,6 +985,17 @@ describe("the links that rows hold under a field", () => {
       rows: parcels.expression,
       taken: [["link", { take: "field", name: "to" }]],
     });
+  });
+
+  it("are declared of expressions of any kind, which the types tell the rows read of", () => {
+    const light = rowsWhere(rowsOfSchema(heldBlobs.expression, parcel), "weight", 2);
+    const ofLight = linksAt(light, "to");
+    expectTypeOf(ofLight.rows).toEqualTypeOf<typeof light>();
+    expect(ofLight.rows).toBe(light);
+    const counted = { of: "rowsCounted", rowSchema: parcel } as const;
+    const ofCounted = linksAt(counted, "to");
+    expectTypeOf(ofCounted.rows).toEqualTypeOf<typeof counted>();
+    expect(ofCounted).toMatchObject({ of: "rowsTaking", rows: counted, rowSchema: linkSchema });
   });
 
   it("are not declared of a field that may hold no link, which the types refuse as well", () => {

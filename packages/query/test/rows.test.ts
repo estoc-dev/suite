@@ -35,7 +35,6 @@ import {
   rowsWithin,
   type TakenField,
   type TakenFields,
-  type TakenFieldTold,
 } from "../src/index.ts";
 
 const parcel = schema("Parcel", {
@@ -79,12 +78,31 @@ describe("rows taken of others", () => {
     heldBlobs.rowsOf(receipt).rowsTaking(parcelOfReceipt, (taking) => [taking.link("parcel")]);
   });
 
-  it("are told what they take by a function for rows of the schema it was written for alone, where the types are checked", () => {
+  it("are told what they take by a function written for other rows where each field it tells fits these, where the types are checked", () => {
     const linkingToParcels = (taking: TakenFields<DataOf<typeof parcel>, DataOf<typeof parcelOfReceipt>>) =>
       [taking.link("parcel")] as const;
     parcels.rowsWhere("at", 1).rowsTaking(parcelOfReceipt, linkingToParcels);
-    // @ts-expect-error rows of receipts are told what they take, and no rows of parcels.
+    // @ts-expect-error the link of a receipt is no link to a parcel.
     heldBlobs.rowsOf(receipt).rowsTaking(parcelOfReceipt, linkingToParcels);
+    const takingTo = (taking: TakenFields<DataOf<typeof destination>, DataOf<typeof destination>>) =>
+      [taking.field("to", "to")] as const;
+    expect(parcels.rowsTaking(destination, takingTo).rowSchema).toBe(destination);
+  });
+
+  it("are refused a field told by a method of other rows or kept from a list told for them, where the types are checked", () => {
+    const linked = (link: TakenFields<DataOf<typeof parcel>, DataOf<typeof parcelOfReceipt>>["link"]) => link("parcel");
+    const lists: (readonly [ReturnType<typeof linked>])[] = [];
+    parcels.rowsTaking(parcelOfReceipt, (taking) => {
+      const list = [linked(taking.link)] as const;
+      lists.push(list);
+      return list;
+    });
+    // @ts-expect-error the method is one of rows of receipts, which tell no link to a parcel.
+    receipts.rowsTaking(parcelOfReceipt, (taking) => [linked(taking.link)]);
+    for (const list of lists) {
+      // @ts-expect-error the list was told for rows of parcels.
+      receipts.rowsTaking(parcelOfReceipt, () => list);
+    }
   });
 
   it("are not declared while a field is told nothing, also one of a schema that the types see fewer fields of", () => {
@@ -189,10 +207,10 @@ describe("rows taken of others", () => {
     ).toThrow("the field to of Taken Parcel is told twice what it takes");
   });
 
-  it("are told what they take through the object they are handed and by no field written out, which the types say", () => {
-    const takenField: TakenField = ["to", { take: "field", name: "to" }];
-    expectTypeOf(takenField).not.toExtend<TakenFieldTold>();
-    expectTypeOf({ takenField }).not.toExtend<TakenFieldTold>();
+  it("are held to both schemas in a field written out as well, where the types are checked", () => {
+    expect(parcels.rowsTaking(destination, () => [["to", { take: "field", name: "to" }]]).rowSchema).toBe(destination);
+    // @ts-expect-error the link of a receipt is no link to a parcel.
+    receipts.rowsTaking(parcelOfReceipt, () => [["parcel", { take: "link" }]]);
   });
 
   it("are not declared with a field that the rows read have not, which the types refuse as well", () => {

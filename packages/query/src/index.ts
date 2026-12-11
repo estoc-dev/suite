@@ -71,7 +71,6 @@ export {
   recordedStatements,
   type SameFieldsTold,
   type TakenFields,
-  type TakenFieldTold,
   type ValueComparedWith,
 } from "./rows.ts";
 export type { RowsGiven } from "./rows-given.ts";

@@ -19,7 +19,7 @@ import type { NamedFunction } from "./named-function.ts";
 import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
 import type { ComparedValue } from "./row-fields.ts";
 import { type HeldObjectData, rowsOfFunction, rowsOfObjects, rowsOfSchema } from "./rows-of-links.ts";
-import { linksAt, rowsTaking, type TakenField } from "./taken-fields.ts";
+import { linksAt, rowsTaking } from "./taken-fields.ts";
 
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
@@ -99,10 +99,12 @@ export class SameFieldsTold {
 }
 
 /**
- * - why: each two fields that hold the same are told in a call of their own, as each field that rows take is.
- * - why: the variance is written out, since `F` and `G` stand only in the bounds of the methods, which the
- *   compiler does not compare, and a function written for other sides would be taken. `F` is `out` alone,
- *   as `Rows` hands it on, and rows of more fields stand for rows of fewer.
+ * - why: the variance is written out, since `F` and `G` stand only in the bounds of `same`, which the
+ *   compiler does not compare, and a function written for sides of other fields would be taken.
+ * - why: `F` is `out`, and the list that a function gives is not held to both sides as the fields that rows
+ *   take are, since `Rows` hands `F` on and takes rows of narrower types for rows of wider ones, while two
+ *   fields that hold the same hold one type. A function written for wider types is taken, and declaring the
+ *   rows refuses two fields it tells that hold two types here.
  */
 export class JoinedSides<out F extends ValueMap, in out G extends ValueMap> {
   same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(field: N, rightField: M): SameFieldsTold {
@@ -115,44 +117,47 @@ function fieldsJoinedOf([first, ...others]: readonly [SameFieldsTold, ...SameFie
 }
 
 /**
- * why: a class with a private field and not a pair, so that a pair written out, whose names the types
- * have not held to the schemas, is not taken.
+ * why: the list that a function gives is held to both schemas, and not each call alone, as a field may be
+ * told by a method of other rows or kept from another list. The calls are held as well, so that a name
+ * that does not fit is refused where it is written.
  */
-export class TakenFieldTold {
-  readonly #takenField: TakenField;
-
-  constructor(takenField: TakenField) {
-    this.#takenField = takenField;
-  }
-
-  get takenField(): TakenField {
-    return this.#takenField;
-  }
-}
+type TakenFieldFitting<F extends ValueMap, G extends ValueMap> =
+  | {
+      [N in keyof G & string]: readonly [N, { readonly take: "field"; readonly name: FieldGiving<F, G[N]> }];
+    }[keyof G & string]
+  | {
+      [N in keyof G & string]: {
+        [K in keyof F & string]: readonly [
+          N,
+          { readonly take: "fieldAt"; readonly link: K; readonly name: FieldGivingAt<F, K, G[N]> },
+        ];
+      }[keyof F & string];
+    }[keyof G & string]
+  | readonly [FieldTaking<G, LinkValue<EncodedObject<F>>>, { readonly take: "link" }];
 
 /**
- * - why: each field is told what it takes in a call of its own and not under a key of one object, since
- *   the types check a name that is given alone against the fields of the schema, and let an object
- *   have keys that the schema has not.
- * - why: the variance is written out, since `F` and `G` stand only in the bounds of the methods, which the
- *   compiler does not compare, and a function written for other rows would be taken. `F` is `out` alone,
- *   as `Rows` hands it on, and rows of more fields stand for rows of fewer.
+ * why: each field is told what it takes in a call of its own and not under a key of one object, since
+ * the types check a name that is given alone against the fields of the schema, and let an object
+ * have keys that the schema has not.
  */
-export class TakenFields<out F extends ValueMap, in out G extends ValueMap> {
-  field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(rowField: N, field: M): TakenFieldTold {
-    return new TakenFieldTold([rowField, { take: "field", name: field }]);
+export class TakenFields<F extends ValueMap, G extends ValueMap> {
+  field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(
+    rowField: N,
+    field: M,
+  ): readonly [N, { readonly take: "field"; readonly name: M }] {
+    return [rowField, { take: "field", name: field }];
   }
 
   fieldAt<N extends keyof G & string, K extends keyof F & string, M extends FieldGivingAt<F, K, G[N]>>(
     rowField: N,
     link: K,
     field: M,
-  ): TakenFieldTold {
-    return new TakenFieldTold([rowField, { take: "fieldAt", link, name: field }]);
+  ): readonly [N, { readonly take: "fieldAt"; readonly link: K; readonly name: M }] {
+    return [rowField, { take: "fieldAt", link, name: field }];
   }
 
-  link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): TakenFieldTold {
-    return new TakenFieldTold([rowField, { take: "link" }]);
+  link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): readonly [N, { readonly take: "link" }] {
+    return [rowField, { take: "link" }];
   }
 }
 
@@ -170,10 +175,10 @@ export class Rows<F extends ValueMap> {
 
   rowsTaking<G extends ValueMap>(
     rowSchema: Schema<G>,
-    takenFieldsOf: (fields: TakenFields<F, G>) => readonly [TakenFieldTold, ...TakenFieldTold[]],
+    takenFieldsOf: (fields: TakenFields<F, G>) => readonly [TakenFieldFitting<F, G>, ...TakenFieldFitting<F, G>[]],
   ): Rows<G> {
     const { expression } = this;
-    const taken = takenFieldsOf(new TakenFields()).map(({ takenField }) => takenField);
+    const taken = takenFieldsOf(new TakenFields());
     return new Rows(rowsTaking(expression, rowSchema, taken, (field) => rowsLinkedAt(expression, field)));
   }
 

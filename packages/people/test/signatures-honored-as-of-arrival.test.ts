@@ -71,19 +71,17 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
   return queryable;
 }
 
-async function rowsIn(queryable: Queryable, collection: Rows<VerifiedSignatureData>) {
-  const rows: VerifiedSignatureData[] = [];
+async function rowsIn(queryable: Queryable, rows: Rows<VerifiedSignatureData>) {
+  const read: VerifiedSignatureData[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
-    collection.orderedBy(ascending("signature")),
+    rows.orderedBy(ascending("signature")),
   ))
-    rows.push(data);
-  return rows;
+    read.push(data);
+  return read;
 }
 
-const signaturesIn = async (
-  queryable: Queryable,
-  collection: Rows<VerifiedSignatureData> = signaturesHonoredAsOfArrival,
-) => (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
+const signaturesIn = async (queryable: Queryable, rows: Rows<VerifiedSignatureData> = signaturesHonoredAsOfArrival) =>
+  (await rowsIn(queryable, rows)).map(({ signature }) => signature.link);
 
 describe("the signatures honored as of when each came, among verified ones", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];

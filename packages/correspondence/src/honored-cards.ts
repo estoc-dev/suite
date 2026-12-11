@@ -23,8 +23,8 @@ export type HonoredCardData = DataOf<typeof honoredCardSchema>;
  * - why: a Card that another store made may link to anything under `mailbox`, so the cards are those
  *   that are joined to a Mailbox there, which leaves out a Card that links to something else.
  */
-export function honoredCardsAmong(collection: Rows<LinkData>): Rows<HonoredCardData> {
-  return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, collection))
+export function honoredCardsAmong(links: Rows<LinkData>): Rows<HonoredCardData> {
+  return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, links))
     .rowsJoinedAt("object", heldBlobs.rowsOf(cardSchema))
     .rowsTaking(honoredCardSchema)
     .fieldAt("identifier", "left", "identifier")

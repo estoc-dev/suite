@@ -48,8 +48,6 @@ export {
   type RowsUnion,
   type RowsWhere,
   type RowsWithin,
-  requireKeyAt,
-  requireLinkAt,
   rowsAtMost,
   rowsJoinedAt,
   rowsJoinedWhere,

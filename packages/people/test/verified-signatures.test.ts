@@ -49,14 +49,14 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
     signature,
   });
 
-async function readingOf(queryable: Queryable, collection: Rows<VerifiedSignatureData>) {
+async function readingOf(queryable: Queryable, rows: Rows<VerifiedSignatureData>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   const data: VerifiedSignatureData[] = [];
-  for (const row of await snapshot.rowsOf(collection)) data.push(row.data);
+  for (const row of await snapshot.rowsOf(rows)) data.push(row.data);
   return data;
 }
 
-describe("the verified signatures over a collection", () => {
+describe("the verified signatures over links", () => {
   const recordedSignatures = verifiedSignaturesOver(recordedWrittenObjects.linksAt("object"));
 
   it("hold the identifier that signed, the Signed Identity that signed it, the Signature and what it signs, of each Signature given, whatever it signs", async () => {
@@ -83,7 +83,7 @@ describe("the verified signatures over a collection", () => {
     expect(await readingOf(queryable, recordedSignatures)).toEqual([rowOf(recordedSignature)]);
   });
 
-  it("hold none of what the collection gives that is not a Signature", async () => {
+  it("hold none of what the links give that is not a Signature", async () => {
     const recordedSignature = await signatureBy(36, note);
     const queryable = await queryableHolding([recordedSignature.link, linkOf(image)], recordedSignature.blobs);
     await queryable.store.commit(writtenObjectsOf([note.link, linkOf(image), recordedSignature.link], 1));
@@ -123,7 +123,7 @@ describe("the verified signatures of a schema", () => {
     expect(await readingOf(queryable, noteSignatures)).toEqual([rowOf(noteSignature)]);
   });
 
-  it("hold none of a Signature over such an object that is held and that the collection does not give", async () => {
+  it("hold none of a Signature over such an object that is held and that the links do not give", async () => {
     const recordedSignature = await signatureBy(40, note);
     const unrecordedSignature = await signatureBy(41, note);
     const queryable = await queryableHolding(

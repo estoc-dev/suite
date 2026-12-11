@@ -60,17 +60,17 @@ async function write(queryable: Queryable, ...held: readonly (Signature | Signed
   });
 }
 
-async function rowsOfSource(source: QueryableSnapshot, collection: Rows<VerifiedSignatureData>) {
-  const rows: VerifiedSignatureData[] = [];
-  for (const { data } of await source.rowsInOrderOf(collection.orderedBy(ascending("signature")))) rows.push(data);
-  return rows;
+async function rowsOfSource(source: QueryableSnapshot, rows: Rows<VerifiedSignatureData>) {
+  const read: VerifiedSignatureData[] = [];
+  for (const { data } of await source.rowsInOrderOf(rows.orderedBy(ascending("signature")))) read.push(data);
+  return read;
 }
 
-const rowsIn = async (queryable: Queryable, collection: Rows<VerifiedSignatureData> = honoredSignatures) =>
-  rowsOfSource(new QueryableSnapshot(queryable, await queryable.store.snapshot()), collection);
+const rowsIn = async (queryable: Queryable, rows: Rows<VerifiedSignatureData> = honoredSignatures) =>
+  rowsOfSource(new QueryableSnapshot(queryable, await queryable.store.snapshot()), rows);
 
-const signaturesIn = async (queryable: Queryable, collection?: Rows<VerifiedSignatureData>) =>
-  (await rowsIn(queryable, collection)).map(({ signature }) => signature.link);
+const signaturesIn = async (queryable: Queryable, rows?: Rows<VerifiedSignatureData>) =>
+  (await rowsIn(queryable, rows)).map(({ signature }) => signature.link);
 
 describe("the honored signatures among verified ones", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];

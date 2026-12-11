@@ -380,7 +380,7 @@ export function requireFieldIn({ document }: Schema): void {
     throw new Error(`rows of ${document.title} hold no field, so they tell only whether there are any`);
 }
 
-export function requireLinkAt({ document }: Schema, name: string): void {
+function requireLinkAt({ document }: Schema, name: string): void {
   const field = Object.hasOwn(document.fields, name) ? document.fields[name] : undefined;
   if (field?.type !== "link" || field.optional === true)
     throw new Error(`a row of ${document.title} may hold no link under ${name}`);
@@ -420,7 +420,7 @@ function requireFieldsJoined(left: Schema, right: Schema, [field, rightField]: S
     );
 }
 
-export function requireKeyAt(rowSchema: Schema, name: string): void {
+function requireKeyAt(rowSchema: Schema, name: string): void {
   const field = fieldOf(rowSchema, name);
   // why: a group is the rows that hold one value, so its key is a value that rows are compared with.
   if (field.optional === true || !comparedTypes.includes(typeNameOf(field)))

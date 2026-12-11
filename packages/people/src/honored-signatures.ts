@@ -1,4 +1,4 @@
-import type { UniformCollection } from "@estoc/collection";
+import type { Rows } from "@estoc/query";
 import { currentIdentityVersions } from "./identity-versions.ts";
 import { signaturesBySignersAmong } from "./signers.ts";
 import type { VerifiedSignatureData } from "./verified-signatures.ts";
@@ -11,9 +11,7 @@ import type { VerifiedSignatureData } from "./verified-signatures.ts";
  *   lists the key, so where the current version lists it too, a source that listed that version as well
  *   would honor the signature all the same.
  */
-export function honoredSignaturesAmong(
-  verifiedSignatures: UniformCollection<VerifiedSignatureData>,
-): UniformCollection<VerifiedSignatureData> {
+export function honoredSignaturesAmong(verifiedSignatures: Rows<VerifiedSignatureData>): Rows<VerifiedSignatureData> {
   return signaturesBySignersAmong(
     verifiedSignatures.rowsJoinedWhere(currentIdentityVersions).same("identifier", "identifier").rows(),
   );

@@ -29,7 +29,8 @@ import {
   groupsReadBy,
   holdsColumnOf,
   isMembers,
-  refuseRowsOfFunction,
+  isOfNoTable,
+  refuseRowsOfNoTable,
 } from "./expression.ts";
 import { fieldValueOf, valueKeptAs } from "./field-value.ts";
 
@@ -319,7 +320,7 @@ function sqlRowsOf(expression: RowsExpression, within: Scope): Sql {
     return sqlRowsJoinedBySame(expression, within);
   if (expression.of === "rowsOrderedBy") return sqlRowsOrdered(expression, within);
   if (expression.of === "rowsOfItemsAt") return sqlItemsOf(expression, within);
-  if (expression.of === "rowsOfFunction") return refuseRowsOfFunction(expression);
+  if (isOfNoTable(expression)) return refuseRowsOfNoTable(expression);
   const rows = sqlRowsOf(expression.rows, within);
   if (expression.of === "rowsOfGroup") {
     const key = sql`grouped.${quoted(expression.field)} AS ${keyColumnOf(within, expression)}`;

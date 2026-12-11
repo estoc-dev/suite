@@ -1,6 +1,6 @@
-import type { NamedFunction } from "@estoc/collection";
 import { identityKit, type Signature, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
+import type { NamedFunction } from "@estoc/query";
 import type { Reading } from "@estoc/task";
 import { identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
@@ -18,7 +18,7 @@ export { ReceiveIdentityVersionTask } from "./receive-identity-version-task.ts";
 export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
-/** must: the function table of a collection queryable that reads the indexes made here holds each of these. */
+/** must: the function table of a collection queryable that reads the rows declared here holds each of these. */
 export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [identityVersionsOfBlob, verifiedSignaturesOfBlob];
 
 export interface Actor {

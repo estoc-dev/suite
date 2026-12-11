@@ -1,4 +1,4 @@
-import { type CollectionQueryable, failureSchema } from "@estoc/collection";
+import { type CollectionQueryable, failureSchema, uniformCollectionOf } from "@estoc/collection";
 import { signatureSchema } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -24,7 +24,10 @@ async function queryableHolding(more: readonly Uint8Array[] = []): Promise<Colle
 }
 
 const failuresIn = async (queryable: CollectionQueryable) =>
-  dataOf(queryable.sourceAt(await queryable.store.snapshot()), recordedSignatures.results.rowsOf(failureSchema));
+  dataOf(
+    queryable.sourceAt(await queryable.store.snapshot()),
+    uniformCollectionOf(recordedSignatures).results.rowsOf(failureSchema),
+  );
 
 describe("the recorded signatures", () => {
   it("are those that a Written Object among the records links to, each once however often it was written", async () => {

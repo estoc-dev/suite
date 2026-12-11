@@ -1,7 +1,7 @@
-import type { UniformCollection } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
 import type { EncodedObject } from "@estoc/object";
+import type { Rows } from "@estoc/query";
 import { type DataOf, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { honoredCardsAmong } from "./honored-cards.ts";
 import { messages } from "./messages.ts";
@@ -32,7 +32,7 @@ const honoredCards = honoredCardsAmong(messages.linksAt("body"));
  * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
-export const givenCards: UniformCollection<GivenCardData> = messages
+export const givenCards: Rows<GivenCardData> = messages
   .rowsJoinedWhere(honoredCards)
   .same("body", "signature")
   .same("from", "identifier")

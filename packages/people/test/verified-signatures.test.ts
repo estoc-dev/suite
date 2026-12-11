@@ -1,12 +1,7 @@
-import {
-  CollectionQueryable,
-  FunctionTable,
-  failureSchema,
-  heldBlobs,
-  type UniformCollection,
-} from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, failureSchema, uniformCollectionOf } from "@estoc/collection";
 import { ed25519, type Signature } from "@estoc/identity";
 import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { heldBlobs, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -60,12 +55,12 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
     signature,
   });
 
-async function readingOf(queryable: CollectionQueryable, collection: UniformCollection<VerifiedSignatureData>) {
+async function readingOf(queryable: CollectionQueryable, collection: Rows<VerifiedSignatureData>) {
   const snapshot = queryable.sourceAt(await queryable.store.snapshot());
   const data: VerifiedSignatureData[] = [];
   for (const row of await snapshot.rowsOf(collection)) data.push(row.data);
   const failedInputs: Link<unknown>[] = [];
-  for (const failure of await snapshot.rowsOf(collection.results.rowsOf(failureSchema)))
+  for (const failure of await snapshot.rowsOf(uniformCollectionOf(collection).results.rowsOf(failureSchema)))
     failedInputs.push(failure.data.input.link);
   return { data, failedInputs };
 }

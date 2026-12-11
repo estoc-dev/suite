@@ -25,7 +25,7 @@ import {
   rowsInIndexOrder,
 } from "@estoc/query";
 import { BlobWithClosure } from "./blob-with-closure.ts";
-import { type Collection, expressionOf, rowsExpressionOf, type UniformCollection } from "./collection.ts";
+import { expressionOf, type MembersRead, type RowsRead, rowsExpressionOf } from "./collection.ts";
 import {
   type MembersExpression,
   membersReadWithin,
@@ -118,7 +118,7 @@ export class Source {
    * must: the order the rows come in is no part of what a collection gives; ask for one with
    * `orderedBy`, which gives each row its index.
    */
-  async rowsOf<F extends ValueMap>(rows: UniformCollection<F>): Promise<EncodedObject<F>[]> {
+  async rowsOf<F extends ValueMap>(rows: RowsRead<F>): Promise<EncodedObject<F>[]> {
     return this.#objectsOf(this.#readable(rowsExpressionOf(rows)), new ReadAtHand());
   }
 
@@ -126,9 +126,7 @@ export class Source {
    * why: the rows that ordered rows link to are read of what is kept, with no step taken on them, since
    * a row is kept as the object its link leads to, and the store holds one only where it was written there.
    */
-  async rowsInOrderOf<F extends ValueMap>(
-    orderedRows: UniformCollection<OrderedRowData<F>>,
-  ): Promise<EncodedObject<F>[]> {
+  async rowsInOrderOf<F extends ValueMap>(orderedRows: RowsRead<OrderedRowData<F>>): Promise<EncodedObject<F>[]> {
     const expression = this.#readable(rowsExpressionOf(orderedRows));
     // why: the compiler is told what an ordered row links to, and the expression is asked which schema that is.
     const rowSchema = orderingOf(expression).rows.rowSchema as Schema<ValueMap> as Schema<F>;
@@ -138,12 +136,12 @@ export class Source {
     return decodedRows(rowSchema, await this.#backend.objectsOf({ of: "listed", links: new Set(links) }));
   }
 
-  async memberCountOf(members: Collection): Promise<number> {
+  async memberCountOf<F extends ValueMap>(members: MembersRead<F>): Promise<number> {
     return this.#backend.countOf(await this.#membersQueryOf(this.#readable(expressionOf(members)), new ReadAtHand()));
   }
 
   /** must: of rows, the order the members come in is no part of what a collection gives, as with `rowsOf`. */
-  async membersOf(members: Collection, stretch?: Stretch): Promise<Link<unknown>[]> {
+  async membersOf<F extends ValueMap>(members: MembersRead<F>, stretch?: Stretch): Promise<Link<unknown>[]> {
     return this.#backend.linksOf(
       await this.#membersQueryOf(this.#readable(expressionOf(members)), new ReadAtHand()),
       stretch,

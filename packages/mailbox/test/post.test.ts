@@ -1,7 +1,8 @@
 import type { Bundle } from "@estoc/bundle";
-import { CollectionQueryable, recordedStatements } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";

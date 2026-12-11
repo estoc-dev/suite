@@ -1,4 +1,4 @@
-import type { UniformCollection } from "@estoc/collection";
+import type { Rows } from "@estoc/query";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { earliestArrivals } from "@estoc/task";
 import { currentVersionFirst, identityVersions } from "./identity-versions.ts";
@@ -45,8 +45,8 @@ const signatureWithIdentityVersionSchema = schema("Signature With Identity Versi
  * row that the verified signatures give, as its identifier and key are not verified again.
  */
 export function signaturesHonoredAsOfArrivalAmong(
-  verifiedSignatures: UniformCollection<VerifiedSignatureData>,
-): UniformCollection<VerifiedSignatureData> {
+  verifiedSignatures: Rows<VerifiedSignatureData>,
+): Rows<VerifiedSignatureData> {
   const pairs = verifiedSignatures
     .rowsLeftJoinedWhere(earliestArrivals)
     .same("signature", "object")

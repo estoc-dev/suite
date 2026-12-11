@@ -1,7 +1,7 @@
-import { heldBlobs, type UniformCollection } from "@estoc/collection";
 import { messages } from "@estoc/correspondence";
 import type { SignatureData } from "@estoc/identity";
 import type { EncodedObject } from "@estoc/object";
+import { heldBlobs, type Rows } from "@estoc/query";
 import { type DataOf, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { textSchema } from "./text.ts";
 
@@ -24,7 +24,7 @@ const messagesOfTexts = messages.rowsJoinedAt("body", heldBlobs.rowsOf(textSchem
  * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions` of
  *   `@estoc/people`.
  */
-export const chatMessages: UniformCollection<ChatMessageData> = messagesOfTexts
+export const chatMessages: Rows<ChatMessageData> = messagesOfTexts
   .rowsTaking(chatMessageSchema)
   .fieldAt("from", "left", "from")
   .fieldAt("message", "left", "message")

@@ -1,14 +1,9 @@
-import {
-  ascending,
-  CollectionQueryable,
-  FunctionTable,
-  recordedStatements,
-  type UniformCollection,
-} from "@estoc/collection";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
+import { ascending, type Rows, recordedStatements } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -96,10 +91,7 @@ export interface ListedContact {
   readonly at: number;
 }
 
-export async function contactsIn(
-  queryable: CollectionQueryable,
-  rows: UniformCollection<RecordedContactData> = contacts,
-) {
+export async function contactsIn(queryable: CollectionQueryable, rows: Rows<RecordedContactData> = contacts) {
   const listed: ListedContact[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
@@ -118,10 +110,7 @@ export interface ListedWrittenCard extends ListedContact {
   readonly signedIdentity: Link<unknown>;
 }
 
-export async function writtenCardsIn(
-  queryable: CollectionQueryable,
-  rows: UniformCollection<WrittenCardData> = writtenCards,
-) {
+export async function writtenCardsIn(queryable: CollectionQueryable, rows: Rows<WrittenCardData> = writtenCards) {
   const listed: ListedWrittenCard[] = [];
   for (const { data } of await queryable
     .sourceAt(await queryable.store.snapshot())
@@ -147,7 +136,7 @@ export interface ListedMessage {
 
 export async function messagesIn(
   queryable: CollectionQueryable,
-  rows: UniformCollection<SignedMessageData> = messages,
+  rows: Rows<SignedMessageData> = messages,
 ): Promise<ListedMessage[]> {
   const listed: ListedMessage[] = [];
   for (const { data } of await queryable
@@ -187,7 +176,7 @@ export interface ListedGivenCard {
 
 export async function givenCardsIn(
   queryable: CollectionQueryable,
-  rows: UniformCollection<GivenCardData> = givenCards,
+  rows: Rows<GivenCardData> = givenCards,
 ): Promise<ListedGivenCard[]> {
   const listed: ListedGivenCard[] = [];
   for (const { data } of await queryable

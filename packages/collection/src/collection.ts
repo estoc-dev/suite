@@ -6,18 +6,22 @@ import {
   type FieldGivingAt,
   type FieldOrderedWith,
   type FieldTaking,
+  type HeldObjectData,
   type ItemData,
   JoinedSides,
   type JoinReach,
   type LeftJoinedEntryData,
   type LinkedByItemsAt,
   type LinkedRow,
+  type Links,
   linksAt,
   type MemberOf,
   type NamedFunction,
   type OptionalField,
   type OrderedRowData,
   type OrderingField,
+  type Rows,
+  recordedStatements as recordedStatementLinks,
   requireKeyAt,
   rowsAtMost,
   rowsJoinedAt,
@@ -28,6 +32,7 @@ import {
   rowsOfEachGroup,
   rowsOfFunction,
   rowsOfItemsAt,
+  rowsOfObjects,
   rowsOfSchema,
   rowsOrderedBy,
   rowsUnion,
@@ -36,22 +41,27 @@ import {
   TakenFields,
   type ValueComparedWith,
 } from "@estoc/query";
-import type { DataOf } from "@estoc/schema";
-import { type RecordData, recordSchema } from "@estoc/store";
 import { type IndexRows, isMonotone, type MembersExpression, type RowsExpression } from "./expression.ts";
-import { heldObjectSchema, mappingOfIndex } from "./mapping.ts";
+import { mappingOfIndex } from "./mapping.ts";
 
 export type FieldNames<F> = readonly (keyof F & string)[];
 
+export type RowsRead<F extends ValueMap> = Rows<F> | UniformCollection<F>;
+
+export type MembersRead<F extends ValueMap> = Links | RowsRead<F> | Collection;
+
 // why: a source reads what a collection is made of, which nothing outside this package can, so these accessors stand outside the classes.
-export let expressionOf: (collection: Collection) => MembersExpression;
-export let rowsExpressionOf: <F extends ValueMap>(rows: UniformCollection<F>) => RowsExpression<F>;
+export let expressionOf: <F extends ValueMap>(members: MembersRead<F>) => MembersExpression;
+export let rowsExpressionOf: <F extends ValueMap>(rows: RowsRead<F>) => RowsExpression<F>;
 
 export class Collection {
   readonly #expression: MembersExpression;
 
   static {
-    expressionOf = (collection) => collection.#expression;
+    expressionOf = (members) => {
+      if (#expression in members) return members.#expression;
+      return "members" in members ? members.members : members.expression;
+    };
   }
 
   constructor(expression: MembersExpression) {
@@ -66,8 +76,8 @@ export class Collection {
     return isMonotone(this.#expression);
   }
 
-  rowsOfObjects(): Index<DataOf<typeof heldObjectSchema>> {
-    return new Index({ of: "rowsOfObjects", members: this.#expression, rowSchema: heldObjectSchema });
+  rowsOfObjects(): Index<HeldObjectData> {
+    return new Index(rowsOfObjects(this.#expression));
   }
 
   rowsOfFunction<F extends ValueMap>(named: NamedFunction<F>): Index<F> {
@@ -135,7 +145,7 @@ export class UniformCollection<F extends ValueMap> extends Collection {
   readonly #rows: RowsExpression<F>;
 
   static {
-    rowsExpressionOf = (rows) => rows.#rows;
+    rowsExpressionOf = (rows) => (#rows in rows ? rows.#rows : rows.expression);
   }
 
   constructor(rows: RowsExpression<F>) {
@@ -302,6 +312,7 @@ export function heldObjectsOf(schema: Schema): Collection {
   return heldObjects.rowsWhere("schema", new LinkValue(schema.link)).linksAt("object");
 }
 
-export const heldRecords: UniformCollection<RecordData> = heldObjectsOf(recordSchema).rowsOf(recordSchema);
+export const recordedStatements: Collection = new Collection(recordedStatementLinks.members);
 
-export const recordedStatements: Collection = heldRecords.linksAt("object");
+export const uniformCollectionOf = <F extends ValueMap>(rows: Rows<F>): UniformCollection<F> =>
+  new UniformCollection(rows.expression);

@@ -1,10 +1,11 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { ascending, CollectionQueryable, recordedStatements } from "@estoc/collection";
+import { CollectionQueryable } from "@estoc/collection";
 import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
+import { ascending, recordedStatements } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
-import { functionsMade, indexOverObjects, recordedStatementsIn } from "../../collection/test/objects.ts";
+import { functionsMade, recordedStatementsIn, rowsOverObjects } from "../../collection/test/objects.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { inboundSchema, ReceiveBundleTask, type ReceivedBundle } from "../src/index.ts";
 import { tasksAt } from "./tasks.ts";
@@ -142,7 +143,7 @@ describe("ReceiveBundleTask", () => {
 
 describe("what ReceiveBundleTask records", () => {
   const arrivalSchema = schema("Arrival", { bundle: link<never>(), at: integer() });
-  const cameIn = indexOverObjects(recordedStatements, inboundSchema, arrivalSchema, ({ data }) => [
+  const cameIn = rowsOverObjects(recordedStatements, inboundSchema, arrivalSchema, ({ data }) => [
     { bundle: data.bundle, at: data.at },
   ]);
 

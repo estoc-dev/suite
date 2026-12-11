@@ -1,6 +1,7 @@
-import { ascending, CollectionQueryable, FunctionTable, failureSchema } from "@estoc/collection";
+import { CollectionQueryable, FunctionTable, failureSchema, uniformCollectionOf } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { encodeObject, LinkValue } from "@estoc/object";
+import { ascending } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -42,7 +43,7 @@ describe("the index of the people of a store", () => {
       signedIdentitiesOfRows.push(data.signedIdentity.link);
     expect(signedIdentitiesOfRows).toEqual([first.link, second.link]);
     const failedInputs = [];
-    for (const { data } of await snapshot.rowsOf(identityVersions.results.rowsOf(failureSchema)))
+    for (const { data } of await snapshot.rowsOf(uniformCollectionOf(identityVersions).results.rowsOf(failureSchema)))
       failedInputs.push(data.input.link);
     expect(failedInputs).toEqual([forged.link]);
     const people = peopleIn(await readingOf(queryable));

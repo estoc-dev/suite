@@ -3,7 +3,6 @@ import type {
   HeldBlobs,
   LinksAt,
   RowsAtMost,
-  RowsGiven,
   RowsJoinedAt,
   RowsJoinedWhere,
   RowsLacking,
@@ -12,6 +11,7 @@ import type {
   RowsOfFunction,
   RowsOfGroup,
   RowsOfItemsAt,
+  RowsOfObjects,
   RowsOfSchema,
   RowsOrderedBy,
   RowsTaking,
@@ -31,12 +31,9 @@ export interface GroupsBy {
   readonly field: string;
 }
 
-export interface RowsOfObjects<F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsOfObjects";
-  readonly members: MembersExpression;
-}
-
-export type IndexRows<F extends ValueMap = ValueMap> = RowsOfFunction<MembersExpression, F> | RowsOfObjects<F>;
+export type IndexRows<F extends ValueMap = ValueMap> =
+  | RowsOfFunction<MembersExpression, F>
+  | RowsOfObjects<MembersExpression, F>;
 
 export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsOfSchema<MembersExpression, F>

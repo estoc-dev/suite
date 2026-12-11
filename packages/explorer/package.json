@@ -25,6 +25,7 @@
     "@estoc/websocket": "workspace:*"
   },
   "devDependencies": {
+    "@estoc/query": "workspace:*",
     "@types/node": "^26.6.2",
     "@types/ws": "^8.18.2",
     "typescript": "~7.0.0",

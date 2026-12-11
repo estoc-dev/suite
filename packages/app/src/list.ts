@@ -1,5 +1,6 @@
-import { ascending, type FieldNames, type Source, type UniformCollection } from "@estoc/collection";
+import type { FieldNames, Source } from "@estoc/collection";
 import type { Schema, ValueMap } from "@estoc/object";
+import { ascending, type Rows } from "@estoc/query";
 import type { Store } from "@estoc/store";
 import type { Page } from "./calls.ts";
 
@@ -21,7 +22,7 @@ export function indexRangeIn(count: number, start: number, limit?: number): { st
   return { start: stretch.start, end: Math.min(stretch.start + stretch.count, count) };
 }
 
-export function listOf<F extends ValueMap>(rows: UniformCollection<F>, name: string, order: FieldNames<F>): List<F> {
+export function listOf<F extends ValueMap>(rows: Rows<F>, name: string, order: FieldNames<F>): List<F> {
   return {
     name,
     rowSchema: rows.rowSchema,

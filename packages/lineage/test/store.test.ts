@@ -1,11 +1,4 @@
-import {
-  ascending,
-  CollectionQueryable,
-  FunctionTable,
-  type Index,
-  NamedFunction,
-  type UniformCollection,
-} from "@estoc/collection";
+import { CollectionQueryable, FunctionTable } from "@estoc/collection";
 import {
   encodeObject,
   type Implementation,
@@ -14,6 +7,7 @@ import {
   readObjectNaming,
   type ValueMap,
 } from "@estoc/object";
+import { ascending, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -29,7 +23,7 @@ const other = encodeObject(note, { text: "other" });
 
 const headSchema = schema("Head", { of: link(), head: link<LineageNodeObject>() });
 type Head = DataOf<typeof headSchema>;
-type HeadIndex = Index<Head>;
+type HeadIndex = Rows<Head>;
 
 const writtenObjects = recordedWrittenObjects.linksAt("object");
 
@@ -66,7 +60,7 @@ async function recordHeads(queryable: CollectionQueryable, ...chains: readonly L
 
 async function readHeads(
   queryable: CollectionQueryable,
-  rows: UniformCollection<Head>,
+  rows: Rows<Head>,
   key: Link<unknown>,
 ): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];

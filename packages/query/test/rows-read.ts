@@ -27,7 +27,7 @@ import {
   set,
   string,
 } from "@estoc/schema";
-import { BlobsBackend, recordSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -41,6 +41,7 @@ import {
   orderedRowSchema,
   type Queryable,
   type Rows,
+  recordedStatements,
   rowsInIndexOrder,
   rowsInOrderOf,
 } from "../src/index.ts";
@@ -93,7 +94,7 @@ const variedParcels: readonly Parcel[] = [
   parcelOf({ at: 23, weight: 24 }),
 ];
 
-const recordedParcels = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(parcel);
+const recordedParcels = recordedStatements.rowsOf(parcel);
 
 const takenParcel = schema("Taken Parcel", { to: link(), parcel: link() });
 const takenParcels = recordedParcels.rowsTaking(takenParcel).field("to", "to").link("parcel").rows();
@@ -1144,7 +1145,6 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
 
     it("are those whose right is among the members joined to, be they rows or links", async () => {
       const { snapshot, queryable } = await receiptStore();
-      const recorded = heldBlobs.rowsOf(recordSchema).linksAt("object");
       const read = async (rows: typeof ofLinks) => sortedLinksOf(await queryable.rowsOf(snapshot, rows));
       expect(await read(receipts.rowsJoinedAtLinksOf("parcel", heldBlobs.rowsOf(rootSchema)))).toEqual(
         sortedLinksOf([entryOf(first, toParcelSchema), entryOf(second, toParcelSchema)]),
@@ -1152,9 +1152,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
       expect(await read(receipts.rowsJoinedAtClosureOf("parcel", parcels))).toEqual(
         sortedLinksOf([entryOf(first, sent), entryOf(second, kept)]),
       );
-      expect(await read(receipts.rowsJoinedAtClosureOf("parcel", recorded))).toEqual([entryOf(first, sent).link]);
-      expect(await read(receipts.rowsJoinedAtLinksOf("parcel", recorded))).toEqual([]);
-      expect(await read(receipts.rowsJoinedAt("parcel", recorded))).toEqual([entryOf(first, sent).link]);
+      expect(await read(receipts.rowsJoinedAtClosureOf("parcel", recordedStatements))).toEqual([
+        entryOf(first, sent).link,
+      ]);
+      expect(await read(receipts.rowsJoinedAtLinksOf("parcel", recordedStatements))).toEqual([]);
+      expect(await read(receipts.rowsJoinedAt("parcel", recordedStatements))).toEqual([entryOf(first, sent).link]);
       expect(await read(receipts.rowsJoinedAt("parcel", heldBlobs))).toEqual(
         sortedLinksOf([entryOf(first, sent), entryOf(second, kept), entryOf(stray, hereBlob)]),
       );

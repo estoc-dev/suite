@@ -1,13 +1,6 @@
-import {
-  type Collection,
-  descending,
-  heldBlobs,
-  type Index,
-  NamedFunction,
-  type UniformCollection,
-} from "@estoc/collection";
 import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
+import { descending, heldBlobs, type Links, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
 import type { People, Person } from "./person.ts";
@@ -33,7 +26,7 @@ export const identityVersionsOfBlob = new NamedFunction(
   },
 );
 
-export function identityVersionsOver(collection: Collection): Index<IdentityVersionData> {
+export function identityVersionsOver(collection: Links): Rows<IdentityVersionData> {
   return collection.rowsOfFunction(identityVersionsOfBlob);
 }
 
@@ -51,7 +44,7 @@ export const identityVersions = identityVersionsOver(heldBlobs);
  */
 export const currentVersionFirst = [descending("at"), descending("signedIdentity")] as const;
 
-export const currentIdentityVersions: UniformCollection<IdentityVersionData> = identityVersions
+export const currentIdentityVersions: Rows<IdentityVersionData> = identityVersions
   .groupedBy("identifier")
   .rowsOfEachGroup((versions) =>
     versions

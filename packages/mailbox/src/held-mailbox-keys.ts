@@ -1,5 +1,5 @@
-import { recordedStatements } from "@estoc/collection";
 import type { EncodedObject } from "@estoc/object";
+import { recordedStatements } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { type MailboxData, type MailboxKeyData, mailboxKeySchema } from "./schema.ts";
 

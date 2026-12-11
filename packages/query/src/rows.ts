@@ -1,10 +1,12 @@
 import type { EncodedObject, LinkValue, Schema, SetValue, ValueMap } from "@estoc/object";
+import { recordSchema } from "@estoc/store";
 import {
   type ComparedValue,
   type EntryData,
   type FieldGiving,
   type FieldsJoined,
   type FieldTaking,
+  type HeldObjectData,
   type ItemData,
   type JoinReach,
   type LeftJoinedEntryData,
@@ -24,6 +26,7 @@ import {
   rowsOfEachGroup,
   rowsOfFunction,
   rowsOfItemsAt,
+  rowsOfObjects,
   rowsOfSchema,
   rowsOrderedBy,
   rowsUnion,
@@ -297,6 +300,10 @@ export class Links {
   rowsOfFunction<F extends ValueMap>(named: NamedFunction<F>): Rows<F> {
     return new Rows(rowsOfFunction(this.members, named));
   }
+
+  rowsOfObjects(): Rows<HeldObjectData> {
+    return new Rows(rowsOfObjects(this.members));
+  }
 }
 
 function entriesOf<F extends ValueMap, C extends Rows<ValueMap> | Links>(
@@ -312,3 +319,11 @@ function entriesOf<F extends ValueMap, C extends Rows<ValueMap> | Links>(
 
 /** must: a blob may be an attachment or what a stranger sent as well as an object of the store's own. */
 export const heldBlobs: Links = new Links({ of: "blobs" });
+
+/**
+ * must: take no object for one that fits the schema it names, nor for one of the store's own, since
+ * anyone can send a bundle with an object of any schema in it.
+ */
+export const heldObjects: Rows<HeldObjectData> = heldBlobs.rowsOfObjects();
+
+export const recordedStatements: Links = heldBlobs.rowsOf(recordSchema).linksAt("object");

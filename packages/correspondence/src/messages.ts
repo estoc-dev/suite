@@ -1,8 +1,8 @@
-import { heldBlobs, type UniformCollection } from "@estoc/collection";
 import type { SignatureData } from "@estoc/identity";
 import { recordedOutbounds } from "@estoc/mailbox";
 import type { EncodedObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
+import { heldBlobs, type Rows } from "@estoc/query";
 import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { messageSchema } from "./message.ts";
 
@@ -48,7 +48,7 @@ const messagesOfSigners = honoredMessages
  * - must: the function table of a collection queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
-export const messages: UniformCollection<SignedMessageData> = messagesOfSigners
+export const messages: Rows<SignedMessageData> = messagesOfSigners
   .rowsLeftJoinedWhere(recordedOutbounds)
   .same("message", "bundle")
   .rows()

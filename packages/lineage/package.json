@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@estoc/collection": "workspace:*",
+    "@estoc/query": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/task": "workspace:*",
     "@types/node": "^26.6.2",

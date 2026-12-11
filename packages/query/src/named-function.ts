@@ -8,7 +8,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import { requireFieldIn } from "./expression.ts";
+import { requireFieldIn } from "./row-fields.ts";
 
 export interface HeldBlob {
   readonly link: Link<unknown>;

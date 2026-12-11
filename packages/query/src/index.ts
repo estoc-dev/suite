@@ -1,82 +1,65 @@
-export { BlobWithClosure } from "./blob-with-closure.ts";
 export {
-  ascending,
-  type ComparedValue,
-  descending,
-  type EntryData,
-  entrySchema,
-  type FieldGiving,
-  type FieldsJoined,
-  type FieldTaking,
-  fieldOf,
   type HeldBlobs,
-  type HeldObjectData,
-  heldObjectSchema,
-  type ItemData,
-  itemSchema,
-  type JoinReach,
-  type LeftJoinedEntryData,
   type LinkData,
-  type LinkedByItemsAt,
-  leftJoinedEntrySchema,
   linkSchema,
-  linksAt,
-  type OrderedRowData,
-  type OrderingField,
-  orderedRowSchema,
-  orderingOf,
   type PlacedBlobData,
   type PlacedBlobs,
   placedBlobOf,
   placedBlobSchema,
-  type RowsAtMost,
-  type RowsExpression,
-  type RowsGiven,
+} from "./blob-rows.ts";
+export { BlobWithClosure } from "./blob-with-closure.ts";
+export { orderingOf, type RowsExpression, rowsLinkedAt } from "./expression.ts";
+export { type RowsOfEachGroup, type RowsOfGroup, rowsOfEachGroup } from "./groups.ts";
+export { type ItemData, itemSchema, type LinkedByItemsAt, type RowsOfItemsAt, rowsOfItemsAt } from "./items.ts";
+export {
+  type EntryData,
+  entrySchema,
+  type FieldsJoined,
+  type JoinReach,
+  type LeftJoinedEntryData,
+  leftJoinedEntrySchema,
   type RowsJoinedAt,
   type RowsJoinedWhere,
-  type RowsLacking,
   type RowsLeftJoinedWhere,
-  type RowsOfEachGroup,
-  type RowsOfFunction,
-  type RowsOfGroup,
-  type RowsOfItemsAt,
-  type RowsOfObjects,
-  type RowsOfSchema,
-  type RowsOrderedBy,
   type RowsReached,
-  type RowsTaking,
+  rowsJoinedAt,
+  rowsJoinedWhere,
+  rowsLeftJoinedWhere,
+  rowsReached,
+  type SameFields,
+} from "./joins.ts";
+export {
+  type RowsAtMost,
+  type RowsLacking,
   type RowsUnion,
   type RowsWhere,
   type RowsWithin,
   rowsAtMost,
-  rowsJoinedAt,
-  rowsJoinedWhere,
   rowsLacking,
-  rowsLeftJoinedWhere,
-  rowsLinkedAt,
-  rowsOfEachGroup,
-  rowsOfFunction,
-  rowsOfItemsAt,
-  rowsOfObjects,
-  rowsOfSchema,
-  rowsOrderedBy,
-  rowsReached,
   rowsUnion,
   rowsWhere,
   rowsWithin,
-  type SameFields,
-  type TakenField,
-  TakenFields,
-  type TakenValue,
-} from "./expression.ts";
+} from "./kept-rows.ts";
 export { type FunctionName, FunctionTable, type HeldBlob, NamedFunction } from "./named-function.ts";
 export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
+export {
+  ascending,
+  descending,
+  type OrderedRowData,
+  type OrderingField,
+  orderedRowSchema,
+  type RowsOrderedBy,
+  rowsOrderedBy,
+} from "./ordering.ts";
 export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
+export { type ComparedValue, fieldOf } from "./row-fields.ts";
 export {
+  type FieldGiving,
   type FieldGivingAt,
   type FieldJoinedWith,
   type FieldOrderedWith,
+  type FieldTaking,
   type GroupedRows,
   heldBlobs,
   heldObjects,
@@ -90,3 +73,15 @@ export {
   recordedStatements,
   type ValueComparedWith,
 } from "./rows.ts";
+export type { RowsGiven } from "./rows-given.ts";
+export {
+  type HeldObjectData,
+  heldObjectSchema,
+  type RowsOfFunction,
+  type RowsOfObjects,
+  type RowsOfSchema,
+  rowsOfFunction,
+  rowsOfObjects,
+  rowsOfSchema,
+} from "./rows-of-links.ts";
+export { linksAt, type RowsTaking, type TakenField, TakenFields, type TakenValue } from "./taken-fields.ts";

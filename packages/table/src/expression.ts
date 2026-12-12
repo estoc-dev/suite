@@ -77,15 +77,20 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
 }
 
 /**
- * why: a statement tells the rows of every group at once, each beside the key of its group, so what
- * reads the rows of a group carries that key up to where the rows given of each group are put together.
+ * - why: a statement tells the rows of every group at once, each beside the key of its group, so what
+ *   reads the rows of a group carries that key up to where the rows given of each group are put together.
+ * - why: told apart by link, as the rows of a group are declared by the rows grouped and the field alone,
+ *   and those of one link are the rows of one group wherever they are read.
  */
 export function groupsReadBy(expression: RowsExpression): readonly RowsOfGroup[] {
-  const groups = new Set(expression.rowsRead.flatMap(groupsReadBy));
-  if (expression.of === "rowsOfGroup") groups.add(expression);
-  if (expression.of === "rowsOfEachGroup") groups.delete(expression.group);
-  return [...groups];
+  const groups = new Map(expression.rowsRead.flatMap(groupsReadBy).map((group) => [group.object.link, group]));
+  if (expression.of === "rowsOfGroup") groups.set(expression.object.link, expression);
+  if (expression.of === "rowsOfEachGroup") groups.delete(expression.group.object.link);
+  return [...groups.values()];
 }
+
+export const isGroupAmong = (groups: readonly RowsOfGroup[], group: RowsOfGroup): boolean =>
+  groups.some(({ object }) => object.link === group.object.link);
 
 function requireLinksToldAt(rows: RowsExpression, field: string, reading: string): void {
   if (rows.rowsLinkedAt(field) === undefined && !linksToBlobsAt(rows, field))
@@ -109,7 +114,7 @@ function requireBlobsLinkedAt(rows: RowsExpression, field: string, reading: stri
 
 const readsEachOf = (rows: RowsExpression, groups: readonly RowsOfGroup[]): boolean => {
   const groupsRead = groupsReadBy(rows);
-  return groups.every((group) => groupsRead.includes(group));
+  return groups.every((group) => isGroupAmong(groupsRead, group));
 };
 
 /** why: rows that read no group are the same in each, and a statement has them beside the key of none. */

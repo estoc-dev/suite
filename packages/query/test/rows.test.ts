@@ -65,23 +65,23 @@ const otherReceiptsOfParcels = heldBlobs
   .rowsJoinedAt("parcel", parcels);
 const moment = schema("Moment", { at: integer() });
 
-type Declared = { readonly expression: RowsExpression };
+type RowsOfAnyFields = { readonly expression: RowsExpression };
 
-const linkTo = ({ expression }: Declared) => new LinkValue(expression.object.link);
+const linkTo = ({ expression }: RowsOfAnyFields) => new LinkValue(expression.object.link);
 
-const declaredBy = ({ expression }: Declared) => ({
+const declaredBy = ({ expression }: RowsOfAnyFields) => ({
   schema: expression.object.schema.title,
   data: expression.object.data,
 });
 
-const takenBy = ({ expression }: Declared) =>
+const takenBy = ({ expression }: RowsOfAnyFields) =>
   expression.of === "rowsTaking"
     ? expression.taken
         .map(({ of, object }) => ({ of, ...object.data }))
         .toSorted((one, other) => one.rowField.localeCompare(other.rowField))
     : [];
 
-const sameIn = ({ expression }: Declared) =>
+const sameIn = ({ expression }: RowsOfAnyFields) =>
   expression.of === "rowsJoinedWhere" || expression.of === "rowsLeftJoinedWhere"
     ? expression.same.map(({ data }) => data).toSorted((one, other) => one.field.localeCompare(other.field))
     : [];
@@ -606,7 +606,7 @@ describe("rows where a field holds a value", () => {
   it("are compared with the value that an object of its type holds, which they link to", () => {
     const flagged = heldBlobs.rowsOf(schema("Flagged", { flagged: boolean() }));
     const toParcel = new LinkValue(parcel.link);
-    const valueComparedIn = ({ expression }: Declared) =>
+    const valueComparedIn = ({ expression }: RowsOfAnyFields) =>
       expression.of === "rowsWhere" && expression.value.object.link === expression.object.data.value.link
         ? { schema: expression.value.object.schema.title, data: expression.value.object.data }
         : undefined;
@@ -777,7 +777,7 @@ describe("rows put in order", () => {
   });
 
   it("hold the fields asked for alone, each in the direction asked for, in the order asked for", () => {
-    const byOf = ({ expression }: Declared) =>
+    const byOf = ({ expression }: RowsOfAnyFields) =>
       expression.of === "rowsOrderedBy" ? expression.by.map(({ of, object }) => ({ of, ...object.data })) : undefined;
     expect(byOf(parcels.orderedBy(descending("weight"), ascending("at")))).toEqual([
       { of: "descending", field: "weight" },
@@ -963,11 +963,16 @@ describe("the rows given of each group", () => {
     expect(groupOf(firstOfEach)).toBe(group.expression);
   });
 
-  it("are told of rows of their own each time they are declared, also of one grouping", () => {
+  it("are given of the rows of one link by groupings declared alike, also where one is given within the other", () => {
     const grouped = parcels.groupedBy("to");
     const [one, other] = [grouped.rowsOfEachGroup(firstByAt), grouped.rowsOfEachGroup(firstByAt)];
-    expect(one.expression).toEqual(other.expression);
-    expect(groupOf(one)).not.toBe(groupOf(other));
+    expect(linkTo(one)).toEqual(linkTo(other));
+    expect(groupOf(one)?.object.link).toBe(groupOf(other)?.object.link);
+
+    type Group = Rows<DataOf<typeof parcel>>;
+    const givenWithinEach = (group: (outer: Group, inner: Group) => Group) =>
+      grouped.rowsOfEachGroup((outer) => grouped.rowsOfEachGroup((inner) => firstByAt(group(outer, inner))));
+    expect(linkTo(givenWithinEach((outer) => outer))).toEqual(linkTo(givenWithinEach((_, inner) => inner)));
   });
 
   it("are not declared of rows grouped by a field that may be left out or holds what is not compared, which the types refuse as well", () => {
@@ -1183,8 +1188,8 @@ describe("rows declared", () => {
 
   it("are declared by one object where they are declared alike, of whichever kind, and by another where they differ", () => {
     const routes = heldBlobs.rowsOf(schema("Route", { stops: array(link()) }));
-    const groups: Declared[] = [];
-    const declaredOfEachKind: readonly (() => Declared)[] = [
+    const groups: RowsOfAnyFields[] = [];
+    const declaredOfEachKind: readonly (() => RowsOfAnyFields)[] = [
       () => heldBlobs,
       () => placedBlobs,
       () => heldBlobs.rowsOf(parcel),
@@ -1248,7 +1253,7 @@ describe("rows declared", () => {
   });
 
   it("give the blobs in the closure of their object, each once, but for what a link they are compared with leads to", async () => {
-    const closureOf = async ({ expression }: Declared, ...others: readonly Uint8Array[]) => {
+    const closureOf = async ({ expression }: RowsOfAnyFields, ...others: readonly Uint8Array[]) => {
       const blobs = new Map<Link<unknown>, Uint8Array>(
         [...expression.blobs, ...others].map((bytes) => [linkOf(bytes), bytes]),
       );

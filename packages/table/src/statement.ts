@@ -14,17 +14,17 @@ import { sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
 
 /**
- * why: each node of the expression is written once, at the head of the statement, and the places reading it go by
- * its name. Written into each place, the statement would hold a copy of the node for each, which SQLite works out
- * apart; under one name, SQLite can choose to work it out once.
+ * why: the rows of each link in the expression are written once, at the head of the statement, and the places
+ * reading them go by their name. Written into each place, the statement would hold a copy for each, which SQLite
+ * works out apart; under one name, SQLite can choose to work it out once.
  */
 export class Statement {
   readonly blobCount: number;
   readonly functions: FunctionTable;
   readonly #nameOfRows: Sql;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
-  readonly #names = new Map<RowsExpression, Sql>();
-  readonly #keyColumns = new Map<RowsOfGroup, Sql>();
+  readonly #names = new Map<Link<unknown>, Sql>();
+  readonly #keyColumns = new Map<Link<unknown>, Sql>();
   readonly #definitions: Sql[] = [];
 
   constructor(rows: RowsExpression, blobCount: number, functions: FunctionTable) {
@@ -48,19 +48,19 @@ export class Statement {
   }
 
   nameRows(rows: RowsExpression): Sql {
-    const existingName = this.#names.get(rows);
+    const existingName = this.#names.get(rows.object.link);
     if (existingName !== undefined) return existingName;
     const definition = sqlRowsOf(rows, this);
     const name = quoted(`_rows${this.#names.size}`);
-    this.#names.set(rows, name);
+    this.#names.set(rows.object.link, name);
     this.#definitions.push(sql`${name} AS (${definition})`);
     return name;
   }
 
-  /** why: named of the group alone and not of where it is read, so a node is written once wherever it is read. */
-  keyColumnOf(group: RowsOfGroup): Sql {
-    const column = this.#keyColumns.get(group) ?? verbatim(`group${this.#keyColumns.size}`);
-    this.#keyColumns.set(group, column);
+  /** why: named of the group alone and not of where it is read, so rows are written once wherever they are read. */
+  keyColumnOf({ object }: RowsOfGroup): Sql {
+    const column = this.#keyColumns.get(object.link) ?? verbatim(`group${this.#keyColumns.size}`);
+    this.#keyColumns.set(object.link, column);
     return column;
   }
 

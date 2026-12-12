@@ -1,7 +1,7 @@
 import type { RowsExpression } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
-import { groupsReadBy } from "./expression.ts";
+import { groupsReadBy, isGroupAmong } from "./expression.ts";
 import { linksOfBlobsTable } from "./filled-tables.ts";
 import type { Statement } from "./statement.ts";
 
@@ -22,8 +22,8 @@ interface KeysJoined {
 function keysJoinedOf(left: RowsExpression, right: RowsExpression, statement: Statement): KeysJoined {
   const [groupsOnLeft, groupsOnRight] = [groupsReadBy(left), groupsReadBy(right)];
   const [groupsOfBoth, groupsOnRightAlone] = [
-    groupsOnRight.filter((group) => groupsOnLeft.includes(group)),
-    groupsOnRight.filter((group) => !groupsOnLeft.includes(group)),
+    groupsOnRight.filter((group) => isGroupAmong(groupsOnLeft, group)),
+    groupsOnRight.filter((group) => !isGroupAmong(groupsOnLeft, group)),
   ];
   return {
     columns: [...statement.keysOf(groupsOnLeft, leftRow), ...statement.keysOf(groupsOnRightAlone, rightRow)],

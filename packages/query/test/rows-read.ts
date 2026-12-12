@@ -2402,6 +2402,77 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
     });
 
+    describe("of groupings declared alike", () => {
+      type Group = Rows<DataOf<typeof parcel>>;
+      const grouped = parcels.groupedBy("to");
+      const pairsOfOneNote = (left: Group, right: Group) =>
+        left.rowsJoinedWhere(right, (sides) => [sides.same("note", "note")]);
+
+      it("are put together as those that each gives, in either order", async () => {
+        const { snapshot, queryable } = await storeOfSent();
+        const [early, noted] = [
+          grouped.rowsOfEachGroup((group) => group.rowsWithin("at", 5, 11)),
+          grouped.rowsOfEachGroup((group) => group.rowsWhere("note", "late")),
+        ];
+        for (const together of [early.union(noted), noted.union(early)]) {
+          expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(together))).toEqual(
+            sortedLinksOf([atTen, atFive, late]),
+          );
+          expect(await queryable.readsAt(snapshot).rowCountOf(together)).toBe(3);
+        }
+      });
+
+      it("join a row of a group to each row that another of them gives, which reads none of that group", async () => {
+        const { snapshot, queryable } = await storeOfSent();
+        const early = grouped.rowsOfEachGroup((group) => group.rowsWithin("at", 5, 21));
+        const joinedInEach = grouped.rowsOfEachGroup((group) => pairsOfOneNote(group, early));
+        expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(joinedInEach))).toEqual(
+          sortedLinksOf(
+            [atTen, atTwenty, atForty, atFive].flatMap((left) =>
+              [atTen, atTwenty, atFive].map((right) => joinedRowOf(left, right)),
+            ),
+          ),
+        );
+      });
+
+      it("read the rows of the inner group where one is given within another, whichever of the two groups is told", async () => {
+        const { snapshot, queryable } = await storeOfSent();
+        const pairsWithinEach = (pairs: (outer: Group, inner: Group) => ReturnType<typeof pairsOfOneNote>) =>
+          grouped.rowsOfEachGroup((outer) =>
+            grouped.rowsOfEachGroup((inner) => pairs(outer, inner)).rowsJoinedAt("left", outer),
+          );
+        const [ofOuter, ofInner] = [
+          pairsWithinEach((outer, inner) => pairsOfOneNote(outer, inner)),
+          pairsWithinEach((_, inner) => pairsOfOneNote(inner, inner)),
+        ];
+        const pairsInOneGroup = [
+          ...[atTen, atTwenty].flatMap((left) => [atTen, atTwenty].map((right) => joinedRowOf(left, right))),
+          joinedRowOf(late, late),
+          ...[atForty, atFive].flatMap((left) => [atForty, atFive].map((right) => joinedRowOf(left, right))),
+        ];
+        const joinedToLeft = sortedLinksOf(
+          pairsInOneGroup.map((pair) => joinedRowOf(pair, { link: pair.data.left.link })),
+        );
+
+        for (const rows of [ofOuter, ofInner, ofOuter.union(ofInner), ofInner.union(ofOuter)])
+          expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(rows))).toEqual(joinedToLeft);
+      });
+
+      it("read the rows of the group at hand where those kept of another of them are told", async () => {
+        const { snapshot, queryable } = await storeOfSent();
+        const groupsKept: Group[] = [];
+        grouped.rowsOfEachGroup((group) => {
+          groupsKept.push(group);
+          return group;
+        });
+        const [groupKept] = groupsKept as [Group];
+        const firstOfEach = grouped.rowsOfEachGroup(() => firstByAt(groupKept));
+        expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(firstOfEach))).toEqual(
+          await givenOfEachAlone(queryable, snapshot, byTo, firstByAt),
+        );
+      });
+    });
+
     it("are those of the snapshot read, where a group holds the rows it had in that snapshot", async () => {
       const store = newStore();
       const queryable = queryableOn(store);

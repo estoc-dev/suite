@@ -21,10 +21,6 @@ function linkedAt<T>(linked: ReadonlyMap<Link<unknown>, T>, link: Link<unknown>)
   return found;
 }
 
-/**
- * why: rows are declared by an object, which holds links, and are made of what those links lead to. Each is
- * looked up here by the link that the object holds, so the rows made are those their object tells.
- */
 export class LinkedObjects {
   readonly #rows: ReadonlyMap<Link<unknown>, RowsExpression>;
   readonly #objects: ReadonlyMap<Link<unknown>, EncodedObject>;

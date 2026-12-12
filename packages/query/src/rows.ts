@@ -167,8 +167,8 @@ export class Rows<F extends ValueMap> {
   }
 
   get rowSchema(): SchemaObject<F> {
-    // why: the method that declared the rows tells the compiler their fields, and the expression holds the
-    // schema that its object links to, with no fields told.
+    // why: the methods here work out the types of the fields, and the expression has no type parameter
+    // that holds them.
     return this.expression.rowSchema as SchemaObject<F>;
   }
 

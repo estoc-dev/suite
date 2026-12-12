@@ -300,6 +300,21 @@ describe("the rows given of each group that a table queryable reads", () => {
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
+  it("are refused where they read the group within a grouping declared alike alone, as the rows of a group read there are of the inner group", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal = "rows of Joined Row are given of each group of Card and read none of it, which tables do not read";
+    const grouped = cards.groupedBy("name");
+    const pairsAcross = grouped.rowsOfEachGroup((outer) =>
+      grouped.rowsOfEachGroup((inner) => outer.rowsJoinedWhere(inner, (sides) => [sides.same("at", "at")])),
+    );
+
+    await expect(queryable.readsAt(snapshot).rowsOf(pairsAcross)).rejects.toThrow(refusal);
+    await expect(queryable.readsAt(snapshot).rowCountOf(pairsAcross)).rejects.toThrow(refusal);
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
   it("are read where a row of a group is joined to rows that read none of it", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);

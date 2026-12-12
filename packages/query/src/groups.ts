@@ -19,8 +19,10 @@ function requireKeyAt(rowSchema: SchemaObject, name: string): void {
 const rowsOfGroupKind = schema("Rows Of Group", { rows: link(), field: string() });
 
 /**
- * why: what is given of each group is told once, of rows that stand for those of any one group. So a
- * group is the rows that hold one value under the field, and no object of its own.
+ * why: what is given of each group is told once, of rows that stand for those of any one group. They are
+ * declared by the rows grouped and the field alone, and not apart for each grouping, so rows declared alike
+ * are of one link. Where a grouping is given within one declared alike, the rows of a group read in the
+ * inner one are thus those of its own group.
  */
 class RowsOfGroup extends KeptRows<DataOf<typeof rowsOfGroupKind>> {
   readonly of = "rowsOfGroup";
@@ -33,10 +35,6 @@ class RowsOfGroup extends KeptRows<DataOf<typeof rowsOfGroupKind>> {
 
 const rowsOfEachGroupKind = schema("Rows Of Each Group", { group: link(), rows: link() });
 
-/**
- * must: tell the rows of `group` within `rows` by the object it is and not by what it holds, as two
- * groupings that are declared alike each have rows of their own.
- */
 class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
   readonly of = "rowsOfEachGroup";
   readonly group: RowsOfGroup;
@@ -63,8 +61,8 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
 export type { RowsOfEachGroup, RowsOfGroup };
 
 /**
- * why: the rows of a group are made here for each call, so those of one grouping stand in what is given
- * of that grouping alone.
+ * why: the rows of a group are made here alone and handed to `rowsGivenOf`, so a caller comes by them
+ * where it tells what is given of each group.
  */
 export function rowsOfEachGroup(
   rows: RowsExpression,

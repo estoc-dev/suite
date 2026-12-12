@@ -1,5 +1,5 @@
 import { answerCalls, answerTo, type ChannelService } from "@estoc/channel";
-import type { LinkValue, Schema, ValueMap } from "@estoc/object";
+import type { LinkValue, Reader, Schema, ValueMap } from "@estoc/object";
 import type { Tasks } from "@estoc/task";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { dropCall, pickUpCall } from "./pickup-calls.ts";
@@ -25,10 +25,11 @@ async function batchOf(queue: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> 
  */
 export function pickupServiceOf(mailbox: OpenMailbox, tasks: Tasks, mailboxes: Mailboxes): ChannelService {
   async function receiveSignedObject<F extends ValueMap & { readonly mailbox: LinkValue<unknown> }>(
-    file: Uint8Array,
+    signatureLink: LinkValue<unknown>,
+    attachments: Reader,
     schema: Schema<F>,
   ) {
-    const received = await receiveSignedRequest(file, tasks);
+    const received = await receiveSignedRequest(signatureLink.link, attachments, tasks);
     const reading = await tasks.reading();
     const { signature, object } = await received.signedObjectHonoredIn(reading, schema);
     if (object.data.mailbox.link !== mailbox.request)
@@ -39,13 +40,13 @@ export function pickupServiceOf(mailbox: OpenMailbox, tasks: Tasks, mailboxes: M
   }
   return (channel) =>
     answerCalls(channel, [
-      answerTo(pickUpCall, async ({ request }) => {
-        const { reading } = await receiveSignedObject(request, pickupRequestSchema);
+      answerTo(pickUpCall, async ({ request }, { attachments }) => {
+        const { reading } = await receiveSignedObject(request, attachments, pickupRequestSchema);
         const since = reading.at - mailbox.terms.retentionMilliseconds;
         return { ciphertexts: await batchOf(mailboxes.queue(mailbox.sendId, since)) };
       }),
-      answerTo(dropCall, async ({ receipt }) => {
-        const { object } = await receiveSignedObject(receipt, receiptSchema);
+      answerTo(dropCall, async ({ receipt }, { attachments }) => {
+        const { object } = await receiveSignedObject(receipt, attachments, receiptSchema);
         await mailboxes.drop(mailbox.sendId, [object.data.ciphertext.link]);
         return {};
       }),

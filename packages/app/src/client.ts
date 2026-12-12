@@ -1,4 +1,4 @@
-import { Caller, type Channel } from "@estoc/channel";
+import { Caller, type CallKind, type Channel } from "@estoc/channel";
 import {
   decodeObject,
   type EncodedObject,
@@ -61,23 +61,27 @@ export class Client implements Reader {
     this.#caller = new Caller(channel);
   }
 
+  async #call<P extends ValueMap, R extends ValueMap>(kind: CallKind<P, R>, parameters: NoInfer<P>): Promise<R> {
+    return (await this.#caller.call(kind, () => parameters)).result;
+  }
+
   async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
-    const { bytes } = await this.#caller.call(blobCall, { link: new LinkValue(link) });
+    const { bytes } = await this.#call(blobCall, { link: new LinkValue(link) });
     if (bytes !== undefined && linkOf(bytes) !== link) throw new Error(`the blob given for ${link} is another blob`);
     return bytes;
   }
 
   async bundleFileOf(root: Link<unknown>): Promise<Uint8Array> {
-    return (await this.#caller.call(bundleFileCall, { root: new LinkValue(root) })).file;
+    return (await this.#call(bundleFileCall, { root: new LinkValue(root) })).file;
   }
 
   async lists(): Promise<EncodedObject<ListData>[]> {
-    const { lists } = await this.#caller.call(listsCall, {});
+    const { lists } = await this.#call(listsCall, {});
     return lists.map((bytes) => decodeObject(bytes, listSchema));
   }
 
   page(list: string, start: number, limit?: number, blobCount?: number): Promise<Page> {
-    return this.#caller.call(pageCall, {
+    return this.#call(pageCall, {
       list,
       start,
       ...(limit !== undefined && { limit }),
@@ -97,21 +101,21 @@ export class Client implements Reader {
 
   async objectsOf(schema: Link<Schema>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, blobCount);
-    return linkPageOf(await this.#caller.call(objectsCall, { schema: new LinkValue(schema), ...span }));
+    return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), ...span }));
   }
 
   async sourcesOf(target: Link<unknown>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, blobCount);
-    return linkPageOf(await this.#caller.call(sourcesCall, { target: new LinkValue(target), ...span }));
+    return linkPageOf(await this.#call(sourcesCall, { target: new LinkValue(target), ...span }));
   }
 
   async actions(): Promise<EncodedObject<ActionData>[]> {
-    const { actions } = await this.#caller.call(actionsCall, {});
+    const { actions } = await this.#call(actionsCall, {});
     return actions.map((bytes) => decodeObject(bytes, actionSchema));
   }
 
   async performEncoded(request: Uint8Array): Promise<{ result: Uint8Array; commits: Link<unknown>[] }> {
-    const { result, commits } = await this.#caller.call(performCall, { request });
+    const { result, commits } = await this.#call(performCall, { request });
     return { result, commits: commits.map(({ link }) => link) };
   }
 

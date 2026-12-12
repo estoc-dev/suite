@@ -23,7 +23,7 @@ function toldGrowth(): { growth: Growth; tell(blobCount: number): Promise<unknow
   const caller = new Caller(far);
   return {
     growth: new Growth(near),
-    tell: (blobCount) => caller.call(growthCall, { blobCount }),
+    tell: (blobCount) => caller.call(growthCall, () => ({ blobCount })),
     close: () => far.close(),
   };
 }

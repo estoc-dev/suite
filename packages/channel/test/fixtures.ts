@@ -9,13 +9,11 @@ export function channelEnds(): [Channel, Channel] {
 }
 
 export const halfCall = {
-  name: "half",
   parameters: schema("Half Parameters", { of: integer() }),
   result: schema("Half Result", { half: integer() }),
 };
 
 export const thirdCall = {
-  name: "third",
   parameters: schema("Third Parameters", { of: integer() }),
   result: schema("Third Result", { third: integer() }),
 };

@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { blobsOf, type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
@@ -34,7 +34,7 @@ export class AcknowledgeMailboxTask implements Task<AcknowledgedMailbox> {
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<AcknowledgedMailbox>> {
-    const { signature, object, bundle } = await this.#received.signedObjectHonoredIn(reading, mailboxRequestSchema);
+    const { signature, object } = await this.#received.signedObjectHonoredIn(reading, mailboxRequestSchema);
     if (object.data.offer.link !== this.#offer.link)
       throw new Refusal(400, `the request asks for ${object.data.offer.link}, not the offer`);
     const { identifier } = signature.signedIdentity.identity;
@@ -49,7 +49,7 @@ export class AcknowledgeMailboxTask implements Task<AcknowledgedMailbox> {
       pickupId: hex.decode(pickupId),
     });
     const { output: acknowledgement, batch } = await this.#notary
-      .signTask(acknowledgementObject, [...mailboxRequestSchema.blobs, ...bundle.blobs()])
+      .signTask(acknowledgementObject, [...signature.blobs, ...blobsOf(object)])
       .outcomeAt(reading);
     const { identity: _, ...terms } = this.#offer.data;
     const mailbox = {

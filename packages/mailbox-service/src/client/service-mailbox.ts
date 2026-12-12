@@ -1,4 +1,3 @@
-import { encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, Caller, channelClosingOnAbort } from "@estoc/channel";
 import type { SignedIdentityObject } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
@@ -27,8 +26,9 @@ class PickupCaller {
 
   async pickUp(): Promise<readonly Uint8Array[]> {
     const request = encodeObject(pickupRequestSchema, { mailbox: new LinkValue(this.#request) });
-    const { ciphertexts } = await this.#caller.call(pickUpCall, { request: await this.#signAsFile(request) });
-    return ciphertexts;
+    const { link, blobs } = await this.#sign(request);
+    const { result } = await this.#caller.call(pickUpCall, (attach) => ({ request: attach(link, blobs) }));
+    return result.ciphertexts;
   }
 
   async drop(ciphertext: Uint8Array): Promise<void> {
@@ -36,12 +36,13 @@ class PickupCaller {
       mailbox: new LinkValue(this.#request),
       ciphertext: new LinkValue(linkOf(ciphertext)),
     });
-    await this.#caller.call(dropCall, { receipt: await this.#signAsFile(receipt) });
+    const { link, blobs } = await this.#sign(receipt);
+    await this.#caller.call(dropCall, (attach) => ({ receipt: attach(link, blobs) }));
   }
 
-  async #signAsFile(object: EncodedObject): Promise<Uint8Array<ArrayBuffer>> {
+  async #sign(object: EncodedObject) {
     const signature = await this.#actor.sign(object, await this.#reading());
-    return encodeBundle(signature.link, [...signature.blobs, object.bytes]);
+    return { link: signature.link, blobs: [...signature.blobs, object.bytes] };
   }
 }
 

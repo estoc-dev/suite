@@ -50,7 +50,7 @@ async function linkPageOf<N extends string>(
 // why: a call fails where the page refuses it or its channel closed, and neither leaves the runtime
 // anything to do.
 function tellBlobCount(growthCaller: Caller, blobCount: number): void {
-  growthCaller.call(growthCall, { blobCount }).catch(() => {});
+  growthCaller.call(growthCall, () => ({ blobCount })).catch(() => {});
 }
 
 /**

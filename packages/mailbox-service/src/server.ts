@@ -1,4 +1,4 @@
-import { encodeBundle } from "@estoc/bundle";
+import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
 import { type EncodedObject, type Link, readObject, schemaOf } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
@@ -6,7 +6,7 @@ import type { Tasks } from "@estoc/task";
 import type { Accounts } from "./accounts.ts";
 import { AcknowledgeAccountTask } from "./acknowledge-account-task.ts";
 import { AcknowledgeMailboxTask } from "./acknowledge-mailbox-task.ts";
-import { answer, bundleAnswer, Refusal } from "./answer.ts";
+import { answer, bundleAnswer, Refusal, reasonOf } from "./answer.ts";
 import { ArrivalCallers } from "./arrival-callers.ts";
 import { readBody } from "./http.ts";
 import { servicesOf } from "./locations.ts";
@@ -113,7 +113,13 @@ class MailboxService {
   async #receiveSigned(request: Request): Promise<ReceivedRequest> {
     const file = await readBody(request.body, REQUEST_LIMIT);
     if (file === undefined) throw new Refusal(413, `a request holds at most ${REQUEST_LIMIT} bytes`);
-    return receiveSignedRequest(file, this.#tasks);
+    let bundle: Bundle;
+    try {
+      bundle = decodeBundle(file);
+    } catch (error) {
+      throw new Refusal(400, reasonOf(error));
+    }
+    return receiveSignedRequest(bundle.link, bundle, this.#tasks);
   }
 
   async #openAccount(request: Request, offer: Link<EncodedObject>): Promise<Response> {

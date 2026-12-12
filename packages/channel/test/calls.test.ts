@@ -1,6 +1,18 @@
 import { setImmediate } from "node:timers/promises";
-import { decodeObject, encodeObject, type ValueMap } from "@estoc/object";
-import { schema } from "@estoc/schema";
+import { decodeBundle, encodeBundle } from "@estoc/bundle";
+import {
+  type Bytes,
+  decodeObject,
+  encodeObject,
+  LinkValue,
+  linkOf,
+  ObjectValue,
+  objectFormat,
+  readBlob,
+  type Schema,
+  type ValueMap,
+} from "@estoc/object";
+import { link, schema } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { callSchema, replySchema } from "../src/call.ts";
 import { answerCalls, answerTo, Caller, type Channel, refuseCalls } from "../src/index.ts";
@@ -9,16 +21,30 @@ import { channelEnds, halfCall } from "./fixtures.ts";
 const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
 
 const pauseCall = {
-  name: "pause",
   parameters: schema("Pause Parameters", {}),
   result: schema("Pause Result", {}),
 };
+
+const reversalCall = {
+  parameters: schema("Reversal Parameters", { blob: link() }),
+  result: schema("Reversal Result", { reversedBlob: link() }),
+};
+
+const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, attach }) => {
+  const reversedBytes = (await readBlob(attachments, blob.link)).toReversed();
+  return { reversedBlob: attach(linkOf(reversedBytes), [reversedBytes]) };
+});
+
+function messageOf<F extends ValueMap>(schema: Schema<F>, data: F, attachments: Iterable<Bytes<unknown>> = []) {
+  const { link, bytes } = encodeObject(schema, data);
+  return encodeBundle(link, [bytes, ...attachments]);
+}
 
 describe("a caller", () => {
   it("is given what the far end answers its call with", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
-    expect(await new Caller(near).call(halfCall, { of: 4 })).toEqual({ half: 2 });
+    expect((await new Caller(near).call(halfCall, () => ({ of: 4 }))).result).toEqual({ half: 2 });
   });
 
   it("fails a call with the reason the far end gives", async () => {
@@ -28,7 +54,7 @@ describe("a caller", () => {
         throw new Error("nothing is halved today");
       }),
     ]);
-    await expect(new Caller(near).call(halfCall, { of: 4 })).rejects.toThrow("nothing is halved today");
+    await expect(new Caller(near).call(halfCall, () => ({ of: 4 }))).rejects.toThrow("nothing is halved today");
   });
 
   it("is given a later reply while an earlier call still waits", async () => {
@@ -42,36 +68,93 @@ describe("a caller", () => {
       }),
     ]);
     const caller = new Caller(near);
-    const earlier = caller.call(pauseCall, {});
-    expect(await caller.call(halfCall, { of: 4 })).toEqual({ half: 2 });
+    const earlier = caller.call(pauseCall, () => ({}));
+    expect((await caller.call(halfCall, () => ({ of: 4 }))).result).toEqual({ half: 2 });
     pause.resolve();
-    expect(await earlier).toEqual({});
+    expect((await earlier).result).toEqual({});
   });
 
-  it("refuses a result that does not fit its call", async () => {
+  it("gives the far end what it attached to a call, and is given with the result what that attached to it", async () => {
     const [near, far] = channelEnds();
-    answerCalls(far, [answerTo({ ...halfCall, result: pauseCall.result }, async () => ({}))]);
-    await expect(new Caller(near).call(halfCall, { of: 4 })).rejects.toThrow("#/half: left out");
+    answerCalls(far, [reversalAnswer]);
+    const blob = Uint8Array.of(1, 2, 3);
+    const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
+      blob: attach(linkOf(blob), [blob]),
+    }));
+    expect(await attachments.get(result.reversedBlob.link)).toEqual(Uint8Array.of(3, 2, 1));
   });
 
-  it("refuses a reply that holds neither a result nor an error", async () => {
+  it("gives the far end none of a blob that it links to and does not attach", async () => {
+    const [near, far] = channelEnds();
+    answerCalls(far, [
+      answerTo(reversalCall, async ({ blob }, { attachments }) => {
+        expect(await attachments.get(blob.link)).toBeUndefined();
+        return { reversedBlob: blob };
+      }),
+    ]);
+    const blob = new LinkValue(linkOf(Uint8Array.of(1, 2, 3)));
+    const { result, attachments } = await new Caller(near).call(reversalCall, () => ({ blob }));
+    expect(result.reversedBlob).toEqual(blob);
+    expect(await attachments.get(blob.link)).toBeUndefined();
+  });
+
+  it("fails a call that attaches blobs for a link to none of them", async () => {
+    const [near] = channelEnds();
+    const absent = linkOf(Uint8Array.of(1));
+    await expect(
+      new Caller(near).call(reversalCall, (attach) => ({ blob: attach(absent, [Uint8Array.of(2)]) })),
+    ).rejects.toThrow(`the blobs attached for ${absent} do not hold it`);
+  });
+
+  it("attaches more blobs at once than a function takes arguments", async () => {
+    const [near, far] = channelEnds();
+    answerCalls(far, [reversalAnswer]);
+    const blobs = Array.from({ length: 150_000 }, (_, index) =>
+      Uint8Array.of(index >> 16, (index >> 8) & 0xff, index & 0xff),
+    );
+    const last = blobs.at(-1) as Uint8Array;
+    const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
+      blob: attach(linkOf(last), blobs),
+    }));
+    expect(await attachments.get(result.reversedBlob.link)).toEqual(last.toReversed());
+  });
+
+  const halfResult = encodeObject(halfCall.result, { half: 2 });
+  const pauseResult = encodeObject(pauseCall.result, {});
+
+  it.each<[string, { result?: LinkValue<unknown> }, Uint8Array[], string]>([
+    ["neither a result nor an error", {}, [], "the reply holds neither a result nor an error"],
+    [
+      "a link to a result that is not attached",
+      { result: new LinkValue(halfResult.link) },
+      [],
+      `no blob is given for ${halfResult.link}`,
+    ],
+    [
+      "a result of another call",
+      { result: new LinkValue(pauseResult.link) },
+      [pauseResult.bytes],
+      `the object is written to ${pauseCall.result.link}, not to ${halfCall.result.link}`,
+    ],
+  ])("refuses a reply that holds %s", async (_, reply, attachments, reason) => {
     const [near, far] = channelEnds();
     far.receive(
-      (message) => far.send(encodeObject(replySchema, { id: decodeObject(message, callSchema).data.id }).bytes),
+      (message) => {
+        const { id } = decodeObject(decodeBundle(message).root, callSchema).data;
+        far.send(messageOf(replySchema, { id, ...reply }, attachments));
+      },
       () => {},
     );
-    await expect(new Caller(near).call(halfCall, { of: 4 })).rejects.toThrow(
-      "the reply holds neither a result nor an error",
-    );
+    await expect(new Caller(near).call(halfCall, () => ({ of: 4 }))).rejects.toThrow(reason);
   });
 
   it("closes a channel that brings what is not a reply, and fails the calls that wait", async () => {
     const [near, far] = channelEnds();
     const isFarClosed = new Promise<void>((resolve) => far.receive(() => far.send(Uint8Array.of(1)), resolve));
     const caller = new Caller(near);
-    await expect(caller.call(halfCall, { of: 4 })).rejects.toThrow("the channel closed before the reply");
+    await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel closed before the reply");
     await isFarClosed;
-    await expect(caller.call(halfCall, { of: 4 })).rejects.toThrow("the channel is closed");
+    await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel is closed");
   });
 
   it.each([
@@ -80,10 +163,23 @@ describe("a caller", () => {
   ])("fails the calls that wait when %s of the channel closes, and those made after", async (_, closing) => {
     const ends = channelEnds();
     const caller = new Caller(ends[0]);
-    const call = caller.call(halfCall, { of: 4 });
+    const call = caller.call(halfCall, () => ({ of: 4 }));
     ends[closing]?.close();
     await expect(call).rejects.toThrow("the channel closed before the reply");
-    await expect(caller.call(halfCall, { of: 4 })).rejects.toThrow("the channel is closed");
+    await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel is closed");
+  });
+
+  it("fails a call whose channel closes as its parameters are given, and sends nothing of it", async () => {
+    const [near, far] = channelEnds();
+    const messages: Uint8Array[] = [];
+    const isFarClosed = new Promise<void>((resolve) => far.receive((message) => messages.push(message), resolve));
+    const call = new Caller(near).call(halfCall, () => {
+      near.close();
+      return { of: 4 };
+    });
+    await expect(call).rejects.toThrow("the channel is closed");
+    await isFarClosed;
+    expect(messages).toEqual([]);
   });
 
   it.each([
@@ -109,8 +205,8 @@ describe("a caller", () => {
     const keep = (reason: unknown) => unhandledRejections.push(reason);
     process.on("unhandledRejection", keep);
     onTestFinished(() => void process.off("unhandledRejection", keep));
-    await expect(caller.call(halfCall, { of: 0.5 })).rejects.toThrow("a number is an integer");
-    const call = caller.call(halfCall, { of: 4 });
+    await expect(caller.call(halfCall, () => ({ of: 0.5 }))).rejects.toThrow("a number is an integer");
+    const call = caller.call(halfCall, () => ({ of: 4 }));
     far.close();
     await expect(call).rejects.toThrow("the channel closed before the reply");
     await setImmediate();
@@ -119,25 +215,44 @@ describe("a caller", () => {
 });
 
 describe("answerCalls", () => {
-  async function replyTo(call: ValueMap) {
+  async function replyTo(parameters: Uint8Array, attachments: readonly Uint8Array[]) {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
     return new Promise<ValueMap>((resolve) => {
       near.receive(
-        (message) => resolve(decodeObject(message, replySchema).data),
+        (message) => resolve(decodeObject(decodeBundle(message).root, replySchema).data),
         () => {},
       );
-      near.send(encodeObject(callSchema, call).bytes);
+      near.send(messageOf(callSchema, { id: 7, parameters: new LinkValue(linkOf(parameters)) }, attachments));
     });
   }
 
-  it.each([
-    ["of a name it has no answer to", { id: 7, name: "nothing", parameters: {} }, "there is no call named nothing"],
-    ["whose parameters are not a map", { id: 7, name: "half", parameters: 1 }, "the parameters of a call are a map"],
-    ["whose parameters do not fit it", { id: 7, name: "half", parameters: {} }, "#/of: left out"],
-    ["whose result cannot be written", { id: 7, name: "half", parameters: { of: 3 } }, "a number is an integer"],
-  ])("answers a call %s with why it failed", async (_, call, reason) => {
-    expect(await replyTo(call)).toEqual({ id: 7, error: expect.stringContaining(reason) });
+  const encodedUnder = (schema: Schema, data: ValueMap) => objectFormat.encode(new ObjectValue(schema.link, data));
+
+  it.each<[string, Uint8Array, string]>([
+    [
+      "of a kind it has no answer to",
+      encodedUnder(pauseCall.parameters, {}),
+      `no call takes parameters written to ${pauseCall.parameters.link}`,
+    ],
+    ["whose parameters are not an object", Uint8Array.of(1), "a blob of the object format is an object"],
+    ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), "#/of: left out"],
+    ["whose result cannot be written", encodedUnder(halfCall.parameters, { of: 3 }), "a number is an integer"],
+  ])("answers a call %s with why it failed", async (_, parameters, reason) => {
+    expect(await replyTo(parameters, [parameters])).toEqual({ id: 7, error: expect.stringContaining(reason) });
+  });
+
+  it("answers a call that does not attach its parameters with why it failed", async () => {
+    const parameters = encodedUnder(halfCall.parameters, { of: 4 });
+    expect(await replyTo(parameters, [])).toEqual({ id: 7, error: `no blob is given for ${linkOf(parameters)}` });
+  });
+
+  it("refuses two answers to calls whose parameters are written to one schema", () => {
+    const [, far] = channelEnds();
+    const otherAnswer = answerTo({ ...halfCall, result: pauseCall.result }, async () => ({}));
+    expect(() => answerCalls(far, [halfAnswer, otherAnswer])).toThrow(
+      `two calls take parameters written to ${halfCall.parameters.link}`,
+    );
   });
 
   it("answers a call with what its answer throws before giving a promise", async () => {
@@ -147,21 +262,24 @@ describe("answerCalls", () => {
         throw new Error("nothing is halved today");
       }),
     ]);
-    await expect(new Caller(near).call(halfCall, { of: 4 })).rejects.toThrow("nothing is halved today");
+    await expect(new Caller(near).call(halfCall, () => ({ of: 4 }))).rejects.toThrow("nothing is halved today");
   });
 
-  it("closes a channel that brings what is not a call", async () => {
+  it.each([
+    ["is not a bundle", Uint8Array.of(1)],
+    ["is a bundle of another object than a call", messageOf(halfCall.parameters, { of: 4 })],
+  ])("closes a channel that brings what %s", async (_, message) => {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
     const isClosed = new Promise<void>((resolve) => near.receive(() => {}, resolve));
-    near.send(Uint8Array.of(1));
+    near.send(message);
     await isClosed;
   });
 
   it("is done once the channel closes with no call left to answer", async () => {
     const [near, far] = channelEnds();
     const isDone = answerCalls(far, [halfAnswer]);
-    expect(await new Caller(near).call(halfCall, { of: 4 })).toEqual({ half: 2 });
+    expect((await new Caller(near).call(halfCall, () => ({ of: 4 }))).result).toEqual({ half: 2 });
     near.close();
     await isDone;
   });
@@ -188,7 +306,7 @@ describe("answerCalls", () => {
         return {};
       }),
     ]).then(() => events.push("the answers are done"));
-    new Caller(near).call(pauseCall, {}).catch(() => {});
+    new Caller(near).call(pauseCall, () => ({})).catch(() => {});
     await start.promise;
     near.close();
     await farClose.promise;
@@ -211,7 +329,7 @@ describe("answerCalls", () => {
         return {};
       }),
     ]).then(() => events.push("the answers are done"));
-    await expect(new Caller(near).call(pauseCall, {})).rejects.toThrow("the channel closed before the reply");
+    await expect(new Caller(near).call(pauseCall, () => ({}))).rejects.toThrow("the channel closed before the reply");
     await setImmediate();
     expect(events).toEqual([]);
     pause.resolve();
@@ -231,7 +349,7 @@ describe("answerCalls", () => {
       }),
     ]);
     const caller = new Caller(near);
-    const calls = Promise.allSettled([caller.call(pauseCall, {}), caller.call(pauseCall, {})]);
+    const calls = Promise.allSettled([caller.call(pauseCall, () => ({})), caller.call(pauseCall, () => ({}))]);
     await start.promise;
     far.close();
     await isDone;
@@ -249,8 +367,8 @@ describe("answerCalls", () => {
       }),
     ]);
     const caller = new Caller(near);
-    await expect(caller.call(halfCall, { of: 0 })).rejects.toThrow(new Error("no half of \ufffd"));
-    expect(await caller.call(halfCall, { of: 4 })).toEqual({ half: 2 });
+    await expect(caller.call(halfCall, () => ({ of: 0 }))).rejects.toThrow(new Error("no half of \ufffd"));
+    expect((await caller.call(halfCall, () => ({ of: 4 }))).result).toEqual({ half: 2 });
   });
 });
 
@@ -270,7 +388,7 @@ describe("refuseCalls", () => {
     const [near, far] = channelEnds();
     refuseCalls(far, new Error("the store is not open"));
     const caller = new Caller(near);
-    await expect(caller.call(halfCall, { of: 4 })).rejects.toThrow("the store is not open");
-    await expect(caller.call(halfCall, { of: 6 })).rejects.toThrow("the store is not open");
+    await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the store is not open");
+    await expect(caller.call(halfCall, () => ({ of: 6 }))).rejects.toThrow("the store is not open");
   });
 });

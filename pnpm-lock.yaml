@@ -113,6 +113,9 @@ importers:
 
   packages/channel:
     dependencies:
+      '@estoc/bundle':
+        specifier: workspace:*
+        version: link:../bundle
       '@estoc/object':
         specifier: workspace:*
         version: link:../object

@@ -3,11 +3,10 @@ import { recordSchema } from "@estoc/store";
 import { type LinkData, linkSchema, type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
 import { type RowsExpression, rowsLinkedAt } from "./expression.ts";
 import { rowsOfEachGroup } from "./groups.ts";
-import { type ItemData, type LinkedByItemsAt, rowsOfItemsAt } from "./items.ts";
 import {
-  type EntryData,
   type FieldsJoined,
-  type LeftJoinedEntryData,
+  type JoinedRowData,
+  type LeftJoinedRowData,
   rowsJoinedAt,
   rowsJoinedWhere,
   rowsLeftJoinedWhere,
@@ -20,6 +19,7 @@ import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./orderi
 import type { ComparedValue } from "./row-fields.ts";
 import { type HeldObjectData, rowsOfFunction, rowsOfObjects, rowsOfSchema } from "./rows-of-links.ts";
 import { linksAt, rowsTaking } from "./taken-fields.ts";
+import { type LinkedByItemsAt, rowsUnnestedAt, type UnnestedRowData } from "./unnesting.ts";
 
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
@@ -203,8 +203,10 @@ export class Rows<F extends ValueMap> {
     return new Rows(rowsOrderedBy(this.expression, by));
   }
 
-  itemsAt<N extends FieldGiving<F, readonly LinkValue<unknown>[]>>(field: N): Rows<ItemData<F, LinkedByItemsAt<F, N>>> {
-    return new Rows(rowsOfItemsAt(this.expression, field));
+  rowsUnnestedAt<N extends FieldGiving<F, readonly LinkValue<unknown>[]>>(
+    field: N,
+  ): Rows<UnnestedRowData<F, LinkedByItemsAt<F, N>>> {
+    return new Rows(rowsUnnestedAt(this.expression, field));
   }
 
   union(...others: readonly Rows<F>[]): Rows<F> {
@@ -219,31 +221,30 @@ export class Rows<F extends ValueMap> {
     this: Rows<F & LinkedRow<N>>,
     field: N,
     right: Rows<G>,
-  ): Rows<EntryData<F, EncodedObject<G>>> {
+  ): Rows<JoinedRowData<F, EncodedObject<G>>> {
     return new Rows(rowsJoinedAt(this.expression, field, right.expression));
   }
 
-  rowsJoinedAtLinksOf<N extends string>(this: Rows<F & LinkedRow<N>>, field: N): Rows<EntryData<F, unknown>> {
+  rowsJoinedAtLinksOf<N extends string>(this: Rows<F & LinkedRow<N>>, field: N): Rows<JoinedRowData<F, unknown>> {
     return new Rows(rowsReached(this.expression, field, "links"));
   }
 
-  rowsJoinedAtClosureOf<N extends string>(this: Rows<F & LinkedRow<N>>, field: N): Rows<EntryData<F, unknown>> {
+  rowsJoinedAtClosureOf<N extends string>(this: Rows<F & LinkedRow<N>>, field: N): Rows<JoinedRowData<F, unknown>> {
     return new Rows(rowsReached(this.expression, field, "closure"));
   }
 
   rowsJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
-  ): Rows<EntryData<F, EncodedObject<G>>> {
+  ): Rows<JoinedRowData<F, EncodedObject<G>>> {
     const same = fieldsJoinedOf(sameFieldsOf(new JoinedSides()));
     return new Rows(rowsJoinedWhere(this.expression, right.expression, same));
   }
 
-  /** why: a method of its own, as each row on the left gives an entry here, and one that may leave `right` out. */
   rowsLeftJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
-  ): Rows<LeftJoinedEntryData<F, EncodedObject<G>>> {
+  ): Rows<LeftJoinedRowData<F, EncodedObject<G>>> {
     const same = fieldsJoinedOf(sameFieldsOf(new JoinedSides()));
     return new Rows(rowsLeftJoinedWhere(this.expression, right.expression, same));
   }

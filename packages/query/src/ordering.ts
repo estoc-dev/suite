@@ -1,10 +1,10 @@
-import type { EncodedObject, LinkValue, SchemaObject, ValueMap } from "@estoc/object";
+import type { EncodedObject, LinkValue, ValueMap } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
 import { fieldOf } from "./row-fields.ts";
-import type { RowsGiven } from "./rows-given.ts";
+import { type RowsGiven, sharedRowSchema } from "./rows-given.ts";
 
 /**
- * why: one schema for the rows of every ordering, as for the entries of every join. Which rows are
+ * why: one schema for the rows of every ordering, as for the rows of every join. Which rows are
  * put in order is told by the expression and by the types.
  */
 export const orderedRowSchema = schema("Ordered Row", { index: integer(), row: link() });
@@ -35,14 +35,10 @@ export interface RowsOrderedBy<R, F extends ValueMap = ValueMap> extends RowsGiv
   readonly by: readonly OrderingField[];
 }
 
-// why: the compiler is told which rows are put in order, and the one schema of ordered rows does not say.
-const orderedRowSchemaOf = <F extends ValueMap>(): SchemaObject<OrderedRowData<F>> =>
-  orderedRowSchema as SchemaObject<ValueMap> as SchemaObject<OrderedRowData<F>>;
-
 export function rowsOrderedBy<F extends ValueMap, R extends RowsGiven<F>>(
   rows: R & RowsGiven<F>,
   by: readonly OrderingField[],
 ): RowsOrderedBy<R, OrderedRowData<F>> {
   for (const { field } of by) fieldOf(rows.rowSchema, field);
-  return { of: "rowsOrderedBy", rowSchema: orderedRowSchemaOf(), rows, by };
+  return { of: "rowsOrderedBy", rowSchema: sharedRowSchema(orderedRowSchema), rows, by };
 }

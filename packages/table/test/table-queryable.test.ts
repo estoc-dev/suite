@@ -232,12 +232,12 @@ describe("the rows of Link that a table queryable reads", () => {
 });
 
 describe("the rows joined where fields hold the same that a table queryable reads", () => {
-  it("are refused, where each row on the left gives an entry, of a row on the left that reads none of a group the rows on the right are of, and no table is made", async () => {
+  it("are refused, where each row on the left gives a joined row, of a row on the left that reads none of a group the rows on the right are of, and no table is made", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const snapshot = await store.snapshot();
     const refusal =
-      "entries of Left Joined Entry are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those";
+      "rows of Left Joined Row are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those";
     const ofEach = cards
       .groupedBy("to")
       .rowsOfEachGroup((group) => cards.rowsLeftJoinedWhere(group, (sides) => [sides.same("at", "at")]));
@@ -256,7 +256,7 @@ describe("the rows joined where fields hold the same that a table queryable read
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
-  it("are read, where an entry is given of the rows that hold the same alone, of a row on the left that reads none of a group the rows on the right are of", async () => {
+  it("are read, where a joined row is given of the rows that hold the same alone, of a row on the left that reads none of a group the rows on the right are of", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const [here1, there1, there2] = [
@@ -501,7 +501,7 @@ describe("the table of the links that blobs hold", () => {
     expect(tablesKeptOn(store)).toHaveLength(3);
   });
 
-  it("is made of a store that holds no blob, of which no entry is read", async () => {
+  it("is made of a store that holds no blob, of which no joined row is read", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     expect(await queryable.readsAt(await store.snapshot()).rowsOf(pointers.rowsJoinedAtClosureOf("to"))).toEqual([]);

@@ -1,7 +1,6 @@
 import type { ValueMap } from "@estoc/object";
 import type { HeldBlobs, LinkData, PlacedBlobs } from "./blob-rows.ts";
 import type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import type { RowsOfItemsAt } from "./items.ts";
 import type { RowsJoinedAt, RowsJoinedWhere, RowsLeftJoinedWhere, RowsReached } from "./joins.ts";
 import {
   type RowsAtMost,
@@ -15,6 +14,7 @@ import type { RowsOrderedBy } from "./ordering.ts";
 import type { RowsGiven } from "./rows-given.ts";
 import type { RowsOfFunction, RowsOfObjects, RowsOfSchema } from "./rows-of-links.ts";
 import type { RowsTaking } from "./taken-fields.ts";
+import type { RowsUnnestedAt } from "./unnesting.ts";
 
 /**
  * must: one is made by what this package gives alone, which holds each field named to the rows read,
@@ -34,7 +34,7 @@ export type RowsExpression<F extends ValueMap = ValueMap> =
   | RowsJoinedWhere<RowsExpression, RowsExpression, F>
   | RowsLeftJoinedWhere<RowsExpression, RowsExpression, F>
   | RowsOrderedBy<RowsExpression, F>
-  | RowsOfItemsAt<RowsExpression, F>
+  | RowsUnnestedAt<RowsExpression, F>
   | RowsWithin<RowsExpression, F>
   | RowsAtMost<RowsExpression, F>
   | RowsLacking<RowsExpression, F>
@@ -67,8 +67,8 @@ export function rowsLinkedAt(rows: RowsOfAnyKind, field: string): RowsGiven | un
       return field === "right" ? right : undefined;
     }
     case "rowsOrderedBy":
-    case "rowsOfItemsAt":
-      return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind> | RowsOfItemsAt<RowsOfAnyKind>).rows : undefined;
+    case "rowsUnnestedAt":
+      return field === "row" ? (rows as RowsOrderedBy<RowsOfAnyKind> | RowsUnnestedAt<RowsOfAnyKind>).rows : undefined;
     case "rowsTaking": {
       const { rows: rowsRead, taken } = rows as RowsTaking<RowsOfAnyKind>;
       const takenValue = taken.find(([rowField]) => rowField === field)?.[1];
@@ -100,8 +100,8 @@ function rowsLinkedAtEach(rowsPutTogether: readonly RowsOfAnyKind[], field: stri
 }
 
 /**
- * why: told by the kind of the rows and not by the rows `row` links to, as the items of an array link to
- * a row under `row` and hold an index, which is their place in that array alone.
+ * why: told by the kind of the rows and not by the rows `row` links to, as the rows unnested of an array
+ * link to a row under `row` and hold an index, which is the place of an item in that array alone.
  */
 export function orderingOf(rows: RowsOfAnyKind): RowsOrderedBy<RowsGiven> {
   switch (rows.of) {

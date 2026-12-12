@@ -5,13 +5,13 @@ import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
 import { type GroupRows, requireReadOfTables } from "./expression.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
-import { sqlItemsOf } from "./items.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinked } from "./row-link.ts";
 import { sqlObjectsOf, sqlRowsOfFunction, sqlRowsOfSchema } from "./rows-of-links.ts";
 import { sqlRowsTaken } from "./taken-fields.ts";
+import { sqlRowsUnnested } from "./unnesting.ts";
 
 /**
  * why: each node of the expression is written once, at the head of the statement, and the places reading it go by
@@ -100,8 +100,8 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
       return sqlLinked(expression, sqlRowsJoinedBySame(expression, statement));
     case "rowsOrderedBy":
       return sqlLinked(expression, sqlRowsOrdered(expression, statement));
-    case "rowsOfItemsAt":
-      return sqlLinked(expression, sqlItemsOf(expression, statement));
+    case "rowsUnnestedAt":
+      return sqlLinked(expression, sqlRowsUnnested(expression, statement));
     case "rowsOfGroup":
       return sqlRowsOfGroup(expression, statement);
     case "rowsWhere":

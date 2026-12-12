@@ -1365,19 +1365,25 @@ describe("a mailbox that a service opened", () => {
     await expect(pickUp(caller, await pickupRequest(removedAgent, other))).rejects.toThrow(/is not honored/);
   });
 
-  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<SignedBlobs>]>([
-    ["that names another mailbox", (actor, _, other) => pickupRequest(actor, other)],
+  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<SignedBlobs>, string]>([
+    ["that names another mailbox", (actor, _, other) => pickupRequest(actor, other), "not this mailbox"],
     [
       "that names the mailbox by its acknowledgement",
       (actor, mailbox) => pickupRequest(actor, { request: new LinkValue(mailbox.link) }),
+      "not this mailbox",
     ],
-    ["whose signature is over a receipt", (actor, mailbox) => receipt(actor, mailbox, ciphertextOf(1))],
     [
-      "whose signature is over what it does not attach",
+      "whose signature is over a receipt",
+      (actor, mailbox) => receipt(actor, mailbox, ciphertextOf(1)),
+      `the object is written to ${receiptSchema.link}, not to ${pickupRequestSchema.link}`,
+    ],
+    [
+      "whose signature is over a request that it does not attach",
       async (actor, mailbox) => {
-        const signature = await actor.sign({ link: mailbox.link });
+        const signature = await actor.sign(encodeObject(pickupRequestSchema, { mailbox: mailbox.request }));
         return { signature: signature.link, blobs: signature.blobs };
       },
+      "no blob is given for",
     ],
     [
       "that links to the request itself and not to a signature of it",
@@ -1385,27 +1391,32 @@ describe("a mailbox that a service opened", () => {
         const { link, bytes } = encodeObject(pickupRequestSchema, { mailbox: mailbox.request });
         return { signature: link as Link<never>, blobs: [bytes] };
       },
+      `the object is written to ${pickupRequestSchema.link}`,
     ],
-  ])("refuses a pickup %s, and answers the pickup after it on the same channel", async (_, request) => {
+  ])("refuses a pickup %s, and answers the pickup after it on the same channel", async (_, request, reason) => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const other = await openMailbox(service, actor, keyOf(0x22));
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
     const caller = await pickupCallerAt(service, mailbox);
-    await expect(pickUp(caller, await request(actor, mailbox, other))).rejects.toThrow();
+    await expect(pickUp(caller, await request(actor, mailbox, other))).rejects.toThrow(reason);
     expect((await pickUp(caller, await pickupRequest(actor, mailbox))).result).toEqual({
       ciphertexts: [ciphertextOf(1)],
     });
   });
 
-  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<SignedBlobs>]>([
-    ["that names another mailbox", (actor, _, other) => receipt(actor, other, ciphertextOf(1))],
-    ["whose signature is over a pickup request", (actor, mailbox) => pickupRequest(actor, mailbox)],
-  ])("refuses a receipt %s, and drops nothing at either mailbox", async (_, givenReceipt) => {
+  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<SignedBlobs>, string]>([
+    ["that names another mailbox", (actor, _, other) => receipt(actor, other, ciphertextOf(1)), "not this mailbox"],
+    [
+      "whose signature is over a pickup request",
+      (actor, mailbox) => pickupRequest(actor, mailbox),
+      `the object is written to ${pickupRequestSchema.link}, not to ${receiptSchema.link}`,
+    ],
+  ])("refuses a receipt %s, and drops nothing at either mailbox", async (_, givenReceipt, reason) => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const other = await openMailbox(service, actor, keyOf(0x22));
     for (const { sendId } of [mailbox, other]) expect((await post(service, sendId, ciphertextOf(1))).status).toBe(204);
     const caller = await pickupCallerAt(service, mailbox);
-    await expect(drop(caller, await givenReceipt(actor, mailbox, other))).rejects.toThrow();
+    await expect(drop(caller, await givenReceipt(actor, mailbox, other))).rejects.toThrow(reason);
     for (const each of [mailbox, other]) expect(await queueAt(service, each, actor)).toEqual([ciphertextOf(1)]);
   });
 

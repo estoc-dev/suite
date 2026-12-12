@@ -19,35 +19,35 @@ import { halfCall, thirdCall } from "./fixtures.ts";
 const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
 
 function carrierKeepingWhatItIsGiven() {
-  const sent: number[] = [];
+  const sentBytes: number[] = [];
   let tellOfClose = () => {};
   const carrier: Carrier = {
-    send: (message) => sent.push(...message),
+    send: (message) => sentBytes.push(...message),
     close() {},
     listen(_, onClose) {
       tellOfClose = onClose;
     },
   };
-  return { carrier, sent, tellOfClose: () => tellOfClose() };
+  return { carrier, sentBytes, tellOfClose: () => tellOfClose() };
 }
 
 describe("a channel over a carrier", () => {
   it("gives the carrier nothing to send once its end closed", () => {
-    const { carrier, sent } = carrierKeepingWhatItIsGiven();
+    const { carrier, sentBytes } = carrierKeepingWhatItIsGiven();
     const channel = channelOver(carrier);
     channel.send(Uint8Array.of(1));
     channel.close();
     channel.send(Uint8Array.of(2));
-    expect(sent).toEqual([1]);
+    expect(sentBytes).toEqual([1]);
   });
 
   it("gives the carrier nothing to send once the carrier told it that the other end closed", () => {
-    const { carrier, sent, tellOfClose } = carrierKeepingWhatItIsGiven();
+    const { carrier, sentBytes, tellOfClose } = carrierKeepingWhatItIsGiven();
     const channel = channelOver(carrier);
     channel.send(Uint8Array.of(1));
     tellOfClose();
     channel.send(Uint8Array.of(2));
-    expect(sent).toEqual([1]);
+    expect(sentBytes).toEqual([1]);
   });
 });
 

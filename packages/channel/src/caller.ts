@@ -3,11 +3,15 @@ import { type CallKind, callSchema, type Reply, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
 import { type Attach, decodeMessage, type Message, MessageWriter } from "./message.ts";
 
+interface WaitingCall {
+  resolve(reply: Message<Reply>): void;
+  reject(error: Error): void;
+}
+
 export class Caller {
   readonly #channel: Channel;
-  readonly #waitingCalls = new Map<number, { resolve(reply: Message<Reply>): void; reject(error: Error): void }>();
+  #waitingCalls: Map<number, WaitingCall> | undefined = new Map();
   #lastId = 0;
-  #isClosed = false;
   readonly isToldOfClose: Promise<void>;
 
   constructor(channel: Channel) {
@@ -26,13 +30,13 @@ export class Caller {
           return;
         }
         const { id } = reply.data;
-        this.#waitingCalls.get(id)?.resolve(reply);
-        this.#waitingCalls.delete(id);
+        this.#waitingCalls?.get(id)?.resolve(reply);
+        this.#waitingCalls?.delete(id);
       },
       () => {
-        this.#isClosed = true;
-        for (const { reject } of this.#waitingCalls.values()) reject(new Error("the channel closed before the reply"));
-        this.#waitingCalls.clear();
+        const waitingCalls = this.#waitingCalls;
+        this.#waitingCalls = undefined;
+        for (const { reject } of waitingCalls?.values() ?? []) reject(new Error("the channel closed before the reply"));
         close.resolve();
       },
     );
@@ -42,14 +46,16 @@ export class Caller {
     kind: CallKind<P, R>,
     parametersOf: (attach: Attach) => NoInfer<P>,
   ): Promise<{ readonly result: R; readonly attachments: Reader }> {
-    if (this.#isClosed) throw new Error("the channel is closed");
     this.#lastId += 1;
     const id = this.#lastId;
     const writer = new MessageWriter();
     const parameters = writer.attachObject(kind.parameters, parametersOf(writer.attach));
     const call = writer.encode(callSchema, { id, parameters });
+    // why: this is asked once the parameters are written and not before, as `parametersOf` can close the channel.
+    const waitingCalls = this.#waitingCalls;
+    if (waitingCalls === undefined) throw new Error("the channel is closed");
     const { data, attachments } = await new Promise<Message<Reply>>((resolve, reject) => {
-      this.#waitingCalls.set(id, { resolve, reject });
+      waitingCalls.set(id, { resolve, reject });
       this.#channel.send(call);
     });
     if (data.error !== undefined) throw new Error(data.error);

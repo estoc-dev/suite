@@ -23,8 +23,8 @@ export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: S
 }
 
 /**
- * why: a message is given no list of its attachments apart from its links, as one that it links to could be
- * left out of that and would be missed only at the other end.
+ * why: what attaches blobs gives the link to them, and they are not listed apart from the links, so that a
+ * field is filled and what it links to is attached in one place.
  */
 export type Attach = <T>(root: Link<T>, blobs: Iterable<Bytes<unknown>>) => LinkValue<T>;
 
@@ -35,7 +35,8 @@ export class MessageWriter {
     const attachments = [...blobs];
     if (!attachments.some((blob) => linkOf(blob) === root))
       throw new Error(`the blobs attached for ${root} do not hold it`);
-    this.#attachments.push(...attachments);
+    // why: an engine bounds how many arguments a function takes, and a whole bundle can hold more blobs than that.
+    for (const blob of attachments) this.#attachments.push(blob);
     return new LinkValue(root);
   };
 

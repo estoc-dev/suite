@@ -11,8 +11,8 @@ export const replySchema = schema("Reply", { id: integer(), result: optional(lin
 export type Reply = DataOf<typeof replySchema>;
 
 /**
- * must: attach to a message what its receiver is to read by a link in it, unless the receiver holds that
- * already, as neither the link nor its field says which of the two it is.
+ * must: attach to a message what its receiver is to read by a link in the parameters or the result, unless
+ * the receiver holds that already, as neither the link nor its field says which of the two it is.
  */
 export interface CallKind<P extends ValueMap, R extends ValueMap> {
   readonly parameters: Schema<P>;

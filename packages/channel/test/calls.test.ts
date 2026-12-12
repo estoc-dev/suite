@@ -27,8 +27,13 @@ const pauseCall = {
 
 const reversalCall = {
   parameters: schema("Reversal Parameters", { blob: link() }),
-  result: schema("Reversal Result", { reversed: link() }),
+  result: schema("Reversal Result", { reversedBlob: link() }),
 };
+
+const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, attach }) => {
+  const reversedBytes = (await readBlob(attachments, blob.link)).toReversed();
+  return { reversedBlob: attach(linkOf(reversedBytes), [reversedBytes]) };
+});
 
 function messageOf<F extends ValueMap>(schema: Schema<F>, data: F, attachments: Iterable<Bytes<unknown>> = []) {
   const { link, bytes } = encodeObject(schema, data);
@@ -71,17 +76,12 @@ describe("a caller", () => {
 
   it("gives the far end what it attached to a call, and is given with the result what that attached to it", async () => {
     const [near, far] = channelEnds();
-    answerCalls(far, [
-      answerTo(reversalCall, async ({ blob }, { attachments, attach }) => {
-        const reversed = (await readBlob(attachments, blob.link)).toReversed();
-        return { reversed: attach(linkOf(reversed), [reversed]) };
-      }),
-    ]);
+    answerCalls(far, [reversalAnswer]);
     const blob = Uint8Array.of(1, 2, 3);
     const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
       blob: attach(linkOf(blob), [blob]),
     }));
-    expect(await attachments.get(result.reversed.link)).toEqual(Uint8Array.of(3, 2, 1));
+    expect(await attachments.get(result.reversedBlob.link)).toEqual(Uint8Array.of(3, 2, 1));
   });
 
   it("gives the far end none of a blob that it links to and does not attach", async () => {
@@ -89,12 +89,12 @@ describe("a caller", () => {
     answerCalls(far, [
       answerTo(reversalCall, async ({ blob }, { attachments }) => {
         expect(await attachments.get(blob.link)).toBeUndefined();
-        return { reversed: blob };
+        return { reversedBlob: blob };
       }),
     ]);
     const blob = new LinkValue(linkOf(Uint8Array.of(1, 2, 3)));
     const { result, attachments } = await new Caller(near).call(reversalCall, () => ({ blob }));
-    expect(result.reversed).toEqual(blob);
+    expect(result.reversedBlob).toEqual(blob);
     expect(await attachments.get(blob.link)).toBeUndefined();
   });
 
@@ -104,6 +104,19 @@ describe("a caller", () => {
     await expect(
       new Caller(near).call(reversalCall, (attach) => ({ blob: attach(absent, [Uint8Array.of(2)]) })),
     ).rejects.toThrow(`the blobs attached for ${absent} do not hold it`);
+  });
+
+  it("attaches more blobs at once than a function takes arguments", async () => {
+    const [near, far] = channelEnds();
+    answerCalls(far, [reversalAnswer]);
+    const blobs = Array.from({ length: 150_000 }, (_, index) =>
+      Uint8Array.of(index >> 16, (index >> 8) & 0xff, index & 0xff),
+    );
+    const last = blobs.at(-1) as Uint8Array;
+    const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
+      blob: attach(linkOf(last), blobs),
+    }));
+    expect(await attachments.get(result.reversedBlob.link)).toEqual(last.toReversed());
   });
 
   const halfResult = encodeObject(halfCall.result, { half: 2 });
@@ -154,6 +167,19 @@ describe("a caller", () => {
     ends[closing]?.close();
     await expect(call).rejects.toThrow("the channel closed before the reply");
     await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel is closed");
+  });
+
+  it("fails a call whose channel closes as its parameters are given, and sends nothing of it", async () => {
+    const [near, far] = channelEnds();
+    const messages: Uint8Array[] = [];
+    const isFarClosed = new Promise<void>((resolve) => far.receive((message) => messages.push(message), resolve));
+    const call = new Caller(near).call(halfCall, () => {
+      near.close();
+      return { of: 4 };
+    });
+    await expect(call).rejects.toThrow("the channel is closed");
+    await isFarClosed;
+    expect(messages).toEqual([]);
   });
 
   it.each([

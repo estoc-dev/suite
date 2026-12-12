@@ -4,7 +4,7 @@ import { fieldOf } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
 
 /**
- * why: one schema for the rows of every ordering, as for the entries of every join. Which rows are
+ * why: one schema for the rows of every ordering, as for the rows of every join. Which rows are
  * put in order is told by the expression and by the types.
  */
 export const orderedRowSchema = schema("Ordered Row", { index: integer(), row: link() });

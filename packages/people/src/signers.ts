@@ -1,6 +1,6 @@
 import { identitySchema } from "@estoc/identity";
 import type { EncodedObject, LinkValue } from "@estoc/object";
-import type { EntryData, Rows } from "@estoc/query";
+import type { JoinedRowData, Rows } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { identityVersions } from "./identity-versions.ts";
 import { type VerifiedSignatureData, verifiedSignatureFields, verifiedSignatureSchema } from "./verified-signatures.ts";
@@ -13,7 +13,7 @@ const signers = identitiesOfVersions
   .rowsTaking(signerSchema, (taking) => [taking.link("identity"), taking.field("key", "root")])
   .union(
     identitiesOfVersions
-      .itemsAt("agents")
+      .rowsUnnestedAt("agents")
       .rowsTaking(signerSchema, (taking) => [taking.field("identity", "row"), taking.field("key", "item")]),
   );
 
@@ -24,7 +24,7 @@ const signatureWithIdentitySchema = schema("Verified Signature With Identity", {
 
 export function signaturesBySignersAmong(
   signaturesWithIdentities: Rows<
-    EntryData<VerifiedSignatureData, EncodedObject<{ readonly identity: LinkValue<unknown> }>>
+    JoinedRowData<VerifiedSignatureData, EncodedObject<{ readonly identity: LinkValue<unknown> }>>
   >,
 ): Rows<VerifiedSignatureData> {
   return signaturesWithIdentities

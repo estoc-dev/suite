@@ -72,7 +72,7 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
     }
     case "rowsUnion":
       return rows.rows.every((each) => linksToBlobsAt(each, field));
-    case "rowsOfItemsAt":
+    case "rowsUnnestedAt":
       return field === "item" && linksToBlobsAt(rows.rows, rows.field);
     case "rowsWhere":
     case "rowsWithin":
@@ -172,7 +172,7 @@ function requireGroupsOfRightReadOnLeft({
 }: RowsLeftJoinedWhere<RowsExpression, RowsExpression>): void {
   if (!readsEachOf(left, groupsReadBy(right)))
     throw new Error(
-      `entries of ${rowSchema.title} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,
+      `rows of ${rowSchema.title} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,
     );
 }
 

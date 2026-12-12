@@ -10,14 +10,13 @@ export {
 export { BlobWithClosure } from "./blob-with-closure.ts";
 export { orderingOf, type RowsExpression, rowsLinkedAt } from "./expression.ts";
 export { type RowsOfEachGroup, type RowsOfGroup, rowsOfEachGroup } from "./groups.ts";
-export { type ItemData, itemSchema, type LinkedByItemsAt, type RowsOfItemsAt, rowsOfItemsAt } from "./items.ts";
 export {
-  type EntryData,
-  entrySchema,
   type FieldsJoined,
+  type JoinedRowData,
   type JoinReach,
-  type LeftJoinedEntryData,
-  leftJoinedEntrySchema,
+  joinedRowSchema,
+  type LeftJoinedRowData,
+  leftJoinedRowSchema,
   type RowsJoinedAt,
   type RowsJoinedWhere,
   type RowsLeftJoinedWhere,
@@ -85,3 +84,10 @@ export {
   rowsOfSchema,
 } from "./rows-of-links.ts";
 export { linksAt, type RowsTaking, rowsTaking, type TakenField, type TakenValue } from "./taken-fields.ts";
+export {
+  type LinkedByItemsAt,
+  type RowsUnnestedAt,
+  rowsUnnestedAt,
+  type UnnestedRowData,
+  unnestedRowSchema,
+} from "./unnesting.ts";

@@ -78,6 +78,17 @@ const nameOfFunction = (name: FunctionName, rowSchema: Schema): Sql =>
 
 const fieldNamesOf = ({ document }: Schema): string[] => Object.keys(document.fields);
 
+/**
+ * - why: named by the array of the fields that lead from the row to the value, an empty one for the link of
+ *   the row, and what a table adds to a row is named by no array. So a field may have any name.
+ * - why: letters of upper case are escaped, since SQLite takes two names of columns for one where they differ
+ *   in the case of ASCII letters alone.
+ */
+const columnNameOf = (...fieldNames: readonly string[]): string =>
+  JSON.stringify(fieldNames).replace(/[A-Z]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+const columnOf = (...fieldNames: readonly string[]): Sql => quoted(columnNameOf(...fieldNames));
+
 const columnsOf = (rowSchema: Schema, column: (fieldName: string) => Sql): Sql =>
   joined(fieldNamesOf(rowSchema).map(column), "");
 
@@ -85,9 +96,9 @@ const columnsOf = (rowSchema: Schema, column: (fieldName: string) => Sql): Sql =
 // they are, and SQLite puts them in the order of their kind.
 const sqlMaking = (table: Sql, rowSchema: Schema): Sql => sql`
   CREATE TABLE IF NOT EXISTS ${table} (
-    _source TEXT PRIMARY KEY,
-    _place INTEGER NOT NULL
-    ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)}
+    ${columnOf()} TEXT PRIMARY KEY,
+    place INTEGER NOT NULL
+    ${columnsOf(rowSchema, (fieldName) => sql`, ${columnOf(fieldName)}`)}
   ) WITHOUT ROWID`;
 
 const valuesOf = <F extends ValueMap>(rowSchema: Schema<F>, { data }: EncodedObject<F>): Sql =>
@@ -104,7 +115,7 @@ const sqlPlacing = <F extends ValueMap>(
   rowSchema: Schema<F>,
   { object, place }: PlacedObject<F>,
 ): Sql => sql`
-  INSERT OR IGNORE INTO ${table} (_source, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
+  INSERT OR IGNORE INTO ${table} (${columnOf()}, place ${columnsOf(rowSchema, (fieldName) => sql`, ${columnOf(fieldName)}`)})
   VALUES (${object.link}, ${place} ${valuesOf(rowSchema, object)})`;
 
 /**
@@ -113,11 +124,11 @@ const sqlPlacing = <F extends ValueMap>(
  */
 const sqlMakingOfFunction = (name: FunctionName, rowSchema: Schema): Sql => sql`
   CREATE TABLE IF NOT EXISTS ${nameOfFunction(name, rowSchema)} (
-    _input TEXT NOT NULL,
-    _row TEXT NOT NULL,
-    _place INTEGER NOT NULL
-    ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)},
-    PRIMARY KEY (_input, _row)
+    input TEXT NOT NULL,
+    ${columnOf()} TEXT NOT NULL,
+    place INTEGER NOT NULL
+    ${columnsOf(rowSchema, (fieldName) => sql`, ${columnOf(fieldName)}`)},
+    PRIMARY KEY (input, ${columnOf()})
   ) WITHOUT ROWID`;
 
 const sqlGiving = <F extends ValueMap>(
@@ -125,7 +136,7 @@ const sqlGiving = <F extends ValueMap>(
   rowSchema: Schema<F>,
   { input, row, place }: GivenRow<F>,
 ) => sql`
-  INSERT OR IGNORE INTO ${nameOfFunction(name, rowSchema)} (_input, _row, _place ${columnsOf(rowSchema, (fieldName) => sql`, ${quoted(fieldName)}`)})
+  INSERT OR IGNORE INTO ${nameOfFunction(name, rowSchema)} (input, ${columnOf()}, place ${columnsOf(rowSchema, (fieldName) => sql`, ${columnOf(fieldName)}`)})
   VALUES (${input}, ${row.link}, ${place} ${valuesOf(rowSchema, row)})`;
 
 const linksOfBlobsDefinition = encodeObject(schema("Links Of Blobs", {}), {}).link;
@@ -178,7 +189,9 @@ const linkFunctionName = "link_of_object";
 
 function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): SqliteValue {
   const rowSchema = decodeSchema(schemaBytes as Uint8Array);
-  const kept = Object.fromEntries(fieldNamesOf(rowSchema).map((fieldName, at) => [fieldName, fieldValues[at] ?? null]));
+  const kept = Object.fromEntries(
+    fieldNamesOf(rowSchema).map((fieldName, at) => [columnNameOf(fieldName), fieldValues[at] ?? null]),
+  );
   return encodeObject(rowSchema, dataOf(rowSchema, kept)).link;
 }
 
@@ -187,17 +200,20 @@ function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): Sq
  * others reads it there, as it does that of an object.
  */
 function sqlLinked({ rowSchema }: RowsExpression, rows: Sql): Sql {
-  const fields = fieldNamesOf(rowSchema).map((fieldName) => sql`, derived.${quoted(fieldName)}`);
+  const fields = fieldNamesOf(rowSchema).map((fieldName) => sql`, derived.${columnOf(fieldName)}`);
   return sql`
-    SELECT ${verbatim(linkFunctionName)}(${rowSchema.bytes} ${joined(fields, "")}) AS _source, derived.*
+    SELECT ${verbatim(linkFunctionName)}(${rowSchema.bytes} ${joined(fields, "")}) AS ${columnOf()}, derived.*
     FROM (${rows}) derived`;
 }
 
 type RowsPutTogether = RowsUnion<RowsExpression> | RowsOfEachGroup<RowsExpression>;
 
-const columnNamesOf = (rows: RowsPutTogether): string[] => [
-  "_source",
-  ...fieldNamesOf(rows.rowSchema).flatMap((fieldName) => [fieldName, ...columnNamesBesideLinkAt(rows, fieldName)]),
+const columnsPutTogetherBy = (rows: RowsPutTogether): Sql[] => [
+  columnOf(),
+  ...fieldNamesOf(rows.rowSchema).flatMap((fieldName) => [
+    columnOf(fieldName),
+    ...columnsBesideLinkAt(rows, fieldName),
+  ]),
 ];
 
 /**
@@ -233,7 +249,7 @@ class Statement {
 
   /** why: named of the group alone and not of where it is read, so a node is written once wherever it is read. */
   keyColumnOf(group: GroupRows): Sql {
-    const column = this.#keyColumns.get(group) ?? quoted(`_group${this.#keyColumns.size}`);
+    const column = this.#keyColumns.get(group) ?? verbatim(`group${this.#keyColumns.size}`);
     this.#keyColumns.set(group, column);
     return column;
   }
@@ -248,21 +264,21 @@ type ReachedRows = Extract<RowsExpression, { readonly of: "rowsReached" }>;
 
 type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
 
-/**
- * why: named from an underscore, which no field is, and with the two names kept apart, since the names of
- * fields may hold any character.
- */
-const columnNameOn = (linkName: string, fieldName: string): string => `_${JSON.stringify([linkName, fieldName])}`;
-
-function columnNamesBesideLinkAt(rows: RowsExpression, field: string): string[] {
+function columnsBesideLinkAt(rows: RowsExpression, field: string): Sql[] {
   const rowsLinked = rowsLinkedAt(rows, field);
   if (rowsLinked === undefined) return [];
-  return fieldNamesOf(rowsLinked.rowSchema).map((fieldName) => columnNameOn(field, fieldName));
+  return fieldNamesOf(rowsLinked.rowSchema).map((fieldName) => columnOf(field, fieldName));
 }
 
-function columnTakenBy(taken: TakenValue): Sql {
-  if (taken.take === "link") return sql`_source`;
-  return quoted(taken.take === "field" ? taken.name : columnNameOn(taken.link, taken.name));
+function fieldNamesTo(taken: TakenValue): readonly string[] {
+  switch (taken.take) {
+    case "link":
+      return [];
+    case "field":
+      return [taken.name];
+    case "fieldAt":
+      return [taken.link, taken.name];
+  }
 }
 
 /**
@@ -270,10 +286,8 @@ function columnTakenBy(taken: TakenValue): Sql {
  * linked to, reads them of the same statement.
  */
 const columnsLinkedAt = (linkName: string, { rowSchema }: RowsExpression, row: Sql): Sql[] => [
-  sql`${row}._source AS ${quoted(linkName)}`,
-  ...fieldNamesOf(rowSchema).map(
-    (fieldName) => sql`${row}.${quoted(fieldName)} AS ${quoted(columnNameOn(linkName, fieldName))}`,
-  ),
+  sql`${row}.${columnOf()} AS ${columnOf(linkName)}`,
+  ...fieldNamesOf(rowSchema).map((fieldName) => sql`${row}.${columnOf(fieldName)} AS ${columnOf(linkName, fieldName)}`),
 ];
 
 type RowsJoinedBySame = Extract<RowsExpression, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
@@ -308,7 +322,7 @@ function sqlRowsJoined(expression: JoinedRows, statement: Statement): Sql {
     ...columnsLinkedAt("right", right, rightRow),
     ...keys.columns,
   ];
-  const linked = joined([sql`rightRow._source = leftRow.${quoted(field)}`, ...keys.conditions], " AND ");
+  const linked = joined([sql`rightRow.${columnOf()} = leftRow.${columnOf(field)}`, ...keys.conditions], " AND ");
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(left)} leftRow
@@ -319,14 +333,14 @@ function sqlRowsReached({ left, field, reach }: ReachedRows, statement: Statemen
   const leftRows = statement.nameRows(left);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
-    sql`reached.link AS "right"`,
+    sql`reached.link AS ${columnOf("right")}`,
     ...keysOf(statement, groupsReadBy(left), leftRow),
   ];
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${leftRows} leftRow
     JOIN (${reach === "links" ? sqlLinksOfBlobs : sqlClosuresLinkedAt(leftRows, field)}) reached
-      ON reached.blob = leftRow.${quoted(field)}`;
+      ON reached.blob = leftRow.${columnOf(field)}`;
 }
 
 function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Statement): Sql {
@@ -337,7 +351,9 @@ function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Statement)
     ...columnsLinkedAt("right", right, rightRow),
     ...keys.columns,
   ];
-  const holdingSame = same.map(([field, rightField]) => sql`rightRow.${quoted(rightField)} = leftRow.${quoted(field)}`);
+  const holdingSame = same.map(
+    ([field, rightField]) => sql`rightRow.${columnOf(rightField)} = leftRow.${columnOf(field)}`,
+  );
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(left)} leftRow
@@ -349,7 +365,7 @@ const sqlLinksOfBlobs = sql`SELECT blob, link FROM tables.links`;
 
 const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
   WITH RECURSIVE closure (blob, link) AS (
-    SELECT linking.${quoted(field)}, linking.${quoted(field)} FROM ${rows} linking
+    SELECT linking.${columnOf(field)}, linking.${columnOf(field)} FROM ${rows} linking
     UNION
     SELECT closure.blob, held.link FROM closure JOIN tables.links held ON held.blob = closure.link
   )
@@ -364,15 +380,15 @@ function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement): Sql {
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
   const values = [
     ...by.map(({ field, direction }) =>
-      direction === "descending" ? sql`ordered.${quoted(field)} DESC` : sql`ordered.${quoted(field)}`,
+      direction === "descending" ? sql`ordered.${columnOf(field)} DESC` : sql`ordered.${columnOf(field)}`,
     ),
-    ...others.map((field) => sql`ordered.${quoted(field)}`),
+    ...others.map((field) => sql`ordered.${columnOf(field)}`),
   ];
-  const order = joined([...values, sql`ordered._source`], ", ");
+  const order = joined([...values, sql`ordered.${columnOf()}`], ", ");
   const keys = keysOf(statement, groupsReadBy(rows), verbatim("ordered"));
   const groups = keys.length === 0 ? sql`` : sql`PARTITION BY ${joined(keys, ", ")} `;
   const columns = [
-    sql`row_number() OVER (${groups}ORDER BY ${order}) - 1 AS "index"`,
+    sql`row_number() OVER (${groups}ORDER BY ${order}) - 1 AS ${columnOf("index")}`,
     ...columnsLinkedAt("row", rows, verbatim("ordered")),
     ...keys,
   ];
@@ -384,21 +400,21 @@ type RowsOfItems = Extract<RowsExpression, { readonly of: "rowsOfItemsAt" }>;
 function sqlItemsOf({ rows, field }: RowsOfItems, statement: Statement): Sql {
   const columns = [
     ...columnsLinkedAt("row", rows, verbatim("opened")),
-    sql`held.key AS "index"`,
-    sql`held.value AS "item"`,
+    sql`held.key AS ${columnOf("index")}`,
+    sql`held.value AS ${columnOf("item")}`,
     ...keysOf(statement, groupsReadBy(rows), verbatim("opened")),
   ];
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(rows)} opened
-    JOIN json_each(opened.${quoted(field)}) held`;
+    JOIN json_each(opened.${columnOf(field)}) held`;
 }
 
 function sqlRowsBesideLinks(links: RowsExpression<LinkData>, rowSchema: Schema, statement: Statement): Sql {
   const columns = [
-    sql`linking."link" AS _source`,
+    sql`linking.${columnOf("link")} AS ${columnOf()}`,
     ...fieldNamesOf(rowSchema).map(
-      (fieldName) => sql`linking.${quoted(columnNameOn("link", fieldName))} AS ${quoted(fieldName)}`,
+      (fieldName) => sql`linking.${columnOf("link", fieldName)} AS ${columnOf(fieldName)}`,
     ),
     ...keysOf(statement, groupsReadBy(links), verbatim("linking")),
   ];
@@ -410,25 +426,25 @@ type RowsOfSchema = Extract<RowsExpression, { readonly of: "rowsOf" }>;
 function sqlRowsOfSchema(expression: RowsOfSchema, statement: Statement): Sql {
   const { links, rowSchema } = expression;
   if (readsFieldsBesideLinks(expression)) return sqlRowsBesideLinks(links, rowSchema, statement);
-  const held = sql`SELECT * FROM ${nameOf(rowSchema)} WHERE _place <= ${statement.blobCount}`;
+  const held = sql`SELECT * FROM ${nameOf(rowSchema)} WHERE place <= ${statement.blobCount}`;
   if (links.of === "heldBlobs") return held;
   const columns = [sql`linked.*`, ...keysOf(statement, groupsReadBy(links), verbatim("linkRow"))];
   return sql`
     SELECT ${joined(columns, ", ")} FROM (${held}) linked
-    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow._source = linked._source`;
+    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow.${columnOf()} = linked.${columnOf()}`;
 }
 
 type RowsTaken = Extract<RowsExpression, { readonly of: "rowsTaking" }>;
 
 function columnsTakenBy(expression: RowsTaken, [rowField, taken]: TakenField): Sql[] {
-  const columnTaken = sql`read.${columnTakenBy(taken)} AS ${quoted(rowField)}`;
+  const fieldNames = fieldNamesTo(taken);
+  const columnTaken = sql`read.${columnOf(...fieldNames)} AS ${columnOf(rowField)}`;
   const rowsLinked = rowsLinkedAt(expression, rowField);
   if (rowsLinked === undefined || taken.take === "fieldAt") return [columnTaken];
-  const columnRead = (fieldName: string) => (taken.take === "link" ? fieldName : columnNameOn(taken.name, fieldName));
   return [
     columnTaken,
     ...fieldNamesOf(rowsLinked.rowSchema).map(
-      (fieldName) => sql`read.${quoted(columnRead(fieldName))} AS ${quoted(columnNameOn(rowField, fieldName))}`,
+      (fieldName) => sql`read.${columnOf(...fieldNames, fieldName)} AS ${columnOf(rowField, fieldName)}`,
     ),
   ];
 }
@@ -442,12 +458,16 @@ function sqlRowsTaken(expression: RowsTaken, statement: Statement): Sql {
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows)} read`;
 }
 
-const sqlHeldBlobs = (blobCount: number): Sql => sql`SELECT link AS "link" FROM (${firstBlobs(blobCount)})`;
+const sqlHeldBlobs = (blobCount: number): Sql =>
+  sql`SELECT link AS ${columnOf("link")} FROM (${firstBlobs(blobCount)})`;
 
-const sqlPlacedBlobs = (blobCount: number): Sql => sql`SELECT * FROM ${placedBlobsTable} WHERE _place <= ${blobCount}`;
+const sqlPlacedBlobs = (blobCount: number): Sql => sql`SELECT * FROM ${placedBlobsTable} WHERE place <= ${blobCount}`;
 
 function sqlLinksHeldBy(links: RowsExpression<LinkData>, statement: Statement): Sql {
-  const columns = [sql`linking."link" AS _source`, ...keysOf(statement, groupsReadBy(links), verbatim("linking"))];
+  const columns = [
+    sql`linking.${columnOf("link")} AS ${columnOf()}`,
+    ...keysOf(statement, groupsReadBy(links), verbatim("linking")),
+  ];
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
 }
 
@@ -456,30 +476,30 @@ type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>
 function sqlRowsOfFunction({ links, name, rowSchema }: RowsOfFunction, statement: Statement): Sql {
   const given = sql`${nameOfFunction(name, rowSchema)} given`;
   const fields = [
-    sql`given._row AS _source`,
-    ...fieldNamesOf(rowSchema).map((fieldName) => sql`given.${quoted(fieldName)}`),
+    sql`given.${columnOf()}`,
+    ...fieldNamesOf(rowSchema).map((fieldName) => sql`given.${columnOf(fieldName)}`),
   ];
   if (links.of === "heldBlobs")
-    return sql`SELECT DISTINCT ${joined(fields, ", ")} FROM ${given} WHERE given._place <= ${statement.blobCount}`;
+    return sql`SELECT DISTINCT ${joined(fields, ", ")} FROM ${given} WHERE given.place <= ${statement.blobCount}`;
   const columns = [...fields, ...keysOf(statement, groupsReadBy(links), verbatim("linkRow"))];
   return sql`
     SELECT DISTINCT ${joined(columns, ", ")} FROM ${given}
-    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow._source = given._input
-    WHERE given._place <= ${statement.blobCount}`;
+    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow.${columnOf()} = given.input
+    WHERE given.place <= ${statement.blobCount}`;
 }
 
 type RowsOfObjects = Extract<RowsExpression, { readonly of: "rowsOfObjects" }>;
 
 function sqlObjectsOf({ links }: RowsOfObjects, statement: Statement): Sql {
-  const fields = [sql`placed."schema" AS "schema"`, sql`placed."blob" AS "object"`];
+  const fields = [sql`placed.${columnOf("schema")}`, sql`placed.${columnOf("blob")} AS ${columnOf("object")}`];
   const placed = sql`(${sqlPlacedBlobs(statement.blobCount)}) placed`;
   if (links.of === "heldBlobs")
-    return sql`SELECT ${joined(fields, ", ")} FROM ${placed} WHERE placed."schema" IS NOT NULL`;
+    return sql`SELECT ${joined(fields, ", ")} FROM ${placed} WHERE placed.${columnOf("schema")} IS NOT NULL`;
   const columns = [...fields, ...keysOf(statement, groupsReadBy(links), verbatim("linkRow"))];
   return sql`
     SELECT DISTINCT ${joined(columns, ", ")} FROM ${placed}
-    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow._source = placed."blob"
-    WHERE placed."schema" IS NOT NULL`;
+    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow.${columnOf()} = placed.${columnOf("blob")}
+    WHERE placed.${columnOf("schema")} IS NOT NULL`;
 }
 
 function sqlRowsPutTogether(expression: RowsPutTogether, rows: readonly Sql[], statement: Statement): Sql {
@@ -488,7 +508,7 @@ function sqlRowsPutTogether(expression: RowsPutTogether, rows: readonly Sql[], s
   // row that two groups give is one row.
   const columns = joined(
     [
-      ...columnNamesOf(expression).map((columnName) => sql`given.${quoted(columnName)}`),
+      ...columnsPutTogetherBy(expression).map((column) => sql`given.${column}`),
       ...keysOf(statement, groupsReadBy(expression), verbatim("given")),
     ],
     ", ",
@@ -535,32 +555,32 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
   }
   const rows = statement.nameRows(expression.rows);
   if (expression.of === "rowsOfGroup") {
-    const key = sql`grouped.${quoted(expression.field)} AS ${statement.keyColumnOf(expression)}`;
+    const key = sql`grouped.${columnOf(expression.field)} AS ${statement.keyColumnOf(expression)}`;
     return sql`SELECT grouped.*, ${key} FROM ${rows} grouped`;
   }
   if (expression.of === "rowsWithin") {
     const { field, start, end } = expression;
     return sql`
       SELECT * FROM ${rows} compared
-      WHERE compared.${quoted(field)} >= ${start} AND compared.${quoted(field)} < ${end}`;
+      WHERE compared.${columnOf(field)} >= ${start} AND compared.${columnOf(field)} < ${end}`;
   }
   if (expression.of === "rowsAtMost") {
     const { field, boundField } = expression;
     return sql`
       SELECT * FROM ${rows} compared
-      WHERE compared.${quoted(field)} <= compared.${quoted(boundField)}`;
+      WHERE compared.${columnOf(field)} <= compared.${columnOf(boundField)}`;
   }
   if (expression.of === "rowsLacking")
-    return sql`SELECT * FROM ${rows} compared WHERE compared.${quoted(expression.field)} IS NULL`;
+    return sql`SELECT * FROM ${rows} compared WHERE compared.${columnOf(expression.field)} IS NULL`;
   const { rowSchema, field, value } = expression;
   return sql`
     SELECT * FROM ${rows} compared
-    WHERE compared.${quoted(field)} = ${fieldValueOf(rowSchema, field, value)}`;
+    WHERE compared.${columnOf(field)} = ${fieldValueOf(rowSchema, field, value)}`;
 }
 
 function dataOf(rowSchema: Schema, kept: Record<string, SqliteValue>): ValueMap {
   const members = fieldNamesOf(rowSchema).flatMap((fieldName) => {
-    const fieldValue = kept[fieldName];
+    const fieldValue = kept[columnNameOf(fieldName)];
     if (fieldValue === undefined || fieldValue === null) return [];
     return [[fieldName, valueKeptAs(rowSchema, fieldName, fieldValue)] as const];
   });
@@ -568,7 +588,7 @@ function dataOf(rowSchema: Schema, kept: Record<string, SqliteValue>): ValueMap 
 }
 
 const rowOf = (rowSchema: Schema, kept: Record<string, SqliteValue>): Row => ({
-  source: kept._source as Link<unknown>,
+  source: kept[columnNameOf()] as Link<unknown>,
   data: dataOf(rowSchema, kept),
 });
 

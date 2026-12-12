@@ -1,6 +1,6 @@
 import { LRUCache } from "lru-cache";
 import { type Bytes, type Link, linkOf } from "./link.ts";
-import { itself, ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
+import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 import type { Schema } from "./schema.ts";
 
 export interface EncodedObject<F extends ValueMap = ValueMap> {
@@ -39,10 +39,6 @@ function keep(link: Link<unknown>, object: ObjectValue, hashedBytes: Uint8Array)
   return blob;
 }
 
-function schemaLinkOf(object: ObjectValue, link: Link<unknown>): Link<Schema> {
-  return (object.schema === itself ? link : object.schema) as Link<Schema>;
-}
-
 export function objectValueAt(link: Link<unknown>, bytes: Uint8Array): ObjectValue {
   const kept = decodedBlobs.get(link);
   if (kept !== undefined) return kept.object;
@@ -57,8 +53,8 @@ function encodedObjectAt<F extends ValueMap>(
   schema: Schema<F>,
 ): EncodedObject<F> {
   const blob = decodedBlobs.get(link) ?? keep(link, objectFormat.decode(hashedBytes), hashedBytes);
-  const schemaLink = schemaLinkOf(blob.object, link);
-  if (schemaLink !== schema.link) throw new Error(`the object is written to ${schemaLink}, not to ${schema.link}`);
+  if (blob.object.schema !== schema.link)
+    throw new Error(`the object is written to ${blob.object.schema}, not to ${schema.link}`);
   if (!blob.hasValidData) {
     schema.validate(blob.object.data);
     blob.hasValidData = true;
@@ -76,16 +72,6 @@ export function encodeObject<F extends ValueMap>(
 ): EncodedObject<F> & { readonly bytes: Uint8Array<ArrayBuffer> } {
   const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
   return { ...decodeObject(bytes, schema), bytes };
-}
-
-/** why: the object at the link of its schema is that schema, which is written as its own and to no link. */
-export function encodeObjectAt<F extends ValueMap>(
-  link: Link<unknown>,
-  schema: Schema<F>,
-  data: F,
-): EncodedObject<F> & { readonly bytes: Uint8Array<ArrayBuffer> } {
-  const bytes = objectFormat.encode(new ObjectValue(link === schema.link ? itself : schema.link, data));
-  return { ...decodeObjectAt(link, bytes, schema), bytes };
 }
 
 export function blobsOf(object: EncodedObject): Uint8Array[] {
@@ -146,8 +132,7 @@ export function decodeObjectAt<F extends ValueMap>(
 }
 
 export function schemaOf(bytes: Bytes<unknown>): Link<Schema> {
-  const { schema } = objectFormat.decode(bytes);
-  return (schema === itself ? linkOf(bytes) : schema) as Link<Schema>;
+  return objectFormat.decode(bytes).schema as Link<Schema>;
 }
 
 export function namedSchemaOf(bytes: Bytes<unknown>): Link<Schema> | undefined {
@@ -159,7 +144,7 @@ export function namedSchemaOf(bytes: Bytes<unknown>): Link<Schema> | undefined {
 }
 
 export function schemaAt(link: Link<unknown>, bytes: Uint8Array): Link<Schema> {
-  return schemaLinkOf(objectValueAt(link, bytes), link);
+  return objectValueAt(link, bytes).schema as Link<Schema>;
 }
 
 export function namedSchemaAt(link: Link<unknown>, bytes: Uint8Array): Link<Schema> | undefined {

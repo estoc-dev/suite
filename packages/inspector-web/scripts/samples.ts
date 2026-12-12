@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, rootSchema, setOf } from "@estoc/object";
+import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, setOf } from "@estoc/object";
 import { any, array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 // why: the files to open in the page by hand are written beside the package and kept out of git, as
@@ -119,7 +119,6 @@ const files: { readonly [name: string]: Uint8Array } = {
   "schema-absent.eof": encodeBundle(note.link, [note.bytes]),
   "schema-refused.eof": encodeBundle(linkOf(writtenToNote), [writtenToNote, note.bytes]),
   "note-schema.eof": encodeBundle(noteSchema.link, noteSchema.blobs),
-  "root-schema.eof": encodeBundle(rootSchema.link, [rootSchema.bytes]),
   "not-a-bundle.eof": photo,
   "blob-twice.eof": Uint8Array.from([
     ...encodeBundle(note.link, [note.bytes, photo]),

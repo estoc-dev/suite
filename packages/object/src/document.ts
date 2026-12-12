@@ -50,6 +50,28 @@ export type SchemaDocument = {
   readonly fields: { readonly [name: string]: Field };
 };
 
+/**
+ * why: a schema links to what tells how it is read, and a blob cannot hold its own link, so the last of
+ * them is no object but text, for whoever writes a program that reads schemas.
+ */
+export const rootText = `Estoc Schema
+
+An object whose schema is this text is a schema. Its data is a map of:
+
+title: a string
+fields: a map of fields, each under its name
+
+A field is a map of:
+
+type: "link", "bytes", "integer", "string", "boolean", "array", "set" or "any"
+format: "unix-milliseconds" for an integer, "date" for a string, or left out
+items: for an array or a set, a map of the type and format of each item, which is not an array, a set or any
+optional: true for a field that an object may leave out, which is not an array or a set
+
+The data of an object holds the fields of its schema and no others.
+A set holds each item once, in the order of their encoded bytes.
+`;
+
 export const rootDocument: SchemaDocument = {
   title: "Schema",
   fields: { title: { type: "string" }, fields: { type: "any" } },

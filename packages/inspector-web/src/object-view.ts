@@ -71,7 +71,7 @@ function fieldTableView({ rows }: FieldTable, isTyped: boolean): HTMLElement {
 
 // why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
 // is what tells one schema from another of the same title.
-function schemaView(schema: NamedSchema, object: InspectedObject, { unplacedProblems }: FieldTable): Child[] {
+function schemaView(schema: NamedSchema, { unplacedProblems }: FieldTable): Child[] {
   const link = linkView(schema.link);
   if (schema.kind === "absent") return [link, h("p", { class: "note" }, "No blob is given for it.")];
   if (schema.kind === "refused")
@@ -84,7 +84,6 @@ function schemaView(schema: NamedSchema, object: InspectedObject, { unplacedProb
     h(
       "p",
       { class: length === 0 ? "note" : "problem" },
-      schema.link === object.link ? "The object is written to itself. " : false,
       length === 0 ? "The data fits it." : `The data does not fit it: ${quantityOf(length, "problem", "problems")}.`,
     ),
     unplacedProblems.length > 0 && [
@@ -128,7 +127,7 @@ export function objectView(object: InspectedObject, reading?: Reading): HTMLElem
       h("dt", null, "Size"),
       h("dd", null, sizeOf(object.bytes)),
       h("dt", null, "Schema"),
-      h("dd", null, schemaView(object.schema, object, table)),
+      h("dd", null, schemaView(object.schema, table)),
     ),
     reading !== undefined && readingView(reading),
     fieldTableView(table, object.schema.kind === "schema"),

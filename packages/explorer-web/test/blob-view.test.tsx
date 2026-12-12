@@ -7,7 +7,6 @@ import {
   linkOf,
   ObjectValue,
   objectFormat,
-  rootSchema,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
@@ -125,10 +124,7 @@ describe("the view of a blob", () => {
     ]);
   });
 
-  it("says that a schema written to itself is, and shows no type where the schema is not given or is not one", async () => {
-    const itself = await viewAt(rootSchema.link, ...rootSchema.blobs);
-    expect(textsOf(itself, ".head p")).toEqual(["The object is written to itself. The data fits it."]);
-
+  it("shows no type where the schema is not given or is not one", async () => {
     const note = objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", tags: [] }));
     const untyped = await viewAt(linkOf(note), note);
     expect(textsOf(untyped, ".head p")).toEqual(["The runtime gives no blob for it."]);

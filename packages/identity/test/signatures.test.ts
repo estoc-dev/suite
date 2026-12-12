@@ -3,7 +3,6 @@ import {
   decodeObject,
   digestOf,
   encodeObject,
-  itself,
   type Link,
   LinkValue,
   linkOf,
@@ -129,7 +128,6 @@ describe("a signature", () => {
 
   it.each<[string, (signature: Signature) => Uint8Array]>([
     ["written to another schema", (signature) => objectFormat.encode(new ObjectValue(note.link, dataOf(signature)))],
-    ["written to itself", (signature) => objectFormat.encode(new ObjectValue(itself, dataOf(signature)))],
   ])("is refused as an object %s", async (_, change) => {
     const signature = await sign(hello, signer(ed25519));
     await expect(verified(change(signature), identityOf(signature))).rejects.toThrow();

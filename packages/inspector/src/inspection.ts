@@ -1,7 +1,6 @@
 import {
   decodeSchema,
   isValueMap,
-  itself,
   type Link,
   LinkValue,
   type ObjectValue,
@@ -58,10 +57,7 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
   } catch {
     return { kind: "bytes", link, bytes };
   }
-  const schema =
-    object.schema === itself
-      ? namedSchema(link, bytes, object.data)
-      : namedSchema(object.schema, await reader.get(object.schema), object.data);
+  const schema = namedSchema(object.schema, await reader.get(object.schema), object.data);
   return { kind: "object", link, bytes, data: object.data, links: Array.from(linksAt(object.data, "#")), schema };
 }
 

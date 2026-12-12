@@ -1,7 +1,7 @@
-import { documentOf, problemsOf, type RootData, rootDocument, type SchemaDocument } from "./document.ts";
+import { documentOf, problemsOf, type RootData, rootDocument, rootText, type SchemaDocument } from "./document.ts";
 import { type Bytes, type Link, linkOf } from "./link.ts";
 import { decodeObject } from "./object.ts";
-import { itself, ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
+import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 
 export class Schema<F extends ValueMap = ValueMap> {
   readonly bytes: Bytes<Schema>;
@@ -31,17 +31,16 @@ export class Schema<F extends ValueMap = ValueMap> {
   }
 }
 
-const rootBytes = objectFormat.encode(new ObjectValue(itself, rootDocument));
+const rootBytes = new TextEncoder().encode(rootText);
 
 export const rootSchema = new Schema<RootData>({ bytes: rootBytes, link: linkOf(rootBytes) }, rootDocument);
 
 /** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
 export function decodeSchema<F extends ValueMap = ValueMap>(bytes: Bytes<Schema>): Schema<F> {
-  const blob: Uint8Array = bytes;
-  const { link: objectLink, data } = decodeObject(blob, rootSchema);
-  const link = objectLink as Link<unknown> as Link<Schema>;
+  const link = linkOf(bytes);
   if (link === rootSchema.link) return rootSchema as Schema as Schema<F>;
-  return new Schema<F>({ bytes: blob, link }, documentOf(data), rootSchema);
+  const { data } = decodeObject(bytes as Uint8Array, rootSchema);
+  return new Schema<F>({ bytes, link }, documentOf(data), rootSchema);
 }
 
 export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): Schema<F> {

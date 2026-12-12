@@ -77,7 +77,7 @@ function fieldTableView({ rows }: FieldTable, isTyped: boolean): JSX.Element {
 
 // why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
 // is what tells one schema from another of the same title.
-function schemaView(schema: NamedSchema, object: InspectedObject, { unplacedProblems }: FieldTable): JSX.Element {
+function schemaView(schema: NamedSchema, { unplacedProblems }: FieldTable): JSX.Element {
   if (schema.kind === "absent")
     return (
       <>
@@ -97,7 +97,6 @@ function schemaView(schema: NamedSchema, object: InspectedObject, { unplacedProb
     <>
       <span class="title">{schema.document.title}</span> {linkView(schema.link)}
       <p class={length === 0 ? "note" : "problem"}>
-        {schema.link === object.link && "The object is written to itself. "}
         {length === 0 ? "The data fits it." : `The data does not fit it: ${quantityOf(length, "problem", "problems")}.`}
       </p>
       {unplacedProblems.length > 0 && (
@@ -142,7 +141,7 @@ export function objectView(object: InspectedObject, reading: Reading | undefined
         <dt>Size</dt>
         <dd>{quantityOf(object.bytes.length, "byte", "bytes")}</dd>
         <dt>Schema</dt>
-        <dd>{schemaView(object.schema, object, table)}</dd>
+        <dd>{schemaView(object.schema, table)}</dd>
       </dl>
       {reading !== undefined && readingView(reading)}
       {fieldTableView(table, object.schema.kind === "schema")}

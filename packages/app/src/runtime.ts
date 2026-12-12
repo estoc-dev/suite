@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
-import { encodeObject, itself, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
 import { ascending, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
@@ -159,9 +159,8 @@ export class Runtime {
       answerTo(actionsCall, async () => ({ actions: actionDescriptions })),
       answerTo(performCall, async ({ request }) => {
         const { schema, data } = objectFormat.decode(request);
-        const requestSchema = schema === itself ? linkOf(request) : schema;
-        const action = actionsByRequestSchema.get(requestSchema);
-        if (action === undefined) throw new Error(`no action takes a request written to ${requestSchema}`);
+        const action = actionsByRequestSchema.get(schema);
+        if (action === undefined) throw new Error(`no action takes a request written to ${schema}`);
         const { result, commits } = await action.perform(tasks, data);
         return { result: result.bytes, commits: commits.map((link) => new LinkValue(link)) };
       }),

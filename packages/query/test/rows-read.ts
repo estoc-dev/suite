@@ -325,31 +325,16 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       for (const row of rows) expect(row.bytes).toEqual(await store.get(row.link));
     });
 
-    it("hold a schema that is an object of its own as the blob it is, beside one written to it with the same fields", async () => {
+    it("hold each schema written to the root schema, and not the root schema, which is no object", async () => {
       const store = newStore();
-      const queryable = queryableOn(store);
-      const schemas = heldBlobs.rowsOf(rootSchema);
-      await store.commit({ roots: [rootSchema.link], blobs: [rootSchema.bytes] });
-      const alone = await store.snapshot();
+      await hold(store, ...variedCards);
       const written = encodeSchema(rootSchema.document);
       await store.commit({ roots: [written.link], blobs: [written.bytes] });
-
-      for (const [snapshot, links] of [
-        [alone, [rootSchema.link]],
-        [await store.snapshot(), [rootSchema.link, written.link]],
-      ] as const) {
-        const rows = await queryable.readsAt(snapshot).rowsOf(schemas);
-        expect(sortedLinksOf(rows)).toEqual(links.toSorted());
-        for (const row of rows) expect(row.bytes).toEqual(await snapshot.get(row.link));
-        for (const ordered of [schemas.orderedBy(), schemas.orderedBy(descending("title"))]) {
-          const atIndexes: Link<unknown>[] = [];
-          for (const index of links.keys()) {
-            const one = ordered.rowsWithin("index", index, index + 1);
-            atIndexes.push(...linksOf(await rowsInOrderOf(queryable.readsAt(snapshot), one)));
-          }
-          expect(atIndexes.toSorted()).toEqual(links.toSorted());
-        }
-      }
+      expect(await store.get(rootSchema.link)).toEqual(rootSchema.bytes);
+      const rows = await queryableOn(store)
+        .readsAt(await store.snapshot())
+        .rowsOf(heldBlobs.rowsOf(rootSchema));
+      expect(sortedLinksOf(rows)).toEqual([card.link, written.link].toSorted());
     });
 
     it("are none before any blob is written", async () => {
@@ -665,7 +650,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await hold(store, sent);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
       const rows = await queryable.readsAt(snapshot).rowsOf(heldObjects);
-      const objectLinks = (await sortedLinksHeldBy(store, [sent])).filter((link) => link !== linkOf(here));
+      const noObjects: Link<unknown>[] = [linkOf(here), rootSchema.link];
+      const objectLinks = (await sortedLinksHeldBy(store, [sent])).filter((link) => !noObjects.includes(link));
 
       expect(rows.map(({ data }) => data.object.link).toSorted()).toEqual(objectLinks);
       expect(rows.find(({ data }) => data.object.link === sent.link)?.data.schema).toEqual(new LinkValue(parcel.link));
@@ -1222,18 +1208,6 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(given))).toEqual(
         sortedLinksOf([labelOf("sent", toHere), labelOf("kept", toHere)]),
       );
-    });
-
-    it("holds the root schema and an object written to it with the same fields apart", async () => {
-      const store = newStore();
-      const written = encodeSchema(rootSchema.document);
-      await store.commit({ roots: [written.link], blobs: [written.bytes, ...rootSchema.blobs] });
-      const snapshot = await store.snapshot();
-      const schemas = heldBlobs.rowsOf(rootSchema);
-      const titled = schemas.rowsWhere("title", rootSchema.document.title);
-
-      const rows = await queryableOn(store).readsAt(snapshot).rowsOf(titled.union(schemas));
-      expect(sortedLinksOf(rows)).toEqual([written.link, rootSchema.link].toSorted());
     });
 
     it("holds once an object and a row taken of others that hold the same under each field of one schema", async () => {

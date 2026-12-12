@@ -1,6 +1,8 @@
 import { type EncodedObject, itemsOf, type LinkValue, memberOf, type SchemaObject, type ValueMap } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
-import { type RowsGiven, sharedRowSchema } from "./rows-given.ts";
+import { DeclaredRows } from "./declared-rows.ts";
+import type { RowsExpression } from "./expression.ts";
+import { sharedRowSchema } from "./row-fields.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -16,11 +18,25 @@ export type UnnestedRowData<F extends ValueMap = ValueMap, T = unknown> = {
   readonly item: LinkValue<T>;
 };
 
-export interface RowsUnnestedAt<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsUnnestedAt";
-  readonly rows: R;
+class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<F> {
+  readonly of = "rowsUnnestedAt";
+  readonly rows: RowsExpression;
+  readonly rowSchema: SchemaObject<F>;
   readonly field: string;
+
+  constructor(rowSchema: SchemaObject<F>, rows: RowsExpression, field: string) {
+    super([rows]);
+    this.rowSchema = rowSchema;
+    this.rows = rows;
+    this.field = field;
+  }
+
+  rowsLinkedAt(field: string): RowsExpression | undefined {
+    return field === "row" ? this.rows : undefined;
+  }
 }
+
+export type { RowsUnnestedAt };
 
 function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
   const field = memberOf(fields, name);
@@ -32,10 +48,10 @@ export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extend
   ? T
   : unknown;
 
-export function rowsUnnestedAt<F extends ValueMap, N extends keyof F & string, R extends RowsGiven<F>>(
-  rows: R & RowsGiven<F>,
+export function rowsUnnestedAt<F extends ValueMap, N extends keyof F & string>(
+  rows: RowsExpression<F>,
   field: N,
-): RowsUnnestedAt<R, UnnestedRowData<F, LinkedByItemsAt<F, N>>> {
+): RowsUnnestedAt<UnnestedRowData<F, LinkedByItemsAt<F, N>>> {
   requireLinksAt(rows.rowSchema, field);
-  return { of: "rowsUnnestedAt", rowSchema: sharedRowSchema(unnestedRowSchema), rows, field };
+  return new RowsUnnestedAt(sharedRowSchema(unnestedRowSchema), rows, field);
 }

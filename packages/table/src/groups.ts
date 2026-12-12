@@ -1,4 +1,4 @@
-import type { RowsExpression, RowsOfEachGroup, RowsUnion } from "@estoc/query";
+import type { RowsOfEachGroup, RowsUnion } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsBesideLinkAt, fieldNamesOf } from "./columns.ts";
 import { type GroupRows, groupsReadBy } from "./expression.ts";
@@ -10,7 +10,7 @@ export function sqlRowsOfGroup(expression: GroupRows, statement: Statement): Sql
   return sql`SELECT grouped.*, ${key} FROM ${rows} grouped`;
 }
 
-type RowsPutTogether = RowsUnion<RowsExpression> | RowsOfEachGroup<RowsExpression>;
+type RowsPutTogether = RowsUnion | RowsOfEachGroup;
 
 const columnsPutTogetherBy = (rows: RowsPutTogether): Sql[] => [
   columnOf(),

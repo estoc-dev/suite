@@ -1,7 +1,7 @@
 import type { EncodedObject, LinkValue, SchemaObject, SetValue, ValueMap } from "@estoc/object";
 import { recordSchema } from "@estoc/store";
-import { type LinkData, linkSchema, type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
-import { type RowsExpression, rowsLinkedAt } from "./expression.ts";
+import { heldBlobRows, type LinkData, type PlacedBlobData, placedBlobRows } from "./blob-rows.ts";
+import type { RowsExpression } from "./expression.ts";
 import { rowsOfEachGroup } from "./groups.ts";
 import {
   type FieldsJoined,
@@ -177,9 +177,7 @@ export class Rows<F extends ValueMap> {
     rowSchema: SchemaObject<G>,
     takenFieldsOf: (fields: TakenFields<F, G>) => readonly [TakenFieldFitting<F, G>, ...TakenFieldFitting<F, G>[]],
   ): Rows<G> {
-    const { expression } = this;
-    const taken = takenFieldsOf(new TakenFields());
-    return new Rows(rowsTaking(expression, rowSchema, taken, (field) => rowsLinkedAt(expression, field)));
+    return new Rows(rowsTaking(this.expression, rowSchema, takenFieldsOf(new TakenFields())));
   }
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
@@ -285,24 +283,18 @@ export class GroupedRows<F extends ValueMap> {
    * called once as the rows are declared and for no group in turn.
    */
   rowsOfEachGroup<G extends ValueMap>(rowsGivenOf: (group: Rows<F>) => Rows<G>): Rows<G> {
-    return new Rows(
-      rowsOfEachGroup<RowsExpression, F, G>(
-        this.#rows,
-        this.#field,
-        (group) => rowsGivenOf(new Rows(group)).expression,
-      ),
-    );
+    return new Rows(rowsOfEachGroup(this.#rows, this.#field, (group) => rowsGivenOf(new Rows(group)).expression));
   }
 }
 
 /** must: a blob may be an attachment or what a stranger sent as well as an object of the store's own. */
-export const heldBlobs: Rows<LinkData> = new Rows({ of: "heldBlobs", rowSchema: linkSchema });
+export const heldBlobs: Rows<LinkData> = new Rows(heldBlobRows);
 
 /**
  * must: take no blob for an object of the schema it names, nor for one of the store's own, since anyone
  * can send a bundle with any blob in it.
  */
-export const placedBlobs: Rows<PlacedBlobData> = new Rows({ of: "placedBlobs", rowSchema: placedBlobSchema });
+export const placedBlobs: Rows<PlacedBlobData> = new Rows(placedBlobRows);
 
 /**
  * must: take no object for one that fits the schema it names, nor for one of the store's own, since

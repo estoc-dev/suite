@@ -5,18 +5,31 @@ import {
   LinkValue,
   namedSchemaOf,
   type Schema,
+  type SchemaObject,
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
-import type { RowsGiven } from "./rows-given.ts";
+import { DeclaredRows } from "./declared-rows.ts";
 
 export const linkSchema = schema("Link", { link: link() });
 
 export type LinkData = DataOf<typeof linkSchema>;
 
-export interface HeldBlobs<F extends ValueMap = LinkData> extends RowsGiven<F> {
-  readonly of: "heldBlobs";
+class HeldBlobs<F extends ValueMap = LinkData> extends DeclaredRows<F> {
+  readonly of = "heldBlobs";
+  readonly rowSchema: SchemaObject<F>;
+
+  constructor(rowSchema: SchemaObject<F>) {
+    super([]);
+    this.rowSchema = rowSchema;
+  }
+
+  rowsLinkedAt(): undefined {
+    return undefined;
+  }
 }
+
+export const heldBlobRows: HeldBlobs = new HeldBlobs(linkSchema);
 
 /**
  * must: a queryable gives a blob the count of the blobs held up to it and with it under `place`, so a blob
@@ -42,6 +55,20 @@ export function placedBlobOf(blob: Link<unknown>, place: number, bytes: Uint8Arr
   });
 }
 
-export interface PlacedBlobs<F extends ValueMap = PlacedBlobData> extends RowsGiven<F> {
-  readonly of: "placedBlobs";
+class PlacedBlobs<F extends ValueMap = PlacedBlobData> extends DeclaredRows<F> {
+  readonly of = "placedBlobs";
+  readonly rowSchema: SchemaObject<F>;
+
+  constructor(rowSchema: SchemaObject<F>) {
+    super([]);
+    this.rowSchema = rowSchema;
+  }
+
+  rowsLinkedAt(): undefined {
+    return undefined;
+  }
 }
+
+export const placedBlobRows: PlacedBlobs = new PlacedBlobs(placedBlobSchema);
+
+export type { HeldBlobs, PlacedBlobs };

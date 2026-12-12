@@ -1,4 +1,4 @@
-import { type Field, type LinkValue, memberOf, type SchemaObject } from "@estoc/object";
+import { type Field, type LinkValue, memberOf, type SchemaObject, type ValueMap } from "@estoc/object";
 
 export type ComparedValue = LinkValue<unknown> | string | number | boolean;
 
@@ -20,3 +20,10 @@ export function requireLinkAt({ title, fields }: SchemaObject, name: string): vo
 }
 
 export const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];
+
+/**
+ * why: a schema that the rows of every use of an operator share says that a field holds a link and not what
+ * the link leads to, so the compiler is told that of each use here.
+ */
+export const sharedRowSchema = <S extends ValueMap, F extends S>(rowSchema: SchemaObject<S>): SchemaObject<F> =>
+  rowSchema as SchemaObject<ValueMap> as SchemaObject<F>;

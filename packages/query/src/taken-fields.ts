@@ -1,7 +1,8 @@
 import { type Field, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { type LinkData, linkSchema } from "./blob-rows.ts";
+import { DeclaredRows } from "./declared-rows.ts";
+import type { RowsExpression } from "./expression.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
-import type { RowsGiven } from "./rows-given.ts";
 
 export type TakenValue =
   | { readonly take: "field"; readonly name: string }
@@ -10,22 +11,36 @@ export type TakenValue =
 
 export type TakenField = readonly [rowField: string, taken: TakenValue];
 
-export interface RowsTaking<R, F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsTaking";
-  readonly rows: R;
+class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<F> {
+  readonly of = "rowsTaking";
+  readonly rows: RowsExpression;
+  readonly rowSchema: SchemaObject<F>;
   readonly taken: readonly TakenField[];
+
+  constructor(rows: RowsExpression, rowSchema: SchemaObject<F>, taken: readonly TakenField[]) {
+    super([rows]);
+    this.rows = rows;
+    this.rowSchema = rowSchema;
+    this.taken = taken;
+  }
+
+  rowsLinkedAt(field: string): RowsExpression | undefined {
+    const takenValue = this.taken.find(([rowField]) => rowField === field)?.[1];
+    if (takenValue?.take === "link") return this.rows;
+    return takenValue?.take === "field" ? this.rows.rowsLinkedAt(takenValue.name) : undefined;
+  }
 }
 
-/** must: `rowsLinkedAt` gives the rows that `rows` link to under a field, or none where the expression does not tell. */
-export function rowsTaking<R extends RowsGiven, G extends ValueMap>(
-  rows: R,
+export type { RowsTaking };
+
+export function rowsTaking<G extends ValueMap>(
+  rows: RowsExpression,
   rowSchema: SchemaObject<G>,
   taken: readonly TakenField[],
-  rowsLinkedAt: (field: string) => RowsGiven | undefined,
-): RowsTaking<R, G> {
+): RowsTaking<G> {
   requireFieldIn(rowSchema);
   const told = (rowField: string) => `the field ${rowField} of ${rowSchema.title}`;
-  const fieldTakenOf = (rowsRead: RowsGiven, rowField: string, field: string): Field => {
+  const fieldTakenOf = (rowsRead: RowsExpression, rowField: string, field: string): Field => {
     const fieldRead = fieldOf(rowsRead.rowSchema, field);
     // why: a row leaves out what the row it is taken of left out, which a field that each row holds cannot.
     if (fieldRead.optional === true && fieldOf(rowSchema, rowField).optional !== true)
@@ -41,7 +56,7 @@ export function rowsTaking<R extends RowsGiven, G extends ValueMap>(
       case "link":
         return { type: "link" };
       case "fieldAt": {
-        const rowsLinked = rowsLinkedAt(value.link);
+        const rowsLinked = rows.rowsLinkedAt(value.link);
         if (rowsLinked === undefined)
           throw new Error(
             `${told(rowField)} takes a field of what ${value.link} links to, and nothing tells which rows a row of ${rows.rowSchema.title} links to there`,
@@ -66,12 +81,10 @@ export function rowsTaking<R extends RowsGiven, G extends ValueMap>(
   const { title, fields } = rowSchema;
   const untold = Object.keys(fields).filter((name) => !taken.some(([rowField]) => rowField === name));
   if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
-  return { of: "rowsTaking", rows, rowSchema, taken };
+  return new RowsTaking(rows, rowSchema, taken);
 }
 
-export function linksAt<R extends RowsGiven>(rows: R, field: string): RowsTaking<R, LinkData> {
+export function linksAt(rows: RowsExpression, field: string): RowsTaking<LinkData> {
   requireLinkAt(rows.rowSchema, field);
-  // why: not told through `rowsTaking`, which is handed what the rows link to for a field of what they
-  // link to, and the one field taken here is of the rows themselves.
-  return { of: "rowsTaking", rows, rowSchema: linkSchema, taken: [["link", { take: "field", name: field }]] };
+  return rowsTaking(rows, linkSchema, [["link", { take: "field", name: field }]]);
 }

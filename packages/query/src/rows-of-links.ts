@@ -1,54 +1,71 @@
 import type { Schema, SchemaObject, ValueMap } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
+import type { LinkData } from "./blob-rows.ts";
+import { DeclaredRows } from "./declared-rows.ts";
+import type { RowsExpression } from "./expression.ts";
 import type { FunctionName, NamedFunction } from "./named-function.ts";
 import { requireLinkAt } from "./row-fields.ts";
-import type { RowsGiven } from "./rows-given.ts";
 
-/**
- * why: the rows of links read are a parameter of it and not a `RowsExpression`, so a queryable that reads
- * links of more kinds than are declared there puts these among its own.
- */
-export interface RowsOfSchema<L, F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsOf";
-  readonly links: L;
+abstract class RowsOfLinks<F extends ValueMap> extends DeclaredRows<F> {
+  readonly links: RowsExpression<LinkData>;
+  readonly rowSchema: SchemaObject<F>;
+
+  constructor(links: RowsExpression<LinkData>, rowSchema: SchemaObject<F>) {
+    super([links]);
+    this.links = links;
+    this.rowSchema = rowSchema;
+  }
+
+  rowsLinkedAt(): undefined {
+    return undefined;
+  }
+}
+
+class RowsOfSchema<F extends ValueMap = ValueMap> extends RowsOfLinks<F> {
+  readonly of = "rowsOf";
 }
 
 /**
  * why: the function is told by its name alone, so an expression is data, and a queryable that runs
  * functions looks the name up among those it was given.
  */
-export interface RowsOfFunction<L, F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsOfFunction";
-  readonly links: L;
+class RowsOfFunction<F extends ValueMap = ValueMap> extends RowsOfLinks<F> {
+  readonly of = "rowsOfFunction";
   readonly name: FunctionName;
+
+  constructor(links: RowsExpression<LinkData>, name: FunctionName, rowSchema: SchemaObject<F>) {
+    super(links, rowSchema);
+    this.name = name;
+  }
 }
 
 export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), object: link() });
 
 export type HeldObjectData = DataOf<typeof heldObjectSchema>;
 
-export interface RowsOfObjects<L, F extends ValueMap = ValueMap> extends RowsGiven<F> {
-  readonly of: "rowsOfObjects";
-  readonly links: L;
+class RowsOfObjects<F extends ValueMap = ValueMap> extends RowsOfLinks<F> {
+  readonly of = "rowsOfObjects";
 }
 
-export function rowsOfSchema<L extends RowsGiven, F extends ValueMap>(
-  links: L,
+export type { RowsOfFunction, RowsOfObjects, RowsOfSchema };
+
+export function rowsOfSchema<F extends ValueMap>(
+  links: RowsExpression<LinkData>,
   rowSchema: SchemaObject<F>,
-): RowsOfSchema<L, F> {
+): RowsOfSchema<F> {
   requireLinkAt(links.rowSchema, "link");
-  return { of: "rowsOf", links, rowSchema };
+  return new RowsOfSchema(links, rowSchema);
 }
 
-export function rowsOfFunction<L extends RowsGiven, F extends ValueMap>(
-  links: L,
+export function rowsOfFunction<F extends ValueMap>(
+  links: RowsExpression<LinkData>,
   { name, rows }: NamedFunction<F>,
-): RowsOfFunction<L, F> {
+): RowsOfFunction<F> {
   requireLinkAt(links.rowSchema, "link");
-  return { of: "rowsOfFunction", links, name, rowSchema: rows };
+  return new RowsOfFunction(links, name, rows);
 }
 
-export function rowsOfObjects<L extends RowsGiven>(links: L): RowsOfObjects<L, HeldObjectData> {
+export function rowsOfObjects(links: RowsExpression<LinkData>): RowsOfObjects<HeldObjectData> {
   requireLinkAt(links.rowSchema, "link");
-  return { of: "rowsOfObjects", links, rowSchema: heldObjectSchema };
+  return new RowsOfObjects(links, heldObjectSchema);
 }

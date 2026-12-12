@@ -305,13 +305,22 @@ describe("the rows given of each group that a table queryable reads", () => {
     const queryable = new TableQueryable(store);
     const snapshot = await store.snapshot();
     const refusal = "rows of Joined Row are given of each group of Card and read none of it, which tables do not read";
+    type Group = Rows<DataOf<typeof card>>;
     const grouped = cards.groupedBy("name");
-    const pairsAcross = grouped.rowsOfEachGroup((outer) =>
-      grouped.rowsOfEachGroup((inner) => outer.rowsJoinedWhere(inner, (sides) => [sides.same("at", "at")])),
-    );
+    const pairsOf = (left: Group, right: Group) => left.rowsJoinedWhere(right, (sides) => [sides.same("at", "at")]);
+    const pairsJoinedToOuter = (left: (outer: Group, inner: Group) => Group) =>
+      grouped.rowsOfEachGroup((outer) =>
+        grouped.rowsOfEachGroup((inner) => pairsOf(left(outer, inner), inner).rowsJoinedAt("left", outer)),
+      );
 
-    await expect(queryable.readsAt(snapshot).rowsOf(pairsAcross)).rejects.toThrow(refusal);
-    await expect(queryable.readsAt(snapshot).rowCountOf(pairsAcross)).rejects.toThrow(refusal);
+    const expectRefused = async <F extends ValueMap>(rows: Rows<F>) => {
+      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
+      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+    };
+
+    await expectRefused(grouped.rowsOfEachGroup((outer) => grouped.rowsOfEachGroup((inner) => pairsOf(outer, inner))));
+    await expectRefused(pairsJoinedToOuter((outer) => outer.rowsWhere("at", 1)));
+    await expectRefused(pairsJoinedToOuter((_, inner) => inner.rowsWhere("at", 1)));
     expect(tablesKeptOn(store)).toEqual([]);
   });
 

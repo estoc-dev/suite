@@ -6,7 +6,7 @@ import type { Statement } from "./statement.ts";
 
 export function sqlRowsOfGroup(expression: RowsOfGroup, statement: Statement): Sql {
   const rows = statement.nameRows(expression.rows);
-  const key = sql`grouped.${columnOf(expression.field)} AS ${statement.keyColumnOf(expression)}`;
+  const key = sql`grouped.${columnOf(expression.object.data.field)} AS ${statement.keyColumnOf(expression)}`;
   return sql`SELECT grouped.*, ${key} FROM ${rows} grouped`;
 }
 

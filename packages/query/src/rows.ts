@@ -4,22 +4,23 @@ import { heldBlobRows, type LinkData, type PlacedBlobData, placedBlobRows } from
 import type { RowsExpression } from "./expression.ts";
 import { rowsOfEachGroup } from "./groups.ts";
 import {
-  type FieldsJoined,
+  fieldsHoldingSame,
   type JoinedRowData,
   type LeftJoinedRowData,
   rowsJoinedAt,
+  rowsJoinedAtClosureOf,
+  rowsJoinedAtLinksOf,
   rowsJoinedWhere,
   rowsLeftJoinedWhere,
-  rowsReached,
   type SameFields,
 } from "./joins.ts";
 import { rowsAtMost, rowsLacking, rowsUnion, rowsWhere, rowsWithin } from "./kept-rows.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
-import type { ComparedValue } from "./row-fields.ts";
 import { type HeldObjectData, rowsOfFunction, rowsOfObjects, rowsOfSchema } from "./rows-of-links.ts";
 import { linksAt, rowsTaking } from "./taken-fields.ts";
 import { type LinkedByItemsAt, rowsUnnestedAt, type UnnestedRowData } from "./unnesting.ts";
+import type { ComparedValue } from "./value-objects.ts";
 
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
@@ -83,8 +84,8 @@ export type OptionalField<F extends ValueMap> = {
 }[keyof F & string];
 
 /**
- * why: a class with a private field and not a pair, so that a pair written out, whose names the types
- * have not held to the fields of each side, is not taken.
+ * why: a class with a private field and not the object of the two names, so that an object written out,
+ * whose names the types have not held to the fields of each side, is not taken.
  */
 export class SameFieldsTold {
   readonly #sameFields: SameFields;
@@ -108,12 +109,8 @@ export class SameFieldsTold {
  */
 export class JoinedSides<out F extends ValueMap, in out G extends ValueMap> {
   same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(field: N, rightField: M): SameFieldsTold {
-    return new SameFieldsTold([field, rightField]);
+    return new SameFieldsTold(fieldsHoldingSame(field, rightField));
   }
-}
-
-function fieldsJoinedOf([first, ...others]: readonly [SameFieldsTold, ...SameFieldsTold[]]): FieldsJoined {
-  return [first.sameFields, ...others.map(({ sameFields }) => sameFields)];
 }
 
 /**
@@ -163,14 +160,16 @@ export class TakenFields<F extends ValueMap, G extends ValueMap> {
 
 /** why: it is bound to no store, so a module declares the rows it reads with no queryable at hand. */
 export class Rows<F extends ValueMap> {
-  readonly expression: RowsExpression<F>;
+  readonly expression: RowsExpression;
 
-  constructor(expression: RowsExpression<F>) {
+  constructor(expression: RowsExpression) {
     this.expression = expression;
   }
 
   get rowSchema(): SchemaObject<F> {
-    return this.expression.rowSchema;
+    // why: the method that declared the rows tells the compiler their fields, and the expression holds the
+    // schema that its object links to, with no fields told.
+    return this.expression.rowSchema as SchemaObject<F>;
   }
 
   rowsTaking<G extends ValueMap>(
@@ -224,18 +223,18 @@ export class Rows<F extends ValueMap> {
   }
 
   rowsJoinedAtLinksOf<N extends string>(this: Rows<F & LinkedRow<N>>, field: N): Rows<JoinedRowData<F, unknown>> {
-    return new Rows(rowsReached(this.expression, field, "links"));
+    return new Rows(rowsJoinedAtLinksOf(this.expression, field));
   }
 
   rowsJoinedAtClosureOf<N extends string>(this: Rows<F & LinkedRow<N>>, field: N): Rows<JoinedRowData<F, unknown>> {
-    return new Rows(rowsReached(this.expression, field, "closure"));
+    return new Rows(rowsJoinedAtClosureOf(this.expression, field));
   }
 
   rowsJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
   ): Rows<JoinedRowData<F, EncodedObject<G>>> {
-    const same = fieldsJoinedOf(sameFieldsOf(new JoinedSides()));
+    const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
     return new Rows(rowsJoinedWhere(this.expression, right.expression, same));
   }
 
@@ -243,7 +242,7 @@ export class Rows<F extends ValueMap> {
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
   ): Rows<LeftJoinedRowData<F, EncodedObject<G>>> {
-    const same = fieldsJoinedOf(sameFieldsOf(new JoinedSides()));
+    const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
     return new Rows(rowsLeftJoinedWhere(this.expression, right.expression, same));
   }
 
@@ -270,10 +269,10 @@ export class Rows<F extends ValueMap> {
 }
 
 export class GroupedRows<F extends ValueMap> {
-  readonly #rows: RowsExpression<F>;
+  readonly #rows: RowsExpression;
   readonly #field: string;
 
-  constructor(rows: RowsExpression<F>, field: string) {
+  constructor(rows: RowsExpression, field: string) {
     this.#rows = rows;
     this.#field = field;
   }

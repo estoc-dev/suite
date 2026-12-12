@@ -7,7 +7,7 @@ import type { Statement } from "./statement.ts";
 
 type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
 
-type ReachedRows = Extract<RowsExpression, { readonly of: "rowsReached" }>;
+type ReachedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAtLinksOf" | "rowsJoinedAtClosureOf" }>;
 
 type RowsJoinedBySame = Extract<RowsExpression, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
 
@@ -34,7 +34,8 @@ function keysJoinedOf(left: RowsExpression, right: RowsExpression, statement: St
 }
 
 export function sqlRowsJoined(expression: JoinedRows, statement: Statement): Sql {
-  const { left, field, right } = expression;
+  const { left, right } = expression;
+  const { field } = expression.object.data;
   const keys = keysJoinedOf(left, right, statement);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
@@ -48,7 +49,9 @@ export function sqlRowsJoined(expression: JoinedRows, statement: Statement): Sql
     JOIN ${statement.nameRows(right)} rightRow ON ${linked}`;
 }
 
-export function sqlRowsReached({ left, field, reach }: ReachedRows, statement: Statement): Sql {
+export function sqlRowsReached(expression: ReachedRows, statement: Statement): Sql {
+  const { left } = expression;
+  const { field } = expression.object.data;
   const leftRows = statement.nameRows(left);
   const links = statement.nameTable(linksOfBlobsTable);
   const columns = [
@@ -59,7 +62,7 @@ export function sqlRowsReached({ left, field, reach }: ReachedRows, statement: S
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${leftRows} leftRow
-    JOIN (${reach === "links" ? sql`SELECT blob, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached
+    JOIN (${expression.of === "rowsJoinedAtLinksOf" ? sql`SELECT blob, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached
       ON reached.blob = leftRow.${columnOf(field)}`;
 }
 
@@ -72,7 +75,7 @@ export function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Sta
     ...keys.columns,
   ];
   const holdingSame = same.map(
-    ([field, rightField]) => sql`rightRow.${columnOf(rightField)} = leftRow.${columnOf(field)}`,
+    ({ data }) => sql`rightRow.${columnOf(data.rightField)} = leftRow.${columnOf(data.field)}`,
   );
   return sql`
     SELECT ${joined(columns, ", ")}

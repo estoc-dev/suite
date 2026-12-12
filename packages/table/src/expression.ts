@@ -55,19 +55,20 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
     case "rowsOfFunction":
     case "rowsOfObjects":
       return true;
-    case "rowsReached":
+    case "rowsJoinedAtLinksOf":
+    case "rowsJoinedAtClosureOf":
       return field === "right";
     case "rowsTaking": {
-      const taken = rows.taken.find(([rowField]) => rowField === field)?.[1];
-      if (taken?.take === "field") return linksToBlobsAt(rows.rows, taken.name);
-      if (taken?.take !== "fieldAt") return false;
-      const rowsRead = rows.rows.rowsLinkedAt(taken.link);
-      return rowsRead !== undefined && linksToBlobsAt(rowsRead, taken.name);
+      const takenField = rows.taken.find(({ object }) => object.data.rowField === field);
+      if (takenField?.of === "field") return linksToBlobsAt(rows.rows, takenField.object.data.name);
+      if (takenField?.of !== "fieldAt") return false;
+      const rowsRead = rows.rows.rowsLinkedAt(takenField.object.data.link);
+      return rowsRead !== undefined && linksToBlobsAt(rowsRead, takenField.object.data.name);
     }
     case "rowsUnion":
       return rows.rows.every((each) => linksToBlobsAt(each, field));
     case "rowsUnnestedAt":
-      return field === "item" && linksToBlobsAt(rows.rows, rows.field);
+      return field === "item" && linksToBlobsAt(rows.rows, rows.object.data.field);
     case "rowsOfEachGroup":
       return linksToBlobsAt(rows.rows, field);
     default:
@@ -152,8 +153,11 @@ function requireStatementOf(expression: RowsExpression): void {
     case "rowsUnion":
       requireOneGroupingIn(expression);
       break;
-    case "rowsReached":
-      requireBlobsLinkedAt(expression.left, expression.field, `rows are joined at the ${expression.reach} of`);
+    case "rowsJoinedAtLinksOf":
+      requireBlobsLinkedAt(expression.left, expression.object.data.field, "rows are joined at the links of");
+      break;
+    case "rowsJoinedAtClosureOf":
+      requireBlobsLinkedAt(expression.left, expression.object.data.field, "rows are joined at the closure of");
       break;
     case "rowsLeftJoinedWhere":
       requireGroupsOfRightReadOnLeft(expression);

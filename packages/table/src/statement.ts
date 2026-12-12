@@ -93,7 +93,8 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
       return sqlLinked(expression, sqlRowsTaken(expression, statement));
     case "rowsJoinedAt":
       return sqlLinked(expression, sqlRowsJoined(expression, statement));
-    case "rowsReached":
+    case "rowsJoinedAtLinksOf":
+    case "rowsJoinedAtClosureOf":
       return sqlLinked(expression, sqlRowsReached(expression, statement));
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere":

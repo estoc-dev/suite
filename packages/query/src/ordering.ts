@@ -1,8 +1,9 @@
-import type { EncodedObject, LinkValue, SchemaObject, ValueMap } from "@estoc/object";
-import { integer, link, schema } from "@estoc/schema";
+import { type EncodedObject, encodeObject, type LinkValue, type ValueMap } from "@estoc/object";
+import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { DeclaredRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
-import { fieldOf, sharedRowSchema } from "./row-fields.ts";
+import { LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
+import { fieldOf } from "./row-fields.ts";
 
 /**
  * why: one schema for the rows of every ordering, as for the rows of every join. Which rows are
@@ -24,23 +25,32 @@ export const ascending = <N extends string>(field: N): OrderingField<N> => ({ fi
 
 export const descending = <N extends string>(field: N): OrderingField<N> => ({ field, direction: "descending" });
 
+const directedFieldSchemas = {
+  ascending: schema("Ascending Field", { field: string() }),
+  descending: schema("Descending Field", { field: string() }),
+};
+
+export type DirectedField = VariantOf<typeof directedFieldSchemas>;
+
+const rowsOrderedByKind = schema("Rows Ordered By", { rows: link(), by: array(link()) });
+
 /**
  * - why: the order is held by the rows it gives, each under `index`, and not by the place a row is read
  *   at, so what reads a part of the order compares that field as any other.
  * - must: which value goes first is the queryable's to tell, and it puts the rows in one order each time
  *   it reads a snapshot, also those that hold the same under each field of `by`.
  */
-class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<F> {
+class RowsOrderedBy extends DeclaredRows<DataOf<typeof rowsOrderedByKind>> {
   readonly of = "rowsOrderedBy";
   readonly rows: RowsExpression;
-  readonly rowSchema: SchemaObject<F>;
-  readonly by: readonly OrderingField[];
+  readonly rowSchema = orderedRowSchema;
+  readonly by: readonly DirectedField[];
 
-  constructor(rowSchema: SchemaObject<F>, rows: RowsExpression, by: readonly OrderingField[]) {
-    super([rows]);
-    this.rowSchema = rowSchema;
-    this.rows = rows;
-    this.by = by;
+  constructor(object: EncodedObject<DataOf<typeof rowsOrderedByKind>>, linked: LinkedObjects) {
+    super(object, linked);
+    this.rows = linked.rowsAt(object.data.rows);
+    this.by = object.data.by.map((directedField) => linked.variantAt(directedField, directedFieldSchemas));
+    for (const directedField of this.by) fieldOf(this.rows.rowSchema, directedField.object.data.field);
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {
@@ -54,10 +64,10 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<F> {
 
 export type { RowsOrderedBy };
 
-export function rowsOrderedBy<F extends ValueMap>(
-  rows: RowsExpression<F>,
-  by: readonly OrderingField[],
-): RowsOrderedBy<OrderedRowData<F>> {
-  for (const { field } of by) fieldOf(rows.rowSchema, field);
-  return new RowsOrderedBy(sharedRowSchema(orderedRowSchema), rows, by);
+export function rowsOrderedBy(rows: RowsExpression, by: readonly OrderingField[]): RowsOrderedBy {
+  const directedFields = by.map(({ field, direction }) => encodeObject(directedFieldSchemas[direction], { field }));
+  return new RowsOrderedBy(
+    encodeObject(rowsOrderedByKind, { rows: linkTo(rows.object), by: directedFields.map(linkTo) }),
+    new LinkedObjects([rows], directedFields),
+  );
 }

@@ -1,23 +1,37 @@
-import type { SchemaObject, ValueMap } from "@estoc/object";
+import { blobsOf, type EncodedObject, linkOf, type SchemaObject, type ValueMap } from "@estoc/object";
 import type { RowsExpression } from "./expression.ts";
+import type { LinkedObjects } from "./linked-objects.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
 /**
- * why: a private field, and the class of each kind exported as a type alone, so the compiler takes no
- * object written out for rows declared, and another module makes them by the function beside the class,
- * which holds each field named to the rows read. A queryable reads them without checking them again.
+ * - why: a private field, and the class of each kind exported as a type alone, so the compiler takes no
+ *   object written out for rows declared, and another module makes them by the function beside the class.
+ * - why: made of the object that declares them and of what its links lead to, and of nothing else, so rows
+ *   hold what their object tells alone. The class of each kind holds each field that the object names to
+ *   the rows it links to, and a queryable reads them without checking them again.
  */
-export abstract class DeclaredRows<F extends ValueMap = ValueMap> {
+export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
-  abstract readonly rowSchema: SchemaObject<F>;
-  readonly #rowsRead: readonly RowsExpression[];
+  abstract readonly rowSchema: SchemaObject;
+  readonly object: EncodedObject<D>;
+  readonly #linked: LinkedObjects;
 
-  constructor(rowsRead: readonly RowsExpression[]) {
-    this.#rowsRead = rowsRead;
+  constructor(object: EncodedObject<D>, linked: LinkedObjects) {
+    this.object = object;
+    this.#linked = linked;
   }
 
   get rowsRead(): readonly RowsExpression[] {
-    return this.#rowsRead;
+    return this.#linked.rowsLinkedBy(this.object);
+  }
+
+  /**
+   * must: a store holds what a link that rows are compared with leads to before it takes these, as that
+   * blob is in the closure of the object and is not among them.
+   */
+  get blobs(): Uint8Array[] {
+    const blobs = [...blobsOf(this.object), ...this.#linked.blobsLinkedBy(this.object)];
+    return [...new Map(blobs.map((bytes) => [linkOf(bytes), bytes])).values()];
   }
 
   abstract rowsLinkedAt(field: string): RowsExpression | undefined;

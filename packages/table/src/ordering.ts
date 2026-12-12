@@ -11,11 +11,13 @@ type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
  * order each time they are read. They go by their links last, as a schema may have no field to go by.
  */
 export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement): Sql {
-  const others = fieldNamesOf(rows.rowSchema).filter((name) => by.every(({ field }) => field !== name));
+  const others = fieldNamesOf(rows.rowSchema).filter((name) => by.every(({ object }) => object.data.field !== name));
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
   const values = [
-    ...by.map(({ field, direction }) =>
-      direction === "descending" ? sql`ordered.${columnOf(field)} DESC` : sql`ordered.${columnOf(field)}`,
+    ...by.map(({ of, object }) =>
+      of === "descending"
+        ? sql`ordered.${columnOf(object.data.field)} DESC`
+        : sql`ordered.${columnOf(object.data.field)}`,
     ),
     ...others.map((field) => sql`ordered.${columnOf(field)}`),
   ];

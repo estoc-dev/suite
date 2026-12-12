@@ -2,11 +2,14 @@ import {
   decodeSchemaObject,
   type EncodedObject,
   encodeObject,
+  type Link,
   LinkValue,
+  linkOf,
   rootSchema,
   type SchemaObject,
 } from "@estoc/object";
-import { array, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
+import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
+import { closureIn } from "@estoc/store";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
@@ -27,7 +30,6 @@ import {
   type RowsExpression,
   rowsInIndexOrder,
   rowsOrderedAs,
-  type TakenField,
   type TakenFields,
   type UnnestedRowData,
   unnestedRowSchema,
@@ -62,6 +64,27 @@ const otherReceiptsOfParcels = heldBlobs
   .rowsOf(schema("Other Receipt", { parcel: link<Parcel>(), at: integer() }))
   .rowsJoinedAt("parcel", parcels);
 const moment = schema("Moment", { at: integer() });
+
+type Declared = { readonly expression: RowsExpression };
+
+const linkTo = ({ expression }: Declared) => new LinkValue(expression.object.link);
+
+const declaredBy = ({ expression }: Declared) => ({
+  schema: expression.object.schema.title,
+  data: expression.object.data,
+});
+
+const takenBy = ({ expression }: Declared) =>
+  expression.of === "rowsTaking"
+    ? expression.taken
+        .map(({ of, object }) => ({ of, ...object.data }))
+        .toSorted((one, other) => one.rowField.localeCompare(other.rowField))
+    : [];
+
+const sameIn = ({ expression }: Declared) =>
+  expression.of === "rowsJoinedWhere" || expression.of === "rowsLeftJoinedWhere"
+    ? expression.same.map(({ data }) => data).toSorted((one, other) => one.field.localeCompare(other.field))
+    : [];
 
 describe("the rows of a schema", () => {
   it("are those of one that has fields, and so not of the root schema, where the types are checked", () => {
@@ -127,9 +150,9 @@ describe("rows taken of others", () => {
 
   it("take a field that the rows read may leave out for a field they may leave out themselves, and for no other", () => {
     const weighed = schema("Weighed", { weight: optional(integer()) });
-    expect(parcels.rowsTaking(weighed, (taking) => [taking.field("weight", "weight")]).expression).toMatchObject({
-      taken: [["weight", { take: "field", name: "weight" }]],
-    });
+    expect(takenBy(parcels.rowsTaking(weighed, (taking) => [taking.field("weight", "weight")]))).toEqual([
+      { of: "field", rowField: "weight", name: "weight" },
+    ]);
     // @ts-expect-error a parcel may leave out its weight, and a moment holds `at`.
     expect(() => parcels.rowsTaking(moment, (taking) => [taking.field("at", "weight")])).toThrow(
       "the field at of Moment takes the field weight, which a row of Parcel may leave out",
@@ -150,10 +173,8 @@ describe("rows taken of others", () => {
   it("take a link named as the schema is made for a link to what each link of the schema leads to, and for no other, which the types alone refuse", () => {
     const linkingAt = (name: string) => heldBlobs.rowsOf(schema("Linking", { [name]: link<Parcel>() }));
     expect(
-      linkingAt("parcel").rowsTaking(parcelOfReceipt, (taking) => [taking.field("parcel", "parcel")]).expression,
-    ).toMatchObject({
-      taken: [["parcel", { take: "field", name: "parcel" }]],
-    });
+      takenBy(linkingAt("parcel").rowsTaking(parcelOfReceipt, (taking) => [taking.field("parcel", "parcel")])),
+    ).toEqual([{ of: "field", rowField: "parcel", name: "parcel" }]);
     const linkingAlsoAt = (name: string) =>
       heldBlobs.rowsOf(schema("Linking Also", { [name]: link<Parcel>(), to: link() }));
     expect(() =>
@@ -174,10 +195,13 @@ describe("rows taken of others", () => {
   it("take a field named as the schema is made for the type that each of its fields holds, and for no other, which the types refuse as well", () => {
     const names = ["first", "second"];
     const counts = heldBlobs.rowsOf(schema("Counts", Object.fromEntries(names.map((name) => [name, integer()]))));
-    expect(counts.rowsTaking(moment, (taking) => [taking.field("at", "second")]).expression).toMatchObject({
-      taken: [["at", { take: "field", name: "second" }]],
+    expect(takenBy(counts.rowsTaking(moment, (taking) => [taking.field("at", "second")]))).toEqual([
+      { of: "field", rowField: "at", name: "second" },
+    ]);
+    expect(declaredBy(counts.rowsWithin("first", 0, 9))).toMatchObject({
+      schema: "Rows Within",
+      data: { field: "first" },
     });
-    expect(counts.rowsWithin("first", 0, 9).expression).toMatchObject({ of: "rowsWithin", field: "first" });
     expect(() =>
       counts.rowsTaking(schema("Label", { label: string() }), (taking) => [
         // @ts-expect-error each field of the rows holds an integer.
@@ -201,14 +225,13 @@ describe("rows taken of others", () => {
     );
   });
 
-  it("are not declared with a field told twice what it takes", () => {
+  it("are not declared with a field told to take two things, and are with one told the same twice", () => {
     expect(() =>
-      parcels.rowsTaking(takenParcel, (taking) => [
-        taking.field("to", "to"),
-        taking.field("to", "to"),
-        taking.link("parcel"),
-      ]),
+      parcels.rowsTaking(takenParcel, (taking) => [taking.field("to", "to"), taking.link("to"), taking.link("parcel")]),
     ).toThrow("the field to of Taken Parcel is told twice what it takes");
+    expect(
+      linkTo(parcels.rowsTaking(destination, (taking) => [taking.field("to", "to"), taking.field("to", "to")])),
+    ).toEqual(linkTo(destinations));
   });
 
   it("are held to both schemas in a field written out as well, where the types are checked", () => {
@@ -248,13 +271,11 @@ describe("rows taken of others", () => {
       ]);
     expect(receivedOf(receiptsOfParcels).rowSchema).toBe(received);
     const ofCompared = receivedOf(receiptsOfParcels.rowsWhere("right", new LinkValue(parcel.link)));
-    expect(ofCompared.expression).toMatchObject({
-      taken: [
-        ["at", { take: "fieldAt", link: "left", name: "at" }],
-        ["note", { take: "fieldAt", link: "right", name: "note" }],
-        ["receipt", { take: "field", name: "left" }],
-      ],
-    });
+    expect(takenBy(ofCompared)).toEqual([
+      { of: "fieldAt", rowField: "at", link: "left", name: "at" },
+      { of: "fieldAt", rowField: "note", link: "right", name: "note" },
+      { of: "field", rowField: "receipt", name: "left" },
+    ]);
   });
 
   it("take no field of what a link leads to where the rows read say of no link what it leads to, which the types refuse as well", () => {
@@ -311,11 +332,13 @@ describe("the rows a function gives of each member", () => {
 
   it("are told by the name of the function, and the expression holds nothing else of it", () => {
     const destinationLinks = parcels.linksAt("to");
-    expect(destinationLinks.rowsOfFunction(destinationOfBlob).expression).toEqual({
-      of: "rowsOfFunction",
-      links: destinationLinks.expression,
-      name: destinationOfBlob.name,
-      rowSchema: destination,
+    expect(declaredBy(destinationLinks.rowsOfFunction(destinationOfBlob))).toEqual({
+      schema: "Rows Of Function",
+      data: {
+        links: linkTo(destinationLinks),
+        name: destinationOfBlob.name,
+        rowSchema: new LinkValue(destination.link),
+      },
     });
   });
 
@@ -339,7 +362,10 @@ describe("rows joined at a link to others", () => {
   it("are joined rows, which the types say link to a row of each side", () => {
     expect(receiptsOfParcels.rowSchema).toBe(joinedRowSchema);
     expectTypeOf(receiptsOfParcels).toEqualTypeOf<Rows<JoinedRowData<DataOf<typeof receipt>, Parcel>>>();
-    expect(receiptsOfParcels.expression).toMatchObject({ of: "rowsJoinedAt", field: "parcel" });
+    expect(declaredBy(receiptsOfParcels)).toEqual({
+      schema: "Rows Joined At",
+      data: { left: linkTo(receipts), field: "parcel", right: linkTo(parcels) },
+    });
   });
 
   it("are joined rows as well where they reach the links or the closure of what the rows link to, and the types say of the right of those that it links to anything", () => {
@@ -347,8 +373,9 @@ describe("rows joined at a link to others", () => {
     expect([ofLinks.rowSchema, ofClosure.rowSchema]).toEqual([joinedRowSchema, joinedRowSchema]);
     expectTypeOf(ofLinks).toEqualTypeOf<Rows<JoinedRowData<DataOf<typeof receipt>, unknown>>>();
     expectTypeOf(ofClosure).toEqualTypeOf(ofLinks);
-    expect(ofLinks.expression).toMatchObject({ of: "rowsReached", field: "parcel", reach: "links" });
-    expect(ofClosure.expression).toMatchObject({ of: "rowsReached", field: "parcel", reach: "closure" });
+    const reached = { left: linkTo(receipts), field: "parcel" };
+    expect(declaredBy(ofLinks)).toEqual({ schema: "Rows Joined At Links Of", data: reached });
+    expect(declaredBy(ofClosure)).toEqual({ schema: "Rows Joined At Closure Of", data: reached });
   });
 
   it("give no field of what they reach to rows taken of them, which the types refuse as well", () => {
@@ -389,28 +416,30 @@ describe("rows joined where fields hold the same", () => {
   it("are joined rows, which the types say link to a row of each side", () => {
     expect(receiptsAtOnce.rowSchema).toBe(joinedRowSchema);
     expectTypeOf(receiptsAtOnce).toEqualTypeOf<Rows<JoinedRowData<DataOf<typeof receipt>, Parcel>>>();
-    expect(receiptsAtOnce.expression).toEqual({
-      of: "rowsJoinedWhere",
-      rowSchema: joinedRowSchema,
-      left: receipts.expression,
-      right: parcels.expression,
-      same: [["at", "at"]],
+    expect(declaredBy(receiptsAtOnce)).toMatchObject({
+      schema: "Rows Joined Where",
+      data: { left: linkTo(receipts), right: linkTo(parcels) },
     });
+    expect(sameIn(receiptsAtOnce)).toEqual([{ field: "at", rightField: "at" }]);
   });
 
-  it("hold each two fields told, in the order they were told in", () => {
+  it("hold each two fields told, whatever order they were told in", () => {
     const sentBack = parcels.rowsJoinedWhere(parcels, (sides) => [
       sides.same("to", "from"),
       sides.same("at", "weight"),
       sides.same("note", "note"),
     ]);
-    expect(sentBack.expression).toMatchObject({
-      same: [
-        ["to", "from"],
-        ["at", "weight"],
-        ["note", "note"],
-      ],
-    });
+    expect(sameIn(sentBack)).toEqual([
+      { field: "at", rightField: "weight" },
+      { field: "note", rightField: "note" },
+      { field: "to", rightField: "from" },
+    ]);
+    const toldBackwards = parcels.rowsJoinedWhere(parcels, (sides) => [
+      sides.same("note", "note"),
+      sides.same("at", "weight"),
+      sides.same("to", "from"),
+    ]);
+    expect(linkTo(toldBackwards)).toEqual(linkTo(sentBack));
   });
 
   it("are told the fields that hold the same by a function for the sides it was written for alone, where the types are checked", () => {
@@ -423,7 +452,9 @@ describe("rows joined where fields hold the same", () => {
 
   it("are not declared where no two fields are told to hold the same, which the types refuse", () => {
     // @ts-expect-error no two fields are told to hold the same.
-    expect(() => receipts.rowsJoinedWhere(parcels, () => [])).toThrow();
+    expect(() => receipts.rowsJoinedWhere(parcels, () => [])).toThrow(
+      "rows are joined where fields hold the same, and no two fields are told here",
+    );
   });
 
   it("are not declared by two fields that hold different types, which the types refuse as well", () => {
@@ -485,18 +516,18 @@ describe("rows left joined where fields hold the same", () => {
     expect(receiptsWithParcels.rowSchema).toBe(leftJoinedRowSchema);
     expect(leftJoinedRowSchema.link).not.toBe(joinedRowSchema.link);
     expectTypeOf(receiptsWithParcels).toEqualTypeOf<Rows<LeftJoinedRowData<DataOf<typeof receipt>, Parcel>>>();
-    expect(receiptsWithParcels.expression).toEqual({
-      of: "rowsLeftJoinedWhere",
-      rowSchema: leftJoinedRowSchema,
-      left: receipts.expression,
-      right: parcels.expression,
-      same: [["at", "at"]],
+    expect(declaredBy(receiptsWithParcels)).toMatchObject({
+      schema: "Rows Left Joined Where",
+      data: { left: linkTo(receipts), right: linkTo(parcels) },
     });
+    expect(sameIn(receiptsWithParcels)).toEqual([{ field: "at", rightField: "at" }]);
   });
 
   it("are not declared where no two fields are told to hold the same, and are refused as the other joined rows are", () => {
     // @ts-expect-error no two fields are told to hold the same.
-    expect(() => receipts.rowsLeftJoinedWhere(parcels, () => [])).toThrow();
+    expect(() => receipts.rowsLeftJoinedWhere(parcels, () => [])).toThrow(
+      "rows are joined where fields hold the same, and no two fields are told here",
+    );
     // @ts-expect-error a receipt holds an integer under `at`, and a parcel a link under `to`.
     expect(() => receipts.rowsLeftJoinedWhere(parcels, (sides) => [sides.same("at", "to")])).toThrow(
       "a row of Receipt holds integer under at and one of Parcel holds link under to",
@@ -560,9 +591,33 @@ describe("rows where a field holds a value", () => {
 
   it("are not declared with a field that holds what is not compared, which the types refuse as well", () => {
     // @ts-expect-error an array is not compared.
-    expect(() => parcels.rowsWhere("stops", [])).toThrow(
+    expect(() => parcels.rowsWhere("stops", "there")).toThrow(
       "a row of Parcel holds array of string under stops, and what is compared is a link, a string, an integer or a boolean",
     );
+  });
+
+  it("are not declared with a value that is not compared, which the types refuse as well", () => {
+    // @ts-expect-error an array is not compared.
+    expect(() => parcels.rowsWhere("stops", [])).toThrow(
+      "what is compared is a link, a string, an integer or a boolean, and the value given is none",
+    );
+  });
+
+  it("are compared with the value that an object of its type holds, which they link to", () => {
+    const flagged = heldBlobs.rowsOf(schema("Flagged", { flagged: boolean() }));
+    const toParcel = new LinkValue(parcel.link);
+    const valueComparedIn = ({ expression }: Declared) =>
+      expression.of === "rowsWhere" && expression.value.object.link === expression.object.data.value.link
+        ? { schema: expression.value.object.schema.title, data: expression.value.object.data }
+        : undefined;
+    expect(valueComparedIn(parcels.rowsWhere("to", toParcel))).toEqual({ schema: "Link", data: { link: toParcel } });
+    expect(valueComparedIn(parcels.rowsWhere("note", "late"))).toEqual({ schema: "String", data: { string: "late" } });
+    expect(valueComparedIn(parcels.rowsWhere("at", 1))).toEqual({ schema: "Integer", data: { integer: 1 } });
+    expect(valueComparedIn(flagged.rowsWhere("flagged", true))).toEqual({ schema: "Boolean", data: { boolean: true } });
+    expect(declaredBy(parcels.rowsWhere("at", 1))).toMatchObject({
+      schema: "Rows Where",
+      data: { rows: linkTo(parcels), field: "at" },
+    });
   });
 
   it("are not declared with a value of another type than the field holds, which the types refuse as well", () => {
@@ -572,13 +627,11 @@ describe("rows where a field holds a value", () => {
 
   it("are not declared with a number that no object holds", () => {
     for (const value of [1.5, 2 ** 53, -(2 ** 53), Number.NaN, Number.POSITIVE_INFINITY])
-      expect(() => parcels.rowsWhere("at", value)).toThrow(
-        "a row of Parcel holds integer under at, and the value given is a number that no object holds",
-      );
+      expect(() => parcels.rowsWhere("at", value)).toThrow("a number is an integer of magnitude up to 2^53 - 1");
   });
 
   it("are not declared with a string that holds a lone surrogate", () => {
-    expect(() => parcels.rowsWhere("note", "\u{1F600}".slice(0, 1))).toThrow("holds a lone surrogate");
+    expect(() => parcels.rowsWhere("note", "\u{1F600}".slice(0, 1))).toThrow("a string holds no lone surrogate");
   });
 });
 
@@ -586,11 +639,9 @@ describe("rows within a range of a field", () => {
   it("are of the schema of the rows compared", () => {
     expect(parcels.rowsWithin("at", 0, 9).rowSchema).toBe(parcel);
     expectTypeOf(parcels.rowsWithin("at", 0, 9)).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
-    expect(parcels.rowsWithin("at", 9, 0).expression).toMatchObject({
-      of: "rowsWithin",
-      field: "at",
-      start: 9,
-      end: 0,
+    expect(declaredBy(parcels.rowsWithin("at", 9, 0))).toEqual({
+      schema: "Rows Within",
+      data: { rows: linkTo(parcels), field: "at", start: 9, end: 0 },
     });
   });
 
@@ -604,8 +655,8 @@ describe("rows within a range of a field", () => {
   });
 
   it("are not declared from or to a number that no object holds", () => {
+    const refusal = "a number is an integer of magnitude up to 2^53 - 1";
     for (const bound of [1.5, 2 ** 53, -(2 ** 53), Number.NaN, Number.POSITIVE_INFINITY]) {
-      const refusal = `a range is from one integer to another, and ${bound} is none an object holds`;
       expect(() => parcels.rowsWithin("at", bound, 9)).toThrow(refusal);
       expect(() => parcels.rowsWithin("at", 0, bound)).toThrow(refusal);
     }
@@ -631,21 +682,24 @@ describe("rows where one field holds at most what another does", () => {
     const delivered = legs.rowsAtMost("received", "sent");
     expect(delivered.rowSchema).toBe(leg);
     expectTypeOf(delivered).toEqualTypeOf<Rows<DataOf<typeof leg>>>();
-    expect(delivered.expression).toEqual({
-      of: "rowsAtMost",
-      rows: legs.expression,
-      rowSchema: leg,
-      field: "received",
-      boundField: "sent",
+    expect(declaredBy(delivered)).toEqual({
+      schema: "Rows At Most",
+      data: { rows: linkTo(legs), field: "received", boundField: "sent" },
     });
   });
 
   it("are declared by fields that may be left out, by links whatever each is said to lead to, also in an array or a set", () => {
-    expect(legs.rowsAtMost("sent", "received").expression).toMatchObject({ field: "sent", boundField: "received" });
-    expect(legs.rowsAtMost("from", "to").expression).toMatchObject({ field: "from", boundField: "to" });
-    expect(legs.rowsAtMost("stops", "marks").expression).toMatchObject({ field: "stops", boundField: "marks" });
-    expect(legs.rowsAtMost("parcels", "scans").expression).toMatchObject({ field: "parcels", boundField: "scans" });
-    expect(legs.rowsAtMost("checks", "seals").expression).toMatchObject({ field: "checks", boundField: "seals" });
+    expect(declaredBy(legs.rowsAtMost("sent", "received")).data).toMatchObject({
+      field: "sent",
+      boundField: "received",
+    });
+    expect(declaredBy(legs.rowsAtMost("from", "to")).data).toMatchObject({ field: "from", boundField: "to" });
+    expect(declaredBy(legs.rowsAtMost("stops", "marks")).data).toMatchObject({ field: "stops", boundField: "marks" });
+    expect(declaredBy(legs.rowsAtMost("parcels", "scans")).data).toMatchObject({
+      field: "parcels",
+      boundField: "scans",
+    });
+    expect(declaredBy(legs.rowsAtMost("checks", "seals")).data).toMatchObject({ field: "checks", boundField: "seals" });
   });
 
   it("are not declared by two fields that hold different types, which the types refuse as well", () => {
@@ -689,11 +743,9 @@ describe("rows that lack a value under a field", () => {
     const weightless = parcels.rowsLacking("weight");
     expect(weightless.rowSchema).toBe(parcel);
     expectTypeOf(weightless).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
-    expect(weightless.expression).toEqual({
-      of: "rowsLacking",
-      rows: parcels.expression,
-      rowSchema: parcel,
-      field: "weight",
+    expect(declaredBy(weightless)).toEqual({
+      schema: "Rows Lacking",
+      data: { rows: linkTo(parcels), field: "weight" },
     });
   });
 
@@ -707,7 +759,7 @@ describe("rows that lack a value under a field", () => {
   it("are declared of rows left joined, by the link of the row on the right, and give the rows on the left", () => {
     const leftJoined = receipts.rowsLeftJoinedWhere(parcels, (sides) => [sides.same("at", "at")]);
     const unmatched = leftJoined.rowsLacking("right");
-    expect(unmatched.expression).toMatchObject({ of: "rowsLacking", field: "right" });
+    expect(declaredBy(unmatched)).toMatchObject({ schema: "Rows Lacking", data: { field: "right" } });
     expect(unmatched.expression.rowsLinkedAt("left")).toBe(receipts.expression);
     // @ts-expect-error each left joined row holds the link of the row on the left.
     expect(() => leftJoined.rowsLacking("left")).toThrow("each row of Left Joined Row holds a value under left");
@@ -724,14 +776,14 @@ describe("rows put in order", () => {
     expectTypeOf(destinations.orderedBy()).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof destination>>>>();
   });
 
-  it("hold the fields asked for alone, each in the direction asked for", () => {
-    expect(parcels.orderedBy(descending("weight"), ascending("at")).expression).toMatchObject({
-      by: [
-        { field: "weight", direction: "descending" },
-        { field: "at", direction: "ascending" },
-      ],
-    });
-    expect(parcels.orderedBy().expression).toMatchObject({ by: [] });
+  it("hold the fields asked for alone, each in the direction asked for, in the order asked for", () => {
+    const byOf = ({ expression }: Declared) =>
+      expression.of === "rowsOrderedBy" ? expression.by.map(({ of, object }) => ({ of, ...object.data })) : undefined;
+    expect(byOf(parcels.orderedBy(descending("weight"), ascending("at")))).toEqual([
+      { of: "descending", field: "weight" },
+      { of: "ascending", field: "at" },
+    ]);
+    expect(byOf(parcels.orderedBy())).toEqual([]);
   });
 
   it("are not declared by a field that the rows have not, which the types refuse as well", () => {
@@ -765,13 +817,10 @@ describe("rows put in order", () => {
       taking.field("index", "index"),
       taking.fieldAt("at", "row", "at"),
     ]);
-    expect(taken.expression).toMatchObject({
-      of: "rowsTaking",
-      taken: [
-        ["index", { take: "field", name: "index" }],
-        ["at", { take: "fieldAt", link: "row", name: "at" }],
-      ] satisfies TakenField[],
-    });
+    expect(takenBy(taken)).toEqual([
+      { of: "fieldAt", rowField: "at", link: "row", name: "at" },
+      { of: "field", rowField: "index", name: "index" },
+    ]);
     expect(() =>
       compared.rowsTaking(momentAtIndex, (taking) => [
         taking.field("index", "index"),
@@ -804,11 +853,9 @@ describe("the rows unnested of an array or a set of links", () => {
     expect(stops.rowSchema).toBe(unnestedRowSchema);
     expectTypeOf(stops).toEqualTypeOf<Rows<UnnestedRowData<DataOf<typeof route>, Parcel>>>();
     expectTypeOf(routes.rowsUnnestedAt("hubs")).toEqualTypeOf<Rows<UnnestedRowData<DataOf<typeof route>>>>();
-    expect(stops.expression).toEqual({
-      of: "rowsUnnestedAt",
-      rows: routes.expression,
-      rowSchema: unnestedRowSchema,
-      field: "stops",
+    expect(declaredBy(stops)).toEqual({
+      schema: "Rows Unnested At",
+      data: { rows: linkTo(routes), field: "stops" },
     });
   });
 
@@ -838,13 +885,10 @@ describe("the rows unnested of an array or a set of links", () => {
     const taken = stops
       .rowsWhere("index", 0)
       .rowsTaking(stopOfRoute, (taking) => [taking.fieldAt("name", "row", "name"), taking.field("stop", "item")]);
-    expect(taken.expression).toMatchObject({
-      of: "rowsTaking",
-      taken: [
-        ["name", { take: "fieldAt", link: "row", name: "name" }],
-        ["stop", { take: "field", name: "item" }],
-      ] satisfies TakenField[],
-    });
+    expect(takenBy(taken)).toEqual([
+      { of: "fieldAt", rowField: "name", link: "row", name: "name" },
+      { of: "field", rowField: "stop", name: "item" },
+    ]);
     expect(stops.expression.rowsLinkedAt("row")).toBe(routes.expression);
     expect(stops.expression.rowsLinkedAt("item")).toBeUndefined();
     // @ts-expect-error a route has no field `sender`.
@@ -860,10 +904,13 @@ describe("rows of a schema that was read of its bytes", () => {
   it("are taken of, kept within a range of, grouped by and linked at the fields that the types are told of the schema", () => {
     const receiptRead = decodeSchemaObject<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt.bytes);
     const receiptsRead = heldBlobs.rowsOf(receiptRead);
-    expect(receiptsRead.rowsTaking(moment, (taking) => [taking.field("at", "at")]).expression).toMatchObject({
-      taken: [["at", { take: "field", name: "at" }]],
+    expect(takenBy(receiptsRead.rowsTaking(moment, (taking) => [taking.field("at", "at")]))).toEqual([
+      { of: "field", rowField: "at", name: "at" },
+    ]);
+    expect(declaredBy(receiptsRead.rowsWithin("at", 0, 9))).toMatchObject({
+      schema: "Rows Within",
+      data: { field: "at" },
     });
-    expect(receiptsRead.rowsWithin("at", 0, 9).expression).toMatchObject({ of: "rowsWithin", field: "at" });
     expect(receiptsRead.groupedBy("parcel").rowsOfEachGroup((group) => group).rowSchema).toBe(receiptRead);
     expect(receiptsRead.linksAt("parcel").rowsOf(parcel).rowSchema).toBe(parcel);
   });
@@ -904,11 +951,16 @@ describe("the rows given of each group", () => {
     });
     const [group] = groups;
     expect(groups).toHaveLength(1);
-    expect(group?.expression).toEqual({ of: "rowsOfGroup", rows: parcels.expression, rowSchema: parcel, field: "to" });
+    assert.exists(group);
+    expect(declaredBy(group)).toEqual({ schema: "Rows Of Group", data: { rows: linkTo(parcels), field: "to" } });
+    expect(group.rowSchema).toBe(parcel);
     expect(firstOfEach.rowSchema).toBe(orderedRowSchema);
     expectTypeOf(firstOfEach).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
-    expect(firstOfEach.expression).toMatchObject({ of: "rowsOfEachGroup", rows: { of: "rowsWithin" } });
-    expect(groupOf(firstOfEach)).toBe(group?.expression);
+    expect(declaredBy(firstOfEach)).toEqual({
+      schema: "Rows Of Each Group",
+      data: { group: linkTo(group), rows: linkTo(firstByAt(group)) },
+    });
+    expect(groupOf(firstOfEach)).toBe(group.expression);
   });
 
   it("are told of rows of their own each time they are declared, also of one grouping", () => {
@@ -990,11 +1042,11 @@ describe("the links that rows hold under a field", () => {
     const destinationLinks = parcels.linksAt("to");
     expect([destinationLinks.rowSchema, heldBlobs.rowSchema]).toEqual([linkSchema, linkSchema]);
     expectTypeOf(destinationLinks).toEqualTypeOf<Rows<LinkData>>();
-    expect(destinationLinks.expression).toMatchObject({
-      of: "rowsTaking",
-      rows: parcels.expression,
-      taken: [["link", { take: "field", name: "to" }]],
+    expect(declaredBy(destinationLinks)).toMatchObject({
+      schema: "Rows Taking",
+      data: { rows: linkTo(parcels), rowSchema: new LinkValue(linkSchema.link) },
     });
+    expect(takenBy(destinationLinks)).toEqual([{ of: "field", rowField: "link", name: "to" }]);
   });
 
   it("are not declared of a field that may hold no link, which the types refuse as well", () => {
@@ -1059,7 +1111,7 @@ describe("rows declared", () => {
     expect(links.rowsOfObjects().expression.rowsRead).toEqual([links.expression]);
   });
 
-  it("read the rows they are kept, taken, put in order or unnested of, and each of the rows put together", () => {
+  it("read the rows they are kept, taken, put in order or unnested of, and each of the rows put together once", () => {
     const routes = heldBlobs.rowsOf(schema("Route", { stops: array(link()) }));
     for (const read of [
       parcels.rowsWhere("at", 1),
@@ -1071,11 +1123,9 @@ describe("rows declared", () => {
     ])
       expect(read.expression.rowsRead).toEqual([parcels.expression]);
     expect(routes.rowsUnnestedAt("stops").expression.rowsRead).toEqual([routes.expression]);
-    expect(light.union(parcels, light).expression.rowsRead).toEqual([
-      light.expression,
-      parcels.expression,
-      light.expression,
-    ]);
+    const { rowsRead } = light.union(parcels, light).expression;
+    expect(rowsRead).toHaveLength(2);
+    expect(new Set(rowsRead)).toEqual(new Set([light.expression, parcels.expression]));
   });
 
   it("read the rows on each side of a join, and those on the left alone where they reach what the rows link to", () => {
@@ -1087,7 +1137,7 @@ describe("rows declared", () => {
     expect(receipts.rowsJoinedAtClosureOf("parcel").expression.rowsRead).toEqual([receipts.expression]);
   });
 
-  it("read the rows grouped where they are those of a group, and what is given of a group where they are given of each", () => {
+  it("read the rows grouped where they are those of a group, and the group and what is given of it where they are given of each", () => {
     const given: Rows<DataOf<typeof parcel>>[] = [];
     const ofEach = light.groupedBy("to").rowsOfEachGroup((group) => {
       const kept = group.rowsWhere("at", 1);
@@ -1096,7 +1146,8 @@ describe("rows declared", () => {
     });
     const [group, kept] = given;
     expect(group?.expression.rowsRead).toEqual([light.expression]);
-    expect(ofEach.expression.rowsRead).toEqual([kept?.expression]);
+    expect(ofEach.expression.rowsRead).toHaveLength(2);
+    expect(new Set(ofEach.expression.rowsRead)).toEqual(new Set([group?.expression, kept?.expression]));
   });
 
   it("tell the rows they are kept of, which are none where they are given of others another way", () => {
@@ -1129,6 +1180,103 @@ describe("rows declared", () => {
       expect(given.expression.rowsKeptOf).toBeUndefined();
     expect(parcels.orderedBy(ascending("at")).expression.rowsKeptOf).toBeUndefined();
   });
+
+  it("are declared by one object where they are declared alike, of whichever kind, and by another where they differ", () => {
+    const routes = heldBlobs.rowsOf(schema("Route", { stops: array(link()) }));
+    const groups: Declared[] = [];
+    const declaredOfEachKind: readonly (() => Declared)[] = [
+      () => heldBlobs,
+      () => placedBlobs,
+      () => heldBlobs.rowsOf(parcel),
+      () => heldBlobs.rowsOfFunction(destinationOfBlob),
+      () => heldBlobs.rowsOfObjects(),
+      () => parcels.rowsWhere("weight", 2),
+      () => parcels.rowsWithin("at", 0, 9),
+      () => parcels.rowsAtMost("at", "at"),
+      () => parcels.rowsLacking("weight"),
+      () => parcels.union(light),
+      () => parcels.rowsTaking(destination, (taking) => [taking.field("to", "to")]),
+      () => receipts.rowsJoinedAt("parcel", parcels),
+      () => receipts.rowsJoinedAtLinksOf("parcel"),
+      () => receipts.rowsJoinedAtClosureOf("parcel"),
+      () => receipts.rowsJoinedWhere(parcels, sameAt),
+      () => receipts.rowsLeftJoinedWhere(parcels, sameAt),
+      () => parcels.orderedBy(ascending("at")),
+      () => routes.rowsUnnestedAt("stops"),
+      () =>
+        parcels.groupedBy("to").rowsOfEachGroup((group) => {
+          groups.push(group);
+          return group.rowsWithin("at", 0, 9);
+        }),
+    ];
+    const [once, again] = [
+      declaredOfEachKind.map((declared) => declared()),
+      declaredOfEachKind.map((declared) => declared()),
+    ];
+    const [group, groupAgain] = groups;
+    assert.exists(group);
+    assert.exists(groupAgain);
+    expect(group.expression).not.toBe(groupAgain.expression);
+    expect([...once, group].map(linkTo)).toEqual([...again, groupAgain].map(linkTo));
+    expect(new Set([...once, group].map(({ expression }) => expression.of)).size).toBe(20);
+    expect(new Set([...once, group].map(({ expression }) => expression.object.link)).size).toBe(20);
+    expect(linkTo(parcels.rowsWhere("weight", 3))).not.toEqual(linkTo(light));
+    expect(linkTo(receipts.rowsWhere("at", 2))).not.toEqual(linkTo(parcels.rowsWhere("at", 2)));
+  });
+
+  it("are declared by one object whatever order the fields taken, the fields that hold the same and the rows put together are told in", () => {
+    const takingBoth = parcels.rowsTaking(takenParcel, (taking) => [taking.field("to", "to"), taking.link("parcel")]);
+    expect(
+      linkTo(parcels.rowsTaking(takenParcel, (taking) => [taking.link("parcel"), taking.field("to", "to")])),
+    ).toEqual(linkTo(takingBoth));
+    const sameBoth = receipts.rowsLeftJoinedWhere(parcels, (sides) => [
+      sides.same("at", "at"),
+      sides.same("parcel", "to"),
+    ]);
+    expect(
+      linkTo(receipts.rowsLeftJoinedWhere(parcels, (sides) => [sides.same("parcel", "to"), sides.same("at", "at")])),
+    ).toEqual(linkTo(sameBoth));
+    expect(linkTo(light.union(parcels))).toEqual(linkTo(parcels.union(light)));
+    expect(linkTo(light.union(parcels, light))).toEqual(linkTo(parcels.union(light)));
+  });
+
+  it("are declared by another object where the fields they are put in order by are told in another order or direction", () => {
+    const byAtThenNote = parcels.orderedBy(ascending("at"), ascending("note"));
+    expect(linkTo(parcels.orderedBy(ascending("at"), ascending("note")))).toEqual(linkTo(byAtThenNote));
+    expect(linkTo(parcels.orderedBy(ascending("note"), ascending("at")))).not.toEqual(linkTo(byAtThenNote));
+    expect(linkTo(parcels.orderedBy(ascending("at"), descending("note")))).not.toEqual(linkTo(byAtThenNote));
+  });
+
+  it("give the blobs in the closure of their object, each once, but for what a link they are compared with leads to", async () => {
+    const closureOf = async ({ expression }: Declared, ...others: readonly Uint8Array[]) => {
+      const blobs = new Map<Link<unknown>, Uint8Array>(
+        [...expression.blobs, ...others].map((bytes) => [linkOf(bytes), bytes]),
+      );
+      expect(expression.blobs).toHaveLength(blobs.size - others.length);
+      const closure = await closureIn({ get: (blobLink) => blobs.get(blobLink) }, expression.object.link);
+      return { given: [...blobs.keys()].toSorted(), held: [...closure.keys()].toSorted() };
+    };
+    const firstOfEach = receipts
+      .rowsJoinedAt("parcel", parcels.rowsWhere("note", "late").union(parcels.rowsLacking("weight")))
+      .rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")])
+      .rowsJoinedWhere(heldBlobs.rowsOfFunction(destinationOfBlob).linksAt("to").rowsOf(receipt), (sides) => [
+        sides.same("at", "at"),
+      ])
+      .linksAt("right")
+      .rowsOf(receipt)
+      .groupedBy("at")
+      .rowsOfEachGroup((group) => group.orderedBy(descending("at")).rowsWithin("index", 0, 1));
+    const { given, held } = await closureOf(firstOfEach);
+    expect(held).toEqual(given);
+    expect(given).toEqual(expect.arrayContaining([parcel.link, receipt.link, moment.link, destination.link]));
+    expect(given).not.toContain(joinedRowSchema.link);
+
+    const there = new TextEncoder().encode("there");
+    const toThere = parcels.rowsWhere("to", new LinkValue(linkOf(there)));
+    await expect(closureOf(toThere)).rejects.toThrow(`the store does not hold ${linkOf(there)}`);
+    const withThere = await closureOf(toThere, there);
+    expect(withThere.held).toEqual(withThere.given);
+  });
 });
 
 describe("the rows that rows link to under a field", () => {
@@ -1147,13 +1295,14 @@ describe("the rows that rows link to under a field", () => {
 
   it("are those on that side of rows joined where fields hold the same, of either kind, also of joined rows that were compared", () => {
     const joined = receipts.rowsJoinedWhere(parcels, (sides) => [sides.same("at", "at")]);
-    const leftJoined = receipts.rowsLeftJoinedWhere(parcels.rowsWhere("at", 1), (sides) => [sides.same("at", "at")]);
+    const atOne = parcels.rowsWhere("at", 1);
+    const leftJoined = receipts.rowsLeftJoinedWhere(atOne, (sides) => [sides.same("at", "at")]);
     expect(joined.expression.rowsLinkedAt("left")).toBe(receipts.expression);
     expect(joined.rowsWhere("left", new LinkValue(parcel.link)).expression.rowsLinkedAt("right")).toBe(
       parcels.expression,
     );
     expect(leftJoined.expression.rowsLinkedAt("left")).toBe(receipts.expression);
-    expect(leftJoined.expression.rowsLinkedAt("right")).toMatchObject({ of: "rowsWhere", field: "at", value: 1 });
+    expect(leftJoined.expression.rowsLinkedAt("right")).toBe(atOne.expression);
     expect(joined.expression.rowsLinkedAt("at")).toBeUndefined();
   });
 

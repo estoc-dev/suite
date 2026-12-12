@@ -60,7 +60,7 @@ export class NamedFunction<F extends ValueMap> {
 }
 
 export class FunctionTable {
-  readonly #functions = new Map<FunctionName, NamedFunction<ValueMap>>();
+  readonly #functions = new Map<string, NamedFunction<ValueMap>>();
 
   constructor(functions: Iterable<NamedFunction<ValueMap>>) {
     for (const namedFunction of functions) {
@@ -71,7 +71,7 @@ export class FunctionTable {
     }
   }
 
-  functionNamed<F extends ValueMap>(name: FunctionName, rows: SchemaObject<F>): NamedFunction<F> {
+  functionNamed<F extends ValueMap>(name: string, rows: SchemaObject<F>): NamedFunction<F> {
     const namedFunction = this.#functions.get(name);
     if (namedFunction?.rows.link !== rows.link)
       throw new Error(

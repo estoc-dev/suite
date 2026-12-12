@@ -1,0 +1,91 @@
+import type { RowsExpression } from "@estoc/query";
+import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
+import { columnOf, columnsLinkedAt } from "./columns.ts";
+import { groupsReadBy } from "./expression.ts";
+import { linksOfBlobsTable } from "./filled-tables.ts";
+import type { Statement } from "./statement.ts";
+
+type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
+
+type ReachedRows = Extract<RowsExpression, { readonly of: "rowsReached" }>;
+
+type RowsJoinedBySame = Extract<RowsExpression, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
+
+const [leftRow, rightRow] = [verbatim("leftRow"), verbatim("rightRow")];
+
+interface KeysJoined {
+  readonly columns: readonly Sql[];
+  readonly conditions: readonly Sql[];
+}
+
+/** why: a row of one group is joined to those of the same group alone, where the two sides read the rows of one. */
+function keysJoinedOf(left: RowsExpression, right: RowsExpression, statement: Statement): KeysJoined {
+  const [groupsOnLeft, groupsOnRight] = [groupsReadBy(left), groupsReadBy(right)];
+  const [groupsOfBoth, groupsOnRightAlone] = [
+    groupsOnRight.filter((group) => groupsOnLeft.includes(group)),
+    groupsOnRight.filter((group) => !groupsOnLeft.includes(group)),
+  ];
+  return {
+    columns: [...statement.keysOf(groupsOnLeft, leftRow), ...statement.keysOf(groupsOnRightAlone, rightRow)],
+    conditions: groupsOfBoth.map(
+      (group) => sql`rightRow.${statement.keyColumnOf(group)} = leftRow.${statement.keyColumnOf(group)}`,
+    ),
+  };
+}
+
+export function sqlRowsJoined(expression: JoinedRows, statement: Statement): Sql {
+  const { left, field, right } = expression;
+  const keys = keysJoinedOf(left, right, statement);
+  const columns = [
+    ...columnsLinkedAt("left", left, leftRow),
+    ...columnsLinkedAt("right", right, rightRow),
+    ...keys.columns,
+  ];
+  const linked = joined([sql`rightRow.${columnOf()} = leftRow.${columnOf(field)}`, ...keys.conditions], " AND ");
+  return sql`
+    SELECT ${joined(columns, ", ")}
+    FROM ${statement.nameRows(left)} leftRow
+    JOIN ${statement.nameRows(right)} rightRow ON ${linked}`;
+}
+
+export function sqlRowsReached({ left, field, reach }: ReachedRows, statement: Statement): Sql {
+  const leftRows = statement.nameRows(left);
+  const columns = [
+    ...columnsLinkedAt("left", left, leftRow),
+    sql`reached.link AS ${columnOf("right")}`,
+    ...statement.keysOf(groupsReadBy(left), leftRow),
+  ];
+  return sql`
+    SELECT ${joined(columns, ", ")}
+    FROM ${leftRows} leftRow
+    JOIN (${reach === "links" ? sqlLinksOfBlobs : sqlClosuresLinkedAt(leftRows, field)}) reached
+      ON reached.blob = leftRow.${columnOf(field)}`;
+}
+
+export function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Statement): Sql {
+  const { left, right, same } = expression;
+  const keys = keysJoinedOf(left, right, statement);
+  const columns = [
+    ...columnsLinkedAt("left", left, leftRow),
+    ...columnsLinkedAt("right", right, rightRow),
+    ...keys.columns,
+  ];
+  const holdingSame = same.map(
+    ([field, rightField]) => sql`rightRow.${columnOf(rightField)} = leftRow.${columnOf(field)}`,
+  );
+  return sql`
+    SELECT ${joined(columns, ", ")}
+    FROM ${statement.nameRows(left)} leftRow
+    ${verbatim(expression.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameRows(right)} rightRow
+      ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
+}
+
+const sqlLinksOfBlobs = sql`SELECT blob, link FROM ${linksOfBlobsTable}`;
+
+const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
+  WITH RECURSIVE closure (blob, link) AS (
+    SELECT linking.${columnOf(field)}, linking.${columnOf(field)} FROM ${rows} linking
+    UNION
+    SELECT closure.blob, held.link FROM closure JOIN ${linksOfBlobsTable} held ON held.blob = closure.link
+  )
+  SELECT blob, link FROM closure`;

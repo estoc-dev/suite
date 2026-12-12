@@ -28,7 +28,8 @@ import {
   rowsOfFunctionsReadBy,
   schemasOfTablesReadBy,
 } from "./expression.ts";
-import { type GivenRow, type PlacedObject, TablesBackend } from "./tables-backend.ts";
+import type { GivenRow, PlacedObject } from "./filled-tables.ts";
+import { TablesBackend } from "./tables-backend.ts";
 
 /**
  * why: a blob that the function throws on gives no rows, and the others are read, since anyone can

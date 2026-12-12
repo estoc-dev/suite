@@ -1,0 +1,98 @@
+import type { RowsExpression } from "@estoc/query";
+import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
+import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
+import type { GroupRows } from "./expression.ts";
+import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
+import { sqlItemsOf } from "./items.ts";
+import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
+import { sqlRowsKept } from "./kept-rows.ts";
+import { sqlRowsOrdered } from "./ordering.ts";
+import { sqlLinked } from "./row-link.ts";
+import { sqlObjectsOf, sqlRowsOfFunction, sqlRowsOfSchema } from "./rows-of-links.ts";
+import { sqlRowsTaken } from "./taken-fields.ts";
+
+/**
+ * why: each node of the expression is written once, at the head of the statement, and the places reading it go by
+ * its name. Written into each place, the statement would hold a copy of the node for each, which SQLite works out
+ * apart; under one name, SQLite can choose to work it out once.
+ */
+export class Statement {
+  readonly blobCount: number;
+  readonly #names = new Map<RowsExpression, Sql>();
+  readonly #keyColumns = new Map<GroupRows, Sql>();
+  readonly #definitions: Sql[] = [];
+
+  private constructor(blobCount: number) {
+    this.blobCount = blobCount;
+  }
+
+  static sqlReading(rows: RowsExpression, blobCount: number, columns: Sql): Sql {
+    const statement = new Statement(blobCount);
+    const name = statement.nameRows(rows);
+    return sql`WITH ${joined(statement.#definitions, ", ")} SELECT ${columns} FROM ${name}`;
+  }
+
+  nameRows(rows: RowsExpression): Sql {
+    const existingName = this.#names.get(rows);
+    if (existingName !== undefined) return existingName;
+    const definition = sqlRowsOf(rows, this);
+    const name = quoted(`_rows${this.#names.size}`);
+    this.#names.set(rows, name);
+    this.#definitions.push(sql`${name} AS (${definition})`);
+    return name;
+  }
+
+  /** why: named of the group alone and not of where it is read, so a node is written once wherever it is read. */
+  keyColumnOf(group: GroupRows): Sql {
+    const column = this.#keyColumns.get(group) ?? verbatim(`group${this.#keyColumns.size}`);
+    this.#keyColumns.set(group, column);
+    return column;
+  }
+
+  keysOf(groups: readonly GroupRows[], row: Sql): Sql[] {
+    return groups.map((group) => sql`${row}.${this.keyColumnOf(group)}`);
+  }
+}
+
+function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
+  switch (expression.of) {
+    case "heldBlobs":
+      return sqlLinked(expression, sqlHeldBlobs(statement.blobCount));
+    case "placedBlobs":
+      return sqlPlacedBlobs(statement.blobCount);
+    case "rowsOf":
+      return sqlRowsOfSchema(expression, statement);
+    case "rowsOfFunction":
+      return sqlRowsOfFunction(expression, statement);
+    case "rowsOfObjects":
+      return sqlLinked(expression, sqlObjectsOf(expression, statement));
+    case "rowsUnion":
+      return sqlRowsPutTogether(
+        expression,
+        expression.rows.map((rows) => statement.nameRows(rows)),
+        statement,
+      );
+    case "rowsOfEachGroup":
+      return sqlRowsPutTogether(expression, [statement.nameRows(expression.rows)], statement);
+    case "rowsTaking":
+      return sqlLinked(expression, sqlRowsTaken(expression, statement));
+    case "rowsJoinedAt":
+      return sqlLinked(expression, sqlRowsJoined(expression, statement));
+    case "rowsReached":
+      return sqlLinked(expression, sqlRowsReached(expression, statement));
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere":
+      return sqlLinked(expression, sqlRowsJoinedBySame(expression, statement));
+    case "rowsOrderedBy":
+      return sqlLinked(expression, sqlRowsOrdered(expression, statement));
+    case "rowsOfItemsAt":
+      return sqlLinked(expression, sqlItemsOf(expression, statement));
+    case "rowsOfGroup":
+      return sqlRowsOfGroup(expression, statement);
+    case "rowsWhere":
+    case "rowsWithin":
+    case "rowsAtMost":
+    case "rowsLacking":
+      return sqlRowsKept(expression, statement);
+  }
+}

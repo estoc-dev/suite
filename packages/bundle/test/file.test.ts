@@ -19,15 +19,15 @@ const text = new TextEncoder().encode('{"text":"hello"}');
 // why: the files of the tests are written out by hand, in hex, so that they do not turn on the
 // writer they test.
 const rootHex = hexOf(root);
-const helloHex = `5837${hexOf(hello)}`;
+const helloHex = `5839${hexOf(hello)}`;
 const imageHex = `48${hexOf(image)}`;
-const rootAsBlobHex = `587d${rootHex}`;
+const rootAsBlobHex = `5883${rootHex}`;
 const decodeHex = (hex: string) => decodeBundle(bytesOf(hex));
 
 describe("the file of a bundle", () => {
   it("is the bytes of its root, then each blob as a byte string", () => {
-    expect(hello).toHaveLength(0x37);
-    expect(root).toHaveLength(0x7d);
+    expect(hello).toHaveLength(0x39);
+    expect(root).toHaveLength(0x83);
     expect(hexOf(encodeBundle(rootLink, [root, hello, image]))).toBe(`${rootHex}${helloHex}${imageHex}`);
   });
 

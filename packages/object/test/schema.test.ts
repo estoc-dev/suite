@@ -180,7 +180,7 @@ describe("a schema", () => {
   it("links to its root schema alone, so its closure is the two of them", () => {
     expect([...objectFormat.links(objectFormat.decode(login.bytes))]).toEqual([rootSchema.link]);
     expect(login.blobs).toEqual([login.bytes, rootSchema.bytes]);
-    expect(encodeSchema({ title: "Chat", fields: { text: { type: "string" } } }).bytes).toHaveLength(81);
+    expect(encodeSchema({ title: "Chat", fields: { text: { type: "string" } } }).bytes).toHaveLength(83);
   });
 
   it("is an object of its root schema, and of no other schema", () => {

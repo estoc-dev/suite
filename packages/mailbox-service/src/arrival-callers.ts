@@ -32,7 +32,7 @@ class ArrivalCaller {
       this.#wakeup = Promise.withResolvers();
       // why: a call fails where the receiver refuses it or its channel closed, and neither leaves the
       // service anything to do.
-      await this.#caller.call(arrivalCall, {}).catch(() => {});
+      await this.#caller.call(arrivalCall, () => ({})).catch(() => {});
       await this.#wakeup.promise;
     }
   }

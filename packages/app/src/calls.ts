@@ -2,19 +2,16 @@ import type { Schema } from "@estoc/object";
 import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 
 export const blobCall = {
-  name: "blob",
   parameters: schema("Blob Parameters", { link: link() }),
   result: schema("Blob Result", { bytes: optional(bytes()) }),
 };
 
 export const bundleFileCall = {
-  name: "bundleFile",
   parameters: schema("Bundle File Parameters", { root: link() }),
   result: schema("Bundle File Result", { file: bytes() }),
 };
 
 export const listsCall = {
-  name: "lists",
   parameters: schema("Lists Parameters", {}),
   result: schema("Lists Result", { lists: array(bytes()) }),
 };
@@ -33,7 +30,6 @@ export const listSchema = schema("List", {
 export type ListData = DataOf<typeof listSchema>;
 
 export const pageCall = {
-  name: "page",
   parameters: schema("Page Parameters", {
     list: string(),
     start: integer(),
@@ -55,7 +51,6 @@ const linkPageSchema = schema("Link Page", {
 export type LinkPageData = DataOf<typeof linkPageSchema>;
 
 export const objectsCall = {
-  name: "objects",
   parameters: schema("Objects Parameters", {
     schema: link<Schema>(),
     start: integer(),
@@ -66,7 +61,6 @@ export const objectsCall = {
 };
 
 export const sourcesCall = {
-  name: "sources",
   parameters: schema("Sources Parameters", {
     target: link(),
     start: integer(),
@@ -77,7 +71,6 @@ export const sourcesCall = {
 };
 
 export const actionsCall = {
-  name: "actions",
   parameters: schema("Actions Parameters", {}),
   result: schema("Actions Result", { actions: array(bytes()) }),
 };
@@ -95,13 +88,11 @@ export const actionSchema = schema("Action", {
 export type ActionData = DataOf<typeof actionSchema>;
 
 export const performCall = {
-  name: "perform",
   parameters: schema("Perform Parameters", { request: bytes() }),
   result: schema("Perform Result", { result: bytes(), commits: array(link()) }),
 };
 
 export const growthCall = {
-  name: "growth",
   parameters: schema("Growth Parameters", { blobCount: integer() }),
   result: schema("Growth Result", {}),
 };

@@ -1,6 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
-import { ed25519, eip191, type SignedIdentityObject, type Signer } from "@estoc/identity";
+import { ed25519, eip191, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import {
   type EncodedObject,
   encodeObject,
@@ -842,20 +842,25 @@ function openedMailboxOf({ signature, acknowledgement }: Awaited<ReturnType<type
 
 type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
-async function signedFileOf(object: EncodedObject, actor: FixedActor) {
+interface SignedBlobs {
+  readonly signature: Signature["link"];
+  readonly blobs: readonly Uint8Array[];
+}
+
+async function signedBlobsOf(object: EncodedObject, actor: FixedActor): Promise<SignedBlobs> {
   const signature = await actor.sign(object);
-  return encodeBundle(signature.link, [...signature.blobs, object.bytes]);
+  return { signature: signature.link, blobs: [...signature.blobs, object.bytes] };
 }
 
 const pickupRequest = (actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">) =>
-  signedFileOf(encodeObject(pickupRequestSchema, { mailbox: mailbox.request }), actor);
+  signedBlobsOf(encodeObject(pickupRequestSchema, { mailbox: mailbox.request }), actor);
 
 function receipt(actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">, ciphertext: Uint8Array) {
   const object = encodeObject(receiptSchema, {
     mailbox: mailbox.request,
     ciphertext: new LinkValue<Uint8Array>(linkOf(ciphertext)),
   });
-  return signedFileOf(object, actor);
+  return signedBlobsOf(object, actor);
 }
 
 async function pickupCallerAt(service: MailboxService, { pickupId }: OpenedMailbox) {
@@ -868,6 +873,12 @@ async function pickupCallerAt(service: MailboxService, { pickupId }: OpenedMailb
   return new Caller(channel);
 }
 
+const pickUp = (caller: Caller, { signature, blobs }: SignedBlobs) =>
+  caller.call(pickUpCall, (attach) => ({ request: attach(signature, blobs) }));
+
+const drop = (caller: Caller, { signature, blobs }: SignedBlobs) =>
+  caller.call(dropCall, (attach) => ({ receipt: attach(signature, blobs) }));
+
 async function queueAt(
   service: MailboxService,
   mailbox: OpenedMailbox,
@@ -875,9 +886,8 @@ async function queueAt(
   receipts: readonly Uint8Array[] = [],
 ) {
   const caller = await pickupCallerAt(service, mailbox);
-  for (const ciphertext of receipts)
-    await caller.call(dropCall, { receipt: await receipt(actor, mailbox, ciphertext) });
-  return (await caller.call(pickUpCall, { request: await pickupRequest(actor, mailbox) })).ciphertexts;
+  for (const ciphertext of receipts) await drop(caller, await receipt(actor, mailbox, ciphertext));
+  return (await pickUp(caller, await pickupRequest(actor, mailbox))).result.ciphertexts;
 }
 
 async function arrivalCallsAt(
@@ -1010,10 +1020,10 @@ describe("a mailbox service whose store holds a later identity version than a re
     expect(opened.status).toBe(201);
     const mailbox = openedMailboxOf(await mailboxAcknowledgementIn(opened));
     const caller = await pickupCallerAt(service, mailbox);
-    const pickup = { request: await pickupRequest(actor, mailbox) };
+    const pickup = await pickupRequest(actor, mailbox);
     await holdLaterVersion(failingRead);
-    await expect(caller.call(pickUpCall, pickup)).rejects.toThrow("the read failed");
-    expect(await caller.call(pickUpCall, pickup)).toEqual({ ciphertexts: [] });
+    await expect(pickUp(caller, pickup)).rejects.toThrow("the read failed");
+    expect((await pickUp(caller, pickup)).result).toEqual({ ciphertexts: [] });
   });
 });
 
@@ -1318,12 +1328,8 @@ describe("a mailbox that a service opened", () => {
     const other = await actorOf(bob);
     await openAccount(service, other);
     const caller = await pickupCallerAt(service, mailbox);
-    await expect(caller.call(pickUpCall, { request: await pickupRequest(other, mailbox) })).rejects.toThrow(
-      /another identifier/,
-    );
-    await expect(caller.call(dropCall, { receipt: await receipt(other, mailbox, ciphertextOf(1)) })).rejects.toThrow(
-      /another identifier/,
-    );
+    await expect(pickUp(caller, await pickupRequest(other, mailbox))).rejects.toThrow(/another identifier/);
+    await expect(drop(caller, await receipt(other, mailbox, ciphertextOf(1)))).rejects.toThrow(/another identifier/);
     expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
   });
 
@@ -1334,13 +1340,13 @@ describe("a mailbox that a service opened", () => {
     const mailbox = await openMailbox(service, removedAgent);
     const caller = await pickupCallerAt(service, mailbox);
     const request = await pickupRequest(removedAgent, mailbox);
-    expect(await caller.call(pickUpCall, { request })).toEqual({ ciphertexts: [] });
+    expect((await pickUp(caller, request)).result).toEqual({ ciphertexts: [] });
     const listedAgent = actorSigningBy(
       phone,
       await publish(wallet, { prior: removedAgent.signedIdentity, agents: [phone.key], at: 2_000 }),
     );
     expect(await acceptAccount(service, listedAgent)).toBe(200);
-    await expect(caller.call(pickUpCall, { request })).rejects.toThrow(/is not honored/);
+    await expect(pickUp(caller, request)).rejects.toThrow(/is not honored/);
     expect(await queueAt(service, mailbox, listedAgent)).toEqual([]);
   });
 
@@ -1356,14 +1362,10 @@ describe("a mailbox that a service opened", () => {
     );
     expect(await acceptAccount(service, listedAgent)).toBe(200);
     const caller = await pickupCallerAt(service, mailbox);
-    await expect(caller.call(pickUpCall, { request: await pickupRequest(removedAgent, other) })).rejects.toThrow(
-      /is not honored/,
-    );
+    await expect(pickUp(caller, await pickupRequest(removedAgent, other))).rejects.toThrow(/is not honored/);
   });
 
-  it.each<
-    [string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<Uint8Array<ArrayBuffer>>]
-  >([
+  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<SignedBlobs>]>([
     ["that names another mailbox", (actor, _, other) => pickupRequest(actor, other)],
     [
       "that names the mailbox by its acknowledgement",
@@ -1371,27 +1373,31 @@ describe("a mailbox that a service opened", () => {
     ],
     ["whose signature is over a receipt", (actor, mailbox) => receipt(actor, mailbox, ciphertextOf(1))],
     [
-      "whose signature is over what it does not hold",
+      "whose signature is over what it does not attach",
       async (actor, mailbox) => {
         const signature = await actor.sign({ link: mailbox.link });
-        return encodeBundle(signature.link, signature.blobs);
+        return { signature: signature.link, blobs: signature.blobs };
       },
     ],
-    ["that is not a bundle", async () => new TextEncoder().encode("hello")],
+    [
+      "that links to the request itself and not to a signature of it",
+      async (_, mailbox) => {
+        const { link, bytes } = encodeObject(pickupRequestSchema, { mailbox: mailbox.request });
+        return { signature: link as Link<never>, blobs: [bytes] };
+      },
+    ],
   ])("refuses a pickup %s, and answers the pickup after it on the same channel", async (_, request) => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const other = await openMailbox(service, actor, keyOf(0x22));
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
     const caller = await pickupCallerAt(service, mailbox);
-    await expect(caller.call(pickUpCall, { request: await request(actor, mailbox, other) })).rejects.toThrow();
-    expect(await caller.call(pickUpCall, { request: await pickupRequest(actor, mailbox) })).toEqual({
+    await expect(pickUp(caller, await request(actor, mailbox, other))).rejects.toThrow();
+    expect((await pickUp(caller, await pickupRequest(actor, mailbox))).result).toEqual({
       ciphertexts: [ciphertextOf(1)],
     });
   });
 
-  it.each<
-    [string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<Uint8Array<ArrayBuffer>>]
-  >([
+  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<SignedBlobs>]>([
     ["that names another mailbox", (actor, _, other) => receipt(actor, other, ciphertextOf(1))],
     ["whose signature is over a pickup request", (actor, mailbox) => pickupRequest(actor, mailbox)],
   ])("refuses a receipt %s, and drops nothing at either mailbox", async (_, givenReceipt) => {
@@ -1399,7 +1405,7 @@ describe("a mailbox that a service opened", () => {
     const other = await openMailbox(service, actor, keyOf(0x22));
     for (const { sendId } of [mailbox, other]) expect((await post(service, sendId, ciphertextOf(1))).status).toBe(204);
     const caller = await pickupCallerAt(service, mailbox);
-    await expect(caller.call(dropCall, { receipt: await givenReceipt(actor, mailbox, other) })).rejects.toThrow();
+    await expect(drop(caller, await givenReceipt(actor, mailbox, other))).rejects.toThrow();
     for (const each of [mailbox, other]) expect(await queueAt(service, each, actor)).toEqual([ciphertextOf(1)]);
   });
 
@@ -1536,7 +1542,8 @@ describe("a mailbox that a service opened", () => {
 
   it("answers 404 to a post at a pickup id", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
-    expect((await post(service, mailbox.pickupId, await pickupRequest(actor, mailbox))).status).toBe(404);
+    const { signature, blobs } = await pickupRequest(actor, mailbox);
+    expect((await post(service, mailbox.pickupId, encodeBundle(signature, blobs))).status).toBe(404);
   });
 
   it("answers 404 at a mailbox id it did not make up", async () => {

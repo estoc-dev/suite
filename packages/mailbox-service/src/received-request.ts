@@ -1,20 +1,16 @@
-import { type Bundle, decodeBundle } from "@estoc/bundle";
 import { identityKit, type Signature } from "@estoc/identity";
-import { type EncodedObject, readObject, type Schema, type ValueMap } from "@estoc/object";
+import { type EncodedObject, type Link, type Reader, readObject, type Schema, type ValueMap } from "@estoc/object";
 import { peopleIn, ReceiveIdentityVersionTask } from "@estoc/people";
 import type { Reading, Tasks } from "@estoc/task";
 import { Refusal, reasonOf } from "./answer.ts";
 
-type SignedRequest = {
-  readonly signature: Signature;
-  readonly bundle: Bundle;
-};
-
 class ReceivedRequest {
-  readonly #signedRequest: SignedRequest;
+  readonly #signature: Signature;
+  readonly #reader: Reader;
 
-  constructor(signedRequest: SignedRequest) {
-    this.#signedRequest = signedRequest;
+  constructor(signature: Signature, reader: Reader) {
+    this.#signature = signature;
+    this.#reader = reader;
   }
 
   /**
@@ -24,9 +20,9 @@ class ReceivedRequest {
    * from an account or an earlier acknowledgement. So an agent its root removed is refused even when
    * they have an account, and even for a request that was acknowledged before.
    */
-  async signedRequestHonoredIn(reading: Reading): Promise<SignedRequest> {
-    const { key, signedIdentity } = this.#signedRequest.signature;
-    if (await peopleIn(reading).honors(this.#signedRequest.signature)) return this.#signedRequest;
+  async signatureHonoredIn(reading: Reading): Promise<Signature> {
+    const { key, signedIdentity } = this.#signature;
+    if (await peopleIn(reading).honors(this.#signature)) return this.#signature;
     throw new Refusal(
       403,
       `the signature by ${key.link} is not honored by the identity versions of ${signedIdentity.identity.identifier}`,
@@ -36,11 +32,10 @@ class ReceivedRequest {
   async signedObjectHonoredIn<F extends ValueMap>(
     reading: Reading,
     schema: Schema<F>,
-  ): Promise<SignedRequest & { readonly object: EncodedObject<F> }> {
-    const signedRequest = await this.signedRequestHonoredIn(reading);
+  ): Promise<{ readonly signature: Signature; readonly object: EncodedObject<F> }> {
+    const signature = await this.signatureHonoredIn(reading);
     try {
-      const object = await readObject(signedRequest.bundle, signedRequest.signature.object, schema);
-      return { ...signedRequest, object };
+      return { signature, object: await readObject(this.#reader, signature.object, schema) };
     } catch (error) {
       throw new Refusal(400, reasonOf(error));
     }
@@ -53,15 +48,17 @@ export type { ReceivedRequest };
  * why: the identity version that the signature carries is received in a task of its own, and the
  * service holds it whatever it answers: its root signed it, which does not depend on the request.
  */
-export async function receiveSignedRequest(file: Uint8Array, tasks: Tasks): Promise<ReceivedRequest> {
-  let bundle: Bundle;
+export async function receiveSignedRequest(
+  link: Link<unknown>,
+  reader: Reader,
+  tasks: Tasks,
+): Promise<ReceivedRequest> {
   let signature: Signature;
   try {
-    bundle = decodeBundle(file);
-    signature = await identityKit.signatures.read(bundle.link, bundle);
+    signature = await identityKit.signatures.read(link, reader);
   } catch (error) {
     throw new Refusal(400, reasonOf(error));
   }
   await tasks.run(new ReceiveIdentityVersionTask(signature.signedIdentity));
-  return new ReceivedRequest({ signature, bundle });
+  return new ReceivedRequest(signature, reader);
 }

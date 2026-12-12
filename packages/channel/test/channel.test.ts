@@ -166,14 +166,16 @@ describe("the channel to a worker", () => {
       ["thirds", (channel) => answerCalls(channel, [thirdAnswer])],
     ]);
     const [halves, thirds] = [new Caller(channelTo(worker, "halves")), new Caller(channelTo(worker, "thirds"))];
-    expect(await thirds.call(thirdCall, { of: 6 })).toEqual({ third: 2 });
-    expect(await halves.call(halfCall, { of: 6 })).toEqual({ half: 3 });
-    await expect(halves.call(thirdCall, { of: 6 })).rejects.toThrow("there is no call named third");
+    expect((await thirds.call(thirdCall, () => ({ of: 6 }))).result).toEqual({ third: 2 });
+    expect((await halves.call(halfCall, () => ({ of: 6 }))).result).toEqual({ half: 3 });
+    await expect(halves.call(thirdCall, () => ({ of: 6 }))).rejects.toThrow(
+      `no call takes parameters written to ${thirdCall.parameters.link}`,
+    );
   });
 
   it("closes where the worker has no service for its name, which fails the calls made before", async () => {
     const { worker } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
-    const call = new Caller(channelTo(worker, "thirds")).call(halfCall, { of: 4 });
+    const call = new Caller(channelTo(worker, "thirds")).call(halfCall, () => ({ of: 4 }));
     await expect(call).rejects.toThrow("the channel closed before the reply");
   });
 
@@ -189,7 +191,7 @@ describe("the channel to a worker", () => {
 
   it("closes once the worker gives an error, which fails the calls made before", async () => {
     const { worker, giveError } = workerServing([["halves", waitingService]]);
-    const call = new Caller(worker.channelNamed("halves")).call(halfCall, { of: 4 });
+    const call = new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ of: 4 }));
     giveError();
     await expect(call).rejects.toThrow("the channel closed before the reply");
   });
@@ -199,12 +201,12 @@ describe("the channel to a worker", () => {
     const channel = worker.channelNamed("halves");
     giveError();
     await setImmediate();
-    await expect(new Caller(channel).call(halfCall, { of: 4 })).rejects.toThrow("the channel is closed");
+    await expect(new Caller(channel).call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel is closed");
   });
 
   it("closes by itself where it is opened after the worker gave an error", async () => {
     const { worker, giveError } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
-    const firstCall = new Caller(worker.channelNamed("halves")).call(halfCall, { of: 4 });
+    const firstCall = new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ of: 4 }));
     giveError();
     await expect(firstCall).rejects.toThrow("the channel closed before the reply");
     const { events, isToldOfClose } = recordEventsOf(worker.channelNamed("halves"));
@@ -266,7 +268,7 @@ describe("a serving worker", () => {
         throw failure;
       },
     );
-    const call = expect(new Caller(worker.channelNamed("halves")).call(halfCall, { of: 4 })).rejects.toThrow(
+    const call = expect(new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ of: 4 }))).rejects.toThrow(
       "the channel closed before the reply",
     );
     worker.terminate();

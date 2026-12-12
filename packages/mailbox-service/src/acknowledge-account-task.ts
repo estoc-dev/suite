@@ -20,7 +20,7 @@ export class AcknowledgeAccountTask implements Task<AcknowledgedAccount> {
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<AcknowledgedAccount>> {
-    const { signature: acceptance, bundle } = await this.#received.signedRequestHonoredIn(reading);
+    const acceptance = await this.#received.signatureHonoredIn(reading);
     if (acceptance.object !== this.#offer)
       throw new Refusal(400, `the acceptance signs ${acceptance.object}, not the offer`);
     const { identifier } = acceptance.signedIdentity.identity;
@@ -28,9 +28,7 @@ export class AcknowledgeAccountTask implements Task<AcknowledgedAccount> {
     const heldAcknowledgement = await acknowledgementOfAcceptance(acceptance.link, reading);
     if (heldAcknowledgement !== undefined) return { output: { identifier, acknowledgement: heldAcknowledgement } };
     const object = encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: reading.at });
-    const { output: acknowledgement, batch } = await this.#notary
-      .signTask(object, [...bundle.blobs()])
-      .outcomeAt(reading);
+    const { output: acknowledgement, batch } = await this.#notary.signTask(object, acceptance.blobs).outcomeAt(reading);
     return { output: { identifier, acknowledgement: acknowledgement.link }, batch };
   }
 }

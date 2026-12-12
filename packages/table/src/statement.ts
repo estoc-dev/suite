@@ -1,7 +1,9 @@
-import type { RowsExpression } from "@estoc/query";
+import type { Link } from "@estoc/object";
+import type { FunctionTable, RowsExpression } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
-import type { GroupRows } from "./expression.ts";
+import { type GroupRows, requireReadOfTables } from "./expression.ts";
+import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlItemsOf } from "./items.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
@@ -18,18 +20,31 @@ import { sqlRowsTaken } from "./taken-fields.ts";
  */
 export class Statement {
   readonly blobCount: number;
+  readonly functions: FunctionTable;
+  readonly #nameOfRows: Sql;
+  readonly #tables = new Map<Link<unknown>, FilledTable>();
   readonly #names = new Map<RowsExpression, Sql>();
   readonly #keyColumns = new Map<GroupRows, Sql>();
   readonly #definitions: Sql[] = [];
 
-  private constructor(blobCount: number) {
+  constructor(rows: RowsExpression, blobCount: number, functions: FunctionTable) {
+    requireReadOfTables(rows);
     this.blobCount = blobCount;
+    this.functions = functions;
+    this.#nameOfRows = this.nameRows(rows);
   }
 
-  static sqlReading(rows: RowsExpression, blobCount: number, columns: Sql): Sql {
-    const statement = new Statement(blobCount);
-    const name = statement.nameRows(rows);
-    return sql`WITH ${joined(statement.#definitions, ", ")} SELECT ${columns} FROM ${name}`;
+  get tables(): Iterable<FilledTable> {
+    return this.#tables.values();
+  }
+
+  sqlReading(columns: Sql): Sql {
+    return sql`WITH ${joined(this.#definitions, ", ")} SELECT ${columns} FROM ${this.#nameOfRows}`;
+  }
+
+  nameTable(table: FilledTable): Sql {
+    this.#tables.set(table.definition, table);
+    return table.name;
   }
 
   nameRows(rows: RowsExpression): Sql {
@@ -57,9 +72,9 @@ export class Statement {
 function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
   switch (expression.of) {
     case "heldBlobs":
-      return sqlLinked(expression, sqlHeldBlobs(statement.blobCount));
+      return sqlLinked(expression, sqlHeldBlobs(statement));
     case "placedBlobs":
-      return sqlPlacedBlobs(statement.blobCount);
+      return sqlPlacedBlobs(statement);
     case "rowsOf":
       return sqlRowsOfSchema(expression, statement);
     case "rowsOfFunction":

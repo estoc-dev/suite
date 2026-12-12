@@ -50,6 +50,7 @@ export function sqlRowsJoined(expression: JoinedRows, statement: Statement): Sql
 
 export function sqlRowsReached({ left, field, reach }: ReachedRows, statement: Statement): Sql {
   const leftRows = statement.nameRows(left);
+  const links = statement.nameTable(linksOfBlobsTable);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     sql`reached.link AS ${columnOf("right")}`,
@@ -58,7 +59,7 @@ export function sqlRowsReached({ left, field, reach }: ReachedRows, statement: S
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${leftRows} leftRow
-    JOIN (${reach === "links" ? sqlLinksOfBlobs : sqlClosuresLinkedAt(leftRows, field)}) reached
+    JOIN (${reach === "links" ? sql`SELECT blob, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached
       ON reached.blob = leftRow.${columnOf(field)}`;
 }
 
@@ -80,12 +81,10 @@ export function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Sta
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }
 
-const sqlLinksOfBlobs = sql`SELECT blob, link FROM ${linksOfBlobsTable}`;
-
-const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
+const sqlClosuresLinkedAt = (rows: Sql, field: string, links: Sql): Sql => sql`
   WITH RECURSIVE closure (blob, link) AS (
     SELECT linking.${columnOf(field)}, linking.${columnOf(field)} FROM ${rows} linking
     UNION
-    SELECT closure.blob, held.link FROM closure JOIN ${linksOfBlobsTable} held ON held.blob = closure.link
+    SELECT closure.blob, held.link FROM closure JOIN ${links} held ON held.blob = closure.link
   )
   SELECT blob, link FROM closure`;

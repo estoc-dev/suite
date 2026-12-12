@@ -1,31 +1,17 @@
 import type { Link, SchemaObject, ValueMap } from "@estoc/object";
-import { type FunctionName, type PlacedBlobData, placedBlobSchema, type RowsExpression } from "@estoc/query";
-import { firstBlobs } from "@estoc/store";
+import type { FunctionTable, RowsExpression } from "@estoc/query";
+import { firstBlobs, type SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
   runInTransactionOn,
   runOn,
   type Sql,
-  type SqliteConnection,
   type SqliteDatabase,
   type SqliteValue,
   sql,
 } from "@estoc/store/sqlite";
 import { columnNameOf } from "./columns.ts";
-import {
-  definitionOfFunction,
-  definitionOfSchema,
-  type GivenRow,
-  linksOfBlobsDefinition,
-  type PlacedObject,
-  placedBlobsDefinition,
-  placedBlobsTable,
-  sqlFilling,
-  sqlGivingEach,
-  sqlKeepingLinks,
-  sqlPlacingEach,
-  tableOfSchema,
-} from "./filled-tables.ts";
+import type { FilledTable } from "./filled-tables.ts";
 import { dataOf, defineLinkFunctionOn } from "./row-link.ts";
 import { Statement } from "./statement.ts";
 
@@ -39,14 +25,29 @@ const rowOf = (rowSchema: SchemaObject, kept: Record<string, SqliteValue>): Row 
   data: dataOf(rowSchema, kept),
 });
 
-export class TablesBackend {
-  readonly #connection: SqliteConnection;
+function* sqlFilling(
+  { definition, sqlMaking }: FilledTable,
+  blobCount: number,
+  sqlKeepingRows: Iterable<Sql>,
+): Iterable<Sql> {
+  // why: the count goes first, so the transaction starts by writing and waits for another connection that
+  // is writing to the file; one that starts by reading is refused as it comes to write.
+  yield sql`
+    INSERT INTO tables.filled VALUES (${definition}, ${blobCount})
+    ON CONFLICT (definition) DO UPDATE SET blobCount = max(blobCount, excluded.blobCount)`;
+  yield sqlMaking;
+  yield* sqlKeepingRows;
+}
 
-  /** must: `connection` is that of the blobs whose objects the tables hold. */
-  constructor(connection: SqliteConnection, database?: SqliteDatabase) {
-    this.#connection = connection;
-    defineLinkFunctionOn(connection);
-    attachDerivedDatabase(connection, "tables", database, [
+export class TablesBackend {
+  readonly #store: SqliteStore;
+  readonly #functions: FunctionTable;
+
+  constructor(store: SqliteStore, functions: FunctionTable, database?: SqliteDatabase) {
+    this.#store = store;
+    this.#functions = functions;
+    defineLinkFunctionOn(store.connection);
+    attachDerivedDatabase(store.connection, "tables", database, [
       sql`
         CREATE TABLE IF NOT EXISTS tables.filled (
           definition TEXT PRIMARY KEY,
@@ -55,93 +56,50 @@ export class TablesBackend {
     ]);
   }
 
-  blobCountFilledOf(rowSchema: SchemaObject): number | undefined {
-    return this.#blobCountFilledUnder(definitionOfSchema(rowSchema));
+  async rowsOf(rows: RowsExpression, blobCount: number): Promise<Row[]> {
+    const keptRows = await this.#read(rows, blobCount, sql`*`);
+    return keptRows.map((row) => rowOf(rows.rowSchema, row));
   }
 
-  blobCountFilledOfFunction(name: FunctionName, rowSchema: SchemaObject): number | undefined {
-    return this.#blobCountFilledUnder(definitionOfFunction(name, rowSchema));
+  async rowCountOf(rows: RowsExpression, blobCount: number): Promise<number> {
+    const [counted] = await this.#read(rows, blobCount, sql`count(*) AS rowCount`);
+    return counted?.rowCount as number;
   }
 
-  blobCountFilledOfLinks(): number | undefined {
-    return this.#blobCountFilledUnder(linksOfBlobsDefinition);
+  async #read(rows: RowsExpression, blobCount: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
+    const statement = new Statement(rows, blobCount, this.#functions);
+    for (const table of statement.tables) await this.#fill(table, blobCount);
+    return this.#run(statement.sqlReading(columns));
   }
 
-  blobCountFilledOfPlacedBlobs(): number | undefined {
-    return this.#blobCountFilledUnder(placedBlobsDefinition);
+  /**
+   * why: the count is read apart from the write, as the blobs between are waited for, and another may fill
+   * the table meanwhile. A row is kept once however often it is given, and the count only grows, so two
+   * that fill the same table leave it whole.
+   */
+  async #fill(table: FilledTable, blobCount: number): Promise<void> {
+    const filledBlobCount = this.#blobCountFilledOf(table);
+    if (filledBlobCount !== undefined && filledBlobCount >= blobCount) return;
+    const skippedBlobCount = filledBlobCount ?? 0;
+    const sqlKeepingEach: Sql[][] = [];
+    for (const [at, blob] of this.#linksAmongFirst(blobCount, skippedBlobCount).entries())
+      sqlKeepingEach.push(await table.sqlKeepingRowsOf(blob, skippedBlobCount + at + 1, this.#store));
+    runInTransactionOn(this.#store.connection, sqlFilling(table, blobCount, sqlKeepingEach.flat()));
   }
 
-  linksAmongFirst(blobCount: number, skippedBlobCount: number): Link<unknown>[] {
+  #blobCountFilledOf({ definition }: FilledTable): number | undefined {
+    const [filled] = this.#run(sql`SELECT blobCount FROM tables.filled WHERE definition = ${definition}`);
+    return filled?.blobCount as number | undefined;
+  }
+
+  #linksAmongFirst(blobCount: number, skippedBlobCount: number): Link<unknown>[] {
     const blobs = this.#run(
       sql`SELECT link FROM (${firstBlobs(blobCount)}) ORDER BY place LIMIT -1 OFFSET ${skippedBlobCount}`,
     );
     return blobs.map(({ link }) => link as Link<unknown>);
   }
 
-  /**
-   * - must: `placedObjects` holds every object of `rowSchema` among the first `blobCount` blobs that is
-   *   placed after those its table was found filled with.
-   * - why: nothing is read before the write to tell what is lacking. An object is kept once however
-   *   often it is placed, and the count only grows, so two that fill the same table leave it whole.
-   */
-  fill<F extends ValueMap>(
-    rowSchema: SchemaObject<F>,
-    placedObjects: Iterable<PlacedObject<F>>,
-    blobCount: number,
-  ): void {
-    const placed = sqlPlacingEach(tableOfSchema(rowSchema), rowSchema, placedObjects);
-    runInTransactionOn(this.#connection, sqlFilling(definitionOfSchema(rowSchema), blobCount, placed));
-  }
-
-  /**
-   * must: `placedBlobs` holds the row of every blob among the first `blobCount` that is placed after those
-   * the table was found filled with.
-   */
-  fillPlacedBlobs(placedBlobs: Iterable<PlacedObject<PlacedBlobData>>, blobCount: number): void {
-    const placed = sqlPlacingEach(placedBlobsTable, placedBlobSchema, placedBlobs);
-    runInTransactionOn(this.#connection, sqlFilling(placedBlobsDefinition, blobCount, placed));
-  }
-
-  /**
-   * must: `givenRows` holds every row that the function of `name` gives of each blob among the first
-   * `blobCount` that is placed after those its table was found filled with.
-   */
-  fillOfFunction<F extends ValueMap>(
-    name: FunctionName,
-    rowSchema: SchemaObject<F>,
-    givenRows: Iterable<GivenRow<F>>,
-    blobCount: number,
-  ): void {
-    const given = sqlGivingEach(name, rowSchema, givenRows);
-    runInTransactionOn(this.#connection, sqlFilling(definitionOfFunction(name, rowSchema), blobCount, given));
-  }
-
-  /**
-   * must: `linksByBlob` holds, for every blob among the first `blobCount` that is placed after those
-   * the links were found filled with, the links it holds.
-   */
-  fillLinks(linksByBlob: ReadonlyMap<Link<unknown>, Iterable<Link<unknown>>>, blobCount: number): void {
-    const kept = sqlKeepingLinks(linksByBlob);
-    runInTransactionOn(this.#connection, sqlFilling(linksOfBlobsDefinition, blobCount, kept));
-  }
-
-  /** must: fill every table that `rows` read with the first `blobCount` blobs before. */
-  rowsOf(rows: RowsExpression, blobCount: number): Row[] {
-    return this.#run(Statement.sqlReading(rows, blobCount, sql`*`)).map((row) => rowOf(rows.rowSchema, row));
-  }
-
-  /** must: fill every table that `rows` read with the first `blobCount` blobs before. */
-  rowCountOf(rows: RowsExpression, blobCount: number): number {
-    const [counted] = this.#run(Statement.sqlReading(rows, blobCount, sql`count(*) AS rowCount`));
-    return counted?.rowCount as number;
-  }
-
-  #blobCountFilledUnder(definition: Link<unknown>): number | undefined {
-    const [filled] = this.#run(sql`SELECT blobCount FROM tables.filled WHERE definition = ${definition}`);
-    return filled?.blobCount as number | undefined;
-  }
-
   #run(statement: Sql): Record<string, SqliteValue>[] {
-    return runOn(this.#connection, statement);
+    return runOn(this.#store.connection, statement);
   }
 }

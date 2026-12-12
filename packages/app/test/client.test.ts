@@ -1,5 +1,6 @@
 import { answerCalls, answerTo } from "@estoc/channel";
 import {
+  AbsentBlob,
   decodeObject,
   type EncodedObject,
   encodeObject,
@@ -25,16 +26,8 @@ import { BlobsBackend, recordSchema } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { blobCall } from "../src/calls.ts";
-import {
-  Client,
-  heldLinkSchema,
-  type ListData,
-  listOf,
-  orderingFieldSchema,
-  Runtime,
-  recordedStatementSchema,
-} from "../src/index.ts";
+import { blobCall, pageCall } from "../src/calls.ts";
+import { Client, heldLinkSchema, listOf, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
   appListing,
   channelEnds,
@@ -51,12 +44,6 @@ const placedBlobsIn = (rows: readonly Uint8Array[]) => rows.map((bytes) => decod
 
 const recordedStatementsIn = (rows: readonly Uint8Array[]) =>
   rows.map((bytes) => decodeObject(bytes, recordedStatementSchema).data);
-
-const listsIn = (lists: readonly EncodedObject<ListData>[]) =>
-  lists.map(({ data }) => ({
-    ...data,
-    order: data.order.map((bytes) => decodeObject(bytes, orderingFieldSchema).data),
-  }));
 
 const placeFirst = [{ field: "place", isDescending: true }];
 
@@ -90,7 +77,7 @@ describe("a client of a runtime", () => {
   it("lists Records, Blobs, Schemas and Links, each by its rows and its order", async () => {
     const client = clientOf(await queryableOfNote());
     const ascendingBy = (...fields: readonly string[]) => fields.map((field) => ({ field, isDescending: false }));
-    expect(listsIn(await client.lists())).toEqual([
+    expect(await client.lists()).toEqual([
       { name: "Records", rows: new LinkValue(recordedStatementSchema.link), order: placeFirst },
       { name: "Blobs", rows: new LinkValue(placedBlobSchema.link), order: placeFirst },
       { name: "Schemas", rows: new LinkValue(heldObjectSchema.link), order: ascendingBy("schema", "object") },
@@ -407,6 +394,13 @@ describe("a client of a runtime", () => {
     answerCalls(far, [answerTo(blobCall, async () => ({ bytes: image }))]);
     await expect(new Client(near).get(note.link)).rejects.toThrow(`the blob given for ${note.link} is another blob`);
   });
+
+  it("fails a page of a row that is not attached, by the link of the row", async () => {
+    const [near, far] = channelEnds();
+    const rows = [new LinkValue(note.link)];
+    answerCalls(far, [answerTo(pageCall, async () => ({ start: 0, rowCount: 1, blobCount: 1, rows }))]);
+    await expect(new Client(near).page("Notes", 0)).rejects.toThrow(new AbsentBlob(note.link));
+  });
 });
 
 const functionOverNotes = <F extends ValueMap>(
@@ -449,8 +443,8 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {
     const lists = await clientOf(await queryableRecording(), notesApp).lists();
-    expect(lists.map(({ data }) => data.name)).toEqual(["Records", "Blobs", "Schemas", "Links", "Notes by text"]);
-    expect(listsIn(lists).at(-1)).toEqual({
+    expect(lists.map(({ name }) => name)).toEqual(["Records", "Blobs", "Schemas", "Links", "Notes by text"]);
+    expect(lists.at(-1)).toEqual({
       name: "Notes by text",
       rows: new LinkValue(notedTextSchema.link),
       order: [{ field: "text", isDescending: false }],

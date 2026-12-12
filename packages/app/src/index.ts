@@ -1,17 +1,9 @@
 export { type ListedAction, listedAction } from "./action.ts";
 export type { App } from "./app.ts";
-export {
-  type ActionData,
-  actionSchema,
-  type ListData,
-  listSchema,
-  type OrderingFieldData,
-  orderingFieldSchema,
-  type Page,
-} from "./calls.ts";
-export { Client, type LinkPage, type RowPage } from "./client.ts";
+export type { OrderingFieldData } from "./calls.ts";
+export { type ActionDescription, Client, type LinkPage, type ListDescription, type Page } from "./client.ts";
 export { Growth } from "./growth.ts";
-export { type List, listOf } from "./list.ts";
+export { type List, listOf, type RowPage } from "./list.ts";
 export { receiveBundleFile } from "./receive-bundle-file.ts";
 export { Runtime } from "./runtime.ts";
 export { heldLinkSchema, recordedStatementSchema, storeLists } from "./store-lists.ts";

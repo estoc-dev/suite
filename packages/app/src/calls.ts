@@ -1,5 +1,5 @@
-import type { Schema } from "@estoc/object";
-import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import type { EncodedObject, Schema } from "@estoc/object";
+import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 export const blobCall = {
   parameters: schema("Blob Parameters", { link: link() }),
@@ -11,23 +11,23 @@ export const bundleFileCall = {
   result: schema("Bundle File Result", { file: bytes() }),
 };
 
-export const listsCall = {
-  parameters: schema("Lists Parameters", {}),
-  result: schema("Lists Result", { lists: array(bytes()) }),
-};
-
 export const orderingFieldSchema = schema("Ordering Field", { field: string(), isDescending: boolean() });
 
 export type OrderingFieldData = DataOf<typeof orderingFieldSchema>;
 
-/** must: write each item of `order` as an object of Ordering Field, the first field the rows go by first. */
+/** must: the first link of `order` is to the field that the rows go by first. */
 export const listSchema = schema("List", {
   name: string(),
   rows: link<Schema>(),
-  order: array(bytes()),
+  order: array(link<EncodedObject<OrderingFieldData>>()),
 });
 
 export type ListData = DataOf<typeof listSchema>;
+
+export const listsCall = {
+  parameters: schema("Lists Parameters", {}),
+  result: schema("Lists Result", { lists: array(link<EncodedObject<ListData>>()) }),
+};
 
 export const pageCall = {
   parameters: schema("Page Parameters", {
@@ -36,10 +36,13 @@ export const pageCall = {
     limit: optional(integer()),
     blobCount: optional(integer()),
   }),
-  result: schema("Page Result", { start: integer(), rowCount: integer(), blobCount: integer(), rows: array(bytes()) }),
+  result: schema("Page Result", {
+    start: integer(),
+    rowCount: integer(),
+    blobCount: integer(),
+    rows: array(link<EncodedObject>()),
+  }),
 };
-
-export type Page = DataOf<typeof pageCall.result>;
 
 const linkPageSchema = schema("Link Page", {
   start: integer(),
@@ -70,26 +73,26 @@ export const sourcesCall = {
   result: linkPageSchema,
 };
 
-export const actionsCall = {
-  parameters: schema("Actions Parameters", {}),
-  result: schema("Actions Result", { actions: array(bytes()) }),
-};
+export const actionTargetSchema = schema("Action Target", { field: string(), schema: link<Schema>() });
 
-/**
- * must: write `targetSchemas` as a map from the name of a field of the request to a link to the schema
- * of the objects that the links of that field are to.
- */
+export type ActionTargetData = DataOf<typeof actionTargetSchema>;
+
 export const actionSchema = schema("Action", {
   request: link<Schema>(),
   result: link<Schema>(),
-  targetSchemas: any(),
+  targets: set(link<EncodedObject<ActionTargetData>>()),
 });
 
 export type ActionData = DataOf<typeof actionSchema>;
 
+export const actionsCall = {
+  parameters: schema("Actions Parameters", {}),
+  result: schema("Actions Result", { actions: array(link<EncodedObject<ActionData>>()) }),
+};
+
 export const performCall = {
-  parameters: schema("Perform Parameters", { request: bytes() }),
-  result: schema("Perform Result", { result: bytes(), commits: array(link()) }),
+  parameters: schema("Perform Parameters", { request: link<EncodedObject>() }),
+  result: schema("Perform Result", { result: link<EncodedObject>(), commits: array(link()) }),
 };
 
 export const growthCall = {

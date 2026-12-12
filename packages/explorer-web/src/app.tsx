@@ -64,7 +64,7 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
   // why: a memo of the fragment alone, so a navigation to the address the page is at reads no place again.
   const fragment = createMemo(() => visit().fragment);
   const place = createMemo(() => placeIn(fragment()));
-  const lists = createMemo(async () => (await props.source.lists()).map(({ data }) => data));
+  const lists = createMemo(() => props.source.lists());
   const shownBlob = createMemo(() => {
     const shown = place();
     return shown !== undefined && "blob" in shown ? shown.blob : undefined;

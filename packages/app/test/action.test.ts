@@ -1,6 +1,8 @@
+import { Caller } from "@estoc/channel";
 import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
 import {
+  AbsentBlob,
   decodeObject,
   encodeObject,
   LinkValue,
@@ -11,11 +13,13 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
+import { performCall } from "../src/calls.ts";
 import { listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
   annotate,
   annotatedSchema,
   appListing,
+  channelEnds,
   clientOf,
   emptyQueryable,
   image,
@@ -32,16 +36,16 @@ const { secretKeys } = identityKit;
 describe("a client of a runtime that is given actions", () => {
   it("lists them in the order given, each by the schemas of its request and its result and of what its fields take", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(annotate), listedAction(generateKey)]));
-    expect((await client.actions()).map(({ data }) => data)).toEqual([
+    expect(await client.actions()).toEqual([
       {
         request: new LinkValue(annotate.requestSchema.link),
         result: new LinkValue(annotatedSchema.link),
-        targetSchemas: { note: new LinkValue(noteSchema.link) },
+        targets: [{ field: "note", schema: new LinkValue(noteSchema.link) }],
       },
       {
         request: new LinkValue(generateKey.requestSchema.link),
         result: new LinkValue(generateKey.resultSchema.link),
-        targetSchemas: {},
+        targets: [],
       },
     ]);
   });
@@ -143,6 +147,17 @@ describe("a client of a runtime that is given actions", () => {
     const client = clientOf(await queryableOfNote(), appListing([], [listedAction(annotate)]));
     await expect(client.performEncoded(note.bytes)).rejects.toThrow(
       `no action takes a request written to ${noteSchema.link}`,
+    );
+  });
+
+  it("is refused a request that it links to and does not attach, though the store holds it", async () => {
+    const queryable = await queryableOfNote();
+    const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
+    await queryable.store.commit({ roots: [request.link], blobs: [request.bytes, ...annotate.requestSchema.blobs] });
+    const [near, far] = channelEnds();
+    new Runtime(queryable, appListing([], [listedAction(annotate)])).serve(far);
+    await expect(new Caller(near).call(performCall, () => ({ request: new LinkValue(request.link) }))).rejects.toThrow(
+      new AbsentBlob(request.link).message,
     );
   });
 

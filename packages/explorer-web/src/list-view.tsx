@@ -1,18 +1,18 @@
-import type { ListData } from "@estoc/app";
+import type { ListDescription } from "@estoc/app";
 import { createMemo, For, Show } from "solid-js";
-import { orderOf, readListPage, readRowSchema, type Source } from "./list-page.ts";
+import { readListPage, readRowSchema, type Source } from "./list-page.ts";
 import { fragmentOf, type ListPlace } from "./place.ts";
 import { quantityOf } from "./text.ts";
 import { valueView } from "./value-view.tsx";
 
-function orderTold(list: ListData): string {
-  const fields = orderOf(list).map(({ field, isDescending }) => (isDescending ? `${field} (descending)` : field));
+function orderTold({ order }: ListDescription): string {
+  const fields = order.map(({ field, isDescending }) => (isDescending ? `${field} (descending)` : field));
   return fields.length === 0 ? "Sorted by no field." : `Sorted by ${fields.join(", ")}.`;
 }
 
 export function ListView(props: {
   source: Source;
-  list: ListData;
+  list: ListDescription;
   from: number | undefined;
   blobCount: number | undefined;
 }) {

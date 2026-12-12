@@ -1,8 +1,8 @@
 import type { Link } from "@estoc/object";
-import type { FunctionTable, RowsExpression } from "@estoc/query";
+import type { FunctionTable, RowsExpression, RowsOfGroup } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
-import { type GroupRows, requireReadOfTables } from "./expression.ts";
+import { requireReadOfTables } from "./expression.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
@@ -24,7 +24,7 @@ export class Statement {
   readonly #nameOfRows: Sql;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
   readonly #names = new Map<RowsExpression, Sql>();
-  readonly #keyColumns = new Map<GroupRows, Sql>();
+  readonly #keyColumns = new Map<RowsOfGroup, Sql>();
   readonly #definitions: Sql[] = [];
 
   constructor(rows: RowsExpression, blobCount: number, functions: FunctionTable) {
@@ -58,13 +58,13 @@ export class Statement {
   }
 
   /** why: named of the group alone and not of where it is read, so a node is written once wherever it is read. */
-  keyColumnOf(group: GroupRows): Sql {
+  keyColumnOf(group: RowsOfGroup): Sql {
     const column = this.#keyColumns.get(group) ?? verbatim(`group${this.#keyColumns.size}`);
     this.#keyColumns.set(group, column);
     return column;
   }
 
-  keysOf(groups: readonly GroupRows[], row: Sql): Sql[] {
+  keysOf(groups: readonly RowsOfGroup[], row: Sql): Sql[] {
     return groups.map((group) => sql`${row}.${this.keyColumnOf(group)}`);
   }
 }

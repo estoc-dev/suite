@@ -1,4 +1,4 @@
-import { type RowsExpression, rowsLinkedAt, type TakenField, type TakenValue } from "@estoc/query";
+import type { RowsExpression, TakenField, TakenValue } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf } from "./columns.ts";
 import { groupsReadBy } from "./expression.ts";
@@ -20,8 +20,8 @@ type RowsTaken = Extract<RowsExpression, { readonly of: "rowsTaking" }>;
 function columnsTakenBy(expression: RowsTaken, [rowField, taken]: TakenField): Sql[] {
   const fieldNames = fieldNamesTo(taken);
   const columnTaken = sql`read.${columnOf(...fieldNames)} AS ${columnOf(rowField)}`;
-  const rowsLinked = rowsLinkedAt(expression, rowField);
-  if (rowsLinked === undefined || taken.take === "fieldAt") return [columnTaken];
+  const rowsLinked = expression.rowsLinkedAt(rowField);
+  if (rowsLinked === undefined) return [columnTaken];
   return [
     columnTaken,
     ...fieldNamesOf(rowsLinked.rowSchema).map(

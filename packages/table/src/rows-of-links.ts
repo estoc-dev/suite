@@ -31,7 +31,7 @@ type RowsOfSchema = Extract<RowsExpression, { readonly of: "rowsOf" }>;
 export function sqlRowsOfSchema(expression: RowsOfSchema, statement: Statement): Sql {
   const { links, rowSchema } = expression;
   if (readsFieldsBesideLinks(expression)) return sqlRowsBesideLinks(links, rowSchema, statement);
-  const held = sql`SELECT * FROM ${tableOfSchema(rowSchema)} WHERE place <= ${statement.blobCount}`;
+  const held = sql`SELECT * FROM ${statement.nameTable(tableOfSchema(rowSchema))} WHERE place <= ${statement.blobCount}`;
   if (links.of === "heldBlobs") return held;
   const columns = [sql`linked.*`, ...statement.keysOf(groupsReadBy(links), verbatim("linkRow"))];
   return sql`
@@ -42,7 +42,8 @@ export function sqlRowsOfSchema(expression: RowsOfSchema, statement: Statement):
 type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>;
 
 export function sqlRowsOfFunction({ links, name, rowSchema }: RowsOfFunction, statement: Statement): Sql {
-  const given = sql`${tableOfFunction(name, rowSchema)} given`;
+  const table = tableOfFunction(statement.functions.functionNamed(name, rowSchema));
+  const given = sql`${statement.nameTable(table)} given`;
   const fields = [
     sql`given.${columnOf()}`,
     ...fieldNamesOf(rowSchema).map((fieldName) => sql`given.${columnOf(fieldName)}`),
@@ -60,7 +61,7 @@ type RowsOfObjects = Extract<RowsExpression, { readonly of: "rowsOfObjects" }>;
 
 export function sqlObjectsOf({ links }: RowsOfObjects, statement: Statement): Sql {
   const fields = [sql`placed.${columnOf("schema")}`, sql`placed.${columnOf("blob")} AS ${columnOf("object")}`];
-  const placed = sql`(${sqlPlacedBlobs(statement.blobCount)}) placed`;
+  const placed = sql`(${sqlPlacedBlobs(statement)}) placed`;
   if (links.of === "heldBlobs")
     return sql`SELECT ${joined(fields, ", ")} FROM ${placed} WHERE placed.${columnOf("schema")} IS NOT NULL`;
   const columns = [...fields, ...statement.keysOf(groupsReadBy(links), verbatim("linkRow"))];

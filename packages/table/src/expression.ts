@@ -1,10 +1,8 @@
-import type { SchemaObject } from "@estoc/object";
 import {
   type LinkData,
   type RowsExpression,
   type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
-  type RowsOfFunction,
   type RowsOfGroup,
   type RowsOfSchema,
   type RowsUnion,
@@ -122,22 +120,6 @@ export function groupsReadBy(expression: RowsExpression): readonly GroupRows[] {
   if (expression.of === "rowsOfEachGroup") groups.delete(expression.group);
   return [...groups];
 }
-
-export const schemasOfTablesReadBy = (expression: RowsExpression): SchemaObject[] => [
-  ...(expression.of === "rowsOf" && !readsFieldsBesideLinks(expression) ? [expression.rowSchema] : []),
-  ...rowsReadBy(expression).flatMap(schemasOfTablesReadBy),
-];
-
-export const rowsOfFunctionsReadBy = (expression: RowsExpression): RowsOfFunction<RowsExpression<LinkData>>[] => [
-  ...(expression.of === "rowsOfFunction" ? [expression] : []),
-  ...rowsReadBy(expression).flatMap(rowsOfFunctionsReadBy),
-];
-
-export const readsLinksOfBlobs = (expression: RowsExpression): boolean =>
-  expression.of === "rowsReached" || rowsReadBy(expression).some(readsLinksOfBlobs);
-
-export const readsPlacedBlobs = (expression: RowsExpression): boolean =>
-  expression.of === "placedBlobs" || expression.of === "rowsOfObjects" || rowsReadBy(expression).some(readsPlacedBlobs);
 
 function requireLinksToldAt(rows: RowsExpression, field: string, reading: string): void {
   if (rowsLinkedAt(rows, field) === undefined && !linksToBlobsAt(rows, field))

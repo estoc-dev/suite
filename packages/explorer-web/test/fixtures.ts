@@ -1,13 +1,13 @@
 import type { LinkPage, ListDescription, OrderingFieldData } from "@estoc/app";
 import {
   encodeObject,
-  type FieldSchema,
   type Link,
   LinkValue,
   linkOf,
   objectFormat,
   type Reader,
   type Schema,
+  type SchemaObject,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
@@ -26,7 +26,7 @@ export function readerOf(...blobs: readonly Uint8Array[]): Reader {
 
 export interface GivenList {
   readonly description: ListDescription;
-  readonly rowSchema: FieldSchema;
+  readonly rowSchema: SchemaObject;
   readonly rows: ValueMap[];
 }
 
@@ -37,7 +37,7 @@ export function listOf(
   name: string,
   rows: ValueMap[],
   order: readonly OrderingFieldData[] = [],
-  rowSchema: FieldSchema = entrySchema,
+  rowSchema: SchemaObject = entrySchema,
 ): GivenList {
   return { description: { name, rows: new LinkValue(rowSchema.link), order }, rowSchema, rows };
 }
@@ -108,7 +108,7 @@ export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Ui
 }
 
 export interface GivenAction {
-  readonly requestSchema: FieldSchema;
+  readonly requestSchema: SchemaObject;
   readonly resultSchema: Schema;
   readonly targetSchemas?: { readonly [field: string]: Schema };
   perform(request: ValueMap): Promise<{ result: ValueMap; commits: Link<unknown>[] }>;

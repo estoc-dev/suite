@@ -2,19 +2,19 @@ import type { Client } from "@estoc/app";
 import {
   encodeObject,
   type Field,
-  type FieldSchema,
   isLink,
   itemsOf,
   type Link,
   LinkValue,
   linkOf,
   type Schema,
+  type SchemaObject,
   setOf,
   typeNameOf,
   type Value,
 } from "@estoc/object";
 import { type BlobPage, readBlobPage } from "./blob-page.ts";
-import { readFieldSchema, readSchema } from "./schema.ts";
+import { readSchema, readSchemaObject } from "./schema.ts";
 
 export type ActionSource = Pick<Client, "get" | "objectsOf" | "actions" | "performEncoded">;
 
@@ -26,7 +26,7 @@ export interface FormField {
 
 /** why: a form has no name, as an action has none but the title that its request schema gave itself. */
 export interface ActionForm {
-  readonly request: FieldSchema;
+  readonly request: SchemaObject;
   readonly result: Schema;
   readonly fields: readonly FormField[];
 }
@@ -34,7 +34,7 @@ export interface ActionForm {
 export async function readActionForms(source: ActionSource): Promise<ActionForm[]> {
   return Promise.all(
     (await source.actions()).map(async (action) => {
-      const request = await readFieldSchema(source, action.request.link);
+      const request = await readSchemaObject(source, action.request.link);
       return {
         request,
         result: await readSchema(source, action.result.link),

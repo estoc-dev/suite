@@ -1,10 +1,10 @@
 import {
   type EncodedObject,
   encodeObject,
-  type FieldSchema,
   type Link,
   linksIn,
   type Reader,
+  type SchemaObject,
   type ValueMap,
 } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
@@ -33,12 +33,12 @@ type RowsOfBlob<F extends ValueMap> = (blob: HeldBlob, reader: Reader) => Iterab
 export class NamedFunction<F extends ValueMap> {
   readonly name: FunctionName;
   readonly label: string;
-  readonly rows: FieldSchema<F>;
+  readonly rows: SchemaObject<F>;
   readonly #rowsOf: RowsOfBlob<F>;
 
   // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a queryable holds functions
   // of any rows together.
-  constructor(name: FunctionName, label: string, rows: FieldSchema<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
+  constructor(name: FunctionName, label: string, rows: SchemaObject<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
     requireFieldIn(rows);
     this.name = name;
     this.label = label;
@@ -71,7 +71,7 @@ export class FunctionTable {
     }
   }
 
-  functionNamed<F extends ValueMap>(name: FunctionName, rows: FieldSchema<F>): NamedFunction<F> {
+  functionNamed<F extends ValueMap>(name: FunctionName, rows: SchemaObject<F>): NamedFunction<F> {
     const namedFunction = this.#functions.get(name);
     if (namedFunction?.rows.link !== rows.link)
       throw new Error(

@@ -1,4 +1,4 @@
-import { type EncodedObject, type FieldSchema, type LinkValue, typeNameOf, type ValueMap } from "@estoc/object";
+import { type EncodedObject, type LinkValue, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { link, optional, schema } from "@estoc/schema";
 import { comparedTypes, fieldOf, requireLinkAt } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
@@ -63,7 +63,7 @@ export interface RowsLeftJoinedWhere<A, B, F extends ValueMap = ValueMap> extend
   readonly same: FieldsJoined;
 }
 
-function requireFieldsJoined(left: FieldSchema, right: FieldSchema, [field, rightField]: SameFields): void {
+function requireFieldsJoined(left: SchemaObject, right: SchemaObject, [field, rightField]: SameFields): void {
   const [type, rightType] = [typeNameOf(fieldOf(left, field)), typeNameOf(fieldOf(right, rightField))];
   if (type !== rightType || !comparedTypes.includes(type))
     throw new Error(
@@ -72,8 +72,8 @@ function requireFieldsJoined(left: FieldSchema, right: FieldSchema, [field, righ
 }
 
 // why: the compiler is told what each side links to, and the one schema of entries says it of neither.
-const entrySchemaOf = <L extends ValueMap, T>(): FieldSchema<EntryData<L, T>> =>
-  entrySchema as FieldSchema<ValueMap> as FieldSchema<EntryData<L, T>>;
+const entrySchemaOf = <L extends ValueMap, T>(): SchemaObject<EntryData<L, T>> =>
+  entrySchema as SchemaObject<ValueMap> as SchemaObject<EntryData<L, T>>;
 
 export function rowsJoinedAt<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
   left: A & RowsGiven<L>,
@@ -94,8 +94,8 @@ export function rowsReached<L extends ValueMap, A extends RowsGiven<L>>(
 }
 
 // why: the compiler is told what each side links to, as of the entries of the other joins.
-const leftJoinedEntrySchemaOf = <L extends ValueMap, T>(): FieldSchema<LeftJoinedEntryData<L, T>> =>
-  leftJoinedEntrySchema as FieldSchema<ValueMap> as FieldSchema<LeftJoinedEntryData<L, T>>;
+const leftJoinedEntrySchemaOf = <L extends ValueMap, T>(): SchemaObject<LeftJoinedEntryData<L, T>> =>
+  leftJoinedEntrySchema as SchemaObject<ValueMap> as SchemaObject<LeftJoinedEntryData<L, T>>;
 
 export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
   left: A & RowsGiven<L>,

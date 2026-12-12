@@ -1,17 +1,17 @@
 import {
-  decodeFieldSchema,
   decodeSchema,
-  type FieldSchema,
+  decodeSchemaObject,
   type Link,
   type Reader,
   readBlob,
   type Schema,
+  type SchemaObject,
 } from "@estoc/object";
 
 export async function readSchema(reader: Reader, link: Link<Schema>): Promise<Schema> {
   return decodeSchema(await readBlob(reader, link));
 }
 
-export async function readFieldSchema(reader: Reader, link: Link<Schema>): Promise<FieldSchema> {
-  return decodeFieldSchema(await readBlob(reader, link));
+export async function readSchemaObject(reader: Reader, link: Link<Schema>): Promise<SchemaObject> {
+  return decodeSchemaObject(await readBlob(reader, link));
 }

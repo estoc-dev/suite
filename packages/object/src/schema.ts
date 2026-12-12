@@ -38,7 +38,7 @@ class RootSchema extends Schema<SchemaDocument> {
 
 export const rootSchema = new RootSchema();
 
-export class FieldSchema<F extends ValueMap = ValueMap> extends Schema<F> {
+export class SchemaObject<F extends ValueMap = ValueMap> extends Schema<F> {
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
@@ -54,14 +54,14 @@ export class FieldSchema<F extends ValueMap = ValueMap> extends Schema<F> {
 }
 
 /** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
-export function decodeFieldSchema<F extends ValueMap = ValueMap>(bytes: Bytes<Schema>): FieldSchema<F> {
-  return new FieldSchema<F>(bytes, decodeObject(bytes as Uint8Array, rootSchema).data);
+export function decodeSchemaObject<F extends ValueMap = ValueMap>(bytes: Bytes<Schema>): SchemaObject<F> {
+  return new SchemaObject<F>(bytes, decodeObject(bytes as Uint8Array, rootSchema).data);
 }
 
-export function decodeSchema(bytes: Bytes<Schema>): RootSchema | FieldSchema {
-  return linkOf(bytes) === rootSchema.link ? rootSchema : decodeFieldSchema(bytes);
+export function decodeSchema(bytes: Bytes<Schema>): RootSchema | SchemaObject {
+  return linkOf(bytes) === rootSchema.link ? rootSchema : decodeSchemaObject(bytes);
 }
 
-export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): FieldSchema<F> {
-  return decodeFieldSchema<F>(objectFormat.encode(new ObjectValue(rootSchema.link, document)));
+export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): SchemaObject<F> {
+  return decodeSchemaObject<F>(objectFormat.encode(new ObjectValue(rootSchema.link, document)));
 }

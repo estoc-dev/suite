@@ -1,12 +1,12 @@
 import {
-  decodeFieldSchema,
+  decodeSchemaObject,
   type EncodedObject,
   encodeObject,
-  type FieldSchema,
   type Link,
   LinkValue,
   memberOf,
   type Schema,
+  type SchemaObject,
   type ValueMap,
 } from "@estoc/object";
 import {
@@ -60,24 +60,24 @@ const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<Schema>() });
 
 const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<Schema>() });
 
-const definitionOf = (rowSchema: FieldSchema): Link<unknown> =>
+const definitionOf = (rowSchema: SchemaObject): Link<unknown> =>
   encodeObject(rowsOfSchemaSchema, { rows: new LinkValue(rowSchema.link) }).link;
 
-const definitionOfFunction = (name: FunctionName, rowSchema: FieldSchema): Link<unknown> =>
+const definitionOfFunction = (name: FunctionName, rowSchema: SchemaObject): Link<unknown> =>
   encodeObject(rowsOfFunctionSchema, { name, rows: new LinkValue(rowSchema.link) }).link;
 
 const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
 
-const nameOf = (rowSchema: FieldSchema): Sql => tableUnder(definitionOf(rowSchema));
+const nameOf = (rowSchema: SchemaObject): Sql => tableUnder(definitionOf(rowSchema));
 
 const placedBlobsDefinition = encodeObject(schema("Placed Blobs", {}), {}).link;
 
 const placedBlobsTable = tableUnder(placedBlobsDefinition);
 
-const nameOfFunction = (name: FunctionName, rowSchema: FieldSchema): Sql =>
+const nameOfFunction = (name: FunctionName, rowSchema: SchemaObject): Sql =>
   tableUnder(definitionOfFunction(name, rowSchema));
 
-const fieldNamesOf = ({ fields }: FieldSchema): string[] => Object.keys(fields);
+const fieldNamesOf = ({ fields }: SchemaObject): string[] => Object.keys(fields);
 
 /**
  * - why: named by the array of the fields that lead from the row to the value, an empty one for the link of
@@ -90,19 +90,19 @@ const columnNameOf = (...fieldNames: readonly string[]): string =>
 
 const columnOf = (...fieldNames: readonly string[]): Sql => quoted(columnNameOf(...fieldNames));
 
-const columnsOf = (rowSchema: FieldSchema, column: (fieldName: string) => Sql): Sql =>
+const columnsOf = (rowSchema: SchemaObject, column: (fieldName: string) => Sql): Sql =>
   joined(fieldNamesOf(rowSchema).map(column), "");
 
 // why: the column of a field is given no type, so that a number, a string and bytes are each kept as what
 // they are, and SQLite puts them in the order of their kind.
-const sqlMaking = (table: Sql, rowSchema: FieldSchema): Sql => sql`
+const sqlMaking = (table: Sql, rowSchema: SchemaObject): Sql => sql`
   CREATE TABLE IF NOT EXISTS ${table} (
     ${columnOf()} TEXT PRIMARY KEY,
     place INTEGER NOT NULL
     ${columnsOf(rowSchema, (fieldName) => sql`, ${columnOf(fieldName)}`)}
   ) WITHOUT ROWID`;
 
-const valuesOf = <F extends ValueMap>(rowSchema: FieldSchema<F>, { data }: EncodedObject<F>): Sql =>
+const valuesOf = <F extends ValueMap>(rowSchema: SchemaObject<F>, { data }: EncodedObject<F>): Sql =>
   joined(
     fieldNamesOf(rowSchema).map((fieldName) => {
       const value = memberOf(data, fieldName);
@@ -113,7 +113,7 @@ const valuesOf = <F extends ValueMap>(rowSchema: FieldSchema<F>, { data }: Encod
 
 const sqlPlacing = <F extends ValueMap>(
   table: Sql,
-  rowSchema: FieldSchema<F>,
+  rowSchema: SchemaObject<F>,
   { object, place }: PlacedObject<F>,
 ): Sql => sql`
   INSERT OR IGNORE INTO ${table} (${columnOf()}, place ${columnsOf(rowSchema, (fieldName) => sql`, ${columnOf(fieldName)}`)})
@@ -123,7 +123,7 @@ const sqlPlacing = <F extends ValueMap>(
  * why: a row is kept under the blob it is given of beside its own link, since what reads the rows
  * of some blobs alone tells them by the blob, and a row may be given of more than one.
  */
-const sqlMakingOfFunction = (name: FunctionName, rowSchema: FieldSchema): Sql => sql`
+const sqlMakingOfFunction = (name: FunctionName, rowSchema: SchemaObject): Sql => sql`
   CREATE TABLE IF NOT EXISTS ${nameOfFunction(name, rowSchema)} (
     input TEXT NOT NULL,
     ${columnOf()} TEXT NOT NULL,
@@ -134,7 +134,7 @@ const sqlMakingOfFunction = (name: FunctionName, rowSchema: FieldSchema): Sql =>
 
 const sqlGiving = <F extends ValueMap>(
   name: FunctionName,
-  rowSchema: FieldSchema<F>,
+  rowSchema: SchemaObject<F>,
   { input, row, place }: GivenRow<F>,
 ) => sql`
   INSERT OR IGNORE INTO ${nameOfFunction(name, rowSchema)} (input, ${columnOf()}, place ${columnsOf(rowSchema, (fieldName) => sql`, ${columnOf(fieldName)}`)})
@@ -164,7 +164,7 @@ function* sqlFilling(definition: Link<unknown>, blobCount: number, kept: Iterabl
 
 function* sqlPlacingEach<F extends ValueMap>(
   table: Sql,
-  rowSchema: FieldSchema<F>,
+  rowSchema: SchemaObject<F>,
   placedObjects: Iterable<PlacedObject<F>>,
 ): Iterable<Sql> {
   yield sqlMaking(table, rowSchema);
@@ -173,7 +173,7 @@ function* sqlPlacingEach<F extends ValueMap>(
 
 function* sqlGivingEach<F extends ValueMap>(
   name: FunctionName,
-  rowSchema: FieldSchema<F>,
+  rowSchema: SchemaObject<F>,
   givenRows: Iterable<GivenRow<F>>,
 ): Iterable<Sql> {
   yield sqlMakingOfFunction(name, rowSchema);
@@ -189,7 +189,7 @@ function* sqlKeepingLinks(linksByBlob: ReadonlyMap<Link<unknown>, Iterable<Link<
 const linkFunctionName = "link_of_object";
 
 function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): SqliteValue {
-  const rowSchema = decodeFieldSchema(schemaBytes as Uint8Array);
+  const rowSchema = decodeSchemaObject(schemaBytes as Uint8Array);
   const kept = Object.fromEntries(
     fieldNamesOf(rowSchema).map((fieldName, at) => [columnNameOf(fieldName), fieldValues[at] ?? null]),
   );
@@ -411,7 +411,7 @@ function sqlItemsOf({ rows, field }: RowsOfItems, statement: Statement): Sql {
     JOIN json_each(opened.${columnOf(field)}) held`;
 }
 
-function sqlRowsBesideLinks(links: RowsExpression<LinkData>, rowSchema: FieldSchema, statement: Statement): Sql {
+function sqlRowsBesideLinks(links: RowsExpression<LinkData>, rowSchema: SchemaObject, statement: Statement): Sql {
   const columns = [
     sql`linking.${columnOf("link")} AS ${columnOf()}`,
     ...fieldNamesOf(rowSchema).map(
@@ -579,7 +579,7 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
     WHERE compared.${columnOf(field)} = ${fieldValueOf(rowSchema, field, value)}`;
 }
 
-function dataOf(rowSchema: FieldSchema, kept: Record<string, SqliteValue>): ValueMap {
+function dataOf(rowSchema: SchemaObject, kept: Record<string, SqliteValue>): ValueMap {
   const members = fieldNamesOf(rowSchema).flatMap((fieldName) => {
     const fieldValue = kept[columnNameOf(fieldName)];
     if (fieldValue === undefined || fieldValue === null) return [];
@@ -588,7 +588,7 @@ function dataOf(rowSchema: FieldSchema, kept: Record<string, SqliteValue>): Valu
   return Object.fromEntries(members);
 }
 
-const rowOf = (rowSchema: FieldSchema, kept: Record<string, SqliteValue>): Row => ({
+const rowOf = (rowSchema: SchemaObject, kept: Record<string, SqliteValue>): Row => ({
   source: kept[columnNameOf()] as Link<unknown>,
   data: dataOf(rowSchema, kept),
 });
@@ -609,11 +609,11 @@ export class TablesBackend {
     ]);
   }
 
-  blobCountFilledOf(rowSchema: FieldSchema): number | undefined {
+  blobCountFilledOf(rowSchema: SchemaObject): number | undefined {
     return this.#blobCountFilledUnder(definitionOf(rowSchema));
   }
 
-  blobCountFilledOfFunction(name: FunctionName, rowSchema: FieldSchema): number | undefined {
+  blobCountFilledOfFunction(name: FunctionName, rowSchema: SchemaObject): number | undefined {
     return this.#blobCountFilledUnder(definitionOfFunction(name, rowSchema));
   }
 
@@ -639,7 +639,7 @@ export class TablesBackend {
    *   often it is placed, and the count only grows, so two that fill the same table leave it whole.
    */
   fill<F extends ValueMap>(
-    rowSchema: FieldSchema<F>,
+    rowSchema: SchemaObject<F>,
     placedObjects: Iterable<PlacedObject<F>>,
     blobCount: number,
   ): void {
@@ -662,7 +662,7 @@ export class TablesBackend {
    */
   fillOfFunction<F extends ValueMap>(
     name: FunctionName,
-    rowSchema: FieldSchema<F>,
+    rowSchema: SchemaObject<F>,
     givenRows: Iterable<GivenRow<F>>,
     blobCount: number,
   ): void {

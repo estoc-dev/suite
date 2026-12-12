@@ -1,10 +1,10 @@
 import {
   encodeSchema,
   type Field,
-  type FieldSchema,
   type Item,
   type LinkValue,
   type Schema,
+  type SchemaObject,
   type SetValue,
 } from "@estoc/object";
 
@@ -43,7 +43,7 @@ type DataOfFields<F extends FieldsOf> = { readonly [N in Exclude<keyof F, Option
 /** why: a field that is written as a number is named by a string in the object, as any other is. */
 type NamedFields<F extends FieldsOf> = { readonly [N in keyof F as N extends number ? `${N}` : N]: F[N] };
 
-export function schema<F extends FieldsOf>(title: string, fields: F): FieldSchema<DataOfFields<NamedFields<F>>> {
+export function schema<F extends FieldsOf>(title: string, fields: F): SchemaObject<DataOfFields<NamedFields<F>>> {
   return encodeSchema({ title, fields });
 }
 

@@ -1,9 +1,9 @@
-import type { FieldSchema, Schema, ValueMap } from "@estoc/object";
+import type { Schema, SchemaObject, ValueMap } from "@estoc/object";
 import { type Action, type ActionOutcome, perform, type Tasks } from "@estoc/task";
 
 /** why: `perform` takes any `ValueMap` and validates it, as a request is read with no schema in hand. */
 export interface ListedAction<Q extends ValueMap = ValueMap, R extends ValueMap = ValueMap> {
-  readonly requestSchema: FieldSchema<Q>;
+  readonly requestSchema: SchemaObject<Q>;
   readonly resultSchema: Schema<R>;
   readonly targetSchemas: { readonly [field: string]: Schema | undefined };
   perform(tasks: Tasks, request: ValueMap): Promise<ActionOutcome<R>>;

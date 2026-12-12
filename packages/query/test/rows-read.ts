@@ -1,5 +1,5 @@
 import {
-  decodeFieldSchema,
+  decodeSchemaObject,
   type EncodedObject,
   encodeObject,
   type Link,
@@ -390,7 +390,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const store = newStore();
       await hold(store, ...variedCards);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
-      const cardsOfSchemaRead = heldBlobs.rowsOf(decodeFieldSchema(card.bytes));
+      const cardsOfSchemaRead = heldBlobs.rowsOf(decodeSchemaObject(card.bytes));
 
       const rows = await rowsInOrder(queryable, snapshot, cardsOfSchemaRead, ascending("at"), ascending("isOpen"));
       expect(rows.map(({ data }) => data.at).toSorted()).toEqual(variedCards.map(({ data }) => data.at).toSorted());

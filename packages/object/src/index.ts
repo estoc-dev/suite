@@ -31,11 +31,11 @@ export {
   type ValueMap,
 } from "./object-format.ts";
 export {
-  decodeFieldSchema,
   decodeSchema,
+  decodeSchemaObject,
   encodeSchema,
-  type FieldSchema,
   rootSchema,
   type Schema,
+  type SchemaObject,
 } from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";

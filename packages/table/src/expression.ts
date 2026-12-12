@@ -1,4 +1,4 @@
-import type { FieldSchema } from "@estoc/object";
+import type { SchemaObject } from "@estoc/object";
 import {
   type LinkData,
   type RowsExpression,
@@ -123,7 +123,7 @@ export function groupsReadBy(expression: RowsExpression): readonly GroupRows[] {
   return [...groups];
 }
 
-export const schemasOfTablesReadBy = (expression: RowsExpression): FieldSchema[] => [
+export const schemasOfTablesReadBy = (expression: RowsExpression): SchemaObject[] => [
   ...(expression.of === "rowsOf" && !readsFieldsBesideLinks(expression) ? [expression.rowSchema] : []),
   ...rowsReadBy(expression).flatMap(schemasOfTablesReadBy),
 ];

@@ -2,13 +2,13 @@ import type { Client, ListDescription } from "@estoc/app";
 import {
   decodeObject,
   type Field,
-  type FieldSchema,
   type Link,
   memberOf,
   type Schema,
+  type SchemaObject,
   type Value,
 } from "@estoc/object";
-import { readFieldSchema } from "./schema.ts";
+import { readSchemaObject } from "./schema.ts";
 
 export type Source = Pick<Client, "get" | "lists" | "page">;
 
@@ -20,12 +20,12 @@ export interface Column {
 }
 
 export interface RowSchema {
-  readonly schema: FieldSchema;
+  readonly schema: SchemaObject;
   readonly columns: readonly Column[];
 }
 
 export async function readRowSchema(source: Source, link: Link<Schema>): Promise<RowSchema> {
-  const schema = await readFieldSchema(source, link);
+  const schema = await readSchemaObject(source, link);
   return { schema, columns: Object.entries(schema.fields).map(([name, field]) => ({ name, field })) };
 }
 

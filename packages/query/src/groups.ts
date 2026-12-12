@@ -1,4 +1,4 @@
-import { type FieldSchema, typeNameOf, type ValueMap } from "@estoc/object";
+import { type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { comparedTypes, fieldOf } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
 
@@ -22,7 +22,7 @@ export interface RowsOfEachGroup<R, F extends ValueMap = ValueMap> extends RowsG
   readonly rows: R;
 }
 
-function requireKeyAt(rowSchema: FieldSchema, name: string): void {
+function requireKeyAt(rowSchema: SchemaObject, name: string): void {
   const field = fieldOf(rowSchema, name);
   // why: a group is the rows that hold one value, so its key is a value that rows are compared with.
   if (field.optional === true || !comparedTypes.includes(typeNameOf(field)))

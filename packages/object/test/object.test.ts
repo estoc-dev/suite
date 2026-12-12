@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, test, vi } from "vitest";
 import {
   AbsentBlob,
   blobsOf,
-  decodeFieldSchema,
   decodeObject,
+  decodeSchemaObject,
   encodeObject,
   encodeSchema,
   type Link,
@@ -286,6 +286,6 @@ describe("the object read that fits a schema", () => {
 
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
-  const schema = decodeFieldSchema(login.bytes);
+  const schema = decodeSchemaObject(login.bytes);
   expect(decodeObject(object.bytes, schema).link).toBe(object.link);
 });

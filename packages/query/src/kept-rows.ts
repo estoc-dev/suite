@@ -1,4 +1,4 @@
-import { type FieldSchema, hasLoneSurrogate, isInteger, LinkValue, typeNameOf, type ValueMap } from "@estoc/object";
+import { hasLoneSurrogate, isInteger, LinkValue, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { type ComparedValue, comparedTypes, fieldOf } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
 
@@ -44,7 +44,7 @@ export interface RowsLacking<R, F extends ValueMap = ValueMap> extends RowsGiven
 const comparedTypeOf = (value: ComparedValue): string =>
   value instanceof LinkValue ? "link" : typeof value === "number" ? "integer" : typeof value;
 
-function requireFieldComparedWith(rowSchema: FieldSchema, name: string, value: ComparedValue): void {
+function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: ComparedValue): void {
   const type = typeNameOf(fieldOf(rowSchema, name));
   const refuse = (reason: string): never => {
     throw new Error(`a row of ${rowSchema.title} holds ${type} under ${name}, and ${reason}`);
@@ -56,13 +56,13 @@ function requireFieldComparedWith(rowSchema: FieldSchema, name: string, value: C
     refuse("the value given holds a lone surrogate, which no string of an object does");
 }
 
-function requireIntegerAt(rowSchema: FieldSchema, name: string): void {
+function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
   const field = fieldOf(rowSchema, name);
   if (field.type !== "integer" || field.optional === true)
     throw new Error(`a row of ${rowSchema.title} may hold no integer under ${name}`);
 }
 
-function requireFieldsOfOneType(rowSchema: FieldSchema, field: string, boundField: string): void {
+function requireFieldsOfOneType(rowSchema: SchemaObject, field: string, boundField: string): void {
   const [type, boundType] = [typeNameOf(fieldOf(rowSchema, field)), typeNameOf(fieldOf(rowSchema, boundField))];
   if (type !== boundType)
     throw new Error(
@@ -70,7 +70,7 @@ function requireFieldsOfOneType(rowSchema: FieldSchema, field: string, boundFiel
     );
 }
 
-function requireOptionalAt(rowSchema: FieldSchema, name: string): void {
+function requireOptionalAt(rowSchema: SchemaObject, name: string): void {
   if (fieldOf(rowSchema, name).optional !== true)
     throw new Error(`each row of ${rowSchema.title} holds a value under ${name}, so none lacks one`);
 }

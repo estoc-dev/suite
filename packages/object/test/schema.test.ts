@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeFieldSchema,
   decodeObject,
   decodeSchema,
+  decodeSchemaObject,
   encodeObject,
   encodeSchema,
   itemsOf,
@@ -33,9 +33,9 @@ describe("decodeSchema", () => {
   });
 });
 
-describe("decodeFieldSchema", () => {
+describe("decodeSchemaObject", () => {
   it("reads back what encodeSchema wrote, an object of its document written to the root schema", () => {
-    const { bytes, link, title, fields } = decodeFieldSchema(login.bytes);
+    const { bytes, link, title, fields } = decodeSchemaObject(login.bytes);
     expect(bytes).toEqual(login.bytes);
     expect(link).toBe(login.link);
     expect(dataOf(bytes)).toEqual(loginDocument);
@@ -44,11 +44,11 @@ describe("decodeFieldSchema", () => {
   });
 
   it("refuses the root schema, which has no fields", () => {
-    expect(() => decodeFieldSchema(rootSchema.bytes)).toThrow();
+    expect(() => decodeSchemaObject(rootSchema.bytes)).toThrow();
   });
 
   it("reads a schema written out by hand", () => {
-    expect(decodeFieldSchema(written(loginDocument)).link).toBe(login.link);
+    expect(decodeSchemaObject(written(loginDocument)).link).toBe(login.link);
   });
 
   it.each<[string, ValueMap]>([
@@ -62,7 +62,7 @@ describe("decodeFieldSchema", () => {
     ],
   ])("reads a schema with %s", (_, data) => {
     const bytes = written(data);
-    expect(decodeFieldSchema(bytes).bytes).toEqual(bytes);
+    expect(decodeSchemaObject(bytes).bytes).toEqual(bytes);
   });
 
   it.each<[string, Uint8Array, RegExp]>([
@@ -73,13 +73,13 @@ describe("decodeFieldSchema", () => {
       /is written to/,
     ],
   ])("refuses %s", (_, bytes, reason) => {
-    expect(() => decodeFieldSchema(bytes)).toThrow(reason);
+    expect(() => decodeSchemaObject(bytes)).toThrow(reason);
   });
 
   it("refuses at compile time the bytes of an object of another schema", () => {
     const object = encodeObject(other, { title: "Login" });
     // @ts-expect-error: the bytes are those of an object, not of a schema.
-    expect(() => decodeFieldSchema(object.bytes)).toThrow(/is written to/);
+    expect(() => decodeSchemaObject(object.bytes)).toThrow(/is written to/);
   });
 });
 
@@ -246,9 +246,9 @@ describe("the root schema", () => {
         "#/fields/tags: not a map",
       ],
     ],
-  ])("tells each problem of a schema %s, which decodeFieldSchema refuses by them", (_, data, problems) => {
+  ])("tells each problem of a schema %s, which decodeSchemaObject refuses by them", (_, data, problems) => {
     expect(rootSchema.problemsIn(data)).toEqual(problems);
-    expect(() => decodeFieldSchema(written(data))).toThrow(problems.join("; "));
+    expect(() => decodeSchemaObject(written(data))).toThrow(problems.join("; "));
   });
 });
 

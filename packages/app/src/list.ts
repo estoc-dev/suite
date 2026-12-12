@@ -1,4 +1,4 @@
-import type { EncodedObject, FieldSchema, ValueMap } from "@estoc/object";
+import type { EncodedObject, SchemaObject, ValueMap } from "@estoc/object";
 import type { OrderingField, QueryableSnapshot, Rows } from "@estoc/query";
 
 export interface RowPage<F extends ValueMap = ValueMap> {
@@ -10,7 +10,7 @@ export interface RowPage<F extends ValueMap = ValueMap> {
 
 export interface List<F extends ValueMap = ValueMap> {
   readonly name: string;
-  readonly rowSchema: FieldSchema<F>;
+  readonly rowSchema: SchemaObject<F>;
   /** must: the rows of a page go by the first of these fields, and by each other where those before it are equal. */
   readonly order: readonly OrderingField[];
   page(snapshot: QueryableSnapshot, start: number, limit?: number): Promise<RowPage<F>>;

@@ -1,6 +1,5 @@
 import {
   decodeSchema,
-  type FieldSchema,
   isValueMap,
   type Link,
   LinkValue,
@@ -8,6 +7,7 @@ import {
   objectFormat,
   type Reader,
   type Schema,
+  type SchemaObject,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -24,7 +24,7 @@ export type NamedSchema =
       readonly kind: "schema";
       readonly link: Link<Schema>;
       readonly title: string;
-      readonly fields: FieldSchema["fields"] | undefined;
+      readonly fields: SchemaObject["fields"] | undefined;
       readonly problems: readonly string[];
     };
 

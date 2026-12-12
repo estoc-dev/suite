@@ -1,10 +1,10 @@
 import {
-  decodeFieldSchema,
+  decodeSchemaObject,
   type EncodedObject,
   encodeObject,
-  type FieldSchema,
   LinkValue,
   rootSchema,
+  type SchemaObject,
 } from "@estoc/object";
 import { array, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -123,7 +123,7 @@ describe("rows taken of others", () => {
   it("are not declared while a field is told nothing, also one of a schema that the types see fewer fields of", () => {
     const refusal = "rows of Taken Parcel are not told what they take for parcel";
     expect(() => parcels.rowsTaking(takenParcel, (taking) => [taking.field("to", "to")])).toThrow(refusal);
-    const takingTo = (rowSchema: FieldSchema<{ readonly to: LinkValue<unknown> }>) =>
+    const takingTo = (rowSchema: SchemaObject<{ readonly to: LinkValue<unknown> }>) =>
       parcels.rowsTaking(rowSchema, (taking) => [taking.field("to", "to")]);
     expect(takingTo(destination).rowSchema).toBe(destination);
     expect(() => takingTo(takenParcel)).toThrow(refusal);
@@ -831,7 +831,7 @@ describe("rows put in order", () => {
     const light = rowsWhere(held, "weight", 2);
     const ordered = rowsOrderedBy(light, [ascending("at")]);
     expectTypeOf(ordered.rows).toEqualTypeOf(light);
-    expectTypeOf(ordered.rowSchema).toEqualTypeOf<FieldSchema<OrderedRowData<DataOf<typeof parcel>>>>();
+    expectTypeOf(ordered.rowSchema).toEqualTypeOf<SchemaObject<OrderedRowData<DataOf<typeof parcel>>>>();
     const within = rowsWithin(ordered, "index", 0, 9);
     expectTypeOf(within.rows).toEqualTypeOf(ordered);
     expectTypeOf(within.rowSchema).toEqualTypeOf(ordered.rowSchema);
@@ -875,7 +875,7 @@ describe("the items of an array or a set of links", () => {
 
   it("are not declared of a field that the types are told holds links where the schema says it holds other items", () => {
     const routesMistold = heldBlobs.rowsOf(
-      decodeFieldSchema<{ readonly tags: readonly LinkValue<unknown>[] }>(route.bytes),
+      decodeSchemaObject<{ readonly tags: readonly LinkValue<unknown>[] }>(route.bytes),
     );
     expect(() => routesMistold.itemsAt("tags")).toThrow("a row of Route may hold no array or set of links under tags");
   });
@@ -905,7 +905,7 @@ describe("rows of a schema that was read of its bytes", () => {
   const label = schema("Label", { label: string() });
 
   it("are taken of, kept within a range of, grouped by and linked at the fields that the types are told of the schema", () => {
-    const receiptRead = decodeFieldSchema<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt.bytes);
+    const receiptRead = decodeSchemaObject<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt.bytes);
     const receiptsRead = heldBlobs.rowsOf(receiptRead);
     expect(receiptsRead.rowsTaking(moment, (taking) => [taking.field("at", "at")]).expression).toMatchObject({
       taken: [["at", { take: "field", name: "at" }]],
@@ -917,7 +917,7 @@ describe("rows of a schema that was read of its bytes", () => {
 
   it("are not declared with a field that the types are told holds another type than the schema says", () => {
     const receiptsMistold = heldBlobs.rowsOf(
-      decodeFieldSchema<{ readonly parcel: number; readonly at: string }>(receipt.bytes),
+      decodeSchemaObject<{ readonly parcel: number; readonly at: string }>(receipt.bytes),
     );
     expect(() => receiptsMistold.rowsTaking(label, (taking) => [taking.field("label", "at")])).toThrow(
       "the field label of Label holds string, and is given integer",
@@ -928,7 +928,7 @@ describe("rows of a schema that was read of its bytes", () => {
   });
 
   it("are taken of, kept within a range of and grouped by no field where the types are told none, which the types alone refuse", () => {
-    const receiptsUntold = heldBlobs.rowsOf(decodeFieldSchema(receipt.bytes));
+    const receiptsUntold = heldBlobs.rowsOf(decodeSchemaObject(receipt.bytes));
     // @ts-expect-error the types are told no field of the schema.
     expect(() => receiptsUntold.rowsTaking(moment, (taking) => [taking.field("at", "at")])).not.toThrow();
     // @ts-expect-error the types are told no field of the schema.
@@ -1029,7 +1029,7 @@ describe("a union of rows", () => {
     const light = rowsWhere(held, "weight", 2);
     const united = rowsUnion([light, held]);
     expectTypeOf(united.rows).toEqualTypeOf<readonly [typeof light | typeof held, ...(typeof light | typeof held)[]]>();
-    expectTypeOf(united.rowSchema).toEqualTypeOf<FieldSchema<DataOf<typeof parcel>>>();
+    expectTypeOf(united.rowSchema).toEqualTypeOf<SchemaObject<DataOf<typeof parcel>>>();
     expect(rowsUnion([held, light]).rows).toEqual([held, light]);
     expect(rowsUnion(united.rows).rows).toEqual([light, held]);
   });

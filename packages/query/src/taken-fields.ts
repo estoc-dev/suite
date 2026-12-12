@@ -1,4 +1,4 @@
-import { type Field, type FieldSchema, typeNameOf, type ValueMap } from "@estoc/object";
+import { type Field, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { type LinkData, linkSchema } from "./blob-rows.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
@@ -19,7 +19,7 @@ export interface RowsTaking<R, F extends ValueMap = ValueMap> extends RowsGiven<
 /** must: `rowsLinkedAt` gives the rows that `rows` link to under a field, or none where the expression does not tell. */
 export function rowsTaking<R extends RowsGiven, G extends ValueMap>(
   rows: R,
-  rowSchema: FieldSchema<G>,
+  rowSchema: SchemaObject<G>,
   taken: readonly TakenField[],
   rowsLinkedAt: (field: string) => RowsGiven | undefined,
 ): RowsTaking<R, G> {

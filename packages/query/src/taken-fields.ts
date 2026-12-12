@@ -1,7 +1,7 @@
 import { type EncodedObject, encodeObject, type Field, type SchemaObject, setOf, typeNameOf } from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import { linkSchema } from "./blob-rows.ts";
-import { DeclaredRows } from "./declared-rows.ts";
+import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
@@ -84,6 +84,10 @@ class RowsTaking extends DeclaredRows<DataOf<typeof rowsTakingKind>> {
 }
 
 export type { RowsTaking };
+
+export const kindsOfTakenRows = {
+  rowsTaking: kindOfRows(rowsTakingKind, RowsTaking, Object.values(takenFieldSchemas)),
+};
 
 export type FieldTold =
   | { readonly take: "field"; readonly name: string }

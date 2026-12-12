@@ -49,6 +49,7 @@ import {
   type Queryable,
   type Rows,
   recordedStatements,
+  rowsDeclaredAt,
   rowsInIndexOrder,
   rowsInOrderOf,
   type SnapshotReads,
@@ -2679,6 +2680,64 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
             .rowsOf(unmatched),
         ),
       ).toEqual([leftJoinedRowOf(alone).link]);
+    });
+  });
+
+  describe("rows declared at a link", () => {
+    const [far, fragile, weightless] = [
+      parcelOf({ at: 300, weight: 2, to: toThere }),
+      parcelOf({ at: 5, weight: 2, note: "fragile" }),
+      parcelOf({ at: 7 }),
+    ];
+    const written = [
+      far,
+      fragile,
+      weightless,
+      receiptOf(far, 300),
+      receiptOf(fragile, 9),
+      routeOf("north", [toHere, toThere], [toHere]),
+    ];
+
+    async function readsOfWritten() {
+      const store = newStore();
+      await hold(store, ...written);
+      return queryableOn(store, new FunctionTable([labelsOfParcel])).readsAt(await store.snapshot());
+    }
+
+    it("give what the rows declared give, of each kind, read of their blobs in another store by a queryable that read neither", async () => {
+      const [reads, readsOfDeclared, declarations] = [await readsOfWritten(), await readsOfWritten(), newStore()];
+      async function expectReadAsDeclared<F extends ValueMap>(rows: Rows<F>) {
+        const { object, blobs } = rows.expression;
+        await declarations.commit({ roots: [object.link], blobs: [...blobs, here, there] });
+        const rowsDeclared = await rowsDeclaredAt(declarations, object.link);
+        expect(rowsDeclared.expression.object.link).toBe(object.link);
+        const given = await reads.rowsOf(rows);
+        expect(given).not.toHaveLength(0);
+        expect(sortedLinksOf(await readsOfDeclared.rowsOf(rowsDeclared))).toEqual(sortedLinksOf(given));
+        expect(await readsOfDeclared.rowCountOf(rowsDeclared)).toBe(given.length);
+      }
+
+      await expectReadAsDeclared(heldBlobs);
+      await expectReadAsDeclared(placedBlobs);
+      await expectReadAsDeclared(parcels);
+      await expectReadAsDeclared(labels);
+      await expectReadAsDeclared(heldObjects);
+      await expectReadAsDeclared(parcels.rowsWhere("to", toThere));
+      await expectReadAsDeclared(parcels.rowsWithin("at", 0, 100));
+      await expectReadAsDeclared(parcels.rowsAtMost("weight", "at"));
+      await expectReadAsDeclared(parcels.rowsLacking("weight"));
+      await expectReadAsDeclared(parcels.rowsWhere("to", toThere).union(parcels.rowsLacking("weight")));
+      await expectReadAsDeclared(destinations);
+      await expectReadAsDeclared(receipts.rowsJoinedAt("parcel", parcels));
+      await expectReadAsDeclared(receipts.rowsJoinedAtLinksOf("parcel"));
+      await expectReadAsDeclared(receipts.rowsJoinedAtClosureOf("parcel"));
+      await expectReadAsDeclared(receipts.rowsJoinedWhere(parcels, (sides) => [sides.same("at", "at")]));
+      await expectReadAsDeclared(receipts.rowsLeftJoinedWhere(parcels, (sides) => [sides.same("at", "at")]));
+      await expectReadAsDeclared(parcels.orderedBy(descending("at"), ascending("note")));
+      await expectReadAsDeclared(routes.rowsUnnestedAt("stops"));
+      await expectReadAsDeclared(
+        parcels.groupedBy("to").rowsOfEachGroup((group) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1)),
+      );
     });
   });
 }

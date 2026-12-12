@@ -7,7 +7,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import { DeclaredRows } from "./declared-rows.ts";
+import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
 import type { NamedFunction } from "./named-function.ts";
@@ -67,6 +67,12 @@ class RowsOfObjects extends RowsOfLinks<DataOf<typeof rowsOfObjectsKind>> {
 }
 
 export type { RowsOfFunction, RowsOfObjects, RowsOfSchema };
+
+export const kindsOfRowsOfLinks = {
+  rowsOf: kindOfRows(rowsOfSchemaKind, RowsOfSchema),
+  rowsOfFunction: kindOfRows(rowsOfFunctionKind, RowsOfFunction),
+  rowsOfObjects: kindOfRows(rowsOfObjectsKind, RowsOfObjects),
+};
 
 export function rowsOfSchema(links: RowsExpression, rowSchema: SchemaObject): RowsOfSchema {
   return new RowsOfSchema(

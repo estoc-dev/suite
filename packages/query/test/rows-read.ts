@@ -2458,6 +2458,34 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
           expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(rows))).toEqual(joinedToLeft);
       });
 
+      it("read a group within the inner group where rows are given of it there, and a group of other rows where the inner one is given within it", async () => {
+        const { snapshot, queryable } = await storeOfSent();
+        const firstOfEachNoteWithin = grouped.rowsOfEachGroup((outer) =>
+          grouped
+            .rowsOfEachGroup((inner) => inner.groupedBy("note").rowsOfEachGroup(firstByAt))
+            .rowsJoinedAt("row", outer),
+        );
+        expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(firstOfEachNoteWithin))).toEqual(
+          sortedLinksOf([atTen, late, atFive].map((first) => joinedRowOf(orderedRowOf(0, first), first))),
+        );
+
+        const pairsOfEachNote = grouped.rowsOfEachGroup((outer) =>
+          parcels
+            .groupedBy("note")
+            .rowsOfEachGroup((ofOneNote) =>
+              grouped.rowsOfEachGroup((inner) => pairsOfOneNote(ofOneNote, inner)).rowsJoinedAt("left", outer),
+            ),
+        );
+        const unnoted = [atTen, atTwenty, atForty, atFive];
+        const pairs = [
+          ...unnoted.flatMap((left) => unnoted.map((right) => joinedRowOf(left, right))),
+          joinedRowOf(late, late),
+        ];
+        expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(pairsOfEachNote))).toEqual(
+          sortedLinksOf(pairs.map((pair) => joinedRowOf(pair, { link: pair.data.left.link }))),
+        );
+      });
+
       it("read the rows of the group at hand where those kept of another of them are told", async () => {
         const { snapshot, queryable } = await storeOfSent();
         const groupsKept: Group[] = [];

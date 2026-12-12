@@ -77,10 +77,8 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
 }
 
 /**
- * - why: a statement tells the rows of every group at once, each beside the key of its group, so what
- *   reads the rows of a group carries that key up to where the rows given of each group are put together.
- * - why: told apart by link, as the rows of a group are declared by the rows grouped and the field alone,
- *   and those of one link are the rows of one group wherever they are read.
+ * why: a statement tells the rows of every group at once, each beside the key of its group, so what
+ * reads the rows of a group carries that key up to where the rows given of each group are put together.
  */
 export function groupsReadBy(expression: RowsExpression): readonly RowsOfGroup[] {
   const groups = new Map(expression.rowsRead.flatMap(groupsReadBy).map((group) => [group.object.link, group]));
@@ -133,6 +131,18 @@ function requireGroupRead({ group, rows, rowSchema }: RowsOfEachGroup): void {
 }
 
 /**
+ * why: a statement tells the rows of a group within a group beside the keys of both, and leaves out the key
+ * of the outer one where its groups are put together. Rows that still read the inner group there would be
+ * told beside its key alone, which groups within different outer ones hold alike.
+ */
+function requireNoGroupWithinStillRead({ group, rows, rowSchema }: RowsOfEachGroup): void {
+  if (groupsReadBy(rows).some((groupRead) => isGroupAmong(groupsReadBy(groupRead.rows), group)))
+    throw new Error(
+      `rows of ${rowSchema.title} are given of each group of ${group.rowSchema.title} and read a group within it of which rows are given elsewhere, which tables do not read`,
+    );
+}
+
+/**
  * why: a row on the left that reads none of a group is the same in each, and a statement has it once
  * beside the key of none. So a statement cannot tell in which groups no row holds the same as it.
  */
@@ -154,6 +164,7 @@ function requireStatementOf(expression: RowsExpression): void {
       break;
     case "rowsOfEachGroup":
       requireGroupRead(expression);
+      requireNoGroupWithinStillRead(expression);
       break;
     case "rowsUnion":
       requireOneGroupingIn(expression);

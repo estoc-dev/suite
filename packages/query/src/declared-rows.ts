@@ -26,8 +26,8 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   }
 
   /**
-   * why: the blobs of what a link that rows are compared with leads to are not gathered here, as rows are
-   * declared with that link alone, and nothing at hand holds what it leads to.
+   * why: rows are declared with a link they are compared with as that link alone, so what it leads to is
+   * not gathered by way of it.
    */
   get blobs(): Uint8Array[] {
     const blobs = [...blobsOf(this.object), ...this.#linked.blobsLinkedBy(this.object)];

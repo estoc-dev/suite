@@ -19,8 +19,7 @@ function requireKeyAt(rowSchema: SchemaObject, name: string): void {
 const rowsOfGroupKind = schema("Rows Of Group", { rows: link(), field: string() });
 
 /**
- * why: what is given of each group is told once, of rows that stand for those of any one group. They are
- * declared by the rows grouped and the field alone, and not apart for each grouping, so rows declared alike
+ * why: the rows of a group are declared by the rows grouped and the field alone, so those declared alike
  * are of one link. Where a grouping is given within one declared alike, the rows of a group read in the
  * inner one are thus those of its own group.
  */
@@ -60,10 +59,6 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
 
 export type { RowsOfEachGroup, RowsOfGroup };
 
-/**
- * why: the rows of a group are made here alone and handed to `rowsGivenOf`, so a caller comes by them
- * where it tells what is given of each group.
- */
 export function rowsOfEachGroup(
   rows: RowsExpression,
   field: string,

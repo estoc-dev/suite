@@ -139,23 +139,6 @@ export const readsLinksOfBlobs = (expression: RowsExpression): boolean =>
 export const readsPlacedBlobs = (expression: RowsExpression): boolean =>
   expression.of === "placedBlobs" || expression.of === "rowsOfObjects" || rowsReadBy(expression).some(readsPlacedBlobs);
 
-// why: SQLite takes two names of columns for one where they differ in the case of ASCII letters alone.
-const columnNameOf = (fieldName: string): string => fieldName.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
-
-function requireColumnOfEachField({ document }: Schema): void {
-  const fieldNames = new Map<string, string>();
-  for (const fieldName of Object.keys(document.fields)) {
-    if (fieldName.startsWith("_"))
-      throw new Error(
-        `${document.title} has the field ${fieldName}, and tables keep the columns named from an underscore for what they add to a row`,
-      );
-    const other = fieldNames.get(columnNameOf(fieldName));
-    if (other !== undefined)
-      throw new Error(`${document.title} has the fields ${other} and ${fieldName}, which are one column of a table`);
-    fieldNames.set(columnNameOf(fieldName), fieldName);
-  }
-}
-
 function requireLinksToldAt(rows: RowsExpression, field: string, reading: string): void {
   if (rowsLinkedAt(rows, field) === undefined && !linksToBlobsAt(rows, field))
     throw new Error(
@@ -236,7 +219,6 @@ function requireStatementOf(expression: RowsExpression): void {
 }
 
 function requireStatementOfEach(expression: RowsExpression): void {
-  requireColumnOfEachField(expression.rowSchema);
   requireStatementOf(expression);
   for (const rows of rowsReadBy(expression)) requireStatementOfEach(rows);
 }

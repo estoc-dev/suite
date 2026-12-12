@@ -1,6 +1,7 @@
 import { type EncodedObject, encodeObject, LinkValue, linkOf, readObjectFitting, type ValueMap } from "@estoc/object";
 import {
   ascending,
+  descending,
   FunctionTable,
   heldBlobs,
   heldObjects,
@@ -67,56 +68,101 @@ describe("the rows a table queryable reads", () => {
     const snapshot = await store.snapshot();
     await queryable.readsAt(snapshot).rowsOf(cards);
     const [table] = tablesKeptOn(store) as [string];
-    runOn(store.connection, sql`UPDATE tables.${quoted(table)} SET "at" = ${6}`);
+    runOn(store.connection, sql`UPDATE tables.${quoted(table)} SET ${quoted('["at"]')} = ${6}`);
     await expect(queryable.readsAt(snapshot).rowsOf(cards)).rejects.toThrow("is another blob");
   });
 
-  it("are refused of a schema with two fields named alike but for the case of ASCII letters, and no table is made", async () => {
-    const cased = schema("Cased", { value: integer(), VALUE: integer() });
-    const store = newStore();
-    const queryable = new TableQueryable(store);
-    const snapshot = await store.snapshot();
-    const refusal = "Cased has the fields VALUE and value, which are one column of a table";
-    const linked = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(cased);
-    const taken = cards.rowsTaking(cased, (taking) => [taking.field("value", "at"), taking.field("VALUE", "at")]);
+  describe("of a schema with fields of any name", () => {
+    const fieldNames = [
+      ...["_source", "_place", "_input", "_group0", "_", "__proto__"],
+      ...["place", "input", "group0", "true", "", "[]", '["title"]', "title"],
+      ...["VALUE", "value", "\\u0056ALUE"],
+    ];
+    const named = schema("Named", Object.fromEntries(fieldNames.map((name) => [name, integer()])));
+    const nameAfter = (name: string) => fieldNames[(fieldNames.indexOf(name) + 1) % fieldNames.length] as string;
+    const rowHolding = (numberUnder: (name: string) => number) =>
+      encodeObject(named, Object.fromEntries(fieldNames.map((name) => [name, numberUnder(name)])));
+    const greatestUnder = (greatest: string) =>
+      rowHolding((name) => fieldNames.indexOf(name) + (name === greatest ? 100 : 0));
+    const written = fieldNames.map(greatestUnder);
+    const namedRows = heldBlobs.rowsOf(named);
+    const linksOf = (rows: readonly EncodedObject[]) => rows.map(({ link }) => link).sort();
 
-    for (const rows of [heldBlobs.rowsOf(cased), linked, taken, taken.rowsWhere("value", 1)]) {
-      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
-    }
-    const linkedByCased = heldBlobs
-      .rowsOf(cased)
-      .rowsTaking(schema("Count", { count: integer() }), (taking) => [taking.field("count", "value")]);
-    await expect(queryable.readsAt(snapshot).rowCountOf(linkedByCased)).rejects.toThrow(refusal);
-    expect(tablesKeptOn(store)).toEqual([]);
-  });
+    const readsOf = async (functions?: FunctionTable) => {
+      const store = newStore();
+      await store.commit({
+        statements: written.map(({ link }) => link),
+        blobs: [...written.map(({ bytes }) => bytes), ...named.blobs],
+      });
+      return new TableQueryable(store, functions).readsAt(await store.snapshot());
+    };
 
-  it("are refused of a schema with a field named from an underscore, and no table is made", async () => {
-    const store = newStore();
-    const queryable = new TableQueryable(store);
-    const snapshot = await store.snapshot();
-
-    for (const fieldName of ["_source", "_place", "_group0", "_"]) {
-      const named = schema("Named", { bucket: string(), at: integer(), [fieldName]: integer() });
-      const refusal = `Named has the field ${fieldName}, and tables keep the columns named from an underscore`;
-      const firstOfEachBucket = heldBlobs
-        .rowsOf(named)
-        .groupedBy("bucket")
-        .rowsOfEachGroup((group) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1));
-      const taken = cards.rowsTaking(named, (taking) => [
-        taking.field("bucket", "name"),
-        taking.field("at", "at"),
-        taking.field(fieldName, "at"),
-      ]);
-
-      for (const rows of [heldBlobs.rowsOf(named), taken]) {
-        await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-        await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+    it("are those written", async () => {
+      const reads = await readsOf();
+      const recorded = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(named);
+      for (const rows of [namedRows, recorded]) {
+        expect(linksOf(await reads.rowsOf(rows))).toEqual(linksOf(written));
+        expect(await reads.rowCountOf(rows)).toBe(written.length);
       }
-      await expect(queryable.readsAt(snapshot).rowsOf(firstOfEachBucket)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(firstOfEachBucket)).rejects.toThrow(refusal);
-    }
-    expect(tablesKeptOn(store)).toEqual([]);
+    });
+
+    it("are those a function gives", async () => {
+      const copies = new NamedFunction(crypto.randomUUID(), "copies", named, async function* ({ link }, reader) {
+        const object = await readObjectFitting(reader, link, named);
+        if (object !== undefined) yield object.data;
+      });
+      const reads = await readsOf(new FunctionTable([copies]));
+      for (const rows of [heldBlobs.rowsOfFunction(copies), recordedStatements.rowsOfFunction(copies)])
+        expect(linksOf(await reads.rowsOf(rows))).toEqual(linksOf(written));
+    });
+
+    it("are told apart, put in order and grouped by each field", async () => {
+      const reads = await readsOf();
+      for (const name of fieldNames) {
+        const [greatest, greatestUnderNext] = [greatestUnder(name), greatestUnder(nameAfter(name))];
+        const numberOfGreatest = greatest.data[name] as number;
+        expect(linksOf(await reads.rowsOf(namedRows.rowsWhere(name, numberOfGreatest)))).toEqual([greatest.link]);
+        const [first] = await rowsInOrderOf(reads, namedRows.orderedBy(descending(name)));
+        expect(first?.link).toBe(greatest.link);
+        const firstOfEachGroup = namedRows
+          .groupedBy(name)
+          .rowsOfEachGroup((group) => group.orderedBy(descending(nameAfter(name))).rowsWithin("index", 0, 1))
+          .linksAt("row")
+          .rowsOf(named);
+        expect(linksOf(await reads.rowsOf(firstOfEachGroup))).toEqual(linksOf([greatest, greatestUnderNext]));
+      }
+    });
+
+    it("are taken of other rows, each field of the next, and read again at the links to them", async () => {
+      const reads = await readsOf();
+      const [firstName, ...otherNames] = fieldNames as [string, ...string[]];
+      const expected = linksOf(written.map(({ data }) => rowHolding((name) => data[nameAfter(name)] as number)));
+      const taken = namedRows.rowsTaking(named, (taking) => [
+        taking.field(firstName, nameAfter(firstName)),
+        ...otherNames.map((name) => taking.field(name, nameAfter(name))),
+      ]);
+      const joined = taken
+        .rowsJoinedWhere(namedRows, (sides) => [sides.same(firstName, nameAfter(firstName))])
+        .rowsTaking(named, (taking) => [
+          taking.fieldAt(firstName, "left", firstName),
+          ...otherNames.map((name) => taking.fieldAt(name, "left", name)),
+        ]);
+      const readAgain = taken.orderedBy(ascending(firstName)).linksAt("row").rowsOf(named);
+      for (const rows of [taken, joined, readAgain]) expect(linksOf(await reads.rowsOf(rows))).toEqual(expected);
+    });
+
+    it("are read through a link even when another field is named like the path to a linked field", async () => {
+      const reads = await readsOf();
+      const linking = schema("Linking", { row: link(), 'row","title': integer(), '["row","title"]': integer() });
+      const linkingRows = namedRows
+        .orderedBy(ascending("title"))
+        .rowsTaking(linking, (taking) => [
+          taking.field("row", "row"),
+          taking.field('row","title', "index"),
+          taking.field('["row","title"]', "index"),
+        ]);
+      expect(linksOf(await reads.rowsOf(linkingRows.linksAt("row").rowsOf(named)))).toEqual(linksOf(written));
+    });
   });
 
   it("are refused where they are joined at the links or at the closure of what rows given of others link to, also once read again, and no table is made", async () => {

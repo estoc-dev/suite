@@ -68,7 +68,7 @@ export function decodeObject<F extends ValueMap>(bytes: Bytes<EncodedObject<F>>,
 
 export function encodeObject<F extends ValueMap>(
   schema: Schema<F>,
-  data: F,
+  data: NoInfer<F>,
 ): EncodedObject<F> & { readonly bytes: Uint8Array<ArrayBuffer> } {
   const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
   return { ...decodeObject(bytes, schema), bytes };

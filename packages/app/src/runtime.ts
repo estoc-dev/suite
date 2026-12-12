@@ -37,14 +37,14 @@ async function linkPageOf<N extends string>(
 ): Promise<LinkPageData> {
   const linkCount = await snapshot.rowCountOf(rows);
   const range = indexRangeIn(linkCount, start, limit);
-  const shown = await snapshot.rowsInOrderOf(
+  const pageRows = await snapshot.rowsInOrderOf(
     rows.orderedBy(ascending(field)).rowsWithin("index", range.start, range.end),
   );
   return {
     start: range.start,
     linkCount,
     blobCount: snapshot.blobCount,
-    links: shown.map(({ data }) => data[field]),
+    links: pageRows.map(({ data }) => data[field]),
   };
 }
 
@@ -107,8 +107,8 @@ export class Runtime {
       if (actionsByRequestSchema.has(link)) throw new Error(`two actions take a request written to ${link}`);
       actionsByRequestSchema.set(link, action);
     }
-    // why: rows, requests and results are not written to the store, yet a page reads their schemas to
-    // show them, and the schema of what a field takes to say which objects fit.
+    // why: a page reads these schemas to show the lists and the actions, and the store holds a schema only
+    // once an object of it was written with it.
     const shownSchemas = [
       ...lists.map(({ rowSchema }) => rowSchema),
       ...actions.flatMap(({ requestSchema, resultSchema, targetSchemas }) => [

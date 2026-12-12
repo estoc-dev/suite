@@ -66,20 +66,22 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
   const place = createMemo(() => placeIn(fragment()));
   const lists = createMemo(() => props.source.lists());
   const shownBlob = createMemo(() => {
-    const shown = place();
-    return shown !== undefined && "blob" in shown ? shown.blob : undefined;
+    const currentPlace = place();
+    return currentPlace !== undefined && "blob" in currentPlace ? currentPlace.blob : undefined;
   });
   const listPlace = createMemo(() => {
-    const shown = place();
-    return shown !== undefined && "list" in shown ? shown : undefined;
+    const currentPlace = place();
+    return currentPlace !== undefined && "list" in currentPlace ? currentPlace : undefined;
   });
   const linksPlace = createMemo(() => {
-    const shown = place();
-    return shown !== undefined && ("objectsOf" in shown || "sourcesOf" in shown) ? shown : undefined;
+    const currentPlace = place();
+    return currentPlace !== undefined && ("objectsOf" in currentPlace || "sourcesOf" in currentPlace)
+      ? currentPlace
+      : undefined;
   });
   const actionPlace = createMemo(() => {
-    const shown = place();
-    return shown !== undefined && "action" in shown ? shown : undefined;
+    const currentPlace = place();
+    return currentPlace !== undefined && "action" in currentPlace ? currentPlace : undefined;
   });
   const shownList = createMemo(() => {
     if (place() === undefined) return lists()[0];

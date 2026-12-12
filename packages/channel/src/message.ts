@@ -31,7 +31,7 @@ export type Attach = <T>(root: Link<T>, blobs: Iterable<Bytes<unknown>>) => Link
 export function attachObject<F extends ValueMap>(
   attach: Attach,
   schema: Schema<F>,
-  data: F,
+  data: NoInfer<F>,
 ): LinkValue<EncodedObject<F>> {
   const { link, bytes } = encodeObject(schema, data);
   return attach(link, [bytes]);
@@ -49,7 +49,7 @@ export class MessageWriter {
     return new LinkValue(root);
   };
 
-  encode<F extends ValueMap>(schema: Schema<F>, data: F): Uint8Array<ArrayBuffer> {
+  encode<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): Uint8Array<ArrayBuffer> {
     const { link, bytes } = encodeObject(schema, data);
     return encodeBundle(link, [bytes, ...this.#attachments]);
   }

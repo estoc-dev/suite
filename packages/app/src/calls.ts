@@ -15,7 +15,6 @@ export const orderingFieldSchema = schema("Ordering Field", { field: string(), i
 
 export type OrderingFieldData = DataOf<typeof orderingFieldSchema>;
 
-/** must: the first link of `order` is to the field that the rows go by first. */
 export const listSchema = schema("List", {
   name: string(),
   rows: link<Schema>(),

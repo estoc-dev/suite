@@ -111,8 +111,8 @@ export function readResultPage(
   form: ActionForm,
   result: Uint8Array,
 ): Promise<BlobPage> {
-  const held = new Map<Link<unknown>, Uint8Array>(
+  const resultBlobs = new Map<Link<unknown>, Uint8Array>(
     [result, ...form.result.blobs].map((bytes) => [linkOf(bytes), bytes]),
   );
-  return readBlobPage({ get: async (link) => held.get(link) ?? source.get(link) }, linkOf(result));
+  return readBlobPage({ get: async (link) => resultBlobs.get(link) ?? source.get(link) }, linkOf(result));
 }

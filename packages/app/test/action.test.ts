@@ -150,15 +150,23 @@ describe("a client of a runtime that is given actions", () => {
     );
   });
 
-  it("is refused a request that it links to and does not attach, though the store holds it", async () => {
+  it("is refused a request that it links to and does not attach, though the store holds it, and has it performed once it attaches it", async () => {
     const queryable = await queryableOfNote();
     const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
     await queryable.store.commit({ roots: [request.link], blobs: [request.bytes, ...annotate.requestSchema.blobs] });
     const [near, far] = channelEnds();
     new Runtime(queryable, appListing([], [listedAction(annotate)])).serve(far);
-    await expect(new Caller(near).call(performCall, () => ({ request: new LinkValue(request.link) }))).rejects.toThrow(
+    const caller = new Caller(near);
+    const { blobCount } = await queryable.store.snapshot();
+    await expect(caller.call(performCall, () => ({ request: new LinkValue(request.link) }))).rejects.toThrow(
       new AbsentBlob(request.link).message,
     );
+    expect((await queryable.store.snapshot()).blobCount).toBe(blobCount);
+
+    const { result } = await caller.call(performCall, (attach) => ({ request: attach(request.link, [request.bytes]) }));
+    const [annotation] = result.commits;
+    assert.exists(annotation);
+    expect((await readObject(queryable.store, annotation.link, noteSchema)).data.text).toBe("seen");
   });
 
   it("is refused a request that is not an object, and is answered after it", async () => {

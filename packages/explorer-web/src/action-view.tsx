@@ -92,13 +92,13 @@ function ResultView(props: { session: ActionSession; result: Uint8Array }) {
 function FormView(props: { session: ActionSession }) {
   const form = () => props.session.form;
   const state = () => props.session.state();
-  const failed = () => {
-    const held = state();
-    return held?.kind === "failed" ? held : undefined;
+  const failedState = () => {
+    const currentState = state();
+    return currentState?.kind === "failed" ? currentState : undefined;
   };
-  const performed = () => {
-    const held = state();
-    return held?.kind === "performed" ? held : undefined;
+  const performedState = () => {
+    const currentState = state();
+    return currentState?.kind === "performed" ? currentState : undefined;
   };
   return (
     <>
@@ -161,14 +161,14 @@ function FormView(props: { session: ActionSession }) {
         </p>
       </form>
       <Switch>
-        <Match when={failed()}>
+        <Match when={failedState()}>
           {(failed) => (
             <p class="problem" role="alert">
               {messageOf(failed().error)}
             </p>
           )}
         </Match>
-        <Match when={performed()}>
+        <Match when={performedState()}>
           {(performed) => (
             <>
               <h2>Result</h2>

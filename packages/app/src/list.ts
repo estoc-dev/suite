@@ -11,6 +11,7 @@ export interface RowPage<F extends ValueMap = ValueMap> {
 export interface List<F extends ValueMap = ValueMap> {
   readonly name: string;
   readonly rowSchema: Schema<F>;
+  /** must: the rows of a page go by the first of these fields, and by each other where those before it are equal. */
   readonly order: readonly OrderingField[];
   page(snapshot: QueryableSnapshot, start: number, limit?: number): Promise<RowPage<F>>;
 }
@@ -38,8 +39,10 @@ export function listOf<F extends ValueMap>(
     async page(snapshot, start, limit) {
       const rowCount = await snapshot.rowCountOf(rows);
       const range = indexRangeIn(rowCount, start, limit);
-      const shown = await snapshot.rowsInOrderOf(rows.orderedBy(...order).rowsWithin("index", range.start, range.end));
-      return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: shown };
+      const pageRows = await snapshot.rowsInOrderOf(
+        rows.orderedBy(...order).rowsWithin("index", range.start, range.end),
+      );
+      return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: pageRows };
     },
   };
 }

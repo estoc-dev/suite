@@ -30,7 +30,7 @@ const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
 const malformed: [string, Uint8Array][] = [
   ["of no bytes", new Uint8Array()],
   ["that is a map under no tag", hexToBytes("a0")],
-  ["that is a link under no tag", hexToBytes(`d9486c5820${anything.link.slice("sha256:".length)}`)],
+  ["that is a link under no tag", hexToBytes(`da656f66215820${anything.link.slice("sha256:".length)}`)],
   ["written in JSON", new TextEncoder().encode(`{"$schema":{"$link":"${anything.link}"},"v":1}`)],
 ];
 

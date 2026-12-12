@@ -4,8 +4,9 @@ import { digestOf, isLink, type Link } from "./link.ts";
 
 // why: "eof?" in ASCII, so that the bytes of every object start with the name of the format.
 const objectTag = 0x656f663f;
-// why: the tag IANA registers for a SHA-256 hash value.
-const linkTag = 18540;
+// why: "eof!" in ASCII, and not the tag IANA registers for a SHA-256 hash, since a link says more than a
+// hash does: the blob it links to belongs to the closure.
+const linkTag = 0x656f6621;
 const itselfText = "self";
 
 declare const marksLink: unique symbol;

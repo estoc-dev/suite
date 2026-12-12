@@ -31,7 +31,7 @@ const b = linkOf(new TextEncoder().encode("b"));
 // encoder they test.
 const objectHead = "da656f663f82";
 const itselfHex = "6473656c66";
-const linkHex = (link: Link<unknown>) => `d9486c5820${link.slice("sha256:".length)}`;
+const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
 const objectHex = (fields: string, schema = linkHex(anything.link)) => `${objectHead}${schema}${fields}`;
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 const decodeHex = (hex: string) => decodeObject(hexToBytes(hex), anything);
@@ -63,12 +63,10 @@ const valuesWritten: [string, Value, string][] = [
   ["a hash that is bytes", hexToBytes(a.slice("sha256:".length)), `5820${a.slice("sha256:".length)}`],
 ];
 
-const sha512Tag = "d94850";
-
 const valuesRefused: [string, string][] = [
   ["an integer in a longer head", "1801"],
   ["a length in a longer head", "780161"],
-  ["the tag of a link in a longer head", `da0000486c5820${a.slice("sha256:".length)}`],
+  ["the tag of a link in a longer head", `db00000000656f66215820${a.slice("sha256:".length)}`],
   ["a map with its keys out of order", "a2616201616101"],
   ["a map with a longer key before a shorter one", "a262616101616201"],
   ["a map with a repeated key", "a2616101616101"],
@@ -89,10 +87,10 @@ const valuesRefused: [string, string][] = [
   ["-(2^53)", "3b001fffffffffffff"],
   ["a bignum", "c249010000000000000000"],
   ["a tag other than that of a link", "d82a4100"],
-  ["a hash under the tag of SHA-512", `${sha512Tag}5840${"00".repeat(64)}`],
-  ["a link of 31 bytes", `d9486c581f${"00".repeat(31)}`],
-  ["a link of 33 bytes", `d9486c5821${"00".repeat(33)}`],
-  ["a link around a string", "d9486c6161"],
+  ["a hash under the tag IANA registers for SHA-256", `d9486c5820${a.slice("sha256:".length)}`],
+  ["a link of 31 bytes", `da656f6621581f${"00".repeat(31)}`],
+  ["a link of 33 bytes", `da656f66215821${"00".repeat(33)}`],
+  ["a link around a string", "da656f66216161"],
   ["an object", objectHex("a0")],
   ["invalid UTF-8 in a string", "61ff"],
   ["a surrogate written in UTF-8", "63eda080"],
@@ -102,9 +100,9 @@ describe("an object", () => {
   it("is the tag of the format, around its schema and the map of its fields", () => {
     const object = encodeObject(anything, { text: "hello" });
     expect(bytesToHex(object.bytes)).toBe(
-      `da656f663f82d9486c5820${anything.link.slice("sha256:".length)}a164746578746568656c6c6f`,
+      `da656f663f82da656f66215820${anything.link.slice("sha256:".length)}a164746578746568656c6c6f`,
     );
-    expect(object.bytes).toHaveLength(55);
+    expect(object.bytes).toHaveLength(57);
     expect(object.link).toBe(`sha256:${createHash("sha256").update(object.bytes).digest("hex")}`);
   });
 

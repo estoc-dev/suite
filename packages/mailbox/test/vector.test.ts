@@ -10,13 +10,13 @@ import { MailboxKey } from "../src/index.ts";
 // another info, KEM, KDF or AEAD does not open it. The root is written to the schema of a note,
 // whose bytes and those of its root schema were written the same way, and the links were checked
 // against Python's hashlib.
-const noteLink = "sha256:90efcb1ea7df1a7472978dadfe968d51eccfca2ba23b09f4f71a8650aadd906f";
-const root = `da656f663f82d9486c5820${noteLink.slice("sha256:".length)}a164746578746568656c6c6f`;
-const rootLink = "sha256:ad3418aebeca30a35d5813e55d56efc72556f6373cbae60df25061af877393bd";
+const noteLink = "sha256:e0fd09cda0ef37e03479f7176086dcf382d757f5e259f08e689b513f3c5cedaf";
+const root = `da656f663f82da656f66215820${noteLink.slice("sha256:".length)}a164746578746568656c6c6f`;
+const rootLink = "sha256:14f4a53a23e1f9017f85a50f010e235befcdec40516bebe60f727776150dfe08";
 const blob = new Uint8Array([0xfb, 0xff, 0xbf]);
 const ciphertext =
-  "e9ca4071bb209099a4de7ebbda8a57068abfa2d4c1821d7891e0de5b027a372b7d1af6c864a925d3dd5a50ee290f5cba6053e6cffdc12396b33c1e61c617d690" +
-  "d85984095410d002537d8ad78d09ab06a79c0aec2f310817b980d35fb8bc952652c5e1d2f6f86cc30a1b44";
+  "dc87f21a95f912cc5968e01dda71b2a29b2916f9088afd4a8fdcc48b897fa90e6b03886199584c5dc36aa0596580b1dbf73499ca17b78230ceea028acaf7a8a4" +
+  "ee08bffb5a671c5be66d95ae3079ad9be7e50dcd9bfb4e3deb9d9d5576720363c5fe70d9f45e68d4301907515b";
 
 const key = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(1));
 

@@ -1,24 +1,25 @@
-import type { RowsExpression, TakenField, TakenValue } from "@estoc/query";
+import type { RowsExpression, TakenField } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf } from "./columns.ts";
 import { groupsReadBy } from "./expression.ts";
 import type { Statement } from "./statement.ts";
 
-function fieldNamesTo(taken: TakenValue): readonly string[] {
-  switch (taken.take) {
+function fieldNamesTo(takenField: TakenField): readonly string[] {
+  switch (takenField.of) {
     case "link":
       return [];
     case "field":
-      return [taken.name];
+      return [takenField.object.data.name];
     case "fieldAt":
-      return [taken.link, taken.name];
+      return [takenField.object.data.link, takenField.object.data.name];
   }
 }
 
 type RowsTaken = Extract<RowsExpression, { readonly of: "rowsTaking" }>;
 
-function columnsTakenBy(expression: RowsTaken, [rowField, taken]: TakenField): Sql[] {
-  const fieldNames = fieldNamesTo(taken);
+function columnsTakenBy(expression: RowsTaken, takenField: TakenField): Sql[] {
+  const { rowField } = takenField.object.data;
+  const fieldNames = fieldNamesTo(takenField);
   const columnTaken = sql`read.${columnOf(...fieldNames)} AS ${columnOf(rowField)}`;
   const rowsLinked = expression.rowsLinkedAt(rowField);
   if (rowsLinked === undefined) return [columnTaken];
@@ -32,7 +33,7 @@ function columnsTakenBy(expression: RowsTaken, [rowField, taken]: TakenField): S
 
 export function sqlRowsTaken(expression: RowsTaken, statement: Statement): Sql {
   const columns = [
-    ...expression.taken.flatMap((taken) => columnsTakenBy(expression, taken)),
+    ...expression.taken.flatMap((takenField) => columnsTakenBy(expression, takenField)),
     ...statement.keysOf(groupsReadBy(expression), verbatim("read")),
   ];
   // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.

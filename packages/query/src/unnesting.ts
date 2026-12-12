@@ -1,8 +1,16 @@
-import { type EncodedObject, itemsOf, type LinkValue, memberOf, type SchemaObject, type ValueMap } from "@estoc/object";
-import { integer, link, schema } from "@estoc/schema";
+import {
+  type EncodedObject,
+  encodeObject,
+  itemsOf,
+  type LinkValue,
+  memberOf,
+  type SchemaObject,
+  type ValueMap,
+} from "@estoc/object";
+import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { DeclaredRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
-import { sharedRowSchema } from "./row-fields.ts";
+import { LinkedObjects, linkTo } from "./linked-objects.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -18,17 +26,23 @@ export type UnnestedRowData<F extends ValueMap = ValueMap, T = unknown> = {
   readonly item: LinkValue<T>;
 };
 
-class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<F> {
+function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
+  const field = memberOf(fields, name);
+  if (field === undefined || itemsOf(field)?.type !== "link")
+    throw new Error(`a row of ${title} may hold no array or set of links under ${name}`);
+}
+
+const rowsUnnestedAtKind = schema("Rows Unnested At", { rows: link(), field: string() });
+
+class RowsUnnestedAt extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
   readonly of = "rowsUnnestedAt";
   readonly rows: RowsExpression;
-  readonly rowSchema: SchemaObject<F>;
-  readonly field: string;
+  readonly rowSchema = unnestedRowSchema;
 
-  constructor(rowSchema: SchemaObject<F>, rows: RowsExpression, field: string) {
-    super([rows]);
-    this.rowSchema = rowSchema;
-    this.rows = rows;
-    this.field = field;
+  constructor(object: EncodedObject<DataOf<typeof rowsUnnestedAtKind>>, linked: LinkedObjects) {
+    super(object, linked);
+    this.rows = linked.rowsAt(object.data.rows);
+    requireLinksAt(this.rows.rowSchema, object.data.field);
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {
@@ -38,20 +52,13 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<F> {
 
 export type { RowsUnnestedAt };
 
-function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
-  const field = memberOf(fields, name);
-  if (field === undefined || itemsOf(field)?.type !== "link")
-    throw new Error(`a row of ${title} may hold no array or set of links under ${name}`);
-}
-
 export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
   ? T
   : unknown;
 
-export function rowsUnnestedAt<F extends ValueMap, N extends keyof F & string>(
-  rows: RowsExpression<F>,
-  field: N,
-): RowsUnnestedAt<UnnestedRowData<F, LinkedByItemsAt<F, N>>> {
-  requireLinksAt(rows.rowSchema, field);
-  return new RowsUnnestedAt(sharedRowSchema(unnestedRowSchema), rows, field);
+export function rowsUnnestedAt(rows: RowsExpression, field: string): RowsUnnestedAt {
+  return new RowsUnnestedAt(
+    encodeObject(rowsUnnestedAtKind, { rows: linkTo(rows.object), field }),
+    new LinkedObjects([rows]),
+  );
 }

@@ -55,19 +55,20 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
     case "rowsOfFunction":
     case "rowsOfObjects":
       return true;
-    case "rowsReached":
+    case "rowsJoinedAtLinksOf":
+    case "rowsJoinedAtClosureOf":
       return field === "right";
     case "rowsTaking": {
-      const taken = rows.taken.find(([rowField]) => rowField === field)?.[1];
-      if (taken?.take === "field") return linksToBlobsAt(rows.rows, taken.name);
-      if (taken?.take !== "fieldAt") return false;
-      const rowsRead = rows.rows.rowsLinkedAt(taken.link);
-      return rowsRead !== undefined && linksToBlobsAt(rowsRead, taken.name);
+      const takenField = rows.taken.find(({ object }) => object.data.rowField === field);
+      if (takenField?.of === "field") return linksToBlobsAt(rows.rows, takenField.object.data.name);
+      if (takenField?.of !== "fieldAt") return false;
+      const rowsRead = rows.rows.rowsLinkedAt(takenField.object.data.link);
+      return rowsRead !== undefined && linksToBlobsAt(rowsRead, takenField.object.data.name);
     }
     case "rowsUnion":
       return rows.rows.every((each) => linksToBlobsAt(each, field));
     case "rowsUnnestedAt":
-      return field === "item" && linksToBlobsAt(rows.rows, rows.field);
+      return field === "item" && linksToBlobsAt(rows.rows, rows.object.data.field);
     case "rowsOfEachGroup":
       return linksToBlobsAt(rows.rows, field);
     default:
@@ -80,11 +81,14 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
  * reads the rows of a group carries that key up to where the rows given of each group are put together.
  */
 export function groupsReadBy(expression: RowsExpression): readonly RowsOfGroup[] {
-  const groups = new Set(expression.rowsRead.flatMap(groupsReadBy));
-  if (expression.of === "rowsOfGroup") groups.add(expression);
-  if (expression.of === "rowsOfEachGroup") groups.delete(expression.group);
-  return [...groups];
+  const groups = new Map(expression.rowsRead.flatMap(groupsReadBy).map((group) => [group.object.link, group]));
+  if (expression.of === "rowsOfGroup") groups.set(expression.object.link, expression);
+  if (expression.of === "rowsOfEachGroup") groups.delete(expression.group.object.link);
+  return [...groups.values()];
 }
+
+export const isGroupAmong = (groups: readonly RowsOfGroup[], group: RowsOfGroup): boolean =>
+  groups.some(({ object }) => object.link === group.object.link);
 
 function requireLinksToldAt(rows: RowsExpression, field: string, reading: string): void {
   if (rows.rowsLinkedAt(field) === undefined && !linksToBlobsAt(rows, field))
@@ -108,7 +112,7 @@ function requireBlobsLinkedAt(rows: RowsExpression, field: string, reading: stri
 
 const readsEachOf = (rows: RowsExpression, groups: readonly RowsOfGroup[]): boolean => {
   const groupsRead = groupsReadBy(rows);
-  return groups.every((group) => groupsRead.includes(group));
+  return groups.every((group) => isGroupAmong(groupsRead, group));
 };
 
 /** why: rows that read no group are the same in each, and a statement has them beside the key of none. */
@@ -123,6 +127,18 @@ function requireGroupRead({ group, rows, rowSchema }: RowsOfEachGroup): void {
   if (!readsEachOf(rows, [group]))
     throw new Error(
       `rows of ${rowSchema.title} are given of each group of ${group.rowSchema.title} and read none of it, which tables do not read`,
+    );
+}
+
+/**
+ * why: a statement tells the rows of a group within a group beside the keys of both, and leaves out the key
+ * of the outer one where its groups are put together. Rows that still read the inner group there would be
+ * told beside its key alone, which groups within different outer ones hold alike.
+ */
+function requireNoGroupWithinStillRead({ group, rows, rowSchema }: RowsOfEachGroup): void {
+  if (groupsReadBy(rows).some((groupRead) => isGroupAmong(groupsReadBy(groupRead.rows), group)))
+    throw new Error(
+      `rows of ${rowSchema.title} are given of each group of ${group.rowSchema.title} and read a group within it of which rows are given elsewhere, which tables do not read`,
     );
 }
 
@@ -148,12 +164,16 @@ function requireStatementOf(expression: RowsExpression): void {
       break;
     case "rowsOfEachGroup":
       requireGroupRead(expression);
+      requireNoGroupWithinStillRead(expression);
       break;
     case "rowsUnion":
       requireOneGroupingIn(expression);
       break;
-    case "rowsReached":
-      requireBlobsLinkedAt(expression.left, expression.field, `rows are joined at the ${expression.reach} of`);
+    case "rowsJoinedAtLinksOf":
+      requireBlobsLinkedAt(expression.left, expression.object.data.field, "rows are joined at the links of");
+      break;
+    case "rowsJoinedAtClosureOf":
+      requireBlobsLinkedAt(expression.left, expression.object.data.field, "rows are joined at the closure of");
       break;
     case "rowsLeftJoinedWhere":
       requireGroupsOfRightReadOnLeft(expression);

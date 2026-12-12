@@ -38,8 +38,10 @@ export class TableQueryable implements Queryable {
     };
   }
 
-  async #rowsAmongFirst<F extends ValueMap>(blobCount: number, { expression }: Rows<F>): Promise<EncodedObject<F>[]> {
-    const { rowSchema } = expression;
+  async #rowsAmongFirst<F extends ValueMap>(
+    blobCount: number,
+    { expression, rowSchema }: Rows<F>,
+  ): Promise<EncodedObject<F>[]> {
     const rows = await this.#backend.rowsOf(expression, blobCount);
     return rows.map(({ source, data }) =>
       decodeObjectAt(source, encodeObject(rowSchema, rowSchema.validate(data)).bytes, rowSchema),

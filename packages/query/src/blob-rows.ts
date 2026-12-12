@@ -1,35 +1,24 @@
-import {
-  type EncodedObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  namedSchemaOf,
-  type Schema,
-  type SchemaObject,
-  type ValueMap,
-} from "@estoc/object";
+import { type EncodedObject, encodeObject, type Link, LinkValue, namedSchemaOf, type Schema } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
 import { DeclaredRows } from "./declared-rows.ts";
+import { LinkedObjects } from "./linked-objects.ts";
 
 export const linkSchema = schema("Link", { link: link() });
 
 export type LinkData = DataOf<typeof linkSchema>;
 
-class HeldBlobs<F extends ValueMap = LinkData> extends DeclaredRows<F> {
-  readonly of = "heldBlobs";
-  readonly rowSchema: SchemaObject<F>;
+const heldBlobsKind = schema("Held Blobs", {});
 
-  constructor(rowSchema: SchemaObject<F>) {
-    super([]);
-    this.rowSchema = rowSchema;
-  }
+class HeldBlobs extends DeclaredRows<DataOf<typeof heldBlobsKind>> {
+  readonly of = "heldBlobs";
+  readonly rowSchema = linkSchema;
 
   rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
 
-export const heldBlobRows: HeldBlobs = new HeldBlobs(linkSchema);
+export const heldBlobRows: HeldBlobs = new HeldBlobs(encodeObject(heldBlobsKind, {}), new LinkedObjects([]));
 
 /**
  * must: a queryable gives a blob the count of the blobs held up to it and with it under `place`, so a blob
@@ -55,20 +44,17 @@ export function placedBlobOf(blob: Link<unknown>, place: number, bytes: Uint8Arr
   });
 }
 
-class PlacedBlobs<F extends ValueMap = PlacedBlobData> extends DeclaredRows<F> {
-  readonly of = "placedBlobs";
-  readonly rowSchema: SchemaObject<F>;
+const placedBlobsKind = schema("Placed Blobs", {});
 
-  constructor(rowSchema: SchemaObject<F>) {
-    super([]);
-    this.rowSchema = rowSchema;
-  }
+class PlacedBlobs extends DeclaredRows<DataOf<typeof placedBlobsKind>> {
+  readonly of = "placedBlobs";
+  readonly rowSchema = placedBlobSchema;
 
   rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
 
-export const placedBlobRows: PlacedBlobs = new PlacedBlobs(placedBlobSchema);
+export const placedBlobRows: PlacedBlobs = new PlacedBlobs(encodeObject(placedBlobsKind, {}), new LinkedObjects([]));
 
 export type { HeldBlobs, PlacedBlobs };

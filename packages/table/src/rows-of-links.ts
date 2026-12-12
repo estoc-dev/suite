@@ -1,5 +1,5 @@
 import type { SchemaObject } from "@estoc/object";
-import type { LinkData, RowsExpression } from "@estoc/query";
+import type { RowsExpression } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlPlacedBlobs } from "./blob-rows.ts";
 import { columnOf, fieldNamesOf } from "./columns.ts";
@@ -7,7 +7,7 @@ import { groupsReadBy, readsFieldsBesideLinks } from "./expression.ts";
 import { tableOfFunction, tableOfSchema } from "./filled-tables.ts";
 import type { Statement } from "./statement.ts";
 
-function sqlLinksHeldBy(links: RowsExpression<LinkData>, statement: Statement): Sql {
+function sqlLinksHeldBy(links: RowsExpression, statement: Statement): Sql {
   const columns = [
     sql`linking.${columnOf("link")} AS ${columnOf()}`,
     ...statement.keysOf(groupsReadBy(links), verbatim("linking")),
@@ -15,7 +15,7 @@ function sqlLinksHeldBy(links: RowsExpression<LinkData>, statement: Statement): 
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
 }
 
-function sqlRowsBesideLinks(links: RowsExpression<LinkData>, rowSchema: SchemaObject, statement: Statement): Sql {
+function sqlRowsBesideLinks(links: RowsExpression, rowSchema: SchemaObject, statement: Statement): Sql {
   const columns = [
     sql`linking.${columnOf("link")} AS ${columnOf()}`,
     ...fieldNamesOf(rowSchema).map(
@@ -41,8 +41,8 @@ export function sqlRowsOfSchema(expression: RowsOfSchema, statement: Statement):
 
 type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>;
 
-export function sqlRowsOfFunction({ links, name, rowSchema }: RowsOfFunction, statement: Statement): Sql {
-  const table = tableOfFunction(statement.functions.functionNamed(name, rowSchema));
+export function sqlRowsOfFunction({ links, object, rowSchema }: RowsOfFunction, statement: Statement): Sql {
+  const table = tableOfFunction(statement.functions.functionNamed(object.data.name, rowSchema));
   const given = sql`${statement.nameTable(table)} given`;
   const fields = [
     sql`given.${columnOf()}`,

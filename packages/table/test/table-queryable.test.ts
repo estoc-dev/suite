@@ -300,6 +300,64 @@ describe("the rows given of each group that a table queryable reads", () => {
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
+  it("are refused where they read the group within a grouping declared alike alone, as the rows of a group read there are of the inner group", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const snapshot = await store.snapshot();
+    const refusal = "rows of Joined Row are given of each group of Card and read none of it, which tables do not read";
+    type Group = Rows<DataOf<typeof card>>;
+    const grouped = cards.groupedBy("name");
+    const pairsOf = (left: Group, right: Group) => left.rowsJoinedWhere(right, (sides) => [sides.same("at", "at")]);
+    const pairsJoinedToOuter = (left: (outer: Group, inner: Group) => Group) =>
+      grouped.rowsOfEachGroup((outer) =>
+        grouped.rowsOfEachGroup((inner) => pairsOf(left(outer, inner), inner).rowsJoinedAt("left", outer)),
+      );
+
+    const expectRefused = async <F extends ValueMap>(rows: Rows<F>) => {
+      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
+      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+    };
+
+    await expectRefused(grouped.rowsOfEachGroup((outer) => grouped.rowsOfEachGroup((inner) => pairsOf(outer, inner))));
+    await expectRefused(pairsJoinedToOuter((outer) => outer.rowsWhere("at", 1)));
+    await expectRefused(pairsJoinedToOuter((_, inner) => inner.rowsWhere("at", 1)));
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are refused where they read a group within the group of which rows are given elsewhere, whether or not there are rows to group, and no table is made", async () => {
+    const refusal =
+      "are given of each group of Card and read a group within it of which rows are given elsewhere, which tables do not read";
+    type Group = Rows<DataOf<typeof card>>;
+    const named = cards.groupedBy("name");
+    const pairsOf = (left: Group, right: Group) => left.rowsJoinedWhere(right, (sides) => [sides.same("at", "at")]);
+    const ofEachPartByAt = <F extends ValueMap>(given: (part: Group) => Rows<F>) =>
+      named.rowsOfEachGroup((ofOneName) => ofOneName.groupedBy("at").rowsOfEachGroup(given));
+    const pairedWithAnyName = (part: Group) => named.rowsOfEachGroup((ofOneName) => pairsOf(part, ofOneName));
+    const pairedWithPartAgain = (left: Group, right: Group) =>
+      pairsOf(pairedWithAnyName(left).linksAt("left").rowsOf(card), right);
+
+    const filled = newStore();
+    await hold(filled, cardOf({ at: 1, name: "a" }), cardOf({ at: 1, name: "b" }));
+    for (const store of [newStore(), filled]) {
+      const queryable = new TableQueryable(store);
+      const snapshot = await store.snapshot();
+      const expectRefused = async <F extends ValueMap>(rows: Rows<F>) => {
+        await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
+        await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+      };
+
+      await expectRefused(ofEachPartByAt(pairedWithAnyName));
+      await expectRefused(ofEachPartByAt((part) => pairedWithPartAgain(part, part)));
+      await expectRefused(
+        ofEachPartByAt((part) => pairedWithPartAgain(part.rowsWhere("name", "a"), part.rowsWhere("name", "b"))),
+      );
+      await expectRefused(
+        ofEachPartByAt((part) => part.rowsWithin("at", 0, 2).groupedBy("name").rowsOfEachGroup(pairedWithAnyName)),
+      );
+      expect(tablesKeptOn(store)).toEqual([]);
+    }
+  });
+
   it("are read where a row of a group is joined to rows that read none of it", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);

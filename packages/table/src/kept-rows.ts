@@ -1,4 +1,4 @@
-import type { RowsExpression } from "@estoc/query";
+import { type RowsExpression, valueHeldBy } from "@estoc/query";
 import { type Sql, sql } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
@@ -10,24 +10,24 @@ export function sqlRowsKept(expression: KeptRows, statement: Statement): Sql {
   const rows = statement.nameRows(expression.rows);
   switch (expression.of) {
     case "rowsWithin": {
-      const { field, start, end } = expression;
+      const { field, start, end } = expression.object.data;
       return sql`
         SELECT * FROM ${rows} compared
         WHERE compared.${columnOf(field)} >= ${start} AND compared.${columnOf(field)} < ${end}`;
     }
     case "rowsAtMost": {
-      const { field, boundField } = expression;
+      const { field, boundField } = expression.object.data;
       return sql`
         SELECT * FROM ${rows} compared
         WHERE compared.${columnOf(field)} <= compared.${columnOf(boundField)}`;
     }
     case "rowsLacking":
-      return sql`SELECT * FROM ${rows} compared WHERE compared.${columnOf(expression.field)} IS NULL`;
+      return sql`SELECT * FROM ${rows} compared WHERE compared.${columnOf(expression.object.data.field)} IS NULL`;
     case "rowsWhere": {
-      const { rowSchema, field, value } = expression;
+      const { field } = expression.object.data;
       return sql`
         SELECT * FROM ${rows} compared
-        WHERE compared.${columnOf(field)} = ${fieldValueOf(rowSchema, field, value)}`;
+        WHERE compared.${columnOf(field)} = ${fieldValueOf(expression.rowSchema, field, valueHeldBy(expression.value))}`;
     }
   }
 }

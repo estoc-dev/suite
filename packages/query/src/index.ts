@@ -11,17 +11,15 @@ export { BlobWithClosure } from "./blob-with-closure.ts";
 export type { RowsExpression } from "./expression.ts";
 export type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export {
-  type FieldsJoined,
   type JoinedRowData,
-  type JoinReach,
   joinedRowSchema,
   type LeftJoinedRowData,
   leftJoinedRowSchema,
   type RowsJoinedAt,
+  type RowsJoinedAtClosureOf,
+  type RowsJoinedAtLinksOf,
   type RowsJoinedWhere,
   type RowsLeftJoinedWhere,
-  type RowsReached,
-  type SameFields,
 } from "./joins.ts";
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
 export { type FunctionName, FunctionTable, type HeldBlob, NamedFunction } from "./named-function.ts";
@@ -36,7 +34,7 @@ export {
 } from "./ordering.ts";
 export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
-export { type ComparedValue, fieldOf } from "./row-fields.ts";
+export { fieldOf } from "./row-fields.ts";
 export {
   type FieldGiving,
   type FieldGivingAt,
@@ -63,10 +61,11 @@ export {
   type RowsOfObjects,
   type RowsOfSchema,
 } from "./rows-of-links.ts";
-export type { RowsTaking, TakenField, TakenValue } from "./taken-fields.ts";
+export type { RowsTaking, TakenField } from "./taken-fields.ts";
 export {
   type LinkedByItemsAt,
   type RowsUnnestedAt,
   type UnnestedRowData,
   unnestedRowSchema,
 } from "./unnesting.ts";
+export { type ComparedValue, valueHeldBy } from "./value-objects.ts";

@@ -1,5 +1,14 @@
-import { type Link, LinkValue, linkOf, ObjectValue, objectFormat, type Value, type ValueMap } from "@estoc/object";
-import { any, array, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
+import {
+  type Link,
+  LinkValue,
+  linkOf,
+  ObjectValue,
+  objectFormat,
+  rootSchema,
+  type Value,
+  type ValueMap,
+} from "@estoc/object";
+import { array, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldTableOf, inspect, type Slot } from "../src/index.ts";
 import { readerOf } from "./fixtures.ts";
@@ -7,7 +16,7 @@ import { readerOf } from "./fixtures.ts";
 const noteSchema = schema("Note", {
   text: string(),
   replies: array(link()),
-  more: optional(any()),
+  more: optional(string()),
   at: optional(integer()),
 });
 const photo = new LinkValue(linkOf(new TextEncoder().encode("a photo")));
@@ -48,7 +57,7 @@ describe("the rows of an object", () => {
     const { rows } = await tableOf({ replies: [] });
     expect(rows.slice(1)).toEqual([
       { name: "at", field: { type: "integer", optional: true }, slot: slot(undefined) },
-      { name: "more", field: { type: "any", optional: true }, slot: slot(undefined) },
+      { name: "more", field: { type: "string", optional: true }, slot: slot(undefined) },
       { name: "text", field: { type: "string" }, slot: slot(undefined, ["left out"]) },
     ]);
   });
@@ -157,7 +166,7 @@ describe("the rows of an object", () => {
   });
 
   it("hold at no slot a problem that reads as that of more than one, and leave it unplaced", async () => {
-    const named = schema("Named", { a: any(), "a/0": string(), label: string(), "label: detail": string() });
+    const named = schema("Named", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
     const { rows, unplacedProblems } = await tableOf(
       { a: ["valid nested text"], "a/0": 7, label: "valid field text", "label: detail": 8 },
       named.link,
@@ -165,6 +174,62 @@ describe("the rows of an object", () => {
     );
     expect(problemsIn(rows)).toEqual([]);
     expect(unplacedProblems).toEqual(["#/a/0: not a string", "#/label: detail: not a string"]);
+  });
+
+  it("are typed where the schema has fields, also where it has none of those that the data holds", async () => {
+    const nothing = schema("Nothing", {});
+    expect(await tableOf({ text: "a note", replies: [] })).toMatchObject({ isTyped: true });
+    expect(await tableOf({ text: "a note" }, nothing.link, ...nothing.blobs)).toMatchObject({ isTyped: true });
+    expect(await tableOf({ text: "a note" }, photo.link)).toMatchObject({ isTyped: false });
+  });
+
+  it("are not typed for a schema, and hold each problem of it at the part of a field that it is of", async () => {
+    const { rows, isTyped, unplacedProblems } = await tableOf(
+      { title: "Float", fields: { value: { type: "float" }, tags: { type: "array" } } },
+      rootSchema.link,
+    );
+    expect(isTyped).toBe(false);
+    expect(unplacedProblems).toEqual([]);
+    expect(rows).toEqual([
+      { name: "title", field: undefined, slot: slot("Float") },
+      {
+        name: "fields",
+        field: undefined,
+        slot: slot(
+          { value: { type: "float" }, tags: { type: "array" } },
+          [],
+          [
+            {
+              key: "tags",
+              slot: slot(
+                { type: "array" },
+                ["does not say what its items are"],
+                [{ key: "type", slot: slot("array") }],
+              ),
+            },
+            {
+              key: "value",
+              slot: slot(
+                { type: "float" },
+                [],
+                [
+                  {
+                    key: "type",
+                    slot: slot("float", ["not one of array, set, link, bytes, integer, string, boolean"]),
+                  },
+                ],
+              ),
+            },
+          ],
+        ),
+      },
+    ]);
+  });
+
+  it("hold at no slot the problem of what a schema leaves out, which has no row, and leave it unplaced", async () => {
+    const { rows, unplacedProblems } = await tableOf({ fields: {} }, rootSchema.link);
+    expect(rows.map(({ name }) => name)).toEqual(["fields"]);
+    expect(unplacedProblems).toEqual(["#/title: left out"]);
   });
 
   it("are the members of its data alone when the reader has no blob for its schema", async () => {

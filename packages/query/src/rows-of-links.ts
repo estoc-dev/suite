@@ -1,4 +1,4 @@
-import type { Schema, ValueMap } from "@estoc/object";
+import type { FieldSchema, Schema, ValueMap } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import type { FunctionName, NamedFunction } from "./named-function.ts";
 import { requireLinkAt } from "./row-fields.ts";
@@ -34,7 +34,7 @@ export interface RowsOfObjects<L, F extends ValueMap = ValueMap> extends RowsGiv
 
 export function rowsOfSchema<L extends RowsGiven, F extends ValueMap>(
   links: L,
-  rowSchema: Schema<F>,
+  rowSchema: FieldSchema<F>,
 ): RowsOfSchema<L, F> {
   requireLinkAt(links.rowSchema, "link");
   return { of: "rowsOf", links, rowSchema };

@@ -9,9 +9,9 @@ import type { ActionPlace } from "./place.ts";
 import { messageOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
-const schemaView = ({ document, link }: Schema): JSX.Element => (
+const schemaView = ({ title, link }: Schema): JSX.Element => (
   <>
-    <span class="title">{document.title}</span> {linkView(link)}
+    <span class="title">{title}</span> {linkView(link)}
   </>
 );
 
@@ -27,7 +27,7 @@ function CandidatesView(props: { session: ActionSession; name: string; target: S
       <Loading fallback={<span class="muted">Reading the objects held.</span>}>
         <Show
           when={objects().links.length > 0}
-          fallback={<span class="muted">The store holds no object written to {props.target.document.title}.</span>}
+          fallback={<span class="muted">The store holds no object written to {props.target.title}.</span>}
         >
           <ul class="items candidates">
             <For each={objects().links}>
@@ -102,7 +102,7 @@ function FormView(props: { session: ActionSession }) {
   };
   return (
     <>
-      <h1>{form().request.document.title}</h1>
+      <h1>{form().request.title}</h1>
       <form
         class="card"
         onSubmit={(event) => {
@@ -140,7 +140,7 @@ function FormView(props: { session: ActionSession }) {
                         <>
                           <span class="muted"> · to </span>
                           <a class="link" href={`#${field.target.link}`} title={field.target.link}>
-                            {field.target.document.title}
+                            {field.target.title}
                           </a>
                         </>
                       )}

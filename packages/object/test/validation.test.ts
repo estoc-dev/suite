@@ -21,7 +21,6 @@ describe.each<[string, Field, readonly Value[], readonly Value[]]>([
   ["a boolean", boolean, [true, false], [0, "true"]],
   ["an array", arrayOf(string), [[], ["a"], ["b", "a", "a"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
   ["a set", setHolding(string), [[], ["a"], ["a", "b"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
-  ["any value", { type: "any" }, [0, "text", true, digest, blob, [1, "a"], {}, { a: { b: [blob] } }], []],
 ])("%s", (_, type, taken, refused) => {
   const holder = schema("Holder", { value: type });
 
@@ -29,7 +28,7 @@ describe.each<[string, Field, readonly Value[], readonly Value[]]>([
     expect(holder.validate({ value })).toEqual({ value });
   });
 
-  it.runIf(refused.length > 0).each(refused.map(named))("does not take %s", (_, value) => {
+  it.each(refused.map(named))("does not take %s", (_, value) => {
     expect(() => holder.validate({ value })).toThrow("#/value: ");
   });
 });

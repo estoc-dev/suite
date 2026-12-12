@@ -1,18 +1,6 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { decodeObject, encodeObject, type Link, LinkValue, linkOf, type ValueMap } from "@estoc/object";
-import {
-  any,
-  array,
-  boolean,
-  bytes,
-  integer,
-  link,
-  optional,
-  schema,
-  set,
-  string,
-  unixMilliseconds,
-} from "@estoc/schema";
+import { decodeObject, encodeObject, type Link, LinkValue, linkOf, setOf, type ValueMap } from "@estoc/object";
+import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -250,7 +238,7 @@ describe("the page", () => {
       b: boolean(),
       c: bytes(),
       d: array(string()),
-      e: any(),
+      e: set(integer()),
     });
     const target = linkOf(new Uint8Array([1]));
     const values = {
@@ -258,7 +246,7 @@ describe("the page", () => {
       b: true,
       c: new Uint8Array([1, 255]),
       d: ["one", "two"],
-      e: { to: new LinkValue(target) },
+      e: setOf([1, 2]),
     };
     const root = show(
       sourceOf(
@@ -266,10 +254,8 @@ describe("the page", () => {
         listOf("Entries", [{ name: "linked", count: 1, to: new LinkValue(target) }]),
       ),
     );
-    await vi.waitFor(() =>
-      expect(cellsOf(root)).toEqual([["<b>text</b>", "true", "2 bytes 01ff", "onetwo", "map · 1 member"]]),
-    );
-    expect(textsOf(root, "td li")).toEqual(["one", "two"]);
+    await vi.waitFor(() => expect(cellsOf(root)).toEqual([["<b>text</b>", "true", "2 bytes 01ff", "onetwo", "12"]]));
+    expect(textsOf(root, "td li")).toEqual(["one", "two", "1", "2"]);
     await open("#list=Entries");
     expect(cellsOf(root)).toEqual([[target, "linked", "1"]]);
     expect(root.querySelector("td [title]")?.getAttribute("title")).toBe(target);

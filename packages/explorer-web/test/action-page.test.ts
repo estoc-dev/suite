@@ -1,4 +1,4 @@
-import { decodeObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
+import { decodeObject, encodeObject, type Link, LinkValue, linkOf, rootSchema } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldsTaking, readActionForms, readResultPage, requestOf } from "../src/action-page.ts";
@@ -43,21 +43,26 @@ describe("the forms of the actions", () => {
   it("hold, for each action in the order of the runtime, the titles of its schemas and the fields of its request schema", async () => {
     expect(await formsOf(greet, count)).toMatchObject([
       {
-        request: { link: greet.requestSchema.link, document: { title: "Greet" } },
-        result: { link: greetingSchema.link, document: { title: "Greeting" } },
+        request: { link: greet.requestSchema.link, title: "Greet" },
+        result: { link: greetingSchema.link, title: "Greeting" },
         fields: [
-          { name: "to", field: { type: "link" }, target: { link: entrySchema.link, document: { title: "Entry" } } },
+          { name: "to", field: { type: "link" }, target: { link: entrySchema.link, title: "Entry" } },
           { name: "note", field: { type: "string", optional: true } },
           { name: "words", field: { type: "string" } },
           {
             name: "others",
             field: { type: "array", items: { type: "link" } },
-            target: { link: entrySchema.link, document: { title: "Entry" } },
+            target: { link: entrySchema.link, title: "Entry" },
           },
         ],
       },
-      { request: { document: { title: "Count" } }, result: { document: { title: "Counted" } } },
+      { request: { title: "Count" }, result: { title: "Counted" } },
     ]);
+  });
+
+  it("hold the root schema as the target of a field that links to a schema", async () => {
+    const { fields } = await formOf({ ...greet, targetSchemas: { to: rootSchema } });
+    expect(fields.find(({ name }) => name === "to")?.target).toBe(rootSchema);
   });
 
   it("hold no target for a field that the action names no schema for", async () => {
@@ -74,9 +79,7 @@ describe("the fields that take objects written to a schema", () => {
       targetSchemas: { to: entrySchema },
     };
     const forms = await formsOf(count, greet, farewell);
-    expect(
-      fieldsTaking(forms, entrySchema.link).map(({ form, field }) => [form.request.document.title, field.name]),
-    ).toEqual([
+    expect(fieldsTaking(forms, entrySchema.link).map(({ form, field }) => [form.request.title, field.name])).toEqual([
       ["Greet", "to"],
       ["Greet", "others"],
       ["Farewell", "to"],

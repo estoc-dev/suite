@@ -1,6 +1,6 @@
-import { type EncodedObject, type LinkValue, type SetValue, setOf, type Value } from "@estoc/object";
+import { type EncodedObject, type LinkValue, type SetValue, setOf } from "@estoc/object";
 import { describe, expectTypeOf, it } from "vitest";
-import { any, array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "../src/index.ts";
+import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "../src/index.ts";
 
 const note = schema("Note", {
   text: string(),
@@ -9,7 +9,6 @@ const note = schema("Note", {
   counts: array(integer()),
   isDraft: optional(boolean()),
   tags: set(string()),
-  more: optional(any()),
 });
 
 interface Identity extends EncodedObject<DataOf<typeof identity>> {}
@@ -26,7 +25,6 @@ describe("DataOf", () => {
       readonly counts: readonly number[];
       readonly isDraft?: boolean;
       readonly tags: SetValue<string>;
-      readonly more?: Value;
     }>();
   });
 
@@ -71,13 +69,11 @@ describe.each([
   ["array", array],
   ["set", set],
 ] as const)("%s", (_, holding) => {
-  it("holds items of one type that is no array, set or value of any type", () => {
+  it("holds items of one type that is no array and no set", () => {
     // @ts-expect-error: the items are not arrays.
     holding(array(integer()));
     // @ts-expect-error: the items are not sets.
     holding(set(integer()));
-    // @ts-expect-error: the items are not of any type.
-    holding(any());
   });
 });
 

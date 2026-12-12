@@ -19,8 +19,6 @@ export {
   schemaOf,
 } from "./object.ts";
 export {
-  decodeValue,
-  encodeValue,
   hasLoneSurrogate,
   isInteger,
   isValueMap,
@@ -32,5 +30,12 @@ export {
   type Value,
   type ValueMap,
 } from "./object-format.ts";
-export { decodeSchema, encodeSchema, rootSchema, type Schema } from "./schema.ts";
+export {
+  decodeFieldSchema,
+  decodeSchema,
+  encodeSchema,
+  type FieldSchema,
+  rootSchema,
+  type Schema,
+} from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";

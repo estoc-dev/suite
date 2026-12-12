@@ -1,5 +1,6 @@
 import {
   decodeSchema,
+  type FieldSchema,
   isValueMap,
   type Link,
   LinkValue,
@@ -7,7 +8,6 @@ import {
   objectFormat,
   type Reader,
   type Schema,
-  type SchemaDocument,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -23,7 +23,8 @@ export type NamedSchema =
   | {
       readonly kind: "schema";
       readonly link: Link<Schema>;
-      readonly document: SchemaDocument;
+      readonly title: string;
+      readonly fields: FieldSchema["fields"] | undefined;
       readonly problems: readonly string[];
     };
 
@@ -65,7 +66,13 @@ function namedSchema(link: Link<unknown>, bytes: Uint8Array | undefined, data: V
   if (bytes === undefined) return { kind: "absent", link };
   try {
     const schema = decodeSchema(bytes);
-    return { kind: "schema", link: link as Link<Schema>, document: schema.document, problems: schema.problemsIn(data) };
+    return {
+      kind: "schema",
+      link: schema.link,
+      title: schema.title,
+      fields: "fields" in schema ? schema.fields : undefined,
+      problems: schema.problemsIn(data),
+    };
   } catch (error) {
     return { kind: "refused", link, error };
   }

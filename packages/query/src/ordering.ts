@@ -1,4 +1,4 @@
-import type { EncodedObject, LinkValue, Schema, ValueMap } from "@estoc/object";
+import type { EncodedObject, FieldSchema, LinkValue, ValueMap } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
 import { fieldOf } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
@@ -36,8 +36,8 @@ export interface RowsOrderedBy<R, F extends ValueMap = ValueMap> extends RowsGiv
 }
 
 // why: the compiler is told which rows are put in order, and the one schema of ordered rows does not say.
-const orderedRowSchemaOf = <F extends ValueMap>(): Schema<OrderedRowData<F>> =>
-  orderedRowSchema as Schema<ValueMap> as Schema<OrderedRowData<F>>;
+const orderedRowSchemaOf = <F extends ValueMap>(): FieldSchema<OrderedRowData<F>> =>
+  orderedRowSchema as FieldSchema<ValueMap> as FieldSchema<OrderedRowData<F>>;
 
 export function rowsOrderedBy<F extends ValueMap, R extends RowsGiven<F>>(
   rows: R & RowsGiven<F>,

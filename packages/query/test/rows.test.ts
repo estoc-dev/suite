@@ -1,5 +1,12 @@
-import { decodeSchema, type EncodedObject, encodeObject, LinkValue, type Schema } from "@estoc/object";
-import { any, array, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
+import {
+  decodeFieldSchema,
+  type EncodedObject,
+  encodeObject,
+  type FieldSchema,
+  LinkValue,
+  rootSchema,
+} from "@estoc/object";
+import { array, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
@@ -67,6 +74,14 @@ const otherReceiptsOfParcels = heldBlobs
   .rowsJoinedAt("parcel", parcels);
 const moment = schema("Moment", { at: integer() });
 
+describe("the rows of a schema", () => {
+  it("are those of one that has fields, and so not of the root schema, where the types are checked", () => {
+    expect(heldBlobs.rowsOf(parcel).rowSchema).toBe(parcel);
+    // @ts-expect-error the root schema has no fields.
+    heldBlobs.rowsOf(rootSchema);
+  });
+});
+
 describe("rows taken of others", () => {
   it("are of the schema they are told what to take for", () => {
     expect(destinations.rowSchema).toBe(destination);
@@ -108,7 +123,7 @@ describe("rows taken of others", () => {
   it("are not declared while a field is told nothing, also one of a schema that the types see fewer fields of", () => {
     const refusal = "rows of Taken Parcel are not told what they take for parcel";
     expect(() => parcels.rowsTaking(takenParcel, (taking) => [taking.field("to", "to")])).toThrow(refusal);
-    const takingTo = (rowSchema: Schema<{ readonly to: LinkValue<unknown> }>) =>
+    const takingTo = (rowSchema: FieldSchema<{ readonly to: LinkValue<unknown> }>) =>
       parcels.rowsTaking(rowSchema, (taking) => [taking.field("to", "to")]);
     expect(takingTo(destination).rowSchema).toBe(destination);
     expect(() => takingTo(takenParcel)).toThrow(refusal);
@@ -432,8 +447,7 @@ describe("rows joined where fields hold the same", () => {
   });
 
   it("are not declared by two fields that hold different types, which the types refuse as well", () => {
-    const refusal =
-      "and rows are joined where both hold a link, a string, an integer, a boolean or a value of any type";
+    const refusal = "and rows are joined where both hold a link, a string, an integer or a boolean";
     // @ts-expect-error a receipt holds an integer under `at`, and a parcel a link under `to`.
     expect(() => receipts.rowsJoinedWhere(parcels, (sides) => [sides.same("at", "to")])).toThrow(
       `a row of Receipt holds integer under at and one of Parcel holds link under to, ${refusal}`,
@@ -472,16 +486,6 @@ describe("rows joined where fields hold the same", () => {
     ]);
     expect(byOptional.rowSchema).toBe(entrySchema);
     expect(receipts.rowsJoinedWhere(parcels, (sides) => [sides.same("parcel", "to")]).rowSchema).toBe(entrySchema);
-  });
-
-  it("are joined by a field that holds a value of any type with another such field alone, which the types refuse as well", () => {
-    const tagged = schema("Tagged", { tag: any(), at: integer() });
-    const allTagged = heldBlobs.rowsOf(tagged);
-    expect(allTagged.rowsJoinedWhere(allTagged, (sides) => [sides.same("tag", "tag")]).rowSchema).toBe(entrySchema);
-    // @ts-expect-error a value of any type is compared with one of any type alone.
-    expect(() => allTagged.rowsJoinedWhere(allTagged, (sides) => [sides.same("tag", "at")])).toThrow(
-      "a row of Tagged holds any under tag and one of Tagged holds integer under at",
-    );
   });
 
   it("give a field of the row on either side to rows taken of them, as other entries do", () => {
@@ -604,13 +608,11 @@ describe("rows where a field holds a value", () => {
     expect(() => parcels.rowsWhere("note", 2)).toThrow("a row of Parcel holds string under note, and the value given");
   });
 
-  it("are not declared with a number that no object holds, also under a field that holds a value of any type", () => {
-    const tagged = heldBlobs.rowsOf(schema("Tagged", { tag: any() }));
-    const refusal = "the value given is a number that no object holds";
-    for (const value of [1.5, 2 ** 53, -(2 ** 53), Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(() => parcels.rowsWhere("at", value)).toThrow(`a row of Parcel holds integer under at, and ${refusal}`);
-      expect(() => tagged.rowsWhere("tag", value)).toThrow(`a row of Tagged holds any under tag, and ${refusal}`);
-    }
+  it("are not declared with a number that no object holds", () => {
+    for (const value of [1.5, 2 ** 53, -(2 ** 53), Number.NaN, Number.POSITIVE_INFINITY])
+      expect(() => parcels.rowsWhere("at", value)).toThrow(
+        "a row of Parcel holds integer under at, and the value given is a number that no object holds",
+      );
   });
 
   it("are not declared with a string that holds a lone surrogate", () => {
@@ -637,9 +639,6 @@ describe("rows within a range of a field", () => {
     expect(() => parcels.rowsWithin("weight", 0, 9)).toThrow("a row of Parcel may hold no integer under weight");
     // @ts-expect-error a parcel has no field `sender`.
     expect(() => parcels.rowsWithin("sender", 0, 9)).toThrow("a row of Parcel has no field sender");
-    const tagged = heldBlobs.rowsOf(schema("Tagged", { tag: any() }));
-    // @ts-expect-error a value of any type may be no integer.
-    expect(() => tagged.rowsWithin("tag", 0, 9)).toThrow("a row of Tagged may hold no integer under tag");
   });
 
   it("are not declared from or to a number that no object holds", () => {
@@ -663,8 +662,6 @@ describe("rows where one field holds at most what another does", () => {
     scans: array(link()),
     seals: set(link<Parcel>()),
     checks: set(link()),
-    tag: any(),
-    label: optional(any()),
   });
   const legs = heldBlobs.rowsOf(leg);
 
@@ -681,13 +678,12 @@ describe("rows where one field holds at most what another does", () => {
     });
   });
 
-  it("are declared by fields that may be left out, by links whatever each is said to lead to, also in an array or a set, and by fields of any type", () => {
+  it("are declared by fields that may be left out, by links whatever each is said to lead to, also in an array or a set", () => {
     expect(legs.rowsAtMost("sent", "received").expression).toMatchObject({ field: "sent", boundField: "received" });
     expect(legs.rowsAtMost("from", "to").expression).toMatchObject({ field: "from", boundField: "to" });
     expect(legs.rowsAtMost("stops", "marks").expression).toMatchObject({ field: "stops", boundField: "marks" });
     expect(legs.rowsAtMost("parcels", "scans").expression).toMatchObject({ field: "parcels", boundField: "scans" });
     expect(legs.rowsAtMost("checks", "seals").expression).toMatchObject({ field: "checks", boundField: "seals" });
-    expect(legs.rowsAtMost("label", "tag").expression).toMatchObject({ field: "label", boundField: "tag" });
   });
 
   it("are not declared by two fields that hold different types, which the types refuse as well", () => {
@@ -695,10 +691,6 @@ describe("rows where one field holds at most what another does", () => {
     // @ts-expect-error a leg holds an integer under `sent` and a link under `from`.
     expect(() => legs.rowsAtMost("sent", "from")).toThrow(
       `a row of Leg holds integer under sent and link under from, ${refusal}`,
-    );
-    // @ts-expect-error a value of any type may be no integer.
-    expect(() => legs.rowsAtMost("tag", "sent")).toThrow(
-      `a row of Leg holds any under tag and integer under sent, ${refusal}`,
     );
     // @ts-expect-error a leg holds strings under `stops` and a link under `to`.
     expect(() => legs.rowsAtMost("stops", "to")).toThrow(
@@ -746,9 +738,6 @@ describe("rows that lack a value under a field", () => {
   it("are not declared by a field that each row holds, which the types refuse as well", () => {
     // @ts-expect-error a parcel holds `at` in each row.
     expect(() => parcels.rowsLacking("at")).toThrow("each row of Parcel holds a value under at, so none lacks one");
-    const tagged = heldBlobs.rowsOf(schema("Tagged", { tag: any() }));
-    // @ts-expect-error a tagged row holds `tag` in each row, whatever type it holds there.
-    expect(() => tagged.rowsLacking("tag")).toThrow("each row of Tagged holds a value under tag, so none lacks one");
     // @ts-expect-error a parcel has no field `sender`.
     expect(() => parcels.rowsLacking("sender")).toThrow("a row of Parcel has no field sender");
   });
@@ -842,7 +831,7 @@ describe("rows put in order", () => {
     const light = rowsWhere(held, "weight", 2);
     const ordered = rowsOrderedBy(light, [ascending("at")]);
     expectTypeOf(ordered.rows).toEqualTypeOf(light);
-    expectTypeOf(ordered.rowSchema).toEqualTypeOf<Schema<OrderedRowData<DataOf<typeof parcel>>>>();
+    expectTypeOf(ordered.rowSchema).toEqualTypeOf<FieldSchema<OrderedRowData<DataOf<typeof parcel>>>>();
     const within = rowsWithin(ordered, "index", 0, 9);
     expectTypeOf(within.rows).toEqualTypeOf(ordered);
     expectTypeOf(within.rowSchema).toEqualTypeOf(ordered.rowSchema);
@@ -885,7 +874,9 @@ describe("the items of an array or a set of links", () => {
   });
 
   it("are not declared of a field that the types are told holds links where the schema says it holds other items", () => {
-    const routesMistold = heldBlobs.rowsOf(decodeSchema<{ readonly tags: readonly LinkValue<unknown>[] }>(route.bytes));
+    const routesMistold = heldBlobs.rowsOf(
+      decodeFieldSchema<{ readonly tags: readonly LinkValue<unknown>[] }>(route.bytes),
+    );
     expect(() => routesMistold.itemsAt("tags")).toThrow("a row of Route may hold no array or set of links under tags");
   });
 
@@ -914,7 +905,7 @@ describe("rows of a schema that was read of its bytes", () => {
   const label = schema("Label", { label: string() });
 
   it("are taken of, kept within a range of, grouped by and linked at the fields that the types are told of the schema", () => {
-    const receiptRead = decodeSchema<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt.bytes);
+    const receiptRead = decodeFieldSchema<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt.bytes);
     const receiptsRead = heldBlobs.rowsOf(receiptRead);
     expect(receiptsRead.rowsTaking(moment, (taking) => [taking.field("at", "at")]).expression).toMatchObject({
       taken: [["at", { take: "field", name: "at" }]],
@@ -926,7 +917,7 @@ describe("rows of a schema that was read of its bytes", () => {
 
   it("are not declared with a field that the types are told holds another type than the schema says", () => {
     const receiptsMistold = heldBlobs.rowsOf(
-      decodeSchema<{ readonly parcel: number; readonly at: string }>(receipt.bytes),
+      decodeFieldSchema<{ readonly parcel: number; readonly at: string }>(receipt.bytes),
     );
     expect(() => receiptsMistold.rowsTaking(label, (taking) => [taking.field("label", "at")])).toThrow(
       "the field label of Label holds string, and is given integer",
@@ -937,7 +928,7 @@ describe("rows of a schema that was read of its bytes", () => {
   });
 
   it("are taken of, kept within a range of and grouped by no field where the types are told none, which the types alone refuse", () => {
-    const receiptsUntold = heldBlobs.rowsOf(decodeSchema(receipt.bytes));
+    const receiptsUntold = heldBlobs.rowsOf(decodeFieldSchema(receipt.bytes));
     // @ts-expect-error the types are told no field of the schema.
     expect(() => receiptsUntold.rowsTaking(moment, (taking) => [taking.field("at", "at")])).not.toThrow();
     // @ts-expect-error the types are told no field of the schema.
@@ -1038,7 +1029,7 @@ describe("a union of rows", () => {
     const light = rowsWhere(held, "weight", 2);
     const united = rowsUnion([light, held]);
     expectTypeOf(united.rows).toEqualTypeOf<readonly [typeof light | typeof held, ...(typeof light | typeof held)[]]>();
-    expectTypeOf(united.rowSchema).toEqualTypeOf<Schema<DataOf<typeof parcel>>>();
+    expectTypeOf(united.rowSchema).toEqualTypeOf<FieldSchema<DataOf<typeof parcel>>>();
     expect(rowsUnion([held, light]).rows).toEqual([held, light]);
     expect(rowsUnion(united.rows).rows).toEqual([light, held]);
   });

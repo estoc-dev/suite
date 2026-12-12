@@ -1,13 +1,4 @@
-import {
-  decodeValue,
-  encodeValue,
-  type Item,
-  itemsOf,
-  type Link,
-  LinkValue,
-  type Schema,
-  type Value,
-} from "@estoc/object";
+import { type FieldSchema, type Item, itemsOf, type Link, LinkValue, type Value } from "@estoc/object";
 import { fieldOf } from "@estoc/query";
 import type { SqliteValue } from "@estoc/store/sqlite";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
@@ -16,15 +7,15 @@ export type FieldValue = NonNullable<SqliteValue>;
 
 type JsonItem = boolean | number | string;
 
-const refuse = (rowSchema: Schema, name: string): never => {
-  throw new Error(`a row of ${rowSchema.document.title} holds under ${name} what its schema has no field for`);
+const refuse = (rowSchema: FieldSchema, name: string): never => {
+  throw new Error(`a row of ${rowSchema.title} holds under ${name} what its schema has no field for`);
 };
 
 /**
  * why: SQLite has no array, and a statement opens the items of one that is JSON. JSON has no bytes
  * and no link, so those are the text that the schema tells to read back as what they are.
  */
-function jsonItemOf(rowSchema: Schema, name: string, item: Value): JsonItem {
+function jsonItemOf(rowSchema: FieldSchema, name: string, item: Value): JsonItem {
   if (item instanceof LinkValue) return item.link;
   if (item instanceof Uint8Array) return bytesToHex(item);
   return typeof item === "object" ? refuse(rowSchema, name) : item;
@@ -40,13 +31,8 @@ function itemOfJson(items: Item, item: JsonItem): Value {
  * it and puts it in order. Written to bytes, a longer string would come after a shorter one, and a
  * number below zero after those above.
  */
-export function fieldValueOf(rowSchema: Schema, name: string, value: Value): FieldValue {
+export function fieldValueOf(rowSchema: FieldSchema, name: string, value: Value): FieldValue {
   if (typeof value === "number" || typeof value === "string") return value;
-  /**
-   * why: a field that takes any value tells no type to read it back by, so what is no number and no
-   * string is the bytes it is written to. A link is so apart from a string of the same text.
-   */
-  if (fieldOf(rowSchema, name).type === "any") return encodeValue(value);
   if (typeof value === "boolean") return value ? 1 : 0;
   if (value instanceof LinkValue) return value.link;
   if (value instanceof Uint8Array) return value;
@@ -54,12 +40,11 @@ export function fieldValueOf(rowSchema: Schema, name: string, value: Value): Fie
   return JSON.stringify(value.map((item: Value) => jsonItemOf(rowSchema, name, item)));
 }
 
-export function valueKeptAs(rowSchema: Schema, name: string, fieldValue: FieldValue): Value {
+export function valueKeptAs(rowSchema: FieldSchema, name: string, fieldValue: FieldValue): Value {
   const field = fieldOf(rowSchema, name);
   const items = itemsOf(field);
   if (items !== undefined)
     return (JSON.parse(fieldValue as string) as JsonItem[]).map((item) => itemOfJson(items, item));
-  if (field.type === "any") return fieldValue instanceof Uint8Array ? decodeValue(fieldValue) : fieldValue;
   if (field.type === "boolean") return fieldValue === 1;
   return field.type === "link" ? new LinkValue(fieldValue as Link<unknown>) : fieldValue;
 }

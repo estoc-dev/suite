@@ -10,8 +10,7 @@ function summaryOf(inspection: Inspection): Child {
   if (inspection.kind === "absent") return muted("absent");
   if (inspection.kind === "bytes") return muted("bytes");
   const { schema } = inspection;
-  if (schema.kind === "schema")
-    return [h("span", { class: "title" }, schema.document.title), " ", linkView(schema.link)];
+  if (schema.kind === "schema") return [h("span", { class: "title" }, schema.title), " ", linkView(schema.link)];
   return [
     muted("object written to "),
     linkView(schema.link),

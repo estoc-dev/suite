@@ -2,10 +2,10 @@ import {
   decodeObjectAt,
   type EncodedObject,
   encodeObject,
+  type FieldSchema,
   type Link,
   readBlob,
   readObjectFitting,
-  type Schema,
   type ValueMap,
 } from "@estoc/object";
 import {
@@ -144,7 +144,7 @@ export class TableQueryable implements Queryable {
     this.#backend.fillPlacedBlobs(placedBlobs, blobCount);
   }
 
-  async #fill<F extends ValueMap>(rowSchema: Schema<F>, blobCount: number): Promise<void> {
+  async #fill<F extends ValueMap>(rowSchema: FieldSchema<F>, blobCount: number): Promise<void> {
     const filledBlobCount = this.#backend.blobCountFilledOf(rowSchema);
     if (filledBlobCount !== undefined && filledBlobCount >= blobCount) return;
     const skippedBlobCount = filledBlobCount ?? 0;

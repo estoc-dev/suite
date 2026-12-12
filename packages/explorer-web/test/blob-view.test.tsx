@@ -7,10 +7,11 @@ import {
   linkOf,
   ObjectValue,
   objectFormat,
+  rootSchema,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { any, array, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -47,7 +48,7 @@ const partsOf = (view: HTMLElement) =>
   Array.from(view.querySelector(".card")?.children ?? [], ({ className, tagName }) => className || tagName);
 
 const photo = Uint8Array.of(0, 10, 255);
-const noteSchema = schema("Note", { text: string(), tags: array(string()), more: optional(any()) });
+const noteSchema = schema("Note", { text: string(), tags: array(string()), more: optional(bytes()) });
 
 describe("the view of a blob", () => {
   it("shows the link alone where no blob is given for it", async () => {
@@ -70,11 +71,11 @@ describe("the view of a blob", () => {
   });
 
   it("leads from an object to the schema it names and to each link in its data", async () => {
-    const albumSchema = schema("Album", { cover: link(), more: any() });
+    const albumSchema = schema("Album", { cover: link(), more: array(link()) });
     const other = linkOf(Uint8Array.of(1));
     const view = await viewOf(albumSchema, {
       cover: new LinkValue(linkOf(photo)),
-      more: [{ to: new LinkValue(other) }],
+      more: [new LinkValue(other)],
     });
     expect(hrefsOf(view, "a")).toEqual([`#${albumSchema.link}`, `#${other}`, `#${linkOf(photo)}`]);
   });
@@ -90,7 +91,7 @@ describe("the view of a blob", () => {
       "FieldValueType",
       "tags" + "array · 0 items" + "array of string",
       "text" + '"<em>a word</em>"' + "string",
-      "more" + "left out" + "any · optional",
+      "more" + "left out" + "bytes · optional",
     ]);
     expect(view.querySelector("em")).toBeNull();
     expect(view.querySelector(".reading")).toBeNull();
@@ -98,11 +99,31 @@ describe("the view of a blob", () => {
 
   it("marks a problem at the value it is of", async () => {
     const view = await viewOf(noteSchema, { text: 7, tags: ["a", 8], more: { at: photo } });
-    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 2 problems."]);
+    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 3 problems."]);
     expect(textsOf(view, "tbody tr")).toEqual([
-      "more" + "map · 1 member" + "at3 bytes 000aff" + "any · optional",
+      "more" + "map · 1 member" + "not bytes" + "at3 bytes 000aff" + "bytes · optional",
       "tags" + "array · 2 items" + '0"a"' + "18not a string" + "array of string",
       "text7not a stringstring",
+    ]);
+  });
+
+  it("shows a schema under the title of the root schema, with no types, and that it fits", async () => {
+    const view = await viewAt(noteSchema.link, ...noteSchema.blobs);
+    expect(textsOf(view, ".head dd")[2]).toBe(`Estoc Schema ${rootSchema.link}The data fits it.`);
+    expect(textsOf(view, "th")).toEqual(["Field", "Value"]);
+    expect(textsOf(view, ".problem")).toEqual([]);
+  });
+
+  it("marks a problem of a schema in the field it is of", async () => {
+    const view = await viewOf(rootSchema, { title: "Float", fields: { value: { type: "float" } } });
+    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
+    expect(textsOf(view, "tbody tr")).toEqual([
+      'title"Float"',
+      "fields" +
+        "map · 1 member" +
+        "valuemap · 1 member" +
+        'type"float"' +
+        "not one of array, set, link, bytes, integer, string, boolean",
     ]);
   });
 
@@ -116,7 +137,7 @@ describe("the view of a blob", () => {
   });
 
   it("lists once, under the schema, a problem that reads as that of more than one value", async () => {
-    const named = schema("Named", { a: any(), "a/0": string(), label: string(), "label: detail": string() });
+    const named = schema("Named", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
     const view = await viewOf(named, {
       a: ["valid nested text"],
       "a/0": 7,

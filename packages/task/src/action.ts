@@ -1,6 +1,7 @@
 import {
   type EncodedObject,
   encodeObject,
+  type FieldSchema,
   type Link,
   LinkValue,
   readObject,
@@ -34,7 +35,7 @@ type TargetSchemas<Q extends ValueMap> = {
 let runOf: <Q extends ValueMap, R extends ValueMap, E extends object>(action: Action<Q, R, E>) => Run<Q, R, E>;
 
 export class Action<Q extends ValueMap, R extends ValueMap, E extends object = object> {
-  readonly requestSchema: Schema<Q>;
+  readonly requestSchema: FieldSchema<Q>;
   readonly resultSchema: Schema<R>;
   readonly targetSchemas: TargetSchemas<Q>;
   readonly #run: Run<Q, R, E>;
@@ -44,7 +45,7 @@ export class Action<Q extends ValueMap, R extends ValueMap, E extends object = o
   }
 
   constructor(
-    requestSchema: Schema<Q>,
+    requestSchema: FieldSchema<Q>,
     resultSchema: Schema<R>,
     run: Run<Q, R, E>,
     targetSchemas: TargetSchemas<Q> = {},
@@ -61,7 +62,7 @@ export class Action<Q extends ValueMap, R extends ValueMap, E extends object = o
 }
 
 export function actionOver<Q extends ValueMap, R extends ValueMap, E extends object = object>(
-  requestSchema: Schema<Q>,
+  requestSchema: FieldSchema<Q>,
   resultSchema: Schema<R>,
   run: (request: Q, tasks: Tasks, environment: E) => NoInfer<R> | Promise<NoInfer<R>>,
 ): Action<Q, R, E> {

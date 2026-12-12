@@ -1,5 +1,4 @@
 export {
-  any,
   array,
   boolean,
   bytes,

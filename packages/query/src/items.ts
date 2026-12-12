@@ -1,4 +1,4 @@
-import { type EncodedObject, itemsOf, type LinkValue, memberOf, type Schema, type ValueMap } from "@estoc/object";
+import { type EncodedObject, type FieldSchema, itemsOf, type LinkValue, memberOf, type ValueMap } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
 import type { RowsGiven } from "./rows-given.ts";
 
@@ -21,10 +21,10 @@ export interface RowsOfItemsAt<R, F extends ValueMap = ValueMap> extends RowsGiv
   readonly field: string;
 }
 
-function requireLinksAt({ document }: Schema, name: string): void {
-  const field = memberOf(document.fields, name);
+function requireLinksAt({ title, fields }: FieldSchema, name: string): void {
+  const field = memberOf(fields, name);
   if (field === undefined || itemsOf(field)?.type !== "link")
-    throw new Error(`a row of ${document.title} may hold no array or set of links under ${name}`);
+    throw new Error(`a row of ${title} may hold no array or set of links under ${name}`);
 }
 
 export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
@@ -32,8 +32,8 @@ export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extend
   : unknown;
 
 // why: the compiler is told which rows the items are of and what they link to, and the one schema of items does not say.
-const itemSchemaOf = <F extends ValueMap, T>(): Schema<ItemData<F, T>> =>
-  itemSchema as Schema<ValueMap> as Schema<ItemData<F, T>>;
+const itemSchemaOf = <F extends ValueMap, T>(): FieldSchema<ItemData<F, T>> =>
+  itemSchema as FieldSchema<ValueMap> as FieldSchema<ItemData<F, T>>;
 
 export function rowsOfItemsAt<F extends ValueMap, N extends keyof F & string, R extends RowsGiven<F>>(
   rows: R & RowsGiven<F>,

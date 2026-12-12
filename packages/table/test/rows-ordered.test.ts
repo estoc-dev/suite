@@ -1,6 +1,6 @@
 import { encodeObject, LinkValue } from "@estoc/object";
 import { ascending, descending, heldBlobs, type OrderingField, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
-import { any, boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
+import { boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { heldRowsInOrder, toHere, toThere } from "../../query/test/rows-held.ts";
@@ -97,27 +97,6 @@ describe("the rows a table queryable puts in order", () => {
     expect(await dataBy(descending("rank"), ascending("at"))).toEqual([high, alsoHigh, low, absent]);
     expect(await dataBy(descending("rank"), descending("at"))).toEqual([alsoHigh, high, low, absent]);
     expect(await dataBy(ascending("rank"), descending("at"))).toEqual([absent, low, alsoHigh, high]);
-  });
-
-  it("go under a field that holds a value of any type by integers, then strings, then the rest in the order of the bytes each is written to", async () => {
-    const tagged = schema("Tagged", { tag: optional(any()) });
-    const tags = [true, "b", 3, [1], toHere, "", Uint8Array.of(1), -1, { a: 1 }, "10", false, toHere.link];
-    const rows = await heldRowsInOrder(queryableOn, tagged, [{}, ...tags.map((tag) => ({ tag }))], ascending("tag"));
-    expect(rows.map(({ data }) => data.tag)).toEqual([
-      undefined,
-      -1,
-      3,
-      "",
-      "10",
-      "b",
-      toHere.link,
-      Uint8Array.of(1),
-      [1],
-      { a: 1 },
-      toHere,
-      false,
-      true,
-    ]);
   });
 
   it("go by their other fields, where they hold the same under those asked for", async () => {

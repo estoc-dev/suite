@@ -1,4 +1,4 @@
-import type { Schema } from "@estoc/object";
+import type { FieldSchema } from "@estoc/object";
 import {
   type LinkData,
   type RowsExpression,
@@ -123,7 +123,7 @@ export function groupsReadBy(expression: RowsExpression): readonly GroupRows[] {
   return [...groups];
 }
 
-export const schemasOfTablesReadBy = (expression: RowsExpression): Schema[] => [
+export const schemasOfTablesReadBy = (expression: RowsExpression): FieldSchema[] => [
   ...(expression.of === "rowsOf" && !readsFieldsBesideLinks(expression) ? [expression.rowSchema] : []),
   ...rowsReadBy(expression).flatMap(schemasOfTablesReadBy),
 ];
@@ -142,7 +142,7 @@ export const readsPlacedBlobs = (expression: RowsExpression): boolean =>
 function requireLinksToldAt(rows: RowsExpression, field: string, reading: string): void {
   if (rowsLinkedAt(rows, field) === undefined && !linksToBlobsAt(rows, field))
     throw new Error(
-      `${reading} what rows of ${rows.rowSchema.document.title} link to under ${field}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
+      `${reading} what rows of ${rows.rowSchema.title} link to under ${field}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
     );
 }
 
@@ -155,7 +155,7 @@ function requireBlobsLinkedAt(rows: RowsExpression, field: string, reading: stri
   const rowsLinked = rowsLinkedAt(rows, field);
   if (rowsLinked !== undefined && !isHeldInBlobs(rowsLinked))
     throw new Error(
-      `${reading} the blobs that rows of ${rows.rowSchema.document.title} link to under ${field}, which are rows of ${rowsLinked.rowSchema.document.title} that no blob holds, and tables do not read those`,
+      `${reading} the blobs that rows of ${rows.rowSchema.title} link to under ${field}, which are rows of ${rowsLinked.rowSchema.title} that no blob holds, and tables do not read those`,
     );
 }
 
@@ -168,14 +168,14 @@ const readsEachOf = (rows: RowsExpression, groups: readonly GroupRows[]): boolea
 function requireOneGroupingIn(union: RowsUnion<RowsExpression>): void {
   if (!union.rows.every((rows) => readsEachOf(rows, groupsReadBy(union))))
     throw new Error(
-      `a union of ${union.rowSchema.document.title} puts rows of a group together with rows that read none of it, which tables do not read`,
+      `a union of ${union.rowSchema.title} puts rows of a group together with rows that read none of it, which tables do not read`,
     );
 }
 
 function requireGroupRead({ group, rows, rowSchema }: RowsOfEachGroup<RowsExpression>): void {
   if (!readsEachOf(rows, [group]))
     throw new Error(
-      `rows of ${rowSchema.document.title} are given of each group of ${group.rowSchema.document.title} and read none of it, which tables do not read`,
+      `rows of ${rowSchema.title} are given of each group of ${group.rowSchema.title} and read none of it, which tables do not read`,
     );
 }
 
@@ -190,18 +190,18 @@ function requireGroupsOfRightReadOnLeft({
 }: RowsLeftJoinedWhere<RowsExpression, RowsExpression>): void {
   if (!readsEachOf(left, groupsReadBy(right)))
     throw new Error(
-      `entries of ${rowSchema.document.title} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,
+      `entries of ${rowSchema.title} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,
     );
 }
 
 function requireStatementOf(expression: RowsExpression): void {
   switch (expression.of) {
     case "rowsOf":
-      requireLinksToldAt(expression.links, "link", `rows of ${expression.rowSchema.document.title} are read of`);
+      requireLinksToldAt(expression.links, "link", `rows of ${expression.rowSchema.title} are read of`);
       break;
     case "rowsOfFunction":
     case "rowsOfObjects":
-      requireBlobsLinkedAt(expression.links, "link", `rows of ${expression.rowSchema.document.title} are given of`);
+      requireBlobsLinkedAt(expression.links, "link", `rows of ${expression.rowSchema.title} are given of`);
       break;
     case "rowsOfEachGroup":
       requireGroupRead(expression);
@@ -225,7 +225,7 @@ function requireStatementOfEach(expression: RowsExpression): void {
 
 function requireEachGroupAtHand(expression: RowsExpression): void {
   for (const { rowSchema } of groupsReadBy(expression))
-    throw new Error(`the rows of a group of ${rowSchema.document.title} are read outside what is given of each group`);
+    throw new Error(`the rows of a group of ${rowSchema.title} are read outside what is given of each group`);
 }
 
 export function requireReadOfTables(expression: RowsExpression): void {

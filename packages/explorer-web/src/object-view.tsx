@@ -49,7 +49,7 @@ function typeCell({ field }: FieldRow): JSX.Element {
   );
 }
 
-function fieldTableView({ rows }: FieldTable, isTyped: boolean): JSX.Element {
+function fieldTableView({ rows, isTyped }: FieldTable): JSX.Element {
   if (rows.length === 0) return <p class="note">The object has no fields.</p>;
   return (
     <table class="fields">
@@ -95,13 +95,13 @@ function schemaView(schema: NamedSchema, { unplacedProblems }: FieldTable): JSX.
   const { length } = schema.problems;
   return (
     <>
-      <span class="title">{schema.document.title}</span> {linkView(schema.link)}
+      <span class="title">{schema.title}</span> {linkView(schema.link)}
       <p class={length === 0 ? "note" : "problem"}>
         {length === 0 ? "The data fits it." : `The data does not fit it: ${quantityOf(length, "problem", "problems")}.`}
       </p>
       {unplacedProblems.length > 0 && (
         <>
-          <p class="note">Not marked in the table, since each reads as a problem of more than one value:</p>
+          <p class="note">Not marked in the table, since none reads as a problem of one value there:</p>
           {unplacedProblems.map((problem) => (
             <p class="mono problem">{problem}</p>
           ))}
@@ -144,7 +144,7 @@ export function objectView(object: InspectedObject, reading: Reading | undefined
         <dd>{schemaView(object.schema, table)}</dd>
       </dl>
       {reading !== undefined && readingView(reading)}
-      {fieldTableView(table, object.schema.kind === "schema")}
+      {fieldTableView(table)}
     </>
   );
 }

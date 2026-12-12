@@ -1,10 +1,10 @@
 import {
   type EncodedObject,
   encodeObject,
+  type FieldSchema,
   type Link,
   linksIn,
   type Reader,
-  type Schema,
   type ValueMap,
 } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
@@ -33,12 +33,12 @@ type RowsOfBlob<F extends ValueMap> = (blob: HeldBlob, reader: Reader) => Iterab
 export class NamedFunction<F extends ValueMap> {
   readonly name: FunctionName;
   readonly label: string;
-  readonly rows: Schema<F>;
+  readonly rows: FieldSchema<F>;
   readonly #rowsOf: RowsOfBlob<F>;
 
   // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a queryable holds functions
   // of any rows together.
-  constructor(name: FunctionName, label: string, rows: Schema<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
+  constructor(name: FunctionName, label: string, rows: FieldSchema<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
     requireFieldIn(rows);
     this.name = name;
     this.label = label;
@@ -71,11 +71,11 @@ export class FunctionTable {
     }
   }
 
-  functionNamed<F extends ValueMap>(name: FunctionName, rows: Schema<F>): NamedFunction<F> {
+  functionNamed<F extends ValueMap>(name: FunctionName, rows: FieldSchema<F>): NamedFunction<F> {
     const namedFunction = this.#functions.get(name);
     if (namedFunction?.rows.link !== rows.link)
       throw new Error(
-        `rows of ${rows.document.title} are given by the function named ${name}, and the table of functions holds none`,
+        `rows of ${rows.title} are given by the function named ${name}, and the table of functions holds none`,
       );
     // why: two schemas of one link are one schema, which the compiler cannot tell.
     return namedFunction as NamedFunction<F>;

@@ -70,7 +70,7 @@ function TakingActionsView(props: { sessions: ActionSessions; object: Link<unkno
                         filledField: { name: field.name, link: props.object },
                       })}
                     >
-                      {form.request.document.title}
+                      {form.request.title}
                     </a>
                   </td>
                   <td>

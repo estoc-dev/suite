@@ -13,28 +13,26 @@ const itemTypes = ["link", "bytes", "integer", "string", "boolean"] as const;
 
 const typesWithItems = ["array", "set"] as const;
 
-const types = [...typesWithItems, ...itemTypes, "any"] as const;
+const types = [...typesWithItems, ...itemTypes] as const;
 
 /** why: a format says what the values of a field mean and checks nothing; which values fit is left to the type. */
 const formats = { integer: ["unix-milliseconds"], string: ["date"] } as const;
 
 type Formats = typeof formats;
 
-const formatsOf: { readonly [type: string]: readonly Value[] | undefined } = formats;
-
 type ItemType =
   | { readonly type: Exclude<(typeof itemTypes)[number], keyof Formats> }
   | { readonly [T in keyof Formats]: { readonly type: T; readonly format?: Formats[T][number] } }[keyof Formats];
 
 /**
- * - why: an item is no array, set or value of any type, so that an array or a set holds values one deep.
+ * - why: an item is no array and no set, so that an array or a set holds values one deep.
  * - why: not optional, since an array has no place left empty.
  */
 export type Item = ItemType & { readonly optional?: never };
 
 /** why: an array or a set that holds nothing says what a field left out would, so neither is optional. */
 export type Field =
-  | ((ItemType | { readonly type: "any" }) & { readonly optional?: true })
+  | (ItemType & { readonly optional?: true })
   | { readonly type: (typeof typesWithItems)[number]; readonly items: Item; readonly optional?: never };
 
 export const itemsOf = (field: Field): Item | undefined => ("items" in field ? field.items : undefined);
@@ -44,7 +42,12 @@ export function typeNameOf(field: Field): string {
   return items === undefined ? field.type : `${field.type} of ${items.type}`;
 }
 
-/** why: no data is checked against the title; it sets apart two schemas of the same fields. */
+/**
+ * - why: no data is checked against the title; it sets apart two schemas of the same fields.
+ * - why: no place in it takes a link, so the closure of a schema is the schema and its root schema.
+ * - must: a field says no bounds, lengths or fixed values; the program that reads the object checks
+ *   those.
+ */
 export type SchemaDocument = {
   readonly title: string;
   readonly fields: { readonly [name: string]: Field };
@@ -58,63 +61,6 @@ export type SchemaDocument = {
  * - must: a change to how a schema already written is read comes with another name.
  */
 export const rootText = "Estoc Schema";
-
-export const rootDocument: SchemaDocument = {
-  title: "Schema",
-  fields: { title: { type: "string" }, fields: { type: "any" } },
-};
-
-export type RootData = { readonly title: string; readonly fields: Value };
-
-/**
- * - why: what `fields` may hold is more than the root schema can say, so it is checked here.
- * - must: a field says no bounds, lengths or fixed values; the program that reads the object checks
- *   those.
- * - why: no place in a document takes a link, so the closure of a schema is the schema and its root
- *   schema.
- */
-export function documentOf({ title, fields }: RootData): SchemaDocument {
-  if (!isValueMap(fields)) throw new Error("a schema holds fields, each by name");
-  for (const [name, field] of Object.entries(fields)) validateField(field, `the field ${name}`);
-  return { title, fields: fields as SchemaDocument["fields"] };
-}
-
-function validateField(field: Value, place: string): void {
-  const { optional, items, ...type } = membersOf(field, place);
-  if (optional !== undefined && optional !== true)
-    throw new Error(`${place} is marked optional with true, or not marked`);
-  validateType(type, place, types);
-  if (typesWithItems.includes(type.type as (typeof typesWithItems)[number])) {
-    if (optional !== undefined) throw new Error(`${place} holds items and may hold none, so it is not optional`);
-    if (items === undefined) throw new Error(`${place} holds items, and says what its items are`);
-    const itemsPlace = `the items of ${place}`;
-    validateType(membersOf(items, itemsPlace), itemsPlace, itemTypes);
-  } else if (items !== undefined) {
-    throw new Error(`${place} is not an array or a set, and has no items`);
-  }
-}
-
-function validateType({ type, format, ...rest }: ValueMap, place: string, taken: readonly string[]): void {
-  if (!taken.includes(type as string)) throw new Error(`the type of ${place} is one of ${taken.join(", ")}`);
-  refuseMembers(rest, `${place} holds a type, and a format where its type has one`);
-  const known = formatsOf[type as string] ?? [];
-  if (format !== undefined && !known.includes(format))
-    throw new Error(
-      known.length > 0
-        ? `the format of ${place} is one of ${known.join(", ")}`
-        : `${place} is of a type with no format`,
-    );
-}
-
-function membersOf(value: Value, place: string): ValueMap {
-  if (!isValueMap(value)) throw new Error(`${place} is a map`);
-  return value;
-}
-
-function refuseMembers(members: ValueMap, rule: string): void {
-  const names = Object.keys(members);
-  if (names.length > 0) throw new Error(`${rule}, not ${names.join(", ")}`);
-}
 
 const problemOf: { readonly [T in Field["type"]]: (value: Value) => string | undefined } = {
   array: (value) => (Array.isArray(value) ? undefined : "not an array"),
@@ -134,7 +80,6 @@ const problemOf: { readonly [T in Field["type"]]: (value: Value) => string | und
         ? "holds a lone surrogate, which no string of an object does"
         : undefined,
   boolean: (value) => (typeof value === "boolean" ? undefined : "not a boolean"),
-  any: () => undefined,
 };
 
 function* problemsAt(value: Value, type: Field, path: string): Generator<string> {
@@ -166,20 +111,55 @@ function* problemsOfOrder(items: readonly Value[], itemType: Item, path: string)
 }
 
 /**
- * why: what fits is answered from the document and the data alone, so the link of a schema fixes all
+ * why: what fits is answered from the fields and the data alone, so the link of a schema fixes all
  * that its data is checked against.
  */
-export function problemsOf(data: ValueMap, { fields }: SchemaDocument): string[] {
-  const problems = Object.keys(data)
-    .filter((name) => !Object.hasOwn(fields, name))
-    .map((name) => `#/${name}: not a field of the schema`);
+export function* problemsOfData(data: ValueMap, fields: SchemaDocument["fields"]): Generator<string> {
+  for (const name of Object.keys(data)) if (!Object.hasOwn(fields, name)) yield `#/${name}: not a field of the schema`;
   for (const [name, field] of Object.entries(fields)) {
     const value = memberOf(data, name);
-    if (value === undefined) {
-      if (field.optional !== true) problems.push(`#/${name}: left out`);
-    } else {
-      for (const problem of problemsAt(value, field, `#/${name}`)) problems.push(problem);
-    }
+    if (value !== undefined) yield* problemsAt(value, field, `#/${name}`);
+    else if (field.optional !== true) yield `#/${name}: left out`;
   }
-  return problems;
+}
+
+/** why: no type of a field takes a map of fields by name, so what a document holds is checked here and by no schema of fields. */
+export function* problemsOfDocument({ fields, ...others }: ValueMap): Generator<string> {
+  yield* problemsOfData(others, { title: { type: "string" } });
+  if (fields === undefined) yield "#/fields: left out";
+  else if (!isValueMap(fields)) yield "#/fields: not a map";
+  else for (const [name, field] of Object.entries(fields)) yield* problemsOfField(field, `#/fields/${name}`);
+}
+
+function* problemsOfField(field: Value, path: string): Generator<string> {
+  if (!isValueMap(field)) {
+    yield `${path}: not a map`;
+    return;
+  }
+  const { optional, items, ...type } = field;
+  yield* problemsOfType(type, types, path);
+  if (typesWithItems.some((each) => each === type.type)) {
+    if (items === undefined) yield `${path}: does not say what its items are`;
+    else if (!isValueMap(items)) yield `${path}/items: not a map`;
+    else yield* problemsOfType(items, itemTypes, `${path}/items`);
+    if (optional !== undefined) yield `${path}/optional: an array or a set may hold no items, so it is not optional`;
+  } else {
+    if (items !== undefined) yield `${path}/items: only an array or a set has items`;
+    if (optional !== undefined && optional !== true) yield `${path}/optional: not true`;
+  }
+}
+
+function* problemsOfType(
+  { type, format, ...others }: ValueMap,
+  taken: readonly string[],
+  path: string,
+): Generator<string> {
+  if (type === undefined) yield `${path}: holds no type`;
+  else if (!taken.some((each) => each === type)) yield `${path}/type: not one of ${taken.join(", ")}`;
+  if (format !== undefined) {
+    const formatsTaken = typeof type === "string" ? memberOf<readonly Value[]>(formats, type) : undefined;
+    if (formatsTaken === undefined) yield `${path}/format: its type has no format`;
+    else if (!formatsTaken.includes(format)) yield `${path}/format: not one of ${formatsTaken.join(", ")}`;
+  }
+  for (const name of Object.keys(others)) yield `${path}/${name}: not a member of a type`;
 }

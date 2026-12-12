@@ -4,12 +4,12 @@ import {
   decodeObject,
   type EncodedObject,
   encodeObject,
+  type FieldSchema,
   type Link,
   LinkValue,
   linkOf,
   readObjectNaming,
   rootSchema,
-  type Schema,
   type ValueMap,
 } from "@estoc/object";
 import {
@@ -404,7 +404,7 @@ describe("a client of a runtime", () => {
 });
 
 const functionOverNotes = <F extends ValueMap>(
-  rowSchema: Schema<F>,
+  rowSchema: FieldSchema<F>,
   label: string,
   rows: (note: EncodedObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,
 ): NamedFunction<F> =>

@@ -8,7 +8,7 @@ describe("the text of bytes", () => {
   });
 
   it("is that of the root schema", () => {
-    expect(textOf(rootSchema.bytes)).toMatch(/^Estoc Schema\n/);
+    expect(textOf(rootSchema.bytes)).toBe("Estoc Schema");
   });
 
   it.each([

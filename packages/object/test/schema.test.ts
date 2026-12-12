@@ -196,13 +196,13 @@ describe("a schema", () => {
 describe("the root schema", () => {
   const document = { title: "Schema", fields: { title: { type: "string" }, fields: { type: "any" } } };
 
-  it("is text, and no object", () => {
-    expect(new TextDecoder("utf-8", { fatal: true }).decode(rootSchema.bytes)).toMatch(/^Estoc Schema\n/);
+  it("is the text of its name, and no object", () => {
+    expect(new TextDecoder("utf-8", { fatal: true }).decode(rootSchema.bytes)).toBe("Estoc Schema");
     expect(() => objectFormat.decode(rootSchema.bytes)).toThrow();
   });
 
   it("has the link that Python's hashlib gives the bytes of the text", () => {
-    expect(rootSchema.link).toBe("sha256:681cf9adb073807891bfdaf72115d062157e6cfe54c2be6c4cc5aea54f7f20bc");
+    expect(rootSchema.link).toBe("sha256:dc0e3c46d60fe76f4334340f20e5db601d2b99808564830f21dcdad5ad922d78");
   });
 
   it("is the schema of a title and fields, told by its link", () => {

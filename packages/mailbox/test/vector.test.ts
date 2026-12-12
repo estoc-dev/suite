@@ -9,13 +9,13 @@ import { MailboxKey } from "../src/index.ts";
 // key of 32 bytes of 1, over the file of a bundle whose CBOR was written out by hand in Python;
 // another info, KEM, KDF or AEAD does not open it. The root is written to the schema of a note,
 // whose bytes were written the same way, and the links were checked against Python's hashlib.
-const noteLink = "sha256:9a248dc6df62200da2e44b0b74d0bd0ff4815810e2f77ac72d05a14cdc9b8304";
+const noteLink = "sha256:ba6f1f19d6766beb21b9e37fe2d5093e0ab881f9ac47c207a10d8f72aee3cbaa";
 const root = `da656f663f82da656f66215820${noteLink.slice("sha256:".length)}a164746578746568656c6c6f`;
-const rootLink = "sha256:9b7ce551dbd146a6ca0dd43e4cffd4b60b790f861625f539cfcaa681fcb8e0ec";
+const rootLink = "sha256:783a20ffcf417231efaab803c6d479316350ed731e73306b78450362dabbe6ce";
 const blob = new Uint8Array([0xfb, 0xff, 0xbf]);
 const ciphertext =
-  "0fcd881378952a112f9a7f4ed3bd8b35975d93c3ef674add2cefc9cb2f17780fde03e643fd1c4900c3f5f6e0953574371a5fb4e4518a8b0d02ea2244a1734976" +
-  "96418dea8a03881a744a22ed255c56c45732d27cf3a74d9109714ecad8e7fc8ac548f39664e97bd51c5f433555";
+  "d05bf86441436b97c583011b9175b901c03b289fec108f4bd998be35914a8d6bc4342b2eae576c2126680f6672d8478aac49f775c46d763d6ecf164cca3fa080" +
+  "4999c4d615ee17ee9294b760f9f8599259c4dc058046d5ff2474c7c0136965b0f826fa0444ca28ab445550834e";
 
 const key = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(1));
 

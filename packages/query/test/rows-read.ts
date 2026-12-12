@@ -1805,16 +1805,16 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       ]);
     });
 
-    it("are one entry of a link that the blob linked to holds twice", async () => {
+    it("are one entry of a link that the blob linked to holds more than once", async () => {
       const { store, queryable } = await receiptStore();
-      const twice = cardOf({ at: 9, to: toThere, others: [toThere, toThere] });
-      const ofTwice = receiptOf(twice, 13);
-      await hold(store, twice, ofTwice);
+      const repeatingCard = cardOf({ at: 9, to: toThere, others: [toThere, toThere] });
+      const repeatingCardReceipt = receiptOf(repeatingCard, 13);
+      await hold(store, repeatingCard, repeatingCardReceipt);
       const rows = await queryable
         .readsAt(await store.snapshot())
-        .rowsOf(ofLinks.rowsWhere("left", new LinkValue(ofTwice.link)));
+        .rowsOf(ofLinks.rowsWhere("left", new LinkValue(repeatingCardReceipt.link)));
       expect(sortedLinksOf(rows)).toEqual(
-        sortedLinksOf([entryOf(ofTwice, { link: card.link }), entryOf(ofTwice, thereBlob)]),
+        sortedLinksOf([entryOf(repeatingCardReceipt, { link: card.link }), entryOf(repeatingCardReceipt, thereBlob)]),
       );
     });
 
@@ -1835,11 +1835,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("give the fields of the rows their right is joined to, to rows taken of what is joined", async () => {
       const { snapshot, queryable } = await storeOfThree();
-      const noted = schema("Noted Receipt", { receipt: link(), note: string() });
+      const notedReceipt = schema("Noted Receipt", { receipt: link(), note: string() });
       const notesOf = async (entries: typeof ofLinks) => {
         const rows = entries
           .rowsJoinedAt("right", parcels)
-          .rowsTaking(noted, (taking) => [
+          .rowsTaking(notedReceipt, (taking) => [
             taking.fieldAt("receipt", "left", "left"),
             taking.fieldAt("note", "right", "note"),
           ]);
@@ -2290,10 +2290,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("hold a row once that two groups give", async () => {
       const { snapshot, queryable } = await storeOfSent();
-      const noted = schema("Noted", { note: string() });
+      const note = schema("Note", { note: string() });
       const notes = parcels
         .groupedBy("to")
-        .rowsOfEachGroup((group) => group.rowsTaking(noted, (taking) => [taking.field("note", "note")]));
+        .rowsOfEachGroup((group) => group.rowsTaking(note, (taking) => [taking.field("note", "note")]));
       const rows = await queryable.readsAt(snapshot).rowsOf(notes);
       expect(rows.map(({ data }) => data.note).toSorted()).toEqual(["", "late"]);
       expect(await queryable.readsAt(snapshot).rowCountOf(notes)).toBe(2);

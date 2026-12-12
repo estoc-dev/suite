@@ -137,7 +137,7 @@ describe("the data of an object", () => {
     expect(() => note.validate({ text: "", at: 0, isDraft: 0 })).toThrow("#/isDraft: not a boolean");
   });
 
-  it("is told everything that does not fit, the fields in the order the schema's bytes hold them", () => {
+  it("is told everything that does not fit, each member that is no field and then the fields in the order the schema lists them", () => {
     expect(() => note.validate({ text: 1, more: 1 })).toThrow(
       "#/more: not a field of the schema; #/at: left out; #/text: not a string",
     );

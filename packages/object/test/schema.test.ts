@@ -24,7 +24,7 @@ const written = (data: ValueMap) => objectFormat.encode(new ObjectValue(rootSche
 const dataOf = (bytes: Uint8Array) => objectFormat.decode(bytes).data;
 
 describe("decodeSchema", () => {
-  it("reads the root schema of its bytes, and a schema of fields of any other", () => {
+  it("reads the root schema and a schema object of their bytes, and refuses an object of another schema", () => {
     expect(decodeSchema(rootSchema.bytes)).toBe(rootSchema);
     expect(decodeSchema(login.bytes)).toEqual(login);
     expect(() => decodeSchema(encodeObject(login, { audience: "", nonce: "" }).bytes as Uint8Array)).toThrow(

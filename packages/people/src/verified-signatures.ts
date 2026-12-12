@@ -1,5 +1,5 @@
 import { identityKit, type SignatureData, type SignedIdentityData } from "@estoc/identity";
-import { type EncodedObject, LinkValue, readObjectFitting, type Schema } from "@estoc/object";
+import { type EncodedObject, LinkValue, readObjectFitting, type SchemaObject } from "@estoc/object";
 import { heldBlobs, type LinkData, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, link, schema } from "@estoc/schema";
 
@@ -43,7 +43,7 @@ export function verifiedSignaturesOver(links: Rows<LinkData>): Rows<VerifiedSign
   return links.rowsOfFunction(verifiedSignaturesOfBlob);
 }
 
-export function verifiedSignaturesOf(schema: Schema, links: Rows<LinkData>): Rows<VerifiedSignatureData> {
+export function verifiedSignaturesOf(schema: SchemaObject, links: Rows<LinkData>): Rows<VerifiedSignatureData> {
   return verifiedSignaturesOver(
     links.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).linksAt("left"),
   );

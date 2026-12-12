@@ -2,8 +2,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, setOf } from "@estoc/object";
-import { any, array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
+import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, rootSchema, setOf } from "@estoc/object";
+import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 // why: the files to open in the page by hand are written beside the package and kept out of git, as
 // this script writes them again.
@@ -16,7 +16,7 @@ const noteSchema = schema("Note", {
   key: bytes(),
   replies: array(link()),
   tags: set(string()),
-  more: optional(any()),
+  photo: optional(link()),
   summary: optional(string()),
 });
 const photo = new TextEncoder().encode("a photo");
@@ -35,7 +35,7 @@ const note = encodeObject(noteSchema, {
   key: Uint8Array.from({ length: 32 }, (_, index) => index * 7),
   replies: [new LinkValue(reply.link)],
   tags: setOf(["second", "first", "third"]),
-  more: { tags: ["first", "second"], files: [{ name: "photo.jpg", photo: new LinkValue(linkOf(photo)) }], empty: {} },
+  photo: new LinkValue(linkOf(photo)),
 });
 const misfit = objectFormat.encode(
   new ObjectValue(noteSchema.link, {
@@ -45,9 +45,15 @@ const misfit = objectFormat.encode(
     title: "Hello",
   }),
 );
-const pathSchema = schema("Paths", { a: any(), "a/0": string(), label: string(), "label: detail": string() });
+const pathSchema = schema("Paths", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
 const unplacedExample = objectFormat.encode(
   new ObjectValue(pathSchema.link, { a: ["a string"], "a/0": 7, label: "a string", "label: detail": 8 }),
+);
+const misfitSchema = objectFormat.encode(
+  new ObjectValue(rootSchema.link, {
+    title: "Float",
+    fields: { value: { type: "float" }, tags: { type: "array" }, text: "string" },
+  }),
 );
 const writtenToNote = objectFormat.encode(
   new ObjectValue(note.link, { text: "written to a note, which is not a schema" }),
@@ -119,6 +125,7 @@ const files: { readonly [name: string]: Uint8Array } = {
   "schema-absent.eof": encodeBundle(note.link, [note.bytes]),
   "schema-refused.eof": encodeBundle(linkOf(writtenToNote), [writtenToNote, note.bytes]),
   "note-schema.eof": encodeBundle(noteSchema.link, noteSchema.blobs),
+  "misfit-schema.eof": encodeBundle(linkOf(misfitSchema), [misfitSchema, ...rootSchema.blobs]),
   "not-a-bundle.eof": photo,
   "blob-twice.eof": Uint8Array.from([
     ...encodeBundle(note.link, [note.bytes, photo]),

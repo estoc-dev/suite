@@ -5,7 +5,7 @@ import {
   AbsentBlob,
   blobsOf,
   decodeObject,
-  decodeSchema,
+  decodeSchemaObject,
   encodeObject,
   encodeSchema,
   type Link,
@@ -18,40 +18,71 @@ import {
   readObject,
   readObjectFitting,
   readObjectNaming,
+  type Schema,
   schemaOf,
   type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
 
-const login = encodeSchema(documentHolding("Login", "audience", "nonce"));
-const anything = schemaTaking("audience", "nonce", "array", "string", "link", "bytes", "$schema", "schema");
+const loginDocument = documentHolding("Login", "audience", "nonce");
+const login = encodeSchema(loginDocument);
+const texts = schemaTaking("audience", "nonce");
+const everyKind = encodeSchema({
+  title: "Every Kind",
+  fields: {
+    array: { type: "array", items: { type: "string" } },
+    set: { type: "set", items: { type: "integer" } },
+    link: { type: "link" },
+    bytes: { type: "bytes" },
+    integer: { type: "integer" },
+    string: { type: "string" },
+    boolean: { type: "boolean" },
+  },
+});
+const namedSchema = encodeSchema({
+  title: "Named Schema",
+  fields: { $schema: { type: "string" }, schema: { type: "link" } },
+});
 const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
 const malformed: [string, Uint8Array][] = [
   ["of no bytes", new Uint8Array()],
   ["that is a map under no tag", hexToBytes("a0")],
-  ["that is a link under no tag", hexToBytes(`da656f66215820${anything.link.slice("sha256:".length)}`)],
-  ["written in JSON", new TextEncoder().encode(`{"$schema":{"$link":"${anything.link}"},"v":1}`)],
+  ["that is a link alone", hexToBytes(`da656f66215820${texts.link.slice("sha256:".length)}`)],
+  ["written in JSON", new TextEncoder().encode(`{"$schema":{"$link":"${texts.link}"},"v":1}`)],
 ];
 
 describe("an object", () => {
-  it.each<[string, ValueMap]>([
-    ["fields", greeting],
+  it.each<[string, Schema, ValueMap]>([
+    ["fields", login, greeting],
     [
       "fields of every kind",
-      { array: [1, "two", { three: true }], string: "hello", link: new LinkValue(login.link), bytes: Uint8Array.of(1) },
+      everyKind,
+      {
+        array: ["two", "one"],
+        set: [1, 2],
+        link: new LinkValue(login.link),
+        bytes: Uint8Array.of(1),
+        integer: 3,
+        string: "hello",
+        boolean: true,
+      },
     ],
-    ["no fields", {}],
-    ["a field of any name, as it keeps none for its schema", { $schema: "note", schema: new LinkValue(login.link) }],
-  ])("holding %s reads back with the same link", (_, data) => {
-    const object = encodeObject(anything, data);
-    const read = decodeObject(object.bytes, anything);
+    ["no fields", texts, {}],
+    [
+      "a field of any name, as it keeps none for its schema",
+      namedSchema,
+      { $schema: "note", schema: new LinkValue(login.link) },
+    ],
+  ])("holding %s reads back with the same link", (_, schema, data) => {
+    const object = encodeObject(schema, data);
+    const read = decodeObject(object.bytes, schema);
     expect(read.data).toEqual(data);
     expect(read.link).toBe(object.link);
-    expect(read.schema).toBe(anything);
+    expect(read.schema).toBe(schema);
   });
 
   it("is encoded to bytes over an `ArrayBuffer`, which a socket of a browser sends as they are", () => {
-    const bytes: Uint8Array<ArrayBuffer> = encodeObject(anything, greeting).bytes;
+    const bytes: Uint8Array<ArrayBuffer> = encodeObject(texts, greeting).bytes;
     expect(bytes.buffer).toBeInstanceOf(ArrayBuffer);
   });
 
@@ -61,24 +92,27 @@ describe("an object", () => {
   });
 
   it("under another schema is another object", () => {
-    expect(encodeObject(anything, greeting).link).not.toBe(encodeObject(login, greeting).link);
+    expect(encodeObject(texts, greeting).link).not.toBe(encodeObject(login, greeting).link);
   });
 
   it("is refused when its data does not fit its schema", () => {
     expect(() => encodeObject(login, { audience: "https://app.estoc.dev" })).toThrow();
-    const bytes = encodeObject(anything, { audience: "https://app.estoc.dev" }).bytes;
+    const bytes = encodeObject(texts, { audience: "https://app.estoc.dev" }).bytes;
     expect(() => decodeObject(bytes, login)).toThrow();
   });
 
   it("takes no data that leaves out a field of its schema, which the compiler checks", () => {
-    const typedLogin = encodeSchema<typeof greeting>(login.document);
+    const typedLogin = encodeSchema<typeof greeting>(loginDocument);
     const dataWithoutNonce = { audience: "https://app.estoc.dev" };
     // @ts-expect-error: the schema holds `nonce`, which this data leaves out.
     expect(() => encodeObject(typedLogin, dataWithoutNonce)).toThrow("#/nonce: left out");
   });
 
   it("takes no link to anything for a field whose link is to one kind, which the compiler checks", () => {
-    const receipt = encodeSchema<{ readonly login: LinkValue<typeof login> }>(documentHolding("Receipt", "login"));
+    const receipt = encodeSchema<{ readonly login: LinkValue<Schema> }>({
+      title: "Receipt",
+      fields: { login: { type: "link" } },
+    });
     const linkToAnything: Link<unknown> = login.link;
     encodeObject(receipt, { login: new LinkValue(login.link) });
     // @ts-expect-error: the link of `login` is typed to a schema.
@@ -86,11 +120,11 @@ describe("an object", () => {
   });
 
   it("is refused when read with a schema other than its own, even one its data fits", () => {
-    expect(() => decodeObject(encodeObject(login, greeting).bytes, anything)).toThrow();
+    expect(() => decodeObject(encodeObject(login, greeting).bytes, texts)).toThrow();
   });
 
   it.each(malformed)("is refused %s", (_, bytes) => {
-    expect(() => decodeObject(bytes, anything)).toThrow();
+    expect(() => decodeObject(bytes, texts)).toThrow();
   });
 });
 
@@ -207,7 +241,7 @@ describe("the object read that names a schema", () => {
     const object = encodeObject(login, greeting);
     const reader = { get: async () => object.bytes };
     expect(await readObjectNaming(reader, object.link, login)).toEqual(object);
-    expect(await readObjectNaming(reader, object.link, anything)).toBeUndefined();
+    expect(await readObjectNaming(reader, object.link, texts)).toBeUndefined();
   });
 
   it.each(malformed)("is none of a blob %s", async (_, bytes) => {
@@ -232,7 +266,7 @@ describe("the object read that fits a schema", () => {
     const object = encodeObject(login, greeting);
     const reader = { get: async () => object.bytes };
     expect(await readObjectFitting(reader, object.link, login)).toEqual(object);
-    expect(await readObjectFitting(reader, object.link, anything)).toBeUndefined();
+    expect(await readObjectFitting(reader, object.link, texts)).toBeUndefined();
   });
 
   it.each(malformed)("is none of a blob %s", async (_, bytes) => {
@@ -252,6 +286,6 @@ describe("the object read that fits a schema", () => {
 
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
-  const schema = decodeSchema(login.bytes);
+  const schema = decodeSchemaObject(login.bytes);
   expect(decodeObject(object.bytes, schema).link).toBe(object.link);
 });

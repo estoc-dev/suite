@@ -1,5 +1,5 @@
 import { LinkValue, linkOf, setOf, type Value } from "@estoc/object";
-import { any, array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
+import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldValueOf, valueKeptAs } from "../src/field-value.ts";
 
@@ -17,11 +17,10 @@ const card = schema("Card", {
   copies: array(link()),
   seals: array(bytes()),
   answers: array(boolean()),
-  extra: any(),
 });
 
 describe("what is kept for a value under a field", () => {
-  it("is read back as the value, a string under a field that holds any value as a string though it reads as a link", () => {
+  it("is read back as the value, a string as a string though it reads as a link", () => {
     const held: readonly (readonly [string, Value])[] = [
       ["at", Number.MIN_SAFE_INTEGER],
       ["name", "a\u0000b"],
@@ -37,11 +36,6 @@ describe("what is kept for a value under a field", () => {
       ["copies", [there, elsewhere, there]],
       ["seals", [Uint8Array.of(0, 255), Uint8Array.of()]],
       ["answers", [true, false]],
-      ["extra", there],
-      ["extra", there.link],
-      ["extra", 7],
-      ["extra", true],
-      ["extra", { nested: [there, "text"] }],
     ];
     for (const [field, value] of held)
       expect(valueKeptAs(card, field, fieldValueOf(card, field, value))).toEqual(value);

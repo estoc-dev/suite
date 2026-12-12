@@ -4,8 +4,8 @@ import {
   type Item,
   type LinkValue,
   type Schema,
+  type SchemaObject,
   type SetValue,
-  type Value,
 } from "@estoc/object";
 
 declare const value: unique symbol;
@@ -13,8 +13,6 @@ declare const value: unique symbol;
 type Read<T> = { readonly [value]?: T };
 
 export type ItemOf<T> = Item & Read<T>;
-
-type AnyOf<T> = { readonly type: "any"; readonly optional?: never } & Read<T>;
 
 export type FieldOf<T> = Field & { readonly optional?: never } & Read<T>;
 
@@ -31,8 +29,7 @@ export const date = (): ItemOf<string> => ({ type: "string", format: "date" });
 export const boolean = (): ItemOf<boolean> => ({ type: "boolean" });
 export const array = <T>(items: ItemOf<T>): FieldOf<readonly T[]> => ({ type: "array", items });
 export const set = <T>(items: ItemOf<T>): FieldOf<SetValue<T>> => ({ type: "set", items });
-export const any = (): AnyOf<Value> => ({ type: "any" });
-export const optional = <T>(field: ItemOf<T> | AnyOf<T>): OptionalOf<T> => ({ ...field, optional: true });
+export const optional = <T>(field: ItemOf<T>): OptionalOf<T> => ({ ...field, optional: true });
 
 type FieldsOf = { readonly [name: string]: FieldOf<unknown> | OptionalOf<unknown> };
 type OptionalIn<F extends FieldsOf> = { [N in keyof F]: F[N] extends OptionalOf<unknown> ? N : never }[keyof F];
@@ -46,7 +43,7 @@ type DataOfFields<F extends FieldsOf> = { readonly [N in Exclude<keyof F, Option
 /** why: a field that is written as a number is named by a string in the object, as any other is. */
 type NamedFields<F extends FieldsOf> = { readonly [N in keyof F as N extends number ? `${N}` : N]: F[N] };
 
-export function schema<F extends FieldsOf>(title: string, fields: F): Schema<DataOfFields<NamedFields<F>>> {
+export function schema<F extends FieldsOf>(title: string, fields: F): SchemaObject<DataOfFields<NamedFields<F>>> {
   return encodeSchema({ title, fields });
 }
 

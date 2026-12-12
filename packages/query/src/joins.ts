@@ -1,4 +1,4 @@
-import { type EncodedObject, type LinkValue, type Schema, typeNameOf, type ValueMap } from "@estoc/object";
+import { type EncodedObject, type LinkValue, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { link, optional, schema } from "@estoc/schema";
 import { comparedTypes, fieldOf, requireLinkAt } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
@@ -63,18 +63,17 @@ export interface RowsLeftJoinedWhere<A, B, F extends ValueMap = ValueMap> extend
   readonly same: FieldsJoined;
 }
 
-function requireFieldsJoined(left: Schema, right: Schema, [field, rightField]: SameFields): void {
+function requireFieldsJoined(left: SchemaObject, right: SchemaObject, [field, rightField]: SameFields): void {
   const [type, rightType] = [typeNameOf(fieldOf(left, field)), typeNameOf(fieldOf(right, rightField))];
-  // why: a link is kept otherwise under a field that takes any value than under one that takes a link, so the two are not compared.
-  if (type !== rightType || !(type === "any" || comparedTypes.includes(type)))
+  if (type !== rightType || !comparedTypes.includes(type))
     throw new Error(
-      `a row of ${left.document.title} holds ${type} under ${field} and one of ${right.document.title} holds ${rightType} under ${rightField}, and rows are joined where both hold a link, a string, an integer, a boolean or a value of any type`,
+      `a row of ${left.title} holds ${type} under ${field} and one of ${right.title} holds ${rightType} under ${rightField}, and rows are joined where both hold a link, a string, an integer or a boolean`,
     );
 }
 
 // why: the compiler is told what each side links to, and the one schema of entries says it of neither.
-const entrySchemaOf = <L extends ValueMap, T>(): Schema<EntryData<L, T>> =>
-  entrySchema as Schema<ValueMap> as Schema<EntryData<L, T>>;
+const entrySchemaOf = <L extends ValueMap, T>(): SchemaObject<EntryData<L, T>> =>
+  entrySchema as SchemaObject<ValueMap> as SchemaObject<EntryData<L, T>>;
 
 export function rowsJoinedAt<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
   left: A & RowsGiven<L>,
@@ -95,8 +94,8 @@ export function rowsReached<L extends ValueMap, A extends RowsGiven<L>>(
 }
 
 // why: the compiler is told what each side links to, as of the entries of the other joins.
-const leftJoinedEntrySchemaOf = <L extends ValueMap, T>(): Schema<LeftJoinedEntryData<L, T>> =>
-  leftJoinedEntrySchema as Schema<ValueMap> as Schema<LeftJoinedEntryData<L, T>>;
+const leftJoinedEntrySchemaOf = <L extends ValueMap, T>(): SchemaObject<LeftJoinedEntryData<L, T>> =>
+  leftJoinedEntrySchema as SchemaObject<ValueMap> as SchemaObject<LeftJoinedEntryData<L, T>>;
 
 export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
   left: A & RowsGiven<L>,

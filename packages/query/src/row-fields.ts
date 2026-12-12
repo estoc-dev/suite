@@ -1,22 +1,22 @@
-import { type Field, type LinkValue, memberOf, type Schema } from "@estoc/object";
+import { type Field, type LinkValue, memberOf, type SchemaObject } from "@estoc/object";
 
 export type ComparedValue = LinkValue<unknown> | string | number | boolean;
 
-export function fieldOf({ document }: Schema, name: string): Field {
-  const field = memberOf(document.fields, name);
-  if (field === undefined) throw new Error(`a row of ${document.title} has no field ${name}`);
+export function fieldOf({ title, fields }: SchemaObject, name: string): Field {
+  const field = memberOf(fields, name);
+  if (field === undefined) throw new Error(`a row of ${title} has no field ${name}`);
   return field;
 }
 
-export function requireFieldIn({ document }: Schema): void {
-  if (Object.keys(document.fields).length === 0)
-    throw new Error(`rows of ${document.title} hold no field, so they tell only whether there are any`);
+export function requireFieldIn({ title, fields }: SchemaObject): void {
+  if (Object.keys(fields).length === 0)
+    throw new Error(`rows of ${title} hold no field, so they tell only whether there are any`);
 }
 
-export function requireLinkAt({ document }: Schema, name: string): void {
-  const field = memberOf(document.fields, name);
+export function requireLinkAt({ title, fields }: SchemaObject, name: string): void {
+  const field = memberOf(fields, name);
   if (field?.type !== "link" || field.optional === true)
-    throw new Error(`a row of ${document.title} may hold no link under ${name}`);
+    throw new Error(`a row of ${title} may hold no link under ${name}`);
 }
 
 export const comparedTypes: readonly string[] = ["link", "string", "integer", "boolean"];

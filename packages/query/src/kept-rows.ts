@@ -1,4 +1,4 @@
-import { hasLoneSurrogate, isInteger, LinkValue, type Schema, typeNameOf, type ValueMap } from "@estoc/object";
+import { hasLoneSurrogate, isInteger, LinkValue, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { type ComparedValue, comparedTypes, fieldOf } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
 
@@ -44,37 +44,35 @@ export interface RowsLacking<R, F extends ValueMap = ValueMap> extends RowsGiven
 const comparedTypeOf = (value: ComparedValue): string =>
   value instanceof LinkValue ? "link" : typeof value === "number" ? "integer" : typeof value;
 
-function requireFieldComparedWith(rowSchema: Schema, name: string, value: ComparedValue): void {
+function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: ComparedValue): void {
   const type = typeNameOf(fieldOf(rowSchema, name));
   const refuse = (reason: string): never => {
-    throw new Error(`a row of ${rowSchema.document.title} holds ${type} under ${name}, and ${reason}`);
+    throw new Error(`a row of ${rowSchema.title} holds ${type} under ${name}, and ${reason}`);
   };
-  if (type !== "any") {
-    if (!comparedTypes.includes(type)) refuse("what is compared is a link, a string, an integer or a boolean");
-    if (comparedTypeOf(value) !== type) refuse("the value given is not one");
-  }
+  if (!comparedTypes.includes(type)) refuse("what is compared is a link, a string, an integer or a boolean");
+  if (comparedTypeOf(value) !== type) refuse("the value given is not one");
   if (typeof value === "number" && !isInteger(value)) refuse("the value given is a number that no object holds");
   if (typeof value === "string" && hasLoneSurrogate(value))
     refuse("the value given holds a lone surrogate, which no string of an object does");
 }
 
-function requireIntegerAt(rowSchema: Schema, name: string): void {
+function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
   const field = fieldOf(rowSchema, name);
   if (field.type !== "integer" || field.optional === true)
-    throw new Error(`a row of ${rowSchema.document.title} may hold no integer under ${name}`);
+    throw new Error(`a row of ${rowSchema.title} may hold no integer under ${name}`);
 }
 
-function requireFieldsOfOneType(rowSchema: Schema, field: string, boundField: string): void {
+function requireFieldsOfOneType(rowSchema: SchemaObject, field: string, boundField: string): void {
   const [type, boundType] = [typeNameOf(fieldOf(rowSchema, field)), typeNameOf(fieldOf(rowSchema, boundField))];
   if (type !== boundType)
     throw new Error(
-      `a row of ${rowSchema.document.title} holds ${type} under ${field} and ${boundType} under ${boundField}, and a field is compared with one that holds the same type`,
+      `a row of ${rowSchema.title} holds ${type} under ${field} and ${boundType} under ${boundField}, and a field is compared with one that holds the same type`,
     );
 }
 
-function requireOptionalAt(rowSchema: Schema, name: string): void {
+function requireOptionalAt(rowSchema: SchemaObject, name: string): void {
   if (fieldOf(rowSchema, name).optional !== true)
-    throw new Error(`each row of ${rowSchema.document.title} holds a value under ${name}, so none lacks one`);
+    throw new Error(`each row of ${rowSchema.title} holds a value under ${name}, so none lacks one`);
 }
 
 export function rowsWhere<F extends ValueMap, R extends RowsGiven<F>>(

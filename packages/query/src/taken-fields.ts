@@ -1,4 +1,4 @@
-import { type Field, type Schema, typeNameOf, type ValueMap } from "@estoc/object";
+import { type Field, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { type LinkData, linkSchema } from "./blob-rows.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 import type { RowsGiven } from "./rows-given.ts";
@@ -19,18 +19,18 @@ export interface RowsTaking<R, F extends ValueMap = ValueMap> extends RowsGiven<
 /** must: `rowsLinkedAt` gives the rows that `rows` link to under a field, or none where the expression does not tell. */
 export function rowsTaking<R extends RowsGiven, G extends ValueMap>(
   rows: R,
-  rowSchema: Schema<G>,
+  rowSchema: SchemaObject<G>,
   taken: readonly TakenField[],
   rowsLinkedAt: (field: string) => RowsGiven | undefined,
 ): RowsTaking<R, G> {
   requireFieldIn(rowSchema);
-  const told = (rowField: string) => `the field ${rowField} of ${rowSchema.document.title}`;
+  const told = (rowField: string) => `the field ${rowField} of ${rowSchema.title}`;
   const fieldTakenOf = (rowsRead: RowsGiven, rowField: string, field: string): Field => {
     const fieldRead = fieldOf(rowsRead.rowSchema, field);
     // why: a row leaves out what the row it is taken of left out, which a field that each row holds cannot.
     if (fieldRead.optional === true && fieldOf(rowSchema, rowField).optional !== true)
       throw new Error(
-        `${told(rowField)} takes the field ${field}, which a row of ${rowsRead.rowSchema.document.title} may leave out`,
+        `${told(rowField)} takes the field ${field}, which a row of ${rowsRead.rowSchema.title} may leave out`,
       );
     return fieldRead;
   };
@@ -44,13 +44,13 @@ export function rowsTaking<R extends RowsGiven, G extends ValueMap>(
         const rowsLinked = rowsLinkedAt(value.link);
         if (rowsLinked === undefined)
           throw new Error(
-            `${told(rowField)} takes a field of what ${value.link} links to, and nothing tells which rows a row of ${rows.rowSchema.document.title} links to there`,
+            `${told(rowField)} takes a field of what ${value.link} links to, and nothing tells which rows a row of ${rows.rowSchema.title} links to there`,
           );
         const fieldRead = fieldTakenOf(rowsLinked, rowField, value.name);
         // why: a row that leaves the link out has no row to take the field of, so it leaves the field out.
         if (fieldOf(rows.rowSchema, value.link).optional === true && fieldOf(rowSchema, rowField).optional !== true)
           throw new Error(
-            `${told(rowField)} takes a field of what ${value.link} links to, which a row of ${rows.rowSchema.document.title} may leave out`,
+            `${told(rowField)} takes a field of what ${value.link} links to, which a row of ${rows.rowSchema.title} may leave out`,
           );
         return fieldRead;
       }
@@ -63,7 +63,7 @@ export function rowsTaking<R extends RowsGiven, G extends ValueMap>(
       throw new Error(`${told(rowField)} is told twice what it takes`);
     if (type !== rowType) throw new Error(`${told(rowField)} holds ${rowType}, and is given ${type}`);
   }
-  const { title, fields } = rowSchema.document;
+  const { title, fields } = rowSchema;
   const untold = Object.keys(fields).filter((name) => !taken.some(([rowField]) => rowField === name));
   if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
   return { of: "rowsTaking", rows, rowSchema, taken };

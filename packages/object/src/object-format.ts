@@ -171,12 +171,6 @@ export function encodeValue(value: Value): Uint8Array<ArrayBuffer> {
   return bytesOf(cborValueOf(value));
 }
 
-export function decodeValue(bytes: Uint8Array): Value {
-  const value = dataValueOf(cborOf(bytes));
-  refuseUnlessWritten(bytes, encodeValue(value));
-  return value;
-}
-
 export function* linksIn(value: Value): Generator<Link<unknown>> {
   if (value instanceof LinkValue) yield value.link;
   else if (Array.isArray(value)) for (const item of value) yield* linksIn(item);

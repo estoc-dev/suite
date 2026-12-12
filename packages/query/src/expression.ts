@@ -113,6 +113,6 @@ export function orderingOf(rows: RowsOfAnyKind): RowsOrderedBy<RowsGiven> {
     case "rowsOfGroup":
       return orderingOf((rows as RowsWhere<RowsOfAnyKind> | RowsWithin<RowsOfAnyKind>).rows);
     default:
-      throw new Error(`rows of ${rows.rowSchema.document.title} are not those of one ordering`);
+      throw new Error(`rows of ${rows.rowSchema.title} are not those of one ordering`);
   }
 }

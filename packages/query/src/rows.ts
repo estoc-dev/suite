@@ -1,4 +1,4 @@
-import type { EncodedObject, LinkValue, Schema, SetValue, ValueMap } from "@estoc/object";
+import type { EncodedObject, LinkValue, SchemaObject, SetValue, ValueMap } from "@estoc/object";
 import { recordSchema } from "@estoc/store";
 import { type LinkData, linkSchema, type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
 import { type RowsExpression, rowsLinkedAt } from "./expression.ts";
@@ -169,12 +169,12 @@ export class Rows<F extends ValueMap> {
     this.expression = expression;
   }
 
-  get rowSchema(): Schema<F> {
+  get rowSchema(): SchemaObject<F> {
     return this.expression.rowSchema;
   }
 
   rowsTaking<G extends ValueMap>(
-    rowSchema: Schema<G>,
+    rowSchema: SchemaObject<G>,
     takenFieldsOf: (fields: TakenFields<F, G>) => readonly [TakenFieldFitting<F, G>, ...TakenFieldFitting<F, G>[]],
   ): Rows<G> {
     const { expression } = this;
@@ -257,7 +257,7 @@ export class Rows<F extends ValueMap> {
     return new Rows(linksAt(this.expression, field));
   }
 
-  rowsOf<G extends ValueMap>(this: Rows<LinkData>, rowSchema: Schema<G>): Rows<G> {
+  rowsOf<G extends ValueMap>(this: Rows<LinkData>, rowSchema: SchemaObject<G>): Rows<G> {
     return new Rows(rowsOfSchema(this.expression, rowSchema));
   }
 

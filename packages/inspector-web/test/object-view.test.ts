@@ -1,8 +1,17 @@
 // @vitest-environment happy-dom
 import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
 import { inspect } from "@estoc/inspector";
-import { AbsentBlob, type Link, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
-import { any, array, schema, string, unixMilliseconds } from "@estoc/schema";
+import {
+  AbsentBlob,
+  type Link,
+  linkOf,
+  ObjectValue,
+  objectFormat,
+  rootSchema,
+  type Schema,
+  type ValueMap,
+} from "@estoc/object";
+import { array, schema, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { bodyReading } from "../src/body-reading.ts";
@@ -10,11 +19,7 @@ import { objectView } from "../src/object-view.ts";
 import type { Reading } from "../src/reading.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
-async function viewOf(
-  objectSchema: ReturnType<typeof schema>,
-  data: ValueMap,
-  reading?: Reading,
-): Promise<HTMLElement> {
+async function viewOf(objectSchema: Schema, data: ValueMap, reading?: Reading): Promise<HTMLElement> {
   const bytes = objectFormat.encode(new ObjectValue(objectSchema.link, data));
   const blobs = [bytes, ...objectSchema.blobs];
   const reader = new Map<Link<unknown>, Uint8Array>(blobs.map((blob) => [linkOf(blob), blob]));
@@ -30,7 +35,7 @@ const partsOf = (view: HTMLElement) => Array.from(view.children, ({ className, t
 
 describe("the view of an object", () => {
   it("lists once, under the schema, a problem that reads as that of more than one value", async () => {
-    const named = schema("Named", { a: any(), "a/0": string(), label: string(), "label: detail": string() });
+    const named = schema("Named", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
     const view = await viewOf(named, {
       a: ["valid nested text"],
       "a/0": 7,
@@ -51,6 +56,21 @@ describe("the view of an object", () => {
       "FieldValueType",
       "tags" + "array · 2 items" + '0"a"' + "18not a string" + "array of string",
       "text7not a stringstring",
+    ]);
+  });
+
+  it("shows a schema under the title of the root schema, with no types, and marks a problem in the field it is of", async () => {
+    const view = await viewOf(rootSchema, { title: "Float", fields: { value: { type: "float" } } });
+    expect(textsOf(view, ".head .title")).toEqual(["Estoc Schema"]);
+    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
+    expect(textsOf(view, "tr")).toEqual([
+      "FieldValue",
+      'title"Float"',
+      "fields" +
+        "map · 1 member" +
+        "valuemap · 1 member" +
+        'type"float"' +
+        "not one of array, set, link, bytes, integer, string, boolean",
     ]);
   });
 

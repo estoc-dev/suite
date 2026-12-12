@@ -24,6 +24,7 @@ export interface FieldRow {
 
 export interface FieldTable {
   readonly rows: readonly FieldRow[];
+  readonly isTyped: boolean;
   readonly unplacedProblems: readonly string[];
 }
 
@@ -33,7 +34,8 @@ export interface FieldTable {
  * at none of them.
  */
 export function fieldTableOf({ data, schema }: InspectedObject): FieldTable {
-  const fields = schema.kind === "schema" ? schema.document.fields : {};
+  const typedFields = schema.kind === "schema" ? schema.fields : undefined;
+  const fields = typedFields ?? {};
   const problemsAt = new Map<string, string[][]>();
   const slotAt = (path: string, value: Value | undefined, type: Field | undefined): Slot => {
     const problems: string[] = [];
@@ -67,7 +69,7 @@ export function fieldTableOf({ data, schema }: InspectedObject): FieldTable {
     if (reading !== undefined && others.length === 0) reading.problems.push(reading.message);
     else unplacedProblems.push(problem);
   }
-  return { rows, unplacedProblems };
+  return { rows, isTyped: typedFields !== undefined, unplacedProblems };
 }
 
 function* readingsOf(problem: string): Generator<{ readonly path: string; readonly message: string }> {

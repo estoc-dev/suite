@@ -22,7 +22,7 @@ describe("the view of a blob list", () => {
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` + `Album ${albumSchema.link}${sizeOf(album.bytes)}`,
       `${linkOf(photo)}bytes3 bytes`,
-      `${albumSchema.link}Schema ${rootSchema.link}${sizeOf(albumSchema.bytes)}`,
+      `${albumSchema.link}Estoc Schema ${rootSchema.link}${sizeOf(albumSchema.bytes)}`,
       `${rootSchema.link}bytes${sizeOf(rootSchema.bytes)}`,
       `${linkOf(stray)}not reached from the root` +
         `object written to ${album.link}, which is not a schema of Estoc Schema${sizeOf(stray)}`,

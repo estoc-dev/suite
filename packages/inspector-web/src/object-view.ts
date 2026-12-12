@@ -47,7 +47,7 @@ function typeCell({ field }: FieldRow): HTMLElement {
   return h("td", null, mono(typeNameOf(field)), field.optional === true && muted(" · optional"));
 }
 
-function fieldTableView({ rows }: FieldTable, isTyped: boolean): HTMLElement {
+function fieldTableView({ rows, isTyped }: FieldTable): HTMLElement {
   if (rows.length === 0) return h("p", { class: "note" }, "The object has no fields.");
   return h(
     "table",
@@ -78,7 +78,7 @@ function schemaView(schema: NamedSchema, { unplacedProblems }: FieldTable): Chil
     return [link, h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${messageOf(schema.error)}`)];
   const { length } = schema.problems;
   return [
-    h("span", { class: "title" }, schema.document.title),
+    h("span", { class: "title" }, schema.title),
     " ",
     link,
     h(
@@ -87,7 +87,7 @@ function schemaView(schema: NamedSchema, { unplacedProblems }: FieldTable): Chil
       length === 0 ? "The data fits it." : `The data does not fit it: ${quantityOf(length, "problem", "problems")}.`,
     ),
     unplacedProblems.length > 0 && [
-      h("p", { class: "note" }, "Not marked in the table, since each reads as a problem of more than one value:"),
+      h("p", { class: "note" }, "Not marked in the table, since none reads as a problem of one value there:"),
       unplacedProblems.map((problem) => h("p", { class: "mono problem" }, problem)),
     ],
   ];
@@ -130,6 +130,6 @@ export function objectView(object: InspectedObject, reading?: Reading): HTMLElem
       h("dd", null, schemaView(object.schema, table)),
     ),
     reading !== undefined && readingView(reading),
-    fieldTableView(table, object.schema.kind === "schema"),
+    fieldTableView(table),
   );
 }

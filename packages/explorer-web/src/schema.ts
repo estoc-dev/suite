@@ -1,7 +1,17 @@
-import { AbsentBlob, decodeSchema, type Link, type Reader, type Schema } from "@estoc/object";
+import {
+  decodeSchema,
+  decodeSchemaObject,
+  type Link,
+  type Reader,
+  readBlob,
+  type Schema,
+  type SchemaObject,
+} from "@estoc/object";
 
 export async function readSchema(reader: Reader, link: Link<Schema>): Promise<Schema> {
-  const bytes = await reader.get(link);
-  if (bytes === undefined) throw new AbsentBlob(link);
-  return decodeSchema(bytes);
+  return decodeSchema(await readBlob(reader, link));
+}
+
+export async function readSchemaObject(reader: Reader, link: Link<Schema>): Promise<SchemaObject> {
+  return decodeSchemaObject(await readBlob(reader, link));
 }

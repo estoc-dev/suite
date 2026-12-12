@@ -7,6 +7,7 @@ import {
   objectFormat,
   type Reader,
   type Schema,
+  type SchemaObject,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
@@ -25,7 +26,7 @@ export function readerOf(...blobs: readonly Uint8Array[]): Reader {
 
 export interface GivenList {
   readonly description: ListDescription;
-  readonly rowSchema: Schema;
+  readonly rowSchema: SchemaObject;
   readonly rows: ValueMap[];
 }
 
@@ -36,7 +37,7 @@ export function listOf(
   name: string,
   rows: ValueMap[],
   order: readonly OrderingFieldData[] = [],
-  rowSchema: Schema = entrySchema,
+  rowSchema: SchemaObject = entrySchema,
 ): GivenList {
   return { description: { name, rows: new LinkValue(rowSchema.link), order }, rowSchema, rows };
 }
@@ -107,7 +108,7 @@ export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Ui
 }
 
 export interface GivenAction {
-  readonly requestSchema: Schema;
+  readonly requestSchema: SchemaObject;
   readonly resultSchema: Schema;
   readonly targetSchemas?: { readonly [field: string]: Schema };
   perform(request: ValueMap): Promise<{ result: ValueMap; commits: Link<unknown>[] }>;

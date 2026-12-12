@@ -1,6 +1,6 @@
 import { type EncodedObject, itemsOf, type LinkValue, memberOf, type SchemaObject, type ValueMap } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
-import type { RowsGiven } from "./rows-given.ts";
+import { type RowsGiven, sharedRowSchema } from "./rows-given.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -32,15 +32,10 @@ export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extend
   ? T
   : unknown;
 
-// why: the compiler is told which rows they are unnested of and what the items link to, and the one schema of
-// unnested rows does not say.
-const unnestedRowSchemaOf = <F extends ValueMap, T>(): SchemaObject<UnnestedRowData<F, T>> =>
-  unnestedRowSchema as SchemaObject<ValueMap> as SchemaObject<UnnestedRowData<F, T>>;
-
 export function rowsUnnestedAt<F extends ValueMap, N extends keyof F & string, R extends RowsGiven<F>>(
   rows: R & RowsGiven<F>,
   field: N,
 ): RowsUnnestedAt<R, UnnestedRowData<F, LinkedByItemsAt<F, N>>> {
   requireLinksAt(rows.rowSchema, field);
-  return { of: "rowsUnnestedAt", rowSchema: unnestedRowSchemaOf(), rows, field };
+  return { of: "rowsUnnestedAt", rowSchema: sharedRowSchema(unnestedRowSchema), rows, field };
 }

@@ -1,7 +1,7 @@
 import { type EncodedObject, type LinkValue, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { link, optional, schema } from "@estoc/schema";
 import { comparedTypes, fieldOf, requireLinkAt } from "./row-fields.ts";
-import type { RowsGiven } from "./rows-given.ts";
+import { type RowsGiven, sharedRowSchema } from "./rows-given.ts";
 
 /**
  * why: one schema for the rows of every join, as a schema says that a field holds a link and not
@@ -71,17 +71,13 @@ function requireFieldsJoined(left: SchemaObject, right: SchemaObject, [field, ri
     );
 }
 
-// why: the compiler is told what each side links to, and the one schema of joined rows says it of neither.
-const joinedRowSchemaOf = <L extends ValueMap, T>(): SchemaObject<JoinedRowData<L, T>> =>
-  joinedRowSchema as SchemaObject<ValueMap> as SchemaObject<JoinedRowData<L, T>>;
-
 export function rowsJoinedAt<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
   left: A & RowsGiven<L>,
   field: string,
   right: B & RowsGiven<G>,
 ): RowsJoinedAt<A, B, JoinedRowData<L, EncodedObject<G>>> {
   requireLinkAt(left.rowSchema, field);
-  return { of: "rowsJoinedAt", rowSchema: joinedRowSchemaOf(), left, field, right };
+  return { of: "rowsJoinedAt", rowSchema: sharedRowSchema(joinedRowSchema), left, field, right };
 }
 
 export function rowsReached<L extends ValueMap, A extends RowsGiven<L>>(
@@ -90,12 +86,8 @@ export function rowsReached<L extends ValueMap, A extends RowsGiven<L>>(
   reach: JoinReach,
 ): RowsReached<A, JoinedRowData<L, unknown>> {
   requireLinkAt(left.rowSchema, field);
-  return { of: "rowsReached", rowSchema: joinedRowSchemaOf(), left, field, reach };
+  return { of: "rowsReached", rowSchema: sharedRowSchema(joinedRowSchema), left, field, reach };
 }
-
-// why: the compiler is told what each side links to, as of the joined rows of the other joins.
-const leftJoinedRowSchemaOf = <L extends ValueMap, T>(): SchemaObject<LeftJoinedRowData<L, T>> =>
-  leftJoinedRowSchema as SchemaObject<ValueMap> as SchemaObject<LeftJoinedRowData<L, T>>;
 
 export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extends RowsGiven<L>, B extends RowsGiven<G>>(
   left: A & RowsGiven<L>,
@@ -103,7 +95,7 @@ export function rowsJoinedWhere<L extends ValueMap, G extends ValueMap, A extend
   same: FieldsJoined,
 ): RowsJoinedWhere<A, B, JoinedRowData<L, EncodedObject<G>>> {
   for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
-  return { of: "rowsJoinedWhere", rowSchema: joinedRowSchemaOf(), left, right, same };
+  return { of: "rowsJoinedWhere", rowSchema: sharedRowSchema(joinedRowSchema), left, right, same };
 }
 
 export function rowsLeftJoinedWhere<
@@ -117,5 +109,5 @@ export function rowsLeftJoinedWhere<
   same: FieldsJoined,
 ): RowsLeftJoinedWhere<A, B, LeftJoinedRowData<L, EncodedObject<G>>> {
   for (const fields of same) requireFieldsJoined(left.rowSchema, right.rowSchema, fields);
-  return { of: "rowsLeftJoinedWhere", rowSchema: leftJoinedRowSchemaOf(), left, right, same };
+  return { of: "rowsLeftJoinedWhere", rowSchema: sharedRowSchema(leftJoinedRowSchema), left, right, same };
 }

@@ -241,7 +241,6 @@ export class Rows<F extends ValueMap> {
     return new Rows(rowsJoinedWhere(this.expression, right.expression, same));
   }
 
-  /** why: a method of its own, as each row on the left gives a joined row here, and one that may leave `right` out. */
   rowsLeftJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],

@@ -1744,7 +1744,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       { link: linkOf(here) },
       { link: linkOf(there) },
     ];
-    const linkEntries = [
+    const rowsJoinedAtLinks = [
       joinedRowOf(first, toParcelSchema),
       joinedRowOf(first, hereBlob),
       joinedRowOf(second, toParcelSchema),
@@ -1764,20 +1764,22 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       return { snapshot: await store.snapshot(), queryable };
     }
 
-    const closureEntriesOf = async (store: Store, left: EncodedObject, linked: { readonly link: Link<unknown> }) =>
+    const rowsJoinedAtClosureOf = async (store: Store, left: EncodedObject, linked: { readonly link: Link<unknown> }) =>
       [...(await store.closure(linked.link)).keys()].map((link) => joinedRowOf(left, { link }));
 
     it("are a joined row for each link that the blob linked to holds, that of its schema among them, and none of a blob that is no object", async () => {
       const { snapshot, queryable } = await receiptStore();
-      expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofLinks))).toEqual(sortedLinksOf(linkEntries));
+      expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofLinks))).toEqual(
+        sortedLinksOf(rowsJoinedAtLinks),
+      );
       expect(await queryable.readsAt(snapshot).rowCountOf(ofLinks)).toBe(4);
     });
 
     it("are a joined row for each blob in the closure of the blob linked to, itself among them, also where it is no object", async () => {
       const { store, snapshot, queryable } = await receiptStore();
       const joinedRows = [
-        ...(await closureEntriesOf(store, first, sent)),
-        ...(await closureEntriesOf(store, second, kept)),
+        ...(await rowsJoinedAtClosureOf(store, first, sent)),
+        ...(await rowsJoinedAtClosureOf(store, second, kept)),
         joinedRowOf(stray, hereBlob),
       ];
       expect(joinedRows.map(({ data }) => data.right.link)).toEqual(
@@ -1880,12 +1882,14 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await hold(store, lost, ofLost);
       const later = await store.snapshot();
       expect(sortedLinksOf(await queryable.readsAt(later).rowsOf(ofLinks))).toEqual(
-        sortedLinksOf([...linkEntries, joinedRowOf(ofLost, toParcelSchema), joinedRowOf(ofLost, hereBlob)]),
+        sortedLinksOf([...rowsJoinedAtLinks, joinedRowOf(ofLost, toParcelSchema), joinedRowOf(ofLost, hereBlob)]),
       );
-      expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofLinks))).toEqual(sortedLinksOf(linkEntries));
+      expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofLinks))).toEqual(
+        sortedLinksOf(rowsJoinedAtLinks),
+      );
       expect(await queryable.readsAt(snapshot).rowCountOf(ofClosure)).toBe(heldCountBefore);
       expect(await queryable.readsAt(later).rowCountOf(ofClosure)).toBe(
-        heldCountBefore + (await closureEntriesOf(store, ofLost, lost)).length,
+        heldCountBefore + (await rowsJoinedAtClosureOf(store, ofLost, lost)).length,
       );
     });
   });
@@ -2173,7 +2177,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
     });
 
-    it("are read as the rows they are unnested of where those were taken of others, and are linked from by those", async () => {
+    it("are unnested of rows that were taken of others, and link under row to each of those that holds an item", async () => {
       const { snapshot, queryable } = await routesHeld();
       const stopsAlone = schema("Stops Alone", { stops: array(link()) });
       const taken = routes.rowsTaking(stopsAlone, (taking) => [taking.field("stops", "stops")]);

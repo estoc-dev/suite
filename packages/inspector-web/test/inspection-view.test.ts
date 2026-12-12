@@ -31,6 +31,13 @@ describe("the view of an inspection", () => {
     expect(textsOf(view, ".dump")).toEqual(["000aff"]);
   });
 
+  it("shows bytes that are text as that text", async () => {
+    const text = "a line\nand another";
+    const bytes = new TextEncoder().encode(text);
+    const view = inspectionView(await inspect(linkOf(bytes), new Map([[linkOf(bytes), bytes]])));
+    expect(textsOf(view, ".dump")).toEqual([text]);
+  });
+
   it("leads from an object to the schema it names and to each link in its data", async () => {
     const view = await viewOf(album.link);
     expect(Array.from(view.querySelectorAll("a"), (anchor) => anchor.getAttribute("href"))).toEqual([

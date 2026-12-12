@@ -62,6 +62,13 @@ describe("the view of a blob", () => {
     expect(textsOf(view, ".dump")).toEqual(["000aff"]);
   });
 
+  it("shows bytes that are text as that text", async () => {
+    const text = "a line\nand another";
+    const bytes = new TextEncoder().encode(text);
+    const view = await viewAt(linkOf(bytes), bytes);
+    expect(textsOf(view, ".dump")).toEqual([text]);
+  });
+
   it("leads from an object to the schema it names and to each link in its data", async () => {
     const albumSchema = schema("Album", { cover: link(), more: any() });
     const other = linkOf(Uint8Array.of(1));

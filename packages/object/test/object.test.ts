@@ -8,6 +8,7 @@ import {
   decodeSchema,
   encodeObject,
   encodeSchema,
+  type Link,
   LinkValue,
   linkOf,
   namedSchemaAt,
@@ -67,6 +68,21 @@ describe("an object", () => {
     expect(() => encodeObject(login, { audience: "https://app.estoc.dev" })).toThrow();
     const bytes = encodeObject(anything, { audience: "https://app.estoc.dev" }).bytes;
     expect(() => decodeObject(bytes, login)).toThrow();
+  });
+
+  it("takes no data that leaves out a field of its schema, which the compiler checks", () => {
+    const typedLogin = encodeSchema<typeof greeting>(login.document);
+    const dataWithoutNonce = { audience: "https://app.estoc.dev" };
+    // @ts-expect-error: the schema holds `nonce`, which this data leaves out.
+    expect(() => encodeObject(typedLogin, dataWithoutNonce)).toThrow("#/nonce: left out");
+  });
+
+  it("takes no link to anything for a field whose link is to one kind, which the compiler checks", () => {
+    const receipt = encodeSchema<{ readonly login: LinkValue<typeof login> }>(documentHolding("Receipt", "login"));
+    const linkToAnything: Link<unknown> = login.link;
+    encodeObject(receipt, { login: new LinkValue(login.link) });
+    // @ts-expect-error: the link of `login` is typed to a schema.
+    encodeObject(receipt, { login: new LinkValue(linkToAnything) });
   });
 
   it("is refused when read with a schema other than its own, even one its data fits", () => {

@@ -34,7 +34,7 @@ class PickupCaller {
   async drop(ciphertext: Uint8Array): Promise<void> {
     const receipt = encodeObject(receiptSchema, {
       mailbox: new LinkValue(this.#request),
-      ciphertext: new LinkValue(linkOf(ciphertext)),
+      ciphertext: new LinkValue<Uint8Array>(linkOf(ciphertext)),
     });
     const { link, blobs } = await this.#sign(receipt);
     await this.#caller.call(dropCall, (attach) => ({ receipt: attach(link, blobs) }));

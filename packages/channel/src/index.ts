@@ -11,4 +11,4 @@ export {
   ServingWorker,
   serveWorkerChannels,
 } from "./channel.ts";
-export type { Attach } from "./message.ts";
+export { type Attach, attachObject } from "./message.ts";

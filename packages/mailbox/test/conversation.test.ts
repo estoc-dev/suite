@@ -230,7 +230,7 @@ describe("a conversation", () => {
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [
         statement,
-        encodeObject(recordSchema, { object: new LinkValue(statement) }).link,
+        encodeObject(recordSchema, { object: new LinkValue(statement as Link<EncodedObject>) }).link,
       ]),
     );
     const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));

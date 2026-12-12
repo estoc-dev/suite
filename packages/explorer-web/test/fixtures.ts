@@ -1,11 +1,4 @@
-import {
-  actionSchema,
-  type LinkPage,
-  type ListData,
-  listSchema,
-  type OrderingFieldData,
-  orderingFieldSchema,
-} from "@estoc/app";
+import type { LinkPage, ListDescription, OrderingFieldData } from "@estoc/app";
 import {
   encodeObject,
   type Link,
@@ -31,7 +24,7 @@ export function readerOf(...blobs: readonly Uint8Array[]): Reader {
 }
 
 export interface GivenList {
-  readonly description: ListData;
+  readonly description: ListDescription;
   readonly rowSchema: Schema;
   readonly rows: ValueMap[];
 }
@@ -45,8 +38,7 @@ export function listOf(
   order: readonly OrderingFieldData[] = [],
   rowSchema: Schema = entrySchema,
 ): GivenList {
-  const orderWritten = order.map((orderingField) => encodeObject(orderingFieldSchema, orderingField).bytes);
-  return { description: { name, rows: new LinkValue(rowSchema.link), order: orderWritten }, rowSchema, rows };
+  return { description: { name, rows: new LinkValue(rowSchema.link), order }, rowSchema, rows };
 }
 
 function pageIn<T>(items: readonly T[], start: number, limit = items.length): { start: number; items: T[] } {
@@ -60,7 +52,7 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
   const noLinks = async () => ({ start: 0, linkCount: 0, blobCount: 0, links: [] });
   return {
     get: async (link) => blobs.get(link),
-    lists: async () => lists.map(({ description }) => encodeObject(listSchema, description)),
+    lists: async () => lists.map(({ description }) => description),
     async page(name, start, limit, blobCount) {
       const list = lists.find(({ description }) => description.name === name);
       if (list === undefined) throw new Error(`there is no list named ${name}`);
@@ -134,15 +126,11 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
   return {
     ...held,
     actions: async () =>
-      actions.map(({ requestSchema, resultSchema, targetSchemas = {} }) =>
-        encodeObject(actionSchema, {
-          request: new LinkValue(requestSchema.link),
-          result: new LinkValue(resultSchema.link),
-          targetSchemas: Object.fromEntries(
-            Object.entries(targetSchemas).map(([field, { link }]) => [field, new LinkValue(link)]),
-          ),
-        }),
-      ),
+      actions.map(({ requestSchema, resultSchema, targetSchemas = {} }) => ({
+        request: new LinkValue(requestSchema.link),
+        result: new LinkValue(resultSchema.link),
+        targets: Object.entries(targetSchemas).map(([field, { link }]) => ({ field, schema: new LinkValue(link) })),
+      })),
     async performEncoded(request) {
       const { schema, data } = objectFormat.decode(request);
       const action = actions.find(({ requestSchema }) => requestSchema.link === schema);

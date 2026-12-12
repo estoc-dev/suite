@@ -1,7 +1,7 @@
 import { type Reader, readObject, type ValueMap } from "@estoc/object";
 import { type CallKind, callSchema, type Reply, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
-import { type Attach, decodeMessage, type Message, MessageWriter } from "./message.ts";
+import { type Attach, attachObject, decodeMessage, type Message, MessageWriter } from "./message.ts";
 
 interface WaitingCall {
   resolve(reply: Message<Reply>): void;
@@ -49,7 +49,7 @@ export class Caller {
     this.#lastId += 1;
     const id = this.#lastId;
     const writer = new MessageWriter();
-    const parameters = writer.attachObject(kind.parameters, parametersOf(writer.attach));
+    const parameters = attachObject(writer.attach, kind.parameters, parametersOf(writer.attach));
     const call = writer.encode(callSchema, { id, parameters });
     // why: this is asked once the parameters are written and not before, as `parametersOf` can close the channel.
     const waitingCalls = this.#waitingCalls;

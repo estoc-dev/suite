@@ -1,5 +1,6 @@
 import { Caller, type CallKind, type Channel } from "@estoc/channel";
 import {
+  type Bytes,
   decodeObject,
   type EncodedObject,
   encodeObject,
@@ -7,27 +8,32 @@ import {
   LinkValue,
   linkOf,
   type Reader,
+  readBlob,
+  readObject,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
 import {
   type ActionData,
+  type ActionTargetData,
   actionSchema,
   actionsCall,
+  actionTargetSchema,
   blobCall,
   bundleFileCall,
   type LinkPageData,
   type ListData,
   listSchema,
   listsCall,
+  type OrderingFieldData,
   objectsCall,
-  type Page,
+  orderingFieldSchema,
   pageCall,
   performCall,
   sourcesCall,
 } from "./calls.ts";
-import type { List } from "./list.ts";
+import type { List, RowPage } from "./list.ts";
 
 export interface LinkPage {
   readonly start: number;
@@ -36,12 +42,23 @@ export interface LinkPage {
   readonly links: readonly Link<unknown>[];
 }
 
-export interface RowPage<F extends ValueMap> {
-  readonly start: number;
-  readonly rowCount: number;
-  readonly blobCount: number;
-  readonly rows: readonly EncodedObject<F>[];
+export interface Page extends Omit<RowPage, "rows"> {
+  readonly rows: readonly Uint8Array[];
 }
+
+export interface ListDescription extends Omit<ListData, "order"> {
+  readonly order: readonly OrderingFieldData[];
+}
+
+export interface ActionDescription extends Omit<ActionData, "targets"> {
+  readonly targets: readonly ActionTargetData[];
+}
+
+const readData = <F extends ValueMap>(
+  reader: Reader,
+  links: readonly LinkValue<EncodedObject<F>>[],
+  schema: Schema<F>,
+): Promise<F[]> => Promise.all(links.map(async ({ link }) => (await readObject(reader, link, schema)).data));
 
 const linkPageOf = ({ links, ...counts }: LinkPageData): LinkPage => ({
   ...counts,
@@ -75,18 +92,22 @@ export class Client implements Reader {
     return (await this.#call(bundleFileCall, { root: new LinkValue(root) })).file;
   }
 
-  async lists(): Promise<EncodedObject<ListData>[]> {
-    const { lists } = await this.#call(listsCall, {});
-    return lists.map((bytes) => decodeObject(bytes, listSchema));
+  async lists(): Promise<ListDescription[]> {
+    const { result, attachments } = await this.#caller.call(listsCall, () => ({}));
+    const lists = await readData(attachments, result.lists, listSchema);
+    return Promise.all(
+      lists.map(async (list) => ({ ...list, order: await readData(attachments, list.order, orderingFieldSchema) })),
+    );
   }
 
-  page(list: string, start: number, limit?: number, blobCount?: number): Promise<Page> {
-    return this.#call(pageCall, {
+  async page(list: string, start: number, limit?: number, blobCount?: number): Promise<Page> {
+    const { result, attachments } = await this.#caller.call(pageCall, () => ({
       list,
       start,
       ...(limit !== undefined && { limit }),
       ...(blobCount !== undefined && { blobCount }),
-    });
+    }));
+    return { ...result, rows: await Promise.all(result.rows.map(({ link }) => readBlob(attachments, link))) };
   }
 
   async rowsOf<F extends ValueMap>(
@@ -109,14 +130,25 @@ export class Client implements Reader {
     return linkPageOf(await this.#call(sourcesCall, { target: new LinkValue(target), ...span }));
   }
 
-  async actions(): Promise<EncodedObject<ActionData>[]> {
-    const { actions } = await this.#call(actionsCall, {});
-    return actions.map((bytes) => decodeObject(bytes, actionSchema));
+  async actions(): Promise<ActionDescription[]> {
+    const { result, attachments } = await this.#caller.call(actionsCall, () => ({}));
+    const actions = await readData(attachments, result.actions, actionSchema);
+    return Promise.all(
+      actions.map(async (action) => ({
+        ...action,
+        targets: await readData(attachments, action.targets, actionTargetSchema),
+      })),
+    );
   }
 
-  async performEncoded(request: Uint8Array): Promise<{ result: Uint8Array; commits: Link<unknown>[] }> {
-    const { result, commits } = await this.#call(performCall, { request });
-    return { result, commits: commits.map(({ link }) => link) };
+  async performEncoded(request: Bytes<EncodedObject>): Promise<{ result: Uint8Array; commits: Link<unknown>[] }> {
+    const { result, attachments } = await this.#caller.call(performCall, (attach) => ({
+      request: attach(linkOf(request), [request]),
+    }));
+    return {
+      result: await readBlob(attachments, result.result.link),
+      commits: result.commits.map(({ link }) => link),
+    };
   }
 
   async perform<Q extends ValueMap, R extends ValueMap>(

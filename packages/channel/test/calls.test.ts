@@ -3,19 +3,21 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   type Bytes,
   decodeObject,
+  type EncodedObject,
   encodeObject,
   LinkValue,
   linkOf,
   ObjectValue,
   objectFormat,
   readBlob,
+  readObject,
   type Schema,
   type ValueMap,
 } from "@estoc/object";
-import { link, schema } from "@estoc/schema";
+import { integer, link, schema } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { callSchema, replySchema } from "../src/call.ts";
-import { answerCalls, answerTo, Caller, type Channel, refuseCalls } from "../src/index.ts";
+import { answerCalls, answerTo, attachObject, Caller, type Channel, refuseCalls } from "../src/index.ts";
 import { channelEnds, halfCall } from "./fixtures.ts";
 
 const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
@@ -35,7 +37,11 @@ const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, at
   return { reversedBlob: attach(linkOf(reversedBytes), [reversedBytes]) };
 });
 
-function messageOf<F extends ValueMap>(schema: Schema<F>, data: F, attachments: Iterable<Bytes<unknown>> = []) {
+function messageOf<F extends ValueMap>(
+  schema: Schema<F>,
+  data: NoInfer<F>,
+  attachments: Iterable<Bytes<unknown>> = [],
+) {
   const { link, bytes } = encodeObject(schema, data);
   return encodeBundle(link, [bytes, ...attachments]);
 }
@@ -380,6 +386,42 @@ describe("answerTo", () => {
     const answerWithoutHalf = async () => ({});
     // @ts-expect-error: the result of the call holds `half`, which this answer leaves out.
     answerTo(halfCall, answerWithoutHalf);
+  });
+});
+
+describe("attachObject", () => {
+  const pairSchema = schema("Pair", { left: integer(), right: integer() });
+  const sumCall = {
+    parameters: schema("Sum Parameters", { pair: link<EncodedObject>() }),
+    result: schema("Sum Result", { sum: integer() }),
+  };
+  const sumAnswer = answerTo(sumCall, async ({ pair }, { attachments }) => {
+    const { left, right } = (await readObject(attachments, pair.link, pairSchema)).data;
+    return { sum: left + right };
+  });
+
+  it("gives the far end the object that its link is to", async () => {
+    const [near, far] = channelEnds();
+    answerCalls(far, [sumAnswer]);
+    const { result } = await new Caller(near).call(sumCall, (attach) => ({
+      pair: attachObject(attach, pairSchema, { left: 1, right: 2 }),
+    }));
+    expect(result).toEqual({ sum: 3 });
+  });
+
+  it("takes no data that leaves out a field of its schema, which the compiler checks", async () => {
+    const [near] = channelEnds();
+    const caller = new Caller(near);
+    const dataWithoutRight = { left: 1 };
+    const pairOf = (left: number) => ({ left });
+    await expect(
+      // @ts-expect-error: the schema holds `right`, which this data leaves out.
+      caller.call(sumCall, (attach) => ({ pair: attachObject(attach, pairSchema, dataWithoutRight) })),
+    ).rejects.toThrow("#/right: left out");
+    await expect(
+      // @ts-expect-error: the schema holds `right`, which this data leaves out.
+      caller.call(sumCall, (attach) => ({ pair: attachObject(attach, pairSchema, pairOf(1)) })),
+    ).rejects.toThrow("#/right: left out");
   });
 });
 

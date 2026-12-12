@@ -10,7 +10,7 @@ import {
 } from "@estoc/object";
 import { type Call, type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
-import { type Attach, decodeMessage, type Message, MessageWriter } from "./message.ts";
+import { type Attach, attachObject, decodeMessage, type Message, MessageWriter } from "./message.ts";
 
 type AttachResult = (call: Message<Call>, reply: MessageWriter) => Promise<LinkValue<unknown>>;
 
@@ -30,7 +30,8 @@ export function answerTo<P extends ValueMap, R extends ValueMap>(
     parametersSchema: kind.parameters.link,
     attachResult: async ({ data: { parameters }, attachments }, reply) => {
       const { data } = await readObject(attachments, parameters.link, kind.parameters);
-      return reply.attachObject(kind.result, await answer(data, { attachments, attach: reply.attach }));
+      const { attach } = reply;
+      return attachObject(attach, kind.result, await answer(data, { attachments, attach }));
     },
   };
 }

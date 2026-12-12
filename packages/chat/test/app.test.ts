@@ -105,13 +105,13 @@ const givenCardsAt = async (page: Client) =>
 describe("a client of the chat app", () => {
   it("lists Contacts, Written Cards, Given Cards and Chat Messages, and the actions by which a page opens a mailbox, records and gives cards and writes and sends a text", async () => {
     const page = pageOfChat();
-    expect((await page.lists()).map(({ data }) => data.name)).toEqual([
+    expect((await page.lists()).map(({ name }) => name)).toEqual([
       "Contacts",
       "Written Cards",
       "Given Cards",
       "Chat Messages",
     ]);
-    expect((await page.actions()).map(({ data }) => data.request.link)).toEqual(
+    expect((await page.actions()).map(({ request }) => request.link)).toEqual(
       [
         createIdentity,
         fetchService,

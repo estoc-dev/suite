@@ -1,12 +1,19 @@
-import type { Schema, ValueMap } from "@estoc/object";
+import type { EncodedObject, Schema, ValueMap } from "@estoc/object";
 import type { OrderingField, QueryableSnapshot, Rows } from "@estoc/query";
-import type { Page } from "./calls.ts";
+
+export interface RowPage<F extends ValueMap = ValueMap> {
+  readonly start: number;
+  readonly rowCount: number;
+  readonly blobCount: number;
+  readonly rows: readonly EncodedObject<F>[];
+}
 
 export interface List<F extends ValueMap = ValueMap> {
   readonly name: string;
   readonly rowSchema: Schema<F>;
+  /** must: the rows of a page go by the first of these fields, and by each other where those before it are equal. */
   readonly order: readonly OrderingField[];
-  page(snapshot: QueryableSnapshot, start: number, limit?: number): Promise<Page>;
+  page(snapshot: QueryableSnapshot, start: number, limit?: number): Promise<RowPage<F>>;
 }
 
 function stretchIn(count: number, start: number, limit = count): { start: number; count: number } {
@@ -32,8 +39,10 @@ export function listOf<F extends ValueMap>(
     async page(snapshot, start, limit) {
       const rowCount = await snapshot.rowCountOf(rows);
       const range = indexRangeIn(rowCount, start, limit);
-      const shown = await snapshot.rowsInOrderOf(rows.orderedBy(...order).rowsWithin("index", range.start, range.end));
-      return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: shown.map(({ bytes }) => bytes) };
+      const pageRows = await snapshot.rowsInOrderOf(
+        rows.orderedBy(...order).rowsWithin("index", range.start, range.end),
+      );
+      return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: pageRows };
     },
   };
 }

@@ -79,9 +79,12 @@ describe("the rows a table queryable reads", () => {
       ...["VALUE", "value", "\\u0056ALUE"],
     ];
     const named = schema("Named", Object.fromEntries(fieldNames.map((name) => [name, integer()])));
-    const numbered = (numberOf: (at: number) => number) =>
-      encodeObject(named, Object.fromEntries(fieldNames.map((name, at) => [name, numberOf(at)])));
-    const written = [0, 100, 200].map((first) => numbered((at) => first + at));
+    const nameAfter = (name: string) => fieldNames[(fieldNames.indexOf(name) + 1) % fieldNames.length] as string;
+    const rowHolding = (numberUnder: (name: string) => number) =>
+      encodeObject(named, Object.fromEntries(fieldNames.map((name) => [name, numberUnder(name)])));
+    const greatestUnder = (greatest: string) =>
+      rowHolding((name) => fieldNames.indexOf(name) + (name === greatest ? 100 : 0));
+    const written = fieldNames.map(greatestUnder);
     const namedRows = heldBlobs.rowsOf(named);
     const linksOf = (rows: readonly EncodedObject[]) => rows.map(({ link }) => link).sort();
 
@@ -115,26 +118,25 @@ describe("the rows a table queryable reads", () => {
 
     it("are told apart, put in order and grouped by each field", async () => {
       const reads = await readsOf();
-      const [least] = written;
-      for (const [at, name] of fieldNames.entries()) {
-        expect(linksOf(await reads.rowsOf(namedRows.rowsWhere(name, at)))).toEqual([least?.link]);
-        const inOrder = await rowsInOrderOf(reads, namedRows.orderedBy(descending(name)));
-        expect(inOrder.map(({ link }) => link)).toEqual(written.map(({ link }) => link).reverse());
+      for (const name of fieldNames) {
+        const [greatest, greatestUnderNext] = [greatestUnder(name), greatestUnder(nameAfter(name))];
+        const numberOfGreatest = greatest.data[name] as number;
+        expect(linksOf(await reads.rowsOf(namedRows.rowsWhere(name, numberOfGreatest)))).toEqual([greatest.link]);
+        const [first] = await rowsInOrderOf(reads, namedRows.orderedBy(descending(name)));
+        expect(first?.link).toBe(greatest.link);
         const firstOfEachGroup = namedRows
           .groupedBy(name)
-          .rowsOfEachGroup((group) => group.orderedBy(ascending(name)).rowsWithin("index", 0, 1))
+          .rowsOfEachGroup((group) => group.orderedBy(descending(nameAfter(name))).rowsWithin("index", 0, 1))
           .linksAt("row")
           .rowsOf(named);
-        expect(linksOf(await reads.rowsOf(firstOfEachGroup))).toEqual(linksOf(written));
+        expect(linksOf(await reads.rowsOf(firstOfEachGroup))).toEqual(linksOf([greatest, greatestUnderNext]));
       }
     });
 
     it("are taken of other rows, each field of the next, and read again at the links to them", async () => {
       const reads = await readsOf();
       const [firstName, ...otherNames] = fieldNames as [string, ...string[]];
-      const placeAfter = (at: number) => (at + 1) % fieldNames.length;
-      const nameAfter = (name: string) => fieldNames[placeAfter(fieldNames.indexOf(name))] as string;
-      const expected = linksOf([0, 100, 200].map((first) => numbered((at) => first + placeAfter(at))));
+      const expected = linksOf(written.map(({ data }) => rowHolding((name) => data[nameAfter(name)] as number)));
       const taken = namedRows.rowsTaking(named, (taking) => [
         taking.field(firstName, nameAfter(firstName)),
         ...otherNames.map((name) => taking.field(name, nameAfter(name))),
@@ -149,7 +151,7 @@ describe("the rows a table queryable reads", () => {
       for (const rows of [taken, joined, readAgain]) expect(linksOf(await reads.rowsOf(rows))).toEqual(expected);
     });
 
-    it("are read at a link beside a field named as the names of the link and of a field of theirs are joined", async () => {
+    it("are read through a link even when another field is named like the path to a linked field", async () => {
       const reads = await readsOf();
       const linking = schema("Linking", { row: link(), 'row","title': integer(), '["row","title"]': integer() });
       const linkingRows = namedRows

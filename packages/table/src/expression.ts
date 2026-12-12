@@ -20,7 +20,6 @@ function rowsBesideLinksOf({ links, rowSchema }: RowsOfSchema): RowsExpression |
 export const readsFieldsBesideLinks = (expression: RowsOfSchema): boolean =>
   rowsBesideLinksOf(expression) !== undefined;
 
-/** why: asked of the expression and not of the class of the rows, since a statement is written from the expression alone. */
 function isHeldInBlobs(expression: RowsExpression): boolean {
   if (expression.rowsKeptOf !== undefined) return isHeldInBlobs(expression.rowsKeptOf);
   switch (expression.of) {
@@ -76,13 +75,11 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
   }
 }
 
-export type GroupRows = RowsOfGroup;
-
 /**
  * why: a statement tells the rows of every group at once, each beside the key of its group, so what
  * reads the rows of a group carries that key up to where the rows given of each group are put together.
  */
-export function groupsReadBy(expression: RowsExpression): readonly GroupRows[] {
+export function groupsReadBy(expression: RowsExpression): readonly RowsOfGroup[] {
   const groups = new Set(expression.rowsRead.flatMap(groupsReadBy));
   if (expression.of === "rowsOfGroup") groups.add(expression);
   if (expression.of === "rowsOfEachGroup") groups.delete(expression.group);
@@ -109,7 +106,7 @@ function requireBlobsLinkedAt(rows: RowsExpression, field: string, reading: stri
     );
 }
 
-const readsEachOf = (rows: RowsExpression, groups: readonly GroupRows[]): boolean => {
+const readsEachOf = (rows: RowsExpression, groups: readonly RowsOfGroup[]): boolean => {
   const groupsRead = groupsReadBy(rows);
   return groups.every((group) => groupsRead.includes(group));
 };

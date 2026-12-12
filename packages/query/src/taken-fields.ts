@@ -62,7 +62,6 @@ export function rowsTaking<G extends ValueMap>(
             `${told(rowField)} takes a field of what ${value.link} links to, and nothing tells which rows a row of ${rows.rowSchema.title} links to there`,
           );
         const fieldRead = fieldTakenOf(rowsLinked, rowField, value.name);
-        // why: a row that leaves the link out has no row to take the field of, so it leaves the field out.
         if (fieldOf(rows.rowSchema, value.link).optional === true && fieldOf(rowSchema, rowField).optional !== true)
           throw new Error(
             `${told(rowField)} takes a field of what ${value.link} links to, which a row of ${rows.rowSchema.title} may leave out`,

@@ -7,7 +7,7 @@ import {
   type SchemaObject,
 } from "@estoc/object";
 import { array, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
   descending,
@@ -1037,6 +1037,18 @@ describe("rows declared", () => {
     type RowsOfKind<K extends RowsExpression["of"]> = Extract<RowsExpression, { readonly of: K }>;
     expectTypeOf<PublicMembersOf<RowsOfKind<"heldBlobs">>>().not.toExtend<RowsExpression>();
     expectTypeOf<PublicMembersOf<RowsOfKind<"rowsWhere">>>().not.toExtend<RowsExpression>();
+  });
+
+  it("are asked which rows a field links to by the name of the field, whichever kind they are told to be", () => {
+    type FieldAskedOf<K extends RowsExpression["of"]> = Parameters<
+      Extract<RowsExpression, { readonly of: K }>["rowsLinkedAt"]
+    >;
+    expectTypeOf<{ [K in RowsExpression["of"]]: FieldAskedOf<K> }>().toEqualTypeOf<
+      Record<RowsExpression["of"], [field: string]>
+    >();
+    const { expression } = heldBlobs;
+    assert(expression.of === "heldBlobs");
+    expect(expression.rowsLinkedAt("link")).toBeUndefined();
   });
 
   it("read no rows where they are the blobs, and the rows that hold the links where they are read at links", () => {

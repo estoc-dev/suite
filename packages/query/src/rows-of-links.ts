@@ -16,7 +16,7 @@ abstract class RowsOfLinks<F extends ValueMap> extends DeclaredRows<F> {
     this.rowSchema = rowSchema;
   }
 
-  rowsLinkedAt(): undefined {
+  rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
@@ -26,8 +26,8 @@ class RowsOfSchema<F extends ValueMap = ValueMap> extends RowsOfLinks<F> {
 }
 
 /**
- * why: the function is told by its name alone, so an expression is data, and a queryable that runs
- * functions looks the name up among those it was given.
+ * why: holds the name and not the function, since a queryable keeps the rows of a blob under the name and
+ * runs the function its `FunctionTable` holds under it.
  */
 class RowsOfFunction<F extends ValueMap = ValueMap> extends RowsOfLinks<F> {
   readonly of = "rowsOfFunction";

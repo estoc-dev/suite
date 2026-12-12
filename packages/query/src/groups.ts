@@ -35,7 +35,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<F> {
     this.rowSchema = rows.rowSchema;
   }
 
-  rowsLinkedAt(): undefined {
+  rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }

@@ -24,7 +24,7 @@ class HeldBlobs<F extends ValueMap = LinkData> extends DeclaredRows<F> {
     this.rowSchema = rowSchema;
   }
 
-  rowsLinkedAt(): undefined {
+  rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
@@ -64,7 +64,7 @@ class PlacedBlobs<F extends ValueMap = PlacedBlobData> extends DeclaredRows<F> {
     this.rowSchema = rowSchema;
   }
 
-  rowsLinkedAt(): undefined {
+  rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }

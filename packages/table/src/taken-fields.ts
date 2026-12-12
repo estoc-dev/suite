@@ -21,7 +21,7 @@ function columnsTakenBy(expression: RowsTaken, [rowField, taken]: TakenField): S
   const fieldNames = fieldNamesTo(taken);
   const columnTaken = sql`read.${columnOf(...fieldNames)} AS ${columnOf(rowField)}`;
   const rowsLinked = expression.rowsLinkedAt(rowField);
-  if (rowsLinked === undefined || taken.take === "fieldAt") return [columnTaken];
+  if (rowsLinked === undefined) return [columnTaken];
   return [
     columnTaken,
     ...fieldNamesOf(rowsLinked.rowSchema).map(

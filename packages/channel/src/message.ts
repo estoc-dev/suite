@@ -28,6 +28,15 @@ export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: S
  */
 export type Attach = <T>(root: Link<T>, blobs: Iterable<Bytes<unknown>>) => LinkValue<T>;
 
+export function attachObject<F extends ValueMap>(
+  attach: Attach,
+  schema: Schema<F>,
+  data: F,
+): LinkValue<EncodedObject<F>> {
+  const { link, bytes } = encodeObject(schema, data);
+  return attach(link, [bytes]);
+}
+
 export class MessageWriter {
   readonly #attachments: Bytes<unknown>[] = [];
 
@@ -39,11 +48,6 @@ export class MessageWriter {
     for (const blob of attachments) this.#attachments.push(blob);
     return new LinkValue(root);
   };
-
-  attachObject<F extends ValueMap>(schema: Schema<F>, data: F): LinkValue<EncodedObject<F>> {
-    const object = encodeObject(schema, data);
-    return this.attach(object.link, [object.bytes]);
-  }
 
   encode<F extends ValueMap>(schema: Schema<F>, data: F): Uint8Array<ArrayBuffer> {
     const { link, bytes } = encodeObject(schema, data);

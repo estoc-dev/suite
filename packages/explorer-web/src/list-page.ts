@@ -1,4 +1,4 @@
-import { type Client, type ListData, type OrderingFieldData, orderingFieldSchema } from "@estoc/app";
+import type { Client, ListDescription } from "@estoc/app";
 import { decodeObject, type Field, type Link, memberOf, type Schema, type Value } from "@estoc/object";
 import { readSchema } from "./schema.ts";
 
@@ -31,19 +31,16 @@ export interface ListPage {
   readonly next?: number;
 }
 
-export const orderOf = ({ order }: ListData): OrderingFieldData[] =>
-  order.map((bytes) => decodeObject(bytes, orderingFieldSchema).data);
-
 export async function readListPage(
   source: Source,
-  list: ListData,
+  list: ListDescription,
   { schema, columns }: RowSchema,
   from: number | undefined,
   blobCount?: number,
 ): Promise<ListPage> {
   const page = await source.page(list.name, from ?? 0, pageSize, blobCount);
   const end = page.start + page.rows.length;
-  const fieldsOrdered = orderOf(list).map(({ field }) => field);
+  const fieldsOrdered = list.order.map(({ field }) => field);
   // why: the fields a list is sorted by come first, so the order of its rows is read off the first columns.
   const shownColumns = [
     ...fieldsOrdered.flatMap((name) => columns.filter((column) => column.name === name)),

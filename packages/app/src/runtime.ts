@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
-import { type Answer, answerCalls, answerTo, Caller, type Channel } from "@estoc/channel";
-import { encodeObject, type Link, LinkValue, linkOf, objectFormat } from "@estoc/object";
+import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, type Channel } from "@estoc/channel";
+import { type Link, LinkValue, linkOf, objectFormat, readBlob, setOf } from "@estoc/object";
 import { ascending, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
@@ -9,6 +9,7 @@ import type { App } from "./app.ts";
 import {
   actionSchema,
   actionsCall,
+  actionTargetSchema,
   blobCall,
   bundleFileCall,
   growthCall,
@@ -47,6 +48,28 @@ async function linkPageOf<N extends string>(
   };
 }
 
+const attachList = (attach: Attach, { name, rowSchema, order }: List) =>
+  attachObject(attach, listSchema, {
+    name,
+    rows: new LinkValue(rowSchema.link),
+    order: order.map(({ field, direction }) =>
+      attachObject(attach, orderingFieldSchema, { field, isDescending: direction === "descending" }),
+    ),
+  });
+
+const attachAction = (attach: Attach, { requestSchema, resultSchema, targetSchemas }: ListedAction) =>
+  attachObject(attach, actionSchema, {
+    request: new LinkValue(requestSchema.link),
+    result: new LinkValue(resultSchema.link),
+    targets: setOf(
+      Object.entries(targetSchemas).flatMap(([field, schema]) =>
+        schema === undefined
+          ? []
+          : [attachObject(attach, actionTargetSchema, { field, schema: new LinkValue(schema.link) })],
+      ),
+    ),
+  });
+
 // why: a call fails where the page refuses it or its channel closed, and neither leaves the runtime
 // anything to do.
 function tellBlobCount(growthCaller: Caller, blobCount: number): void {
@@ -78,40 +101,16 @@ export class Runtime {
       if (listsByName.has(list.name)) throw new Error(`two lists are named ${list.name}`);
       listsByName.set(list.name, list);
     }
-    const listDescriptions = Array.from(
-      listsByName.values(),
-      ({ name, rowSchema, order }) =>
-        encodeObject(listSchema, {
-          name,
-          rows: new LinkValue(rowSchema.link),
-          order: order.map(
-            ({ field, direction }) =>
-              encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" }).bytes,
-          ),
-        }).bytes,
-    );
     const actionsByRequestSchema = new Map<Link<unknown>, ListedAction>();
     for (const action of actions) {
       const { link } = action.requestSchema;
       if (actionsByRequestSchema.has(link)) throw new Error(`two actions take a request written to ${link}`);
       actionsByRequestSchema.set(link, action);
     }
-    const actionDescriptions = actions.map(
-      ({ requestSchema, resultSchema, targetSchemas }) =>
-        encodeObject(actionSchema, {
-          request: new LinkValue(requestSchema.link),
-          result: new LinkValue(resultSchema.link),
-          targetSchemas: Object.fromEntries(
-            Object.entries(targetSchemas).flatMap(([field, schema]) =>
-              schema === undefined ? [] : [[field, new LinkValue(schema.link)]],
-            ),
-          ),
-        }).bytes,
-    );
     // why: rows, requests and results are not written to the store, yet a page reads their schemas to
     // show them, and the schema of what a field takes to say which objects fit.
     const shownSchemas = [
-      ...Array.from(listsByName.values(), ({ rowSchema }) => rowSchema),
+      ...lists.map(({ rowSchema }) => rowSchema),
       ...actions.flatMap(({ requestSchema, resultSchema, targetSchemas }) => [
         requestSchema,
         resultSchema,
@@ -142,11 +141,12 @@ export class Runtime {
       answerTo(bundleFileCall, async ({ root: { link } }) => ({
         file: encodeBundle(link, sendableBlobs((await store.closure(link)).values())),
       })),
-      answerTo(listsCall, async () => ({ lists: listDescriptions })),
-      answerTo(pageCall, async ({ list: name, start, limit, blobCount }) => {
+      answerTo(listsCall, async (_, { attach }) => ({ lists: lists.map((list) => attachList(attach, list)) })),
+      answerTo(pageCall, async ({ list: name, start, limit, blobCount }, { attach }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
-        return list.page(await snapshotOf(blobCount), start, limit);
+        const { rows, ...counts } = await list.page(await snapshotOf(blobCount), start, limit);
+        return { ...counts, rows: rows.map(({ link, bytes }) => attach(link, [bytes])) };
       }),
       answerTo(objectsCall, async ({ schema, start, limit, blobCount }) => {
         const rows = heldObjects.rowsWhere("schema", schema);
@@ -156,13 +156,18 @@ export class Runtime {
         const rows = heldLinks.rowsWhere("target", target);
         return linkPageOf(await snapshotOf(blobCount), rows, "source", start, limit);
       }),
-      answerTo(actionsCall, async () => ({ actions: actionDescriptions })),
-      answerTo(performCall, async ({ request }) => {
-        const { schema, data } = objectFormat.decode(request);
+      answerTo(actionsCall, async (_, { attach }) => ({
+        actions: actions.map((action) => attachAction(attach, action)),
+      })),
+      answerTo(performCall, async ({ request }, { attachments, attach }) => {
+        const { schema, data } = objectFormat.decode(await readBlob(attachments, request.link));
         const action = actionsByRequestSchema.get(schema);
         if (action === undefined) throw new Error(`no action takes a request written to ${schema}`);
         const { result, commits } = await action.perform(tasks, data);
-        return { result: result.bytes, commits: commits.map((link) => new LinkValue(link)) };
+        return {
+          result: attach(result.link, [result.bytes]),
+          commits: commits.map((link) => new LinkValue(link)),
+        };
       }),
     ];
   }

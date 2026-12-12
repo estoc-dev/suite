@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { Client, orderingFieldSchema } from "@estoc/app";
+import { Client, type OrderingFieldData } from "@estoc/app";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
@@ -147,14 +147,12 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => socket.terminate());
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
-    const fieldsAscending = (order: readonly Uint8Array[]) =>
-      order
-        .map((bytes) => decodeObject(bytes, orderingFieldSchema).data)
-        .map(({ field, isDescending }) => {
-          expect(isDescending).toBe(false);
-          return field;
-        });
-    expect((await client.lists()).slice(4).map(({ data }) => [data.name, fieldsAscending(data.order)])).toEqual([
+    const fieldsAscending = (order: readonly OrderingFieldData[]) =>
+      order.map(({ field, isDescending }) => {
+        expect(isDescending).toBe(false);
+        return field;
+      });
+    expect((await client.lists()).slice(4).map(({ name, order }) => [name, fieldsAscending(order)])).toEqual([
       ["Held Keys", ["key"]],
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
@@ -197,7 +195,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => socket.terminate());
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
-    expect((await client.actions()).map(({ data }) => data.request.link)).toEqual(
+    expect((await client.actions()).map(({ request }) => request.link)).toEqual(
       [generateKey, createIdentity, send, fetchService, acceptAccountOffer, openInbox].map(
         ({ requestSchema }) => requestSchema.link,
       ),

@@ -3,12 +3,10 @@ import {
   encodeObject,
   type Field,
   isLink,
-  isValueMap,
   itemsOf,
   type Link,
   LinkValue,
   linkOf,
-  memberOf,
   type Schema,
   setOf,
   typeNameOf,
@@ -34,19 +32,17 @@ export interface ActionForm {
 
 export async function readActionForms(source: ActionSource): Promise<ActionForm[]> {
   return Promise.all(
-    (await source.actions()).map(async ({ data }) => {
-      const request = await readSchema(source, data.request.link);
-      const targetOf = (name: string) =>
-        isValueMap(data.targetSchemas) ? memberOf(data.targetSchemas, name) : undefined;
+    (await source.actions()).map(async (action) => {
+      const request = await readSchema(source, action.request.link);
       return {
         request,
-        result: await readSchema(source, data.result.link),
+        result: await readSchema(source, action.result.link),
         fields: await Promise.all(
           Object.entries(request.document.fields).map(async ([name, field]) => {
-            const target = targetOf(name);
-            return target instanceof LinkValue
-              ? { name, field, target: await readSchema(source, target.link as Link<Schema>) }
-              : { name, field };
+            const target = action.targets.find((each) => each.field === name);
+            return target === undefined
+              ? { name, field }
+              : { name, field, target: await readSchema(source, target.schema.link) };
           }),
         ),
       };

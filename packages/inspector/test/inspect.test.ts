@@ -1,6 +1,5 @@
 import {
   encodeObject,
-  itself,
   type Link,
   LinkValue,
   linkOf,
@@ -31,7 +30,7 @@ const note = encodeObject(noteSchema, {
   more: { files: [{ photo: new LinkValue(linkOf(photo)) }] },
 });
 
-function objectOf(schemaLink: Link<unknown> | typeof itself, data: ValueMap): Uint8Array {
+function objectOf(schemaLink: Link<unknown>, data: ValueMap): Uint8Array {
   return objectFormat.encode(new ObjectValue(schemaLink, data));
 }
 
@@ -128,13 +127,6 @@ describe("the schema an object names", () => {
     expect(message).toContain(`the object is written to ${noteSchema.link}, not to ${rootSchema.link}`);
   });
 
-  it("is refused when the object names itself and is not the root schema", async () => {
-    const own = objectOf(itself, { text: "a note" });
-    const { link, message } = await refusalOf(own);
-    expect(link).toBe(linkOf(own));
-    expect(message).toContain(`the object is written to ${linkOf(own)}, not to ${rootSchema.link}`);
-  });
-
   it("is refused when its data fits the root schema and is not a document of the language", async () => {
     const float = objectOf(rootSchema.link, { title: "Float", fields: { value: { type: "float" } } });
     const { link, message } = await refusalOf(objectOf(linkOf(float), { text: "a note" }), float);
@@ -153,10 +145,8 @@ describe("a schema", () => {
 });
 
 describe("the root schema", () => {
-  it("names itself, and is read with its own bytes", async () => {
-    const { link, data, schema } = await inspectedObject(rootSchema.bytes);
-    expect(link).toBe(rootSchema.link);
-    expect(data).toEqual(rootSchema.document);
-    expect(schema).toEqual({ kind: "schema", link: rootSchema.link, document: rootSchema.document, problems: [] });
+  it("is bytes, as it is text and no object", async () => {
+    const { link, bytes } = rootSchema;
+    expect(await inspect(link, readerOf(bytes))).toEqual({ kind: "bytes", link, bytes });
   });
 });

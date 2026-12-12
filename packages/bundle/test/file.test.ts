@@ -1,13 +1,13 @@
-import { itself, LinkValue, linkOf, ObjectValue, objectFormat, schemaOf } from "@estoc/object";
+import { LinkValue, linkOf, ObjectValue, objectFormat, schemaOf } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
 
 const bytesOf = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
 const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-// why: the objects are made with `objectFormat` alone, to a schema that is an object written to
-// itself, so that the bytes written out below turn on the object format alone.
-const anything = objectFormat.encode(new ObjectValue(itself, { title: "Anything" }));
+// why: the objects are made with `objectFormat` alone, to a schema that is text, so that the bytes
+// written out below turn on the object format alone.
+const anything = new TextEncoder().encode("Anything");
 const hello = objectFormat.encode(new ObjectValue(linkOf(anything), { text: "hello" }));
 const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const root = objectFormat.encode(

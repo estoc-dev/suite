@@ -7,7 +7,6 @@ const objectTag = 0x656f663f;
 // why: "eof!" in ASCII, and not the tag IANA registers for a SHA-256 hash, since a link says more than a
 // hash does: the blob it links to belongs to the closure.
 const linkTag = 0x656f6621;
-const itselfText = "self";
 
 declare const marksLink: unique symbol;
 
@@ -33,15 +32,11 @@ export type LinkValue<T> = UntypedLinkValue & { readonly link: Link<T> };
 
 export const LinkValue = UntypedLinkValue as new <T>(link: Link<T>) => LinkValue<T>;
 
-/** why: a blob cannot hold its own hash, so the object format writes `"self"` in place of the link. */
-export const itself: unique symbol = Symbol("itself");
-export type Itself = typeof itself;
-
 export class ObjectValue {
-  readonly schema: Link<unknown> | Itself;
+  readonly schema: Link<unknown>;
   readonly data: ValueMap;
 
-  constructor(schema: Link<unknown> | Itself, data: ValueMap) {
+  constructor(schema: Link<unknown>, data: ValueMap) {
     this.schema = schema;
     this.data = data;
   }
@@ -136,10 +131,8 @@ function objectValueOf(value: unknown): ObjectValue {
   if (!Array.isArray(parts) || parts.length !== 2) throw new Error("an object is its schema and its data");
   const [schema, data] = parts;
   if (!(data instanceof Map)) throw new Error("the data of an object is a map of its fields");
-  if (schema === itselfText) return new ObjectValue(itself, dataMapOf(data));
   const schemaValue = dataValueOf(schema);
-  if (!(schemaValue instanceof LinkValue))
-    throw new Error('an object names its schema by link, or "self" when it is its own');
+  if (!(schemaValue instanceof LinkValue)) throw new Error("an object names its schema by link");
   return new ObjectValue(schemaValue.link, dataMapOf(data));
 }
 
@@ -193,8 +186,7 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
 
 export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
-    const schema = object.schema === itself ? itselfText : cborValueOf(new LinkValue(object.schema));
-    return bytesOf(new Tagged(objectTag, [schema, cborMapOf(object.data)]));
+    return bytesOf(new Tagged(objectTag, [cborValueOf(new LinkValue(object.schema)), cborMapOf(object.data)]));
   },
   decode(bytes: Uint8Array): ObjectValue {
     const object = objectValueOf(cborOf(bytes));
@@ -206,7 +198,7 @@ export const objectFormat = {
    * blob it follows and a blob left out would be missing when it is followed.
    */
   *links(object: ObjectValue): Iterable<Link<unknown>> {
-    if (object.schema !== itself) yield object.schema;
+    yield object.schema;
     for (const field of Object.values(object.data)) yield* linksIn(field);
   },
 };

@@ -7,7 +7,6 @@ import {
   decodeObject,
   decodeSchema,
   encodeObject,
-  encodeObjectAt,
   encodeSchema,
   LinkValue,
   linkOf,
@@ -18,7 +17,6 @@ import {
   readObject,
   readObjectFitting,
   readObjectNaming,
-  rootSchema,
   schemaOf,
   type ValueMap,
 } from "../src/index.ts";
@@ -103,30 +101,6 @@ describe("an object read by its link", () => {
     await expect(readObject(new Map([[object.link, other.bytes]]), object.link, login)).rejects.toThrow(
       /is another blob/,
     );
-  });
-});
-
-describe("an object written at a link", () => {
-  const object = encodeObject(login, greeting);
-
-  it("is the object of the blob the link names, to a schema and data it is of", () => {
-    expect(encodeObjectAt(object.link, login, greeting)).toEqual(object);
-  });
-
-  it("is the schema where the link is that of the schema, which names itself", () => {
-    const root = encodeObjectAt(rootSchema.link, rootSchema, rootSchema.document);
-    expect(root.bytes).toEqual(rootSchema.bytes);
-    expect(root.link).toBe(rootSchema.link);
-  });
-
-  it("is that of another blob where a schema is written to the schema it has the fields of", () => {
-    const written = encodeSchema(rootSchema.document);
-    expect(written.link).not.toBe(rootSchema.link);
-    expect(encodeObjectAt(written.link, rootSchema, rootSchema.document).bytes).toEqual(written.bytes);
-  });
-
-  it("is refused where the data is not that of the blob the link names", () => {
-    expect(() => encodeObjectAt(object.link, login, { ...greeting, nonce: "9a2e" })).toThrow(/is another blob/);
   });
 });
 

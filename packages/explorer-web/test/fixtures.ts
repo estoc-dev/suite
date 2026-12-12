@@ -8,7 +8,6 @@ import {
 } from "@estoc/app";
 import {
   encodeObject,
-  itself,
   type Link,
   LinkValue,
   linkOf,
@@ -147,7 +146,7 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
     async performEncoded(request) {
       const { schema, data } = objectFormat.decode(request);
       const action = actions.find(({ requestSchema }) => requestSchema.link === schema);
-      if (action === undefined || schema === itself) throw new Error("no action takes that request");
+      if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(action.requestSchema.validate(data));
       return { result: encodeObject(action.resultSchema, result).bytes, commits };
     },

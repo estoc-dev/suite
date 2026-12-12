@@ -1,4 +1,5 @@
 import type { Client } from "@estoc/app";
+import { textOf } from "@estoc/inspector";
 import type { Link } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Errored, For, Loading, Show } from "solid-js";
@@ -25,6 +26,7 @@ export function blobPageView({ inspection, reading }: BlobPage): JSX.Element {
       </>
     );
   const { bytes } = inspection;
+  const text = textOf(bytes);
   return (
     <>
       <dl class="head">
@@ -34,7 +36,8 @@ export function blobPageView({ inspection, reading }: BlobPage): JSX.Element {
         <dd>{quantityOf(bytes.length, "byte", "bytes")}</dd>
       </dl>
       <p class="note">Not an object of the Estoc Object Format: bytes, which link to nothing.</p>
-      {bytes.length > 0 && <p class="mono bytes dump">{hexOf(bytes)}</p>}
+      {bytes.length > 0 &&
+        (text === undefined ? <p class="mono bytes dump">{hexOf(bytes)}</p> : <p class="mono string dump">{text}</p>)}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import {
+  decodeObjectAt,
   type EncodedObject,
-  encodeObjectAt,
+  encodeObject,
   type Link,
   readBlob,
   readObjectFitting,
@@ -88,7 +89,9 @@ export class TableQueryable implements Queryable {
     await this.#fillFor(blobCount, expression);
     return this.#backend
       .rowsOf(expression, blobCount)
-      .map(({ source, data }) => encodeObjectAt(source, rowSchema, rowSchema.validate(data)));
+      .map(({ source, data }) =>
+        decodeObjectAt(source, encodeObject(rowSchema, rowSchema.validate(data)).bytes, rowSchema),
+      );
   }
 
   async #rowCountAmongFirst<F extends ValueMap>(blobCount: number, { expression }: Rows<F>): Promise<number> {

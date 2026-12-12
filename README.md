@@ -39,7 +39,8 @@ gives no meaning and no reader an advantage.
 
 - `@estoc/object`: the Estoc Object Format, in deterministic CBOR, and
   over it objects and schemas. A schema is an object of a title and fields,
-  and what fits it is checked here.
+  written to the text "Estoc Schema", and what fits a schema is checked
+  here.
 - `@estoc/schema`: the functions that the packages below write their
   schemas with.
 - `@estoc/bundle`: blobs carried together in one file, with one object as

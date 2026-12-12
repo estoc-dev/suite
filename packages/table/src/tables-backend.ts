@@ -357,8 +357,7 @@ const sqlClosuresLinkedAt = (rows: Sql, field: string): Sql => sql`
 
 /**
  * why: rows that hold the same under each field of `by` go by their other fields, so they are in one
- * order each time they are read. They go by their links last, as the root schema holds the same under
- * every field as an object written to it does.
+ * order each time they are read. They go by their links last, as a schema may have no field to go by.
  */
 function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement): Sql {
   const others = Object.keys(rows.rowSchema.document.fields).filter((name) => by.every(({ field }) => field !== name));

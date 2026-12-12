@@ -120,12 +120,7 @@ describe("a client of a runtime", () => {
         size: noteSchema.bytes.length,
         schema: new LinkValue(rootSchema.link),
       },
-      {
-        blob: new LinkValue(rootSchema.link),
-        place: 1,
-        size: rootSchema.bytes.length,
-        schema: new LinkValue(rootSchema.link),
-      },
+      { blob: new LinkValue(rootSchema.link), place: 1, size: rootSchema.bytes.length },
     ]);
   });
 
@@ -183,7 +178,7 @@ describe("a client of a runtime", () => {
     expect(page).toMatchObject({ start: 1, rowCount: 3, blobCount: 3 });
     expect(placedBlobsIn(page.rows).map(({ blob }) => blob.link)).toEqual([links[1]]);
     const schemasBeforeNote = await client.page("Schemas", 0, 10, 3);
-    expect(schemasBeforeNote).toMatchObject({ rowCount: 2, blobCount: 3 });
+    expect(schemasBeforeNote).toMatchObject({ rowCount: 1, blobCount: 3 });
   });
 
   it("fails a page at a count of more blobs than the store holds", async () => {
@@ -266,10 +261,9 @@ describe("a client of a runtime", () => {
 
   it("reads a page of Schemas as a row for each object, sorted by the schema it names and then by the object", async () => {
     const page = await clientOf(await queryableOfNote()).page("Schemas", 0, 10);
-    expect(page).toMatchObject({ start: 0, rowCount: 3, blobCount: 4 });
+    expect(page).toMatchObject({ start: 0, rowCount: 2, blobCount: 4 });
     expect(objectPairsIn(page.rows)).toEqual(
       sortedPairs([
-        [rootSchema.link, rootSchema.link],
         [rootSchema.link, noteSchema.link],
         [noteSchema.link, note.link],
       ]),
@@ -315,12 +309,15 @@ describe("a client of a runtime", () => {
   });
 
   it("reads the objects held that are written to a schema, sorted as links are, and counts those alone", async () => {
-    const client = clientOf(await queryableOfNote());
-    const objects = [rootSchema.link, noteSchema.link].sort();
+    const queryable = await queryableOfNote();
+    const otherSchema = schema("Other", {});
+    await queryable.store.commit({ roots: [otherSchema.link], blobs: [otherSchema.bytes] });
+    const client = clientOf(queryable);
+    const objects = [otherSchema.link, noteSchema.link].sort();
     expect(await client.objectsOf(rootSchema.link, 0, 10)).toEqual({
       start: 0,
       linkCount: 2,
-      blobCount: 4,
+      blobCount: 5,
       links: objects,
     });
     expect(await client.objectsOf(rootSchema.link, 1, 10)).toMatchObject({ start: 1, links: objects.slice(1) });

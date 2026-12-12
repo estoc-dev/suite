@@ -1,4 +1,3 @@
-import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
   decodeObject,
@@ -6,7 +5,6 @@ import {
   encodeObject,
   encodeSchema,
   itemsOf,
-  itself,
   LinkValue,
   ObjectValue,
   objectFormat,
@@ -56,11 +54,6 @@ describe("decodeSchema", () => {
     [
       "an object written to another schema, though its data is a title and fields",
       encodeObject(other, { title: "Login", fields: {} }).bytes,
-      /is written to/,
-    ],
-    [
-      "an object written to itself that is not the root schema",
-      objectFormat.encode(new ObjectValue(itself, { title: "Login", fields: {} })),
       /is written to/,
     ],
   ])("refuses %s", (_, bytes, reason) => {
@@ -203,24 +196,21 @@ describe("a schema", () => {
 describe("the root schema", () => {
   const document = { title: "Schema", fields: { title: { type: "string" }, fields: { type: "any" } } };
 
-  it("is the schema of a title and fields, written to itself", () => {
-    expect(objectFormat.decode(rootSchema.bytes)).toEqual({ schema: itself, data: document });
-    expect(rootSchema.bytes).toHaveLength(69);
-    expect(schemaOf(rootSchema.bytes)).toBe(rootSchema.link);
-    expect(bytesToHex(rootSchema.bytes)).toMatch(/^da656f663f826473656c66a2/);
+  it("is the text of its name, and no object", () => {
+    expect(new TextDecoder("utf-8", { fatal: true }).decode(rootSchema.bytes)).toBe("Estoc Schema");
+    expect(() => objectFormat.decode(rootSchema.bytes)).toThrow();
   });
 
-  it("has the link that Python's hashlib gives its bytes written out by hand", () => {
-    expect(rootSchema.link).toBe("sha256:0ca86dbda2c90f10b57610d2174c9c1d71169926bbef6522bea63e926d33765b");
+  it("has the link that Python's hashlib gives the bytes of the text", () => {
+    expect(rootSchema.link).toBe("sha256:dc0e3c46d60fe76f4334340f20e5db601d2b99808564830f21dcdad5ad922d78");
   });
 
-  it("holds data that fits it, and reads as a schema", () => {
-    expect(rootSchema.validate(dataOf(rootSchema.bytes))).toEqual(document);
+  it("is the schema of a title and fields, told by its link", () => {
+    expect(rootSchema.document).toEqual(document);
     expect(decodeSchema(rootSchema.bytes)).toBe(rootSchema);
   });
 
-  it("links to nothing, so it is its whole closure", () => {
-    expect([...objectFormat.links(objectFormat.decode(rootSchema.bytes))]).toEqual([]);
+  it("is its whole closure", () => {
     expect(rootSchema.blobs).toEqual([rootSchema.bytes]);
   });
 

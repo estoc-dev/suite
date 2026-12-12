@@ -23,12 +23,12 @@ describe("the blob list of a bundle", () => {
 
   it("has what each blob reads as through the bundle", async () => {
     const blobs = await listOf(note, [photo, ...noteSchema.blobs]);
-    expect(blobs.map(({ inspection }) => inspection.kind)).toEqual(["object", "bytes", "object", "object"]);
+    expect(blobs.map(({ inspection }) => inspection.kind)).toEqual(["object", "bytes", "object", "bytes"]);
     expect(blobs.map(({ inspection }) => inspection.kind === "object" && inspection.schema.kind)).toEqual([
       "schema",
       false,
       "schema",
-      "schema",
+      false,
     ]);
   });
 

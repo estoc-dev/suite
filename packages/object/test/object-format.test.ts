@@ -8,7 +8,6 @@ import {
   encodeSchema,
   encodeValue,
   isLink,
-  itself,
   type Link,
   LinkValue,
   linkOf,
@@ -16,8 +15,6 @@ import {
   memberOf,
   ObjectValue,
   objectFormat,
-  rootSchema,
-  schemaOf,
   type Value,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
@@ -30,7 +27,6 @@ const b = linkOf(new TextEncoder().encode("b"));
 // why: the bytes of the tests are written out by hand, in hex, so that they do not turn on the
 // encoder they test.
 const objectHead = "da656f663f82";
-const itselfHex = "6473656c66";
 const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
 const objectHex = (fields: string, schema = linkHex(anything.link)) => `${objectHead}${schema}${fields}`;
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
@@ -167,8 +163,7 @@ describe("strict decoding", () => {
     ["a schema without data", `da656f663f81${linkHex(anything.link)}`],
     ["a third item after its data", `da656f663f83${linkHex(anything.link)}a0a0`],
     ["data that is not a map", `${objectHead}${linkHex(anything.link)}80`],
-    ["a schema named by a string other than self", objectHex("a0", "64726f6f74")],
-    ["a schema named by Self", objectHex("a0", "6453656c66")],
+    ["a schema named by a string", objectHex("a0", "6473656c66")],
     ["a schema named by a hash that is bytes", objectHex("a0", `5820${a.slice("sha256:".length)}`)],
   ])("refuses %s", (_, hex) => {
     expect(() => objectFormat.decode(hexToBytes(hex))).toThrow();
@@ -213,35 +208,6 @@ describe("encoding", () => {
   it("refuses a link that is not one", () => {
     expect(() => new LinkValue("sha256:ABC" as Link<never>)).toThrow();
     expect(() => objectFormat.encode(new ObjectValue("note" as Link<never>, {}))).toThrow();
-  });
-});
-
-describe("an object written to itself", () => {
-  const selfWritten = objectFormat.encode(new ObjectValue(itself, { title: "Anything" }));
-
-  it("names its schema by the string self, in place of a link", () => {
-    expect(bytesToHex(selfWritten)).toBe(`${objectHead}${itselfHex}a1657469746c6568416e797468696e67`);
-    expect(objectFormat.decode(selfWritten).schema).toBe(itself);
-  });
-
-  it("reads back with its own link as its schema", () => {
-    expect(schemaOf(selfWritten)).toBe(linkOf(selfWritten));
-    const bytes: Uint8Array = rootSchema.bytes;
-    const object = decodeObject(bytes, rootSchema);
-    expect(object.schema.link).toBe(object.link);
-    expect(object.data).toEqual(rootSchema.document);
-  });
-
-  it("is refused as an object of another schema", () => {
-    const bytes = objectFormat.encode(new ObjectValue(itself, { text: "hello" }));
-    expect(schemaOf(bytes)).toBe(linkOf(bytes));
-    expect(() => decodeObject(bytes, anything)).toThrow(/is written to/);
-  });
-
-  it("does not link to itself", () => {
-    expect([...objectFormat.links(objectFormat.decode(selfWritten))]).toEqual([]);
-    const linkingBytes = objectFormat.encode(new ObjectValue(itself, { to: new LinkValue(a) }));
-    expect([...objectFormat.links(objectFormat.decode(linkingBytes))]).toEqual([a]);
   });
 });
 

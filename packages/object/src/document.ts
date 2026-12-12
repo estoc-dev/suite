@@ -50,6 +50,15 @@ export type SchemaDocument = {
   readonly fields: { readonly [name: string]: Field };
 };
 
+/**
+ * - why: a schema links to the schema it is written to, and a blob cannot hold its own link, so the
+ *   last of them is a name and no object.
+ * - why: how a schema is read is not told here, since a change to any byte of this gives every schema
+ *   and object another link.
+ * - must: a change to how a schema already written is read comes with another name.
+ */
+export const rootText = "Estoc Schema";
+
 export const rootDocument: SchemaDocument = {
   title: "Schema",
   fields: { title: { type: "string" }, fields: { type: "any" } },

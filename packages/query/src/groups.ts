@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, type SchemaObject, typeNameOf } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import { DeclaredRows } from "./declared-rows.ts";
+import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { KeptRows } from "./kept-rows.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
@@ -58,6 +58,11 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
 }
 
 export type { RowsOfEachGroup, RowsOfGroup };
+
+export const kindsOfGroupRows = {
+  rowsOfGroup: kindOfRows(rowsOfGroupKind, RowsOfGroup),
+  rowsOfEachGroup: kindOfRows(rowsOfEachGroupKind, RowsOfEachGroup),
+};
 
 export function rowsOfEachGroup(
   rows: RowsExpression,

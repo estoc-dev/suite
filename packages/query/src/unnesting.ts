@@ -8,7 +8,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { DeclaredRows } from "./declared-rows.ts";
+import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
 
@@ -51,6 +51,10 @@ class RowsUnnestedAt extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
 }
 
 export type { RowsUnnestedAt };
+
+export const kindsOfUnnestedRows = {
+  rowsUnnestedAt: kindOfRows(rowsUnnestedAtKind, RowsUnnestedAt),
+};
 
 export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
   ? T

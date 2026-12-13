@@ -5,8 +5,13 @@ import {
   type Link,
   LinkValue,
   linkOf,
+  ObjectValue,
+  objectFormat,
+  type Reader,
   rootSchema,
   type SchemaObject,
+  setOf,
+  type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { closureIn } from "@estoc/store";
@@ -28,6 +33,7 @@ import {
   placedBlobs,
   type Rows,
   type RowsExpression,
+  rowsDeclaredAt,
   rowsInIndexOrder,
   rowsOrderedAs,
   type TakenFields,
@@ -67,7 +73,7 @@ const moment = schema("Moment", { at: integer() });
 
 type RowsOfAnyFields = { readonly expression: RowsExpression };
 
-const linkTo = ({ expression }: RowsOfAnyFields) => new LinkValue(expression.object.link);
+const linkTo = ({ expression }: RowsOfAnyFields) => new LinkValue<unknown>(expression.object.link);
 
 const declaredBy = ({ expression }: RowsOfAnyFields) => ({
   schema: expression.object.schema.title,
@@ -343,7 +349,8 @@ describe("the rows a function gives of each member", () => {
   });
 
   it("are not given by a function of a schema with no fields", () => {
-    expect(() => new NamedFunction(crypto.randomUUID(), "nothing", schema("Nothing", {}), () => [{}])).toThrow(
+    const nothingOfBlob = new NamedFunction(crypto.randomUUID(), "nothing", schema("Nothing", {}), () => [{}]);
+    expect(() => heldBlobs.rowsOfFunction(nothingOfBlob)).toThrow(
       "rows of Nothing hold no field, so they tell only whether there are any",
     );
   });
@@ -1088,6 +1095,47 @@ describe("rows declared", () => {
   const destinationOfBlob = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
   const sameAt = (sides: JoinedSides<DataOf<typeof receipt>, DataOf<typeof parcel>>) =>
     [sides.same("at", "at")] as const;
+  const firstReceiptOfEach = receipts
+    .rowsJoinedAt("parcel", parcels.rowsWhere("note", "late").union(parcels.rowsLacking("weight")))
+    .rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")])
+    .rowsJoinedWhere(heldBlobs.rowsOfFunction(destinationOfBlob).linksAt("to").rowsOf(receipt), (sides) => [
+      sides.same("at", "at"),
+    ])
+    .linksAt("right")
+    .rowsOf(receipt)
+    .groupedBy("at")
+    .rowsOfEachGroup((group) => group.orderedBy(descending("at")).rowsWithin("index", 0, 1));
+
+  function rowsOfEachKind(): RowsOfAnyFields[] {
+    const routes = heldBlobs.rowsOf(schema("Route", { stops: array(link()) }));
+    const groups: RowsOfAnyFields[] = [];
+    const givenOfEachGroup = parcels.groupedBy("to").rowsOfEachGroup((group) => {
+      groups.push(group);
+      return group.rowsWithin("at", 0, 9);
+    });
+    return [
+      heldBlobs,
+      placedBlobs,
+      heldBlobs.rowsOf(parcel),
+      heldBlobs.rowsOfFunction(destinationOfBlob),
+      heldBlobs.rowsOfObjects(),
+      parcels.rowsWhere("weight", 2),
+      parcels.rowsWithin("at", 0, 9),
+      parcels.rowsAtMost("at", "at"),
+      parcels.rowsLacking("weight"),
+      parcels.union(light),
+      parcels.rowsTaking(destination, (taking) => [taking.field("to", "to")]),
+      receipts.rowsJoinedAt("parcel", parcels),
+      receipts.rowsJoinedAtLinksOf("parcel"),
+      receipts.rowsJoinedAtClosureOf("parcel"),
+      receipts.rowsJoinedWhere(parcels, sameAt),
+      receipts.rowsLeftJoinedWhere(parcels, sameAt),
+      parcels.orderedBy(ascending("at")),
+      routes.rowsUnnestedAt("stops"),
+      givenOfEachGroup,
+      ...groups,
+    ];
+  }
 
   it("are, to the compiler, no object that holds each public member of them", () => {
     type PublicMembersOf<T> = Pick<T, keyof T>;
@@ -1187,44 +1235,13 @@ describe("rows declared", () => {
   });
 
   it("are declared by one object where they are declared alike, of whichever kind, and by another where they differ", () => {
-    const routes = heldBlobs.rowsOf(schema("Route", { stops: array(link()) }));
-    const groups: RowsOfAnyFields[] = [];
-    const declaredOfEachKind: readonly (() => RowsOfAnyFields)[] = [
-      () => heldBlobs,
-      () => placedBlobs,
-      () => heldBlobs.rowsOf(parcel),
-      () => heldBlobs.rowsOfFunction(destinationOfBlob),
-      () => heldBlobs.rowsOfObjects(),
-      () => parcels.rowsWhere("weight", 2),
-      () => parcels.rowsWithin("at", 0, 9),
-      () => parcels.rowsAtMost("at", "at"),
-      () => parcels.rowsLacking("weight"),
-      () => parcels.union(light),
-      () => parcels.rowsTaking(destination, (taking) => [taking.field("to", "to")]),
-      () => receipts.rowsJoinedAt("parcel", parcels),
-      () => receipts.rowsJoinedAtLinksOf("parcel"),
-      () => receipts.rowsJoinedAtClosureOf("parcel"),
-      () => receipts.rowsJoinedWhere(parcels, sameAt),
-      () => receipts.rowsLeftJoinedWhere(parcels, sameAt),
-      () => parcels.orderedBy(ascending("at")),
-      () => routes.rowsUnnestedAt("stops"),
-      () =>
-        parcels.groupedBy("to").rowsOfEachGroup((group) => {
-          groups.push(group);
-          return group.rowsWithin("at", 0, 9);
-        }),
-    ];
-    const [once, again] = [
-      declaredOfEachKind.map((declared) => declared()),
-      declaredOfEachKind.map((declared) => declared()),
-    ];
-    const [group, groupAgain] = groups;
-    assert.exists(group);
-    assert.exists(groupAgain);
-    expect(group.expression).not.toBe(groupAgain.expression);
-    expect([...once, group].map(linkTo)).toEqual([...again, groupAgain].map(linkTo));
-    expect(new Set([...once, group].map(({ expression }) => expression.of)).size).toBe(20);
-    expect(new Set([...once, group].map(({ expression }) => expression.object.link)).size).toBe(20);
+    const [once, again] = [rowsOfEachKind(), rowsOfEachKind()];
+    const [group, groupAgain] = [once.at(-1), again.at(-1)];
+    assert(group?.expression.of === "rowsOfGroup");
+    expect(group.expression).not.toBe(groupAgain?.expression);
+    expect(once.map(linkTo)).toEqual(again.map(linkTo));
+    expect(new Set(once.map(({ expression }) => expression.of)).size).toBe(20);
+    expect(new Set(once.map(({ expression }) => expression.object.link)).size).toBe(20);
     expect(linkTo(parcels.rowsWhere("weight", 3))).not.toEqual(linkTo(light));
     expect(linkTo(receipts.rowsWhere("at", 2))).not.toEqual(linkTo(parcels.rowsWhere("at", 2)));
   });
@@ -1261,17 +1278,7 @@ describe("rows declared", () => {
       const closure = await closureIn({ get: (blobLink) => blobs.get(blobLink) }, expression.object.link);
       return { given: [...blobs.keys()].toSorted(), held: [...closure.keys()].toSorted() };
     };
-    const firstOfEach = receipts
-      .rowsJoinedAt("parcel", parcels.rowsWhere("note", "late").union(parcels.rowsLacking("weight")))
-      .rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")])
-      .rowsJoinedWhere(heldBlobs.rowsOfFunction(destinationOfBlob).linksAt("to").rowsOf(receipt), (sides) => [
-        sides.same("at", "at"),
-      ])
-      .linksAt("right")
-      .rowsOf(receipt)
-      .groupedBy("at")
-      .rowsOfEachGroup((group) => group.orderedBy(descending("at")).rowsWithin("index", 0, 1));
-    const { given, held } = await closureOf(firstOfEach);
+    const { given, held } = await closureOf(firstReceiptOfEach);
     expect(held).toEqual(given);
     expect(given).toEqual(expect.arrayContaining([parcel.link, receipt.link, moment.link, destination.link]));
     expect(given).not.toContain(joinedRowSchema.link);
@@ -1281,6 +1288,161 @@ describe("rows declared", () => {
     await expect(closureOf(toThere)).rejects.toThrow(`the store does not hold ${linkOf(there)}`);
     const withThere = await closureOf(toThere, there);
     expect(withThere.held).toEqual(withThere.given);
+  });
+
+  describe("at a link", () => {
+    const readerOf = (...blobs: readonly Uint8Array[]): Reader => {
+      const held = new Map<Link<unknown>, Uint8Array>(blobs.map((bytes) => [linkOf(bytes), bytes]));
+      return { get: (blobLink) => held.get(blobLink) };
+    };
+    const blobsOf = (...declared: readonly RowsOfAnyFields[]) => declared.flatMap(({ expression }) => expression.blobs);
+    const writtenAs = ({ expression }: RowsOfAnyFields, data: ValueMap) =>
+      objectFormat.encode(new ObjectValue(expression.object.schema.link, data));
+    const declaredBy = (bytes: Uint8Array, ...others: readonly Uint8Array[]) =>
+      rowsDeclaredAt(readerOf(bytes, ...others), linkOf(bytes));
+    const linkOfBlob = (bytes: Uint8Array) => new LinkValue(linkOf(bytes));
+
+    const aParcel = encodeObject(parcel, { at: 1, to: new LinkValue(linkOf(parcel.bytes)), note: "", stops: [] });
+    const late = parcels.rowsWhere("note", "late");
+    const { expression: lightRows } = light;
+    const { expression: lateRows } = late;
+    assert(lightRows.of === "rowsWhere" && lateRows.of === "rowsWhere");
+    const [two, lateNote] = [lightRows.value.object, lateRows.value.object];
+    const toTwo = new LinkValue<unknown>(two.link);
+    const joinedByAt = receipts.rowsJoinedWhere(parcels, sameAt);
+    const ofEachGroup = parcels.groupedBy("to").rowsOfEachGroup((group) => group);
+
+    it("are those declared by the object there, of each kind, read of the blobs that those give alone", async () => {
+      const toThere = parcels.rowsWhere("to", linkOfBlob(new TextEncoder().encode("there")));
+      const ofNoFields = heldBlobs.rowsOf(schema("Nothing", {}));
+      for (const { expression } of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
+        const read = await rowsDeclaredAt(readerOf(...expression.blobs), expression.object.link);
+        expect(read.expression).not.toBe(expression);
+        expect(read.expression.constructor).toBe(expression.constructor);
+        expect(read.expression).toEqual(expression);
+        expect(read.rowSchema.link).toBe(expression.rowSchema.link);
+        expect(read.expression.rowsRead).toEqual(expression.rowsRead);
+        expect(read.expression.blobs.map((bytes) => linkOf(bytes)).toSorted()).toEqual(
+          expression.blobs.map((bytes) => linkOf(bytes)).toSorted(),
+        );
+      }
+    });
+
+    it("are refused at a blob that is no object of a schema that declares rows, and at a link to no blob at hand", async () => {
+      const refusal = "is no object of a schema that declares rows";
+      await expect(declaredBy(aParcel.bytes, ...parcel.blobs)).rejects.toThrow(
+        `the blob at ${aParcel.link} ${refusal}`,
+      );
+      await expect(declaredBy(new TextEncoder().encode("there"))).rejects.toThrow(refusal);
+      await expect(declaredBy(parcel.bytes, rootSchema.bytes)).rejects.toThrow(`the blob at ${parcel.link} ${refusal}`);
+      await expect(rowsDeclaredAt(readerOf(), light.expression.object.link)).rejects.toThrow(
+        `no blob is given for ${light.expression.object.link}`,
+      );
+    });
+
+    it("are refused of an object that does not fit the schema it names, before what it links to is read", async () => {
+      const misfit = writtenAs(light, { rows: linkTo(parcels), field: 1, value: toTwo });
+      await expect(declaredBy(misfit)).rejects.toThrow("the data does not fit its schema");
+    });
+
+    it("are refused where a link leads to none of the rows, the schema or the object that their kind reads there", async () => {
+      const refusalOf = ({ link }: { readonly link: Link<unknown> }, told: string) =>
+        `rows are declared with a link to ${link}, which leads to no ${told}`;
+      const where = (rows: LinkValue<unknown>, value: LinkValue<unknown>) =>
+        writtenAs(light, { rows, field: "weight", value });
+      const sameFields = joinedByAt.expression.of === "rowsJoinedWhere" ? joinedByAt.expression.same[0] : undefined;
+      assert.exists(sameFields);
+      const values = "object of Link, String, Integer, Boolean";
+
+      await expect(
+        declaredBy(where(new LinkValue(aParcel.link), toTwo), aParcel.bytes, ...parcel.blobs, two.bytes),
+      ).rejects.toThrow(refusalOf(aParcel, "rows"));
+      await expect(declaredBy(where(toTwo, toTwo), two.bytes)).rejects.toThrow(refusalOf(two, "rows"));
+      await expect(declaredBy(where(linkTo(parcels), linkTo(heldBlobs)), ...blobsOf(parcels))).rejects.toThrow(
+        refusalOf(heldBlobs.expression.object, values),
+      );
+      await expect(
+        declaredBy(where(linkTo(parcels), new LinkValue(sameFields.link)), ...blobsOf(parcels), sameFields.bytes),
+      ).rejects.toThrow(refusalOf(sameFields, values));
+
+      const ofSchema = (rowSchema: LinkValue<unknown>) => writtenAs(parcels, { links: linkTo(heldBlobs), rowSchema });
+      await expect(
+        declaredBy(ofSchema(new LinkValue(aParcel.link)), ...blobsOf(heldBlobs), aParcel.bytes),
+      ).rejects.toThrow(refusalOf(aParcel, "schema of rows"));
+      await expect(
+        declaredBy(ofSchema(new LinkValue(rootSchema.link)), ...blobsOf(heldBlobs), rootSchema.bytes),
+      ).rejects.toThrow(refusalOf(rootSchema, "schema of rows"));
+      await expect(declaredBy(ofSchema(new LinkValue(parcel.link)), ...blobsOf(heldBlobs))).rejects.toThrow(
+        `no blob is given for ${parcel.link}`,
+      );
+
+      const givenOfParcels = writtenAs(ofEachGroup, { group: linkTo(parcels), rows: linkTo(parcels) });
+      await expect(declaredBy(givenOfParcels, ...blobsOf(parcels))).rejects.toThrow(
+        "rows of Parcel that are those of no group are told for it",
+      );
+    });
+
+    it("are refused as those declared here are, by the fields of the rows they read and by what they are told", async () => {
+      const noLinks = setOf<LinkValue<unknown>>([]);
+      const where = (field: string, value: EncodedObject) =>
+        declaredBy(
+          writtenAs(light, { rows: linkTo(parcels), field, value: new LinkValue(value.link) }),
+          ...blobsOf(parcels),
+          value.bytes,
+        );
+      await expect(where("nope", two)).rejects.toThrow("a row of Parcel has no field nope");
+      await expect(where("note", two)).rejects.toThrow("holds string under note, and the value given is not one");
+      await expect(where("weight", lateNote)).rejects.toThrow("the value given is not one");
+
+      const union = parcels.union(light);
+      await expect(declaredBy(writtenAs(union, { rows: noLinks }))).rejects.toThrow("no rows are told here");
+      await expect(
+        declaredBy(
+          writtenAs(union, { rows: setOf([linkTo(parcels), linkTo(receipts)]) }),
+          ...blobsOf(parcels, receipts),
+        ),
+      ).rejects.toThrow("the rows in a union are of one schema, and some of these are of another");
+      await expect(
+        declaredBy(
+          writtenAs(joinedByAt, { left: linkTo(receipts), right: linkTo(parcels), same: noLinks }),
+          ...blobsOf(receipts, parcels),
+        ),
+      ).rejects.toThrow("no two fields are told here");
+      await expect(
+        declaredBy(
+          writtenAs(destinations, { rows: linkTo(parcels), rowSchema: linkOfBlob(destination.bytes), taken: noLinks }),
+          ...blobsOf(parcels),
+          ...destination.blobs,
+        ),
+      ).rejects.toThrow("rows of Destination are not told what they take for to");
+    });
+
+    it("are refused where a function gives them of a schema with no fields, also as rows that other rows read", async () => {
+      const nothing = schema("Nothing", {});
+      const givenOfNothing = writtenAs(heldBlobs.rowsOfFunction(destinationOfBlob), {
+        links: linkTo(heldBlobs),
+        name: destinationOfBlob.name,
+        rowSchema: linkOfBlob(nothing.bytes),
+      });
+      const together = writtenAs(parcels.union(light), { rows: setOf([linkOfBlob(givenOfNothing)]) });
+      const blobsRead = [givenOfNothing, ...blobsOf(heldBlobs), ...nothing.blobs];
+      const refusal = "rows of Nothing hold no field, so they tell only whether there are any";
+      await expect(declaredBy(givenOfNothing, ...blobsRead)).rejects.toThrow(refusal);
+      await expect(declaredBy(together, ...blobsRead)).rejects.toThrow(refusal);
+    });
+
+    it("are refused where the rows they read are", async () => {
+      const ofNoField = writtenAs(light, { rows: linkTo(parcels), field: "nope", value: toTwo });
+      const within = writtenAs(parcels.rowsWithin("at", 0, 9), {
+        rows: linkOfBlob(ofNoField),
+        field: "at",
+        start: 0,
+        end: 9,
+      });
+      await expect(declaredBy(within, ofNoField, ...blobsOf(parcels), two.bytes)).rejects.toThrow(
+        "a row of Parcel has no field nope",
+      );
+    });
   });
 });
 

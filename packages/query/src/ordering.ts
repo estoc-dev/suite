@@ -1,6 +1,6 @@
 import { type EncodedObject, encodeObject, type LinkValue, type ValueMap } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { DeclaredRows } from "./declared-rows.ts";
+import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
 import { fieldOf } from "./row-fields.ts";
@@ -63,6 +63,10 @@ class RowsOrderedBy extends DeclaredRows<DataOf<typeof rowsOrderedByKind>> {
 }
 
 export type { RowsOrderedBy };
+
+export const kindsOfOrderedRows = {
+  rowsOrderedBy: kindOfRows(rowsOrderedByKind, RowsOrderedBy, Object.values(directedFieldSchemas)),
+};
 
 export function rowsOrderedBy(rows: RowsExpression, by: readonly OrderingField[]): RowsOrderedBy {
   const directedFields = by.map(({ field, direction }) => encodeObject(directedFieldSchemas[direction], { field }));

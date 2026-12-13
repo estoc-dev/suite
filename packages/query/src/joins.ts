@@ -8,7 +8,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, optional, schema, set, string } from "@estoc/schema";
-import { DeclaredRows } from "./declared-rows.ts";
+import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
@@ -139,6 +139,14 @@ class RowsLeftJoinedWhere extends RowsJoinedBySame {
 }
 
 export type { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
+
+export const kindsOfJoinedRows = {
+  rowsJoinedAt: kindOfRows(rowsJoinedAtKind, RowsJoinedAt),
+  rowsJoinedAtLinksOf: kindOfRows(rowsJoinedAtLinksOfKind, RowsJoinedAtLinksOf),
+  rowsJoinedAtClosureOf: kindOfRows(rowsJoinedAtClosureOfKind, RowsJoinedAtClosureOf),
+  rowsJoinedWhere: kindOfRows(rowsJoinedWhereKind, RowsJoinedWhere, [sameFieldsSchema]),
+  rowsLeftJoinedWhere: kindOfRows(rowsLeftJoinedWhereKind, RowsLeftJoinedWhere, [sameFieldsSchema]),
+};
 
 export function rowsJoinedAt(left: RowsExpression, field: string, right: RowsExpression): RowsJoinedAt {
   return new RowsJoinedAt(

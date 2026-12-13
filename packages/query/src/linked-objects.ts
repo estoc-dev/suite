@@ -14,10 +14,12 @@ export type VariantOf<S extends SchemasByName> = {
   readonly [N in keyof S & string]: { readonly of: N; readonly object: EncodedObject<DataOf<S[N]>> };
 }[keyof S & string];
 
-function linkedAt<T>(linked: ReadonlyMap<Link<unknown>, T>, link: Link<unknown>): T {
+const refusalOf = (link: Link<unknown>, told: string): Error =>
+  new Error(`rows are declared with a link to ${link}, which leads to no ${told}`);
+
+function linkedAt<T>(linked: ReadonlyMap<Link<unknown>, T>, link: Link<unknown>, told: string): T {
   const found = linked.get(link);
-  if (found === undefined)
-    throw new Error(`rows are declared with a link to ${link}, and nothing at hand is what it leads to`);
+  if (found === undefined) throw refusalOf(link, told);
   return found;
 }
 
@@ -37,21 +39,22 @@ export class LinkedObjects {
   }
 
   rowsAt({ link }: LinkValue<unknown>): RowsExpression {
-    return linkedAt(this.#rows, link);
+    return linkedAt(this.#rows, link, "rows");
   }
 
   schemaAt({ link }: LinkValue<unknown>): SchemaObject {
-    return linkedAt(this.#schemas, link);
+    return linkedAt(this.#schemas, link, "schema of rows");
   }
 
   variantAt<S extends SchemasByName>({ link }: LinkValue<unknown>, schemas: S): VariantOf<S> {
-    const object = linkedAt(this.#objects, link);
-    const of = Object.keys(schemas).find((name) => schemas[name]?.link === object.schema.link);
-    if (of === undefined)
-      throw new Error(
-        `rows are declared with a link to an object of ${object.schema.title}, where one of ${Object.values(schemas)
+    const object = this.#objects.get(link);
+    const of = Object.keys(schemas).find((name) => schemas[name]?.link === object?.schema.link);
+    if (object === undefined || of === undefined)
+      throw refusalOf(
+        link,
+        `object of ${Object.values(schemas)
           .map(({ title }) => title)
-          .join(", ")} is told`,
+          .join(", ")}`,
       );
     // why: two schemas of one link are one schema, which the compiler cannot tell.
     return { of, object } as VariantOf<S>;
@@ -69,7 +72,7 @@ export class LinkedObjects {
     return Array.from(linksIn(data)).flatMap((link) => {
       const [rows, object] = [this.#rows.get(link), this.#objects.get(link)];
       if (rows !== undefined) return rows.blobs;
-      return object === undefined ? linkedAt(this.#schemas, link).blobs : blobsOf(object);
+      return object === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(object);
     });
   }
 }

@@ -54,6 +54,7 @@ export {
   type TakenFields,
   type ValueComparedWith,
 } from "./rows.ts";
+export { rowsDeclaredAt } from "./rows-declared-at.ts";
 export {
   type HeldObjectData,
   heldObjectSchema,

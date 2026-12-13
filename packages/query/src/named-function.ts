@@ -8,7 +8,6 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
-import { requireFieldIn } from "./row-fields.ts";
 
 export interface HeldBlob {
   readonly link: Link<unknown>;
@@ -39,7 +38,6 @@ export class NamedFunction<F extends ValueMap> {
   // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a queryable holds functions
   // of any rows together.
   constructor(name: FunctionName, label: string, rows: SchemaObject<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
-    requireFieldIn(rows);
     this.name = name;
     this.label = label;
     this.rows = rows;

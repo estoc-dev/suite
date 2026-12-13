@@ -32,10 +32,10 @@ abstract class RowsJoined<
   readonly left: RowsExpression;
   readonly right: RowsExpression;
 
-  constructor(object: TypedObject<D>, linked: LinkedObjects) {
+  constructor(object: TypedObject<D>, linked: LinkedObjects, left: RowsExpression, right: RowsExpression) {
     super(object, linked);
-    this.left = linked.rowsAt(object.data.left);
-    this.right = linked.rowsAt(object.data.right);
+    this.left = left;
+    this.right = right;
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {
@@ -50,9 +50,14 @@ class RowsJoinedAt extends RowsJoined<DataOf<typeof rowsJoinedAtKind>> {
   readonly of = "rowsJoinedAt";
   readonly members = rowMembersOf(joinedRowSchema);
 
-  constructor(object: TypedObject<DataOf<typeof rowsJoinedAtKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    requireLinkAt(rowSchemaOf(this.left.members), object.data.field);
+  constructor(left: RowsExpression, field: string, right: RowsExpression) {
+    super(
+      encodeObject(rowsJoinedAtKind, { left: linkTo(left.object), field, right: linkTo(right.object) }),
+      new LinkedObjects([left, right]),
+      left,
+      right,
+    );
+    requireLinkAt(rowSchemaOf(left.members), field);
   }
 }
 
@@ -68,10 +73,10 @@ abstract class RowsReached extends DeclaredRows<DataOf<typeof rowsJoinedAtLinksO
   readonly left: RowsExpression;
   readonly members = rowMembersOf(joinedRowSchema);
 
-  constructor(object: TypedObject<DataOf<typeof rowsJoinedAtLinksOfKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.left = linked.rowsAt(object.data.left);
-    requireLinkAt(rowSchemaOf(this.left.members), object.data.field);
+  constructor(kind: SchemaObject<DataOf<typeof rowsJoinedAtLinksOfKind>>, left: RowsExpression, field: string) {
+    super(encodeObject(kind, { left: linkTo(left.object), field }), new LinkedObjects([left]));
+    this.left = left;
+    requireLinkAt(rowSchemaOf(left.members), field);
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {
@@ -81,10 +86,18 @@ abstract class RowsReached extends DeclaredRows<DataOf<typeof rowsJoinedAtLinksO
 
 class RowsJoinedAtLinksOf extends RowsReached {
   readonly of = "rowsJoinedAtLinksOf";
+
+  constructor(left: RowsExpression, field: string) {
+    super(rowsJoinedAtLinksOfKind, left, field);
+  }
 }
 
 class RowsJoinedAtClosureOf extends RowsReached {
   readonly of = "rowsJoinedAtClosureOf";
+
+  constructor(left: RowsExpression, field: string) {
+    super(rowsJoinedAtClosureOfKind, left, field);
+  }
 }
 
 /**
@@ -120,81 +133,94 @@ const rowsLeftJoinedWhereKind = schema("Rows Left Joined Where", { left: link(),
 abstract class RowsJoinedBySame extends RowsJoined<DataOf<typeof rowsJoinedWhereKind>> {
   readonly same: readonly SameFields[];
 
-  constructor(object: TypedObject<DataOf<typeof rowsJoinedWhereKind>>, linked: LinkedObjects) {
-    super(object, linked);
+  constructor(
+    kind: SchemaObject<DataOf<typeof rowsJoinedWhereKind>>,
+    left: RowsExpression,
+    right: RowsExpression,
+    same: readonly SameFields[],
+  ) {
+    const object = encodeObject(kind, {
+      left: linkTo(left.object),
+      right: linkTo(right.object),
+      same: setOf(same.map(linkTo)),
+    });
+    const linked = new LinkedObjects([left, right], same);
+    super(object, linked, left, right);
     this.same = object.data.same.map((sameFields) => linked.objectAt(sameFields, sameFieldsSchema));
     if (this.same.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
-    const [left, right] = [rowSchemaOf(this.left.members), rowSchemaOf(this.right.members)];
-    for (const { data } of this.same) requireFieldsJoined(left, right, data);
+    const [leftSchema, rightSchema] = [rowSchemaOf(left.members), rowSchemaOf(right.members)];
+    for (const { data } of this.same) requireFieldsJoined(leftSchema, rightSchema, data);
   }
 }
 
 class RowsJoinedWhere extends RowsJoinedBySame {
   readonly of = "rowsJoinedWhere";
   readonly members = rowMembersOf(joinedRowSchema);
+
+  constructor(left: RowsExpression, right: RowsExpression, same: readonly SameFields[]) {
+    super(rowsJoinedWhereKind, left, right, same);
+  }
 }
 
 class RowsLeftJoinedWhere extends RowsJoinedBySame {
   readonly of = "rowsLeftJoinedWhere";
   readonly members = rowMembersOf(leftJoinedRowSchema);
+
+  constructor(left: RowsExpression, right: RowsExpression, same: readonly SameFields[]) {
+    super(rowsLeftJoinedWhereKind, left, right, same);
+  }
 }
 
 export type { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
+const sameFieldsAt = (linked: LinkedObjects, same: readonly LinkValue<unknown>[]): SameFields[] =>
+  same.map((sameFields) => linked.objectAt(sameFields, sameFieldsSchema));
+
 export const kindsOfJoinedRows = {
-  rowsJoinedAt: kindOf(rowsJoinedAtKind, RowsJoinedAt),
-  rowsJoinedAtLinksOf: kindOf(rowsJoinedAtLinksOfKind, RowsJoinedAtLinksOf),
-  rowsJoinedAtClosureOf: kindOf(rowsJoinedAtClosureOfKind, RowsJoinedAtClosureOf),
-  rowsJoinedWhere: kindOf(rowsJoinedWhereKind, RowsJoinedWhere, [sameFieldsSchema]),
-  rowsLeftJoinedWhere: kindOf(rowsLeftJoinedWhereKind, RowsLeftJoinedWhere, [sameFieldsSchema]),
+  rowsJoinedAt: kindOf(
+    rowsJoinedAtKind,
+    ({ data }, linked) => new RowsJoinedAt(linked.rowsAt(data.left), data.field, linked.rowsAt(data.right)),
+  ),
+  rowsJoinedAtLinksOf: kindOf(
+    rowsJoinedAtLinksOfKind,
+    ({ data }, linked) => new RowsJoinedAtLinksOf(linked.rowsAt(data.left), data.field),
+  ),
+  rowsJoinedAtClosureOf: kindOf(
+    rowsJoinedAtClosureOfKind,
+    ({ data }, linked) => new RowsJoinedAtClosureOf(linked.rowsAt(data.left), data.field),
+  ),
+  rowsJoinedWhere: kindOf(
+    rowsJoinedWhereKind,
+    ({ data }, linked) =>
+      new RowsJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
+    [sameFieldsSchema],
+  ),
+  rowsLeftJoinedWhere: kindOf(
+    rowsLeftJoinedWhereKind,
+    ({ data }, linked) =>
+      new RowsLeftJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
+    [sameFieldsSchema],
+  ),
 };
 
-export function rowsJoinedAt(left: RowsExpression, field: string, right: RowsExpression): RowsJoinedAt {
-  return new RowsJoinedAt(
-    encodeObject(rowsJoinedAtKind, { left: linkTo(left.object), field, right: linkTo(right.object) }),
-    new LinkedObjects([left, right]),
-  );
-}
+export const rowsJoinedAt = (left: RowsExpression, field: string, right: RowsExpression): RowsJoinedAt =>
+  new RowsJoinedAt(left, field, right);
 
-export function rowsJoinedAtLinksOf(left: RowsExpression, field: string): RowsJoinedAtLinksOf {
-  return new RowsJoinedAtLinksOf(
-    encodeObject(rowsJoinedAtLinksOfKind, { left: linkTo(left.object), field }),
-    new LinkedObjects([left]),
-  );
-}
+export const rowsJoinedAtLinksOf = (left: RowsExpression, field: string): RowsJoinedAtLinksOf =>
+  new RowsJoinedAtLinksOf(left, field);
 
-export function rowsJoinedAtClosureOf(left: RowsExpression, field: string): RowsJoinedAtClosureOf {
-  return new RowsJoinedAtClosureOf(
-    encodeObject(rowsJoinedAtClosureOfKind, { left: linkTo(left.object), field }),
-    new LinkedObjects([left]),
-  );
-}
+export const rowsJoinedAtClosureOf = (left: RowsExpression, field: string): RowsJoinedAtClosureOf =>
+  new RowsJoinedAtClosureOf(left, field);
 
-const sidesJoinedBy = (left: RowsExpression, right: RowsExpression, same: readonly SameFields[]) => ({
-  left: linkTo(left.object),
-  right: linkTo(right.object),
-  same: setOf(same.map(linkTo)),
-});
-
-export function rowsJoinedWhere(
+export const rowsJoinedWhere = (
   left: RowsExpression,
   right: RowsExpression,
   same: readonly SameFields[],
-): RowsJoinedWhere {
-  return new RowsJoinedWhere(
-    encodeObject(rowsJoinedWhereKind, sidesJoinedBy(left, right, same)),
-    new LinkedObjects([left, right], same),
-  );
-}
+): RowsJoinedWhere => new RowsJoinedWhere(left, right, same);
 
-export function rowsLeftJoinedWhere(
+export const rowsLeftJoinedWhere = (
   left: RowsExpression,
   right: RowsExpression,
   same: readonly SameFields[],
-): RowsLeftJoinedWhere {
-  return new RowsLeftJoinedWhere(
-    encodeObject(rowsLeftJoinedWhereKind, sidesJoinedBy(left, right, same)),
-    new LinkedObjects([left, right], same),
-  );
-}
+): RowsLeftJoinedWhere => new RowsLeftJoinedWhere(left, right, same);

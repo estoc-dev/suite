@@ -13,9 +13,9 @@ abstract class RowsOfCollection<
 > extends DeclaredRows<D> {
   readonly collection: RowsExpression;
 
-  constructor(object: TypedObject<D>, linked: LinkedObjects) {
+  constructor(object: TypedObject<D>, linked: LinkedObjects, collection: RowsExpression) {
     super(object, linked);
-    this.collection = linked.rowsAt(object.data.collection);
+    this.collection = collection;
   }
 
   rowsLinkedAt(_field: string): RowsExpression | undefined {
@@ -34,11 +34,15 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>>
   readonly rowSchema: SchemaObject;
   readonly members: Members;
 
-  constructor(object: TypedObject<DataOf<typeof rowsOfFunctionKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.rowSchema = linked.schemaAt(object.data.rowSchema);
-    requireFieldIn(this.rowSchema);
-    this.members = rowMembersOf(this.rowSchema);
+  constructor(collection: RowsExpression, name: string, rowSchema: SchemaObject) {
+    super(
+      encodeObject(rowsOfFunctionKind, { collection: linkTo(collection.object), name, rowSchema: linkTo(rowSchema) }),
+      new LinkedObjects([collection], [], [rowSchema]),
+      collection,
+    );
+    this.rowSchema = rowSchema;
+    requireFieldIn(rowSchema);
+    this.members = rowMembersOf(rowSchema);
   }
 }
 
@@ -49,6 +53,14 @@ class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
   readonly of = "linkRows";
   readonly members = rowMembersOf(linkSchema);
 
+  constructor(collection: RowsExpression) {
+    super(
+      encodeObject(linkRowsKind, { collection: linkTo(collection.object) }),
+      new LinkedObjects([collection]),
+      collection,
+    );
+  }
+
   override rowsLinkedAt(field: string): RowsExpression | undefined {
     return field === "link" ? this.collection : undefined;
   }
@@ -57,23 +69,17 @@ class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
 export type { LinkRows, RowsOfFunction };
 
 export const kindsOfRowsOfCollection = {
-  rowsOfFunction: kindOf(rowsOfFunctionKind, RowsOfFunction),
-  linkRows: kindOf(linkRowsKind, LinkRows),
+  rowsOfFunction: kindOf(
+    rowsOfFunctionKind,
+    ({ data }, linked) =>
+      new RowsOfFunction(linked.rowsAt(data.collection), data.name, linked.schemaAt(data.rowSchema)),
+  ),
+  linkRows: kindOf(linkRowsKind, ({ data }, linked) => new LinkRows(linked.rowsAt(data.collection))),
 };
 
-export function rowsOfFunction<F extends ValueMap>(
+export const rowsOfFunction = <F extends ValueMap>(
   collection: RowsExpression,
   { name, rows }: NamedFunction<F>,
-): RowsOfFunction {
-  return new RowsOfFunction(
-    encodeObject(rowsOfFunctionKind, { collection: linkTo(collection.object), name, rowSchema: linkTo(rows) }),
-    new LinkedObjects([collection], [], [rows]),
-  );
-}
+): RowsOfFunction => new RowsOfFunction(collection, name, rows);
 
-export function linkRows(collection: RowsExpression): LinkRows {
-  return new LinkRows(
-    encodeObject(linkRowsKind, { collection: linkTo(collection.object) }),
-    new LinkedObjects([collection]),
-  );
-}
+export const linkRows = (collection: RowsExpression): LinkRows => new LinkRows(collection);

@@ -1,4 +1,4 @@
-import { encodeObject, type TypedObject } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { DeclaredRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -14,12 +14,15 @@ class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
   readonly memberFunction: MemberFunction;
   readonly members: Members;
 
-  constructor(object: TypedObject<DataOf<typeof membersOfKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.collection = linked.rowsAt(object.data.collection);
-    this.memberFunction = linked.functionAt(object.data.function);
-    this.members = this.memberFunction.membersGiven;
-    const { membersTaken } = this.memberFunction;
+  constructor(collection: RowsExpression, memberFunction: MemberFunction) {
+    super(
+      encodeObject(membersOfKind, { collection: linkTo(collection.object), function: linkTo(memberFunction.object) }),
+      new LinkedObjects([collection], [], [], [memberFunction]),
+    );
+    this.collection = collection;
+    this.memberFunction = memberFunction;
+    this.members = memberFunction.membersGiven;
+    const { membersTaken } = memberFunction;
     if (!isWithin(this.collection.members, membersTaken))
       throw new Error(
         `${membersTold(this.members)} are given of ${membersTold(membersTaken)}, and these are ${membersTold(this.collection.members)}`,
@@ -33,10 +36,12 @@ class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
 
 export type { MembersOf };
 
-export const kindsOfMembersOf = { membersOf: kindOf(membersOfKind, MembersOf) };
+export const kindsOfMembersOf = {
+  membersOf: kindOf(
+    membersOfKind,
+    ({ data }, linked) => new MembersOf(linked.rowsAt(data.collection), linked.functionAt(data.function)),
+  ),
+};
 
 export const membersOf = (collection: RowsExpression, memberFunction: MemberFunction): MembersOf =>
-  new MembersOf(
-    encodeObject(membersOfKind, { collection: linkTo(collection.object), function: linkTo(memberFunction.object) }),
-    new LinkedObjects([collection], [], [], [memberFunction]),
-  );
+  new MembersOf(collection, memberFunction);

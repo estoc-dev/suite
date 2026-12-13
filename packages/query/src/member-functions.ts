@@ -46,6 +46,10 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof objectOfBlobKind>> {
   readonly membersTaken = blobMembers;
   readonly membersGiven = objectMembers;
 
+  constructor() {
+    super(encodeObject(objectOfBlobKind, {}), new LinkedObjects([]));
+  }
+
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);
     return object === undefined ? [] : [object];
@@ -60,10 +64,10 @@ class RowOfSchema extends DeclaredFunction<DataOf<typeof rowOfSchemaKind>> {
   readonly rowSchema: SchemaObject;
   readonly membersGiven: Members;
 
-  constructor(object: TypedObject<DataOf<typeof rowOfSchemaKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.rowSchema = linked.schemaAt(object.data.rowSchema);
-    this.membersGiven = rowMembersOf(this.rowSchema);
+  constructor(rowSchema: SchemaObject) {
+    super(encodeObject(rowOfSchemaKind, { rowSchema: linkTo(rowSchema) }), new LinkedObjects([], [], [rowSchema]));
+    this.rowSchema = rowSchema;
+    this.membersGiven = rowMembersOf(rowSchema);
   }
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
@@ -83,6 +87,10 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObje
   readonly membersTaken = objectMembers;
   readonly membersGiven = rowMembersOf(heldObjectSchema);
 
+  constructor() {
+    super(encodeObject(heldObjectOfObjectKind, {}), new LinkedObjects([]));
+  }
+
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);
     if (object === undefined) return [];
@@ -95,20 +103,13 @@ export type MemberFunction = ObjectOfBlob | RowOfSchema | HeldObjectOfObject;
 export type { HeldObjectOfObject, ObjectOfBlob, RowOfSchema };
 
 export const kindsOfMemberFunctions = {
-  objectOfBlob: kindOf(objectOfBlobKind, ObjectOfBlob),
-  rowOfSchema: kindOf(rowOfSchemaKind, RowOfSchema),
-  heldObjectOfObject: kindOf(heldObjectOfObjectKind, HeldObjectOfObject),
+  objectOfBlob: kindOf(objectOfBlobKind, () => new ObjectOfBlob()),
+  rowOfSchema: kindOf(rowOfSchemaKind, ({ data }, linked) => new RowOfSchema(linked.schemaAt(data.rowSchema))),
+  heldObjectOfObject: kindOf(heldObjectOfObjectKind, () => new HeldObjectOfObject()),
 };
 
-export const objectOfBlob: ObjectOfBlob = new ObjectOfBlob(encodeObject(objectOfBlobKind, {}), new LinkedObjects([]));
+export const objectOfBlob: ObjectOfBlob = new ObjectOfBlob();
 
-export const rowOfSchema = (rowSchema: SchemaObject): RowOfSchema =>
-  new RowOfSchema(
-    encodeObject(rowOfSchemaKind, { rowSchema: linkTo(rowSchema) }),
-    new LinkedObjects([], [], [rowSchema]),
-  );
+export const rowOfSchema = (rowSchema: SchemaObject): RowOfSchema => new RowOfSchema(rowSchema);
 
-export const heldObjectOfObject: HeldObjectOfObject = new HeldObjectOfObject(
-  encodeObject(heldObjectOfObjectKind, {}),
-  new LinkedObjects([]),
-);
+export const heldObjectOfObject: HeldObjectOfObject = new HeldObjectOfObject();

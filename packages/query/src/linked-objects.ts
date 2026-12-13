@@ -112,9 +112,14 @@ export interface Kind<T> {
   declaredBy(blob: Bytes<never>, linkedBy: (object: TypedObject) => Promise<LinkedObjects>): Promise<T>;
 }
 
+/**
+ * why: `declaredOf` makes what is declared of what the links of the object read lead to and of its other
+ * fields, as where it is first declared, and so writes the object again. That object is the one read, as an
+ * object is read of no bytes but those it is written to.
+ */
 export function kindOf<D extends ValueMap, T>(
   schema: SchemaObject<D>,
-  Declaration: new (object: TypedObject<D>, linked: LinkedObjects) => T,
+  declaredOf: (object: TypedObject<D>, linked: LinkedObjects) => T,
   schemasLinked: readonly SchemaObject[] = [],
 ): Kind<T> {
   return {
@@ -122,7 +127,7 @@ export function kindOf<D extends ValueMap, T>(
     schemasLinked,
     async declaredBy(blob, linkedBy) {
       const object = new TypedObject(blob, schema);
-      return new Declaration(object, await linkedBy(object));
+      return declaredOf(object, await linkedBy(object));
     },
   };
 }

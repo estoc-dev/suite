@@ -47,11 +47,17 @@ class RowsOrderedBy extends DeclaredRows<DataOf<typeof rowsOrderedByKind>> {
   readonly members = rowMembersOf(orderedRowSchema);
   readonly by: readonly DirectedField[];
 
-  constructor(object: TypedObject<DataOf<typeof rowsOrderedByKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.rows = linked.rowsAt(object.data.rows);
-    this.by = object.data.by.map((directedField) => linked.variantAt(directedField, directedFieldSchemas));
-    const rowSchema = rowSchemaOf(this.rows.members);
+  constructor(rows: RowsExpression, by: readonly DirectedField[]) {
+    super(
+      encodeObject(rowsOrderedByKind, { rows: linkTo(rows.object), by: by.map(({ object }) => linkTo(object)) }),
+      new LinkedObjects(
+        [rows],
+        by.map(({ object }) => object),
+      ),
+    );
+    this.rows = rows;
+    this.by = by;
+    const rowSchema = rowSchemaOf(rows.members);
     for (const directedField of this.by) fieldOf(rowSchema, directedField.object.data.field);
   }
 
@@ -67,13 +73,21 @@ class RowsOrderedBy extends DeclaredRows<DataOf<typeof rowsOrderedByKind>> {
 export type { RowsOrderedBy };
 
 export const kindsOfOrderedRows = {
-  rowsOrderedBy: kindOf(rowsOrderedByKind, RowsOrderedBy, Object.values(directedFieldSchemas)),
+  rowsOrderedBy: kindOf(
+    rowsOrderedByKind,
+    ({ data }, linked) =>
+      new RowsOrderedBy(
+        linked.rowsAt(data.rows),
+        data.by.map((directedField) => linked.variantAt(directedField, directedFieldSchemas)),
+      ),
+    Object.values(directedFieldSchemas),
+  ),
 };
 
-export function rowsOrderedBy(rows: RowsExpression, by: readonly OrderingField[]): RowsOrderedBy {
-  const directedFields = by.map(({ field, direction }) => encodeObject(directedFieldSchemas[direction], { field }));
-  return new RowsOrderedBy(
-    encodeObject(rowsOrderedByKind, { rows: linkTo(rows.object), by: directedFields.map(linkTo) }),
-    new LinkedObjects([rows], directedFields),
-  );
-}
+const directedFieldOf = ({ field, direction }: OrderingField): DirectedField => ({
+  of: direction,
+  object: encodeObject(directedFieldSchemas[direction], { field }),
+});
+
+export const rowsOrderedBy = (rows: RowsExpression, by: readonly OrderingField[]): RowsOrderedBy =>
+  new RowsOrderedBy(rows, by.map(directedFieldOf));

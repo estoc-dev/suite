@@ -1,4 +1,4 @@
-import { encodeObject, type SchemaObject, type TypedObject, typeNameOf } from "@estoc/object";
+import { encodeObject, type LinkValue, type SchemaObject, typeNameOf } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { DeclaredRows, distinctGroupsOf } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -27,9 +27,9 @@ const rowsOfGroupKind = schema("Rows Of Group", { rows: link(), field: string() 
 class RowsOfGroup extends KeptRows<DataOf<typeof rowsOfGroupKind>> {
   readonly of = "rowsOfGroup";
 
-  constructor(object: TypedObject<DataOf<typeof rowsOfGroupKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    requireKeyAt(rowSchemaOf(this.members), object.data.field);
+  constructor(rows: RowsExpression, field: string) {
+    super(encodeObject(rowsOfGroupKind, { rows: linkTo(rows.object), field }), new LinkedObjects([rows]), rows);
+    requireKeyAt(rowSchemaOf(this.members), field);
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {
@@ -45,16 +45,14 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
   readonly rows: RowsExpression;
   readonly members: Members;
 
-  constructor(object: TypedObject<DataOf<typeof rowsOfEachGroupKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    const group = linked.rowsAt(object.data.group);
-    if (group.of !== "rowsOfGroup")
-      throw new Error(
-        `rows are given of each group, and ${membersTold(group.members)} that are those of no group are told for it`,
-      );
+  constructor(group: RowsOfGroup, rows: RowsExpression) {
+    super(
+      encodeObject(rowsOfEachGroupKind, { group: linkTo(group.object), rows: linkTo(rows.object) }),
+      new LinkedObjects([group, rows]),
+    );
     this.group = group;
-    this.rows = linked.rowsAt(object.data.rows);
-    this.members = this.rows.members;
+    this.rows = rows;
+    this.members = rows.members;
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {
@@ -68,9 +66,21 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
 
 export type { RowsOfEachGroup, RowsOfGroup };
 
+function groupAt(linked: LinkedObjects, link: LinkValue<unknown>): RowsOfGroup {
+  const group = linked.rowsAt(link);
+  if (group.of !== "rowsOfGroup")
+    throw new Error(
+      `rows are given of each group, and ${membersTold(group.members)} that are those of no group are told for it`,
+    );
+  return group;
+}
+
 export const kindsOfGroupRows = {
-  rowsOfGroup: kindOf(rowsOfGroupKind, RowsOfGroup),
-  rowsOfEachGroup: kindOf(rowsOfEachGroupKind, RowsOfEachGroup),
+  rowsOfGroup: kindOf(rowsOfGroupKind, ({ data }, linked) => new RowsOfGroup(linked.rowsAt(data.rows), data.field)),
+  rowsOfEachGroup: kindOf(
+    rowsOfEachGroupKind,
+    ({ data }, linked) => new RowsOfEachGroup(groupAt(linked, data.group), linked.rowsAt(data.rows)),
+  ),
 };
 
 export function rowsOfEachGroup(
@@ -78,13 +88,6 @@ export function rowsOfEachGroup(
   field: string,
   rowsGivenOf: (group: RowsOfGroup) => RowsExpression,
 ): RowsOfEachGroup {
-  const group = new RowsOfGroup(
-    encodeObject(rowsOfGroupKind, { rows: linkTo(rows.object), field }),
-    new LinkedObjects([rows]),
-  );
-  const rowsGiven = rowsGivenOf(group);
-  return new RowsOfEachGroup(
-    encodeObject(rowsOfEachGroupKind, { group: linkTo(group.object), rows: linkTo(rowsGiven.object) }),
-    new LinkedObjects([group, rowsGiven]),
-  );
+  const group = new RowsOfGroup(rows, field);
+  return new RowsOfEachGroup(group, rowsGivenOf(group));
 }

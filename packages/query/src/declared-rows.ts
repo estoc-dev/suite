@@ -12,9 +12,10 @@ export const distinctGroupsOf = (groups: readonly RowsOfGroup[]): RowsOfGroup[] 
 /**
  * - why: a private field, and the class of each kind exported as a type alone, so the compiler takes no
  *   object written out for rows declared.
- * - why: made of the object that declares them and of what its links lead to, and of nothing else, so rows
- *   hold what their object tells alone. The class of each kind holds each field that the object names to
- *   the rows it links to, and a queryable reads them without checking them again.
+ * - why: made of the rows, functions and objects they are declared of and of their other fields, and their
+ *   object is written of those, so rows hold what their object tells alone. The class of each kind holds
+ *   each field that the object names to the rows it links to, and a queryable reads them without checking
+ *   them again.
  */
 export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;

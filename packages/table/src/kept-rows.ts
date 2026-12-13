@@ -7,7 +7,7 @@ import type { Statement } from "./statement.ts";
 type KeptRows = Extract<RowsExpression, { readonly of: "rowsWhere" | "rowsWithin" | "rowsAtMost" | "rowsLacking" }>;
 
 export function sqlRowsKept(expression: KeptRows, statement: Statement): Sql {
-  const rows = statement.nameRows(expression.rows);
+  const rows = statement.nameRows(expression.rows.expression);
   switch (expression.of) {
     case "rowsWithin": {
       const { field, start, end } = expression.object.data;

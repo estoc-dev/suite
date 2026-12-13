@@ -90,11 +90,11 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
     case "rowsUnion":
       return sqlRowsPutTogether(
         expression,
-        expression.rows.map((rows) => statement.nameRows(rows)),
+        expression.rows.map((rows) => statement.nameRows(rows.expression)),
         statement,
       );
     case "rowsOfEachGroup":
-      return sqlRowsPutTogether(expression, [statement.nameRows(expression.rows)], statement);
+      return sqlRowsPutTogether(expression, [statement.nameRows(expression.rows.expression)], statement);
     case "rowsTaking":
       return sqlLinked(expression, sqlRowsTaken(expression, statement));
     case "rowsJoinedAt":

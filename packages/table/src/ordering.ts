@@ -9,7 +9,7 @@ type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
  * why: rows that hold the same under each field of `by` go by their other fields, so they are in one
  * order each time they are read. They go by their links last, as a schema may have no field to go by.
  */
-export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement): Sql {
+export function sqlRowsOrdered({ rows: { expression: rows }, by }: OrderedRows, statement: Statement): Sql {
   const others = fieldNamesOfMembers(rows.members).filter((name) =>
     by.every(({ object }) => object.data.field !== name),
   );

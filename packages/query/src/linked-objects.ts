@@ -9,8 +9,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
-import type { RowsExpression } from "./expression.ts";
+import type { Blobs, Rows } from "./collection.ts";
 import type { MemberFunction } from "./member-functions.ts";
+import { rowSchemaOf } from "./members.ts";
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
 
@@ -34,25 +35,34 @@ function linkedAt<T>(linked: ReadonlyMap<Link<unknown>, T>, link: Link<unknown>,
 }
 
 export class LinkedObjects {
-  readonly #rows: ReadonlyMap<Link<unknown>, RowsExpression>;
+  readonly #collections: ReadonlyMap<Link<unknown>, Blobs>;
   readonly #objects: ReadonlyMap<Link<unknown>, TypedObject>;
   readonly #schemas: ReadonlyMap<Link<unknown>, SchemaObject>;
   readonly #functions: ReadonlyMap<Link<unknown>, MemberFunction>;
 
   constructor(
-    rows: Iterable<RowsExpression>,
+    collections: Iterable<Blobs>,
     objects: Iterable<TypedObject> = [],
     schemas: Iterable<SchemaObject> = [],
     functions: Iterable<MemberFunction> = [],
   ) {
-    this.#rows = new Map(Array.from(rows, (each) => [each.object.link, each]));
+    this.#collections = new Map(Array.from(collections, (each) => [each.expression.object.link, each]));
     this.#objects = new Map(Array.from(objects, (each) => [each.link, each]));
     this.#schemas = new Map(Array.from(schemas, (each) => [each.link, each]));
     this.#functions = new Map(Array.from(functions, (each) => [each.object.link, each]));
   }
 
-  rowsAt({ link }: LinkValue<unknown>): RowsExpression {
-    return linkedAt(this.#rows, link, "rows");
+  collectionAt({ link }: LinkValue<unknown>): Blobs {
+    return linkedAt(this.#collections, link, "rows");
+  }
+
+  /** must: ask it of collections read alone, as one declared here may be of a class wider than its members tell. */
+  rowsAt(link: LinkValue<unknown>): Rows<ValueMap> {
+    const collection = this.collectionAt(link);
+    rowSchemaOf(collection.expression.members);
+    // why: the members are asked and not the class, as the module of the classes reads this one as it loads. A
+    // collection read is made of the class its members tell.
+    return collection as Rows<ValueMap>;
   }
 
   schemaAt({ link }: LinkValue<unknown>): SchemaObject {
@@ -81,8 +91,8 @@ export class LinkedObjects {
     return this.variantAt(link, { schema }).object;
   }
 
-  rowsLinkedBy({ data }: TypedObject): RowsExpression[] {
-    return Array.from(linksIn(data)).flatMap((link) => this.#rows.get(link) ?? []);
+  rowsLinkedBy({ data }: TypedObject): Blobs[] {
+    return Array.from(linksIn(data)).flatMap((link) => this.#collections.get(link) ?? []);
   }
 
   /**
@@ -91,7 +101,7 @@ export class LinkedObjects {
    */
   blobsWith(object: TypedObject): Bytes<unknown>[] {
     const linked = Array.from(linksIn(object.data)).flatMap<Bytes<unknown>>((link) => {
-      const declared = this.#rows.get(link) ?? this.#functions.get(link);
+      const declared = this.#collections.get(link)?.expression ?? this.#functions.get(link);
       if (declared !== undefined) return declared.blobs;
       const linkedObject = this.#objects.get(link);
       return linkedObject === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(linkedObject);

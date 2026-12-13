@@ -37,7 +37,11 @@ function sqlMembersGivenAmong(
 }
 
 export function sqlMembersOf(expression: MembersOf, statement: Statement): Sql {
-  const { collection, memberFunction, members } = expression;
+  const {
+    collection: { expression: collection },
+    memberFunction,
+    members,
+  } = expression;
   if (readsFieldsBesideLinks(expression)) return sqlRowsBesideLinks(collection, rowSchemaOf(members), statement);
   return sqlMembersGivenAmong(collection, tableOfMembersGiven(memberFunction), members, statement);
 }
@@ -45,7 +49,7 @@ export function sqlMembersOf(expression: MembersOf, statement: Statement): Sql {
 type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>;
 
 export function sqlRowsOfFunction(
-  { collection, object, rowSchema, members }: RowsOfFunction,
+  { collection: { expression: collection }, object, rowSchema, members }: RowsOfFunction,
   statement: Statement,
 ): Sql {
   const table = tableOfFunction(statement.functions.functionNamed(object.data.name, rowSchema));
@@ -54,7 +58,7 @@ export function sqlRowsOfFunction(
 
 type LinkRows = Extract<RowsExpression, { readonly of: "linkRows" }>;
 
-export function sqlLinkRows({ collection }: LinkRows, statement: Statement): Sql {
+export function sqlLinkRows({ collection: { expression: collection } }: LinkRows, statement: Statement): Sql {
   const linking = verbatim("linking");
   const columns = [
     ...columnsLinkedAt("link", collection, linking),

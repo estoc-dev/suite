@@ -1,5 +1,5 @@
 import type { Bytes, TypedObject, ValueMap } from "@estoc/object";
-import type { RowsExpression } from "./expression.ts";
+import type { Blobs } from "./collection.ts";
 import type { RowsOfGroup } from "./groups.ts";
 import type { LinkedObjects } from "./linked-objects.ts";
 import type { Members } from "./members.ts";
@@ -12,16 +12,16 @@ export const distinctGroupsOf = (groups: readonly RowsOfGroup[]): RowsOfGroup[] 
 /**
  * - why: a private field, and the class of each kind exported as a type alone, so the compiler takes no
  *   object written out for rows declared.
- * - why: made of the rows, functions and objects they are declared of and of their other fields, and their
- *   object is written of those, so rows hold what their object tells alone. The class of each kind holds
- *   each field that the object names to the rows it links to, and a queryable reads them without checking
- *   them again.
+ * - why: made of the collections, functions and objects they are declared of and of their other fields, and
+ *   their object is written of those, so rows hold what their object tells alone. The class of each kind
+ *   holds each field that the object names to the collection it links to, and a queryable reads them
+ *   without checking them again.
  */
 export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly members: Members;
   readonly object: TypedObject<D>;
-  readonly rowsRead: readonly RowsExpression[];
+  readonly rowsRead: readonly Blobs[];
   readonly #groupsRead: readonly RowsOfGroup[];
   readonly #linkedObjects: LinkedObjects;
 
@@ -29,7 +29,7 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
     this.object = object;
     this.#linkedObjects = linked;
     this.rowsRead = linked.rowsLinkedBy(object);
-    this.#groupsRead = distinctGroupsOf(this.rowsRead.flatMap((rows) => rows.groupsRead));
+    this.#groupsRead = distinctGroupsOf(this.rowsRead.flatMap((rows) => rows.expression.groupsRead));
   }
 
   get groupsRead(): readonly RowsOfGroup[] {
@@ -40,9 +40,9 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
     return this.#linkedObjects.blobsWith(this.object);
   }
 
-  abstract rowsLinkedAt(field: string): RowsExpression | undefined;
+  abstract rowsLinkedAt(field: string): Blobs | undefined;
 
-  get rowsKeptOf(): RowsExpression | undefined {
+  get rowsKeptOf(): Blobs | undefined {
     return undefined;
   }
 

@@ -1,4 +1,4 @@
-import type { EncodedObject, Schema } from "@estoc/object";
+import type { Schema, TypedObject } from "@estoc/object";
 import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 export const blobCall = {
@@ -18,14 +18,14 @@ export type OrderingFieldData = DataOf<typeof orderingFieldSchema>;
 export const listSchema = schema("List", {
   name: string(),
   rows: link<Schema>(),
-  order: array(link<EncodedObject<OrderingFieldData>>()),
+  order: array(link<TypedObject<OrderingFieldData>>()),
 });
 
 export type ListData = DataOf<typeof listSchema>;
 
 export const listsCall = {
   parameters: schema("Lists Parameters", {}),
-  result: schema("Lists Result", { lists: array(link<EncodedObject<ListData>>()) }),
+  result: schema("Lists Result", { lists: array(link<TypedObject<ListData>>()) }),
 };
 
 export const pageCall = {
@@ -39,7 +39,7 @@ export const pageCall = {
     start: integer(),
     rowCount: integer(),
     blobCount: integer(),
-    rows: array(link<EncodedObject>()),
+    rows: array(link<TypedObject>()),
   }),
 };
 
@@ -79,19 +79,19 @@ export type ActionTargetData = DataOf<typeof actionTargetSchema>;
 export const actionSchema = schema("Action", {
   request: link<Schema>(),
   result: link<Schema>(),
-  targets: set(link<EncodedObject<ActionTargetData>>()),
+  targets: set(link<TypedObject<ActionTargetData>>()),
 });
 
 export type ActionData = DataOf<typeof actionSchema>;
 
 export const actionsCall = {
   parameters: schema("Actions Parameters", {}),
-  result: schema("Actions Result", { actions: array(link<EncodedObject<ActionData>>()) }),
+  result: schema("Actions Result", { actions: array(link<TypedObject<ActionData>>()) }),
 };
 
 export const performCall = {
-  parameters: schema("Perform Parameters", { request: link<EncodedObject>() }),
-  result: schema("Perform Result", { result: link<EncodedObject>(), commits: array(link()) }),
+  parameters: schema("Perform Parameters", { request: link<TypedObject>() }),
+  result: schema("Perform Result", { result: link<TypedObject>(), commits: array(link()) }),
 };
 
 export const growthCall = {

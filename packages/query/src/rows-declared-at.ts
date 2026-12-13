@@ -1,7 +1,6 @@
 import {
   type Bytes,
   decodeSchemaObject,
-  EncodedObject,
   type Link,
   linksIn,
   namedSchemaOf,
@@ -9,6 +8,7 @@ import {
   readBlob,
   rootSchema,
   type SchemaObject,
+  TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { kindsOfBlobRows } from "./blob-rows.ts";
@@ -47,10 +47,10 @@ const kindOfSchema = (schemaNamed: Link<unknown> | undefined): KindOfRows<RowsEx
 async function objectsLinkedBy(
   reader: Reader,
   { schemasLinked }: KindOfRows,
-  { data }: EncodedObject,
+  { data }: TypedObject,
 ): Promise<LinkedObjects> {
   const rows: RowsExpression[] = [];
-  const objects: EncodedObject[] = [];
+  const objects: TypedObject[] = [];
   const schemas: SchemaObject[] = [];
   for (const link of linksIn(data)) {
     const blob = await readBlob(reader, link);
@@ -58,7 +58,7 @@ async function objectsLinkedBy(
     const kind = kindOfSchema(schemaNamed);
     const schemaLinked = schemasLinked.find((schema) => schema.link === schemaNamed);
     if (kind !== undefined) rows.push(await rowsOfKind(reader, kind, blob));
-    else if (schemaLinked !== undefined) objects.push(new EncodedObject(blob, schemaLinked));
+    else if (schemaLinked !== undefined) objects.push(new TypedObject(blob, schemaLinked));
     else if (schemaNamed === rootSchema.link) schemas.push(decodeSchemaObject(blob));
   }
   return new LinkedObjects(rows, objects, schemas);

@@ -1,6 +1,6 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
-import { type EncodedObject, type Link, readBlob, readObject, schemaOf } from "@estoc/object";
+import { type Link, readBlob, readObject, schemaOf, type TypedObject } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Accounts } from "./accounts.ts";
@@ -102,7 +102,7 @@ class MailboxService {
   }
 
   async #acceptOffer(request: Request, id: string): Promise<Response> {
-    const offer = id as Link<EncodedObject>;
+    const offer = id as Link<TypedObject>;
     const reading = await this.#tasks.reading();
     if (schemaOf(await readBlob(reading, offer)) === accountOfferSchema.link) return this.#openAccount(request, offer);
     return this.#openMailbox(request, await readObject(reading, offer, mailboxOfferSchema));
@@ -120,7 +120,7 @@ class MailboxService {
     return receiveSignedRequest(bundle.link, bundle, this.#tasks);
   }
 
-  async #openAccount(request: Request, offer: Link<EncodedObject>): Promise<Response> {
+  async #openAccount(request: Request, offer: Link<TypedObject>): Promise<Response> {
     const received = await this.#receiveSigned(request);
     const { identifier, acknowledgement } = await this.#tasks.run(
       new AcknowledgeAccountTask(this.#notary, received, offer),
@@ -129,7 +129,7 @@ class MailboxService {
     return this.#answerWith(acknowledgement, isNew ? 201 : 200);
   }
 
-  async #openMailbox(request: Request, offer: EncodedObject<MailboxOfferData>): Promise<Response> {
+  async #openMailbox(request: Request, offer: TypedObject<MailboxOfferData>): Promise<Response> {
     const received = await this.#receiveSigned(request);
     const { mailbox, isOpen } = await this.#tasks.run(
       new AcknowledgeMailboxTask(this.#notary, this.#accounts, this.#mailboxes, received, offer),

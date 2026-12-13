@@ -1,11 +1,11 @@
 import type { SignatureData } from "@estoc/identity";
-import type { EncodedObject } from "@estoc/object";
+import type { TypedObject } from "@estoc/object";
 import { array, bytes, link, schema } from "@estoc/schema";
 
 export const ARRIVALS_SUFFIX = "/arrivals";
 
 /** must: attach the signature with the blobs that it carries and the object that it signs. */
-const signatureLink = link<EncodedObject<SignatureData>>();
+const signatureLink = link<TypedObject<SignatureData>>();
 
 export const pickUpCall = {
   parameters: schema("Pick Up Parameters", { request: signatureLink }),

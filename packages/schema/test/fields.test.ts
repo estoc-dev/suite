@@ -1,4 +1,4 @@
-import { type EncodedObject, type LinkValue, type SetValue, setOf } from "@estoc/object";
+import { type LinkValue, type SetValue, setOf, type TypedObject } from "@estoc/object";
 import { describe, expectTypeOf, it } from "vitest";
 import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "../src/index.ts";
 
@@ -11,8 +11,8 @@ const note = schema("Note", {
   tags: set(string()),
 });
 
-interface Identity extends EncodedObject<DataOf<typeof identity>> {}
-interface SignedIdentity extends EncodedObject<DataOf<typeof signedIdentity>> {}
+interface Identity extends TypedObject<DataOf<typeof identity>> {}
+interface SignedIdentity extends TypedObject<DataOf<typeof signedIdentity>> {}
 const identity = schema("Identity", { at: integer(), prior: optional(link<SignedIdentity>()) });
 const signedIdentity = schema("Signed Identity", { identity: link<Identity>(), signature: bytes() });
 

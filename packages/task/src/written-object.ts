@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, type TypedObject } from "@estoc/object";
 import { type Rows, recordedStatements } from "@estoc/query";
 import { type DataOf, link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { Batch } from "@estoc/store";
@@ -7,7 +7,7 @@ export const writtenObjectSchema = schema("Written Object", { object: link(), at
 
 export type WrittenObjectData = DataOf<typeof writtenObjectSchema>;
 
-export type WrittenObject = EncodedObject<WrittenObjectData>;
+export type WrittenObject = TypedObject<WrittenObjectData>;
 
 export function writtenObjectsOf(
   objects: Iterable<Link<unknown>>,

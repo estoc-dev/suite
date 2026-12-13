@@ -1,4 +1,4 @@
-import { Bytes, EncodedObject, encodeObject, type Link, LinkValue, rootSchema } from "@estoc/object";
+import { Bytes, encodeObject, type Link, LinkValue, rootSchema, TypedObject } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldsTaking, readActionForms, readResultPage, requestOf } from "../src/action-page.ts";
@@ -91,7 +91,7 @@ describe("the fields that take objects written to a schema", () => {
 describe("the request of a form", () => {
   const dataOf = async (action: GivenAction, texts: Record<string, string>) => {
     const form = await formOf(action);
-    return new EncodedObject(requestOf(form, typed(texts)), form.request).data;
+    return new TypedObject(requestOf(form, typed(texts)), form.request).data;
   };
 
   it("holds a string as it was typed, a link without the space around it, and each link of an array", async () => {
@@ -123,7 +123,7 @@ describe("the request of a form", () => {
   it("holds a field named __proto__ as any other", async () => {
     const remember = { ...count, requestSchema: schema("Remember", { ["__proto__"]: optional(string()) }) };
     const form = await formOf(remember);
-    const { data } = new EncodedObject(requestOf(form, new Map([["__proto__", "memo"]])), form.request);
+    const { data } = new TypedObject(requestOf(form, new Map([["__proto__", "memo"]])), form.request);
     expect(Object.entries(data)).toEqual([["__proto__", "memo"]]);
   });
 

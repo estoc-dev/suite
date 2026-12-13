@@ -1,16 +1,16 @@
 import type { SignatureData, SignedIdentityData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
-import type { EncodedObject } from "@estoc/object";
+import type { TypedObject } from "@estoc/object";
 import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { recordedWrittenObjects } from "@estoc/task";
 import { honoredCardsAmong } from "./honored-cards.ts";
 
 const writtenCardSchema = schema("Written Card", {
-  signedIdentity: link<EncodedObject<SignedIdentityData>>(),
+  signedIdentity: link<TypedObject<SignedIdentityData>>(),
   identifier: link(),
-  card: link<EncodedObject<SignatureData>>(),
+  card: link<TypedObject<SignatureData>>(),
   name: string(),
-  mailbox: link<EncodedObject<MailboxData>>(),
+  mailbox: link<TypedObject<MailboxData>>(),
   at: unixMilliseconds(),
 });
 

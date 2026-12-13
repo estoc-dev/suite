@@ -1,13 +1,13 @@
-import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { blobsOf, encodeObject, type Link, LinkValue, type TypedObject } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import type { Delivery } from "./post.ts";
 import { type MailboxData, outboundSchema } from "./schema.ts";
 
 export class RecordOutboundTask implements Task<Delivery> {
   readonly #bundle: Link<never>;
-  readonly #mailbox: Link<EncodedObject<MailboxData>>;
+  readonly #mailbox: Link<TypedObject<MailboxData>>;
 
-  constructor(bundle: Link<never>, mailbox: Link<EncodedObject<MailboxData>>) {
+  constructor(bundle: Link<never>, mailbox: Link<TypedObject<MailboxData>>) {
     this.#bundle = bundle;
     this.#mailbox = mailbox;
   }

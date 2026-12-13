@@ -1,9 +1,9 @@
-import type { EncodedObject, ValueMap } from "@estoc/object";
+import type { TypedObject, ValueMap } from "@estoc/object";
 import type { Snapshot, Store } from "@estoc/store";
 import type { Rows } from "./rows.ts";
 
 export interface SnapshotReads {
-  rowsOf<F extends ValueMap>(rows: Rows<F>): Promise<EncodedObject<F>[]>;
+  rowsOf<F extends ValueMap>(rows: Rows<F>): Promise<TypedObject<F>[]>;
 
   rowCountOf<F extends ValueMap>(rows: Rows<F>): Promise<number>;
 }

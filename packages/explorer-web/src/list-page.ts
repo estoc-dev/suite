@@ -1,11 +1,11 @@
 import type { Client, ListDescription } from "@estoc/app";
 import {
-  EncodedObject,
   type Field,
   type Link,
   memberOf,
   type Schema,
   type SchemaObject,
+  TypedObject,
   type Value,
 } from "@estoc/object";
 import { readSchemaObject } from "./schema.ts";
@@ -55,7 +55,7 @@ export async function readListPage(
     ...columns.filter(({ name }) => !fieldsOrdered.includes(name)),
   ];
   const rows = page.rows.map((row) => {
-    const { data } = new EncodedObject(row, schema);
+    const { data } = new TypedObject(row, schema);
     return shownColumns.map(({ name }) => memberOf(data, name));
   });
   return {

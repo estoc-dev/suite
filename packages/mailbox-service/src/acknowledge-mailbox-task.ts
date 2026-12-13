@@ -1,4 +1,4 @@
-import { blobsOf, type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { blobsOf, encodeObject, LinkValue, type TypedObject } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { hex } from "@scure/base";
 import type { Accounts } from "./accounts.ts";
@@ -17,14 +17,14 @@ export class AcknowledgeMailboxTask implements Task<AcknowledgedMailbox> {
   readonly #accounts: Pick<Accounts, "has">;
   readonly #mailboxes: Pick<Mailboxes, "mailboxOpenedBy">;
   readonly #received: ReceivedRequest;
-  readonly #offer: EncodedObject<MailboxOfferData>;
+  readonly #offer: TypedObject<MailboxOfferData>;
 
   constructor(
     notary: Notary,
     accounts: Pick<Accounts, "has">,
     mailboxes: Pick<Mailboxes, "mailboxOpenedBy">,
     received: ReceivedRequest,
-    offer: EncodedObject<MailboxOfferData>,
+    offer: TypedObject<MailboxOfferData>,
   ) {
     this.#notary = notary;
     this.#accounts = accounts;

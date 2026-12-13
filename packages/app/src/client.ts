@@ -1,7 +1,6 @@
 import { Caller, type CallKind, type Channel } from "@estoc/channel";
 import {
   Bytes,
-  EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -9,6 +8,7 @@ import {
   readBlob,
   readObject,
   type Schema,
+  TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
@@ -54,7 +54,7 @@ export interface ActionDescription extends Omit<ActionData, "targets"> {
 
 const readData = <F extends ValueMap>(
   reader: Reader,
-  links: readonly LinkValue<EncodedObject<F>>[],
+  links: readonly LinkValue<TypedObject<F>>[],
   schema: Schema<F>,
 ): Promise<F[]> => Promise.all(links.map(async ({ link }) => (await readObject(reader, link, schema)).data));
 
@@ -114,7 +114,7 @@ export class Client implements Reader {
     blobCount?: number,
   ): Promise<RowPage<F>> {
     const { rows, ...counts } = await this.page(list.name, start, limit, blobCount);
-    return { ...counts, rows: rows.map((row) => new EncodedObject(row, list.rowSchema)) };
+    return { ...counts, rows: rows.map((row) => new TypedObject(row, list.rowSchema)) };
   }
 
   async objectsOf(schema: Link<Schema>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
@@ -138,7 +138,7 @@ export class Client implements Reader {
     );
   }
 
-  async performEncoded(request: Bytes<EncodedObject>): Promise<{ result: Bytes<never>; commits: Link<unknown>[] }> {
+  async performEncoded(request: Bytes<TypedObject>): Promise<{ result: Bytes<never>; commits: Link<unknown>[] }> {
     const { result, attachments } = await this.#caller.call(performCall, (attach) => ({
       request: attach(request.link, [request]),
     }));
@@ -153,6 +153,6 @@ export class Client implements Reader {
     request: NoInfer<Q>,
   ): Promise<ActionOutcome<R>> {
     const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));
-    return { result: new EncodedObject(result, action.resultSchema), commits };
+    return { result: new TypedObject(result, action.resultSchema), commits };
   }
 }

@@ -1,4 +1,4 @@
-import { type EncodedObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
+import { type Link, LinkValue, type TypedObject, type ValueMap } from "@estoc/object";
 import { verifiedSignaturesOf } from "@estoc/people";
 import { ascending, heldBlobs, type Rows } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
@@ -49,7 +49,7 @@ export async function acknowledgementOfAcceptance(
  * key was listed from one sent after.
  */
 export async function acknowledgementOpening(
-  transport: Link<EncodedObject>,
+  transport: Link<TypedObject>,
   reading: Reading,
 ): Promise<Link<unknown> | undefined> {
   return leastAcknowledgementAmong(openedMailboxes.rowsWhere("transport", new LinkValue(transport)), reading);

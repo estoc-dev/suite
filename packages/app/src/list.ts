@@ -1,11 +1,11 @@
-import type { EncodedObject, SchemaObject, ValueMap } from "@estoc/object";
+import type { SchemaObject, TypedObject, ValueMap } from "@estoc/object";
 import type { OrderingField, QueryableSnapshot, Rows } from "@estoc/query";
 
 export interface RowPage<F extends ValueMap = ValueMap> {
   readonly start: number;
   readonly rowCount: number;
   readonly blobCount: number;
-  readonly rows: readonly EncodedObject<F>[];
+  readonly rows: readonly TypedObject<F>[];
 }
 
 export interface List<F extends ValueMap = ValueMap> {

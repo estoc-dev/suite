@@ -1,6 +1,6 @@
 import type { Signature, Signer } from "@estoc/identity";
 import { signerFor } from "@estoc/keyring";
-import type { Bytes, EncodedObject, Link } from "@estoc/object";
+import type { Bytes, Link, TypedObject } from "@estoc/object";
 import { type Actor, actorSigningWith } from "@estoc/people";
 import type { Reading, Task } from "@estoc/task";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
@@ -21,7 +21,7 @@ class Notary {
     return this.#actor.identifier;
   }
 
-  signTask(object: EncodedObject, blobs: readonly Bytes<unknown>[] = []): Task<Signature> {
+  signTask(object: TypedObject, blobs: readonly Bytes<unknown>[] = []): Task<Signature> {
     return new SignTask(this.#actor, object, blobs);
   }
 }

@@ -2,12 +2,12 @@ import {
   type Bytes,
   blobAt,
   blobsOf,
-  type EncodedObject,
   type Link,
   type ObjectValue,
   objectFormat,
   objectValueOf,
   type Reader,
+  type TypedObject,
 } from "@estoc/object";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
@@ -60,7 +60,7 @@ export function recordsOf(
     } catch (cause) {
       throw new RefusedBatch(`${statement} is recorded but is not an object`, { cause });
     }
-    records.push(recordOf(statement as Link<EncodedObject>));
+    records.push(recordOf(statement as Link<TypedObject>));
   }
   return records;
 }

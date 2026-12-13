@@ -2,7 +2,6 @@ import { answerCalls, answerTo } from "@estoc/channel";
 import {
   AbsentBlob,
   Bytes,
-  EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -10,6 +9,7 @@ import {
   readObjectNaming,
   rootSchema,
   type SchemaObject,
+  TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import {
@@ -41,21 +41,21 @@ import {
 } from "./fixtures.ts";
 
 const placedBlobsIn = (rows: readonly Bytes<never>[]) =>
-  rows.map((bytes) => new EncodedObject(bytes, placedBlobSchema).data);
+  rows.map((bytes) => new TypedObject(bytes, placedBlobSchema).data);
 
 const recordedStatementsIn = (rows: readonly Bytes<never>[]) =>
-  rows.map((bytes) => new EncodedObject(bytes, recordedStatementSchema).data);
+  rows.map((bytes) => new TypedObject(bytes, recordedStatementSchema).data);
 
 const placeFirst = [{ field: "place", isDescending: true }];
 
 const linkPairsIn = (rows: readonly Bytes<never>[]) =>
   rows
-    .map((bytes) => new EncodedObject(bytes, heldLinkSchema).data)
+    .map((bytes) => new TypedObject(bytes, heldLinkSchema).data)
     .map(({ target, source }) => [target.link, source.link]);
 
 const objectPairsIn = (rows: readonly Bytes<never>[]) =>
   rows
-    .map((bytes) => new EncodedObject(bytes, heldObjectSchema).data)
+    .map((bytes) => new TypedObject(bytes, heldObjectSchema).data)
     .map(({ schema, object }) => [schema.link, object.link]);
 
 const sortedPairs = (pairs: [string, string][]) => [...pairs].sort();
@@ -190,7 +190,7 @@ describe("a client of a runtime", () => {
     const placeOfRecord = new Map<Link<unknown>, number>();
     for (const { blob, place, schema } of placedBlobsIn((await client.page("Blobs", 0, 10)).rows)) {
       if (schema?.link !== recordSchema.link) continue;
-      const { data } = new EncodedObject(await readBlob(client, blob.link), recordSchema);
+      const { data } = new TypedObject(await readBlob(client, blob.link), recordSchema);
       placeOfRecord.set(data.object.link, place);
     }
     expect(recordedStatementsIn(page.rows)).toEqual(
@@ -202,7 +202,7 @@ describe("a client of a runtime", () => {
     );
     expectTypeOf(recordedStatementsIn(page.rows))
       .items.toHaveProperty("statement")
-      .toEqualTypeOf<LinkValue<EncodedObject>>();
+      .toEqualTypeOf<LinkValue<TypedObject>>();
   });
 
   it("reads a page of Records with a statement held before it was recorded at the place of its Record", async () => {
@@ -412,7 +412,7 @@ describe("a client of a runtime", () => {
 const functionOverNotes = <F extends ValueMap>(
   rowSchema: SchemaObject<F>,
   label: string,
-  rows: (note: EncodedObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,
+  rows: (note: TypedObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,
 ): NamedFunction<F> =>
   new NamedFunction(crypto.randomUUID(), label, rowSchema, async function* ({ link }, reader) {
     const note = await readObjectNaming(reader, link, noteSchema);
@@ -446,7 +446,7 @@ describe("a client of a runtime that is given the list of an index", () => {
   const blobCountOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).blobCount;
 
   const textsIn = (rows: readonly Bytes<never>[]) =>
-    rows.map((bytes) => new EncodedObject(bytes, notedTextSchema).data.text);
+    rows.map((bytes) => new TypedObject(bytes, notedTextSchema).data.text);
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {
     const lists = await clientOf(await queryableRecording(), notesApp).lists();

@@ -1,4 +1,4 @@
-import { type Bytes, blobsOf, EncodedObject, type SchemaObject, type ValueMap } from "@estoc/object";
+import { type Bytes, blobsOf, type SchemaObject, TypedObject, type ValueMap } from "@estoc/object";
 import type { RowsExpression } from "./expression.ts";
 import type { LinkedObjects } from "./linked-objects.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
@@ -13,10 +13,10 @@ import type { RowsOrderedBy } from "./ordering.ts";
 export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly rowSchema: SchemaObject;
-  readonly object: EncodedObject<D>;
+  readonly object: TypedObject<D>;
   readonly #linked: LinkedObjects;
 
-  constructor(object: EncodedObject<D>, linked: LinkedObjects) {
+  constructor(object: TypedObject<D>, linked: LinkedObjects) {
     this.object = object;
     this.#linked = linked;
   }
@@ -56,19 +56,19 @@ export interface KindOfRows<R extends DeclaredRows = DeclaredRows> {
    * schemas of the objects that its links lead to and that neither declare rows nor are a schema of rows.
    */
   readonly schemasLinked: readonly SchemaObject[];
-  rowsDeclaredBy(blob: Bytes<never>, linkedBy: (object: EncodedObject) => Promise<LinkedObjects>): Promise<R>;
+  rowsDeclaredBy(blob: Bytes<never>, linkedBy: (object: TypedObject) => Promise<LinkedObjects>): Promise<R>;
 }
 
 export function kindOfRows<D extends ValueMap, R extends DeclaredRows<D>>(
   schema: SchemaObject<D>,
-  Rows: new (object: EncodedObject<D>, linked: LinkedObjects) => R,
+  Rows: new (object: TypedObject<D>, linked: LinkedObjects) => R,
   schemasLinked: readonly SchemaObject[] = [],
 ): KindOfRows<R> {
   return {
     schema,
     schemasLinked,
     async rowsDeclaredBy(blob, linkedBy) {
-      const object = new EncodedObject(blob, schema);
+      const object = new TypedObject(blob, schema);
       return new Rows(object, await linkedBy(object));
     },
   };

@@ -1,11 +1,11 @@
 import {
   Bytes,
-  type EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
   readObject,
   readObjectNaming,
+  type TypedObject,
 } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
@@ -26,7 +26,7 @@ const card = (name: string) => encodeObject(cardSchema, { name });
 const taken = (of: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(takenSchema, { card: new LinkValue(of.link), at });
 const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
-const batchOf = (statements: readonly EncodedObject[], blobs: readonly Bytes<unknown>[] = []) => ({
+const batchOf = (statements: readonly TypedObject[], blobs: readonly Bytes<unknown>[] = []) => ({
   statements: statements.map(({ link }) => link),
   blobs: [...statements, ...blobs],
 });

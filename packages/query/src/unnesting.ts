@@ -1,10 +1,10 @@
 import {
-  type EncodedObject,
   encodeObject,
   itemsOf,
   type LinkValue,
   memberOf,
   type SchemaObject,
+  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
@@ -21,7 +21,7 @@ import { LinkedObjects, linkTo } from "./linked-objects.ts";
 export const unnestedRowSchema = schema("Unnested Row", { row: link(), index: integer(), item: link() });
 
 export type UnnestedRowData<F extends ValueMap = ValueMap, T = unknown> = {
-  readonly row: LinkValue<EncodedObject<F>>;
+  readonly row: LinkValue<TypedObject<F>>;
   readonly index: number;
   readonly item: LinkValue<T>;
 };
@@ -39,7 +39,7 @@ class RowsUnnestedAt extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
   readonly rows: RowsExpression;
   readonly rowSchema = unnestedRowSchema;
 
-  constructor(object: EncodedObject<DataOf<typeof rowsUnnestedAtKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsUnnestedAtKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rows = linked.rowsAt(object.data.rows);
     requireLinksAt(this.rows.rowSchema, object.data.field);

@@ -1,12 +1,12 @@
 import { identityKit, type SignedIdentityObject } from "@estoc/identity";
 import {
-  EncodedObject,
   type Link,
   type LinkValue,
   readBlob,
   readObject,
   type Schema,
   schemaOf,
+  TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { checkHonors, peopleIn } from "@estoc/people";
@@ -29,20 +29,20 @@ export interface HeldService {
   readonly origin: ServiceOrigin;
   readonly at: UnixMilliseconds;
   readonly link: Link<unknown>;
-  readonly accountOffers: readonly EncodedObject<AccountOfferData>[];
-  readonly mailboxOffers: readonly EncodedObject<MailboxOfferData>[];
+  readonly accountOffers: readonly TypedObject<AccountOfferData>[];
+  readonly mailboxOffers: readonly TypedObject<MailboxOfferData>[];
 }
 
 async function offersOfSchema<F extends ValueMap & { readonly identity: LinkValue<unknown> }>(
   schema: Schema<F>,
   listing: { readonly identifier: Link<unknown>; readonly offers: readonly LinkValue<unknown>[] },
   reading: Reading,
-): Promise<EncodedObject<F>[]> {
-  const offers: EncodedObject<F>[] = [];
+): Promise<TypedObject<F>[]> {
+  const offers: TypedObject<F>[] = [];
   for (const { link } of listing.offers) {
     const blob = await readBlob(reading, link);
     if (schemaOf(blob) !== schema.link) continue;
-    const offer = new EncodedObject(blob, schema);
+    const offer = new TypedObject(blob, schema);
     if (offer.data.identity.link !== listing.identifier) {
       throw new Error(`the Service of ${listing.identifier} lists an offer that names another identifier: ${link}`);
     }

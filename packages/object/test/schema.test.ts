@@ -3,7 +3,6 @@ import {
   Bytes,
   decodeSchema,
   decodeSchemaObject,
-  EncodedObject,
   encodeObject,
   encodeSchema,
   itemsOf,
@@ -13,6 +12,7 @@ import {
   objectValueOf,
   rootSchema,
   schemaOf,
+  TypedObject,
   typeNameOf,
   type Value,
   type ValueMap,
@@ -94,8 +94,8 @@ describe("a schema", () => {
 
   it("is an object of its root schema, and of no other schema", () => {
     const blob = new Bytes(login.bytes);
-    expect(new EncodedObject(blob, rootSchema).data).toEqual(loginDocument);
-    expect(() => new EncodedObject(blob, other)).toThrow(/is written to/);
+    expect(new TypedObject(blob, rootSchema).data).toEqual(loginDocument);
+    expect(() => new TypedObject(blob, other)).toThrow(/is written to/);
   });
 
   it("is one blob however its fields are ordered", () => {

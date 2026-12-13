@@ -3,7 +3,7 @@ import { ed25519, eip191, identityKit, type SignedIdentityObject, type Signer, s
 import { GenerateKeyTask, signerFor } from "@estoc/keyring";
 import { mailboxSchema } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
-import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, readObject, readObjectNaming, type TypedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert } from "vitest";
@@ -77,7 +77,7 @@ export async function accountAt(services: Services, origin: string) {
   return accountOffer;
 }
 
-export async function signedService(origin: string, offers: readonly EncodedObject[], by: FixedActor, at = 1) {
+export async function signedService(origin: string, offers: readonly TypedObject[], by: FixedActor, at = 1) {
   const listedOffers = offers.map(({ link }) => new LinkValue(link));
   const service = encodeObject(serviceSchema, { origin, at, offers: listedOffers });
   const signature = await by.sign(service);

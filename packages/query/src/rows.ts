@@ -1,4 +1,4 @@
-import type { EncodedObject, LinkValue, SchemaObject, SetValue, ValueMap } from "@estoc/object";
+import type { LinkValue, SchemaObject, SetValue, TypedObject, ValueMap } from "@estoc/object";
 import { recordSchema } from "@estoc/store";
 import { heldBlobRows, type LinkData, type PlacedBlobData, placedBlobRows } from "./blob-rows.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -42,7 +42,7 @@ export type FieldTaking<G extends ValueMap, T> = {
  *   the field is given to one that may be left out alone.
  */
 export type FieldGivingAt<F extends ValueMap, K extends keyof F, T> =
-  NonNullable<F[K]> extends LinkValue<EncodedObject<infer L extends ValueMap>>
+  NonNullable<F[K]> extends LinkValue<TypedObject<infer L extends ValueMap>>
     ? { [M in keyof L & string]: [L[M] | Extract<F[K], undefined>] extends [T] ? M : never }[keyof L & string]
     : never;
 
@@ -130,7 +130,7 @@ type TakenFieldFitting<F extends ValueMap, G extends ValueMap> =
         ];
       }[keyof F & string];
     }[keyof G & string]
-  | readonly [FieldTaking<G, LinkValue<EncodedObject<F>>>, { readonly take: "link" }];
+  | readonly [FieldTaking<G, LinkValue<TypedObject<F>>>, { readonly take: "link" }];
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
@@ -153,7 +153,7 @@ export class TakenFields<F extends ValueMap, G extends ValueMap> {
     return [rowField, { take: "fieldAt", link, name: field }];
   }
 
-  link<N extends FieldTaking<G, LinkValue<EncodedObject<F>>>>(rowField: N): readonly [N, { readonly take: "link" }] {
+  link<N extends FieldTaking<G, LinkValue<TypedObject<F>>>>(rowField: N): readonly [N, { readonly take: "link" }] {
     return [rowField, { take: "link" }];
   }
 }
@@ -218,7 +218,7 @@ export class Rows<F extends ValueMap> {
     this: Rows<F & LinkedRow<N>>,
     field: N,
     right: Rows<G>,
-  ): Rows<JoinedRowData<F, EncodedObject<G>>> {
+  ): Rows<JoinedRowData<F, TypedObject<G>>> {
     return new Rows(rowsJoinedAt(this.expression, field, right.expression));
   }
 
@@ -233,7 +233,7 @@ export class Rows<F extends ValueMap> {
   rowsJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
-  ): Rows<JoinedRowData<F, EncodedObject<G>>> {
+  ): Rows<JoinedRowData<F, TypedObject<G>>> {
     const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
     return new Rows(rowsJoinedWhere(this.expression, right.expression, same));
   }
@@ -241,7 +241,7 @@ export class Rows<F extends ValueMap> {
   rowsLeftJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
-  ): Rows<LeftJoinedRowData<F, EncodedObject<G>>> {
+  ): Rows<LeftJoinedRowData<F, TypedObject<G>>> {
     const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
     return new Rows(rowsLeftJoinedWhere(this.expression, right.expression, same));
   }

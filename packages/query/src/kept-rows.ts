@@ -1,9 +1,9 @@
 import {
-  type EncodedObject,
   encodeObject,
   type LinkValue,
   type SchemaObject,
   setOf,
+  type TypedObject,
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
@@ -19,7 +19,7 @@ export abstract class KeptRows<D extends ValueMap & { readonly rows: LinkValue<u
   readonly rows: RowsExpression;
   readonly rowSchema: SchemaObject;
 
-  constructor(object: EncodedObject<D>, linked: LinkedObjects) {
+  constructor(object: TypedObject<D>, linked: LinkedObjects) {
     super(object, linked);
     this.rows = linked.rowsAt(object.data.rows);
     this.rowSchema = this.rows.rowSchema;
@@ -53,7 +53,7 @@ class RowsWhere extends KeptRows<DataOf<typeof rowsWhereKind>> {
   readonly of = "rowsWhere";
   readonly value: ValueObject;
 
-  constructor(object: EncodedObject<DataOf<typeof rowsWhereKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsWhereKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.value = linked.variantAt(object.data.value, valueSchemas);
     requireFieldComparedWith(this.rowSchema, object.data.field, this.value);
@@ -67,7 +67,7 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
   readonly rows: readonly [RowsExpression, ...RowsExpression[]];
   readonly rowSchema: SchemaObject;
 
-  constructor(object: EncodedObject<DataOf<typeof rowsUnionKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsUnionKind>>, linked: LinkedObjects) {
     super(object, linked);
     const [first, ...others] = object.data.rows.map((rows) => linked.rowsAt(rows));
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
@@ -102,7 +102,7 @@ const rowsWithinKind = schema("Rows Within", { rows: link(), field: string(), st
 class RowsWithin extends KeptRows<DataOf<typeof rowsWithinKind>> {
   readonly of = "rowsWithin";
 
-  constructor(object: EncodedObject<DataOf<typeof rowsWithinKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsWithinKind>>, linked: LinkedObjects) {
     super(object, linked);
     requireIntegerAt(this.rowSchema, object.data.field);
   }
@@ -127,7 +127,7 @@ const rowsAtMostKind = schema("Rows At Most", { rows: link(), field: string(), b
 class RowsAtMost extends KeptRows<DataOf<typeof rowsAtMostKind>> {
   readonly of = "rowsAtMost";
 
-  constructor(object: EncodedObject<DataOf<typeof rowsAtMostKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsAtMostKind>>, linked: LinkedObjects) {
     super(object, linked);
     requireFieldsOfOneType(this.rowSchema, object.data.field, object.data.boundField);
   }
@@ -143,7 +143,7 @@ const rowsLackingKind = schema("Rows Lacking", { rows: link(), field: string() }
 class RowsLacking extends KeptRows<DataOf<typeof rowsLackingKind>> {
   readonly of = "rowsLacking";
 
-  constructor(object: EncodedObject<DataOf<typeof rowsLackingKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsLackingKind>>, linked: LinkedObjects) {
     super(object, linked);
     requireOptionalAt(this.rowSchema, object.data.field);
   }

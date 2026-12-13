@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, type Implementation, Implementations, type Link } from "@estoc/object";
+import { encodeObject, type Implementation, Implementations, type Link, type TypedObject } from "@estoc/object";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { micromark } from "micromark";
 
@@ -17,7 +17,7 @@ export const markdownBody: Implementation<Body, MarkdownBodyData> = {
   read: ({ link, data }) => ({ link, html: micromark(data.text) }),
 };
 
-export function markdownBodyOf(text: string): EncodedObject<MarkdownBodyData> {
+export function markdownBodyOf(text: string): TypedObject<MarkdownBodyData> {
   return encodeObject(markdownBodySchema, { text });
 }
 

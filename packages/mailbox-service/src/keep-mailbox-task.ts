@@ -1,11 +1,11 @@
 import type { MailboxData } from "@estoc/mailbox";
-import { blobsOf, type EncodedObject } from "@estoc/object";
+import { blobsOf, type TypedObject } from "@estoc/object";
 import type { Task, TaskOutcome } from "@estoc/task";
 
 export class KeepMailboxTask implements Task<void> {
-  readonly #mailbox: EncodedObject<MailboxData>;
+  readonly #mailbox: TypedObject<MailboxData>;
 
-  constructor(mailbox: EncodedObject<MailboxData>) {
+  constructor(mailbox: TypedObject<MailboxData>) {
     this.#mailbox = mailbox;
   }
 

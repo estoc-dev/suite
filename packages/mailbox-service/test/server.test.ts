@@ -3,13 +3,13 @@ import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
 import { ed25519, eip191, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import {
   Bytes,
-  type EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
   type Reader,
   readObject,
   readObjectNaming,
+  type TypedObject,
 } from "@estoc/object";
 import { peopleFunctions, peopleIn } from "@estoc/people";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
@@ -847,7 +847,7 @@ interface SignedBlobs {
   readonly blobs: readonly Bytes<unknown>[];
 }
 
-async function signedBlobsOf(object: EncodedObject, actor: FixedActor): Promise<SignedBlobs> {
+async function signedBlobsOf(object: TypedObject, actor: FixedActor): Promise<SignedBlobs> {
   const signature = await actor.sign(object);
   return { signature: signature.link, blobs: [...signature.blobs, object] };
 }

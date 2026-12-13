@@ -1,5 +1,5 @@
 import type { MailboxData } from "@estoc/mailbox";
-import type { EncodedObject } from "@estoc/object";
+import type { TypedObject } from "@estoc/object";
 import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
 
 /**
@@ -8,7 +8,7 @@ import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/sche
  */
 export const cardSchema = schema("Card", {
   name: string(),
-  mailbox: link<EncodedObject<MailboxData>>(),
+  mailbox: link<TypedObject<MailboxData>>(),
   at: unixMilliseconds(),
 });
 

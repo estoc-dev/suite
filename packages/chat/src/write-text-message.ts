@@ -1,7 +1,7 @@
 import { writeMessage } from "@estoc/correspondence";
 import { type SignedIdentityData, signedIdentitySchema } from "@estoc/identity";
 import { actorFor } from "@estoc/keyring";
-import { type EncodedObject, LinkValue } from "@estoc/object";
+import { LinkValue, type TypedObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { WriteTextMessageTask } from "./write-text-message-task.ts";
@@ -12,7 +12,7 @@ import { WriteTextMessageTask } from "./write-text-message-task.ts";
  */
 export const writeTextMessage = actionOver(
   schema("Write Text Message", {
-    actor: link<EncodedObject<SignedIdentityData>>(),
+    actor: link<TypedObject<SignedIdentityData>>(),
     to: link(),
     text: string(),
   }),

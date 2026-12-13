@@ -1,7 +1,6 @@
 import {
   Bytes,
   decodeSchemaObject,
-  type EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -10,6 +9,7 @@ import {
   readObjectFitting,
   rootSchema,
   setOf,
+  type TypedObject,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -72,7 +72,7 @@ const card = schema("Card", {
 });
 const cards = heldBlobs.rowsOf(card);
 
-type Card = EncodedObject<DataOf<typeof card>>;
+type Card = TypedObject<DataOf<typeof card>>;
 
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
   encodeObject(card, {
@@ -99,7 +99,7 @@ const parcel = schema("Parcel", { at: integer(), to: link(), weight: optional(in
 const parcels = heldBlobs.rowsOf(parcel);
 const other = schema("Other", { at: integer() });
 
-type Parcel = EncodedObject<DataOf<typeof parcel>>;
+type Parcel = TypedObject<DataOf<typeof parcel>>;
 
 const parcelOf = (data: Partial<DataOf<typeof parcel>>): Parcel =>
   encodeObject(parcel, { at: 0, to: toHere, note: "", ...data });
@@ -147,13 +147,13 @@ const receipts = heldBlobs.rowsOf(receipt);
 const receiptOf = ({ link }: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(receipt, { parcel: new LinkValue(link as Link<Parcel>), at });
 
-const joinedRowOf = (left: EncodedObject, right: { readonly link: Link<unknown> }) =>
+const joinedRowOf = (left: TypedObject, right: { readonly link: Link<unknown> }) =>
   encodeObject(joinedRowSchema, { left: new LinkValue(left.link), right: new LinkValue(right.link) });
 
 const linkRowOf = ({ link }: { readonly link: Link<unknown> }) =>
   encodeObject(linkSchema, { link: new LinkValue(link) });
 
-const leftJoinedRowOf = (left: EncodedObject, right?: { readonly link: Link<unknown> }) =>
+const leftJoinedRowOf = (left: TypedObject, right?: { readonly link: Link<unknown> }) =>
   encodeObject(
     leftJoinedRowSchema,
     right === undefined
@@ -201,10 +201,10 @@ const blobsWith = (written: readonly Bytes<unknown>[]) => [
 const hold = (store: Store, ...written: readonly Bytes<unknown>[]) =>
   store.commit({ roots: written.map(({ link }) => link), blobs: blobsWith(written) });
 
-const record = (store: Store, ...written: readonly EncodedObject[]) =>
+const record = (store: Store, ...written: readonly TypedObject[]) =>
   store.commit({ statements: written.map(({ link }) => link), blobs: blobsWith(written) });
 
-const linksOf = (rows: readonly EncodedObject[]) => rows.map(({ link }) => link);
+const linksOf = (rows: readonly TypedObject[]) => rows.map(({ link }) => link);
 
 async function sortedLinksHeldBy(store: Store, written: readonly { readonly link: Link<unknown> }[]) {
   const held = new Set<Link<unknown>>();
@@ -213,7 +213,7 @@ async function sortedLinksHeldBy(store: Store, written: readonly { readonly link
 }
 
 // why: the order rows are read in is no part of what a queryable gives, so what is read is put in one here.
-const sortedLinksOf = (rows: readonly EncodedObject[]) => linksOf(rows).toSorted();
+const sortedLinksOf = (rows: readonly TypedObject[]) => linksOf(rows).toSorted();
 
 const rowsInOrder = <F extends ValueMap, N extends keyof F & string>(
   queryable: Queryable,
@@ -230,7 +230,7 @@ function comparedRanks(one: Rank, other: Rank): number {
   return one < other ? -1 : 1;
 }
 
-function inOrder<T extends EncodedObject>(rows: readonly T[], ...ranksOf: readonly ((row: T) => Rank)[]): T[] {
+function inOrder<T extends TypedObject>(rows: readonly T[], ...ranksOf: readonly ((row: T) => Rank)[]): T[] {
   const compared = (one: T, other: T) =>
     ranksOf.map((rankOf) => comparedRanks(rankOf(one), rankOf(other))).find((difference) => difference !== 0) ?? 0;
   const sorted = rows.toSorted(compared);
@@ -421,8 +421,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are each written to the bytes of the blob it came of", async () => {
       const { snapshot, queryable } = await recordedStore();
-      const bytesByLink = (rows: readonly EncodedObject[]) =>
-        inOrder(rows, ({ link }) => link).map(({ bytes }) => bytes);
+      const bytesByLink = (rows: readonly TypedObject[]) => inOrder(rows, ({ link }) => link).map(({ bytes }) => bytes);
       expect(bytesByLink(await queryable.readsAt(snapshot).rowsOf(recordedParcels))).toEqual(
         bytesByLink(variedParcels),
       );
@@ -544,7 +543,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   });
 
   describe("the blobs held, each beside its place", () => {
-    const placeOf = (rows: readonly EncodedObject<PlacedBlobData>[], { link }: { readonly link: Link<unknown> }) =>
+    const placeOf = (rows: readonly TypedObject<PlacedBlobData>[], { link }: { readonly link: Link<unknown> }) =>
       rows.find(({ data }) => data.blob.link === link)?.data.place;
 
     it("are a row of Placed Blob for each blob held, which holds its size and the schema its bytes name", async () => {
@@ -658,7 +657,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const [sent, kept] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
       await hold(store, sent, kept, receiptOf(sent, 10));
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
-      const objectsOf = (rows: readonly EncodedObject<HeldObjectData>[]) =>
+      const objectsOf = (rows: readonly TypedObject<HeldObjectData>[]) =>
         rows.map(({ data }) => [data.schema.link, data.object.link]);
 
       expect(objectsOf(await queryable.readsAt(snapshot).rowsOf(receipts.linksAt("parcel").rowsOfObjects()))).toEqual([
@@ -979,7 +978,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("give the rows whose links they took, or copied, and the fields of those rows to what reads the rows linked to", async () => {
       const { snapshot, queryable } = await recordedStore();
       const linkedDestination = schema("Linked Destination", {
-        destination: link<EncodedObject<DataOf<typeof destination>>>(),
+        destination: link<TypedObject<DataOf<typeof destination>>>(),
       });
       const taken = destinations.rowsTaking(linkedDestination, (taking) => [taking.link("destination")]);
       const copied = destinations
@@ -1031,8 +1030,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const dotted = schema("Dotted", { at: integer(), "b.c": optional(integer()) });
       const plain = schema("Plain", { c: integer() });
       const pair = schema("Pair", {
-        a: link<EncodedObject<DataOf<typeof dotted>>>(),
-        "a.b": link<EncodedObject<DataOf<typeof plain>>>(),
+        a: link<TypedObject<DataOf<typeof dotted>>>(),
+        "a.b": link<TypedObject<DataOf<typeof plain>>>(),
       });
       const dotteds = parcels.rowsTaking(dotted, (taking) => [taking.field("at", "at"), taking.field("b.c", "weight")]);
       const plains = parcels.rowsTaking(plain, (taking) => [taking.field("c", "at")]);
@@ -1762,7 +1761,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       return { snapshot: await store.snapshot(), queryable };
     }
 
-    const rowsJoinedAtClosureOf = async (store: Store, left: EncodedObject, linked: { readonly link: Link<unknown> }) =>
+    const rowsJoinedAtClosureOf = async (store: Store, left: TypedObject, linked: { readonly link: Link<unknown> }) =>
       [...(await store.closure(linked.link)).keys()].map((link) => joinedRowOf(left, { link }));
 
     it("are a joined row for each link that the blob linked to holds, that of its schema among them, and none of a blob that is no object", async () => {

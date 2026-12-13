@@ -8,7 +8,7 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import { type EncodedObject, encodeObject, LinkValue, readObject, type Schema, type ValueMap } from "@estoc/object";
+import { encodeObject, LinkValue, readObject, type Schema, type TypedObject, type ValueMap } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { type Mailbox, MailboxKey, mailboxAt } from "../src/index.ts";
@@ -19,7 +19,7 @@ const { keys, identities, signatures, publish } = identity;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-const sendSigned = async (mailbox: Mailbox, object: EncodedObject, by: SoftwareSigner) => {
+const sendSigned = async (mailbox: Mailbox, object: TypedObject, by: SoftwareSigner) => {
   const signature = await signatures.sign(object, by, await publish(by, { at: 0 }));
   await mailbox.send(signature.link, [...signature.blobs, object]);
   return signature;
@@ -56,7 +56,7 @@ describe("a chat line", () => {
   const bob = signer(ed25519, 2);
   const carol = signer(ed25519, 3);
 
-  const passOn = async (line: EncodedObject) => {
+  const passOn = async (line: TypedObject) => {
     const network = new MemoryNetwork();
     const [atBob, atCarol] = await Promise.all([receiver(network, 12), receiver(network, 13)]);
     const sentSignature = await sendSigned(

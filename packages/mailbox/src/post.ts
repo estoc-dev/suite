@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type Bytes, encodeObject, type Link, LinkValue, readObject, type TypedObject } from "@estoc/object";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
@@ -14,9 +14,9 @@ import { type MailboxData, type MailboxKeyData, mailboxKeySchema, mailboxSchema 
 export interface Delivery {
   readonly direction: "inbound" | "outbound";
   readonly bundle: Link<never>;
-  readonly mailbox: Link<EncodedObject<MailboxData>>;
+  readonly mailbox: Link<TypedObject<MailboxData>>;
   readonly at: UnixMilliseconds;
-  readonly link: Link<EncodedObject>;
+  readonly link: Link<TypedObject>;
 }
 
 export class Post {
@@ -28,13 +28,13 @@ export class Post {
     this.#transports = transports;
   }
 
-  async outbox(mailbox: Link<EncodedObject<MailboxData>>): Promise<Outbox> {
+  async outbox(mailbox: Link<TypedObject<MailboxData>>): Promise<Outbox> {
     const boundMailbox = await mailboxAt(mailbox, await this.#tasks.reading(), { transports: this.#transports });
     return new Outbox(boundMailbox, this.#tasks);
   }
 
   async openInbox(
-    makeTransport: (publicKey: Uint8Array) => Bytes<EncodedObject> | Promise<Bytes<EncodedObject>>,
+    makeTransport: (publicKey: Uint8Array) => Bytes<TypedObject> | Promise<Bytes<TypedObject>>,
   ): Promise<Inbox> {
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
     const key = await MailboxKey.fromSecretKey(secretKey);
@@ -54,7 +54,7 @@ export class Post {
     return this.#inbox(mailbox, object.link, key);
   }
 
-  async inbox(key: Link<EncodedObject<MailboxKeyData>>): Promise<Inbox> {
+  async inbox(key: Link<TypedObject<MailboxKeyData>>): Promise<Inbox> {
     const reading = await this.#tasks.reading();
     const keys = heldMailboxKeys.rowsWhere("key", new LinkValue(key));
     for (const { data } of await reading.snapshot.rowsOf(keys)) {
@@ -68,7 +68,7 @@ export class Post {
     throw new Error(`${key} is not a Mailbox Key among the records of the store`);
   }
 
-  #inbox(mailbox: EncodedObject<MailboxData>, key: Link<EncodedObject<MailboxKeyData>>, opener: MailboxKey) {
+  #inbox(mailbox: TypedObject<MailboxData>, key: Link<TypedObject<MailboxKeyData>>, opener: MailboxKey) {
     return new Inbox(mailbox, key, opener, this.#tasks);
   }
 }
@@ -82,7 +82,7 @@ export class Outbox {
     this.#tasks = tasks;
   }
 
-  get mailbox(): Link<EncodedObject<MailboxData>> {
+  get mailbox(): Link<TypedObject<MailboxData>> {
     return this.#mailbox.link;
   }
 
@@ -94,14 +94,14 @@ export class Outbox {
 }
 
 export class Inbox {
-  readonly key: Link<EncodedObject<MailboxKeyData>>;
-  readonly #mailbox: EncodedObject<MailboxData>;
+  readonly key: Link<TypedObject<MailboxKeyData>>;
+  readonly #mailbox: TypedObject<MailboxData>;
   readonly #opener: MailboxKey;
   readonly #tasks: Tasks;
 
   constructor(
-    mailbox: EncodedObject<MailboxData>,
-    key: Link<EncodedObject<MailboxKeyData>>,
+    mailbox: TypedObject<MailboxData>,
+    key: Link<TypedObject<MailboxKeyData>>,
     opener: MailboxKey,
     tasks: Tasks,
   ) {
@@ -111,7 +111,7 @@ export class Inbox {
     this.#tasks = tasks;
   }
 
-  get mailbox(): Link<EncodedObject<MailboxData>> {
+  get mailbox(): Link<TypedObject<MailboxData>> {
     return this.#mailbox.link;
   }
 

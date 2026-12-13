@@ -90,10 +90,10 @@ describe("a reading", () => {
     await queryable.store.commit({ roots: [soup.link], blobs: [soup, ...noteSchema.blobs] });
     const reading = await new Tasks(queryable, ticking(1000)).reading();
     await queryable.store.commit({ roots: [salad.link], blobs: [salad] });
-    expect([...(await reading.closure(soup.link)).keys()].sort()).toEqual(
+    expect([...(await reading.closure(soup.link)).blobs.keys()].sort()).toEqual(
       [soup.link, ...noteSchema.blobs.map((blob) => blob.link)].sort(),
     );
-    await expect(reading.closure(salad.link)).rejects.toThrow(`the snapshot does not hold ${salad.link}`);
+    await expect(reading.closure(salad.link)).rejects.toThrow(`no blob is given for ${salad.link}`);
   });
 
   it("is followed by one at a later time, which reads what a task proposed between them", async () => {

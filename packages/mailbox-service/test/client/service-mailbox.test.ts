@@ -164,7 +164,7 @@ describe("a mailbox that a service opened", () => {
     const note = encodeObject(noteSchema, { text: "hello, Alice" });
     await sender.store.commit({
       roots: [inbox.mailbox, note.link],
-      blobs: [...(await queryable.store.closure(inbox.mailbox)).values(), note, ...noteSchema.blobs],
+      blobs: [...(await queryable.store.closure(inbox.mailbox)).blobs.values(), note, ...noteSchema.blobs],
     });
     const senderPost = new Post(new Tasks(sender, Date.now), options);
     const outbox = await senderPost.outbox(inbox.mailbox);

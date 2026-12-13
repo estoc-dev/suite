@@ -2,7 +2,7 @@ import type { RowsExpression } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
 import { groupsReadBy, isGroupAmong } from "./expression.ts";
-import { linksOfBlobsTable } from "./filled-tables.ts";
+import { linksOfObjectsTable } from "./filled-tables.ts";
 import type { Statement } from "./statement.ts";
 
 type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
@@ -53,7 +53,7 @@ export function sqlRowsReached(expression: ReachedRows, statement: Statement): S
   const { left } = expression;
   const { field } = expression.object.data;
   const leftRows = statement.nameRows(left);
-  const links = statement.nameTable(linksOfBlobsTable);
+  const links = statement.nameTable(linksOfObjectsTable);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     sql`reached.link AS ${columnOf("right")}`,
@@ -62,8 +62,8 @@ export function sqlRowsReached(expression: ReachedRows, statement: Statement): S
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${leftRows} leftRow
-    JOIN (${expression.of === "rowsJoinedAtLinksOf" ? sql`SELECT blob, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached
-      ON reached.blob = leftRow.${columnOf(field)}`;
+    JOIN (${expression.of === "rowsJoinedAtLinksOf" ? sql`SELECT object, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached
+      ON reached.object = leftRow.${columnOf(field)}`;
 }
 
 export function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Statement): Sql {
@@ -84,10 +84,12 @@ export function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Sta
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }
 
+// why: each object links to its kind, so a blob that holds no link in `links` is no object and has no closure.
 const sqlClosuresLinkedAt = (rows: Sql, field: string, links: Sql): Sql => sql`
-  WITH RECURSIVE closure (blob, link) AS (
+  WITH RECURSIVE closure (object, link) AS (
     SELECT linking.${columnOf(field)}, linking.${columnOf(field)} FROM ${rows} linking
+      WHERE EXISTS (SELECT 1 FROM ${links} held WHERE held.object = linking.${columnOf(field)})
     UNION
-    SELECT closure.blob, held.link FROM closure JOIN ${links} held ON held.blob = closure.link
+    SELECT closure.object, held.link FROM closure JOIN ${links} held ON held.object = closure.link
   )
-  SELECT blob, link FROM closure`;
+  SELECT object, link FROM closure`;

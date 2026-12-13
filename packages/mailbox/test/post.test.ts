@@ -91,7 +91,7 @@ describe("an outbox", () => {
 
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
-    expect(new Set(bundle.blobs())).toEqual(new Set((await queryable.store.closure(signature.link)).values()));
+    expect(new Set(bundle.blobs())).toEqual(new Set((await queryable.store.closure(signature.link)).blobs.values()));
   });
 
   it("sends a bundle that came in at another mailbox as it came, though someone else wrote it", async () => {
@@ -138,7 +138,7 @@ describe("an outbox", () => {
     const network = new MemoryNetwork();
     const { post, queue, mailbox } = await prepareSender(network);
     await expect((await post.outbox(mailbox.link)).send(signature.link)).rejects.toThrow(
-      `the snapshot does not hold ${signature.link}`,
+      `no blob is given for ${signature.link}`,
     );
     expect(queue.take()).toEqual([]);
   });
@@ -157,7 +157,7 @@ describe("an outbox", () => {
     const before = await recordedIn(queryable);
 
     lostLink = hello.link;
-    await expect(outbox.send(signature.link)).rejects.toThrow(`the snapshot does not hold ${hello.link}`);
+    await expect(outbox.send(signature.link)).rejects.toThrow(`no blob is given for ${hello.link}`);
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(queryable)).toEqual(before);
   });

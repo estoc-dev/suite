@@ -19,9 +19,9 @@ export const readsFieldsBesideLinks = ({ links, rowSchema }: RowsOfSchema): bool
   links.members.of === "rows" && links.members.rowSchema.link === rowSchema.link;
 
 /**
- * why: a function is run of a blob, and the links of a blob, its place and the schema it names are kept of the
- * blobs a store holds. A row given of others may be of the bytes of one, and nothing tells that a snapshot holds
- * it and its closure.
+ * why: a function is run of an object, and the links of an object, the schema it names and the place of a blob are
+ * kept of the blobs a store holds. A row given of others may be of the bytes of one, and nothing tells that a
+ * snapshot holds it or its closure.
  */
 function isHeldInBlobs(expression: RowsExpression): boolean {
   if (expression.rowsKeptOf !== undefined) return isHeldInBlobs(expression.rowsKeptOf);

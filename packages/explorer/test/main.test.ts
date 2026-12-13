@@ -115,7 +115,7 @@ async function openInboxAt(origin: string, database: string, signedIdentity: Lin
     await accountOffer.accept(actor);
     const post = new Post(tasks, { transports: [httpTransport] });
     const { mailbox } = await post.openInbox((publicKey) => mailboxOffer.open(actor, publicKey));
-    return { mailbox, blobs: [...(await queryable.store.closure(mailbox)).values()] };
+    return { mailbox, blobs: [...(await queryable.store.closure(mailbox)).blobs.values()] };
   } finally {
     backend.close();
   }

@@ -76,7 +76,7 @@ describe("Write Message", () => {
     const correspondents = new Correspondents();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     const closure = await bob.queryable.store.closure(bob.card);
-    await alice.queryable.store.commit({ roots: [bob.card], blobs: [...closure.values()] });
+    await alice.queryable.store.commit({ roots: [bob.card], blobs: closure.blobs.values() });
     const body = await writeNote(alice, "hi Bob");
     const blobCount = await blobCountOf(alice.queryable);
     const writing = writeFrom(alice, writeRequestOf(alice, bob, body.link));
@@ -95,7 +95,7 @@ describe("Write Message", () => {
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const closure = await bob.queryable.store.closure(bob.signedIdentity.link);
-    await alice.queryable.store.commit({ roots: [bob.signedIdentity.link], blobs: [...closure.values()] });
+    await alice.queryable.store.commit({ roots: [bob.signedIdentity.link], blobs: closure.blobs.values() });
     const blobCount = await blobCountOf(alice.queryable);
     const request = { ...writeRequestOf(alice, bob, body.link), actor: new LinkValue(bob.signedIdentity.link) };
     await expect(writeFrom(alice, request)).rejects.toThrow(bob.signedIdentity.link);

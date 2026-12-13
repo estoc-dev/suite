@@ -64,8 +64,8 @@ export class BlobsBackend {
   }
 
   /**
-   * must: give each blob after the blobs it links to, but for those the file holds already. A
-   * snapshot takes the blobs listed up to a blob to hold its closure, and nothing here checks that
+   * must: give each object after the blobs it links to, but for those the file holds already. A
+   * snapshot takes the blobs listed up to an object to hold its closure, and nothing here checks that
    * they do.
    */
   async put(blobs: Iterable<Bytes<unknown>>): Promise<number> {

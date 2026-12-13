@@ -12,15 +12,14 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
-import { functionGiving, functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
+import { linksIn, recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
 import { readingOf } from "./tasks.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
-const shownSchema = schema("Shown", { card: link() });
 const namedSchema = schema("Named", { name: string(), at: integer() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const taken = (of: { readonly link: Link<unknown> }, at: number) =>
@@ -178,10 +177,7 @@ describe("the Written Objects among the records", () => {
     expect(await writtenLinksIn(queryable)).toEqual([]);
   });
 
-  it("link under `object` to what an index is given to read, whatever the blob is", async () => {
-    const readLinks = recordedWrittenObjects
-      .linksAt("object")
-      .rowsOfFunction(functionGiving(shownSchema, ({ link }) => [{ card: new LinkValue(link) }]));
+  it("link under `object` to what was written, whatever the blob is", async () => {
     const queryable = newQueryable();
     const alice = card("Alice");
     const image = utf8("not an object");
@@ -191,9 +187,6 @@ describe("the Written Objects among the records", () => {
     });
     await queryable.store.commit(writtenObjectsOf([alice.link, image.link], 1));
     await queryable.store.commit(writtenObjectsOf([alice.link], 2));
-    const links = (await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(readLinks)).map(
-      ({ data }) => data.card.link,
-    );
-    expect(links.sort()).toEqual([alice.link, image.link].sort());
+    expect(await linksIn(queryable, recordedWrittenObjects.linksAt("object"))).toEqual([alice.link, image.link].sort());
   });
 });

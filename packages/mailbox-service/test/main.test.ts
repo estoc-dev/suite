@@ -154,7 +154,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     assert.exists(recorded);
     const withoutKey = { ...settings, MAILBOX_DATABASE: await makeTemporaryPath() };
     const copy = openQueryable(withoutKey.MAILBOX_DATABASE);
-    await copy.store.commit({ roots: [recorded], blobs: (await setUp.store.closure(recorded)).values() });
+    await copy.store.commit({ roots: [recorded], blobs: (await setUp.store.closure(recorded)).blobs.values() });
     await copy.store.commit(writtenObjectsOf([recorded], 0));
     const { code, stderr } = await run(main, [], withoutKey);
     expect(code).toBe(1);

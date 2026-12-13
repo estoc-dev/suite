@@ -88,7 +88,7 @@ export class Outbox {
 
   async send(root: Link<unknown>): Promise<Delivery> {
     const closure = await (await this.#tasks.reading()).closure(root);
-    await this.#mailbox.send(root, closure.values());
+    await this.#mailbox.send(root, closure.blobs.values());
     return this.#tasks.run(new RecordOutboundTask(root as Link<never>, this.mailbox));
   }
 }

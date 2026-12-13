@@ -102,8 +102,8 @@ describe("the rows a table queryable reads", () => {
     });
 
     it("are those a function gives", async () => {
-      const copies = new NamedFunction(crypto.randomUUID(), "copies", named, async function* ({ link }, reader) {
-        const object = await readObjectFitting(reader, link, named);
+      const copies = new NamedFunction(crypto.randomUUID(), "copies", named, async function* (closure) {
+        const object = await readObjectFitting(closure, closure.root.link, named);
         if (object !== undefined) yield object.data;
       });
       const reads = await readsOf(new FunctionTable([copies]));
@@ -441,9 +441,9 @@ describe("a table", () => {
 describe("the table of the rows a function gives", () => {
   const momentOf = (at: number) => ({ at });
   const momentsNamed = (name = crypto.randomUUID(), onRun = () => {}) =>
-    new NamedFunction(name, "moments", other, async function* ({ link }, reader) {
+    new NamedFunction(name, "moments", other, async function* (closure) {
       onRun();
-      const object = await readObjectFitting(reader, link, card);
+      const object = await readObjectFitting(closure, closure.root.link, card);
       if (object !== undefined) yield momentOf(object.data.at);
     });
 
@@ -501,7 +501,7 @@ describe("the table of the rows a function gives", () => {
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
-  it("is filled with the blobs written since it was last filled, the function run once on each, and with none on a snapshot it holds", async () => {
+  it("is filled with the blobs written since it was last filled, the function run once on each object among them, and with none on a snapshot it holds", async () => {
     const store = newStore();
     let runCount = 0;
     const moments = momentsNamed(undefined, () => {
@@ -519,7 +519,7 @@ describe("the table of the rows a function gives", () => {
     const early = await store.snapshotAt(await hold(store, first));
     const blobCount = await hold(store, second);
     const middle = await store.snapshotAt(blobCount);
-    expect(await countRunBy(() => queryable.readsAt(middle).rowsOf(given))).toBe(blobCount);
+    expect(await countRunBy(() => queryable.readsAt(middle).rowsOf(given))).toBe([first, second, card].length);
     expect(await countRunBy(() => queryable.readsAt(middle).rowCountOf(given.rowsWhere("at", first.data.at)))).toBe(0);
     expect(await countRunBy(() => queryable.readsAt(early).rowCountOf(given))).toBe(0);
     expect(await queryable.readsAt(early).rowCountOf(given)).toBe(1);
@@ -548,7 +548,7 @@ describe("the table of the links that blobs hold", () => {
     expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAtLinksOf("to"))).toBe(2);
     expect(tablesKeptOn(store)).toHaveLength(3);
     expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAtClosureOf("to"))).toBe(
-      (await store.closure(first.link)).size,
+      (await store.closure(first.link)).blobs.size,
     );
     expect(tablesKeptOn(store)).toHaveLength(3);
   });

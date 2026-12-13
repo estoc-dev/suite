@@ -61,7 +61,7 @@ export class Correspondents {
 }
 
 export async function recordCardOf({ queryable, card }: Correspondent, at: Correspondent): Promise<void> {
-  const blobs = [...(await queryable.store.closure(card)).values()];
+  const blobs = [...(await queryable.store.closure(card)).blobs.values()];
   await at.tasks.run(new ReceiveBundleTask({ link: card as Link<never>, blobs: () => blobs }));
   await perform(at.tasks, recordCard, { card: new LinkValue(card) });
 }

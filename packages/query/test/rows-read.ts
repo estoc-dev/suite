@@ -117,8 +117,8 @@ const recordedParcels = recordedStatements.rowsOf(parcel);
 
 const label = schema("Label", { note: string(), to: link() });
 
-const labelsOfParcel = new NamedFunction(crypto.randomUUID(), "labels", label, async function* ({ link }, reader) {
-  const object = await readObjectFitting(reader, link, parcel);
+const labelsOfParcel = new NamedFunction(crypto.randomUUID(), "labels", label, async function* (closure) {
+  const object = await readObjectFitting(closure, closure.root.link, parcel);
   if (object === undefined) return;
   const { note, to, weight } = object.data;
   yield { note, to };
@@ -209,7 +209,7 @@ const linksOf = (rows: readonly TypedObject[]) => rows.map(({ link }) => link);
 
 async function sortedLinksHeldBy(store: Store, written: readonly { readonly link: Link<unknown> }[]) {
   const held = new Set<Link<unknown>>();
-  for (const { link } of written) for (const reached of (await store.closure(link)).keys()) held.add(reached);
+  for (const { link } of written) for (const reached of (await store.closure(link)).blobs.keys()) held.add(reached);
   return [...held].toSorted();
 }
 
@@ -465,7 +465,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   describe("the blobs held or linked to under a field", () => {
     async function heldLinksOf(store: Store, written: readonly { readonly link: Link<unknown> }[]) {
       const held = new Set<Link<unknown>>();
-      for (const { link } of written) for (const reached of (await store.closure(link)).keys()) held.add(reached);
+      for (const { link } of written) for (const reached of (await store.closure(link)).blobs.keys()) held.add(reached);
       return [...held].map((link) => linkRowOf({ link }));
     }
 
@@ -844,15 +844,18 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       }
     });
 
-    it("are given of the link and the bytes of each blob", async () => {
+    it("are given of the link and the bytes of each object", async () => {
       const store = newStore();
       const recorded = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
       await record(store, ...recorded);
       const snapshot = await store.snapshot();
       const blobGiven = schema("Blob Given", { link: string(), bytes: bytes() });
-      const blobsGiven = new NamedFunction(crypto.randomUUID(), "blobs given", blobGiven, ({ link, bytes }) => [
-        { link, bytes },
-      ]);
+      const blobsGiven = new NamedFunction(
+        crypto.randomUUID(),
+        "blobs given",
+        blobGiven,
+        ({ root: { link, bytes } }) => [{ link, bytes }],
+      );
       const queryable = queryableOn(store, new FunctionTable([blobsGiven]));
 
       const given = recorded.map(({ link, bytes }) => encodeObject(blobGiven, { link, bytes }));
@@ -860,25 +863,26 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofRecorded))).toEqual(sortedLinksOf(given));
     });
 
-    it("are given with the closure of the blob alone to read", async () => {
+    it("are given the closure of the object alone to read", async () => {
       const store = newStore();
-      await hold(store, parcelOf({ at: 1 }));
+      await hold(store, parcelOf({ at: 1 }), there);
       const snapshot = await store.snapshot();
-      const readable = new NamedFunction(crypto.randomUUID(), "readable", label, async function* (_, reader) {
-        for (const to of [toHere, toThere]) if ((await reader.get(to.link)) !== undefined) yield { note: "read", to };
+      expect(await snapshot.get(there.link)).toEqual(there);
+      const readable = new NamedFunction(crypto.randomUUID(), "readable", label, async function* (closure) {
+        for (const to of [toHere, toThere]) if (closure.get(to.link) !== undefined) yield { note: "read", to };
       });
       const queryable = queryableOn(store, new FunctionTable([readable]));
 
-      const ofParcels = parcels.linksAt("to").rowsOfFunction(readable);
+      const ofParcels = parcels.rowsOfFunction(readable);
       expect(linksOf(await queryable.readsAt(snapshot).rowsOf(ofParcels))).toEqual([labelOf("read", toHere).link]);
     });
 
-    it("are none of a blob where one of them links outside its closure", async () => {
+    it("are none of an object where one of them links outside its closure", async () => {
       const store = newStore();
       await hold(store, parcelOf({ at: 1, note: "here" }), parcelOf({ at: 2, note: "there", to: toThere }));
       const snapshot = await store.snapshot();
-      const leading = new NamedFunction(crypto.randomUUID(), "leading", label, async function* ({ link }, reader) {
-        const object = await readObjectFitting(reader, link, parcel);
+      const leading = new NamedFunction(crypto.randomUUID(), "leading", label, async function* (closure) {
+        const object = await readObjectFitting(closure, closure.root.link, parcel);
         if (object === undefined) return;
         yield { note: object.data.note, to: object.data.to };
         yield { note: object.data.note, to: toThere };
@@ -1791,7 +1795,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     }
 
     const rowsJoinedAtClosureOf = async (store: Store, left: TypedObject, linked: { readonly link: Link<unknown> }) =>
-      [...(await store.closure(linked.link)).keys()].map((link) => joinedRowOf(left, { link }));
+      [...(await store.closure(linked.link)).blobs.keys()].map((link) => joinedRowOf(left, { link }));
 
     it("are a joined row for each link that the blob linked to holds, that of its schema among them, and none of a blob that is no object", async () => {
       const { snapshot, queryable } = await receiptStore();
@@ -1801,12 +1805,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await queryable.readsAt(snapshot).rowCountOf(ofLinks)).toBe(4);
     });
 
-    it("are a joined row for each blob in the closure of the blob linked to, itself among them, also where it is no object", async () => {
+    it("are a joined row for each blob in the closure of the object linked to, itself among them, and none of a blob that is no object", async () => {
       const { store, snapshot, queryable } = await receiptStore();
       const joinedRows = [
         ...(await rowsJoinedAtClosureOf(store, first, sent)),
         ...(await rowsJoinedAtClosureOf(store, second, kept)),
-        joinedRowOf(stray, hereBlob),
       ];
       expect(joinedRows.map(({ data }) => data.right.link)).toEqual(
         expect.arrayContaining([sent.link, parcel.link, schemaRoot.link, there.link]),

@@ -55,7 +55,7 @@ describe("Write Text Message", () => {
     const correspondents = chatters();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     const closure = await bob.queryable.store.closure(bob.card);
-    await alice.queryable.store.commit({ roots: [bob.card], blobs: [...closure.values()] });
+    await alice.queryable.store.commit({ roots: [bob.card], blobs: closure.blobs.values() });
     const blobCount = await blobCountOf(alice.queryable);
     const writing = perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     await expect(writing).rejects.toThrow(identifierOf(bob));

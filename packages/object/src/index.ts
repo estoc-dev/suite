@@ -1,3 +1,4 @@
+export { Closure } from "./closure.ts";
 export {
   type Field,
   type Item,

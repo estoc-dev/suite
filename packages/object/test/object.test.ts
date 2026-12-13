@@ -214,6 +214,11 @@ describe("an untyped object", () => {
     expect(() => new UntypedObject(blob)).toThrow();
     expect(untypedObjectOf(blob)).toBeUndefined();
   });
+
+  it("links to its kind and then to each link in its data", () => {
+    const object = encodeObject(namedSchema, { $schema: "named", schema: new LinkValue(login.link) });
+    expect(new UntypedObject(object).links).toEqual([namedSchema.link, login.link]);
+  });
 });
 
 describe("the object read that names a schema", () => {

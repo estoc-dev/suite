@@ -51,7 +51,7 @@ describe("a store given a batch with statements", () => {
     const record = recordOf(statement);
     expect(await store.get(record.link)).toMatchObject({ bytes: record.bytes });
     const held = await firstLinksIn(backend);
-    const closure = [...(await store.closure(statement.link)).keys()];
+    const closure = [...(await store.closure(statement.link)).blobs.keys()];
     expect(held).toContain(record.link);
     expect(held.slice(0, held.indexOf(record.link))).toEqual(expect.arrayContaining(closure));
   });
@@ -246,10 +246,12 @@ describe("a store that records a statement", () => {
     await store.commit(batchOf([statement], [...takenSchema.blobs]));
     const shown = encodeObject(shownSchema, { card: new LinkValue(statement.link) });
     await store.commit({ roots: [shown.link], blobs: [shown, ...shownSchema.blobs] });
-    expect([...(await store.closure(statement.link)).keys()]).toEqual(
+    expect([...(await store.closure(statement.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([statement.link, alice.link]),
     );
-    expect([...(await store.closure(shown.link)).keys()]).toEqual(expect.arrayContaining([shown.link, statement.link]));
+    expect([...(await store.closure(shown.link)).blobs.keys()]).toEqual(
+      expect.arrayContaining([shown.link, statement.link]),
+    );
   });
 
   it("gives its Record among the blobs of the closure of the Record, which are not sent", async () => {
@@ -258,8 +260,8 @@ describe("a store that records a statement", () => {
     const statement = taken(alice, 1);
     await store.commit(batchOf([statement], [alice, ...cardSchema.blobs, ...takenSchema.blobs]));
     const record = recordOf(statement);
-    const closure = await store.closure(record.link);
-    expect(() => [...sendableBlobs(closure.values())]).toThrow(`${record.link} is a Record, which is not sent`);
-    expect([...sendableBlobs((await store.closure(statement.link)).values())]).toHaveLength(closure.size - 2);
+    const { blobs } = await store.closure(record.link);
+    expect(() => [...sendableBlobs(blobs.values())]).toThrow(`${record.link} is a Record, which is not sent`);
+    expect([...sendableBlobs((await store.closure(statement.link)).blobs.values())]).toHaveLength(blobs.size - 2);
   });
 });

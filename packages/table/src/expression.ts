@@ -1,3 +1,4 @@
+import type { Link } from "@estoc/object";
 import {
   type MemberFunction,
   type Members,
@@ -95,17 +96,6 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
   }
 }
 
-/**
- * why: a statement tells the rows of every group at once, each beside the key of its group, so what
- * reads the rows of a group carries that key up to where the rows given of each group are put together.
- */
-export function groupsReadBy(expression: RowsExpression): readonly RowsOfGroup[] {
-  const groups = new Map(expression.rowsRead.flatMap(groupsReadBy).map((group) => [group.object.link, group]));
-  if (expression.of === "rowsOfGroup") groups.set(expression.object.link, expression);
-  if (expression.of === "rowsOfEachGroup") groups.delete(expression.group.object.link);
-  return [...groups.values()];
-}
-
 export const isGroupAmong = (groups: readonly RowsOfGroup[], group: RowsOfGroup): boolean =>
   groups.some(({ object }) => object.link === group.object.link);
 
@@ -148,14 +138,12 @@ function requireMembersGivenOfBlobs({ collection, memberFunction, members }: Mem
   requireBlobsAmong(collection, `${membersTold(members)} are given of`);
 }
 
-const readsEachOf = (rows: RowsExpression, groups: readonly RowsOfGroup[]): boolean => {
-  const groupsRead = groupsReadBy(rows);
-  return groups.every((group) => isGroupAmong(groupsRead, group));
-};
+const readsEachOf = (rows: RowsExpression, groups: readonly RowsOfGroup[]): boolean =>
+  groups.every((group) => isGroupAmong(rows.groupsRead, group));
 
 /** why: rows that read no group are the same in each, and a statement has them beside the key of none. */
 function requireOneGroupingIn(union: RowsUnion): void {
-  if (!union.rows.every((rows) => readsEachOf(rows, groupsReadBy(union))))
+  if (!union.rows.every((rows) => readsEachOf(rows, union.groupsRead)))
     throw new Error(
       `a union of ${titleOf(union.members)} puts rows of a group together with rows that read none of it, which tables do not read`,
     );
@@ -174,7 +162,7 @@ function requireGroupRead({ group, rows, members }: RowsOfEachGroup): void {
  * told beside its key alone, which groups within different outer ones hold alike.
  */
 function requireNoGroupWithinStillRead({ group, rows, members }: RowsOfEachGroup): void {
-  if (groupsReadBy(rows).some((groupRead) => isGroupAmong(groupsReadBy(groupRead.rows), group)))
+  if (rows.groupsRead.some((groupRead) => isGroupAmong(groupRead.rows.groupsRead, group)))
     throw new Error(
       `${membersTold(members)} are given of each group of ${titleOf(group.members)} and read a group within it of which rows are given elsewhere, which tables do not read`,
     );
@@ -185,7 +173,7 @@ function requireNoGroupWithinStillRead({ group, rows, members }: RowsOfEachGroup
  * beside the key of none. So a statement cannot tell in which groups no row holds the same as it.
  */
 function requireGroupsOfRightReadOnLeft({ left, right, members }: RowsLeftJoinedWhere): void {
-  if (!readsEachOf(left, groupsReadBy(right)))
+  if (!readsEachOf(left, right.groupsRead))
     throw new Error(
       `${membersTold(members)} are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those`,
     );
@@ -218,17 +206,19 @@ function requireStatementOf(expression: RowsExpression): void {
   }
 }
 
-function requireStatementOfEach(expression: RowsExpression): void {
+function requireStatementOfEach(expression: RowsExpression, checked: Set<Link<unknown>>): void {
+  if (checked.has(expression.object.link)) return;
+  checked.add(expression.object.link);
   requireStatementOf(expression);
-  for (const rows of expression.rowsRead) requireStatementOfEach(rows);
+  for (const rows of expression.rowsRead) requireStatementOfEach(rows, checked);
 }
 
 function requireEachGroupAtHand(expression: RowsExpression): void {
-  for (const { members } of groupsReadBy(expression))
+  for (const { members } of expression.groupsRead)
     throw new Error(`the rows of a group of ${titleOf(members)} are read outside what is given of each group`);
 }
 
 export function requireReadOfTables(expression: RowsExpression): void {
   requireEachGroupAtHand(expression);
-  requireStatementOfEach(expression);
+  requireStatementOfEach(expression, new Set());
 }

@@ -1,7 +1,7 @@
 import type { RowsExpression } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
-import { groupsReadBy, isGroupAmong } from "./expression.ts";
+import { isGroupAmong } from "./expression.ts";
 import { linksOfObjectsTable } from "./filled-tables.ts";
 import type { Statement } from "./statement.ts";
 
@@ -20,13 +20,12 @@ interface KeysJoined {
 
 /** why: a row of one group is joined to those of the same group alone, where the two sides read the rows of one. */
 function keysJoinedOf(left: RowsExpression, right: RowsExpression, statement: Statement): KeysJoined {
-  const [groupsOnLeft, groupsOnRight] = [groupsReadBy(left), groupsReadBy(right)];
   const [groupsOfBoth, groupsOnRightAlone] = [
-    groupsOnRight.filter((group) => isGroupAmong(groupsOnLeft, group)),
-    groupsOnRight.filter((group) => !isGroupAmong(groupsOnLeft, group)),
+    right.groupsRead.filter((group) => isGroupAmong(left.groupsRead, group)),
+    right.groupsRead.filter((group) => !isGroupAmong(left.groupsRead, group)),
   ];
   return {
-    columns: [...statement.keysOf(groupsOnLeft, leftRow), ...statement.keysOf(groupsOnRightAlone, rightRow)],
+    columns: [...statement.keysOf(left.groupsRead, leftRow), ...statement.keysOf(groupsOnRightAlone, rightRow)],
     conditions: groupsOfBoth.map(
       (group) => sql`rightRow.${statement.keyColumnOf(group)} = leftRow.${statement.keyColumnOf(group)}`,
     ),
@@ -57,7 +56,7 @@ export function sqlRowsReached(expression: ReachedRows, statement: Statement): S
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     sql`reached.link AS ${columnOf("right")}`,
-    ...statement.keysOf(groupsReadBy(left), leftRow),
+    ...statement.keysOf(left.groupsRead, leftRow),
   ];
   return sql`
     SELECT ${joined(columns, ", ")}

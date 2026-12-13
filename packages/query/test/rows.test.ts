@@ -1315,6 +1315,20 @@ describe("rows declared", () => {
     expect(new Set(ofEach.expression.rowsRead)).toEqual(new Set([group?.expression, kept?.expression]));
   });
 
+  it("read each group whose rows they read once, and not the group that they are given of each of", () => {
+    const given: Rows<DataOf<typeof parcel>>[] = [];
+    const ofEach = light.groupedBy("to").rowsOfEachGroup((outer) => {
+      const inner = outer.groupedBy("at").rowsOfEachGroup((group) => group.rowsWhere("at", 1).union(group));
+      given.push(outer, inner);
+      return inner;
+    });
+    const [outer, inner] = given;
+    expect(light.expression.groupsRead).toEqual([]);
+    expect(outer?.expression.groupsRead).toEqual([outer?.expression]);
+    expect(inner?.expression.groupsRead).toEqual([outer?.expression]);
+    expect(ofEach.expression.groupsRead).toEqual([]);
+  });
+
   it("tell the rows they are kept of, which are none where they are given of others another way", () => {
     const groups: Rows<DataOf<typeof parcel>>[] = [];
     const ofEach = parcels.groupedBy("to").rowsOfEachGroup((group) => {

@@ -2,12 +2,12 @@ import type { SchemaObject } from "@estoc/object";
 import { type Members, type MembersOf, type RowsExpression, rowSchemaOf } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt, fieldNamesOf, fieldNamesOfMembers } from "./columns.ts";
-import { groupsReadBy, readsFieldsBesideLinks } from "./expression.ts";
+import { readsFieldsBesideLinks } from "./expression.ts";
 import { type FilledTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
 import type { Statement } from "./statement.ts";
 
 function sqlLinksHeldBy(links: RowsExpression, statement: Statement): Sql {
-  const columns = [sql`linking.${columnOf()}`, ...statement.keysOf(groupsReadBy(links), verbatim("linking"))];
+  const columns = [sql`linking.${columnOf()}`, ...statement.keysOf(links.groupsRead, verbatim("linking"))];
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
 }
 
@@ -15,7 +15,7 @@ function sqlRowsBesideLinks(links: RowsExpression, rowSchema: SchemaObject, stat
   const columns = [
     sql`linking.${columnOf()}`,
     ...fieldNamesOf(rowSchema).map((fieldName) => sql`linking.${columnOf(fieldName)}`),
-    ...statement.keysOf(groupsReadBy(links), verbatim("linking")),
+    ...statement.keysOf(links.groupsRead, verbatim("linking")),
   ];
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
 }
@@ -29,7 +29,7 @@ function sqlMembersGivenAmong(
   const columns = [
     sql`given.${columnOf()}`,
     ...fieldNamesOfMembers(membersGiven).map((fieldName) => sql`given.${columnOf(fieldName)}`),
-    ...statement.keysOf(groupsReadBy(collection), verbatim("linkRow")),
+    ...statement.keysOf(collection.groupsRead, verbatim("linkRow")),
   ];
   return sql`
     SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameTable(table)} given
@@ -53,6 +53,6 @@ type LinkRows = Extract<RowsExpression, { readonly of: "linkRows" }>;
 
 export function sqlLinkRows({ links }: LinkRows, statement: Statement): Sql {
   const linking = verbatim("linking");
-  const columns = [...columnsLinkedAt("link", links, linking), ...statement.keysOf(groupsReadBy(links), linking)];
+  const columns = [...columnsLinkedAt("link", links, linking), ...statement.keysOf(links.groupsRead, linking)];
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
 }

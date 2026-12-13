@@ -1,7 +1,6 @@
 import type { RowsOfEachGroup, RowsOfGroup, RowsUnion } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsBesideLinkAt, fieldNamesOfMembers } from "./columns.ts";
-import { groupsReadBy } from "./expression.ts";
 import type { Statement } from "./statement.ts";
 
 export function sqlRowsOfGroup(expression: RowsOfGroup, statement: Statement): Sql {
@@ -27,7 +26,7 @@ export function sqlRowsPutTogether(expression: RowsPutTogether, rows: readonly S
   const columns = joined(
     [
       ...columnsPutTogetherBy(expression).map((column) => sql`given.${column}`),
-      ...statement.keysOf(groupsReadBy(expression), verbatim("given")),
+      ...statement.keysOf(expression.groupsRead, verbatim("given")),
     ],
     ", ",
   );

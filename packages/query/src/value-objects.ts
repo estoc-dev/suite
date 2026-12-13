@@ -1,4 +1,4 @@
-import { encodeObject, LinkValue, type TypedObject } from "@estoc/object";
+import { encodeObject, LinkValue } from "@estoc/object";
 import { boolean, integer, schema, string } from "@estoc/schema";
 import { linkSchema } from "./blob-rows.ts";
 import type { VariantOf } from "./linked-objects.ts";
@@ -20,11 +20,13 @@ export type ValueObject = VariantOf<typeof valueSchemas>;
 
 export const comparedTypes: readonly string[] = Object.keys(valueSchemas);
 
-export function valueObjectOf(value: ComparedValue): TypedObject {
-  if (value instanceof LinkValue) return encodeObject(valueSchemas.link, { link: value });
-  if (typeof value === "string") return encodeObject(valueSchemas.string, { string: value });
-  if (typeof value === "number") return encodeObject(valueSchemas.integer, { integer: value });
-  if (typeof value === "boolean") return encodeObject(valueSchemas.boolean, { boolean: value });
+export function valueObjectOf(value: ComparedValue): ValueObject {
+  if (value instanceof LinkValue) return { of: "link", object: encodeObject(valueSchemas.link, { link: value }) };
+  if (typeof value === "string") return { of: "string", object: encodeObject(valueSchemas.string, { string: value }) };
+  if (typeof value === "number")
+    return { of: "integer", object: encodeObject(valueSchemas.integer, { integer: value }) };
+  if (typeof value === "boolean")
+    return { of: "boolean", object: encodeObject(valueSchemas.boolean, { boolean: value }) };
   throw new Error("what is compared is a link, a string, an integer or a boolean, and the value given is none");
 }
 

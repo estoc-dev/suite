@@ -1,4 +1,4 @@
-import { encodeObject, type Field, type SchemaObject, setOf, type TypedObject, typeNameOf } from "@estoc/object";
+import { encodeObject, type Field, type SchemaObject, setOf, typeNameOf } from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import { DeclaredRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -69,13 +69,23 @@ class RowsTaking extends DeclaredRows<DataOf<typeof rowsTakingKind>> {
   readonly members: Members;
   readonly taken: readonly TakenField[];
 
-  constructor(object: TypedObject<DataOf<typeof rowsTakingKind>>, linked: LinkedObjects) {
+  constructor(rows: RowsExpression, rowSchema: SchemaObject, taken: readonly TakenField[]) {
+    const object = encodeObject(rowsTakingKind, {
+      rows: linkTo(rows.object),
+      rowSchema: linkTo(rowSchema),
+      taken: setOf(taken.map((takenField) => linkTo(takenField.object))),
+    });
+    const linked = new LinkedObjects(
+      [rows],
+      taken.map((takenField) => takenField.object),
+      [rowSchema],
+    );
     super(object, linked);
-    this.rows = linked.rowsAt(object.data.rows);
-    this.rowSchema = linked.schemaAt(object.data.rowSchema);
-    this.members = rowMembersOf(this.rowSchema);
+    this.rows = rows;
+    this.rowSchema = rowSchema;
+    this.members = rowMembersOf(rowSchema);
     this.taken = object.data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas));
-    requireFieldsTaken(this.rows, this.rowSchema, this.taken);
+    requireFieldsTaken(rows, rowSchema, this.taken);
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {
@@ -94,32 +104,25 @@ export type FieldTold =
 
 export type TakenFieldTold = readonly [rowField: string, told: FieldTold];
 
-function takenFieldOf([rowField, told]: TakenFieldTold): TypedObject {
+function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
   switch (told.take) {
     case "field":
-      return encodeObject(takenFieldSchemas.field, { rowField, name: told.name });
+      return { of: "field", object: encodeObject(takenFieldSchemas.field, { rowField, name: told.name }) };
     case "link":
-      return encodeObject(takenFieldSchemas.link, { rowField });
+      return { of: "link", object: encodeObject(takenFieldSchemas.link, { rowField }) };
     case "fieldAt":
-      return encodeObject(takenFieldSchemas.fieldAt, { rowField, link: told.link, name: told.name });
+      return {
+        of: "fieldAt",
+        object: encodeObject(takenFieldSchemas.fieldAt, { rowField, link: told.link, name: told.name }),
+      };
   }
 }
 
-export function rowsTaking(
+export const rowsTaking = (
   rows: RowsExpression,
   rowSchema: SchemaObject,
   taken: readonly TakenFieldTold[],
-): RowsTaking {
-  const takenFields = taken.map(takenFieldOf);
-  return new RowsTaking(
-    encodeObject(rowsTakingKind, {
-      rows: linkTo(rows.object),
-      rowSchema: linkTo(rowSchema),
-      taken: setOf(takenFields.map(linkTo)),
-    }),
-    new LinkedObjects([rows], takenFields, [rowSchema]),
-  );
-}
+): RowsTaking => new RowsTaking(rows, rowSchema, taken.map(takenFieldOf));
 
 const membersLinkedAtKind = schema("Members Linked At", { rows: link(), field: string() });
 
@@ -134,11 +137,11 @@ class MembersLinkedAt extends DeclaredRows<DataOf<typeof membersLinkedAtKind>> {
   readonly rows: RowsExpression;
   readonly members: Members;
 
-  constructor(object: TypedObject<DataOf<typeof membersLinkedAtKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.rows = linked.rowsAt(object.data.rows);
-    requireLinkAt(rowSchemaOf(this.rows.members), object.data.field);
-    this.members = this.rows.rowsLinkedAt(object.data.field)?.members ?? blobMembers;
+  constructor(rows: RowsExpression, field: string) {
+    super(encodeObject(membersLinkedAtKind, { rows: linkTo(rows.object), field }), new LinkedObjects([rows]));
+    this.rows = rows;
+    requireLinkAt(rowSchemaOf(rows.members), field);
+    this.members = rows.rowsLinkedAt(field)?.members ?? blobMembers;
   }
 
   rowsLinkedAt(_field: string): undefined {
@@ -149,16 +152,24 @@ class MembersLinkedAt extends DeclaredRows<DataOf<typeof membersLinkedAtKind>> {
 export type { MembersLinkedAt };
 
 export const kindsOfTakenRows = {
-  rowsTaking: kindOf(rowsTakingKind, RowsTaking, Object.values(takenFieldSchemas)),
-  membersLinkedAt: kindOf(membersLinkedAtKind, MembersLinkedAt),
+  rowsTaking: kindOf(
+    rowsTakingKind,
+    ({ data }, linked) =>
+      new RowsTaking(
+        linked.rowsAt(data.rows),
+        linked.schemaAt(data.rowSchema),
+        data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas)),
+      ),
+    Object.values(takenFieldSchemas),
+  ),
+  membersLinkedAt: kindOf(
+    membersLinkedAtKind,
+    ({ data }, linked) => new MembersLinkedAt(linked.rowsAt(data.rows), data.field),
+  ),
 };
 
-export function membersLinkedAt(rows: RowsExpression, field: string): MembersLinkedAt {
-  return new MembersLinkedAt(
-    encodeObject(membersLinkedAtKind, { rows: linkTo(rows.object), field }),
-    new LinkedObjects([rows]),
-  );
-}
+export const membersLinkedAt = (rows: RowsExpression, field: string): MembersLinkedAt =>
+  new MembersLinkedAt(rows, field);
 
 export function linkedRowsAt(rows: RowsExpression, field: string): MembersLinkedAt {
   if (rows.rowsLinkedAt(field) === undefined)

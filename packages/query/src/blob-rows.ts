@@ -18,12 +18,16 @@ class HeldBlobs extends DeclaredRows<DataOf<typeof heldBlobsKind>> {
   readonly of = "heldBlobs";
   readonly members = blobMembers;
 
+  constructor() {
+    super(encodeObject(heldBlobsKind, {}), new LinkedObjects([]));
+  }
+
   rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
 
-export const heldBlobRows: HeldBlobs = new HeldBlobs(encodeObject(heldBlobsKind, {}), new LinkedObjects([]));
+export const heldBlobRows: HeldBlobs = new HeldBlobs();
 
 /**
  * must: a queryable gives a blob the count of the blobs held up to it and with it under `place`, so a blob
@@ -55,16 +59,20 @@ class PlacedBlobs extends DeclaredRows<DataOf<typeof placedBlobsKind>> {
   readonly of = "placedBlobs";
   readonly members = rowMembersOf(placedBlobSchema);
 
+  constructor() {
+    super(encodeObject(placedBlobsKind, {}), new LinkedObjects([]));
+  }
+
   rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
 
-export const placedBlobRows: PlacedBlobs = new PlacedBlobs(encodeObject(placedBlobsKind, {}), new LinkedObjects([]));
+export const placedBlobRows: PlacedBlobs = new PlacedBlobs();
 
 export type { HeldBlobs, PlacedBlobs };
 
 export const kindsOfBlobRows = {
-  heldBlobs: kindOf(heldBlobsKind, HeldBlobs),
-  placedBlobs: kindOf(placedBlobsKind, PlacedBlobs),
+  heldBlobs: kindOf(heldBlobsKind, () => new HeldBlobs()),
+  placedBlobs: kindOf(placedBlobsKind, () => new PlacedBlobs()),
 };

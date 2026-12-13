@@ -1,11 +1,11 @@
 import type { SchemaObject } from "@estoc/object";
-import type { Members, RowsExpression } from "@estoc/query";
+import { type Blobs, isRows } from "@estoc/query";
 import { quoted, type Sql, sql } from "@estoc/store/sqlite";
 
 export const fieldNamesOf = ({ fields }: SchemaObject): string[] => Object.keys(fields);
 
-export const fieldNamesOfMembers = (members: Members): string[] =>
-  members.of === "rows" ? fieldNamesOf(members.rowSchema) : [];
+export const fieldNamesIn = (collection: Blobs): string[] =>
+  isRows(collection) ? fieldNamesOf(collection.rowSchema) : [];
 
 /**
  * - why: named by the array of the fields that lead from the row to the value, an empty one for the link of
@@ -18,19 +18,19 @@ export const columnNameOf = (...fieldNames: readonly string[]): string =>
 
 export const columnOf = (...fieldNames: readonly string[]): Sql => quoted(columnNameOf(...fieldNames));
 
-export function columnsBesideLinkAt(rows: RowsExpression, field: string): Sql[] {
-  const rowsLinked = rows.rowsLinkedAt(field);
+export function columnsBesideLinkAt(rows: Blobs, field: string): Sql[] {
+  const rowsLinked = rows.expression.rowsLinkedAt(field);
   if (rowsLinked === undefined) return [];
-  return fieldNamesOfMembers(rowsLinked.members).map((fieldName) => columnOf(field, fieldName));
+  return fieldNamesIn(rowsLinked).map((fieldName) => columnOf(field, fieldName));
 }
 
 /**
  * why: the fields of a row linked to go beside its link, so what takes a field of it, or reads the rows
  * linked to, reads them of the same statement.
  */
-export const columnsLinkedAt = (linkName: string, { members }: RowsExpression, row: Sql): Sql[] => [
+export const columnsLinkedAt = (linkName: string, collection: Blobs, row: Sql): Sql[] => [
   sql`${row}.${columnOf()} AS ${columnOf(linkName)}`,
-  ...fieldNamesOfMembers(members).map(
+  ...fieldNamesIn(collection).map(
     (fieldName) => sql`${row}.${columnOf(fieldName)} AS ${columnOf(linkName, fieldName)}`,
   ),
 ];

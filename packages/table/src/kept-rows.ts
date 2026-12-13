@@ -1,4 +1,4 @@
-import { type RowsExpression, rowSchemaOf, valueHeldBy } from "@estoc/query";
+import { type RowsExpression, valueHeldBy } from "@estoc/query";
 import { type Sql, sql } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
@@ -27,7 +27,7 @@ export function sqlRowsKept(expression: KeptRows, statement: Statement): Sql {
       const { field } = expression.object.data;
       return sql`
         SELECT * FROM ${rows} compared
-        WHERE compared.${columnOf(field)} = ${fieldValueOf(rowSchemaOf(expression.members), field, valueHeldBy(expression.value))}`;
+        WHERE compared.${columnOf(field)} = ${fieldValueOf(expression.rows.rowSchema, field, valueHeldBy(expression.value))}`;
     }
   }
 }

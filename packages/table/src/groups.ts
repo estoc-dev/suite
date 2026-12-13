@@ -1,6 +1,6 @@
 import type { RowsOfEachGroup, RowsOfGroup, RowsUnion } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf, columnsBesideLinkAt, fieldNamesOfMembers } from "./columns.ts";
+import { columnOf, columnsBesideLinkAt, fieldNamesIn } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
 export function sqlRowsOfGroup(expression: RowsOfGroup, statement: Statement): Sql {
@@ -11,12 +11,9 @@ export function sqlRowsOfGroup(expression: RowsOfGroup, statement: Statement): S
 
 type RowsPutTogether = RowsUnion | RowsOfEachGroup;
 
-const columnsPutTogetherBy = (rows: RowsPutTogether): Sql[] => [
+const columnsPutTogetherBy = ({ given }: RowsPutTogether): Sql[] => [
   columnOf(),
-  ...fieldNamesOfMembers(rows.members).flatMap((fieldName) => [
-    columnOf(fieldName),
-    ...columnsBesideLinkAt(rows, fieldName),
-  ]),
+  ...fieldNamesIn(given).flatMap((fieldName) => [columnOf(fieldName), ...columnsBesideLinkAt(given, fieldName)]),
 ];
 
 export function sqlRowsPutTogether(expression: RowsPutTogether, rows: readonly Sql[], statement: Statement): Sql {

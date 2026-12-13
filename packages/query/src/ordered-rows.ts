@@ -1,6 +1,5 @@
 import type { Link, TypedObject, ValueMap } from "@estoc/object";
-import type { Rows } from "./collection.ts";
-import { membersTold } from "./members.ts";
+import { membersTold, type Rows } from "./collection.ts";
 import type { OrderedRowData } from "./ordering.ts";
 import type { SnapshotReads } from "./queryable.ts";
 
@@ -29,7 +28,7 @@ export async function rowsInOrderOf<F extends ValueMap>(
   reads: SnapshotReads,
   orderedRows: Rows<OrderedRowData<F>>,
 ): Promise<TypedObject<F>[]> {
-  const { ordering, members } = orderedRows.expression;
-  if (ordering === undefined) throw new Error(`${membersTold(members)} are not those of one ordering`);
+  if (orderedRows.expression.ordering === undefined)
+    throw new Error(`${membersTold(orderedRows)} are not those of one ordering`);
   return rowsOrderedAs(await reads.rowsOf(orderedRows), await reads.rowsOf(orderedRows.rowsLinkedAt("row")));
 }

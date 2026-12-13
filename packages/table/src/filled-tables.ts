@@ -12,17 +12,10 @@ import {
   untypedObjectOf,
   type ValueMap,
 } from "@estoc/object";
-import {
-  type MemberFunction,
-  type Members,
-  type NamedFunction,
-  placedBlobOf,
-  placedBlobSchema,
-  rowMembersOf,
-} from "@estoc/query";
+import { isRows, type MembersOf, type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf, fieldNamesOf, fieldNamesOfMembers } from "./columns.ts";
+import { columnOf, fieldNamesOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 
 export interface FilledTable {
@@ -42,15 +35,14 @@ const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(defin
  * why: the column of a field is given no type, so that a number, a string and bytes are each kept as what they
  * are, and SQLite puts them in the order of their kind.
  */
-const columnsOf = (members: Members): Sql =>
+const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
   joined(
-    fieldNamesOfMembers(members).map((fieldName) => sql`, ${columnOf(fieldName)}`),
+    (rowSchema === undefined ? [] : fieldNamesOf(rowSchema)).map((fieldName) => sql`, ${columnOf(fieldName)}`),
     "",
   );
 
-function valuesOf(members: Members, { data }: UntypedObject): Sql {
-  if (members.of !== "rows") return joined([], "");
-  const { rowSchema } = members;
+function valuesOf(rowSchema: SchemaObject | undefined, { data }: UntypedObject): Sql {
+  if (rowSchema === undefined) return joined([], "");
   return joined(
     fieldNamesOf(rowSchema).map((fieldName) => {
       const value = memberOf(data, fieldName);
@@ -59,8 +51,6 @@ function valuesOf(members: Members, { data }: UntypedObject): Sql {
     "",
   );
 }
-
-const placedBlobMembers = rowMembersOf(placedBlobSchema);
 
 const placedBlobsDefinition = encodeObject(schema("Placed Blobs", {}), {}).link;
 
@@ -73,14 +63,14 @@ export const placedBlobsTable: FilledTable = {
     CREATE TABLE IF NOT EXISTS ${placedBlobsName} (
       ${columnOf()} TEXT PRIMARY KEY,
       place INTEGER NOT NULL
-      ${columnsOf(placedBlobMembers)}
+      ${columnsOf(placedBlobSchema)}
     ) WITHOUT ROWID`,
   async sqlKeepingRowsOf(blob, place, reader) {
     const row = placedBlobOf(await readBlob(reader, blob), place);
     return [
       sql`
-        INSERT OR IGNORE INTO ${placedBlobsName} (${columnOf()}, place ${columnsOf(placedBlobMembers)})
-        VALUES (${row.link}, ${place} ${valuesOf(placedBlobMembers, row)})`,
+        INSERT OR IGNORE INTO ${placedBlobsName} (${columnOf()}, place ${columnsOf(placedBlobSchema)})
+        VALUES (${row.link}, ${place} ${valuesOf(placedBlobSchema, row)})`,
     ];
   },
 };
@@ -89,7 +79,7 @@ type MembersGivenOfBlob = (blob: Link<unknown>, reader: Reader) => Promise<reado
 
 function tableOfMembersGivenOfEachBlob(
   definition: Link<unknown>,
-  membersGiven: Members,
+  rowSchema: SchemaObject | undefined,
   membersGivenOf: MembersGivenOfBlob,
 ): FilledTable {
   const name = tableUnder(definition);
@@ -105,23 +95,25 @@ function tableOfMembersGivenOfEachBlob(
       CREATE TABLE IF NOT EXISTS ${name} (
         input TEXT NOT NULL,
         ${columnOf()} TEXT NOT NULL
-        ${columnsOf(membersGiven)},
+        ${columnsOf(rowSchema)},
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
     async sqlKeepingRowsOf(blob, _place, reader) {
       const given = await membersGivenOf(blob, reader);
       return given.map(
         (member) => sql`
-          INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(membersGiven)})
-          VALUES (${blob}, ${member.link} ${valuesOf(membersGiven, member)})`,
+          INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
+          VALUES (${blob}, ${member.link} ${valuesOf(rowSchema, member)})`,
       );
     },
   };
 }
 
-export const tableOfMembersGiven = (memberFunction: MemberFunction): FilledTable =>
-  tableOfMembersGivenOfEachBlob(memberFunction.object.link, memberFunction.membersGiven, async (blob, reader) =>
-    memberFunction.membersGivenOf(await readBlob(reader, blob)),
+export const tableOfMembersGiven = ({ memberFunction, given }: MembersOf): FilledTable =>
+  tableOfMembersGivenOfEachBlob(
+    memberFunction.object.link,
+    isRows(given) ? given.rowSchema : undefined,
+    async (blob, reader) => memberFunction.membersGivenOf(await readBlob(reader, blob)),
   );
 
 /**
@@ -148,7 +140,7 @@ export function tableOfFunction(namedFunction: NamedFunction<ValueMap>): FilledT
     name: namedFunction.name,
     rows: new LinkValue(namedFunction.rows.link),
   }).link;
-  return tableOfMembersGivenOfEachBlob(definition, rowMembersOf(namedFunction.rows), async (blob, reader) => {
+  return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob, reader) => {
     if (untypedObjectOf(await readBlob(reader, blob)) === undefined) return [];
     return rowsGivenOf(namedFunction, await Closure.readFrom(reader, blob));
   });

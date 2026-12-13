@@ -10,23 +10,35 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
+import { type Blobs, Objects, Rows } from "./collection.ts";
+import type { RowsExpression } from "./expression.ts";
 import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
-import { blobMembers, type Members, objectMembers, rowMembersOf } from "./members.ts";
+
+declare const takenType: unique symbol;
+
+/**
+ * why: named by a symbol that the package does not export, so a collection of what a function gives is made
+ * where an expression runs it on a collection, of that expression alone.
+ */
+export const collectionGivenBy = Symbol("collectionGivenBy");
 
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
- *   once and run on any collection whose members it takes.
+ *   once and run on any collection that it takes.
  * - why: a private field, and the class of each function exported as a type alone, so the compiler takes no
  *   object written out for a function.
+ * - why: `T` is told by a field that takes it and not by `takes`, as the types take the parameter of a method,
+ *   and what a type predicate tells, to vary as the class does, so a function of objects would be run on blobs.
  */
-abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
+abstract class DeclaredFunction<in T extends Blobs, out C extends Blobs> {
+  // why: under a symbol that is not exported, as the field tells the types what the function takes, and holds
+  // nothing to read.
+  declare readonly [takenType]: (collection: T) => void;
   abstract readonly of: string;
-  abstract readonly membersTaken: Members;
-  abstract readonly membersGiven: Members;
-  readonly object: TypedObject<D>;
+  readonly object: TypedObject;
   readonly #linkedObjects: LinkedObjects;
 
-  constructor(object: TypedObject<D>, linked: LinkedObjects) {
+  constructor(object: TypedObject, linked: LinkedObjects) {
     this.object = object;
     this.#linkedObjects = linked;
   }
@@ -35,16 +47,30 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
     return this.#linkedObjects.blobsWith(this.object);
   }
 
+  abstract takes(collection: Blobs): boolean;
+
+  abstract [collectionGivenBy](expression: RowsExpression): C;
+
   /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */
   abstract membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[];
 }
 
 const objectOfBlobKind = schema("Object Of Blob", {});
 
-class ObjectOfBlob extends DeclaredFunction<DataOf<typeof objectOfBlobKind>> {
+class ObjectOfBlob extends DeclaredFunction<Blobs, Objects> {
   readonly of = "objectOfBlob";
-  readonly membersTaken = blobMembers;
-  readonly membersGiven = objectMembers;
+
+  constructor() {
+    super(encodeObject(objectOfBlobKind, {}), new LinkedObjects([]));
+  }
+
+  takes(_collection: Blobs): boolean {
+    return true;
+  }
+
+  [collectionGivenBy](expression: RowsExpression): Objects {
+    return new Objects(expression);
+  }
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);
@@ -54,16 +80,21 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof objectOfBlobKind>> {
 
 const rowOfSchemaKind = schema("Row Of Schema", { rowSchema: link() });
 
-class RowOfSchema extends DeclaredFunction<DataOf<typeof rowOfSchemaKind>> {
+class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<Blobs, Rows<G>> {
   readonly of = "rowOfSchema";
-  readonly membersTaken = blobMembers;
-  readonly rowSchema: SchemaObject;
-  readonly membersGiven: Members;
+  readonly rowSchema: SchemaObject<G>;
 
-  constructor(object: TypedObject<DataOf<typeof rowOfSchemaKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.rowSchema = linked.schemaAt(object.data.rowSchema);
-    this.membersGiven = rowMembersOf(this.rowSchema);
+  constructor(rowSchema: SchemaObject<G>) {
+    super(encodeObject(rowOfSchemaKind, { rowSchema: linkTo(rowSchema) }), new LinkedObjects([], [], [rowSchema]));
+    this.rowSchema = rowSchema;
+  }
+
+  takes(_collection: Blobs): boolean {
+    return true;
+  }
+
+  [collectionGivenBy](expression: RowsExpression): Rows<G> {
+    return new Rows(expression, this.rowSchema);
   }
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
@@ -78,10 +109,20 @@ export type HeldObjectData = DataOf<typeof heldObjectSchema>;
 
 const heldObjectOfObjectKind = schema("Held Object Of Object", {});
 
-class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObjectKind>> {
+class HeldObjectOfObject extends DeclaredFunction<Objects, Rows<HeldObjectData>> {
   readonly of = "heldObjectOfObject";
-  readonly membersTaken = objectMembers;
-  readonly membersGiven = rowMembersOf(heldObjectSchema);
+
+  constructor() {
+    super(encodeObject(heldObjectOfObjectKind, {}), new LinkedObjects([]));
+  }
+
+  takes(collection: Blobs): boolean {
+    return collection instanceof Objects;
+  }
+
+  [collectionGivenBy](expression: RowsExpression): Rows<HeldObjectData> {
+    return new Rows(expression, heldObjectSchema);
+  }
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);
@@ -92,23 +133,22 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObje
 
 export type MemberFunction = ObjectOfBlob | RowOfSchema | HeldObjectOfObject;
 
-export type { HeldObjectOfObject, ObjectOfBlob, RowOfSchema };
+export type { DeclaredFunction, HeldObjectOfObject, ObjectOfBlob, RowOfSchema };
 
 export const kindsOfMemberFunctions = {
-  objectOfBlob: kindOf(objectOfBlobKind, ObjectOfBlob),
-  rowOfSchema: kindOf(rowOfSchemaKind, RowOfSchema),
-  heldObjectOfObject: kindOf(heldObjectOfObjectKind, HeldObjectOfObject),
+  objectOfBlob: kindOf(objectOfBlobKind, () => new ObjectOfBlob()),
+  rowOfSchema: kindOf(rowOfSchemaKind, ({ data }, linked) => new RowOfSchema(linked.schemaAt(data.rowSchema))),
+  heldObjectOfObject: kindOf(heldObjectOfObjectKind, () => new HeldObjectOfObject()),
 };
 
-export const objectOfBlob: ObjectOfBlob = new ObjectOfBlob(encodeObject(objectOfBlobKind, {}), new LinkedObjects([]));
+/**
+ * why: made where it is run and not once at the top of the module, as this module loads that of the linked objects,
+ * which loads it in turn by way of the collections, so `LinkedObjects` may come after it.
+ */
+export const objectOfBlob = (): ObjectOfBlob => new ObjectOfBlob();
 
-export const rowOfSchema = (rowSchema: SchemaObject): RowOfSchema =>
-  new RowOfSchema(
-    encodeObject(rowOfSchemaKind, { rowSchema: linkTo(rowSchema) }),
-    new LinkedObjects([], [], [rowSchema]),
-  );
+/** why: made where it is run, as `objectOfBlob` is. */
+export const heldObjectOfObject = (): HeldObjectOfObject => new HeldObjectOfObject();
 
-export const heldObjectOfObject: HeldObjectOfObject = new HeldObjectOfObject(
-  encodeObject(heldObjectOfObjectKind, {}),
-  new LinkedObjects([]),
-);
+export const rowOfSchema = <G extends ValueMap>(rowSchema: SchemaObject<G>): RowOfSchema<G> =>
+  new RowOfSchema(rowSchema);

@@ -1,6 +1,5 @@
 import type { Bytes, LinkValue, SchemaObject, SetValue, TypedObject, UntypedObject, ValueMap } from "@estoc/object";
-import { recordSchema } from "@estoc/store";
-import { heldBlobRows, type LinkData, type PlacedBlobData, placedBlobRows } from "./blob-rows.ts";
+import type { LinkData } from "./blob-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { rowsOfEachGroup } from "./groups.ts";
 import {
@@ -16,11 +15,10 @@ import {
 } from "./joins.ts";
 import { rowsAtMost, rowsLacking, rowsUnion, rowsWhere, rowsWithin } from "./kept-rows.ts";
 import { type HeldObjectData, heldObjectOfObject, objectOfBlob, rowOfSchema } from "./member-functions.ts";
-import { rowSchemaOf } from "./members.ts";
 import { membersOf } from "./members-of.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
-import { linkRows, rowsOfFunction } from "./rows-of-links.ts";
+import { linkRows, rowsOfFunction } from "./rows-of-members.ts";
 import { linkedRowsAt, linksAt, rowsTaking } from "./taken-fields.ts";
 import { type LinkedByItemsAt, rowsUnnestedAt, type UnnestedRowData } from "./unnesting.ts";
 import type { ComparedValue } from "./value-objects.ts";
@@ -167,7 +165,7 @@ declare const memberType: unique symbol;
 
 declare const classType: unique symbol;
 
-type MemberOf<C extends Blobs> = C[typeof memberType];
+export type MemberOf<C extends Blobs> = C[typeof memberType];
 
 /**
  * - why: the class and not `C`, as `C` may tell more of a collection than its class does, such as which
@@ -175,7 +173,7 @@ type MemberOf<C extends Blobs> = C[typeof memberType];
  * - why: a field and not `CollectionOf<MemberOf<C>>`, as the types work out a field of a type parameter by its
  *   constraint and leave a conditional type of it unresolved.
  */
-type ClassOf<C extends Blobs> = C[typeof classType];
+export type ClassOf<C extends Blobs> = C[typeof classType];
 
 /** why: the members are taken whole and not each of a union apart, as members of two kinds are of the class common to both. */
 type CollectionOf<M extends Bytes<unknown>> = [M] extends [TypedObject<infer G extends ValueMap>]
@@ -189,8 +187,8 @@ type CollectionOf<M extends Bytes<unknown>> = [M] extends [TypedObject<infer G e
  * - why: a class for members of each kind and not a type parameter of one class, as a type parameter is erased
  *   at run time: one class would hold the methods that read fields on blobs as well, and each of them would
  *   refuse blobs on its own.
- * - must: make one of an expression whose members are of the class or narrower, as the expression is asked
- *   which members it holds and the class is not.
+ * - must: made by the kind of `expression` alone, as what it gives, since the class tells which members the
+ *   expression gives and nothing checks it against them.
  */
 export class Blobs {
   // why: under symbols that are not exported, as the fields tell the types what the members and the class are,
@@ -206,23 +204,23 @@ export class Blobs {
   union<C extends Blobs>(this: C, ...others: readonly C[]): ClassOf<C> {
     // why: each collection put together is of the class of `C` or narrower, and so is the class common to them,
     // which the types do not work out.
-    return collectionOf(rowsUnion([this.expression, ...others.map(({ expression }) => expression)])) as ClassOf<C>;
+    return rowsUnion([this, ...others]).given as ClassOf<C>;
   }
 
   rowsOf<G extends ValueMap>(rowSchema: SchemaObject<G>): Rows<G> {
-    return new Rows(membersOf(this.expression, rowOfSchema(rowSchema)));
+    return membersOf(this, rowOfSchema(rowSchema)).given;
   }
 
   rowsOfFunction<G extends ValueMap>(namedFunction: NamedFunction<G>): Rows<G> {
-    return new Rows(rowsOfFunction(this.expression, namedFunction));
+    return rowsOfFunction(this, namedFunction).given;
   }
 
   objects(): Objects {
-    return new Objects(membersOf(this.expression, objectOfBlob));
+    return membersOf(this, objectOfBlob()).given;
   }
 
   linkRows(): Rows<LinkData<MemberOf<this>>> {
-    return new Rows(linkRows(this.expression));
+    return linkRows(this).given;
   }
 }
 
@@ -231,7 +229,7 @@ export class Objects extends Blobs {
   declare readonly [classType]: Objects;
 
   objectRows(): Rows<HeldObjectData> {
-    return new Rows(membersOf(this.expression, heldObjectOfObject));
+    return membersOf(this, heldObjectOfObject()).given;
   }
 }
 
@@ -240,61 +238,59 @@ export class Rows<out F extends ValueMap> extends Objects {
   declare readonly [classType]: Rows<F>;
   readonly rowSchema: SchemaObject<F>;
 
-  constructor(expression: RowsExpression) {
+  constructor(expression: RowsExpression, rowSchema: SchemaObject<F>) {
     super(expression);
-    // why: the methods here work out the types of the fields, and the expression has no type parameter that
-    // holds them.
-    this.rowSchema = rowSchemaOf(expression.members) as SchemaObject<F>;
+    this.rowSchema = rowSchema;
   }
 
   rowsTaking<G extends ValueMap>(
     rowSchema: SchemaObject<G>,
     takenFieldsOf: (fields: TakenFields<F, G>) => readonly [TakenFieldFitting<F, G>, ...TakenFieldFitting<F, G>[]],
   ): Rows<G> {
-    return new Rows(rowsTaking(this.expression, rowSchema, takenFieldsOf(new TakenFields())));
+    return rowsTaking(this, rowSchema, takenFieldsOf(new TakenFields())).given;
   }
 
   rowsWhere<N extends keyof F & string>(field: N, value: ValueComparedWith<F[N]>): Rows<F> {
-    return new Rows(rowsWhere(this.expression, field, value));
+    return rowsWhere(this, field, value).given;
   }
 
   /** why: `start` is within the range and `end` is not, so the ranges of one length that follow each other hold each row once. */
   rowsWithin<N extends FieldGiving<F, number>>(field: N, start: number, end: number): Rows<F> {
-    return new Rows(rowsWithin(this.expression, field, start, end));
+    return rowsWithin(this, field, start, end).given;
   }
 
   rowsAtMost<N extends keyof F & string, K extends FieldOrderedWith<F, F[N]>>(field: N, boundField: K): Rows<F> {
-    return new Rows(rowsAtMost(this.expression, field, boundField));
+    return rowsAtMost(this, field, boundField).given;
   }
 
   rowsLacking<N extends OptionalField<F>>(field: N): Rows<F> {
-    return new Rows(rowsLacking(this.expression, field));
+    return rowsLacking(this, field).given;
   }
 
   orderedBy<N extends keyof F & string>(...by: readonly OrderingField<N>[]): Rows<OrderedRowData<F>> {
-    return new Rows(rowsOrderedBy(this.expression, by));
+    return rowsOrderedBy(this, by).given;
   }
 
   rowsUnnestedAt<N extends FieldGiving<F, readonly LinkValue<unknown>[]>>(
     field: N,
   ): Rows<UnnestedRowData<F, LinkedByItemsAt<F, N>>> {
-    return new Rows(rowsUnnestedAt(this.expression, field));
+    return rowsUnnestedAt(this, field).given;
   }
 
   groupedBy<N extends FieldGiving<F, ComparedValue>>(field: N): GroupedRows<F> {
-    return new GroupedRows(this.expression, field);
+    return new GroupedRows(this, field);
   }
 
   rowsJoinedAt<N extends LinkedField<F>, R extends Blobs>(field: N, right: R): Rows<JoinedRowData<F, MemberOf<R>>> {
-    return new Rows(rowsJoinedAt(this.expression, field, right.expression));
+    return rowsJoinedAt(this, field, right).given;
   }
 
   rowsJoinedAtLinksOf<N extends LinkedField<F>>(field: N): Rows<JoinedRowData<F, unknown>> {
-    return new Rows(rowsJoinedAtLinksOf(this.expression, field));
+    return rowsJoinedAtLinksOf(this, field).given;
   }
 
   rowsJoinedAtClosureOf<N extends LinkedField<F>>(field: N): Rows<JoinedRowData<F, unknown>> {
-    return new Rows(rowsJoinedAtClosureOf(this.expression, field));
+    return rowsJoinedAtClosureOf(this, field).given;
   }
 
   rowsJoinedWhere<G extends ValueMap>(
@@ -302,7 +298,7 @@ export class Rows<out F extends ValueMap> extends Objects {
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
   ): Rows<JoinedRowData<F, TypedObject<G>>> {
     const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
-    return new Rows(rowsJoinedWhere(this.expression, right.expression, same));
+    return rowsJoinedWhere(this, right, same).given;
   }
 
   rowsLeftJoinedWhere<G extends ValueMap>(
@@ -310,7 +306,7 @@ export class Rows<out F extends ValueMap> extends Objects {
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
   ): Rows<LeftJoinedRowData<F, TypedObject<G>>> {
     const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
-    return new Rows(rowsLeftJoinedWhere(this.expression, right.expression, same));
+    return rowsLeftJoinedWhere(this, right, same).given;
   }
 
   /**
@@ -320,21 +316,21 @@ export class Rows<out F extends ValueMap> extends Objects {
    *   the store recorded may link to what a stranger sent. Where it has to be a statement of the
    *   store, ask whether a Record links to it.
    */
-  linksAt<N extends LinkedField<F>>(field: N): Blobs {
-    return new Blobs(linksAt(this.expression, field));
+  blobsLinkedAt<N extends LinkedField<F>>(field: N): Blobs {
+    return linksAt(this, field).given;
   }
 
   rowsLinkedAt<N extends FieldGiving<F, LinkValue<Bytes<unknown>>>>(field: N): CollectionOf<MemberLinkedBy<F[N]>> {
     // why: the class is of the members the expression tells there, and the types tell them of the field.
-    return collectionOf(linkedRowsAt(this.expression, field)) as CollectionOf<MemberLinkedBy<F[N]>>;
+    return linkedRowsAt(this, field).given as CollectionOf<MemberLinkedBy<F[N]>>;
   }
 }
 
 export class GroupedRows<F extends ValueMap> {
-  readonly #rows: RowsExpression;
+  readonly #rows: Rows<F>;
   readonly #field: string;
 
-  constructor(rows: RowsExpression, field: string) {
+  constructor(rows: Rows<F>, field: string) {
     this.#rows = rows;
     this.#field = field;
   }
@@ -344,37 +340,26 @@ export class GroupedRows<F extends ValueMap> {
    * called once as the rows are declared and for no group in turn.
    */
   rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<F>) => C): ClassOf<C> {
-    // why: the members are those given of a group, which are of the class of `C` or narrower.
-    return collectionOf(
-      rowsOfEachGroup(this.#rows, this.#field, (group) => membersGivenOf(new Rows(group)).expression),
-    ) as ClassOf<C>;
+    return rowsOfEachGroup(this.#rows, this.#field, membersGivenOf).given;
   }
 }
 
-export function collectionOf(expression: RowsExpression): Blobs {
-  switch (expression.members.of) {
-    case "blobs":
-      return new Blobs(expression);
-    case "objects":
-      return new Objects(expression);
-    case "rows":
-      return new Rows(expression);
-  }
+export function collectionAlike<C extends Blobs>(collection: C, expression: RowsExpression): ClassOf<C> {
+  // why: the class of `collection` is that of `C` or narrower, which the types do not work out of `instanceof`.
+  if (collection instanceof Rows) return new Rows(expression, collection.rowSchema) as ClassOf<C>;
+  return (collection instanceof Objects ? new Objects(expression) : new Blobs(expression)) as ClassOf<C>;
 }
 
-/** must: a blob may be an attachment or what a stranger sent as well as an object of the store's own. */
-export const heldBlobs: Blobs = new Blobs(heldBlobRows);
-
 /**
- * must: take no blob for an object of the schema it names, nor for one of the store's own, since anyone
- * can send a bundle with any blob in it.
+ * why: the schema says that a field holds a link and not what it leads to, as it is the schema of the rows of every
+ * join, ordering, unnesting or link rows. The kind that gives the rows tells `G` of the rows it reads.
  */
-export const placedBlobs: Rows<PlacedBlobData> = new Rows(placedBlobRows);
+export const rowsOfSharedSchema = <G extends ValueMap>(expression: RowsExpression, rowSchema: SchemaObject): Rows<G> =>
+  new Rows(expression, rowSchema as SchemaObject<G>);
 
-/**
- * must: take no object for one that fits the schema it names, nor for one of the store's own, since
- * anyone can send a bundle with an object of any schema in it.
- */
-export const heldObjects: Objects = heldBlobs.objects();
+export function membersTold(collection: Blobs): string {
+  if (collection instanceof Rows) return `rows of ${collection.rowSchema.title}`;
+  return collection instanceof Objects ? "objects" : "blobs";
+}
 
-export const recordedStatements: Blobs = heldBlobs.rowsOf(recordSchema).linksAt("object");
+export const isRows = (collection: Blobs): collection is Rows<ValueMap> => collection instanceof Rows;

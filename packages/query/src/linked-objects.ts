@@ -9,10 +9,12 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
-import type { RowsExpression } from "./expression.ts";
+import { type Blobs, membersTold, Rows } from "./collection.ts";
 import type { MemberFunction } from "./member-functions.ts";
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
+
+export const linkToCollection = ({ expression }: Blobs): LinkValue<unknown> => linkTo(expression.object);
 
 type SchemasByName = { readonly [name: string]: SchemaObject };
 
@@ -25,34 +27,40 @@ export type VariantOf<S extends SchemasByName> = {
 }[keyof S & string];
 
 const refusalOf = (link: Link<unknown>, told: string): Error =>
-  new Error(`rows are declared with a link to ${link}, which leads to no ${told}`);
+  new Error(`rows are declared with a link to ${link}, which leads to ${told}`);
 
 function linkedAt<T>(linked: ReadonlyMap<Link<unknown>, T>, link: Link<unknown>, told: string): T {
   const found = linked.get(link);
-  if (found === undefined) throw refusalOf(link, told);
+  if (found === undefined) throw refusalOf(link, `no ${told}`);
   return found;
 }
 
 export class LinkedObjects {
-  readonly #rows: ReadonlyMap<Link<unknown>, RowsExpression>;
+  readonly #collections: ReadonlyMap<Link<unknown>, Blobs>;
   readonly #objects: ReadonlyMap<Link<unknown>, TypedObject>;
   readonly #schemas: ReadonlyMap<Link<unknown>, SchemaObject>;
   readonly #functions: ReadonlyMap<Link<unknown>, MemberFunction>;
 
   constructor(
-    rows: Iterable<RowsExpression>,
+    collections: Iterable<Blobs>,
     objects: Iterable<TypedObject> = [],
     schemas: Iterable<SchemaObject> = [],
     functions: Iterable<MemberFunction> = [],
   ) {
-    this.#rows = new Map(Array.from(rows, (each) => [each.object.link, each]));
+    this.#collections = new Map(Array.from(collections, (each) => [each.expression.object.link, each]));
     this.#objects = new Map(Array.from(objects, (each) => [each.link, each]));
     this.#schemas = new Map(Array.from(schemas, (each) => [each.link, each]));
     this.#functions = new Map(Array.from(functions, (each) => [each.object.link, each]));
   }
 
-  rowsAt({ link }: LinkValue<unknown>): RowsExpression {
-    return linkedAt(this.#rows, link, "rows");
+  collectionAt({ link }: LinkValue<unknown>): Blobs {
+    return linkedAt(this.#collections, link, "rows");
+  }
+
+  rowsAt(link: LinkValue<unknown>): Rows<ValueMap> {
+    const collection = this.collectionAt(link);
+    if (!(collection instanceof Rows)) throw refusalOf(link.link, `${membersTold(collection)}, which hold no fields`);
+    return collection;
   }
 
   schemaAt({ link }: LinkValue<unknown>): SchemaObject {
@@ -69,7 +77,7 @@ export class LinkedObjects {
     if (object === undefined || of === undefined)
       throw refusalOf(
         link,
-        `object of ${Object.values(schemas)
+        `no object of ${Object.values(schemas)
           .map(({ title }) => title)
           .join(", ")}`,
       );
@@ -81,8 +89,8 @@ export class LinkedObjects {
     return this.variantAt(link, { schema }).object;
   }
 
-  rowsLinkedBy({ data }: TypedObject): RowsExpression[] {
-    return Array.from(linksIn(data)).flatMap((link) => this.#rows.get(link) ?? []);
+  collectionsLinkedBy({ data }: TypedObject): Blobs[] {
+    return Array.from(linksIn(data)).flatMap((link) => this.#collections.get(link) ?? []);
   }
 
   /**
@@ -91,7 +99,7 @@ export class LinkedObjects {
    */
   blobsWith(object: TypedObject): Bytes<unknown>[] {
     const linked = Array.from(linksIn(object.data)).flatMap<Bytes<unknown>>((link) => {
-      const declared = this.#rows.get(link) ?? this.#functions.get(link);
+      const declared = this.#collections.get(link)?.expression ?? this.#functions.get(link);
       if (declared !== undefined) return declared.blobs;
       const linkedObject = this.#objects.get(link);
       return linkedObject === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(linkedObject);
@@ -112,9 +120,14 @@ export interface Kind<T> {
   declaredBy(blob: Bytes<never>, linkedBy: (object: TypedObject) => Promise<LinkedObjects>): Promise<T>;
 }
 
+/**
+ * why: `declaredOf` makes what is declared of what the links of the object read lead to and of its other fields,
+ * as it is made where it is declared, and writes the object again. That object is the one read, as an object is
+ * read of no bytes but those it is written to.
+ */
 export function kindOf<D extends ValueMap, T>(
   schema: SchemaObject<D>,
-  Declaration: new (object: TypedObject<D>, linked: LinkedObjects) => T,
+  declaredOf: (object: TypedObject<D>, linked: LinkedObjects) => T,
   schemasLinked: readonly SchemaObject[] = [],
 ): Kind<T> {
   return {
@@ -122,7 +135,7 @@ export function kindOf<D extends ValueMap, T>(
     schemasLinked,
     async declaredBy(blob, linkedBy) {
       const object = new TypedObject(blob, schema);
-      return new Declaration(object, await linkedBy(object));
+      return declaredOf(object, await linkedBy(object));
     },
   };
 }

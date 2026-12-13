@@ -1,6 +1,6 @@
 import type { RowsExpression, TakenField } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf, fieldNamesOfMembers } from "./columns.ts";
+import { columnOf, fieldNamesIn } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
 function fieldNamesTo(takenField: TakenField): readonly string[] {
@@ -24,7 +24,7 @@ function columnsTakenBy(expression: RowsTaken, takenField: TakenField): Sql[] {
   if (rowsLinked === undefined) return [columnTaken];
   return [
     columnTaken,
-    ...fieldNamesOfMembers(rowsLinked.members).map(
+    ...fieldNamesIn(rowsLinked).map(
       (fieldName) => sql`read.${columnOf(...fieldNames, fieldName)} AS ${columnOf(rowField, fieldName)}`,
     ),
   ];
@@ -45,7 +45,7 @@ export function sqlLinksAt(expression: LinksAt, statement: Statement): Sql {
   const { field } = expression.object.data;
   const columns = [
     sql`read.${columnOf(field)} AS ${columnOf()}`,
-    ...fieldNamesOfMembers(expression.members).map(
+    ...fieldNamesIn(expression.given).map(
       (fieldName) => sql`read.${columnOf(field, fieldName)} AS ${columnOf(fieldName)}`,
     ),
     ...statement.keysOf(expression.groupsRead, verbatim("read")),

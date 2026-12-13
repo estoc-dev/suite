@@ -1,60 +1,26 @@
-import { encodeObject, type SchemaObject, type TypedObject, typeNameOf } from "@estoc/object";
-import { type DataOf, link, schema, string } from "@estoc/schema";
-import { DeclaredRows, distinctGroupsOf } from "./declared-rows.ts";
-import type { RowsExpression } from "./expression.ts";
-import { KeptRows } from "./kept-rows.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
-import { type Members, membersTold, rowSchemaOf } from "./members.ts";
-import { fieldOf } from "./row-fields.ts";
-import { comparedTypes } from "./value-objects.ts";
-
-function requireKeyAt(rowSchema: SchemaObject, name: string): void {
-  const field = fieldOf(rowSchema, name);
-  // why: a group is the rows that hold one value, so its key is a value that rows are compared with.
-  if (field.optional === true || !comparedTypes.includes(typeNameOf(field)))
-    throw new Error(
-      `a row of ${rowSchema.title} may hold no link, string, integer or boolean under ${name}, which rows are grouped by`,
-    );
-}
-
-const rowsOfGroupKind = schema("Rows Of Group", { rows: link(), field: string() });
-
-/**
- * why: the rows of a group are declared by the rows grouped and the field alone, so those declared alike
- * are of one link. Where a grouping is given within one declared alike, the rows of a group read in the
- * inner one are thus those of its own group.
- */
-class RowsOfGroup extends KeptRows<DataOf<typeof rowsOfGroupKind>> {
-  readonly of = "rowsOfGroup";
-
-  constructor(object: TypedObject<DataOf<typeof rowsOfGroupKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    requireKeyAt(rowSchemaOf(this.members), object.data.field);
-  }
-
-  override get groupsRead(): readonly RowsOfGroup[] {
-    return distinctGroupsOf([...super.groupsRead, this]);
-  }
-}
+import { encodeObject, type ValueMap } from "@estoc/object";
+import { type DataOf, link, schema } from "@estoc/schema";
+import { type Blobs, type ClassOf, collectionAlike, membersTold, type Rows } from "./collection.ts";
+import { DeclaredRows } from "./declared-rows.ts";
+import { type RowsOfGroup, rowsOfGroup } from "./kept-rows.ts";
+import { kindOf, LinkedObjects, linkTo, linkToCollection } from "./linked-objects.ts";
 
 const rowsOfEachGroupKind = schema("Rows Of Each Group", { group: link(), rows: link() });
 
-class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
+class RowsOfEachGroup<C extends Blobs = Blobs> extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
   readonly of = "rowsOfEachGroup";
   readonly group: RowsOfGroup;
-  readonly rows: RowsExpression;
-  readonly members: Members;
+  readonly rows: C;
+  readonly given: ClassOf<C>;
 
-  constructor(object: TypedObject<DataOf<typeof rowsOfEachGroupKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    const group = linked.rowsAt(object.data.group);
-    if (group.of !== "rowsOfGroup")
-      throw new Error(
-        `rows are given of each group, and ${membersTold(group.members)} that are those of no group are told for it`,
-      );
+  constructor(group: RowsOfGroup, rows: C) {
+    super(
+      encodeObject(rowsOfEachGroupKind, { group: linkTo(group.object), rows: linkToCollection(rows) }),
+      new LinkedObjects([group.given, rows]),
+    );
     this.group = group;
-    this.rows = linked.rowsAt(object.data.rows);
-    this.members = this.rows.members;
+    this.rows = rows;
+    this.given = collectionAlike(rows, this);
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {
@@ -66,25 +32,24 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
   }
 }
 
-export type { RowsOfEachGroup, RowsOfGroup };
+export type { RowsOfEachGroup };
 
 export const kindsOfGroupRows = {
-  rowsOfGroup: kindOf(rowsOfGroupKind, RowsOfGroup),
-  rowsOfEachGroup: kindOf(rowsOfEachGroupKind, RowsOfEachGroup),
+  rowsOfEachGroup: kindOf(rowsOfEachGroupKind, ({ data }, linked) => {
+    const group = linked.collectionAt(data.group);
+    if (group.expression.of !== "rowsOfGroup")
+      throw new Error(
+        `rows are given of each group, and ${membersTold(group)} that are those of no group are told for it`,
+      );
+    return new RowsOfEachGroup(group.expression, linked.collectionAt(data.rows));
+  }),
 };
 
-export function rowsOfEachGroup(
-  rows: RowsExpression,
+export function rowsOfEachGroup<F extends ValueMap, C extends Blobs>(
+  rows: Rows<F>,
   field: string,
-  rowsGivenOf: (group: RowsOfGroup) => RowsExpression,
-): RowsOfEachGroup {
-  const group = new RowsOfGroup(
-    encodeObject(rowsOfGroupKind, { rows: linkTo(rows.object), field }),
-    new LinkedObjects([rows]),
-  );
-  const rowsGiven = rowsGivenOf(group);
-  return new RowsOfEachGroup(
-    encodeObject(rowsOfEachGroupKind, { group: linkTo(group.object), rows: linkTo(rowsGiven.object) }),
-    new LinkedObjects([group, rowsGiven]),
-  );
+  rowsGivenOf: (group: Rows<F>) => C,
+): RowsOfEachGroup<C> {
+  const group = rowsOfGroup(rows, field);
+  return new RowsOfEachGroup(group, rowsGivenOf(group.given));
 }

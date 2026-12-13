@@ -1,5 +1,5 @@
 import type { Link } from "@estoc/object";
-import type { FunctionTable, RowsExpression, RowsOfGroup } from "@estoc/query";
+import type { Blobs, FunctionTable, RowsExpression, RowsOfGroup } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
 import { requireReadOfTables } from "./expression.ts";
@@ -9,7 +9,7 @@ import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinked } from "./row-link.ts";
-import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-links.ts";
+import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-members.ts";
 import { sqlLinksAt, sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
 
@@ -27,8 +27,8 @@ export class Statement {
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
   readonly #definitions: Sql[] = [];
 
-  constructor(rows: RowsExpression, blobCount: number, functions: FunctionTable) {
-    requireReadOfTables(rows);
+  constructor(rows: Blobs, blobCount: number, functions: FunctionTable) {
+    requireReadOfTables(rows.expression);
     this.blobCount = blobCount;
     this.functions = functions;
     this.#nameOfRows = this.nameRows(rows);
@@ -47,12 +47,12 @@ export class Statement {
     return table.name;
   }
 
-  nameRows(rows: RowsExpression): Sql {
-    const existingName = this.#names.get(rows.object.link);
+  nameRows({ expression }: Blobs): Sql {
+    const existingName = this.#names.get(expression.object.link);
     if (existingName !== undefined) return existingName;
-    const definition = sqlRowsOf(rows, this);
+    const definition = sqlRowsOf(expression, this);
     const name = quoted(`_rows${this.#names.size}`);
-    this.#names.set(rows.object.link, name);
+    this.#names.set(expression.object.link, name);
     this.#definitions.push(sql`${name} AS (${definition})`);
     return name;
   }
@@ -84,7 +84,7 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
     case "rowsOfFunction":
       return sqlRowsOfFunction(expression, statement);
     case "linkRows":
-      return sqlLinked(expression, sqlLinkRows(expression, statement));
+      return sqlLinked(expression.given, sqlLinkRows(expression, statement));
     case "linksAt":
       return sqlLinksAt(expression, statement);
     case "rowsUnion":
@@ -96,19 +96,19 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
     case "rowsOfEachGroup":
       return sqlRowsPutTogether(expression, [statement.nameRows(expression.rows)], statement);
     case "rowsTaking":
-      return sqlLinked(expression, sqlRowsTaken(expression, statement));
+      return sqlLinked(expression.given, sqlRowsTaken(expression, statement));
     case "rowsJoinedAt":
-      return sqlLinked(expression, sqlRowsJoined(expression, statement));
+      return sqlLinked(expression.given, sqlRowsJoined(expression, statement));
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
-      return sqlLinked(expression, sqlRowsReached(expression, statement));
+      return sqlLinked(expression.given, sqlRowsReached(expression, statement));
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere":
-      return sqlLinked(expression, sqlRowsJoinedBySame(expression, statement));
+      return sqlLinked(expression.given, sqlRowsJoinedBySame(expression, statement));
     case "rowsOrderedBy":
-      return sqlLinked(expression, sqlRowsOrdered(expression, statement));
+      return sqlLinked(expression.given, sqlRowsOrdered(expression, statement));
     case "rowsUnnestedAt":
-      return sqlLinked(expression, sqlRowsUnnested(expression, statement));
+      return sqlLinked(expression.given, sqlRowsUnnested(expression, statement));
     case "rowsOfGroup":
       return sqlRowsOfGroup(expression, statement);
     case "rowsWhere":

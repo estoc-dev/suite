@@ -1,12 +1,4 @@
-export {
-  type HeldBlobs,
-  type LinkData,
-  linkSchema,
-  type PlacedBlobData,
-  type PlacedBlobs,
-  placedBlobOf,
-  placedBlobSchema,
-} from "./blob-rows.ts";
+export { type LinkData, linkSchema, type PlacedBlobData, placedBlobOf, placedBlobSchema } from "./blob-rows.ts";
 export {
   type Blobs,
   type FieldGiving,
@@ -15,22 +7,28 @@ export {
   type FieldOrderedWith,
   type FieldTaking,
   type GroupedRows,
-  heldBlobs,
-  heldObjects,
+  isRows,
   type JoinedSides,
   type LinkedField,
   type MemberLinkedBy,
+  membersTold,
   type Objects,
   type OptionalField,
-  placedBlobs,
   type Rows,
-  recordedStatements,
   type SameFieldsTold,
   type TakenFields,
   type ValueComparedWith,
 } from "./collection.ts";
 export type { RowsExpression } from "./expression.ts";
-export type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
+export type { RowsOfEachGroup } from "./groups.ts";
+export {
+  type HeldBlobs,
+  heldBlobs,
+  heldObjects,
+  type PlacedBlobs,
+  placedBlobs,
+  recordedStatements,
+} from "./held-blobs.ts";
 export {
   type JoinedRowData,
   joinedRowSchema,
@@ -42,7 +40,7 @@ export {
   type RowsJoinedWhere,
   type RowsLeftJoinedWhere,
 } from "./joins.ts";
-export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
+export type { RowsAtMost, RowsLacking, RowsOfGroup, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
 export {
   type HeldObjectData,
   type HeldObjectOfObject,
@@ -51,7 +49,6 @@ export {
   type ObjectOfBlob,
   type RowOfSchema,
 } from "./member-functions.ts";
-export { blobMembers, type Members, membersTold, objectMembers, rowMembersOf, rowSchemaOf } from "./members.ts";
 export type { MembersOf } from "./members-of.ts";
 export { type FunctionName, FunctionTable, NamedFunction } from "./named-function.ts";
 export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
@@ -67,7 +64,7 @@ export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export { fieldOf } from "./row-fields.ts";
 export { rowsDeclaredAt } from "./rows-declared-at.ts";
-export type { LinkRows, RowsOfFunction } from "./rows-of-links.ts";
+export type { LinkRows, RowsOfFunction } from "./rows-of-members.ts";
 export type { LinksAt, RowsTaking, TakenField } from "./taken-fields.ts";
 export {
   type LinkedByItemsAt,

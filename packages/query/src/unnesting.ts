@@ -8,10 +8,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import type { RowsExpression } from "./expression.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
-import { rowMembersOf, rowSchemaOf } from "./members.ts";
+import { kindOf, LinkedObjects, linkToCollection } from "./linked-objects.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -35,18 +34,24 @@ function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
 
 const rowsUnnestedAtKind = schema("Rows Unnested At", { rows: link(), field: string() });
 
-class RowsUnnestedAt extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
-  readonly of = "rowsUnnestedAt";
-  readonly rows: RowsExpression;
-  readonly members = rowMembersOf(unnestedRowSchema);
+export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
+  ? T
+  : unknown;
 
-  constructor(object: TypedObject<DataOf<typeof rowsUnnestedAtKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.rows = linked.rowsAt(object.data.rows);
-    requireLinksAt(rowSchemaOf(this.rows.members), object.data.field);
+class RowsUnnestedAt<F extends ValueMap = ValueMap, N extends keyof F & string = keyof F & string> extends DeclaredRows<
+  DataOf<typeof rowsUnnestedAtKind>
+> {
+  readonly of = "rowsUnnestedAt";
+  readonly rows: Rows<F>;
+  readonly given = rowsOfSharedSchema<UnnestedRowData<F, LinkedByItemsAt<F, N>>>(this, unnestedRowSchema);
+
+  constructor(rows: Rows<F>, field: N) {
+    super(encodeObject(rowsUnnestedAtKind, { rows: linkToCollection(rows), field }), new LinkedObjects([rows]));
+    this.rows = rows;
+    requireLinksAt(rows.rowSchema, field);
   }
 
-  rowsLinkedAt(field: string): RowsExpression | undefined {
+  rowsLinkedAt(field: string): Blobs | undefined {
     return field === "row" ? this.rows : undefined;
   }
 }
@@ -54,16 +59,13 @@ class RowsUnnestedAt extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
 export type { RowsUnnestedAt };
 
 export const kindsOfUnnestedRows = {
-  rowsUnnestedAt: kindOf(rowsUnnestedAtKind, RowsUnnestedAt),
+  rowsUnnestedAt: kindOf(
+    rowsUnnestedAtKind,
+    ({ data }, linked) => new RowsUnnestedAt(linked.rowsAt(data.rows), data.field),
+  ),
 };
 
-export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
-  ? T
-  : unknown;
-
-export function rowsUnnestedAt(rows: RowsExpression, field: string): RowsUnnestedAt {
-  return new RowsUnnestedAt(
-    encodeObject(rowsUnnestedAtKind, { rows: linkTo(rows.object), field }),
-    new LinkedObjects([rows]),
-  );
-}
+export const rowsUnnestedAt = <F extends ValueMap, N extends keyof F & string>(
+  rows: Rows<F>,
+  field: N,
+): RowsUnnestedAt<F, N> => new RowsUnnestedAt(rows, field);

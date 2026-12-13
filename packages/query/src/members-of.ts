@@ -1,29 +1,32 @@
-import { encodeObject, type TypedObject } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
+import { type Blobs, membersTold } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import type { RowsExpression } from "./expression.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
-import type { MemberFunction } from "./member-functions.ts";
-import { isWithin, type Members, membersTold } from "./members.ts";
+import { kindOf, LinkedObjects, linkTo, linkToCollection } from "./linked-objects.ts";
+import { collectionGivenBy, type DeclaredFunction, type MemberFunction } from "./member-functions.ts";
 
 const membersOfKind = schema("Members Of", { collection: link(), function: link() });
 
-class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
+class MembersOf<C extends Blobs = Blobs> extends DeclaredRows<DataOf<typeof membersOfKind>> {
   readonly of = "membersOf";
-  readonly collection: RowsExpression;
+  readonly collection: Blobs;
   readonly memberFunction: MemberFunction;
-  readonly members: Members;
+  readonly given: C;
 
-  constructor(object: TypedObject<DataOf<typeof membersOfKind>>, linked: LinkedObjects) {
-    super(object, linked);
-    this.collection = linked.rowsAt(object.data.collection);
-    this.memberFunction = linked.functionAt(object.data.function);
-    this.members = this.memberFunction.membersGiven;
-    const { membersTaken } = this.memberFunction;
-    if (!isWithin(this.collection.members, membersTaken))
-      throw new Error(
-        `${membersTold(this.members)} are given of ${membersTold(membersTaken)}, and these are ${membersTold(this.collection.members)}`,
-      );
+  constructor(collection: Blobs, memberFunction: MemberFunction & DeclaredFunction<never, C>) {
+    super(
+      encodeObject(membersOfKind, {
+        collection: linkToCollection(collection),
+        function: linkTo(memberFunction.object),
+      }),
+      new LinkedObjects([collection], [], [], [memberFunction]),
+    );
+    this.collection = collection;
+    this.memberFunction = memberFunction;
+    const declared: DeclaredFunction<never, C> = memberFunction;
+    this.given = declared[collectionGivenBy](this);
+    if (!memberFunction.takes(collection))
+      throw new Error(`${membersTold(this.given)} are not given of ${membersTold(collection)}`);
   }
 
   rowsLinkedAt(_field: string): undefined {
@@ -33,10 +36,14 @@ class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
 
 export type { MembersOf };
 
-export const kindsOfMembersOf = { membersOf: kindOf(membersOfKind, MembersOf) };
+export const kindsOfMembersOf = {
+  membersOf: kindOf(
+    membersOfKind,
+    ({ data }, linked) => new MembersOf(linked.collectionAt(data.collection), linked.functionAt(data.function)),
+  ),
+};
 
-export const membersOf = (collection: RowsExpression, memberFunction: MemberFunction): MembersOf =>
-  new MembersOf(
-    encodeObject(membersOfKind, { collection: linkTo(collection.object), function: linkTo(memberFunction.object) }),
-    new LinkedObjects([collection], [], [], [memberFunction]),
-  );
+export const membersOf = <T extends Blobs, C extends Blobs>(
+  collection: T,
+  memberFunction: MemberFunction & DeclaredFunction<T, C>,
+): MembersOf<C> => new MembersOf(collection, memberFunction);

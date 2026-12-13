@@ -1,6 +1,6 @@
 import type { RowsExpression } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf, columnsLinkedAt, fieldNamesOfMembers } from "./columns.ts";
+import { columnOf, columnsLinkedAt, fieldNamesIn } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
 type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
@@ -10,9 +10,7 @@ type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
  * order each time they are read. They go by their links last, as a schema may have no field to go by.
  */
 export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement): Sql {
-  const others = fieldNamesOfMembers(rows.members).filter((name) =>
-    by.every(({ object }) => object.data.field !== name),
-  );
+  const others = fieldNamesIn(rows).filter((name) => by.every(({ object }) => object.data.field !== name));
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
   const values = [
     ...by.map(({ of, object }) =>
@@ -23,7 +21,7 @@ export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement):
     ...others.map((field) => sql`ordered.${columnOf(field)}`),
   ];
   const order = joined([...values, sql`ordered.${columnOf()}`], ", ");
-  const keys = statement.keysOf(rows.groupsRead, verbatim("ordered"));
+  const keys = statement.keysOf(rows.expression.groupsRead, verbatim("ordered"));
   const groups = keys.length === 0 ? sql`` : sql`PARTITION BY ${joined(keys, ", ")} `;
   const columns = [
     sql`row_number() OVER (${groups}ORDER BY ${order}) - 1 AS ${columnOf("index")}`,

@@ -1,8 +1,7 @@
 import { encodeObject, type SchemaObject, type TypedObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import type { Blobs, Rows } from "./collection.ts";
-import { DeclaredRows, distinctGroupsOf } from "./declared-rows.ts";
-import { KeptRows } from "./kept-rows.ts";
+import { type Blobs, type ClassOf, collectionOf, Rows } from "./collection.ts";
+import { DeclaredRows, distinctGroupsOf, KeptRows } from "./declared-rows.ts";
 import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
 import { type Members, membersTold } from "./members.ts";
 import { fieldOf } from "./row-fields.ts";
@@ -85,15 +84,18 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
 export type { RowsOfEachGroup, RowsOfGroup };
 
 export const kindsOfGroupRows = {
-  rowsOfGroup: kindOf(rowsOfGroupKind, ({ data }, linked) => new RowsOfGroup(linked.rowsAt(data.rows), data.field)),
-  rowsOfEachGroup: kindOf(
-    rowsOfEachGroupKind,
-    ({ data }, linked) => new RowsOfEachGroup(linked.rowsAt(data.group), linked.collectionAt(data.rows)),
+  rowsOfGroup: kindOf(
+    rowsOfGroupKind,
+    ({ data }, linked) => new Rows(new RowsOfGroup(linked.rowsAt(data.rows), data.field)),
+  ),
+  rowsOfEachGroup: kindOf(rowsOfEachGroupKind, ({ data }, linked) =>
+    collectionOf(new RowsOfEachGroup(linked.rowsAt(data.group), linked.collectionAt(data.rows))),
   ),
 };
 
-export const rowsOfGroup = <F extends ValueMap>(rows: Rows<F>, field: string): RowsOfGroup<F> =>
-  new RowsOfGroup(rows, field);
+export const rowsOfGroup = <F extends ValueMap>(rows: Rows<F>, field: string): Rows<F> =>
+  new Rows(new RowsOfGroup(rows, field));
 
-export const rowsOfEachGroup = <F extends ValueMap>(group: Rows<F>, rows: Blobs): RowsOfEachGroup<F> =>
-  new RowsOfEachGroup(group, rows);
+export const rowsOfEachGroup = <F extends ValueMap, C extends Blobs>(group: Rows<F>, rows: C): ClassOf<C> =>
+  // why: the members are those given of a group, which are of the class of `C` or narrower.
+  collectionOf(new RowsOfEachGroup(group, rows)) as ClassOf<C>;

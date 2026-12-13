@@ -1,5 +1,5 @@
-import type { Bytes, TypedObject, ValueMap } from "@estoc/object";
-import type { Blobs } from "./collection.ts";
+import type { Bytes, LinkValue, TypedObject, ValueMap } from "@estoc/object";
+import type { Blobs, Rows } from "./collection.ts";
 import type { RowsOfGroup } from "./groups.ts";
 import { blobsOfDeclaration, type LinkedValue } from "./linked-objects.ts";
 import type { Members } from "./members.ts";
@@ -46,5 +46,39 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
    */
   get ordering(): RowsOrderedBy | undefined {
     return undefined;
+  }
+}
+
+export abstract class KeptRows<
+  D extends ValueMap & { readonly rows: LinkValue<unknown> },
+  F extends ValueMap,
+> extends DeclaredRows<D> {
+  readonly rows: Rows<F>;
+  readonly members: Members;
+
+  constructor(rows: Rows<F>) {
+    super();
+    this.rows = rows;
+    this.members = rows.expression.members;
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.rows.expression];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.rows];
+  }
+
+  rowsLinkedAt(field: string): Blobs | undefined {
+    return this.rows.expression.rowsLinkedAt(field);
+  }
+
+  override get rowsKeptOf(): Rows<F> {
+    return this.rows;
+  }
+
+  override get ordering(): RowsOrderedBy | undefined {
+    return this.rows.expression.ordering;
   }
 }

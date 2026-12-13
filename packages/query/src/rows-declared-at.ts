@@ -9,10 +9,10 @@ import {
   TypedObject,
   untypedObjectOf,
 } from "@estoc/object";
-import { kindsOfBlobRows } from "./blob-rows.ts";
-import { type Blobs, collectionOf } from "./collection.ts";
+import type { Blobs } from "./collection.ts";
 import type { RowsExpression } from "./expression.ts";
 import { kindsOfGroupRows } from "./groups.ts";
+import { kindsOfHeldBlobs } from "./held-blobs.ts";
 import { kindsOfJoinedRows } from "./joins.ts";
 import { kindsOfKeptRows } from "./kept-rows.ts";
 import { type Kind, LinkedObjects } from "./linked-objects.ts";
@@ -24,9 +24,9 @@ import { kindsOfTakenRows } from "./taken-fields.ts";
 import { kindsOfUnnestedRows } from "./unnesting.ts";
 
 const kindsOfRows: {
-  readonly [K in RowsExpression["of"]]: Kind<Extract<RowsExpression, { readonly of: K }>>;
+  readonly [K in RowsExpression["of"]]: Kind<Blobs>;
 } = {
-  ...kindsOfBlobRows,
+  ...kindsOfHeldBlobs,
   ...kindsOfMembersOf,
   ...kindsOfRowsOfCollection,
   ...kindsOfKeptRows,
@@ -60,10 +60,10 @@ async function objectsLinkedBy(
   for (const link of linksIn(data)) {
     const blob = await readBlob(reader, link);
     const objectKind = untypedObjectOf(blob)?.kind;
-    const kindOfRows = kindNamedBy<RowsExpression>(kindsOfRows, objectKind);
+    const kindOfRows = kindNamedBy<Blobs>(kindsOfRows, objectKind);
     const kindOfFunction = kindNamedBy<MemberFunction>(kindsOfFunctions, objectKind);
     const schemaLinked = schemasLinked.find((schema) => schema.link === objectKind);
-    if (kindOfRows !== undefined) collections.push(collectionOf(await declaredOfKind(reader, kindOfRows, blob)));
+    if (kindOfRows !== undefined) collections.push(await declaredOfKind(reader, kindOfRows, blob));
     else if (kindOfFunction !== undefined) functions.push(await declaredOfKind(reader, kindOfFunction, blob));
     else if (schemaLinked !== undefined) objects.push(new TypedObject(blob, schemaLinked));
     else if (objectKind === schemaRoot.link) schemas.push(new SchemaObject(blob));
@@ -77,7 +77,7 @@ function declaredOfKind<T>(reader: Reader, kind: Kind<T>, blob: Bytes<never>): P
 
 export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
   const blob = await readBlob(reader, link);
-  const kind = kindNamedBy<RowsExpression>(kindsOfRows, untypedObjectOf(blob)?.kind);
+  const kind = kindNamedBy<Blobs>(kindsOfRows, untypedObjectOf(blob)?.kind);
   if (kind === undefined) throw new Error(`the blob at ${link} is no object of a schema that declares rows`);
-  return collectionOf(await declaredOfKind(reader, kind, blob));
+  return declaredOfKind(reader, kind, blob);
 }

@@ -1,7 +1,7 @@
-import { encodeObject, type Field, type SchemaObject, setOf, typeNameOf } from "@estoc/object";
+import { encodeObject, type Field, type SchemaObject, setOf, typeNameOf, type ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
+import type { Blobs, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import type { RowsExpression } from "./expression.ts";
 import { kindOf, LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
 import { blobMembers, type Members, rowMembersOf, rowSchemaOf } from "./members.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
@@ -14,11 +14,11 @@ const takenFieldSchemas = {
 
 export type TakenField = VariantOf<typeof takenFieldSchemas>;
 
-function requireFieldsTaken(rows: RowsExpression, rowSchema: SchemaObject, taken: readonly TakenField[]): void {
+function requireFieldsTaken(rows: Rows<ValueMap>, rowSchema: SchemaObject, taken: readonly TakenField[]): void {
   requireFieldIn(rowSchema);
   const told = (rowField: string) => `the field ${rowField} of ${rowSchema.title}`;
-  const fieldTakenOf = (rowsRead: RowsExpression, rowField: string, field: string): Field => {
-    const schemaRead = rowSchemaOf(rowsRead.members);
+  const fieldTakenOf = (rowsRead: Blobs, rowField: string, field: string): Field => {
+    const schemaRead = rowSchemaOf(rowsRead.expression.members);
     const fieldRead = fieldOf(schemaRead, field);
     // why: a row leaves out what the row it is taken of left out, which a field that each row holds cannot.
     if (fieldRead.optional === true && fieldOf(rowSchema, rowField).optional !== true)
@@ -33,8 +33,8 @@ function requireFieldsTaken(rows: RowsExpression, rowSchema: SchemaObject, taken
         return { type: "link" };
       case "fieldAt": {
         const { rowField, link: linkField, name } = takenField.object.data;
-        const schemaRead = rowSchemaOf(rows.members);
-        const rowsLinked = rows.rowsLinkedAt(linkField);
+        const schemaRead = rows.rowSchema;
+        const rowsLinked = rows.expression.rowsLinkedAt(linkField);
         if (rowsLinked === undefined)
           throw new Error(
             `${told(rowField)} takes a field of what ${linkField} links to, and nothing tells which rows a row of ${schemaRead.title} links to there`,
@@ -62,16 +62,16 @@ function requireFieldsTaken(rows: RowsExpression, rowSchema: SchemaObject, taken
 
 const rowsTakingKind = schema("Rows Taking", { rows: link(), rowSchema: link(), taken: set(link()) });
 
-class RowsTaking extends DeclaredRows<DataOf<typeof rowsTakingKind>> {
+class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof rowsTakingKind>> {
   readonly of = "rowsTaking";
-  readonly rows: RowsExpression;
+  readonly rows: Rows<F>;
   readonly rowSchema: SchemaObject;
   readonly members: Members;
   readonly taken: readonly TakenField[];
 
-  constructor(rows: RowsExpression, rowSchema: SchemaObject, taken: readonly TakenField[]) {
+  constructor(rows: Rows<F>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
     const object = encodeObject(rowsTakingKind, {
-      rows: linkTo(rows.object),
+      rows: linkTo(rows.expression.object),
       rowSchema: linkTo(rowSchema),
       taken: setOf(taken.map((takenField) => linkTo(takenField.object))),
     });
@@ -88,10 +88,10 @@ class RowsTaking extends DeclaredRows<DataOf<typeof rowsTakingKind>> {
     requireFieldsTaken(rows, rowSchema, this.taken);
   }
 
-  rowsLinkedAt(field: string): RowsExpression | undefined {
+  rowsLinkedAt(field: string): Blobs | undefined {
     const takenField = this.taken.find(({ object }) => object.data.rowField === field);
     if (takenField?.of === "link") return this.rows;
-    return takenField?.of === "field" ? this.rows.rowsLinkedAt(takenField.object.data.name) : undefined;
+    return takenField?.of === "field" ? this.rows.expression.rowsLinkedAt(takenField.object.data.name) : undefined;
   }
 }
 
@@ -118,11 +118,11 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
   }
 }
 
-export const rowsTaking = (
-  rows: RowsExpression,
+export const rowsTaking = <F extends ValueMap>(
+  rows: Rows<F>,
   rowSchema: SchemaObject,
   taken: readonly TakenFieldTold[],
-): RowsTaking => new RowsTaking(rows, rowSchema, taken.map(takenFieldOf));
+): RowsTaking<F> => new RowsTaking(rows, rowSchema, taken.map(takenFieldOf));
 
 const membersLinkedAtKind = schema("Members Linked At", { rows: link(), field: string() });
 
@@ -132,16 +132,19 @@ const membersLinkedAtKind = schema("Members Linked At", { rows: link(), field: s
  * - why: the rows linked to are told without what they link to in turn, since what reads them holds their
  *   fields beside the link alone.
  */
-class MembersLinkedAt extends DeclaredRows<DataOf<typeof membersLinkedAtKind>> {
+class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof membersLinkedAtKind>> {
   readonly of = "membersLinkedAt";
-  readonly rows: RowsExpression;
+  readonly rows: Rows<F>;
   readonly members: Members;
 
-  constructor(rows: RowsExpression, field: string) {
-    super(encodeObject(membersLinkedAtKind, { rows: linkTo(rows.object), field }), new LinkedObjects([rows]));
+  constructor(rows: Rows<F>, field: string) {
+    super(
+      encodeObject(membersLinkedAtKind, { rows: linkTo(rows.expression.object), field }),
+      new LinkedObjects([rows]),
+    );
     this.rows = rows;
-    requireLinkAt(rowSchemaOf(rows.members), field);
-    this.members = rows.rowsLinkedAt(field)?.members ?? blobMembers;
+    requireLinkAt(rows.rowSchema, field);
+    this.members = rows.expression.rowsLinkedAt(field)?.expression.members ?? blobMembers;
   }
 
   rowsLinkedAt(_field: string): undefined {
@@ -168,13 +171,13 @@ export const kindsOfTakenRows = {
   ),
 };
 
-export const membersLinkedAt = (rows: RowsExpression, field: string): MembersLinkedAt =>
+export const membersLinkedAt = <F extends ValueMap>(rows: Rows<F>, field: string): MembersLinkedAt<F> =>
   new MembersLinkedAt(rows, field);
 
-export function linkedRowsAt(rows: RowsExpression, field: string): MembersLinkedAt {
-  if (rows.rowsLinkedAt(field) === undefined)
+export function linkedRowsAt<F extends ValueMap>(rows: Rows<F>, field: string): MembersLinkedAt<F> {
+  if (rows.expression.rowsLinkedAt(field) === undefined)
     throw new Error(
-      `nothing tells which rows a row of ${rowSchemaOf(rows.members).title} links to under ${field}, and a row that a stranger wrote may link to any blob there`,
+      `nothing tells which rows a row of ${rows.rowSchema.title} links to under ${field}, and a row that a stranger wrote may link to any blob there`,
     );
   return membersLinkedAt(rows, field);
 }

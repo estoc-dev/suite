@@ -4,7 +4,7 @@ import { columnOf, columnsBesideLinkAt, fieldNamesOfMembers } from "./columns.ts
 import type { Statement } from "./statement.ts";
 
 export function sqlRowsOfGroup(expression: RowsOfGroup, statement: Statement): Sql {
-  const rows = statement.nameRows(expression.rows);
+  const rows = statement.nameRows(expression.rows.expression);
   const key = sql`grouped.${columnOf(expression.object.data.field)} AS ${statement.keyColumnOf(expression)}`;
   return sql`SELECT grouped.*, ${key} FROM ${rows} grouped`;
 }

@@ -8,34 +8,37 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, set, string } from "@estoc/schema";
+import type { Blobs, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import type { RowsExpression } from "./expression.ts";
 import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
-import { type Members, membersCommonTo, rowSchemaOf } from "./members.ts";
+import { type Members, membersCommonTo } from "./members.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 import { fieldOf } from "./row-fields.ts";
 import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
 
-export abstract class KeptRows<D extends ValueMap & { readonly rows: LinkValue<unknown> }> extends DeclaredRows<D> {
-  readonly rows: RowsExpression;
+export abstract class KeptRows<
+  D extends ValueMap & { readonly rows: LinkValue<unknown> },
+  F extends ValueMap,
+> extends DeclaredRows<D> {
+  readonly rows: Rows<F>;
   readonly members: Members;
 
-  constructor(object: TypedObject<D>, linked: LinkedObjects, rows: RowsExpression) {
+  constructor(object: TypedObject<D>, linked: LinkedObjects, rows: Rows<F>) {
     super(object, linked);
     this.rows = rows;
-    this.members = rows.members;
+    this.members = rows.expression.members;
   }
 
-  rowsLinkedAt(field: string): RowsExpression | undefined {
-    return this.rows.rowsLinkedAt(field);
+  rowsLinkedAt(field: string): Blobs | undefined {
+    return this.rows.expression.rowsLinkedAt(field);
   }
 
-  override get rowsKeptOf(): RowsExpression {
+  override get rowsKeptOf(): Rows<F> {
     return this.rows;
   }
 
   override get ordering(): RowsOrderedBy | undefined {
-    return this.rows.ordering;
+    return this.rows.expression.ordering;
   }
 }
 
@@ -50,18 +53,18 @@ function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: 
 
 const rowsWhereKind = schema("Rows Where", { rows: link(), field: string(), value: link() });
 
-class RowsWhere extends KeptRows<DataOf<typeof rowsWhereKind>> {
+class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsWhereKind>, F> {
   readonly of = "rowsWhere";
   readonly value: ValueObject;
 
-  constructor(rows: RowsExpression, field: string, value: ValueObject) {
+  constructor(rows: Rows<F>, field: string, value: ValueObject) {
     super(
-      encodeObject(rowsWhereKind, { rows: linkTo(rows.object), field, value: linkTo(value.object) }),
+      encodeObject(rowsWhereKind, { rows: linkTo(rows.expression.object), field, value: linkTo(value.object) }),
       new LinkedObjects([rows], [value.object]),
       rows,
     );
     this.value = value;
-    requireFieldComparedWith(rowSchemaOf(this.members), field, value);
+    requireFieldComparedWith(rows.rowSchema, field, value);
   }
 }
 
@@ -69,29 +72,29 @@ const rowsUnionKind = schema("Rows Union", { rows: set(link()) });
 
 class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
   readonly of = "rowsUnion";
-  readonly rows: readonly [RowsExpression, ...RowsExpression[]];
+  readonly rows: readonly [Blobs, ...Blobs[]];
   readonly members: Members;
 
-  constructor(rows: readonly RowsExpression[]) {
-    const object = encodeObject(rowsUnionKind, { rows: setOf(rows.map((each) => linkTo(each.object))) });
+  constructor(rows: readonly Blobs[]) {
+    const object = encodeObject(rowsUnionKind, { rows: setOf(rows.map((each) => linkTo(each.expression.object))) });
     const linked = new LinkedObjects(rows);
     super(object, linked);
-    const [first, ...others] = object.data.rows.map((each) => linked.rowsAt(each));
+    const [first, ...others] = object.data.rows.map((each) => linked.collectionAt(each));
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
     this.rows = [first, ...others];
-    const members = membersCommonTo([first.members, ...others.map((each) => each.members)]);
+    const members = membersCommonTo([first.expression.members, ...others.map((each) => each.expression.members)]);
     if (members === undefined)
       throw new Error("the rows in a union are of one schema, and some of these are of another");
     this.members = members;
   }
 
-  rowsLinkedAt(field: string): RowsExpression | undefined {
-    const [first, ...others] = this.rows.map((rows) => rows.rowsLinkedAt(field));
+  rowsLinkedAt(field: string): Blobs | undefined {
+    const [first, ...others] = this.rows.map((rows) => rows.expression.rowsLinkedAt(field));
     if (first === undefined) return undefined;
-    const othersTold = others.filter((each): each is RowsExpression => each !== undefined);
+    const othersTold = others.filter((each): each is Blobs => each !== undefined);
     if (othersTold.length !== others.length) return undefined;
-    const members = membersCommonTo([first.members, ...othersTold.map((each) => each.members)]);
-    return members === undefined ? undefined : rowsUnion([first, ...othersTold]);
+    const members = membersCommonTo([first.expression.members, ...othersTold.map((each) => each.expression.members)]);
+    return members === undefined ? undefined : first.union(...othersTold);
   }
 }
 
@@ -103,16 +106,16 @@ function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
 
 const rowsWithinKind = schema("Rows Within", { rows: link(), field: string(), start: integer(), end: integer() });
 
-class RowsWithin extends KeptRows<DataOf<typeof rowsWithinKind>> {
+class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsWithinKind>, F> {
   readonly of = "rowsWithin";
 
-  constructor(rows: RowsExpression, field: string, start: number, end: number) {
+  constructor(rows: Rows<F>, field: string, start: number, end: number) {
     super(
-      encodeObject(rowsWithinKind, { rows: linkTo(rows.object), field, start, end }),
+      encodeObject(rowsWithinKind, { rows: linkTo(rows.expression.object), field, start, end }),
       new LinkedObjects([rows]),
       rows,
     );
-    requireIntegerAt(rowSchemaOf(this.members), field);
+    requireIntegerAt(rows.rowSchema, field);
   }
 }
 
@@ -132,16 +135,16 @@ const rowsAtMostKind = schema("Rows At Most", { rows: link(), field: string(), b
  * - why: a row that leaves either field out is not kept, whatever place an order gives it, as a value
  *   left out comes before or after no other.
  */
-class RowsAtMost extends KeptRows<DataOf<typeof rowsAtMostKind>> {
+class RowsAtMost<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsAtMostKind>, F> {
   readonly of = "rowsAtMost";
 
-  constructor(rows: RowsExpression, field: string, boundField: string) {
+  constructor(rows: Rows<F>, field: string, boundField: string) {
     super(
-      encodeObject(rowsAtMostKind, { rows: linkTo(rows.object), field, boundField }),
+      encodeObject(rowsAtMostKind, { rows: linkTo(rows.expression.object), field, boundField }),
       new LinkedObjects([rows]),
       rows,
     );
-    requireFieldsOfOneType(rowSchemaOf(this.members), field, boundField);
+    requireFieldsOfOneType(rows.rowSchema, field, boundField);
   }
 }
 
@@ -152,12 +155,16 @@ function requireOptionalAt(rowSchema: SchemaObject, name: string): void {
 
 const rowsLackingKind = schema("Rows Lacking", { rows: link(), field: string() });
 
-class RowsLacking extends KeptRows<DataOf<typeof rowsLackingKind>> {
+class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsLackingKind>, F> {
   readonly of = "rowsLacking";
 
-  constructor(rows: RowsExpression, field: string) {
-    super(encodeObject(rowsLackingKind, { rows: linkTo(rows.object), field }), new LinkedObjects([rows]), rows);
-    requireOptionalAt(rowSchemaOf(this.members), field);
+  constructor(rows: Rows<F>, field: string) {
+    super(
+      encodeObject(rowsLackingKind, { rows: linkTo(rows.expression.object), field }),
+      new LinkedObjects([rows]),
+      rows,
+    );
+    requireOptionalAt(rows.rowSchema, field);
   }
 }
 
@@ -170,7 +177,10 @@ export const kindsOfKeptRows = {
       new RowsWhere(linked.rowsAt(data.rows), data.field, linked.variantAt(data.value, valueSchemas)),
     Object.values(valueSchemas),
   ),
-  rowsUnion: kindOf(rowsUnionKind, ({ data }, linked) => new RowsUnion(data.rows.map((rows) => linked.rowsAt(rows)))),
+  rowsUnion: kindOf(
+    rowsUnionKind,
+    ({ data }, linked) => new RowsUnion(data.rows.map((rows) => linked.collectionAt(rows))),
+  ),
   rowsWithin: kindOf(
     rowsWithinKind,
     ({ data }, linked) => new RowsWithin(linked.rowsAt(data.rows), data.field, data.start, data.end),
@@ -182,15 +192,20 @@ export const kindsOfKeptRows = {
   rowsLacking: kindOf(rowsLackingKind, ({ data }, linked) => new RowsLacking(linked.rowsAt(data.rows), data.field)),
 };
 
-export const rowsWhere = (rows: RowsExpression, field: string, value: ComparedValue): RowsWhere =>
+export const rowsWhere = <F extends ValueMap>(rows: Rows<F>, field: string, value: ComparedValue): RowsWhere<F> =>
   new RowsWhere(rows, field, valueObjectOf(value));
 
-export const rowsUnion = (rows: readonly [RowsExpression, ...RowsExpression[]]): RowsUnion => new RowsUnion(rows);
+export const rowsUnion = (rows: readonly [Blobs, ...Blobs[]]): RowsUnion => new RowsUnion(rows);
 
-export const rowsWithin = (rows: RowsExpression, field: string, start: number, end: number): RowsWithin =>
-  new RowsWithin(rows, field, start, end);
+export const rowsWithin = <F extends ValueMap>(
+  rows: Rows<F>,
+  field: string,
+  start: number,
+  end: number,
+): RowsWithin<F> => new RowsWithin(rows, field, start, end);
 
-export const rowsAtMost = (rows: RowsExpression, field: string, boundField: string): RowsAtMost =>
+export const rowsAtMost = <F extends ValueMap>(rows: Rows<F>, field: string, boundField: string): RowsAtMost<F> =>
   new RowsAtMost(rows, field, boundField);
 
-export const rowsLacking = (rows: RowsExpression, field: string): RowsLacking => new RowsLacking(rows, field);
+export const rowsLacking = <F extends ValueMap>(rows: Rows<F>, field: string): RowsLacking<F> =>
+  new RowsLacking(rows, field);

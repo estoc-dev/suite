@@ -21,7 +21,7 @@ export const columnOf = (...fieldNames: readonly string[]): Sql => quoted(column
 export function columnsBesideLinkAt(rows: RowsExpression, field: string): Sql[] {
   const rowsLinked = rows.rowsLinkedAt(field);
   if (rowsLinked === undefined) return [];
-  return fieldNamesOfMembers(rowsLinked.members).map((fieldName) => columnOf(field, fieldName));
+  return fieldNamesOfMembers(rowsLinked.expression.members).map((fieldName) => columnOf(field, fieldName));
 }
 
 /**

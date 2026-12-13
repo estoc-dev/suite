@@ -33,7 +33,7 @@ function keysJoinedOf(left: RowsExpression, right: RowsExpression, statement: St
 }
 
 export function sqlRowsJoined(expression: JoinedRows, statement: Statement): Sql {
-  const { left, right } = expression;
+  const [left, right] = [expression.left.expression, expression.right.expression];
   const { field } = expression.object.data;
   const keys = keysJoinedOf(left, right, statement);
   const columns = [
@@ -49,7 +49,7 @@ export function sqlRowsJoined(expression: JoinedRows, statement: Statement): Sql
 }
 
 export function sqlRowsReached(expression: ReachedRows, statement: Statement): Sql {
-  const { left } = expression;
+  const left = expression.left.expression;
   const { field } = expression.object.data;
   const leftRows = statement.nameRows(left);
   const links = statement.nameTable(linksOfObjectsTable);
@@ -66,7 +66,8 @@ export function sqlRowsReached(expression: ReachedRows, statement: Statement): S
 }
 
 export function sqlRowsJoinedBySame(expression: RowsJoinedBySame, statement: Statement): Sql {
-  const { left, right, same } = expression;
+  const [left, right] = [expression.left.expression, expression.right.expression];
+  const { same } = expression;
   const keys = keysJoinedOf(left, right, statement);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),

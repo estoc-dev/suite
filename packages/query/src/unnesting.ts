@@ -8,10 +8,10 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
+import type { Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import type { RowsExpression } from "./expression.ts";
 import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
-import { rowMembersOf, rowSchemaOf } from "./members.ts";
+import { rowMembersOf } from "./members.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -35,18 +35,18 @@ function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
 
 const rowsUnnestedAtKind = schema("Rows Unnested At", { rows: link(), field: string() });
 
-class RowsUnnestedAt extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
+class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
   readonly of = "rowsUnnestedAt";
-  readonly rows: RowsExpression;
+  readonly rows: Rows<F>;
   readonly members = rowMembersOf(unnestedRowSchema);
 
-  constructor(rows: RowsExpression, field: string) {
-    super(encodeObject(rowsUnnestedAtKind, { rows: linkTo(rows.object), field }), new LinkedObjects([rows]));
+  constructor(rows: Rows<F>, field: string) {
+    super(encodeObject(rowsUnnestedAtKind, { rows: linkTo(rows.expression.object), field }), new LinkedObjects([rows]));
     this.rows = rows;
-    requireLinksAt(rowSchemaOf(rows.members), field);
+    requireLinksAt(rows.rowSchema, field);
   }
 
-  rowsLinkedAt(field: string): RowsExpression | undefined {
+  rowsLinkedAt(field: string): Rows<F> | undefined {
     return field === "row" ? this.rows : undefined;
   }
 }
@@ -64,4 +64,5 @@ export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extend
   ? T
   : unknown;
 
-export const rowsUnnestedAt = (rows: RowsExpression, field: string): RowsUnnestedAt => new RowsUnnestedAt(rows, field);
+export const rowsUnnestedAt = <F extends ValueMap>(rows: Rows<F>, field: string): RowsUnnestedAt<F> =>
+  new RowsUnnestedAt(rows, field);

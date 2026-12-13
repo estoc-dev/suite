@@ -53,7 +53,7 @@ async function objectsLinkedBy(
   { schemasLinked }: Kind<unknown>,
   { data }: TypedObject,
 ): Promise<LinkedObjects> {
-  const rows: RowsExpression[] = [];
+  const collections: Blobs[] = [];
   const objects: TypedObject[] = [];
   const schemas: SchemaObject[] = [];
   const functions: MemberFunction[] = [];
@@ -63,12 +63,12 @@ async function objectsLinkedBy(
     const kindOfRows = kindNamedBy<RowsExpression>(kindsOfRows, objectKind);
     const kindOfFunction = kindNamedBy<MemberFunction>(kindsOfFunctions, objectKind);
     const schemaLinked = schemasLinked.find((schema) => schema.link === objectKind);
-    if (kindOfRows !== undefined) rows.push(await declaredOfKind(reader, kindOfRows, blob));
+    if (kindOfRows !== undefined) collections.push(collectionOf(await declaredOfKind(reader, kindOfRows, blob)));
     else if (kindOfFunction !== undefined) functions.push(await declaredOfKind(reader, kindOfFunction, blob));
     else if (schemaLinked !== undefined) objects.push(new TypedObject(blob, schemaLinked));
     else if (objectKind === schemaRoot.link) schemas.push(new SchemaObject(blob));
   }
-  return new LinkedObjects(rows, objects, schemas, functions);
+  return new LinkedObjects(collections, objects, schemas, functions);
 }
 
 function declaredOfKind<T>(reader: Reader, kind: Kind<T>, blob: Bytes<never>): Promise<T> {

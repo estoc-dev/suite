@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // why: not from `import.meta.url`, which a test file that runs with a DOM has as an address that is not of a file.
-const main = join(import.meta.dirname, "../../mailbox-service/src/main.ts");
+const main = join(import.meta.dirname, "../../../mailbox-service/src/main.ts");
 
 export interface RunningService {
   readonly origin: string;

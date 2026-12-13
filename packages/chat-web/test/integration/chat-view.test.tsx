@@ -12,9 +12,9 @@ import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspo
 import { fetchService } from "@estoc/mailbox-service";
 import { render } from "@solidjs/web";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
-import { cardFragmentOf } from "../src/card-link.ts";
-import { ChatView } from "../src/chat-view.tsx";
-import { makeCardAtService } from "../src/start.ts";
+import { cardFragmentOf } from "../../src/card-link.ts";
+import { ChatView } from "../../src/chat-view.tsx";
+import { makeCardAtService } from "../../src/start.ts";
 import { type RunningService, startMailboxService } from "./service.ts";
 
 async function startService(): Promise<RunningService> {

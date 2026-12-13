@@ -125,4 +125,8 @@ pnpm check && pnpm typecheck && pnpm test
 The tests of the pages open them in Chromium, which the second
 line installs once.
 
+`pnpm test` leaves out the test projects named `integration`, which run a
+page against a mailbox service started as a process of its own and take
+the longest. `pnpm test:all` runs them as well, as CI does.
+
 Biome formats and lints the code; `pnpm fix` applies what it can.

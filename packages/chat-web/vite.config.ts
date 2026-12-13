@@ -15,6 +15,14 @@ export default defineConfig(({ command }) => ({
           name: "happy-dom",
           environment: "happy-dom",
           include: ["test/*.test.{ts,tsx}"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          environment: "happy-dom",
+          include: ["test/integration/*.test.{ts,tsx}"],
           testTimeout: 30_000,
           // why: what a page shows next waits on a service in another process, which a busy machine takes more
           // than the second of the default for.
@@ -23,8 +31,8 @@ export default defineConfig(({ command }) => ({
       },
       {
         test: {
-          name: "chromium",
-          include: ["test/browser/*.test.ts"],
+          name: "integration in chromium",
+          include: ["test/integration/browser/*.test.ts"],
           testTimeout: 180_000,
           hookTimeout: 60_000,
           // why: a start is five actions and the readings of the lists as the store grows, all in one worker,

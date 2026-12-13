@@ -1,5 +1,5 @@
 import { identityKit, type Signature } from "@estoc/identity";
-import { type EncodedObject, type Link, type Reader, readObject, type Schema, type ValueMap } from "@estoc/object";
+import { type Link, type Reader, readObject, type Schema, type TypedObject, type ValueMap } from "@estoc/object";
 import { peopleIn, ReceiveIdentityVersionTask } from "@estoc/people";
 import type { Reading, Tasks } from "@estoc/task";
 import { Refusal, reasonOf } from "./answer.ts";
@@ -32,7 +32,7 @@ class ReceivedRequest {
   async signedObjectHonoredIn<F extends ValueMap>(
     reading: Reading,
     schema: Schema<F>,
-  ): Promise<{ readonly signature: Signature; readonly object: EncodedObject<F> }> {
+  ): Promise<{ readonly signature: Signature; readonly object: TypedObject<F> }> {
     const signature = await this.signatureHonoredIn(reading);
     try {
       return { signature, object: await readObject(this.#reader, signature.object, schema) };

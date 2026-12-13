@@ -1,13 +1,13 @@
 import {
   type Bytes,
   digestOf,
-  type EncodedObject,
   encodeObject,
   type Implementation,
   type Link,
   LinkValue,
   type Reader,
   readObject,
+  type TypedObject,
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
@@ -30,7 +30,7 @@ export type SignatureData = DataOf<typeof signatureSchema>;
 
 /** must: who has to sign, in what role and by when are for the application that reads the object to check. */
 export interface Signature {
-  readonly link: Link<EncodedObject<SignatureData>>;
+  readonly link: Link<TypedObject<SignatureData>>;
   readonly signedIdentity: SignedIdentityObject;
   readonly key: KeyObject;
   readonly object: Link<never>;
@@ -54,7 +54,7 @@ export class Signatures {
     this.#signedIdentities = signedIdentities;
   }
 
-  async verify(signature: EncodedObject<SignatureData>, reader: Reader): Promise<Signature> {
+  async verify(signature: TypedObject<SignatureData>, reader: Reader): Promise<Signature> {
     if (signature.schema.link !== this.schema.link) throw new Error(`a signature is written to ${this.schema.link}`);
     const signedIdentity = await this.#signedIdentities.read(signature.data.signedIdentity.link, reader);
     return this.#signatureOf(signature, signedIdentity);
@@ -79,7 +79,7 @@ export class Signatures {
     return this.#signatureOf(encodeObject(this.schema, data), signedIdentity);
   }
 
-  #signatureOf(signature: EncodedObject<SignatureData>, signedIdentity: SignedIdentityObject): Signature {
+  #signatureOf(signature: TypedObject<SignatureData>, signedIdentity: SignedIdentityObject): Signature {
     const object = signature.data.object.link;
     const value = signature.data.signature;
     const key = signerOf(signedIdentity.identity, digestOf(object), value, digestOf(signedIdentity.link));

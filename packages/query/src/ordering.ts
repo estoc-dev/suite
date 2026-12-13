@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, type LinkValue, type ValueMap } from "@estoc/object";
+import { encodeObject, type LinkValue, type TypedObject, type ValueMap } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -13,7 +13,7 @@ export const orderedRowSchema = schema("Ordered Row", { index: integer(), row: l
 
 export type OrderedRowData<F extends ValueMap = ValueMap> = {
   readonly index: number;
-  readonly row: LinkValue<EncodedObject<F>>;
+  readonly row: LinkValue<TypedObject<F>>;
 };
 
 export interface OrderingField<N extends string = string> {
@@ -46,7 +46,7 @@ class RowsOrderedBy extends DeclaredRows<DataOf<typeof rowsOrderedByKind>> {
   readonly rowSchema = orderedRowSchema;
   readonly by: readonly DirectedField[];
 
-  constructor(object: EncodedObject<DataOf<typeof rowsOrderedByKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsOrderedByKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rows = linked.rowsAt(object.data.rows);
     this.by = object.data.by.map((directedField) => linked.variantAt(directedField, directedFieldSchemas));

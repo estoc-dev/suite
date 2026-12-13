@@ -1,4 +1,4 @@
-import type { EncodedObject, ValueMap } from "@estoc/object";
+import type { TypedObject, ValueMap } from "@estoc/object";
 import type { Snapshot } from "@estoc/store";
 import { rowsInOrderOf } from "./ordered-rows.ts";
 import type { OrderedRowData } from "./ordering.ts";
@@ -15,7 +15,7 @@ export class QueryableSnapshot {
   }
 
   /** must: the order the rows come in is no part of what is read; ask for one with `orderedBy`, which gives each row its index. */
-  rowsOf<F extends ValueMap>(rows: Rows<F>): Promise<EncodedObject<F>[]> {
+  rowsOf<F extends ValueMap>(rows: Rows<F>): Promise<TypedObject<F>[]> {
     return this.#reads.rowsOf(rows);
   }
 
@@ -23,7 +23,7 @@ export class QueryableSnapshot {
     return this.#reads.rowCountOf(rows);
   }
 
-  rowsInOrderOf<F extends ValueMap>(orderedRows: Rows<OrderedRowData<F>>): Promise<EncodedObject<F>[]> {
+  rowsInOrderOf<F extends ValueMap>(orderedRows: Rows<OrderedRowData<F>>): Promise<TypedObject<F>[]> {
     return rowsInOrderOf(this.#reads, orderedRows);
   }
 }

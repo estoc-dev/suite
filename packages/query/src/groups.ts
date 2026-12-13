@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, type SchemaObject, typeNameOf } from "@estoc/object";
+import { encodeObject, type SchemaObject, type TypedObject, typeNameOf } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -26,7 +26,7 @@ const rowsOfGroupKind = schema("Rows Of Group", { rows: link(), field: string() 
 class RowsOfGroup extends KeptRows<DataOf<typeof rowsOfGroupKind>> {
   readonly of = "rowsOfGroup";
 
-  constructor(object: EncodedObject<DataOf<typeof rowsOfGroupKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsOfGroupKind>>, linked: LinkedObjects) {
     super(object, linked);
     requireKeyAt(this.rowSchema, object.data.field);
   }
@@ -40,7 +40,7 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
   readonly rows: RowsExpression;
   readonly rowSchema: SchemaObject;
 
-  constructor(object: EncodedObject<DataOf<typeof rowsOfEachGroupKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsOfEachGroupKind>>, linked: LinkedObjects) {
     super(object, linked);
     const group = linked.rowsAt(object.data.group);
     if (group.of !== "rowsOfGroup")

@@ -1,4 +1,4 @@
-import { Bytes, type EncodedObject, encodeObject, LinkValue, readObjectFitting, type ValueMap } from "@estoc/object";
+import { Bytes, encodeObject, LinkValue, readObjectFitting, type TypedObject, type ValueMap } from "@estoc/object";
 import {
   ascending,
   descending,
@@ -22,7 +22,7 @@ const card = schema("Card", { at: integer(), to: link(), name: string() });
 const cards = heldBlobs.rowsOf(card);
 const other = schema("Other", { at: integer() });
 
-type Card = EncodedObject<DataOf<typeof card>>;
+type Card = TypedObject<DataOf<typeof card>>;
 
 const here = new Bytes(new TextEncoder().encode("here"));
 
@@ -31,12 +31,12 @@ const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const blobsWith = (written: readonly EncodedObject[]) => [...written, here, ...card.blobs, ...other.blobs];
+const blobsWith = (written: readonly TypedObject[]) => [...written, here, ...card.blobs, ...other.blobs];
 
-const hold = (store: Store, ...written: readonly EncodedObject[]) =>
+const hold = (store: Store, ...written: readonly TypedObject[]) =>
   store.commit({ roots: written.map(({ link }) => link), blobs: blobsWith(written) });
 
-const record = (store: Store, ...written: readonly EncodedObject[]) =>
+const record = (store: Store, ...written: readonly TypedObject[]) =>
   store.commit({ statements: written.map(({ link }) => link), blobs: blobsWith(written) });
 
 const tablesKeptOn = ({ connection }: SqliteStore) =>
@@ -81,7 +81,7 @@ describe("the rows a table queryable reads", () => {
       rowHolding((name) => fieldNames.indexOf(name) + (name === greatest ? 100 : 0));
     const written = fieldNames.map(greatestUnder);
     const namedRows = heldBlobs.rowsOf(named);
-    const linksOf = (rows: readonly EncodedObject[]) => rows.map(({ link }) => link).sort();
+    const linksOf = (rows: readonly TypedObject[]) => rows.map(({ link }) => link).sort();
 
     const readsOf = async (functions?: FunctionTable) => {
       const store = newStore();
@@ -181,7 +181,7 @@ describe("the rows a table queryable reads", () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const snapshot = await store.snapshot();
-    const pointing = schema("Pointing", { pointer: link<EncodedObject<DataOf<typeof pointer>>>() });
+    const pointing = schema("Pointing", { pointer: link<TypedObject<DataOf<typeof pointer>>>() });
     const copiedTwice = pointers
       .rowsTaking(pointing, (taking) => [taking.link("pointer")])
       .orderedBy(ascending("pointer"))
@@ -534,8 +534,8 @@ describe("the table of the rows a function gives", () => {
 describe("the table of the links that blobs hold", () => {
   const pointer = schema("Pointer", { to: link() });
   const pointers = heldBlobs.rowsOf(pointer);
-  const pointerTo = ({ link }: EncodedObject) => encodeObject(pointer, { to: new LinkValue(link) });
-  const holdPointers = (store: Store, ...written: readonly EncodedObject[]) =>
+  const pointerTo = ({ link }: TypedObject) => encodeObject(pointer, { to: new LinkValue(link) });
+  const holdPointers = (store: Store, ...written: readonly TypedObject[]) =>
     store.commit({ roots: written.map(({ link }) => link), blobs: [...blobsWith(written), ...pointer.blobs] });
 
   it("is made as rows joined at the links or at the closure of what they link to are first read, and for no other join", async () => {

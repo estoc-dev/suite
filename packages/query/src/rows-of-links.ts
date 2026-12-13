@@ -1,9 +1,9 @@
 import {
-  type EncodedObject,
   encodeObject,
   type LinkValue,
   type Schema,
   type SchemaObject,
+  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
@@ -16,7 +16,7 @@ import { requireFieldIn, requireLinkAt } from "./row-fields.ts";
 abstract class RowsOfLinks<D extends ValueMap & { readonly links: LinkValue<unknown> }> extends DeclaredRows<D> {
   readonly links: RowsExpression;
 
-  constructor(object: EncodedObject<D>, linked: LinkedObjects) {
+  constructor(object: TypedObject<D>, linked: LinkedObjects) {
     super(object, linked);
     this.links = linked.rowsAt(object.data.links);
     requireLinkAt(this.links.rowSchema, "link");
@@ -33,7 +33,7 @@ class RowsOfSchema extends RowsOfLinks<DataOf<typeof rowsOfSchemaKind>> {
   readonly of = "rowsOf";
   readonly rowSchema: SchemaObject;
 
-  constructor(object: EncodedObject<DataOf<typeof rowsOfSchemaKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsOfSchemaKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rowSchema = linked.schemaAt(object.data.rowSchema);
   }
@@ -49,7 +49,7 @@ class RowsOfFunction extends RowsOfLinks<DataOf<typeof rowsOfFunctionKind>> {
   readonly of = "rowsOfFunction";
   readonly rowSchema: SchemaObject;
 
-  constructor(object: EncodedObject<DataOf<typeof rowsOfFunctionKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsOfFunctionKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rowSchema = linked.schemaAt(object.data.rowSchema);
     requireFieldIn(this.rowSchema);

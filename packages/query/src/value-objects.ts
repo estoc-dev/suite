@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { encodeObject, LinkValue, type TypedObject } from "@estoc/object";
 import { boolean, integer, schema, string } from "@estoc/schema";
 import { linkSchema } from "./blob-rows.ts";
 import type { VariantOf } from "./linked-objects.ts";
@@ -20,7 +20,7 @@ export type ValueObject = VariantOf<typeof valueSchemas>;
 
 export const comparedTypes: readonly string[] = Object.keys(valueSchemas);
 
-export function valueObjectOf(value: ComparedValue): EncodedObject {
+export function valueObjectOf(value: ComparedValue): TypedObject {
   if (value instanceof LinkValue) return encodeObject(valueSchemas.link, { link: value });
   if (typeof value === "string") return encodeObject(valueSchemas.string, { string: value });
   if (typeof value === "number") return encodeObject(valueSchemas.integer, { integer: value });

@@ -1,6 +1,6 @@
 import { identityKit, type SignedIdentityObject } from "@estoc/identity";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
-import { type EncodedObject, type Link, readObject } from "@estoc/object";
+import { type Link, readObject, type TypedObject } from "@estoc/object";
 import type { Reading } from "@estoc/task";
 import { acknowledgementOpening } from "../acknowledgements.ts";
 import { mailboxAcknowledgementSchema, mailboxRequestSchema } from "../schemas.ts";
@@ -19,7 +19,7 @@ export interface MailboxOpening {
  * no record of its opening is answered with none rather than thrown.
  */
 export async function openingOf(
-  mailbox: Link<EncodedObject<MailboxData>>,
+  mailbox: Link<TypedObject<MailboxData>>,
   reading: Reading,
 ): Promise<MailboxOpening | undefined> {
   const { key, transport } = (await readObject(reading, mailbox, mailboxSchema)).data;

@@ -11,7 +11,7 @@ import {
   mailboxOfferSchema,
   openInbox,
 } from "@estoc/mailbox-service";
-import { type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, type TypedObject } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -50,8 +50,8 @@ function pageOfChat(): Client {
   return new Client(portChannel(port1));
 }
 
-type Actor = LinkValue<EncodedObject<SignedIdentityData>>;
-type Card = LinkValue<EncodedObject<SignatureData>>;
+type Actor = LinkValue<TypedObject<SignedIdentityData>>;
+type Card = LinkValue<TypedObject<SignatureData>>;
 
 async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
   const actor = (await page.perform(createIdentity, { scheme: ed25519.name })).result.data.signedIdentity;

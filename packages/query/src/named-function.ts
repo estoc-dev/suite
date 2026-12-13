@@ -1,10 +1,10 @@
 import {
   type Bytes,
-  type EncodedObject,
   encodeObject,
   linksIn,
   type Reader,
   type SchemaObject,
+  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import type { BlobWithClosure } from "./blob-with-closure.ts";
@@ -39,7 +39,7 @@ export class NamedFunction<F extends ValueMap> {
     this.#rowsOf = rowsOf;
   }
 
-  async *rowsOfBlob({ blob, closure, reader }: BlobWithClosure): AsyncIterable<EncodedObject<F>> {
+  async *rowsOfBlob({ blob, closure, reader }: BlobWithClosure): AsyncIterable<TypedObject<F>> {
     // why: called apart from `this`, so the function is given a blob and a reader and no receiver.
     const rowsOf = this.#rowsOf;
     for await (const row of rowsOf(blob, reader)) {

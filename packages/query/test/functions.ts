@@ -1,10 +1,10 @@
 import {
   type Bytes,
-  type EncodedObject,
   type Reader,
   readObjectFitting,
   type Schema,
   type SchemaObject,
+  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { FunctionTable, type LinkData, NamedFunction, type Rows } from "../src/index.ts";
@@ -27,7 +27,7 @@ export const functionsMade = (): FunctionTable => new FunctionTable(madeFunction
 export function functionOverObjects<S extends ValueMap, F extends ValueMap>(
   objectSchema: Schema<S>,
   rowSchema: SchemaObject<F>,
-  rows: (object: EncodedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
+  rows: (object: TypedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): NamedFunction<F> {
   return functionGiving(rowSchema, async function* ({ link }, reader) {
     const object = await readObjectFitting(reader, link, objectSchema);
@@ -39,7 +39,7 @@ export function rowsOverObjects<S extends ValueMap, F extends ValueMap>(
   links: Rows<LinkData>,
   objectSchema: Schema<S>,
   rowSchema: SchemaObject<F>,
-  rows: (object: EncodedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
+  rows: (object: TypedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Rows<F> {
   return links.rowsOfFunction(functionOverObjects(objectSchema, rowSchema, rows));
 }

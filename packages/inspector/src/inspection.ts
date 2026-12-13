@@ -2,7 +2,6 @@ import {
   type Bytes,
   blobAt,
   decodeSchema,
-  type EncodedObject,
   isValueMap,
   type Link,
   LinkValue,
@@ -11,6 +10,7 @@ import {
   type Reader,
   type Schema,
   type SchemaObject,
+  type TypedObject,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -41,7 +41,7 @@ export type Inspection =
   | {
       readonly kind: "object";
       readonly link: Link<unknown>;
-      readonly blob: Bytes<EncodedObject>;
+      readonly blob: Bytes<TypedObject>;
       readonly data: ValueMap;
       readonly links: readonly DataLink[];
       readonly schema: NamedSchema;

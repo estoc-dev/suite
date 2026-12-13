@@ -1,12 +1,4 @@
-import {
-  type Bytes,
-  blobsOf,
-  type EncodedObject,
-  type Link,
-  LinkValue,
-  linksIn,
-  type SchemaObject,
-} from "@estoc/object";
+import { type Bytes, blobsOf, type Link, LinkValue, linksIn, type SchemaObject, type TypedObject } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import type { RowsExpression } from "./expression.ts";
 
@@ -19,7 +11,7 @@ type SchemasByName = { readonly [name: string]: SchemaObject };
  * field to one type and a string to no choice of values.
  */
 export type VariantOf<S extends SchemasByName> = {
-  readonly [N in keyof S & string]: { readonly of: N; readonly object: EncodedObject<DataOf<S[N]>> };
+  readonly [N in keyof S & string]: { readonly of: N; readonly object: TypedObject<DataOf<S[N]>> };
 }[keyof S & string];
 
 const refusalOf = (link: Link<unknown>, told: string): Error =>
@@ -33,12 +25,12 @@ function linkedAt<T>(linked: ReadonlyMap<Link<unknown>, T>, link: Link<unknown>,
 
 export class LinkedObjects {
   readonly #rows: ReadonlyMap<Link<unknown>, RowsExpression>;
-  readonly #objects: ReadonlyMap<Link<unknown>, EncodedObject>;
+  readonly #objects: ReadonlyMap<Link<unknown>, TypedObject>;
   readonly #schemas: ReadonlyMap<Link<unknown>, SchemaObject>;
 
   constructor(
     rows: Iterable<RowsExpression>,
-    objects: Iterable<EncodedObject> = [],
+    objects: Iterable<TypedObject> = [],
     schemas: Iterable<SchemaObject> = [],
   ) {
     this.#rows = new Map(Array.from(rows, (each) => [each.object.link, each]));
@@ -68,15 +60,15 @@ export class LinkedObjects {
     return { of, object } as VariantOf<S>;
   }
 
-  objectAt<S extends SchemaObject>(link: LinkValue<unknown>, schema: S): EncodedObject<DataOf<S>> {
+  objectAt<S extends SchemaObject>(link: LinkValue<unknown>, schema: S): TypedObject<DataOf<S>> {
     return this.variantAt(link, { schema }).object;
   }
 
-  rowsLinkedBy({ data }: EncodedObject): RowsExpression[] {
+  rowsLinkedBy({ data }: TypedObject): RowsExpression[] {
     return Array.from(linksIn(data)).flatMap((link) => this.#rows.get(link) ?? []);
   }
 
-  blobsLinkedBy({ data }: EncodedObject): Bytes<unknown>[] {
+  blobsLinkedBy({ data }: TypedObject): Bytes<unknown>[] {
     return Array.from(linksIn(data)).flatMap<Bytes<unknown>>((link) => {
       const [rows, object] = [this.#rows.get(link), this.#objects.get(link)];
       if (rows !== undefined) return rows.blobs;

@@ -1,6 +1,5 @@
 import {
   type Bytes,
-  type EncodedObject,
   encodeObject,
   type Implementation,
   Implementations,
@@ -8,6 +7,7 @@ import {
   LinkValue,
   type Reader,
   readObject,
+  type TypedObject,
 } from "@estoc/object";
 import { type DataOf, link, optional, schema } from "@estoc/schema";
 import { SchemaLineage } from "./schema-lineage.ts";
@@ -19,7 +19,7 @@ export const lineageNodeSchema = schema("Lineage Node", {
 
 export type LineageNodeData = DataOf<typeof lineageNodeSchema>;
 
-export interface LineageNodeObject extends EncodedObject<LineageNodeData> {}
+export interface LineageNodeObject extends TypedObject<LineageNodeData> {}
 
 export interface Lineage {
   readonly first: LineageNodeObject;

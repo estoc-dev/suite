@@ -1,13 +1,13 @@
 import { encodeBundle } from "@estoc/bundle";
 import {
   type Bytes,
-  EncodedObject,
   type Link,
   type Reader,
   readBlob,
   readObject,
   type Schema,
   schemaOf,
+  TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
@@ -57,11 +57,11 @@ export interface Options {
 }
 
 export class Mailbox {
-  readonly link: Link<EncodedObject<MailboxData>>;
+  readonly link: Link<TypedObject<MailboxData>>;
   readonly #key: CryptoKey;
   readonly #route: Route;
 
-  constructor(link: Link<EncodedObject<MailboxData>>, key: CryptoKey, route: Route) {
+  constructor(link: Link<TypedObject<MailboxData>>, key: CryptoKey, route: Route) {
     this.link = link;
     this.#key = key;
     this.#route = route;
@@ -77,7 +77,7 @@ export class Mailbox {
  * no route to, so it too is turned back as gone.
  */
 export async function mailboxAt(
-  link: Link<EncodedObject<MailboxData>>,
+  link: Link<TypedObject<MailboxData>>,
   reader: Reader,
   { transports }: Options,
 ): Promise<Mailbox> {
@@ -91,13 +91,13 @@ export async function mailboxAt(
 }
 
 type DecodedTransport =
-  | { readonly schema: Link<Schema>; readonly transport: Transport; readonly object: EncodedObject }
+  | { readonly schema: Link<Schema>; readonly transport: Transport; readonly object: TypedObject }
   | { readonly schema: Link<Schema>; readonly transport: undefined };
 
-export function decodeTransport(blob: Bytes<EncodedObject>, transports: readonly Transport[]): DecodedTransport {
+export function decodeTransport(blob: Bytes<TypedObject>, transports: readonly Transport[]): DecodedTransport {
   const schema = schemaOf(blob);
   const transport = transports.find((each) => each.schema.link === schema);
   return transport === undefined
     ? { schema, transport }
-    : { schema, transport, object: new EncodedObject(blob, transport.schema) };
+    : { schema, transport, object: new TypedObject(blob, transport.schema) };
 }

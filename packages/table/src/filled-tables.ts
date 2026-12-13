@@ -1,5 +1,4 @@
 import {
-  type EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -9,6 +8,7 @@ import {
   readObjectFitting,
   type Schema,
   type SchemaObject,
+  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { BlobWithClosure, type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
@@ -37,7 +37,7 @@ const columnsOf = (rowSchema: SchemaObject): Sql =>
     "",
   );
 
-const valuesOf = <F extends ValueMap>(rowSchema: SchemaObject<F>, { data }: EncodedObject<F>): Sql =>
+const valuesOf = <F extends ValueMap>(rowSchema: SchemaObject<F>, { data }: TypedObject<F>): Sql =>
   joined(
     fieldNamesOf(rowSchema).map((fieldName) => {
       const value = memberOf(data, fieldName);
@@ -50,7 +50,7 @@ type RowOfBlob<F extends ValueMap> = (
   blob: Link<unknown>,
   place: number,
   reader: Reader,
-) => Promise<EncodedObject<F> | undefined>;
+) => Promise<TypedObject<F> | undefined>;
 
 function tableOfOneRowOfEachBlob<F extends ValueMap>(
   definition: Link<unknown>,
@@ -103,8 +103,8 @@ export const placedBlobsTable = tableOfOneRowOfEachBlob(
 async function rowsGivenOf<F extends ValueMap>(
   namedFunction: NamedFunction<F>,
   blob: BlobWithClosure,
-): Promise<EncodedObject<F>[]> {
-  const rows: EncodedObject<F>[] = [];
+): Promise<TypedObject<F>[]> {
+  const rows: TypedObject<F>[] = [];
   try {
     for await (const row of namedFunction.rowsOfBlob(blob)) rows.push(row);
   } catch {

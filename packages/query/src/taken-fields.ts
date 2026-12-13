@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, type Field, type SchemaObject, setOf, typeNameOf } from "@estoc/object";
+import { encodeObject, type Field, type SchemaObject, setOf, type TypedObject, typeNameOf } from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import { linkSchema } from "./blob-rows.ts";
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
@@ -68,7 +68,7 @@ class RowsTaking extends DeclaredRows<DataOf<typeof rowsTakingKind>> {
   readonly rowSchema: SchemaObject;
   readonly taken: readonly TakenField[];
 
-  constructor(object: EncodedObject<DataOf<typeof rowsTakingKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof rowsTakingKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rows = linked.rowsAt(object.data.rows);
     this.rowSchema = linked.schemaAt(object.data.rowSchema);
@@ -96,7 +96,7 @@ export type FieldTold =
 
 export type TakenFieldTold = readonly [rowField: string, told: FieldTold];
 
-function takenFieldOf([rowField, told]: TakenFieldTold): EncodedObject {
+function takenFieldOf([rowField, told]: TakenFieldTold): TypedObject {
   switch (told.take) {
     case "field":
       return encodeObject(takenFieldSchemas.field, { rowField, name: told.name });

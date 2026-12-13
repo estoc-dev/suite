@@ -1,5 +1,5 @@
 import type { SignedIdentityObject } from "@estoc/identity";
-import { type EncodedObject, type Link, type LinkValue, readObject, type Schema, type ValueMap } from "@estoc/object";
+import { type Link, type LinkValue, readObject, type Schema, type TypedObject, type ValueMap } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { type Reading, ReceiveBundleTask, type Tasks } from "@estoc/task";
 import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
@@ -44,11 +44,11 @@ export class Services {
     return this.#latestOf(signedIdentity.identity.identifier, await this.#tasks.reading());
   }
 
-  async accountOffer(link: Link<EncodedObject<AccountOfferData>>): Promise<AccountOffer> {
+  async accountOffer(link: Link<TypedObject<AccountOfferData>>): Promise<AccountOffer> {
     return this.#listedOffer(link, accountOfferSchema, ({ accountOffers }) => accountOffers);
   }
 
-  async mailboxOffer(link: Link<EncodedObject<MailboxOfferData>>): Promise<MailboxOffer> {
+  async mailboxOffer(link: Link<TypedObject<MailboxOfferData>>): Promise<MailboxOffer> {
     return this.#listedOffer(link, mailboxOfferSchema, ({ mailboxOffers }) => mailboxOffers);
   }
 
@@ -60,7 +60,7 @@ export class Services {
   async #listedOffer<
     F extends ValueMap & { readonly identity: LinkValue<unknown> },
     O extends AccountOffer | MailboxOffer,
-  >(link: Link<EncodedObject<F>>, schema: Schema<F>, offersOf: (service: Service) => readonly O[]): Promise<O> {
+  >(link: Link<TypedObject<F>>, schema: Schema<F>, offersOf: (service: Service) => readonly O[]): Promise<O> {
     const reading = await this.#tasks.reading();
     const identifier = (await readObject(reading, link, schema)).data.identity.link;
     const service = await this.#latestOf(identifier, reading);

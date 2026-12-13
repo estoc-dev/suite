@@ -1,13 +1,13 @@
 import { messages } from "@estoc/correspondence";
 import type { SignatureData } from "@estoc/identity";
-import type { EncodedObject } from "@estoc/object";
+import type { TypedObject } from "@estoc/object";
 import { heldBlobs, type Rows } from "@estoc/query";
 import { type DataOf, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { textSchema } from "./text.ts";
 
 const chatMessageSchema = schema("Chat Message", {
   from: link(),
-  message: link<EncodedObject<SignatureData>>(),
+  message: link<TypedObject<SignatureData>>(),
   to: link(),
   at: unixMilliseconds(),
   text: string(),

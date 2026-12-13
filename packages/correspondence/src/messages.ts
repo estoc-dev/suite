@@ -1,6 +1,6 @@
 import type { SignatureData } from "@estoc/identity";
 import { recordedOutbounds } from "@estoc/mailbox";
-import type { EncodedObject } from "@estoc/object";
+import type { TypedObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
 import { heldBlobs, type Rows } from "@estoc/query";
 import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
@@ -8,7 +8,7 @@ import { messageSchema } from "./message.ts";
 
 const messageOfSignerFields = {
   from: link(),
-  message: link<EncodedObject<SignatureData>>(),
+  message: link<TypedObject<SignatureData>>(),
   to: link(),
   body: link(),
   at: unixMilliseconds(),

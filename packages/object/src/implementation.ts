@@ -1,11 +1,11 @@
 import type { Link } from "./link.ts";
-import { EncodedObject, type Reader, readBlob, schemaOf } from "./object.ts";
+import { type Reader, readBlob, schemaOf, TypedObject } from "./object.ts";
 import type { ValueMap } from "./object-format.ts";
 import type { Schema } from "./schema.ts";
 
 export interface Implementation<T, F extends ValueMap = ValueMap> {
   readonly schema: Schema<F>;
-  read(object: EncodedObject<F>, reader: Reader): T | Promise<T>;
+  read(object: TypedObject<F>, reader: Reader): T | Promise<T>;
 }
 
 export class Implementations<T, I extends Implementation<T> = Implementation<T>> {
@@ -31,6 +31,6 @@ export class Implementations<T, I extends Implementation<T> = Implementation<T>>
     const schema = schemaOf(blob);
     const implementation = this.implementationOf(schema);
     if (implementation === undefined) throw new Error(`${schema} is not a schema read here`);
-    return implementation.read(new EncodedObject(blob, implementation.schema), reader);
+    return implementation.read(new TypedObject(blob, implementation.schema), reader);
   }
 }

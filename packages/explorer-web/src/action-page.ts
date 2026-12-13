@@ -1,7 +1,6 @@
 import type { Client } from "@estoc/app";
 import {
   type Bytes,
-  type EncodedObject,
   encodeObject,
   type Field,
   isLink,
@@ -11,6 +10,7 @@ import {
   type Schema,
   type SchemaObject,
   setOf,
+  type TypedObject,
   typeNameOf,
   type Value,
 } from "@estoc/object";
@@ -93,7 +93,7 @@ function valueIn(text: string, { name, field }: FormField): Value | undefined {
   return field.type === "set" ? setOf(links) : links;
 }
 
-export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>): EncodedObject {
+export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>): TypedObject {
   // why: assigning each member to an object would leave out a field named `__proto__`.
   const data = Object.fromEntries(
     form.fields.flatMap((field): [string, Value][] => {

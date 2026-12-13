@@ -1,6 +1,6 @@
 import type { SignatureData, SignedIdentityObject } from "@estoc/identity";
 import { type Inbox, type Options, Post } from "@estoc/mailbox";
-import { type EncodedObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, readObjectNaming, type TypedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
@@ -16,7 +16,7 @@ export interface Correspondent {
   readonly signedIdentity: SignedIdentityObject;
   readonly inbox: Inbox;
   readonly queue: Queue;
-  readonly card: Link<EncodedObject<SignatureData>>;
+  readonly card: Link<TypedObject<SignatureData>>;
   readonly environment: Options;
 }
 

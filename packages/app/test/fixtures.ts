@@ -1,5 +1,5 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { Bytes, type EncodedObject, encodeObject, LinkValue, rootSchema, type ValueMap } from "@estoc/object";
+import { Bytes, encodeObject, LinkValue, rootSchema, type TypedObject, type ValueMap } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
@@ -49,7 +49,7 @@ const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({
 export const annotatedSchema = schema("Annotated", { annotation: link() });
 
 export const annotate = actionOver(
-  schema("Annotate", { note: link<EncodedObject<DataOf<typeof noteSchema>>>(), text: string() }),
+  schema("Annotate", { note: link<TypedObject<DataOf<typeof noteSchema>>>(), text: string() }),
   annotatedSchema,
   async ({ note: annotated, text }, tasks) => {
     const annotation = encodeObject(noteSchema, { text, image: new LinkValue(annotated.link) });

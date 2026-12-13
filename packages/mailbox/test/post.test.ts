@@ -1,6 +1,6 @@
 import type { Bundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type Bytes, encodeObject, type Link, LinkValue, readObject, type TypedObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
@@ -60,7 +60,7 @@ async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(n
 async function sendTo(
   network: MemoryNetwork,
   queryable: Queryable,
-  mailbox: Link<EncodedObject<MailboxData>>,
+  mailbox: Link<TypedObject<MailboxData>>,
   blobs: Bytes<unknown>[],
 ) {
   await (await mailboxAt(mailbox, queryable.store, { transports: [network.transport] })).send(signature.link, blobs);

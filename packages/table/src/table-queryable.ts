@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, type ValueMap } from "@estoc/object";
+import { encodeObject, type TypedObject, type ValueMap } from "@estoc/object";
 import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
@@ -41,7 +41,7 @@ export class TableQueryable implements Queryable {
   async #rowsAmongFirst<F extends ValueMap>(
     blobCount: number,
     { expression, rowSchema }: Rows<F>,
-  ): Promise<EncodedObject<F>[]> {
+  ): Promise<TypedObject<F>[]> {
     const rows = await this.#backend.rowsOf(expression, blobCount);
     return rows.map(({ source, data }) => {
       const row = encodeObject(rowSchema, rowSchema.validate(data));

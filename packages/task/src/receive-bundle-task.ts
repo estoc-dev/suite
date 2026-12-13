@@ -1,4 +1,4 @@
-import { blobsOf, type EncodedObject, encodeObject, LinkValue } from "@estoc/object";
+import { blobsOf, encodeObject, LinkValue, type TypedObject } from "@estoc/object";
 import { type InboundData, type InboundObject, inboundSchema, type ReceivedBundle } from "./inbound.ts";
 import type { Reading, Task, TaskOutcome } from "./task.ts";
 
@@ -10,9 +10,9 @@ import type { Reading, Task, TaskOutcome } from "./task.ts";
  */
 export class ReceiveBundleTask implements Task<InboundObject> {
   readonly #bundle: ReceivedBundle;
-  readonly #via: EncodedObject | undefined;
+  readonly #via: TypedObject | undefined;
 
-  constructor(bundle: ReceivedBundle, via?: EncodedObject) {
+  constructor(bundle: ReceivedBundle, via?: TypedObject) {
     this.#bundle = bundle;
     this.#via = via;
   }

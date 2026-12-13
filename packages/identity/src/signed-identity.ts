@@ -1,13 +1,13 @@
 import {
   type Bytes,
   digestOf,
-  type EncodedObject,
   encodeObject,
   type Implementation,
   type Link,
   LinkValue,
   type Reader,
   readObject,
+  type TypedObject,
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
@@ -23,7 +23,7 @@ export const signedIdentitySchema = schema("Signed Identity", {
 export type SignedIdentityData = DataOf<typeof signedIdentitySchema>;
 
 export interface SignedIdentityObject {
-  readonly link: Link<EncodedObject<SignedIdentityData>>;
+  readonly link: Link<TypedObject<SignedIdentityData>>;
   readonly identity: IdentityObject;
   readonly signature: Uint8Array;
   readonly blobs: readonly Bytes<unknown>[];
@@ -41,7 +41,7 @@ export class SignedIdentities {
     this.#identities = identities;
   }
 
-  async verify(object: EncodedObject<SignedIdentityData>, reader: Reader): Promise<SignedIdentityObject> {
+  async verify(object: TypedObject<SignedIdentityData>, reader: Reader): Promise<SignedIdentityObject> {
     if (object.schema.link !== this.schema.link) throw new Error(`a signed identity is written to ${this.schema.link}`);
     const identity = await readObject(reader, object.data.identity.link, this.#identities.schema);
     const prior = identity.data.prior === undefined ? undefined : await this.read(identity.data.prior.link, reader);
@@ -62,7 +62,7 @@ export class SignedIdentities {
     return this.#signedIdentityOf(encodeObject(this.schema, data), identity);
   }
 
-  #signedIdentityOf(object: EncodedObject<SignedIdentityData>, identity: IdentityObject): SignedIdentityObject {
+  #signedIdentityOf(object: TypedObject<SignedIdentityData>, identity: IdentityObject): SignedIdentityObject {
     const { signature } = object.data;
     if (!verify(identity.root, digestOf(identity.link), signature)) {
       throw new Error(`the root of ${identity.link} did not sign ${object.link}`);

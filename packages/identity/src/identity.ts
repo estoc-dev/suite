@@ -1,4 +1,4 @@
-import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
+import { type Bytes, encodeObject, type Link, LinkValue, type Reader, type TypedObject } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { distinctBlobsOf } from "./blobs.ts";
@@ -55,7 +55,7 @@ export class Identities {
   }
 
   async read(
-    object: EncodedObject<IdentityData>,
+    object: TypedObject<IdentityData>,
     prior: SignedIdentityObject | undefined,
     reader: Reader,
   ): Promise<IdentityObject> {
@@ -91,7 +91,7 @@ function signersOf({ root, agents }: IdentityObject): readonly KeyObject[] {
 }
 
 function identityOf(
-  object: EncodedObject<IdentityData>,
+  object: TypedObject<IdentityData>,
   prior: SignedIdentityObject | undefined,
   root: KeyObject,
   agents: readonly KeyObject[],

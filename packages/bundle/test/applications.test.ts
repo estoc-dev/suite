@@ -1,4 +1,4 @@
-import { type Bytes, EncodedObject, encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
+import { type Bytes, encodeObject, type Link, LinkValue, readObject, schemaOf, TypedObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type Bundle, decodeBundle, encodeBundle } from "../src/index.ts";
@@ -15,11 +15,11 @@ type Card = { readonly mailbox: Link<unknown>; readonly name: Link<unknown> };
 function cardOf(root: Bytes<never>): Card {
   switch (schemaOf(root)) {
     case card.link: {
-      const { data } = new EncodedObject(root, card);
+      const { data } = new TypedObject(root, card);
       return { mailbox: data.mailbox.link, name: data.name.link };
     }
     case contact.link: {
-      const { data } = new EncodedObject(root, contact);
+      const { data } = new TypedObject(root, contact);
       return { mailbox: data.inbox.link, name: data.displayName.link };
     }
     default:

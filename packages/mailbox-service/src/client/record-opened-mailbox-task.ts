@@ -1,12 +1,12 @@
-import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { blobsOf, encodeObject, type Link, LinkValue, type TypedObject } from "@estoc/object";
 import type { Task, TaskOutcome } from "@estoc/task";
 import { openedMailboxSchema } from "../schemas.ts";
 
 export class RecordOpenedMailboxTask implements Task<void> {
-  readonly #transport: EncodedObject;
+  readonly #transport: TypedObject;
   readonly #acknowledgement: Link<unknown>;
 
-  constructor(transport: EncodedObject, acknowledgement: Link<unknown>) {
+  constructor(transport: TypedObject, acknowledgement: Link<unknown>) {
     this.#transport = transport;
     this.#acknowledgement = acknowledgement;
   }

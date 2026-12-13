@@ -1,17 +1,17 @@
-import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, namedSchemaOf } from "@estoc/object";
+import { type Bytes, encodeObject, type Link, LinkValue, namedSchemaOf, type TypedObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 
 /**
  * must: anyone can encode an object of this schema, so a Record counts only for where it is: a store
  * writes the Records it encodes itself and refuses every other.
  */
-export const recordSchema = schema("Record", { object: link<EncodedObject>() });
+export const recordSchema = schema("Record", { object: link<TypedObject>() });
 
 export type RecordData = DataOf<typeof recordSchema>;
 
-export type RecordObject = EncodedObject<RecordData>;
+export type RecordObject = TypedObject<RecordData>;
 
-export function recordOf(statement: Link<EncodedObject>): RecordObject {
+export function recordOf(statement: Link<TypedObject>): RecordObject {
   return encodeObject(recordSchema, { object: new LinkValue(statement) });
 }
 

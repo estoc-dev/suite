@@ -5,7 +5,6 @@ export {
   AbsentBlob,
   blobAt,
   blobsOf,
-  EncodedObject,
   encodeObject,
   namedSchemaOf,
   objectValueOf,
@@ -15,6 +14,7 @@ export {
   readObjectFitting,
   readObjectNaming,
   schemaOf,
+  TypedObject,
 } from "./object.ts";
 export {
   hasLoneSurrogate,

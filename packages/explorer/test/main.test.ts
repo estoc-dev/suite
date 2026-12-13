@@ -12,7 +12,7 @@ import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring"
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
-import { blobsOf, EncodedObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import { blobsOf, encodeObject, type Link, LinkValue, readObjectNaming, TypedObject } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import { ascending, FunctionTable, placedBlobSchema, placedBlobs, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -132,7 +132,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const page = await new Client(socketChannel(socket)).page("Blobs", 0, 3);
     expect(page).toMatchObject({ start: 0, rowCount: blobs.length, blobCount: blobs.length });
-    expect(page.rows.map((bytes) => new EncodedObject(bytes, placedBlobSchema).data.blob.link)).toEqual(
+    expect(page.rows.map((bytes) => new TypedObject(bytes, placedBlobSchema).data.blob.link)).toEqual(
       blobs.slice(-3).toReversed(),
     );
     socket.terminate();
@@ -165,7 +165,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Recorded Signatures", ["object", "signature"]],
     ]);
     const { rows } = await client.page("Held Keys", 0, 10);
-    expect(rows.map((bytes) => new EncodedObject(bytes, heldKeys.rowSchema).data)).toEqual([
+    expect(rows.map((bytes) => new TypedObject(bytes, heldKeys.rowSchema).data)).toEqual([
       { key: new LinkValue(agentKey.key.link), secretKey: new LinkValue(agentKey.link) },
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
@@ -176,15 +176,15 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await client.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     const recorded = await client.page("Recorded Signatures", 0, 10);
     expect(
-      recorded.rows.map((bytes) => new EncodedObject(bytes, recordedSignatures.rowSchema).data.signature.link),
+      recorded.rows.map((bytes) => new TypedObject(bytes, recordedSignatures.rowSchema).data.signature.link),
     ).toEqual([signature.link]);
     const arrivals = await client.page("Earliest Arrivals", 0, 100);
-    expect(arrivals.rows.map((bytes) => new EncodedObject(bytes, earliestArrivals.rowSchema).data.object.link)).toEqual(
+    expect(arrivals.rows.map((bytes) => new TypedObject(bytes, earliestArrivals.rowSchema).data.object.link)).toEqual(
       expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]),
     );
     const versions = await client.page("Identity Versions", 0, 10);
     expect(
-      versions.rows.map((bytes) => new EncodedObject(bytes, identityVersions.rowSchema).data.signedIdentity.link),
+      versions.rows.map((bytes) => new TypedObject(bytes, identityVersions.rowSchema).data.signedIdentity.link),
     ).toEqual([signedIdentity.link]);
   });
 
@@ -204,7 +204,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });
     const { key } = result.data;
     const heldKeyRows = (await client.page("Held Keys", 0, 10)).rows;
-    expect(heldKeyRows.map((bytes) => new EncodedObject(bytes, heldKeys.rowSchema).data.key.link)).toEqual([key.link]);
+    expect(heldKeyRows.map((bytes) => new TypedObject(bytes, heldKeys.rowSchema).data.key.link)).toEqual([key.link]);
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
     expect(commits).toHaveLength(1);

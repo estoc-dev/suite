@@ -93,7 +93,7 @@ describe("an object slipped into a bundle", () => {
 
   it("is not among what the receiver recorded when it is in the closure of the bundle's root, though it is of a schema the receiver writes", async () => {
     const writtenContacts = rowsOverObjects(
-      recordedWrittenObjects.linksAt("object"),
+      recordedWrittenObjects.blobsLinkedAt("object"),
       contactSchema,
       contactSchema,
       ({ data }) => [data],

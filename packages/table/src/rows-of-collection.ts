@@ -6,18 +6,18 @@ import { readsFieldsBesideLinks } from "./expression.ts";
 import { type FilledTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
 import type { Statement } from "./statement.ts";
 
-function sqlLinksHeldBy(links: RowsExpression, statement: Statement): Sql {
-  const columns = [sql`linking.${columnOf()}`, ...statement.keysOf(links.groupsRead, verbatim("linking"))];
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
+function sqlLinksHeldBy(collection: RowsExpression, statement: Statement): Sql {
+  const columns = [sql`linking.${columnOf()}`, ...statement.keysOf(collection.groupsRead, verbatim("linking"))];
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(collection)} linking`;
 }
 
-function sqlRowsBesideLinks(links: RowsExpression, rowSchema: SchemaObject, statement: Statement): Sql {
+function sqlRowsBesideLinks(collection: RowsExpression, rowSchema: SchemaObject, statement: Statement): Sql {
   const columns = [
     sql`linking.${columnOf()}`,
     ...fieldNamesOf(rowSchema).map((fieldName) => sql`linking.${columnOf(fieldName)}`),
-    ...statement.keysOf(links.groupsRead, verbatim("linking")),
+    ...statement.keysOf(collection.groupsRead, verbatim("linking")),
   ];
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(collection)} linking`;
 }
 
 function sqlMembersGivenAmong(
@@ -44,15 +44,21 @@ export function sqlMembersOf(expression: MembersOf, statement: Statement): Sql {
 
 type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>;
 
-export function sqlRowsOfFunction({ links, object, rowSchema, members }: RowsOfFunction, statement: Statement): Sql {
+export function sqlRowsOfFunction(
+  { collection, object, rowSchema, members }: RowsOfFunction,
+  statement: Statement,
+): Sql {
   const table = tableOfFunction(statement.functions.functionNamed(object.data.name, rowSchema));
-  return sqlMembersGivenAmong(links, table, members, statement);
+  return sqlMembersGivenAmong(collection, table, members, statement);
 }
 
 type LinkRows = Extract<RowsExpression, { readonly of: "linkRows" }>;
 
-export function sqlLinkRows({ links }: LinkRows, statement: Statement): Sql {
+export function sqlLinkRows({ collection }: LinkRows, statement: Statement): Sql {
   const linking = verbatim("linking");
-  const columns = [...columnsLinkedAt("link", links, linking), ...statement.keysOf(links.groupsRead, linking)];
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
+  const columns = [
+    ...columnsLinkedAt("link", collection, linking),
+    ...statement.keysOf(collection.groupsRead, linking),
+  ];
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(collection)} linking`;
 }

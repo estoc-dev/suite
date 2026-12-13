@@ -67,8 +67,8 @@ export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export { fieldOf } from "./row-fields.ts";
 export { rowsDeclaredAt } from "./rows-declared-at.ts";
-export type { LinkRows, RowsOfFunction } from "./rows-of-links.ts";
-export type { LinksAt, RowsTaking, TakenField } from "./taken-fields.ts";
+export type { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
+export type { MembersLinkedAt, RowsTaking, TakenField } from "./taken-fields.ts";
 export {
   type LinkedByItemsAt,
   type RowsUnnestedAt,

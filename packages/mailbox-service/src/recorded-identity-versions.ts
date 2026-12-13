@@ -7,7 +7,7 @@ const recordedIdentityVersionSchema = schema("Recorded identity version", {
   signedIdentity: link(),
 });
 
-const recordedVersions = identityVersionsOver(recordedWrittenObjects.linksAt("object"));
+const recordedVersions = identityVersionsOver(recordedWrittenObjects.blobsLinkedAt("object"));
 
 export const recordedIdentityVersions = recordedVersions.rowsTaking(recordedIdentityVersionSchema, (taking) => [
   taking.field("identifier", "identifier"),

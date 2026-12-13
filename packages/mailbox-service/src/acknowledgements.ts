@@ -13,7 +13,7 @@ const acknowledgementRowSchema = schema("Acknowledgement row", {
 
 const signedAcknowledgements = verifiedSignaturesOf(
   acknowledgementSchema,
-  recordedWrittenObjects.linksAt("object"),
+  recordedWrittenObjects.blobsLinkedAt("object"),
 ).rowsJoinedAt("object", heldBlobs.rowsOf(acknowledgementSchema));
 
 export const acknowledgements = signedAcknowledgements.rowsTaking(acknowledgementRowSchema, (taking) => [

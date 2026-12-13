@@ -49,7 +49,7 @@ const varied: readonly Card[] = [cardOf({ at: 300 }), cardOf({ at: 5 }), cardOf(
 const pointer = schema("Pointer", { to: link() });
 const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
 const pointersInOrder = pointers.orderedBy(ascending("to"));
-const pointersReadAgainInOrder = pointersInOrder.linksAt("row").rowsOf(pointer).orderedBy(ascending("to"));
+const pointersReadAgainInOrder = pointersInOrder.blobsLinkedAt("row").rowsOf(pointer).orderedBy(ascending("to"));
 const otherPointers = cards.rowsTaking(schema("Other Pointer", { to: link() }), (taking) => [taking.field("to", "to")]);
 const pointersOfTwoSchemasInOrder = pointersInOrder.union(otherPointers.orderedBy(ascending("to")));
 const pointersAndCardsInOrder = pointersInOrder.union(cards.orderedBy(ascending("at")));
@@ -94,7 +94,7 @@ describe("the rows a table queryable reads", () => {
 
     it("are those written", async () => {
       const reads = await readsOf();
-      const recorded = heldBlobs.rowsOf(recordSchema).linksAt("object").rowsOf(named);
+      const recorded = heldBlobs.rowsOf(recordSchema).blobsLinkedAt("object").rowsOf(named);
       for (const rows of [namedRows, recorded]) {
         expect(linksOf(await reads.rowsOf(rows))).toEqual(linksOf(written));
         expect(await reads.rowCountOf(rows)).toBe(written.length);
@@ -122,7 +122,7 @@ describe("the rows a table queryable reads", () => {
         const firstOfEachGroup = namedRows
           .groupedBy(name)
           .rowsOfEachGroup((group) => group.orderedBy(descending(nameAfter(name))).rowsWithin("index", 0, 1))
-          .linksAt("row")
+          .blobsLinkedAt("row")
           .rowsOf(named);
         expect(linksOf(await reads.rowsOf(firstOfEachGroup))).toEqual(linksOf([greatest, greatestUnderNext]));
       }
@@ -142,7 +142,7 @@ describe("the rows a table queryable reads", () => {
           taking.fieldAt(firstName, "left", firstName),
           ...otherNames.map((name) => taking.fieldAt(name, "left", name)),
         ]);
-      const readAgain = taken.orderedBy(ascending(firstName)).linksAt("row").rowsOf(named);
+      const readAgain = taken.orderedBy(ascending(firstName)).blobsLinkedAt("row").rowsOf(named);
       for (const rows of [taken, joined, readAgain]) expect(linksOf(await reads.rowsOf(rows))).toEqual(expected);
     });
 
@@ -156,7 +156,7 @@ describe("the rows a table queryable reads", () => {
           taking.field('row","title', "index"),
           taking.field('["row","title"]', "index"),
         ]);
-      expect(linksOf(await reads.rowsOf(linkingRows.linksAt("row").rowsOf(named)))).toEqual(linksOf(written));
+      expect(linksOf(await reads.rowsOf(linkingRows.blobsLinkedAt("row").rowsOf(named)))).toEqual(linksOf(written));
     });
   });
 
@@ -188,7 +188,7 @@ describe("the rows a table queryable reads", () => {
       .rowsTaking(pointing, (taking) => [taking.fieldAt("pointer", "row", "pointer")]);
     const refused: readonly (readonly [Rows<ValueMap>, string])[] = [
       [
-        pointersOfTwoSchemasInOrder.linksAt("row").rowsOf(pointer),
+        pointersOfTwoSchemasInOrder.blobsLinkedAt("row").rowsOf(pointer),
         `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
@@ -196,11 +196,11 @@ describe("the rows a table queryable reads", () => {
         `rows are joined at the links of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
-        pointersAndCardsInOrder.linksAt("row").rowsOf(pointer),
+        pointersAndCardsInOrder.blobsLinkedAt("row").rowsOf(pointer),
         `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
-        copiedTwice.linksAt("pointer").rowsOf(pointer),
+        copiedTwice.blobsLinkedAt("pointer").rowsOf(pointer),
         `rows of Pointer are given of what rows of Pointing link to under pointer, ${linkedUnknown}`,
       ],
     ];
@@ -222,7 +222,7 @@ describe("the blobs that a table queryable reads", () => {
     const linkOfCard = heldBlobs.linkRows().rowsWhere("link", new LinkValue(card.link));
     expect(await queryable.readsAt(snapshot).rowCountOf(linkOfCard)).toBe(1);
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await queryable.readsAt(snapshot).rowCountOf(cards.linksAt("to"))).toBe(1);
+    expect(await queryable.readsAt(snapshot).rowCountOf(cards.blobsLinkedAt("to"))).toBe(1);
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 });
@@ -330,7 +330,7 @@ describe("the rows given of each group that a table queryable reads", () => {
       named.rowsOfEachGroup((ofOneName) => ofOneName.groupedBy("at").rowsOfEachGroup(given));
     const pairedWithAnyName = (part: Group) => named.rowsOfEachGroup((ofOneName) => pairsOf(part, ofOneName));
     const pairedWithPartAgain = (left: Group, right: Group) =>
-      pairsOf(pairedWithAnyName(left).linksAt("left").rowsOf(card), right);
+      pairsOf(pairedWithAnyName(left).blobsLinkedAt("left").rowsOf(card), right);
 
     const filled = newStore();
     await hold(filled, cardOf({ at: 1, name: "a" }), cardOf({ at: 1, name: "b" }));
@@ -395,7 +395,7 @@ describe("a table", () => {
     const moment = schema("Moment", { at: integer() });
     const moments = heldBlobs
       .rowsOf(recordSchema)
-      .linksAt("object")
+      .blobsLinkedAt("object")
       .rowsOf(card)
       .rowsTaking(moment, (taking) => [taking.field("at", "at")]);
     await queryable.readsAt(await store.snapshot()).rowsOf(moments);
@@ -493,7 +493,7 @@ describe("the table of the rows a function gives", () => {
     ] as const;
 
     for (const [ordered, refusal] of refused) {
-      const given = ordered.linksAt("row").rowsOfFunction(moments);
+      const given = ordered.blobsLinkedAt("row").rowsOfFunction(moments);
       await expect(queryable.readsAt(snapshot).rowsOf(given)).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(given)).rejects.toThrow(refusal);
     }
@@ -630,7 +630,7 @@ describe("the table of what a function gives of each member", () => {
     expect(tablesKeptOn(store)).toHaveLength(2);
     expect(await reads.rowCountOf(cards)).toBe(varied.length);
     expect(tablesKeptOn(store)).toHaveLength(3);
-    expect(await reads.rowCountOf(cards.linksAt("to").objects())).toBe(0);
+    expect(await reads.rowCountOf(cards.blobsLinkedAt("to").objects())).toBe(0);
     expect(await reads.rowCountOf(heldObjects.rowsOf(card).rowsOf(card))).toBe(varied.length);
     expect(tablesKeptOn(store)).toHaveLength(3);
   });
@@ -651,7 +651,7 @@ describe("the table of what a function gives of each member", () => {
     ] as const;
 
     for (const [ordered, refusal] of refused) {
-      const objects = ordered.linksAt("row").objects();
+      const objects = ordered.blobsLinkedAt("row").objects();
       await expect(queryable.readsAt(snapshot).rowsOf(objects.linkRows())).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(objects)).rejects.toThrow(refusal);
     }

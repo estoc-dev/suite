@@ -16,7 +16,7 @@ const recordedContactSchema = schema("Recorded Contact", {
 
 export type RecordedContactData = DataOf<typeof recordedContactSchema>;
 
-const honoredCards = honoredCardsAmong(recordedStatements.rowsOf(contactSchema).linksAt("card"));
+const honoredCards = honoredCardsAmong(recordedStatements.rowsOf(contactSchema).blobsLinkedAt("card"));
 
 /**
  * must: the function table of a queryable that reads these rows holds the `peopleFunctions` of

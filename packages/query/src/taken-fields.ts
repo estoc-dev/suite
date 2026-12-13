@@ -121,7 +121,7 @@ export function rowsTaking(
   );
 }
 
-const linksAtKind = schema("Links At", { rows: link(), field: string() });
+const membersLinkedAtKind = schema("Members Linked At", { rows: link(), field: string() });
 
 /**
  * - why: the members are told by the rows that the expression tells under the field and not by the schema of
@@ -129,12 +129,12 @@ const linksAtKind = schema("Links At", { rows: link(), field: string() });
  * - why: the rows linked to are told without what they link to in turn, since what reads them holds their
  *   fields beside the link alone.
  */
-class LinksAt extends DeclaredRows<DataOf<typeof linksAtKind>> {
-  readonly of = "linksAt";
+class MembersLinkedAt extends DeclaredRows<DataOf<typeof membersLinkedAtKind>> {
+  readonly of = "membersLinkedAt";
   readonly rows: RowsExpression;
   readonly members: Members;
 
-  constructor(object: TypedObject<DataOf<typeof linksAtKind>>, linked: LinkedObjects) {
+  constructor(object: TypedObject<DataOf<typeof membersLinkedAtKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rows = linked.rowsAt(object.data.rows);
     requireLinkAt(rowSchemaOf(this.rows.members), object.data.field);
@@ -146,21 +146,24 @@ class LinksAt extends DeclaredRows<DataOf<typeof linksAtKind>> {
   }
 }
 
-export type { LinksAt };
+export type { MembersLinkedAt };
 
 export const kindsOfTakenRows = {
   rowsTaking: kindOf(rowsTakingKind, RowsTaking, Object.values(takenFieldSchemas)),
-  linksAt: kindOf(linksAtKind, LinksAt),
+  membersLinkedAt: kindOf(membersLinkedAtKind, MembersLinkedAt),
 };
 
-export function linksAt(rows: RowsExpression, field: string): LinksAt {
-  return new LinksAt(encodeObject(linksAtKind, { rows: linkTo(rows.object), field }), new LinkedObjects([rows]));
+export function membersLinkedAt(rows: RowsExpression, field: string): MembersLinkedAt {
+  return new MembersLinkedAt(
+    encodeObject(membersLinkedAtKind, { rows: linkTo(rows.object), field }),
+    new LinkedObjects([rows]),
+  );
 }
 
-export function linkedRowsAt(rows: RowsExpression, field: string): LinksAt {
+export function linkedRowsAt(rows: RowsExpression, field: string): MembersLinkedAt {
   if (rows.rowsLinkedAt(field) === undefined)
     throw new Error(
       `nothing tells which rows a row of ${rowSchemaOf(rows.members).title} links to under ${field}, and a row that a stranger wrote may link to any blob there`,
     );
-  return linksAt(rows, field);
+  return membersLinkedAt(rows, field);
 }

@@ -11,7 +11,7 @@ import { type DataOf, integer, link, schema, set, string } from "@estoc/schema";
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
-import { isSameMembers, type Members, rowSchemaOf } from "./members.ts";
+import { type Members, membersCommonTo, rowSchemaOf } from "./members.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 import { fieldOf } from "./row-fields.ts";
 import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
@@ -72,23 +72,24 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
     super(object, linked);
     const [first, ...others] = object.data.rows.map((rows) => linked.rowsAt(rows));
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
-    if (others.some((each) => !isSameMembers(each.members, first.members)))
-      throw new Error("the rows in a union are of one schema, and some of these are of another");
     this.rows = [first, ...others];
-    this.members = first.members;
+    const members = membersCommonTo([first.members, ...others.map((each) => each.members)]);
+    if (members === undefined)
+      throw new Error("the rows in a union are of one schema, and some of these are of another");
+    this.members = members;
   }
 
   /**
    * why: rows put together link to those that each of them links to, put together as well, which one union
-   * holds only where they are of one schema.
+   * holds only where each of them tells those and a union of them may be declared.
    */
   rowsLinkedAt(field: string): RowsExpression | undefined {
     const [first, ...others] = this.rows.map((rows) => rows.rowsLinkedAt(field));
     if (first === undefined) return undefined;
-    const othersOfOneSchema = others.filter(
-      (each): each is RowsExpression => each !== undefined && isSameMembers(each.members, first.members),
-    );
-    return othersOfOneSchema.length === others.length ? rowsUnion([first, ...othersOfOneSchema]) : undefined;
+    const othersTold = others.filter((each): each is RowsExpression => each !== undefined);
+    if (othersTold.length !== others.length) return undefined;
+    const members = membersCommonTo([first.members, ...othersTold.map((each) => each.members)]);
+    return members === undefined ? undefined : rowsUnion([first, ...othersTold]);
   }
 }
 

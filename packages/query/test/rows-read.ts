@@ -462,14 +462,14 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
-  describe("the links of the blobs held, and those that rows hold under a field", () => {
+  describe("the blobs held or linked to under a field", () => {
     async function heldLinksOf(store: Store, written: readonly { readonly link: Link<unknown> }[]) {
       const held = new Set<Link<unknown>>();
       for (const { link } of written) for (const reached of (await store.closure(link)).keys()) held.add(reached);
       return [...held].map((link) => linkRowOf({ link }));
     }
 
-    it("are each blob held, and a row of Link holds the link of each", async () => {
+    it("give one row of Link per held blob", async () => {
       const store = newStore();
       const sent = parcelOf({ at: 1 });
       await hold(store, sent);
@@ -529,6 +529,22 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
       expect(await queryable.readsAt(snapshot).rowCountOf(links)).toBe(2);
       expect(await queryable.readsAt(snapshot).rowCountOf(links.rowsOf(receipt))).toBe(0);
+    });
+
+    it("are put together with rows that the expression tells there, in either order, as blobs", async () => {
+      const store = newStore();
+      const [first, second, third] = [parcelOf({ at: 1 }), parcelOf({ at: 2 }), parcelOf({ at: 3 })];
+      await hold(store, first, second, third, receiptOf(first, 10), receiptOf(third, 11));
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const received = receipts.linksAt("parcel");
+      const latest = parcels.orderedBy(descending("at")).rowsWithin("index", 0, 2).linksAt("row");
+
+      for (const links of [received.union(latest), latest.union(received)]) {
+        expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(links.rowsOf(parcel)))).toEqual(
+          sortedLinksOf([first, second, third]),
+        );
+        expect(await queryable.readsAt(snapshot).rowCountOf(links)).toBe(3);
+      }
     });
 
     it("are the blobs and not rows of their links, so rows joined at a link to one of them are joined to it", async () => {

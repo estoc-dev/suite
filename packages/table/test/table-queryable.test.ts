@@ -170,7 +170,7 @@ describe("the rows a table queryable reads", () => {
         [ordered.rowsJoinedAtLinksOf("row"), "links"],
         [ordered.rowsJoinedAtClosureOf("row"), "closure"],
       ] as const) {
-        const refusal = `rows are joined at the ${reach} of the blobs that rows of Ordered Row link to under row, which are rows of Pointer that no blob holds, and tables do not read those`;
+        const refusal = `rows are joined at the ${reach} of the blobs that rows of Ordered Row link to under row, which are rows of Pointer not told to be blobs held, and tables do not read those`;
         await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
         await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
       }
@@ -483,7 +483,7 @@ describe("the table of the rows a function gives", () => {
     await hold(store, ...varied);
     const snapshot = await store.snapshot();
     const ofPointers =
-      "rows of Other are given of what rows of Ordered Row link to under row, which are rows of Pointer that no blob holds, and tables do not read those";
+      "rows of Other are given of what rows of Ordered Row link to under row, which are rows of Pointer not told to be blobs held, and tables do not read those";
     const ofUnknown = `rows of Other are given of what rows of Ordered Row link to under row, ${linkedUnknown}`;
     const refused = [
       [pointersInOrder, ofPointers],
@@ -607,7 +607,7 @@ describe("the table of the blobs held, each beside its place", () => {
     await hold(store, ...varied);
     const snapshot = await store.snapshot();
     const ofPointers =
-      "objects are given of what rows of Ordered Row link to under row, which are rows of Pointer that no blob holds, and tables do not read those";
+      "objects are given of what rows of Ordered Row link to under row, which are rows of Pointer not told to be blobs held, and tables do not read those";
     const ofUnknown = `objects are given of what rows of Ordered Row link to under row, ${linkedUnknown}`;
     const refused = [
       [pointersInOrder, ofPointers],

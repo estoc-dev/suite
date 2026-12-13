@@ -18,9 +18,14 @@ export const rowMembersOf = (rowSchema: SchemaObject): Members => ({ of: "rows",
 export const membersTold = (members: Members): string =>
   members.of === "rows" ? `rows of ${members.rowSchema.title}` : members.of;
 
-export function isSameMembers(members: Members, others: Members): boolean {
-  if (members.of !== "rows" || others.of !== "rows") return members.of === others.of;
-  return members.rowSchema.link === others.rowSchema.link;
+/**
+ * why: rows of two schemas are not taken for objects, as a collection typed as rows of any schema holds both,
+ * and its fields would be read as those of one.
+ */
+export function membersCommonTo(members: readonly [Members, ...Members[]]): Members | undefined {
+  if (members.some(({ of }) => of === "blobs")) return blobMembers;
+  if (members.some(({ of }) => of === "objects")) return objectMembers;
+  return new Set(members.map((each) => rowSchemaOf(each).link)).size === 1 ? members[0] : undefined;
 }
 
 export function rowSchemaOf(members: Members): SchemaObject {

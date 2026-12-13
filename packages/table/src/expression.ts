@@ -18,6 +18,11 @@ const titleOf = (members: Members): string => (members.of === "rows" ? members.r
 export const readsFieldsBesideLinks = ({ links, rowSchema }: RowsOfSchema): boolean =>
   links.members.of === "rows" && links.members.rowSchema.link === rowSchema.link;
 
+/**
+ * why: a function is run of a blob, and the links of a blob, its place and the schema it names are kept of the
+ * blobs a store holds. A row given of others may be of the bytes of one, and nothing tells that a snapshot holds
+ * it and its closure.
+ */
 function isHeldInBlobs(expression: RowsExpression): boolean {
   if (expression.rowsKeptOf !== undefined) return isHeldInBlobs(expression.rowsKeptOf);
   switch (expression.of) {
@@ -99,23 +104,15 @@ function requireLinksToldAt(rows: RowsExpression, field: string, reading: string
     );
 }
 
-/**
- * why: a function is run of a blob, and the links that rows are joined at and the schemas that blobs name
- * are kept of the blobs alone, so none of them reaches a row given of others, which no blob holds.
- */
 function requireBlobsLinkedAt(rows: RowsExpression, field: string, reading: string): void {
   requireLinksToldAt(rows, field, reading);
   const rowsLinked = rows.rowsLinkedAt(field);
   if (rowsLinked !== undefined && !isHeldInBlobs(rowsLinked))
     throw new Error(
-      `${reading} the blobs that ${membersTold(rows.members)} link to under ${field}, which are ${membersTold(rowsLinked.members)} that no blob holds, and tables do not read those`,
+      `${reading} the blobs that ${membersTold(rows.members)} link to under ${field}, which are ${membersTold(rowsLinked.members)} not told to be blobs held, and tables do not read those`,
     );
 }
 
-/**
- * why: a function is run of a blob, and the place and the schema of a blob are kept of the blobs alone, so none
- * of them reaches a row given of others, which no blob holds.
- */
 function requireBlobsAmong(links: RowsExpression, reading: string): void {
   if (isHeldInBlobs(links)) return;
   if (links.of !== "linksAt")
@@ -125,7 +122,7 @@ function requireBlobsAmong(links: RowsExpression, reading: string): void {
   const told = `${reading} what ${membersTold(links.rows.members)} link to under ${links.object.data.field}`;
   throw new Error(
     links.members.of === "rows"
-      ? `${told}, which are ${membersTold(links.members)} that no blob holds, and tables do not read those`
+      ? `${told}, which are ${membersTold(links.members)} not told to be blobs held, and tables do not read those`
       : `${told}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
   );
 }

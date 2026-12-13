@@ -164,8 +164,7 @@ export class TakenFields<F extends ValueMap, G extends ValueMap> {
 /**
  * - why: it is bound to no store, so a module declares the members it reads with no queryable at hand.
  * - why: one class for members of each kind, as a member is one blob read as bytes, as an object or as a row
- *   of a schema, and a collection of narrower members is taken for one of wider ones. The methods that read
- *   fields take rows alone.
+ *   of a schema, and a collection of narrower members is taken for one of wider ones.
  * - must: make one of an expression whose members are of `M` or narrower, as the expression is asked which
  *   members it holds and the type is not.
  */
@@ -316,7 +315,7 @@ export class Collection<out M extends Bytes<unknown>> {
     return new Collection(objectRows(this.expression));
   }
 
-  linkRows(): Rows<LinkData> {
+  linkRows(): Rows<LinkData<M>> {
     return new Collection(linkRows(this.expression));
   }
 }

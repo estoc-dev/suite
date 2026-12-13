@@ -6,7 +6,11 @@ import { blobMembers, rowMembersOf } from "./members.ts";
 
 export const linkSchema = schema("Link", { link: link() });
 
-export type LinkData = DataOf<typeof linkSchema>;
+/**
+ * why: written apart from the data of `linkSchema`, as rows of Link given of a collection link to its members,
+ * and a row of Link read of a blob tells nothing of what it links to.
+ */
+export type LinkData<T = unknown> = { readonly link: LinkValue<T> };
 
 const heldBlobsKind = schema("Held Blobs", {});
 

@@ -1053,6 +1053,22 @@ describe("a union of rows", () => {
     expectTypeOf(united).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
   });
 
+  it("is of the members that each collection put together is of, where any of them are blobs or objects", () => {
+    const ordered = parcels.orderedBy(ascending("at"));
+    const [destinationLinks, orderedLinks] = [parcels.linksAt("to"), ordered.linksAt("row")];
+    expect(destinationLinks.union(orderedLinks).expression.members).toEqual(blobMembers);
+    expect(orderedLinks.union(destinationLinks).expression.members).toEqual(blobMembers);
+    expect(orderedLinks.union(heldObjects).expression.members).toEqual(objectMembers);
+    expect(heldObjects.union(orderedLinks.objects(), parcels).expression.members).toEqual(objectMembers);
+  });
+
+  it("links to those that each collection put together links to, put together as well", () => {
+    const linksOfAny = heldBlobs.linkRows().union(parcels.linkRows());
+    expect(linksOfAny.rowSchema()).toBe(linkSchema);
+    expect(linksOfAny.rowsLinkedAt("link").expression.members).toEqual(blobMembers);
+    expectTypeOf(linksOfAny.rowsLinkedAt("link")).toEqualTypeOf<Collection<Bytes<unknown>>>();
+  });
+
   it("is not declared of rows of two schemas whose fields are alike, whichever comes first", () => {
     const reached = heldBlobs.rowsOf(schema("Reached", { to: link() }));
     const refusal = "the rows in a union are of one schema, and some of these are of another";
@@ -1140,6 +1156,21 @@ describe("the members read as rows", () => {
     expect(linkRows.rowSchema()).toBe(linkSchema);
     expect(linkRows.expression.rowsLinkedAt("link")).toBe(heldBlobs.expression);
     expect(parcels.linkRows().expression.rowsLinkedAt("link")).toBe(parcels.expression);
+  });
+
+  it("are typed to link to the members, so the members are read back through them", () => {
+    expectTypeOf(parcels.linkRows().rowsLinkedAt("link")).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
+    expectTypeOf(heldObjects.linkRows().rowsLinkedAt("link")).toEqualTypeOf<Collection<UntypedObject>>();
+    expectTypeOf(heldBlobs.linkRows().rowsLinkedAt("link")).toEqualTypeOf<Collection<Bytes<unknown>>>();
+    const sent = schema("Sent", { at: integer(), to: link() });
+    const taken = parcels
+      .linkRows()
+      .rowsTaking(sent, (taking) => [taking.fieldAt("at", "link", "at"), taking.fieldAt("to", "link", "to")]);
+    expect(taken.rowSchema()).toBe(sent);
+    // @ts-expect-error a row of Link read of a blob is said to link to anything.
+    expect(() => heldBlobs.rowsOf(linkSchema).rowsLinkedAt("link")).toThrow(
+      "nothing tells which rows a row of Link links to under link",
+    );
   });
 });
 

@@ -64,6 +64,10 @@ export class Statement {
     return column;
   }
 
+  /**
+   * why: a statement tells the rows of every group at once, each beside the key of its group, so what
+   * reads the rows of a group carries that key up to where the rows given of each group are put together.
+   */
   keysOf(groups: readonly RowsOfGroup[], row: Sql): Sql[] {
     return groups.map((group) => sql`${row}.${this.keyColumnOf(group)}`);
   }

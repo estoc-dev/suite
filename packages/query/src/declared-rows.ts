@@ -1,8 +1,13 @@
 import { type Bytes, blobsOf, type SchemaObject, TypedObject, type ValueMap } from "@estoc/object";
 import type { RowsExpression } from "./expression.ts";
+import type { RowsOfGroup } from "./groups.ts";
 import type { LinkedObjects } from "./linked-objects.ts";
 import type { Members } from "./members.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
+
+export const distinctGroupsOf = (groups: readonly RowsOfGroup[]): RowsOfGroup[] => [
+  ...new Map(groups.map((group) => [group.object.link, group])).values(),
+];
 
 /**
  * - why: a private field, and the class of each kind exported as a type alone, so the compiler takes no
@@ -15,15 +20,19 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly members: Members;
   readonly object: TypedObject<D>;
+  readonly rowsRead: readonly RowsExpression[];
+  readonly #groupsRead: readonly RowsOfGroup[];
   readonly #linked: LinkedObjects;
 
   constructor(object: TypedObject<D>, linked: LinkedObjects) {
     this.object = object;
     this.#linked = linked;
+    this.rowsRead = linked.rowsLinkedBy(object);
+    this.#groupsRead = distinctGroupsOf(this.rowsRead.flatMap((rows) => rows.groupsRead));
   }
 
-  get rowsRead(): readonly RowsExpression[] {
-    return this.#linked.rowsLinkedBy(this.object);
+  get groupsRead(): readonly RowsOfGroup[] {
+    return this.#groupsRead;
   }
 
   /**

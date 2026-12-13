@@ -1,6 +1,6 @@
 import { encodeObject, type SchemaObject, type TypedObject, typeNameOf } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
+import { DeclaredRows, distinctGroupsOf, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { KeptRows } from "./kept-rows.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
@@ -31,6 +31,10 @@ class RowsOfGroup extends KeptRows<DataOf<typeof rowsOfGroupKind>> {
     super(object, linked);
     requireKeyAt(rowSchemaOf(this.members), object.data.field);
   }
+
+  override get groupsRead(): readonly RowsOfGroup[] {
+    return distinctGroupsOf([...super.groupsRead, this]);
+  }
 }
 
 const rowsOfEachGroupKind = schema("Rows Of Each Group", { group: link(), rows: link() });
@@ -51,6 +55,10 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
     this.group = group;
     this.rows = linked.rowsAt(object.data.rows);
     this.members = this.rows.members;
+  }
+
+  override get groupsRead(): readonly RowsOfGroup[] {
+    return super.groupsRead.filter(({ object }) => object.link !== this.group.object.link);
   }
 
   rowsLinkedAt(_field: string): undefined {

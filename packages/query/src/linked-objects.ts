@@ -1,6 +1,16 @@
-import { type Bytes, blobsOf, type Link, LinkValue, linksIn, type SchemaObject, type TypedObject } from "@estoc/object";
+import {
+  type Bytes,
+  blobsOf,
+  type Link,
+  LinkValue,
+  linksIn,
+  type SchemaObject,
+  TypedObject,
+  type ValueMap,
+} from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import type { RowsExpression } from "./expression.ts";
+import type { MemberFunction } from "./member-functions.ts";
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
 
@@ -27,15 +37,18 @@ export class LinkedObjects {
   readonly #rows: ReadonlyMap<Link<unknown>, RowsExpression>;
   readonly #objects: ReadonlyMap<Link<unknown>, TypedObject>;
   readonly #schemas: ReadonlyMap<Link<unknown>, SchemaObject>;
+  readonly #functions: ReadonlyMap<Link<unknown>, MemberFunction>;
 
   constructor(
     rows: Iterable<RowsExpression>,
     objects: Iterable<TypedObject> = [],
     schemas: Iterable<SchemaObject> = [],
+    functions: Iterable<MemberFunction> = [],
   ) {
     this.#rows = new Map(Array.from(rows, (each) => [each.object.link, each]));
     this.#objects = new Map(Array.from(objects, (each) => [each.link, each]));
     this.#schemas = new Map(Array.from(schemas, (each) => [each.link, each]));
+    this.#functions = new Map(Array.from(functions, (each) => [each.object.link, each]));
   }
 
   rowsAt({ link }: LinkValue<unknown>): RowsExpression {
@@ -44,6 +57,10 @@ export class LinkedObjects {
 
   schemaAt({ link }: LinkValue<unknown>): SchemaObject {
     return linkedAt(this.#schemas, link, "schema of rows");
+  }
+
+  functionAt({ link }: LinkValue<unknown>): MemberFunction {
+    return linkedAt(this.#functions, link, "function");
   }
 
   variantAt<S extends SchemasByName>({ link }: LinkValue<unknown>, schemas: S): VariantOf<S> {
@@ -68,11 +85,44 @@ export class LinkedObjects {
     return Array.from(linksIn(data)).flatMap((link) => this.#rows.get(link) ?? []);
   }
 
-  blobsLinkedBy({ data }: TypedObject): Bytes<unknown>[] {
-    return Array.from(linksIn(data)).flatMap<Bytes<unknown>>((link) => {
-      const [rows, object] = [this.#rows.get(link), this.#objects.get(link)];
-      if (rows !== undefined) return rows.blobs;
-      return object === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(object);
+  /**
+   * why: rows are declared with a link they are compared with as that link alone, so what it leads to is
+   * not gathered by way of it.
+   */
+  blobsWith(object: TypedObject): Bytes<unknown>[] {
+    const linked = Array.from(linksIn(object.data)).flatMap<Bytes<unknown>>((link) => {
+      const declared = this.#rows.get(link) ?? this.#functions.get(link);
+      if (declared !== undefined) return declared.blobs;
+      const linkedObject = this.#objects.get(link);
+      return linkedObject === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(linkedObject);
     });
+    const blobs = [...blobsOf(object), ...linked];
+    return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
   }
+}
+
+export interface Kind<T> {
+  readonly schema: SchemaObject;
+  /**
+   * why: an object read is decoded by a schema at hand, and a link does not tell which, so a kind tells the
+   * schemas of the objects that its links lead to, which declare neither rows nor a function and are no
+   * schema of rows.
+   */
+  readonly schemasLinked: readonly SchemaObject[];
+  declaredBy(blob: Bytes<never>, linkedBy: (object: TypedObject) => Promise<LinkedObjects>): Promise<T>;
+}
+
+export function kindOf<D extends ValueMap, T>(
+  schema: SchemaObject<D>,
+  Declaration: new (object: TypedObject<D>, linked: LinkedObjects) => T,
+  schemasLinked: readonly SchemaObject[] = [],
+): Kind<T> {
+  return {
+    schema,
+    schemasLinked,
+    async declaredBy(blob, linkedBy) {
+      const object = new TypedObject(blob, schema);
+      return new Declaration(object, await linkedBy(object));
+    },
+  };
 }

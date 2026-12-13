@@ -6,17 +6,23 @@ import {
   memberOf,
   type Reader,
   readBlob,
-  readObjectFitting,
   type SchemaObject,
   type TypedObject,
   type UntypedObject,
   untypedObjectOf,
   type ValueMap,
 } from "@estoc/object";
-import { type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
+import {
+  type MemberFunction,
+  type Members,
+  type NamedFunction,
+  placedBlobOf,
+  placedBlobSchema,
+  rowMembersOf,
+} from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf, fieldNamesOf } from "./columns.ts";
+import { columnOf, fieldNamesOf, fieldNamesOfMembers } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 
 export interface FilledTable {
@@ -32,70 +38,91 @@ export interface FilledTable {
 
 const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
 
-const columnsOf = (rowSchema: SchemaObject): Sql =>
+/**
+ * why: the column of a field is given no type, so that a number, a string and bytes are each kept as what they
+ * are, and SQLite puts them in the order of their kind.
+ */
+const columnsOf = (members: Members): Sql =>
   joined(
-    fieldNamesOf(rowSchema).map((fieldName) => sql`, ${columnOf(fieldName)}`),
+    fieldNamesOfMembers(members).map((fieldName) => sql`, ${columnOf(fieldName)}`),
     "",
   );
 
-const valuesOf = <F extends ValueMap>(rowSchema: SchemaObject<F>, { data }: TypedObject<F>): Sql =>
-  joined(
+function valuesOf(members: Members, { data }: UntypedObject): Sql {
+  if (members.of !== "rows") return joined([], "");
+  const { rowSchema } = members;
+  return joined(
     fieldNamesOf(rowSchema).map((fieldName) => {
       const value = memberOf(data, fieldName);
       return sql`, ${value === undefined ? null : fieldValueOf(rowSchema, fieldName, value)}`;
     }),
     "",
   );
+}
 
-type RowOfBlob<F extends ValueMap> = (
-  blob: Link<unknown>,
-  place: number,
-  reader: Reader,
-) => Promise<TypedObject<F> | undefined>;
+const placedBlobMembers = rowMembersOf(placedBlobSchema);
 
-function tableOfOneRowOfEachBlob<F extends ValueMap>(
+const placedBlobsDefinition = encodeObject(schema("Placed Blobs", {}), {}).link;
+
+const placedBlobsName = tableUnder(placedBlobsDefinition);
+
+export const placedBlobsTable: FilledTable = {
+  definition: placedBlobsDefinition,
+  name: placedBlobsName,
+  sqlMaking: sql`
+    CREATE TABLE IF NOT EXISTS ${placedBlobsName} (
+      ${columnOf()} TEXT PRIMARY KEY,
+      place INTEGER NOT NULL
+      ${columnsOf(placedBlobMembers)}
+    ) WITHOUT ROWID`,
+  async sqlKeepingRowsOf(blob, place, reader) {
+    const row = placedBlobOf(await readBlob(reader, blob), place);
+    return [
+      sql`
+        INSERT OR IGNORE INTO ${placedBlobsName} (${columnOf()}, place ${columnsOf(placedBlobMembers)})
+        VALUES (${row.link}, ${place} ${valuesOf(placedBlobMembers, row)})`,
+    ];
+  },
+};
+
+type MembersGivenOfBlob = (blob: Link<unknown>, reader: Reader) => Promise<readonly UntypedObject[]>;
+
+function tableOfMembersGivenOfEachBlob(
   definition: Link<unknown>,
-  rowSchema: SchemaObject<F>,
-  rowOf: RowOfBlob<F>,
+  membersGiven: Members,
+  membersGivenOf: MembersGivenOfBlob,
 ): FilledTable {
   const name = tableUnder(definition);
   return {
     definition,
     name,
-    // why: the column of a field is given no type, so that a number, a string and bytes are each kept as what
-    // they are, and SQLite puts them in the order of their kind.
+    // why: a member is kept under the blob it is given of beside its own link, since what reads the members
+    // given of some blobs alone tells them by the blob, and a member may be given of more than one.
+    // why: a member is kept with no place of the blob it is given of. What is given of a blob is settled by its
+    // link, and the members given are read of the members of a collection read at a snapshot, so they are of
+    // that snapshot, whatever the table was filled with since.
     sqlMaking: sql`
       CREATE TABLE IF NOT EXISTS ${name} (
-        ${columnOf()} TEXT PRIMARY KEY,
-        place INTEGER NOT NULL
-        ${columnsOf(rowSchema)}
+        input TEXT NOT NULL,
+        ${columnOf()} TEXT NOT NULL
+        ${columnsOf(membersGiven)},
+        PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
-    async sqlKeepingRowsOf(blob, place, reader) {
-      const row = await rowOf(blob, place, reader);
-      if (row === undefined) return [];
-      return [
-        sql`
-          INSERT OR IGNORE INTO ${name} (${columnOf()}, place ${columnsOf(rowSchema)})
-          VALUES (${row.link}, ${place} ${valuesOf(rowSchema, row)})`,
-      ];
+    async sqlKeepingRowsOf(blob, _place, reader) {
+      const given = await membersGivenOf(blob, reader);
+      return given.map(
+        (member) => sql`
+          INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(membersGiven)})
+          VALUES (${blob}, ${member.link} ${valuesOf(membersGiven, member)})`,
+      );
     },
   };
 }
 
-const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<SchemaObject>() });
-
-export const tableOfSchema = (rowSchema: SchemaObject): FilledTable =>
-  tableOfOneRowOfEachBlob(
-    encodeObject(rowsOfSchemaSchema, { rows: new LinkValue(rowSchema.link) }).link,
-    rowSchema,
-    (blob, _place, reader) => readObjectFitting(reader, blob, rowSchema),
+export const tableOfMembersGiven = (memberFunction: MemberFunction): FilledTable =>
+  tableOfMembersGivenOfEachBlob(memberFunction.object.link, memberFunction.membersGiven, async (blob, reader) =>
+    memberFunction.membersGivenOf(await readBlob(reader, blob)),
   );
-
-export const placedBlobsTable = tableOfOneRowOfEachBlob(
-  encodeObject(schema("Placed Blobs", {}), {}).link,
-  placedBlobSchema,
-  async (blob, place, reader) => placedBlobOf(await readBlob(reader, blob), place),
-);
 
 /**
  * why: an object that the function throws on gives no rows, and the others are read, since anyone can
@@ -117,35 +144,14 @@ async function rowsGivenOf<F extends ValueMap>(
 const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
 
 export function tableOfFunction(namedFunction: NamedFunction<ValueMap>): FilledTable {
-  const rowSchema = namedFunction.rows;
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
-    rows: new LinkValue(rowSchema.link),
+    rows: new LinkValue(namedFunction.rows.link),
   }).link;
-  const name = tableUnder(definition);
-  return {
-    definition,
-    name,
-    // why: a row is kept under the blob it is given of beside its own link, since what reads the rows
-    // of some blobs alone tells them by the blob, and a row may be given of more than one.
-    sqlMaking: sql`
-      CREATE TABLE IF NOT EXISTS ${name} (
-        input TEXT NOT NULL,
-        ${columnOf()} TEXT NOT NULL,
-        place INTEGER NOT NULL
-        ${columnsOf(rowSchema)},
-        PRIMARY KEY (input, ${columnOf()})
-      ) WITHOUT ROWID`,
-    async sqlKeepingRowsOf(blob, place, reader) {
-      if (untypedObjectOf(await readBlob(reader, blob)) === undefined) return [];
-      const rows = await rowsGivenOf(namedFunction, await Closure.readFrom(reader, blob));
-      return rows.map(
-        (row) => sql`
-          INSERT OR IGNORE INTO ${name} (input, ${columnOf()}, place ${columnsOf(rowSchema)})
-          VALUES (${blob}, ${row.link}, ${place} ${valuesOf(rowSchema, row)})`,
-      );
-    },
-  };
+  return tableOfMembersGivenOfEachBlob(definition, rowMembersOf(namedFunction.rows), async (blob, reader) => {
+    if (untypedObjectOf(await readBlob(reader, blob)) === undefined) return [];
+    return rowsGivenOf(namedFunction, await Closure.readFrom(reader, blob));
+  });
 }
 
 const linksOfObjectsName = verbatim("tables.links");

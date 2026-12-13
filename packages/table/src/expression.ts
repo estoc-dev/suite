@@ -1,11 +1,12 @@
 import {
+  type MemberFunction,
   type Members,
+  type MembersOf,
   membersTold,
   type RowsExpression,
   type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
   type RowsOfGroup,
-  type RowsOfSchema,
   type RowsUnion,
 } from "@estoc/query";
 
@@ -13,10 +14,22 @@ const titleOf = (members: Members): string => (members.of === "rows" ? members.r
 
 /**
  * why: where the expression tells that the members are rows of the schema read, they are the rows read, so their
- * fields are read beside each link. The table of a schema holds the objects of blobs alone.
+ * fields are read beside each link. The table of a function holds what it gives of blobs alone.
  */
-export const readsFieldsBesideLinks = ({ links, rowSchema }: RowsOfSchema): boolean =>
-  links.members.of === "rows" && links.members.rowSchema.link === rowSchema.link;
+export const readsFieldsBesideLinks = ({ collection, memberFunction }: MembersOf): boolean =>
+  memberFunction.of === "rowOfSchema" &&
+  collection.members.of === "rows" &&
+  collection.members.rowSchema.link === memberFunction.rowSchema.link;
+
+function givesBlobsTaken({ of }: MemberFunction): boolean {
+  switch (of) {
+    case "objectOfBlob":
+    case "rowOfSchema":
+      return true;
+    case "heldObjectOfObject":
+      return false;
+  }
+}
 
 /**
  * why: a function is run of an object, and the links of an object, the schema it names and the place of a blob are
@@ -27,10 +40,10 @@ function isHeldInBlobs(expression: RowsExpression): boolean {
   if (expression.rowsKeptOf !== undefined) return isHeldInBlobs(expression.rowsKeptOf);
   switch (expression.of) {
     case "heldBlobs":
-    case "objectsOf":
       return true;
-    case "rowsOf":
-      return !readsFieldsBesideLinks(expression) || isHeldInBlobs(expression.links);
+    case "membersOf":
+      if (readsFieldsBesideLinks(expression)) return isHeldInBlobs(expression.collection);
+      return givesBlobsTaken(expression.memberFunction);
     case "linksAt":
       return linksToBlobsAt(expression.rows, expression.object.data.field);
     case "rowsOfEachGroup":
@@ -52,15 +65,14 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
   if (rowsLinked !== undefined) return isHeldInBlobs(rowsLinked);
   if (rows.rowsKeptOf !== undefined) return linksToBlobsAt(rows.rowsKeptOf, field);
   switch (rows.of) {
-    case "rowsOf":
-      return !readsFieldsBesideLinks(rows) || linksToBlobsAt(rows.links, field);
+    case "membersOf":
+      return !readsFieldsBesideLinks(rows) || linksToBlobsAt(rows.collection, field);
     case "linksAt": {
       const rowsRead = rows.rows.rowsLinkedAt(rows.object.data.field);
       return rowsRead !== undefined && linksToBlobsAt(rowsRead, field);
     }
     case "placedBlobs":
     case "rowsOfFunction":
-    case "objectRows":
       return true;
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
@@ -127,8 +139,13 @@ function requireBlobsAmong(links: RowsExpression, reading: string): void {
   );
 }
 
-function requireMembersTold({ links, members }: RowsOfSchema): void {
-  if (links.members.of !== "rows") requireBlobsAmong(links, `${membersTold(members)} are read of`);
+/**
+ * why: rows of the schema read are the rows read, and rows of another schema are no objects of it, so a row of a
+ * schema is read of rows whether or not they are blobs held.
+ */
+function requireMembersGivenOfBlobs({ collection, memberFunction, members }: MembersOf): void {
+  if (memberFunction.of === "rowOfSchema" && collection.members.of === "rows") return;
+  requireBlobsAmong(collection, `${membersTold(members)} are given of`);
 }
 
 const readsEachOf = (rows: RowsExpression, groups: readonly RowsOfGroup[]): boolean => {
@@ -176,12 +193,10 @@ function requireGroupsOfRightReadOnLeft({ left, right, members }: RowsLeftJoined
 
 function requireStatementOf(expression: RowsExpression): void {
   switch (expression.of) {
-    case "rowsOf":
-      requireMembersTold(expression);
+    case "membersOf":
+      requireMembersGivenOfBlobs(expression);
       break;
     case "rowsOfFunction":
-    case "objectsOf":
-    case "objectRows":
       requireBlobsAmong(expression.links, `${membersTold(expression.members)} are given of`);
       break;
     case "rowsOfEachGroup":

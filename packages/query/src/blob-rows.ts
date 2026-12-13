@@ -1,7 +1,7 @@
 import { type Bytes, encodeObject, LinkValue, type TypedObject, untypedObjectOf } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
-import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
-import { LinkedObjects } from "./linked-objects.ts";
+import { DeclaredRows } from "./declared-rows.ts";
+import { kindOf, LinkedObjects } from "./linked-objects.ts";
 import { blobMembers, rowMembersOf } from "./members.ts";
 
 export const linkSchema = schema("Link", { link: link() });
@@ -65,6 +65,6 @@ export const placedBlobRows: PlacedBlobs = new PlacedBlobs(encodeObject(placedBl
 export type { HeldBlobs, PlacedBlobs };
 
 export const kindsOfBlobRows = {
-  heldBlobs: kindOfRows(heldBlobsKind, HeldBlobs),
-  placedBlobs: kindOfRows(placedBlobsKind, PlacedBlobs),
+  heldBlobs: kindOf(heldBlobsKind, HeldBlobs),
+  placedBlobs: kindOf(placedBlobsKind, PlacedBlobs),
 };

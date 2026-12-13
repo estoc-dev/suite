@@ -1,8 +1,8 @@
 import { encodeObject, type Field, type SchemaObject, setOf, type TypedObject, typeNameOf } from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
-import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
+import { DeclaredRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
-import { LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
+import { kindOf, LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
 import { blobMembers, type Members, rowMembersOf, rowSchemaOf } from "./members.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
@@ -149,8 +149,8 @@ class LinksAt extends DeclaredRows<DataOf<typeof linksAtKind>> {
 export type { LinksAt };
 
 export const kindsOfTakenRows = {
-  rowsTaking: kindOfRows(rowsTakingKind, RowsTaking, Object.values(takenFieldSchemas)),
-  linksAt: kindOfRows(linksAtKind, LinksAt),
+  rowsTaking: kindOf(rowsTakingKind, RowsTaking, Object.values(takenFieldSchemas)),
+  linksAt: kindOf(linksAtKind, LinksAt),
 };
 
 export function linksAt(rows: RowsExpression, field: string): LinksAt {

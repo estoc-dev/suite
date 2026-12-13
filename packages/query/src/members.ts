@@ -28,6 +28,17 @@ export function membersCommonTo(members: readonly [Members, ...Members[]]): Memb
   return new Set(members.map((each) => rowSchemaOf(each).link)).size === 1 ? members[0] : undefined;
 }
 
+export function isWithin(members: Members, others: Members): boolean {
+  switch (others.of) {
+    case "blobs":
+      return true;
+    case "objects":
+      return members.of !== "blobs";
+    case "rows":
+      return members.of === "rows" && members.rowSchema.link === others.rowSchema.link;
+  }
+}
+
 export function rowSchemaOf(members: Members): SchemaObject {
   if (members.of !== "rows") throw new Error(`the members are ${members.of}, which hold no fields`);
   return members.rowSchema;

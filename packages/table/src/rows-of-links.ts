@@ -1,10 +1,9 @@
 import type { SchemaObject } from "@estoc/object";
-import type { RowsExpression } from "@estoc/query";
+import { type Members, type MembersOf, type RowsExpression, rowSchemaOf } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { sqlPlacedBlobs } from "./blob-rows.ts";
-import { columnOf, columnsLinkedAt, fieldNamesOf } from "./columns.ts";
+import { columnOf, columnsLinkedAt, fieldNamesOf, fieldNamesOfMembers } from "./columns.ts";
 import { groupsReadBy, readsFieldsBesideLinks } from "./expression.ts";
-import { tableOfFunction, tableOfSchema } from "./filled-tables.ts";
+import { type FilledTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
 import type { Statement } from "./statement.ts";
 
 function sqlLinksHeldBy(links: RowsExpression, statement: Statement): Sql {
@@ -21,61 +20,34 @@ function sqlRowsBesideLinks(links: RowsExpression, rowSchema: SchemaObject, stat
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(links)} linking`;
 }
 
-type RowsOfSchema = Extract<RowsExpression, { readonly of: "rowsOf" }>;
-
-export function sqlRowsOfSchema(expression: RowsOfSchema, statement: Statement): Sql {
-  const { links, rowSchema } = expression;
-  if (readsFieldsBesideLinks(expression)) return sqlRowsBesideLinks(links, rowSchema, statement);
-  const held = sql`SELECT * FROM ${statement.nameTable(tableOfSchema(rowSchema))} WHERE place <= ${statement.blobCount}`;
-  if (links.of === "heldBlobs") return held;
-  const columns = [sql`linked.*`, ...statement.keysOf(groupsReadBy(links), verbatim("linkRow"))];
+function sqlMembersGivenAmong(
+  collection: RowsExpression,
+  table: FilledTable,
+  membersGiven: Members,
+  statement: Statement,
+): Sql {
+  const columns = [
+    sql`given.${columnOf()}`,
+    ...fieldNamesOfMembers(membersGiven).map((fieldName) => sql`given.${columnOf(fieldName)}`),
+    ...statement.keysOf(groupsReadBy(collection), verbatim("linkRow")),
+  ];
   return sql`
-    SELECT ${joined(columns, ", ")} FROM (${held}) linked
-    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow.${columnOf()} = linked.${columnOf()}`;
+    SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameTable(table)} given
+    JOIN (${sqlLinksHeldBy(collection, statement)}) linkRow ON linkRow.${columnOf()} = given.input`;
+}
+
+export function sqlMembersOf(expression: MembersOf, statement: Statement): Sql {
+  const { collection, memberFunction, members } = expression;
+  if (readsFieldsBesideLinks(expression)) return sqlRowsBesideLinks(collection, rowSchemaOf(members), statement);
+  return sqlMembersGivenAmong(collection, tableOfMembersGiven(memberFunction), members, statement);
 }
 
 type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>;
 
-export function sqlRowsOfFunction({ links, object, rowSchema }: RowsOfFunction, statement: Statement): Sql {
+export function sqlRowsOfFunction({ links, object, rowSchema, members }: RowsOfFunction, statement: Statement): Sql {
   const table = tableOfFunction(statement.functions.functionNamed(object.data.name, rowSchema));
-  const given = sql`${statement.nameTable(table)} given`;
-  const fields = [
-    sql`given.${columnOf()}`,
-    ...fieldNamesOf(rowSchema).map((fieldName) => sql`given.${columnOf(fieldName)}`),
-  ];
-  if (links.of === "heldBlobs")
-    return sql`SELECT DISTINCT ${joined(fields, ", ")} FROM ${given} WHERE given.place <= ${statement.blobCount}`;
-  const columns = [...fields, ...statement.keysOf(groupsReadBy(links), verbatim("linkRow"))];
-  return sql`
-    SELECT DISTINCT ${joined(columns, ", ")} FROM ${given}
-    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow.${columnOf()} = given.input
-    WHERE given.place <= ${statement.blobCount}`;
+  return sqlMembersGivenAmong(links, table, members, statement);
 }
-
-function sqlObjectsPlacedAmong(links: RowsExpression, fields: readonly Sql[], statement: Statement): Sql {
-  const placed = sql`(${sqlPlacedBlobs(statement)}) placed`;
-  const isObject = sql`placed.${columnOf("schema")} IS NOT NULL`;
-  if (links.of === "heldBlobs") return sql`SELECT ${joined(fields, ", ")} FROM ${placed} WHERE ${isObject}`;
-  const columns = [...fields, ...statement.keysOf(groupsReadBy(links), verbatim("linkRow"))];
-  return sql`
-    SELECT DISTINCT ${joined(columns, ", ")} FROM ${placed}
-    JOIN (${sqlLinksHeldBy(links, statement)}) linkRow ON linkRow.${columnOf()} = placed.${columnOf("blob")}
-    WHERE ${isObject}`;
-}
-
-type ObjectsOf = Extract<RowsExpression, { readonly of: "objectsOf" }>;
-
-export const sqlObjectsOf = ({ links }: ObjectsOf, statement: Statement): Sql =>
-  sqlObjectsPlacedAmong(links, [sql`placed.${columnOf("blob")} AS ${columnOf()}`], statement);
-
-type ObjectRows = Extract<RowsExpression, { readonly of: "objectRows" }>;
-
-export const sqlObjectRows = ({ links }: ObjectRows, statement: Statement): Sql =>
-  sqlObjectsPlacedAmong(
-    links,
-    [sql`placed.${columnOf("schema")}`, sql`placed.${columnOf("blob")} AS ${columnOf("object")}`],
-    statement,
-  );
 
 type LinkRows = Extract<RowsExpression, { readonly of: "linkRows" }>;
 

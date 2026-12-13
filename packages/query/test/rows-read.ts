@@ -727,6 +727,53 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
+  describe("the members given of each member", () => {
+    async function readsOfLinked() {
+      const store = newStore();
+      const [first] = variedParcels as [Parcel];
+      const held = parcelOf({ at: 1 });
+      await record(store, ...variedParcels, encodeObject(other, { at: 1 }));
+      await hold(store, held, receiptOf(held, 2), receiptOf(first, 3), receiptOf(here, 4));
+      return queryableOn(store).readsAt(await store.snapshot());
+    }
+
+    const membersOf = async (reads: SnapshotReads, members: Collection<Bytes<unknown>>) =>
+      (await reads.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();
+
+    it("are, of a union, those given of each collection put together", async () => {
+      const reads = await readsOfLinked();
+      const expectGivenOfUnion = async <M extends Bytes<unknown>>(
+        one: Collection<M>,
+        other: Collection<M>,
+        givenOf: (members: Collection<M>) => Collection<Bytes<unknown>>,
+      ) => {
+        const [ofOne, ofOther] = [await membersOf(reads, givenOf(one)), await membersOf(reads, givenOf(other))];
+        expect(ofOne.filter((link) => !ofOther.includes(link))).not.toHaveLength(0);
+        expect(ofOther.filter((link) => !ofOne.includes(link))).not.toHaveLength(0);
+        expect(await membersOf(reads, givenOf(one.union(other)))).toEqual(
+          [...new Set([...ofOne, ...ofOther])].toSorted(),
+        );
+      };
+      const [recorded, linked] = [recordedStatements, receipts.linksAt("parcel")];
+
+      await expectGivenOfUnion(recorded, linked, (members) => members.rowsOf(parcel));
+      await expectGivenOfUnion(recorded, linked, (members) => members.objects());
+      await expectGivenOfUnion(recorded.objects(), linked.objects(), (members) => members.objectRows());
+    });
+
+    it("are, as rows of a schema or as objects, among the members they are given of", async () => {
+      const reads = await readsOfLinked();
+      for (const members of [heldBlobs, recordedStatements, receipts.linksAt("parcel")]) {
+        const read = await membersOf(reads, members);
+        for (const given of [members.rowsOf(parcel), members.objects()]) {
+          const givenLinks = await membersOf(reads, given);
+          expect(givenLinks).not.toHaveLength(0);
+          expect(givenLinks.filter((link) => !read.includes(link))).toEqual([]);
+        }
+      }
+    });
+  });
+
   describe("the rows a function gives of each blob", () => {
     const functions = new FunctionTable([labelsOfParcel]);
 

@@ -8,9 +8,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, optional, schema, set, string } from "@estoc/schema";
-import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
+import { DeclaredRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
-import { LinkedObjects, linkTo } from "./linked-objects.ts";
+import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
 import { rowMembersOf, rowSchemaOf } from "./members.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -143,11 +143,11 @@ class RowsLeftJoinedWhere extends RowsJoinedBySame {
 export type { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
 export const kindsOfJoinedRows = {
-  rowsJoinedAt: kindOfRows(rowsJoinedAtKind, RowsJoinedAt),
-  rowsJoinedAtLinksOf: kindOfRows(rowsJoinedAtLinksOfKind, RowsJoinedAtLinksOf),
-  rowsJoinedAtClosureOf: kindOfRows(rowsJoinedAtClosureOfKind, RowsJoinedAtClosureOf),
-  rowsJoinedWhere: kindOfRows(rowsJoinedWhereKind, RowsJoinedWhere, [sameFieldsSchema]),
-  rowsLeftJoinedWhere: kindOfRows(rowsLeftJoinedWhereKind, RowsLeftJoinedWhere, [sameFieldsSchema]),
+  rowsJoinedAt: kindOf(rowsJoinedAtKind, RowsJoinedAt),
+  rowsJoinedAtLinksOf: kindOf(rowsJoinedAtLinksOfKind, RowsJoinedAtLinksOf),
+  rowsJoinedAtClosureOf: kindOf(rowsJoinedAtClosureOfKind, RowsJoinedAtClosureOf),
+  rowsJoinedWhere: kindOf(rowsJoinedWhereKind, RowsJoinedWhere, [sameFieldsSchema]),
+  rowsLeftJoinedWhere: kindOf(rowsLeftJoinedWhereKind, RowsLeftJoinedWhere, [sameFieldsSchema]),
 };
 
 export function rowsJoinedAt(left: RowsExpression, field: string, right: RowsExpression): RowsJoinedAt {

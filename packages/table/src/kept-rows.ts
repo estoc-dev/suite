@@ -10,21 +10,21 @@ export function sqlRowsKept(expression: KeptRows, statement: Statement): Sql {
   const rows = statement.nameRows(expression.rows.expression);
   switch (expression.of) {
     case "rowsWithin": {
-      const { field, start, end } = expression.object.data;
+      const { field, start, end } = expression;
       return sql`
         SELECT * FROM ${rows} compared
         WHERE compared.${columnOf(field)} >= ${start} AND compared.${columnOf(field)} < ${end}`;
     }
     case "rowsAtMost": {
-      const { field, boundField } = expression.object.data;
+      const { field, boundField } = expression;
       return sql`
         SELECT * FROM ${rows} compared
         WHERE compared.${columnOf(field)} <= compared.${columnOf(boundField)}`;
     }
     case "rowsLacking":
-      return sql`SELECT * FROM ${rows} compared WHERE compared.${columnOf(expression.object.data.field)} IS NULL`;
+      return sql`SELECT * FROM ${rows} compared WHERE compared.${columnOf(expression.field)} IS NULL`;
     case "rowsWhere": {
-      const { field } = expression.object.data;
+      const { field } = expression;
       return sql`
         SELECT * FROM ${rows} compared
         WHERE compared.${columnOf(field)} = ${fieldValueOf(rowSchemaOf(expression.members), field, valueHeldBy(expression.value))}`;

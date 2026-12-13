@@ -49,10 +49,10 @@ export function sqlMembersOf(expression: MembersOf, statement: Statement): Sql {
 type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>;
 
 export function sqlRowsOfFunction(
-  { collection: { expression: collection }, object, rowSchema, members }: RowsOfFunction,
+  { collection: { expression: collection }, name, rowSchema, members }: RowsOfFunction,
   statement: Statement,
 ): Sql {
-  const table = tableOfFunction(statement.functions.functionNamed(object.data.name, rowSchema));
+  const table = tableOfFunction(statement.functions.functionNamed(name, rowSchema));
   return sqlMembersGivenAmong(collection, table, members, statement);
 }
 

@@ -1,8 +1,8 @@
 import { encodeObject, type LinkValue, type TypedObject, type ValueMap } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
-import type { Rows } from "./collection.ts";
+import type { Blobs, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
+import { kindOf, type LinkedValue, linkedValueOf, linkTo, type VariantOf } from "./linked-objects.ts";
 import { rowMembersOf } from "./members.ts";
 import { fieldOf } from "./row-fields.ts";
 
@@ -46,21 +46,25 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<t
   readonly rows: Rows<F>;
   readonly members = rowMembersOf(orderedRowSchema);
   readonly by: readonly DirectedField[];
+  readonly object: TypedObject<DataOf<typeof rowsOrderedByKind>>;
 
   constructor(rows: Rows<F>, by: readonly DirectedField[]) {
-    super(
-      encodeObject(rowsOrderedByKind, {
-        rows: linkTo(rows.expression.object),
-        by: by.map(({ object }) => linkTo(object)),
-      }),
-      new LinkedObjects(
-        [rows],
-        by.map(({ object }) => object),
-      ),
-    );
+    for (const directedField of by) fieldOf(rows.rowSchema, directedField.object.data.field);
+    super();
     this.rows = rows;
     this.by = by;
-    for (const directedField of this.by) fieldOf(rows.rowSchema, directedField.object.data.field);
+    this.object = encodeObject(rowsOrderedByKind, {
+      rows: linkTo(rows.expression.object),
+      by: by.map(({ object }) => linkTo(object)),
+    });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.rows.expression, ...this.by.map(({ object }) => linkedValueOf(object))];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.rows];
   }
 
   rowsLinkedAt(field: string): Rows<F> | undefined {

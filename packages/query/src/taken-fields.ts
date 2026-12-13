@@ -1,8 +1,16 @@
-import { encodeObject, type Field, type SchemaObject, setOf, typeNameOf, type ValueMap } from "@estoc/object";
+import {
+  encodeObject,
+  type Field,
+  type SchemaObject,
+  setOf,
+  type TypedObject,
+  typeNameOf,
+  type ValueMap,
+} from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import type { Blobs, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
+import { inSetOrder, kindOf, type LinkedValue, linkedValueOf, linkTo, type VariantOf } from "./linked-objects.ts";
 import { blobMembers, type Members, rowMembersOf, rowSchemaOf } from "./members.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
@@ -68,24 +76,29 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
   readonly rowSchema: SchemaObject;
   readonly members: Members;
   readonly taken: readonly TakenField[];
+  readonly object: TypedObject<DataOf<typeof rowsTakingKind>>;
 
   constructor(rows: Rows<F>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
-    const object = encodeObject(rowsTakingKind, {
-      rows: linkTo(rows.expression.object),
-      rowSchema: linkTo(rowSchema),
-      taken: setOf(taken.map((takenField) => linkTo(takenField.object))),
-    });
-    const linked = new LinkedObjects(
-      [rows],
-      taken.map((takenField) => takenField.object),
-      [rowSchema],
-    );
-    super(object, linked);
+    const takenOnce = inSetOrder(taken, ({ object }) => object.link);
+    requireFieldsTaken(rows, rowSchema, takenOnce);
+    super();
     this.rows = rows;
     this.rowSchema = rowSchema;
     this.members = rowMembersOf(rowSchema);
-    this.taken = object.data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas));
-    requireFieldsTaken(rows, rowSchema, this.taken);
+    this.taken = takenOnce;
+    this.object = encodeObject(rowsTakingKind, {
+      rows: linkTo(rows.expression.object),
+      rowSchema: linkTo(rowSchema),
+      taken: setOf(takenOnce.map((takenField) => linkTo(takenField.object))),
+    });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.rows.expression, this.rowSchema, ...this.taken.map(({ object }) => linkedValueOf(object))];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.rows];
   }
 
   rowsLinkedAt(field: string): Blobs | undefined {
@@ -135,16 +148,25 @@ const membersLinkedAtKind = schema("Members Linked At", { rows: link(), field: s
 class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof membersLinkedAtKind>> {
   readonly of = "membersLinkedAt";
   readonly rows: Rows<F>;
+  readonly field: string;
   readonly members: Members;
+  readonly object: TypedObject<DataOf<typeof membersLinkedAtKind>>;
 
   constructor(rows: Rows<F>, field: string) {
-    super(
-      encodeObject(membersLinkedAtKind, { rows: linkTo(rows.expression.object), field }),
-      new LinkedObjects([rows]),
-    );
-    this.rows = rows;
     requireLinkAt(rows.rowSchema, field);
+    super();
+    this.rows = rows;
+    this.field = field;
     this.members = rows.expression.rowsLinkedAt(field)?.expression.members ?? blobMembers;
+    this.object = encodeObject(membersLinkedAtKind, { rows: linkTo(rows.expression.object), field });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.rows.expression];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.rows];
   }
 
   rowsLinkedAt(_field: string): undefined {

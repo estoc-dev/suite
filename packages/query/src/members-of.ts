@@ -1,8 +1,8 @@
-import { encodeObject } from "@estoc/object";
+import { encodeObject, type TypedObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
+import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
 import type { MemberFunction } from "./member-functions.ts";
 import { isWithin, type Members, membersTold } from "./members.ts";
 
@@ -13,24 +13,31 @@ class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
   readonly collection: Blobs;
   readonly memberFunction: MemberFunction;
   readonly members: Members;
+  readonly object: TypedObject<DataOf<typeof membersOfKind>>;
 
   constructor(collection: Blobs, memberFunction: MemberFunction) {
-    super(
-      encodeObject(membersOfKind, {
-        collection: linkTo(collection.expression.object),
-        function: linkTo(memberFunction.object),
-      }),
-      new LinkedObjects([collection], [], [], [memberFunction]),
-    );
-    this.collection = collection;
-    this.memberFunction = memberFunction;
-    this.members = memberFunction.membersGiven;
-    const { membersTaken } = memberFunction;
+    const { membersTaken, membersGiven } = memberFunction;
     const { members } = collection.expression;
     if (!isWithin(members, membersTaken))
       throw new Error(
-        `${membersTold(this.members)} are given of ${membersTold(membersTaken)}, and these are ${membersTold(members)}`,
+        `${membersTold(membersGiven)} are given of ${membersTold(membersTaken)}, and these are ${membersTold(members)}`,
       );
+    super();
+    this.collection = collection;
+    this.memberFunction = memberFunction;
+    this.members = membersGiven;
+    this.object = encodeObject(membersOfKind, {
+      collection: linkTo(collection.expression.object),
+      function: linkTo(memberFunction.object),
+    });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.collection.expression, this.memberFunction];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.collection];
   }
 
   rowsLinkedAt(_field: string): undefined {

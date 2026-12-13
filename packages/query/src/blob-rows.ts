@@ -1,7 +1,7 @@
 import { type Bytes, encodeObject, LinkValue, type TypedObject, untypedObjectOf } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, LinkedObjects } from "./linked-objects.ts";
+import { kindOf } from "./linked-objects.ts";
 import { blobMembers, rowMembersOf } from "./members.ts";
 
 export const linkSchema = schema("Link", { link: link() });
@@ -18,9 +18,9 @@ class HeldBlobs extends DeclaredRows<DataOf<typeof heldBlobsKind>> {
   readonly of = "heldBlobs";
   readonly members = blobMembers;
 
-  constructor() {
-    super(encodeObject(heldBlobsKind, {}), new LinkedObjects([]));
-  }
+  protected readonly linkedValues = [];
+  readonly collectionDependencies = [];
+  readonly object = encodeObject(heldBlobsKind, {});
 
   rowsLinkedAt(_field: string): undefined {
     return undefined;
@@ -59,9 +59,9 @@ class PlacedBlobs extends DeclaredRows<DataOf<typeof placedBlobsKind>> {
   readonly of = "placedBlobs";
   readonly members = rowMembersOf(placedBlobSchema);
 
-  constructor() {
-    super(encodeObject(placedBlobsKind, {}), new LinkedObjects([]));
-  }
+  protected readonly linkedValues = [];
+  readonly collectionDependencies = [];
+  readonly object = encodeObject(placedBlobsKind, {});
 
   rowsLinkedAt(_field: string): undefined {
     return undefined;

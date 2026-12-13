@@ -1,5 +1,6 @@
 import {
   encodeObject,
+  isInteger,
   type LinkValue,
   type SchemaObject,
   setOf,
@@ -10,7 +11,7 @@ import {
 import { type DataOf, integer, link, schema, set, string } from "@estoc/schema";
 import type { Blobs, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
+import { inSetOrder, kindOf, type LinkedValue, linkedValueOf, linkTo } from "./linked-objects.ts";
 import { type Members, membersCommonTo } from "./members.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 import { fieldOf } from "./row-fields.ts";
@@ -23,10 +24,18 @@ export abstract class KeptRows<
   readonly rows: Rows<F>;
   readonly members: Members;
 
-  constructor(object: TypedObject<D>, linked: LinkedObjects, rows: Rows<F>) {
-    super(object, linked);
+  constructor(rows: Rows<F>) {
+    super();
     this.rows = rows;
     this.members = rows.expression.members;
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.rows.expression];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.rows];
   }
 
   rowsLinkedAt(field: string): Blobs | undefined {
@@ -55,16 +64,24 @@ const rowsWhereKind = schema("Rows Where", { rows: link(), field: string(), valu
 
 class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsWhereKind>, F> {
   readonly of = "rowsWhere";
+  readonly field: string;
   readonly value: ValueObject;
+  readonly object: TypedObject<DataOf<typeof rowsWhereKind>>;
 
   constructor(rows: Rows<F>, field: string, value: ValueObject) {
-    super(
-      encodeObject(rowsWhereKind, { rows: linkTo(rows.expression.object), field, value: linkTo(value.object) }),
-      new LinkedObjects([rows], [value.object]),
-      rows,
-    );
-    this.value = value;
     requireFieldComparedWith(rows.rowSchema, field, value);
+    super(rows);
+    this.field = field;
+    this.value = value;
+    this.object = encodeObject(rowsWhereKind, {
+      rows: linkTo(rows.expression.object),
+      field,
+      value: linkTo(value.object),
+    });
+  }
+
+  protected override get linkedValues(): readonly LinkedValue[] {
+    return [this.rows.expression, linkedValueOf(this.value.object)];
   }
 }
 
@@ -74,18 +91,26 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
   readonly of = "rowsUnion";
   readonly rows: readonly [Blobs, ...Blobs[]];
   readonly members: Members;
+  readonly object: TypedObject<DataOf<typeof rowsUnionKind>>;
 
   constructor(rows: readonly Blobs[]) {
-    const object = encodeObject(rowsUnionKind, { rows: setOf(rows.map((each) => linkTo(each.expression.object))) });
-    const linked = new LinkedObjects(rows);
-    super(object, linked);
-    const [first, ...others] = object.data.rows.map((each) => linked.collectionAt(each));
+    const [first, ...others] = inSetOrder(rows, (each) => each.expression.object.link);
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
-    this.rows = [first, ...others];
     const members = membersCommonTo([first.expression.members, ...others.map((each) => each.expression.members)]);
     if (members === undefined)
       throw new Error("the rows in a union are of one schema, and some of these are of another");
+    super();
+    this.rows = [first, ...others];
     this.members = members;
+    this.object = encodeObject(rowsUnionKind, { rows: setOf(this.rows.map((each) => linkTo(each.expression.object))) });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return this.rows.map((each) => each.expression);
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return this.rows;
   }
 
   rowsLinkedAt(field: string): Blobs | undefined {
@@ -108,14 +133,20 @@ const rowsWithinKind = schema("Rows Within", { rows: link(), field: string(), st
 
 class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsWithinKind>, F> {
   readonly of = "rowsWithin";
+  readonly field: string;
+  readonly start: number;
+  readonly end: number;
+  readonly object: TypedObject<DataOf<typeof rowsWithinKind>>;
 
   constructor(rows: Rows<F>, field: string, start: number, end: number) {
-    super(
-      encodeObject(rowsWithinKind, { rows: linkTo(rows.expression.object), field, start, end }),
-      new LinkedObjects([rows]),
-      rows,
-    );
     requireIntegerAt(rows.rowSchema, field);
+    if (!isInteger(start) || !isInteger(end))
+      throw new Error(`rows are kept within integers of magnitude up to 2^53 - 1, and ${start} and ${end} are told`);
+    super(rows);
+    this.field = field;
+    this.start = start;
+    this.end = end;
+    this.object = encodeObject(rowsWithinKind, { rows: linkTo(rows.expression.object), field, start, end });
   }
 }
 
@@ -137,14 +168,16 @@ const rowsAtMostKind = schema("Rows At Most", { rows: link(), field: string(), b
  */
 class RowsAtMost<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsAtMostKind>, F> {
   readonly of = "rowsAtMost";
+  readonly field: string;
+  readonly boundField: string;
+  readonly object: TypedObject<DataOf<typeof rowsAtMostKind>>;
 
   constructor(rows: Rows<F>, field: string, boundField: string) {
-    super(
-      encodeObject(rowsAtMostKind, { rows: linkTo(rows.expression.object), field, boundField }),
-      new LinkedObjects([rows]),
-      rows,
-    );
     requireFieldsOfOneType(rows.rowSchema, field, boundField);
+    super(rows);
+    this.field = field;
+    this.boundField = boundField;
+    this.object = encodeObject(rowsAtMostKind, { rows: linkTo(rows.expression.object), field, boundField });
   }
 }
 
@@ -157,14 +190,14 @@ const rowsLackingKind = schema("Rows Lacking", { rows: link(), field: string() }
 
 class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsLackingKind>, F> {
   readonly of = "rowsLacking";
+  readonly field: string;
+  readonly object: TypedObject<DataOf<typeof rowsLackingKind>>;
 
   constructor(rows: Rows<F>, field: string) {
-    super(
-      encodeObject(rowsLackingKind, { rows: linkTo(rows.expression.object), field }),
-      new LinkedObjects([rows]),
-      rows,
-    );
     requireOptionalAt(rows.rowSchema, field);
+    super(rows);
+    this.field = field;
+    this.object = encodeObject(rowsLackingKind, { rows: linkTo(rows.expression.object), field });
   }
 }
 

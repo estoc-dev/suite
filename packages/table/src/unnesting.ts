@@ -5,7 +5,7 @@ import type { Statement } from "./statement.ts";
 
 type UnnestedRows = Extract<RowsExpression, { readonly of: "rowsUnnestedAt" }>;
 
-export function sqlRowsUnnested({ rows: { expression: rows }, object }: UnnestedRows, statement: Statement): Sql {
+export function sqlRowsUnnested({ rows: { expression: rows }, field }: UnnestedRows, statement: Statement): Sql {
   const columns = [
     ...columnsLinkedAt("row", rows, verbatim("opened")),
     sql`held.key AS ${columnOf("index")}`,
@@ -15,5 +15,5 @@ export function sqlRowsUnnested({ rows: { expression: rows }, object }: Unnested
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(rows)} opened
-    JOIN json_each(opened.${columnOf(object.data.field)}) held`;
+    JOIN json_each(opened.${columnOf(field)}) held`;
 }

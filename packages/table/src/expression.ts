@@ -46,7 +46,7 @@ function isHeldInBlobs(expression: RowsExpression): boolean {
       if (readsFieldsBesideLinks(expression)) return isHeldInBlobs(expression.collection.expression);
       return givesBlobsTaken(expression.memberFunction);
     case "membersLinkedAt":
-      return linksToBlobsAt(expression.rows.expression, expression.object.data.field);
+      return linksToBlobsAt(expression.rows.expression, expression.field);
     case "rowsOfEachGroup":
       return isHeldInBlobs(expression.rows.expression);
     case "rowsUnion":
@@ -69,7 +69,7 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
     case "membersOf":
       return !readsFieldsBesideLinks(rows) || linksToBlobsAt(rows.collection.expression, field);
     case "membersLinkedAt": {
-      const rowsRead = rows.rows.expression.rowsLinkedAt(rows.object.data.field);
+      const rowsRead = rows.rows.expression.rowsLinkedAt(rows.field);
       return rowsRead !== undefined && linksToBlobsAt(rowsRead.expression, field);
     }
     case "placedBlobs":
@@ -88,7 +88,7 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
     case "rowsUnion":
       return rows.rows.every((each) => linksToBlobsAt(each.expression, field));
     case "rowsUnnestedAt":
-      return field === "item" && linksToBlobsAt(rows.rows.expression, rows.object.data.field);
+      return field === "item" && linksToBlobsAt(rows.rows.expression, rows.field);
     case "rowsOfEachGroup":
       return linksToBlobsAt(rows.rows.expression, field);
     default:
@@ -121,7 +121,7 @@ function requireBlobsAmong(collection: RowsExpression, reading: string): void {
     throw new Error(
       `${reading} ${membersTold(collection.members)} that are not told to be blobs held, and tables do not read those`,
     );
-  const told = `${reading} what ${membersTold(collection.rows.expression.members)} link to under ${collection.object.data.field}`;
+  const told = `${reading} what ${membersTold(collection.rows.expression.members)} link to under ${collection.field}`;
   throw new Error(
     collection.members.of === "rows"
       ? `${told}, which are ${membersTold(collection.members)} not told to be blobs held, and tables do not read those`
@@ -197,14 +197,10 @@ function requireStatementOf(expression: RowsExpression): void {
       requireOneGroupingIn(expression);
       break;
     case "rowsJoinedAtLinksOf":
-      requireBlobsLinkedAt(expression.left.expression, expression.object.data.field, "rows are joined at the links of");
+      requireBlobsLinkedAt(expression.left.expression, expression.field, "rows are joined at the links of");
       break;
     case "rowsJoinedAtClosureOf":
-      requireBlobsLinkedAt(
-        expression.left.expression,
-        expression.object.data.field,
-        "rows are joined at the closure of",
-      );
+      requireBlobsLinkedAt(expression.left.expression, expression.field, "rows are joined at the closure of");
       break;
     case "rowsLeftJoinedWhere":
       requireGroupsOfRightReadOnLeft(expression);
@@ -216,7 +212,7 @@ function requireStatementOfEach(expression: RowsExpression, checked: Set<Link<un
   if (checked.has(expression.object.link)) return;
   checked.add(expression.object.link);
   requireStatementOf(expression);
-  for (const rows of expression.rowsRead) requireStatementOfEach(rows.expression, checked);
+  for (const rows of expression.collectionDependencies) requireStatementOfEach(rows.expression, checked);
 }
 
 function requireEachGroupAtHand(expression: RowsExpression): void {

@@ -1,7 +1,7 @@
 import type { Bytes, TypedObject, ValueMap } from "@estoc/object";
 import type { Blobs } from "./collection.ts";
 import type { RowsOfGroup } from "./groups.ts";
-import type { LinkedObjects } from "./linked-objects.ts";
+import { blobsOfDeclaration, type LinkedValue } from "./linked-objects.ts";
 import type { Members } from "./members.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
@@ -10,34 +10,28 @@ export const distinctGroupsOf = (groups: readonly RowsOfGroup[]): RowsOfGroup[] 
 ];
 
 /**
- * - why: a private field, and the class of each kind exported as a type alone, so the compiler takes no
+ * - why: a protected member, and the class of each kind exported as a type alone, so the compiler takes no
  *   object written out for rows declared.
  * - why: made of the collections, functions and objects they are declared of and of their other fields, and
- *   their object is written of those, so rows hold what their object tells alone. The class of each kind
- *   holds each field that the object names to the collection it links to, and a queryable reads them
- *   without checking them again.
+ *   their object is written of those as they are made, so rows hold what their object tells alone. The
+ *   class of each kind holds each field that the object names, and a queryable reads them without checking
+ *   them again.
+ * - must: a kind writes its object once its other fields are set, and gives among `linkedValues` each
+ *   value its object links to, and among `collectionDependencies` each collection whose rows it reads.
  */
 export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly members: Members;
-  readonly object: TypedObject<D>;
-  readonly rowsRead: readonly Blobs[];
-  readonly #groupsRead: readonly RowsOfGroup[];
-  readonly #linkedObjects: LinkedObjects;
-
-  constructor(object: TypedObject<D>, linked: LinkedObjects) {
-    this.object = object;
-    this.#linkedObjects = linked;
-    this.rowsRead = linked.rowsLinkedBy(object);
-    this.#groupsRead = distinctGroupsOf(this.rowsRead.flatMap((rows) => rows.expression.groupsRead));
-  }
+  abstract readonly object: TypedObject<D>;
+  protected abstract get linkedValues(): readonly LinkedValue[];
+  abstract get collectionDependencies(): readonly Blobs[];
 
   get groupsRead(): readonly RowsOfGroup[] {
-    return this.#groupsRead;
+    return distinctGroupsOf(this.collectionDependencies.flatMap((collection) => collection.expression.groupsRead));
   }
 
   get blobs(): Bytes<unknown>[] {
-    return this.#linkedObjects.blobsWith(this.object);
+    return blobsOfDeclaration(this.object, this.linkedValues);
   }
 
   abstract rowsLinkedAt(field: string): Blobs | undefined;

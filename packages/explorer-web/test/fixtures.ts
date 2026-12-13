@@ -4,10 +4,10 @@ import {
   encodeObject,
   type Link,
   LinkValue,
-  objectValueOf,
   type Reader,
   type Schema,
   type SchemaObject,
+  UntypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
@@ -133,8 +133,8 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
         targets: Object.entries(targetSchemas).map(([field, { link }]) => ({ field, schema: new LinkValue(link) })),
       })),
     async performEncoded(request) {
-      const { schema, data } = objectValueOf(request);
-      const action = actions.find(({ requestSchema }) => requestSchema.link === schema);
+      const { kind, data } = new UntypedObject(request);
+      const action = actions.find(({ requestSchema }) => requestSchema.link === kind);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(action.requestSchema.validate(data));
       return { result: new Bytes(encodeObject(action.resultSchema, result).bytes), commits };

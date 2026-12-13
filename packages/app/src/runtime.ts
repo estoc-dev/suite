@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, type Channel } from "@estoc/channel";
-import { type Bytes, type Link, LinkValue, objectValueOf, readBlob, setOf } from "@estoc/object";
+import { type Bytes, type Link, LinkValue, readBlob, setOf, UntypedObject } from "@estoc/object";
 import { ascending, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
@@ -160,9 +160,9 @@ export class Runtime {
         actions: actions.map((action) => attachAction(attach, action)),
       })),
       answerTo(performCall, async ({ request }, { attachments, attach }) => {
-        const { schema, data } = objectValueOf(await readBlob(attachments, request.link));
-        const action = actionsByRequestSchema.get(schema);
-        if (action === undefined) throw new Error(`no action takes a request written to ${schema}`);
+        const { kind, data } = new UntypedObject(await readBlob(attachments, request.link));
+        const action = actionsByRequestSchema.get(kind);
+        if (action === undefined) throw new Error(`no action takes a request written to ${kind}`);
         const { result, commits } = await action.perform(tasks, data);
         return {
           result: attach(result.link, [result]),

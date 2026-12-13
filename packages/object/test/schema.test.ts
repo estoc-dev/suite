@@ -9,11 +9,10 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  objectValueOf,
   rootSchema,
-  schemaOf,
   TypedObject,
   typeNameOf,
+  UntypedObject,
   type Value,
   type ValueMap,
 } from "../src/index.ts";
@@ -23,7 +22,7 @@ const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
 const other = schemaTaking("title");
 const written = (data: ValueMap) => new Bytes(objectFormat.encode(new ObjectValue(rootSchema.link, data)));
-const dataOf = (blob: Bytes<unknown>) => objectValueOf(blob).data;
+const dataOf = (blob: Bytes<unknown>) => new UntypedObject(blob).data;
 
 describe("decodeSchema", () => {
   it("reads the root schema and a schema object of their bytes, and refuses an object of another schema", () => {
@@ -42,7 +41,7 @@ describe("decodeSchemaObject", () => {
     expect(read.link).toBe(login.link);
     expect(dataOf(read)).toEqual(loginDocument);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
-    expect(schemaOf(read)).toBe(rootSchema.link);
+    expect(new UntypedObject(read).kind).toBe(rootSchema.link);
   });
 
   it("refuses the root schema, which has no fields", () => {
@@ -87,7 +86,7 @@ describe("decodeSchemaObject", () => {
 
 describe("a schema", () => {
   it("links to its root schema alone, so its closure is the two of them", () => {
-    expect([...objectFormat.links(objectValueOf(login))]).toEqual([rootSchema.link]);
+    expect([...objectFormat.links(new UntypedObject(login))]).toEqual([rootSchema.link]);
     expect(login.blobs).toEqual([login, rootSchema]);
     expect(encodeSchema({ title: "Chat", fields: { text: { type: "string" } } }).bytes).toHaveLength(83);
   });

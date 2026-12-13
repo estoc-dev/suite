@@ -5,12 +5,12 @@ import {
   isValueMap,
   type Link,
   LinkValue,
-  type ObjectValue,
-  objectValueOf,
   type Reader,
   type Schema,
   type SchemaObject,
   type TypedObject,
+  type UntypedObject,
+  untypedObjectOf,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -55,17 +55,13 @@ export type Inspection =
 export async function inspect(link: Link<unknown>, reader: Reader): Promise<Inspection> {
   const blob = await blobAt(reader, link);
   if (blob === undefined) return { kind: "absent", link };
-  let object: ObjectValue;
-  try {
-    object = objectValueOf(blob);
-  } catch {
-    return { kind: "bytes", link, blob };
-  }
-  const schema = namedSchema(object, await blobAt(reader, object.schema));
+  const object = untypedObjectOf(blob);
+  if (object === undefined) return { kind: "bytes", link, blob };
+  const schema = namedSchema(object, await blobAt(reader, object.kind));
   return { kind: "object", link, blob, data: object.data, links: Array.from(linksAt(object.data, "#")), schema };
 }
 
-function namedSchema({ schema: link, data }: ObjectValue, blob: Bytes<never> | undefined): NamedSchema {
+function namedSchema({ kind: link, data }: UntypedObject, blob: Bytes<never> | undefined): NamedSchema {
   if (blob === undefined) return { kind: "absent", link };
   try {
     const schema = decodeSchema(blob);

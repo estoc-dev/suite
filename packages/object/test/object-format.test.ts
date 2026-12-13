@@ -13,7 +13,7 @@ import {
   type ValueMap,
 } from "../src/index.ts";
 
-const schema = new Bytes(new TextEncoder().encode("schema")).link;
+const kind = new Bytes(new TextEncoder().encode("kind")).link;
 const a = new Bytes(new TextEncoder().encode("a")).link;
 const b = new Bytes(new TextEncoder().encode("b")).link;
 
@@ -21,10 +21,10 @@ const b = new Bytes(new TextEncoder().encode("b")).link;
 // encoder they test.
 const objectHead = "da656f663f82";
 const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
-const objectHex = (fields: string, schemaHex = linkHex(schema)) => `${objectHead}${schemaHex}${fields}`;
+const objectHex = (fields: string, kindHex = linkHex(kind)) => `${objectHead}${kindHex}${fields}`;
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
-const encoded = (data: ValueMap) => objectFormat.encode(new ObjectValue(schema, data));
+const encoded = (data: ValueMap) => objectFormat.encode(new ObjectValue(kind, data));
 
 const valuesWritten: [string, Value, string][] = [
   ["zero", 0, "00"],
@@ -87,17 +87,15 @@ const valuesRefused: [string, string][] = [
 ];
 
 describe("an object", () => {
-  it("is the tag of the format, around its schema and the map of its fields", () => {
+  it("is the tag of the format, around its kind and the map of its fields", () => {
     const bytes = encoded({ text: "hello" });
-    expect(bytesToHex(bytes)).toBe(
-      `da656f663f82da656f66215820${schema.slice("sha256:".length)}a164746578746568656c6c6f`,
-    );
+    expect(bytesToHex(bytes)).toBe(`da656f663f82da656f66215820${kind.slice("sha256:".length)}a164746578746568656c6c6f`);
     expect(bytes).toHaveLength(57);
   });
 
   it.each(valuesWritten)("writes %s one way, and reads it back", (_, value, hex) => {
     expect(bytesToHex(encoded({ v: value }))).toBe(objectHexHolding(hex));
-    expect(decodeHex(objectHexHolding(hex))).toEqual(new ObjectValue(schema, { v: value }));
+    expect(decodeHex(objectHexHolding(hex))).toEqual(new ObjectValue(kind, { v: value }));
   });
 
   it("keeps a member named __proto__ as a member", () => {
@@ -114,7 +112,7 @@ describe("strict decoding", () => {
   });
 
   it.each([
-    ["the tag of the format in a longer head", `db00000000656f663f82${linkHex(schema)}a0`],
+    ["the tag of the format in a longer head", `db00000000656f663f82${linkHex(kind)}a0`],
     ["keys out of order", objectHex("a2616201616101")],
     ["a longer key before a shorter one", objectHex("a262616101616201")],
     ["a repeated key", objectHex("a2616101616101")],
@@ -124,13 +122,13 @@ describe("strict decoding", () => {
     ["a second object after the first", objectHex("a0").repeat(2)],
     ["no bytes", ""],
     ["a map under no tag", "a0"],
-    ["a schema and data under no tag", `82${linkHex(schema)}a0`],
-    ["a link under no tag of the format", linkHex(schema)],
-    ["a schema without data", `da656f663f81${linkHex(schema)}`],
-    ["a third item after its data", `da656f663f83${linkHex(schema)}a0a0`],
-    ["data that is not a map", `${objectHead}${linkHex(schema)}80`],
-    ["a schema named by a string", objectHex("a0", "6473656c66")],
-    ["a schema named by a hash that is bytes", objectHex("a0", `5820${a.slice("sha256:".length)}`)],
+    ["a kind and data under no tag", `82${linkHex(kind)}a0`],
+    ["a link under no tag of the format", linkHex(kind)],
+    ["a kind without data", `da656f663f81${linkHex(kind)}`],
+    ["a third item after its data", `da656f663f83${linkHex(kind)}a0a0`],
+    ["data that is not a map", `${objectHead}${linkHex(kind)}80`],
+    ["a kind named by a string", objectHex("a0", "6473656c66")],
+    ["a kind named by a hash that is bytes", objectHex("a0", `5820${a.slice("sha256:".length)}`)],
   ])("refuses %s", (_, hex) => {
     expect(() => objectFormat.decode(hexToBytes(hex))).toThrow();
   });
@@ -157,7 +155,7 @@ describe("encoding", () => {
     ["a hole in an array", new Array(2)],
     ["a Date", new Date(0)],
     ["a Map", new Map([["a", 1]])],
-    ["an object inside data", new ObjectValue(schema, {})],
+    ["an object inside data", new ObjectValue(kind, {})],
   ])("refuses %s", (_, value) => {
     expect(() => encoded({ v: value as Value })).toThrow();
     expect(() => encoded({ v: [{ nested: value as Value }] })).toThrow();
@@ -166,7 +164,7 @@ describe("encoding", () => {
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
     const bytes = encoded({ v: new Uint8Array(length) });
     expect(Buffer.isBuffer(bytes)).toBe(false);
-    expect(objectFormat.decode(bytes)).toEqual(new ObjectValue(schema, { v: new Uint8Array(length) }));
+    expect(objectFormat.decode(bytes)).toEqual(new ObjectValue(kind, { v: new Uint8Array(length) }));
   });
 
   it("refuses a link that is not one", () => {
@@ -176,26 +174,26 @@ describe("encoding", () => {
 });
 
 describe("the links in an object", () => {
-  it("are the ones under the tag of a link, at any depth, its schema among them", () => {
-    const value = new ObjectValue(schema, {
+  it("are the ones under the tag of a link, at any depth, its kind among them", () => {
+    const value = new ObjectValue(kind, {
       list: [new LinkValue(a), { nested: [new LinkValue(b)] }],
       again: new LinkValue(b),
     });
-    expect([...objectFormat.links(value)]).toEqual([schema, a, b, b]);
+    expect([...objectFormat.links(value)]).toEqual([kind, a, b, b]);
   });
 
   it("leave out a hash that is bytes, and a string that reads as a link, as a member or as a key", () => {
-    const value = new ObjectValue(schema, {
+    const value = new ObjectValue(kind, {
       hash: hexToBytes(a.slice("sha256:".length)),
       text: a,
       map: { [a]: 1 },
     });
-    expect([...objectFormat.links(value)]).toEqual([schema]);
+    expect([...objectFormat.links(value)]).toEqual([kind]);
   });
 });
 
 describe("the links in the data of an object", () => {
-  it("are those in the object less its schema", () => {
+  it("are those in the object less its kind", () => {
     expect([...linksIn({ list: [new LinkValue(a), { nested: [new LinkValue(b)] }] })]).toEqual([a, b]);
   });
 });

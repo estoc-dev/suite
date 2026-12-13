@@ -1,5 +1,5 @@
 import type { Inspection } from "@estoc/inspector";
-import { type Implementations, type Link, type Reader, type Schema, TypedObject } from "@estoc/object";
+import { type Implementations, type Reader, TypedObject } from "@estoc/object";
 import type { Child } from "./dom.ts";
 
 export interface ReadingAs<T> {
@@ -20,7 +20,7 @@ export async function readingOf(
 ): Promise<Reading | undefined> {
   if (inspection.kind !== "object") return undefined;
   for (const as of readings) {
-    const implementation = as.implementations.implementationOf(inspection.schema.link as Link<Schema>);
+    const implementation = as.implementations.implementationOf(inspection.schema.link);
     if (implementation === undefined) continue;
     try {
       const object = new TypedObject(inspection.blob, implementation.schema);

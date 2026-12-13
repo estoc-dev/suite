@@ -13,7 +13,7 @@ export interface ListPlace extends PageOfSnapshot {
   readonly from?: number;
 }
 
-export type LinkSet = { readonly objectsOf: Link<Schema> } | { readonly sourcesOf: Link<unknown> };
+export type LinkSet = { readonly objectsOf: Link<unknown> } | { readonly sourcesOf: Link<unknown> };
 
 export type LinksPlace = LinkSet & PageOfSnapshot & { readonly from?: number };
 

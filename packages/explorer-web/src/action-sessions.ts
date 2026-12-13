@@ -1,5 +1,5 @@
 import type { LinkPage } from "@estoc/app";
-import type { Bytes, Link, Schema } from "@estoc/object";
+import type { Bytes, Link } from "@estoc/object";
 import { createSignal } from "solid-js";
 import { type ActionForm, type ActionSource, readActionForms, readResultPage, requestOf } from "./action-page.ts";
 import type { BlobPage } from "./blob-page.ts";
@@ -62,7 +62,7 @@ export class ActionSession {
     return readResultPage(this.#source, this.form, result);
   }
 
-  readObjectsOf(schema: Link<Schema>): Promise<LinkPage> {
+  readObjectsOf(schema: Link<unknown>): Promise<LinkPage> {
     return this.#source.objectsOf(schema, 0, shownLinkLimit);
   }
 }

@@ -1,4 +1,4 @@
-import { type Bytes, type Implementations, type Link, type Reader, schemaOf } from "@estoc/object";
+import { type Bytes, type Implementations, type Link, type Reader, UntypedObject } from "@estoc/object";
 import type { Lineage } from "./lineage.ts";
 
 /**
@@ -21,6 +21,6 @@ export class SchemaLineage<T> {
   }
 
   hasSchemaNamedBy(blob: Bytes<unknown>): boolean {
-    return this.lineage.items.includes(schemaOf(blob));
+    return this.lineage.items.includes(new UntypedObject(blob).kind);
   }
 }

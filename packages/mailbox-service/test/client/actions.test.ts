@@ -1,7 +1,7 @@
 import { identityKit, signedIdentitySchema } from "@estoc/identity";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { encodeObject, type Link, LinkValue, readObject, schemaOf } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, readObject, UntypedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -59,7 +59,7 @@ function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
     links.map(async (link) => {
       const bytes = await queryable.store.get(link);
       assert.exists(bytes);
-      return schemaOf(bytes);
+      return new UntypedObject(bytes).kind;
     }),
   );
 }

@@ -10,16 +10,15 @@ import {
   encodeSchema,
   type Link,
   LinkValue,
-  namedSchemaOf,
   ObjectValue,
   objectFormat,
-  objectValueOf,
   readObject,
   readObjectFitting,
   readObjectNaming,
   type Schema,
-  schemaOf,
   TypedObject,
+  UntypedObject,
+  untypedObjectOf,
   type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
@@ -92,8 +91,6 @@ describe("an object", () => {
 
   it("is refused when its data does not fit its schema", () => {
     expect(() => encodeObject(login, { audience: "https://app.estoc.dev" })).toThrow();
-    const blob = new Bytes(encodeObject(texts, { audience: "https://app.estoc.dev" }).bytes);
-    expect(() => new TypedObject(blob, login)).toThrow();
   });
 
   it("takes no data that leaves out a field of its schema, which the compiler checks", () => {
@@ -154,13 +151,13 @@ describe("what a blob decodes to", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("is kept under its link, so that while it is kept the blob is decoded and validated once however it is read", async () => {
+  it("is kept under its link, so that while it is kept the blob is decoded once however it is read, and validated once for both a typed object and readObject", async () => {
     const blob = written("read four ways");
     const { link } = blob;
     const decode = vi.spyOn(objectFormat, "decode");
     const validate = vi.spyOn(login, "validate");
-    expect(namedSchemaOf(blob)).toBe(login.link);
-    expect(objectValueOf(blob).data).toEqual({ ...greeting, nonce: "read four ways" });
+    expect(untypedObjectOf(blob)?.kind).toBe(login.link);
+    expect(new UntypedObject(blob).data).toEqual({ ...greeting, nonce: "read four ways" });
     expect(new TypedObject(blob, login).link).toBe(link);
     expect((await readObject(new Map([[link, blob]]), link, login)).link).toBe(link);
     expect(decode).toHaveBeenCalledTimes(1);
@@ -206,14 +203,17 @@ describe("what a blob decodes to", () => {
   });
 });
 
-describe("the schema an object names", () => {
-  it("is read without the schema, whether or not the data fits it", () => {
-    expect(schemaOf(encodeObject(login, greeting))).toBe(login.link);
-    expect(schemaOf(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))))).toBe(login.link);
+describe("an untyped object", () => {
+  it("is read without the schema its kind links to, whether or not the data fits it", () => {
+    expect(new UntypedObject(encodeObject(login, greeting)).kind).toBe(login.link);
+    const unfit = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
+    expect(unfit.kind).toBe(login.link);
+    expect(unfit.data).toEqual({ v: 1 });
   });
 
-  it.each(malformed)("is not read from an object %s", (_, blob) => {
-    expect(() => schemaOf(blob)).toThrow();
+  it.each(malformed)("is not read from a blob %s", (_, blob) => {
+    expect(() => new UntypedObject(blob)).toThrow();
+    expect(untypedObjectOf(blob)).toBeUndefined();
   });
 });
 

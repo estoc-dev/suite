@@ -33,11 +33,11 @@ export type LinkValue<T> = UntypedLinkValue & { readonly link: Link<T> };
 export const LinkValue = UntypedLinkValue as new <T>(link: Link<T>) => LinkValue<T>;
 
 export class ObjectValue {
-  readonly schema: Link<unknown>;
+  readonly kind: Link<unknown>;
   readonly data: ValueMap;
 
-  constructor(schema: Link<unknown>, data: ValueMap) {
-    this.schema = schema;
+  constructor(kind: Link<unknown>, data: ValueMap) {
+    this.kind = kind;
     this.data = data;
   }
 }
@@ -128,12 +128,12 @@ function objectValueOf(value: unknown): ObjectValue {
   if (!(value instanceof Tagged) || value.tag !== objectTag)
     throw new Error("a blob of the object format is an object");
   const parts: unknown = value.value;
-  if (!Array.isArray(parts) || parts.length !== 2) throw new Error("an object is its schema and its data");
-  const [schema, data] = parts;
+  if (!Array.isArray(parts) || parts.length !== 2) throw new Error("an object is its kind and its data");
+  const [kind, data] = parts;
   if (!(data instanceof Map)) throw new Error("the data of an object is a map of its fields");
-  const schemaValue = dataValueOf(schema);
-  if (!(schemaValue instanceof LinkValue)) throw new Error("an object names its schema by link");
-  return new ObjectValue(schemaValue.link, dataMapOf(data));
+  const kindValue = dataValueOf(kind);
+  if (!(kindValue instanceof LinkValue)) throw new Error("an object names its kind by link");
+  return new ObjectValue(kindValue.link, dataMapOf(data));
 }
 
 function bytesOf(cbor: unknown): Uint8Array<ArrayBuffer> {
@@ -180,7 +180,7 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
 
 export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
-    return bytesOf(new Tagged(objectTag, [cborValueOf(new LinkValue(object.schema)), cborMapOf(object.data)]));
+    return bytesOf(new Tagged(objectTag, [cborValueOf(new LinkValue(object.kind)), cborMapOf(object.data)]));
   },
   decode(bytes: Uint8Array): ObjectValue {
     const object = objectValueOf(cborOf(bytes));
@@ -192,7 +192,7 @@ export const objectFormat = {
    * blob it follows and a blob left out would be missing when it is followed.
    */
   *links(object: ObjectValue): Iterable<Link<unknown>> {
-    yield object.schema;
+    yield object.kind;
     for (const field of Object.values(object.data)) yield* linksIn(field);
   },
 };

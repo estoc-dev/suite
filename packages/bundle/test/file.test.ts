@@ -1,12 +1,12 @@
-import { Bytes, LinkValue, ObjectValue, objectFormat, schemaOf } from "@estoc/object";
+import { Bytes, LinkValue, ObjectValue, objectFormat, UntypedObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
 
 const bytesOf = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
 const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-// why: the objects are made with `objectFormat` alone, to a schema that is text, so that the bytes
-// written out below turn on the object format alone.
+// why: the objects are made with `objectFormat` alone, with a kind that is plain text rather than a
+// schema, so that the bytes written out below do not turn on how a schema is encoded.
 const anything = new Bytes(new TextEncoder().encode("Anything"));
 const hello = new Bytes(objectFormat.encode(new ObjectValue(anything.link, { text: "hello" })));
 const image = new Bytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
@@ -37,7 +37,7 @@ describe("the file of a bundle", () => {
     const bundle = decodeBundle(encodeBundle(rootLink, [root, hello, image, anything]));
     expect(bundle.root).toEqual(root);
     expect(bundle.link).toBe(rootLink);
-    expect(schemaOf(bundle.root)).toBe(anything.link);
+    expect(new UntypedObject(bundle.root).kind).toBe(anything.link);
     for (const blob of [root, hello, image, anything]) expect(bundle.get(blob.link)).toEqual(blob);
     expect([...bundle.blobs()]).toEqual([root, hello, image, anything]);
   });

@@ -11,7 +11,7 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "../src/index.ts";
-import { blobOf, byLink, dataOf, schemaLinkOf, schemes } from "./fixtures.ts";
+import { blobOf, byLink, dataOf, kindOf, schemes } from "./fixtures.ts";
 
 const { keys } = identityKit;
 const readKey = (bytes: Bytes<never>) => keys.read(bytes.link, new Map([[bytes.link, bytes]]));
@@ -23,7 +23,7 @@ const eip191Key = publicKeyOf(eip191);
 const written = (scheme: CurveScheme, data: ValueMap) =>
   new Bytes(
     objectFormat.encode(
-      new ObjectValue(schemaLinkOf(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key)), data),
+      new ObjectValue(kindOf(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key)), data),
     ),
   );
 
@@ -40,7 +40,7 @@ describe("a key", () => {
     "in $name carries as its blobs its object and the closure of its schema, and reads back from them",
     async (scheme) => {
       const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key);
-      expect(key.blobs.map((blob) => blob.link)).toEqual([key.link, schemaLinkOf(key), rootSchema.link]);
+      expect(key.blobs.map((blob) => blob.link)).toEqual([key.link, kindOf(key), rootSchema.link]);
       expect(await keys.read(key.link, byLink(key.blobs))).toEqual(key);
     },
   );
@@ -50,7 +50,7 @@ describe("a key", () => {
     const plain = keys.encode({ scheme: ed25519, publicKey });
     const solana = keys.encode({ scheme: solanaOffchain, publicKey });
     expect(dataOf(plain)).toEqual(dataOf(solana));
-    expect(schemaLinkOf(plain)).not.toBe(schemaLinkOf(solana));
+    expect(kindOf(plain)).not.toBe(kindOf(solana));
     expect(plain.link).not.toBe(solana.link);
   });
 
@@ -97,6 +97,6 @@ describe("a key", () => {
 describe("the schema of a scheme", () => {
   it.each(schemes)("of $name has the scheme's name as its title, and takes a public key alone", (scheme) => {
     const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key);
-    expect(schemaLinkOf(key)).toBe(schema(scheme.name, { publicKey: bytes() }).link);
+    expect(kindOf(key)).toBe(schema(scheme.name, { publicKey: bytes() }).link);
   });
 });

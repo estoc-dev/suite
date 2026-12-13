@@ -10,6 +10,7 @@ import {
   rootSchema,
   type SchemaObject,
   TypedObject,
+  type UntypedObject,
   type ValueMap,
 } from "@estoc/object";
 import {
@@ -202,7 +203,7 @@ describe("a client of a runtime", () => {
     );
     expectTypeOf(recordedStatementsIn(page.rows))
       .items.toHaveProperty("statement")
-      .toEqualTypeOf<LinkValue<TypedObject>>();
+      .toEqualTypeOf<LinkValue<UntypedObject>>();
   });
 
   it("reads a page of Records with a statement held before it was recorded at the place of its Record", async () => {

@@ -8,9 +8,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import type { Rows } from "./collection.ts";
+import type { Blobs, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
+import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
 import { rowMembersOf } from "./members.ts";
 
 /**
@@ -38,12 +38,26 @@ const rowsUnnestedAtKind = schema("Rows Unnested At", { rows: link(), field: str
 class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
   readonly of = "rowsUnnestedAt";
   readonly rows: Rows<F>;
+  readonly field: string;
   readonly members = rowMembersOf(unnestedRowSchema);
 
   constructor(rows: Rows<F>, field: string) {
-    super(encodeObject(rowsUnnestedAtKind, { rows: linkTo(rows.expression.object), field }), new LinkedObjects([rows]));
-    this.rows = rows;
     requireLinksAt(rows.rowSchema, field);
+    super();
+    this.rows = rows;
+    this.field = field;
+  }
+
+  get object(): TypedObject<DataOf<typeof rowsUnnestedAtKind>> {
+    return encodeObject(rowsUnnestedAtKind, { rows: linkTo(this.rows.expression.object), field: this.field });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.rows.expression];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.rows];
   }
 
   rowsLinkedAt(field: string): Rows<F> | undefined {

@@ -42,7 +42,7 @@ export function sqlRowsTaken(expression: RowsTaken, statement: Statement): Sql {
 type MembersLinkedAt = Extract<RowsExpression, { readonly of: "membersLinkedAt" }>;
 
 export function sqlMembersLinkedAt(expression: MembersLinkedAt, statement: Statement): Sql {
-  const { field } = expression.object.data;
+  const { field } = expression;
   const columns = [
     sql`read.${columnOf(field)} AS ${columnOf()}`,
     ...fieldNamesOfMembers(expression.members).map(

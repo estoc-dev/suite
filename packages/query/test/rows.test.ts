@@ -671,7 +671,7 @@ describe("rows within a range of a field", () => {
   });
 
   it("are not declared from or to a number that no object holds", () => {
-    const refusal = "a number is an integer of magnitude up to 2^53 - 1";
+    const refusal = "rows are kept within integers of magnitude up to 2^53 - 1";
     for (const bound of [1.5, 2 ** 53, -(2 ** 53), Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => parcels.rowsWithin("at", bound, 9)).toThrow(refusal);
       expect(() => parcels.rowsWithin("at", 0, bound)).toThrow(refusal);
@@ -1113,7 +1113,7 @@ describe("the blobs that rows link to under a field", () => {
   it("are the rows that the expression tells there, though the types say the links lead to blobs", () => {
     const ordered = parcels.orderedBy(ascending("at"));
     expect(ordered.blobsLinkedAt("row").expression.members).toEqual(parcels.expression.members);
-    expect(ordered.blobsLinkedAt("row").expression.rowsRead).toEqual([ordered]);
+    expect(ordered.blobsLinkedAt("row").expression.collectionDependencies).toEqual([ordered]);
   });
 
   it("are not declared of a field that may hold no link, which the types refuse as well", () => {
@@ -1269,11 +1269,14 @@ describe("rows declared", () => {
 
   it("read no rows where they are the blobs, and the rows that hold the links where they are read at links", () => {
     const links = parcels.blobsLinkedAt("to");
-    expect([heldBlobs.expression.rowsRead, placedBlobs.expression.rowsRead]).toEqual([[], []]);
-    expect(links.rowsOf(parcel).expression.rowsRead).toEqual([links]);
-    expect(links.rowsOfFunction(destinationOfObject).expression.rowsRead).toEqual([links]);
-    expect(links.objects().expression.rowsRead).toEqual([links]);
-    expect(links.linkRows().expression.rowsRead).toEqual([links]);
+    expect([heldBlobs.expression.collectionDependencies, placedBlobs.expression.collectionDependencies]).toEqual([
+      [],
+      [],
+    ]);
+    expect(links.rowsOf(parcel).expression.collectionDependencies).toEqual([links]);
+    expect(links.rowsOfFunction(destinationOfObject).expression.collectionDependencies).toEqual([links]);
+    expect(links.objects().expression.collectionDependencies).toEqual([links]);
+    expect(links.linkRows().expression.collectionDependencies).toEqual([links]);
   });
 
   it("read the rows they are kept, taken, put in order or unnested of, and each of the rows put together once", () => {
@@ -1286,20 +1289,20 @@ describe("rows declared", () => {
       parcels.rowsTaking(destination, (taking) => [taking.field("to", "to")]),
       parcels.orderedBy(ascending("at")),
     ])
-      expect(read.expression.rowsRead).toEqual([parcels]);
-    expect(routes.rowsUnnestedAt("stops").expression.rowsRead).toEqual([routes]);
-    const { rowsRead } = light.union(parcels, light).expression;
-    expect(rowsRead).toHaveLength(2);
-    expect(new Set(rowsRead)).toEqual(new Set([light, parcels]));
+      expect(read.expression.collectionDependencies).toEqual([parcels]);
+    expect(routes.rowsUnnestedAt("stops").expression.collectionDependencies).toEqual([routes]);
+    const { collectionDependencies } = light.union(parcels, light).expression;
+    expect(collectionDependencies).toHaveLength(2);
+    expect(new Set(collectionDependencies)).toEqual(new Set([light, parcels]));
   });
 
   it("read the rows on each side of a join, and those on the left alone where they reach what the rows link to", () => {
     const sides = [receipts, light];
-    expect(receipts.rowsJoinedAt("parcel", light).expression.rowsRead).toEqual(sides);
-    expect(receipts.rowsJoinedWhere(light, sameAt).expression.rowsRead).toEqual(sides);
-    expect(receipts.rowsLeftJoinedWhere(light, sameAt).expression.rowsRead).toEqual(sides);
-    expect(receipts.rowsJoinedAtLinksOf("parcel").expression.rowsRead).toEqual([receipts]);
-    expect(receipts.rowsJoinedAtClosureOf("parcel").expression.rowsRead).toEqual([receipts]);
+    expect(receipts.rowsJoinedAt("parcel", light).expression.collectionDependencies).toEqual(sides);
+    expect(receipts.rowsJoinedWhere(light, sameAt).expression.collectionDependencies).toEqual(sides);
+    expect(receipts.rowsLeftJoinedWhere(light, sameAt).expression.collectionDependencies).toEqual(sides);
+    expect(receipts.rowsJoinedAtLinksOf("parcel").expression.collectionDependencies).toEqual([receipts]);
+    expect(receipts.rowsJoinedAtClosureOf("parcel").expression.collectionDependencies).toEqual([receipts]);
   });
 
   it("read the rows grouped where they are those of a group, and the group and what is given of it where they are given of each", () => {
@@ -1310,9 +1313,9 @@ describe("rows declared", () => {
       return kept;
     });
     const [group, kept] = given;
-    expect(group?.expression.rowsRead).toEqual([light]);
-    expect(ofEach.expression.rowsRead).toHaveLength(2);
-    expect(new Set(ofEach.expression.rowsRead)).toEqual(new Set([group, kept]));
+    expect(group?.expression.collectionDependencies).toEqual([light]);
+    expect(ofEach.expression.collectionDependencies).toHaveLength(2);
+    expect(new Set(ofEach.expression.collectionDependencies)).toEqual(new Set([group, kept]));
   });
 
   it("read each group whose rows they read once, and not the group that they are given of each of", () => {
@@ -1459,8 +1462,8 @@ describe("rows declared", () => {
         expect("rowSchema" in read ? read.rowSchema : undefined).toEqual(
           expression.members.of === "rows" ? expression.members.rowSchema : undefined,
         );
-        expect(read.expression.rowsRead.map((rows) => rows.expression.object.link)).toEqual(
-          expression.rowsRead.map((rows) => rows.expression.object.link),
+        expect(read.expression.collectionDependencies.map((rows) => rows.expression.object.link)).toEqual(
+          expression.collectionDependencies.map((rows) => rows.expression.object.link),
         );
         expect(read.expression.blobs.map((blob) => blob.link).toSorted()).toEqual(
           expression.blobs.map((blob) => blob.link).toSorted(),

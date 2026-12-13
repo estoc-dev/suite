@@ -10,29 +10,25 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
+import { blobsOfDeclaration, kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
 import { blobMembers, type Members, objectMembers, rowMembersOf } from "./members.ts";
 
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
  *   once and run on any collection whose members it takes.
- * - why: a private field, and the class of each function exported as a type alone, so the compiler takes no
- *   object written out for a function.
+ * - why: a protected member, and the class of each function exported as a type alone, so the compiler takes
+ *   no object written out for a function.
+ * - must: a function gives among `linkedValues` each value its object links to.
  */
 abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly membersTaken: Members;
   abstract readonly membersGiven: Members;
-  readonly object: TypedObject<D>;
-  readonly #linkedObjects: LinkedObjects;
-
-  constructor(object: TypedObject<D>, linked: LinkedObjects) {
-    this.object = object;
-    this.#linkedObjects = linked;
-  }
+  abstract get object(): TypedObject<D>;
+  protected abstract get linkedValues(): readonly LinkedValue[];
 
   get blobs(): Bytes<unknown>[] {
-    return this.#linkedObjects.blobsWith(this.object);
+    return blobsOfDeclaration(this.object, this.linkedValues);
   }
 
   /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */
@@ -45,9 +41,10 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof objectOfBlobKind>> {
   readonly of = "objectOfBlob";
   readonly membersTaken = blobMembers;
   readonly membersGiven = objectMembers;
+  protected readonly linkedValues = [];
 
-  constructor() {
-    super(encodeObject(objectOfBlobKind, {}), new LinkedObjects([]));
+  get object(): TypedObject<DataOf<typeof objectOfBlobKind>> {
+    return encodeObject(objectOfBlobKind, {});
   }
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
@@ -65,9 +62,17 @@ class RowOfSchema extends DeclaredFunction<DataOf<typeof rowOfSchemaKind>> {
   readonly membersGiven: Members;
 
   constructor(rowSchema: SchemaObject) {
-    super(encodeObject(rowOfSchemaKind, { rowSchema: linkTo(rowSchema) }), new LinkedObjects([], [], [rowSchema]));
+    super();
     this.rowSchema = rowSchema;
     this.membersGiven = rowMembersOf(rowSchema);
+  }
+
+  get object(): TypedObject<DataOf<typeof rowOfSchemaKind>> {
+    return encodeObject(rowOfSchemaKind, { rowSchema: linkTo(this.rowSchema) });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.rowSchema];
   }
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
@@ -86,9 +91,10 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObje
   readonly of = "heldObjectOfObject";
   readonly membersTaken = objectMembers;
   readonly membersGiven = rowMembersOf(heldObjectSchema);
+  protected readonly linkedValues = [];
 
-  constructor() {
-    super(encodeObject(heldObjectOfObjectKind, {}), new LinkedObjects([]));
+  get object(): TypedObject<DataOf<typeof heldObjectOfObjectKind>> {
+    return encodeObject(heldObjectOfObjectKind, {});
   }
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {

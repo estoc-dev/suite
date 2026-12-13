@@ -1,9 +1,9 @@
-import { encodeObject, type SchemaObject, typeNameOf, type ValueMap } from "@estoc/object";
+import { encodeObject, type SchemaObject, type TypedObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import type { Blobs, Rows } from "./collection.ts";
 import { DeclaredRows, distinctGroupsOf } from "./declared-rows.ts";
 import { KeptRows } from "./kept-rows.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
+import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
 import { type Members, membersTold } from "./members.ts";
 import { fieldOf } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -26,14 +26,16 @@ const rowsOfGroupKind = schema("Rows Of Group", { rows: link(), field: string() 
  */
 class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsOfGroupKind>, F> {
   readonly of = "rowsOfGroup";
+  readonly field: string;
 
   constructor(rows: Rows<F>, field: string) {
-    super(
-      encodeObject(rowsOfGroupKind, { rows: linkTo(rows.expression.object), field }),
-      new LinkedObjects([rows]),
-      rows,
-    );
     requireKeyAt(rows.rowSchema, field);
+    super(rows);
+    this.field = field;
+  }
+
+  get object(): TypedObject<DataOf<typeof rowsOfGroupKind>> {
+    return encodeObject(rowsOfGroupKind, { rows: linkTo(this.rows.expression.object), field: this.field });
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {
@@ -50,20 +52,29 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   readonly members: Members;
 
   constructor(group: Rows<F>, rows: Blobs) {
-    super(
-      encodeObject(rowsOfEachGroupKind, {
-        group: linkTo(group.expression.object),
-        rows: linkTo(rows.expression.object),
-      }),
-      new LinkedObjects([group, rows]),
-    );
-    this.group = group;
-    this.rows = rows;
-    this.members = rows.expression.members;
     if (group.expression.of !== "rowsOfGroup")
       throw new Error(
         `rows are given of each group, and ${membersTold(group.expression.members)} that are those of no group are told for it`,
       );
+    super();
+    this.group = group;
+    this.rows = rows;
+    this.members = rows.expression.members;
+  }
+
+  get object(): TypedObject<DataOf<typeof rowsOfEachGroupKind>> {
+    return encodeObject(rowsOfEachGroupKind, {
+      group: linkTo(this.group.expression.object),
+      rows: linkTo(this.rows.expression.object),
+    });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.group.expression, this.rows.expression];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.group, this.rows];
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {

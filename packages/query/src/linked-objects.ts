@@ -3,8 +3,8 @@ import {
   blobsOf,
   type Link,
   LinkValue,
-  linksIn,
   type SchemaObject,
+  setOf,
   TypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -14,6 +14,30 @@ import type { MemberFunction } from "./member-functions.ts";
 import { rowSchemaOf } from "./members.ts";
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
+
+export interface LinkedValue {
+  readonly blobs: readonly Bytes<unknown>[];
+}
+
+/**
+ * why: a link that an object linked to holds is taken as that link alone, such as one that rows are compared
+ * with, so what it leads to is not gathered by way of the object.
+ */
+export const linkedValueOf = (object: TypedObject): LinkedValue => ({ blobs: blobsOf(object) });
+
+export function blobsOfDeclaration(object: TypedObject, values: readonly LinkedValue[]): Bytes<unknown>[] {
+  const blobs = [...blobsOf(object), ...values.flatMap(({ blobs }) => blobs)];
+  return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
+}
+
+/**
+ * why: held in the order and without the repeats of the set of their links, which is what their object holds,
+ * so what is declared holds the same as what is read back of it.
+ */
+export function inSetOrder<T>(items: readonly T[], linkOf: (item: T) => Link<unknown>): T[] {
+  const byLink = new Map(items.map((item) => [linkOf(item), item]));
+  return setOf(Array.from(byLink.keys(), (link) => new LinkValue(link))).flatMap(({ link }) => byLink.get(link) ?? []);
+}
 
 type SchemasByName = { readonly [name: string]: SchemaObject };
 
@@ -89,25 +113,6 @@ export class LinkedObjects {
 
   objectAt<S extends SchemaObject>(link: LinkValue<unknown>, schema: S): TypedObject<DataOf<S>> {
     return this.variantAt(link, { schema }).object;
-  }
-
-  rowsLinkedBy({ data }: TypedObject): Blobs[] {
-    return Array.from(linksIn(data)).flatMap((link) => this.#collections.get(link) ?? []);
-  }
-
-  /**
-   * why: rows are declared with a link they are compared with as that link alone, so what it leads to is
-   * not gathered by way of it.
-   */
-  blobsWith(object: TypedObject): Bytes<unknown>[] {
-    const linked = Array.from(linksIn(object.data)).flatMap<Bytes<unknown>>((link) => {
-      const declared = this.#collections.get(link)?.expression ?? this.#functions.get(link);
-      if (declared !== undefined) return declared.blobs;
-      const linkedObject = this.#objects.get(link);
-      return linkedObject === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(linkedObject);
-    });
-    const blobs = [...blobsOf(object), ...linked];
-    return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
   }
 }
 

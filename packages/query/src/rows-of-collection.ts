@@ -3,7 +3,7 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import { linkSchema } from "./blob-rows.ts";
 import type { Blobs } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
+import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
 import { type Members, rowMembersOf } from "./members.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
@@ -13,9 +13,13 @@ abstract class RowsOfCollection<
 > extends DeclaredRows<D> {
   readonly collection: Blobs;
 
-  constructor(object: TypedObject<D>, linked: LinkedObjects, collection: Blobs) {
-    super(object, linked);
+  constructor(collection: Blobs) {
+    super();
     this.collection = collection;
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.collection];
   }
 
   rowsLinkedAt(_field: string): Blobs | undefined {
@@ -31,22 +35,28 @@ const rowsOfFunctionKind = schema("Rows Of Function", { collection: link(), name
  */
 class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>> {
   readonly of = "rowsOfFunction";
+  readonly name: string;
   readonly rowSchema: SchemaObject;
   readonly members: Members;
 
   constructor(collection: Blobs, name: string, rowSchema: SchemaObject) {
-    super(
-      encodeObject(rowsOfFunctionKind, {
-        collection: linkTo(collection.expression.object),
-        name,
-        rowSchema: linkTo(rowSchema),
-      }),
-      new LinkedObjects([collection], [], [rowSchema]),
-      collection,
-    );
-    this.rowSchema = rowSchema;
     requireFieldIn(rowSchema);
+    super(collection);
+    this.name = name;
+    this.rowSchema = rowSchema;
     this.members = rowMembersOf(rowSchema);
+  }
+
+  get object(): TypedObject<DataOf<typeof rowsOfFunctionKind>> {
+    return encodeObject(rowsOfFunctionKind, {
+      collection: linkTo(this.collection.expression.object),
+      name: this.name,
+      rowSchema: linkTo(this.rowSchema),
+    });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.collection.expression, this.rowSchema];
   }
 }
 
@@ -57,12 +67,12 @@ class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
   readonly of = "linkRows";
   readonly members = rowMembersOf(linkSchema);
 
-  constructor(collection: Blobs) {
-    super(
-      encodeObject(linkRowsKind, { collection: linkTo(collection.expression.object) }),
-      new LinkedObjects([collection]),
-      collection,
-    );
+  get object(): TypedObject<DataOf<typeof linkRowsKind>> {
+    return encodeObject(linkRowsKind, { collection: linkTo(this.collection.expression.object) });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.collection.expression];
   }
 
   override rowsLinkedAt(field: string): Blobs | undefined {

@@ -10,7 +10,7 @@ import {
 import { type DataOf, link, optional, schema, set, string } from "@estoc/schema";
 import type { Blobs, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
+import { inSetOrder, kindOf, type LinkedObjects, type LinkedValue, linkedValueOf, linkTo } from "./linked-objects.ts";
 import { rowMembersOf } from "./members.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -34,10 +34,18 @@ abstract class RowsJoined<
   readonly left: Rows<F>;
   readonly right: R;
 
-  constructor(object: TypedObject<D>, linked: LinkedObjects, left: Rows<F>, right: R) {
-    super(object, linked);
+  constructor(left: Rows<F>, right: R) {
+    super();
     this.left = left;
     this.right = right;
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.left.expression, this.right.expression];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.left, this.right];
   }
 
   rowsLinkedAt(field: string): Rows<F> | R | undefined {
@@ -50,20 +58,21 @@ const rowsJoinedAtKind = schema("Rows Joined At", { left: link(), field: string(
 
 class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<typeof rowsJoinedAtKind>, F, Blobs> {
   readonly of = "rowsJoinedAt";
+  readonly field: string;
   readonly members = rowMembersOf(joinedRowSchema);
 
   constructor(left: Rows<F>, field: string, right: Blobs) {
-    super(
-      encodeObject(rowsJoinedAtKind, {
-        left: linkTo(left.expression.object),
-        field,
-        right: linkTo(right.expression.object),
-      }),
-      new LinkedObjects([left, right]),
-      left,
-      right,
-    );
     requireLinkAt(left.rowSchema, field);
+    super(left, right);
+    this.field = field;
+  }
+
+  get object(): TypedObject<DataOf<typeof rowsJoinedAtKind>> {
+    return encodeObject(rowsJoinedAtKind, {
+      left: linkTo(this.left.expression.object),
+      field: this.field,
+      right: linkTo(this.right.expression.object),
+    });
   }
 }
 
@@ -76,13 +85,29 @@ const rowsJoinedAtClosureOfKind = schema("Rows Joined At Closure Of", { left: li
  * reach, and joined rows are kept to the rows of others by joining them at `right`.
  */
 abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeof rowsJoinedAtLinksOfKind>> {
+  readonly #kind: SchemaObject<DataOf<typeof rowsJoinedAtLinksOfKind>>;
   readonly left: Rows<F>;
+  readonly field: string;
   readonly members = rowMembersOf(joinedRowSchema);
 
   constructor(kind: SchemaObject<DataOf<typeof rowsJoinedAtLinksOfKind>>, left: Rows<F>, field: string) {
-    super(encodeObject(kind, { left: linkTo(left.expression.object), field }), new LinkedObjects([left]));
-    this.left = left;
     requireLinkAt(left.rowSchema, field);
+    super();
+    this.#kind = kind;
+    this.left = left;
+    this.field = field;
+  }
+
+  get object(): TypedObject<DataOf<typeof rowsJoinedAtLinksOfKind>> {
+    return encodeObject(this.#kind, { left: linkTo(this.left.expression.object), field: this.field });
+  }
+
+  protected get linkedValues(): readonly LinkedValue[] {
+    return [this.left.expression];
+  }
+
+  get collectionDependencies(): readonly Blobs[] {
+    return [this.left];
   }
 
   rowsLinkedAt(field: string): Rows<F> | undefined {
@@ -141,6 +166,7 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
   F,
   Rows<G>
 > {
+  readonly #kind: SchemaObject<DataOf<typeof rowsJoinedWhereKind>>;
   readonly same: readonly SameFields[];
 
   constructor(
@@ -149,17 +175,25 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
     right: Rows<G>,
     same: readonly SameFields[],
   ) {
-    const object = encodeObject(kind, {
-      left: linkTo(left.expression.object),
-      right: linkTo(right.expression.object),
-      same: setOf(same.map(linkTo)),
-    });
-    const linked = new LinkedObjects([left, right], same);
-    super(object, linked, left, right);
-    this.same = object.data.same.map((sameFields) => linked.objectAt(sameFields, sameFieldsSchema));
-    if (this.same.length === 0)
+    const sameOnce = inSetOrder(same, ({ link }) => link);
+    if (sameOnce.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
-    for (const { data } of this.same) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
+    for (const { data } of sameOnce) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
+    super(left, right);
+    this.#kind = kind;
+    this.same = sameOnce;
+  }
+
+  get object(): TypedObject<DataOf<typeof rowsJoinedWhereKind>> {
+    return encodeObject(this.#kind, {
+      left: linkTo(this.left.expression.object),
+      right: linkTo(this.right.expression.object),
+      same: setOf(this.same.map(linkTo)),
+    });
+  }
+
+  protected override get linkedValues(): readonly LinkedValue[] {
+    return [...super.linkedValues, ...this.same.map(linkedValueOf)];
   }
 }
 

@@ -17,11 +17,11 @@ import { TableQueryable } from "@estoc/table";
 import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
-import { cardFragmentOf } from "../../src/card-link.ts";
-import { makeCardAtService } from "../../src/start.ts";
+import { cardFragmentOf } from "../../../src/card-link.ts";
+import { makeCardAtService } from "../../../src/start.ts";
 import { startMailboxService } from "../service.ts";
 
-const root = fileURLToPath(new URL("../..", import.meta.url));
+const root = fileURLToPath(new URL("../../..", import.meta.url));
 
 let serviceOrigin: string;
 let builtPages: string;

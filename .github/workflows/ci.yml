@@ -26,4 +26,4 @@ jobs:
       - run: pnpm --filter @estoc/explorer-web exec playwright install --with-deps --only-shell chromium
       - run: pnpm exec biome ci
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm test:all

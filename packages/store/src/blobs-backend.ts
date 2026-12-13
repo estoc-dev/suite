@@ -26,8 +26,6 @@ function* sqlPutting(blobs: Iterable<Bytes<unknown>>): Iterable<Sql> {
 }
 
 /**
- * - why: the bytes of a blob are kept as given and not hashed here; the store hashes what it reads
- *   back, so a file that was damaged makes reading fail.
  * - must: what puts blobs in the file without a store, as what copies one file to another does, is
  *   trusted with the Records among them.
  * - must: join stores by writing bundles from one to another, not by copying their files; a file

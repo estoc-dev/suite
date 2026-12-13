@@ -20,7 +20,8 @@ export type Link<T> = `sha256:${string}` & { readonly [target]?: T };
  *   too, and a part of the bytes of an object is no such object.
  */
 export class Bytes<T = never> {
-  // why: keeps a link beside bytes it was not worked out of from passing as these where the types are checked.
+  // why: keeps an object written of a link and bytes, or a value typed `Bytes` spread with another link, from
+  // passing as one where the types are checked.
   declare private readonly [marksBytes]: true;
   readonly bytes: Uint8Array;
   readonly link: Link<T>;

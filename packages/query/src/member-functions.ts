@@ -1,6 +1,5 @@
 import {
   type Bytes,
-  blobsOf,
   encodeObject,
   LinkValue,
   objectFitting,
@@ -25,15 +24,15 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract readonly membersTaken: Members;
   abstract readonly membersGiven: Members;
   readonly object: TypedObject<D>;
-  readonly #linked: LinkedObjects;
+  readonly #linkedObjects: LinkedObjects;
 
   constructor(object: TypedObject<D>, linked: LinkedObjects) {
     this.object = object;
-    this.#linked = linked;
+    this.#linkedObjects = linked;
   }
 
   get blobs(): Bytes<unknown>[] {
-    return [...blobsOf(this.object), ...this.#linked.blobsLinkedBy(this.object)];
+    return this.#linkedObjects.blobsWith(this.object);
   }
 
   /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */

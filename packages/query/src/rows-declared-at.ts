@@ -45,8 +45,8 @@ const kindNamedBy = <T>(kinds: { readonly [of: string]: Kind<T> }, kind: Link<un
   Object.values(kinds).find(({ schema }) => schema.link === kind);
 
 /**
- * why: a blob that is none of what is told apart here is left out and not refused, as the rows of the kind
- * refuse a link that leads to none of what they read at it.
+ * why: a blob that is none of what is told apart here is left out and not refused, as the constructor of each
+ * kind refuses a link that leads to none of what it reads at it.
  */
 async function objectsLinkedBy(
   reader: Reader,

@@ -98,20 +98,22 @@ function tableOfMembersGivenOfEachBlob(
     name,
     // why: a member is kept under the blob it is given of beside its own link, since what reads the members
     // given of some blobs alone tells them by the blob, and a member may be given of more than one.
+    // why: a member is kept with no place of the blob it is given of. What is given of a blob is settled by its
+    // link, and the members given are read of the members of a collection read at a snapshot, so they are of
+    // that snapshot, whatever the table was filled with since.
     sqlMaking: sql`
       CREATE TABLE IF NOT EXISTS ${name} (
         input TEXT NOT NULL,
-        ${columnOf()} TEXT NOT NULL,
-        place INTEGER NOT NULL
+        ${columnOf()} TEXT NOT NULL
         ${columnsOf(membersGiven)},
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
-    async sqlKeepingRowsOf(blob, place, reader) {
+    async sqlKeepingRowsOf(blob, _place, reader) {
       const given = await membersGivenOf(blob, reader);
       return given.map(
         (member) => sql`
-          INSERT OR IGNORE INTO ${name} (input, ${columnOf()}, place ${columnsOf(membersGiven)})
-          VALUES (${blob}, ${member.link}, ${place} ${valuesOf(membersGiven, member)})`,
+          INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(membersGiven)})
+          VALUES (${blob}, ${member.link} ${valuesOf(membersGiven, member)})`,
       );
     },
   };

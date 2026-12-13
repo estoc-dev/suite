@@ -1,4 +1,4 @@
-import { type Bytes, blobsOf, type TypedObject, type ValueMap } from "@estoc/object";
+import type { Bytes, TypedObject, ValueMap } from "@estoc/object";
 import type { RowsExpression } from "./expression.ts";
 import type { LinkedObjects } from "./linked-objects.ts";
 import type { Members } from "./members.ts";
@@ -15,24 +15,19 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly members: Members;
   readonly object: TypedObject<D>;
-  readonly #linked: LinkedObjects;
+  readonly #linkedObjects: LinkedObjects;
 
   constructor(object: TypedObject<D>, linked: LinkedObjects) {
     this.object = object;
-    this.#linked = linked;
+    this.#linkedObjects = linked;
   }
 
   get rowsRead(): readonly RowsExpression[] {
-    return this.#linked.rowsLinkedBy(this.object);
+    return this.#linkedObjects.rowsLinkedBy(this.object);
   }
 
-  /**
-   * why: rows are declared with a link they are compared with as that link alone, so what it leads to is
-   * not gathered by way of it.
-   */
   get blobs(): Bytes<unknown>[] {
-    const blobs = [...blobsOf(this.object), ...this.#linked.blobsLinkedBy(this.object)];
-    return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
+    return this.#linkedObjects.blobsWith(this.object);
   }
 
   abstract rowsLinkedAt(field: string): RowsExpression | undefined;

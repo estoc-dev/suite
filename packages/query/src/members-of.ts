@@ -8,10 +8,6 @@ import { isWithin, type Members, membersTold } from "./members.ts";
 
 const membersOfKind = schema("Members Of", { collection: link(), function: link() });
 
-/**
- * why: the function is given each member alone, and not the collection, so what is given of a union is what is
- * given of each collection put together.
- */
 class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
   readonly of = "membersOf";
   readonly collection: RowsExpression;

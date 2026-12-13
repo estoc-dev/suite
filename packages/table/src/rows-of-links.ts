@@ -26,18 +26,14 @@ function sqlMembersGivenAmong(
   membersGiven: Members,
   statement: Statement,
 ): Sql {
-  const given = sql`${statement.nameTable(table)} given`;
-  const fields = [
+  const columns = [
     sql`given.${columnOf()}`,
     ...fieldNamesOfMembers(membersGiven).map((fieldName) => sql`given.${columnOf(fieldName)}`),
+    ...statement.keysOf(groupsReadBy(collection), verbatim("linkRow")),
   ];
-  const isHeld = sql`given.place <= ${statement.blobCount}`;
-  if (collection.of === "heldBlobs") return sql`SELECT DISTINCT ${joined(fields, ", ")} FROM ${given} WHERE ${isHeld}`;
-  const columns = [...fields, ...statement.keysOf(groupsReadBy(collection), verbatim("linkRow"))];
   return sql`
-    SELECT DISTINCT ${joined(columns, ", ")} FROM ${given}
-    JOIN (${sqlLinksHeldBy(collection, statement)}) linkRow ON linkRow.${columnOf()} = given.input
-    WHERE ${isHeld}`;
+    SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameTable(table)} given
+    JOIN (${sqlLinksHeldBy(collection, statement)}) linkRow ON linkRow.${columnOf()} = given.input`;
 }
 
 export function sqlMembersOf(expression: MembersOf, statement: Statement): Sql {

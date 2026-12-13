@@ -85,13 +85,19 @@ export class LinkedObjects {
     return Array.from(linksIn(data)).flatMap((link) => this.#rows.get(link) ?? []);
   }
 
-  blobsLinkedBy({ data }: TypedObject): Bytes<unknown>[] {
-    return Array.from(linksIn(data)).flatMap<Bytes<unknown>>((link) => {
+  /**
+   * why: rows are declared with a link they are compared with as that link alone, so what it leads to is
+   * not gathered by way of it.
+   */
+  blobsWith(object: TypedObject): Bytes<unknown>[] {
+    const linked = Array.from(linksIn(object.data)).flatMap<Bytes<unknown>>((link) => {
       const declared = this.#rows.get(link) ?? this.#functions.get(link);
       if (declared !== undefined) return declared.blobs;
-      const object = this.#objects.get(link);
-      return object === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(object);
+      const linkedObject = this.#objects.get(link);
+      return linkedObject === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(linkedObject);
     });
+    const blobs = [...blobsOf(object), ...linked];
+    return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
   }
 }
 
@@ -108,7 +114,7 @@ export interface Kind<T> {
 
 export function kindOf<D extends ValueMap, T>(
   schema: SchemaObject<D>,
-  Declared: new (object: TypedObject<D>, linked: LinkedObjects) => T,
+  Declaration: new (object: TypedObject<D>, linked: LinkedObjects) => T,
   schemasLinked: readonly SchemaObject[] = [],
 ): Kind<T> {
   return {
@@ -116,7 +122,7 @@ export function kindOf<D extends ValueMap, T>(
     schemasLinked,
     async declaredBy(blob, linkedBy) {
       const object = new TypedObject(blob, schema);
-      return new Declared(object, await linkedBy(object));
+      return new Declaration(object, await linkedBy(object));
     },
   };
 }

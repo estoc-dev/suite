@@ -5,7 +5,6 @@ import {
   type Link,
   objectFormat,
   type Reader,
-  type TypedObject,
   UntypedObject,
   untypedObjectOf,
 } from "@estoc/object";
@@ -55,12 +54,13 @@ export function recordsOf(
     if (blob === undefined) {
       throw new RefusedBatch(`${statement} is recorded but is not among the blobs of the batch`);
     }
+    let object: UntypedObject;
     try {
-      new UntypedObject(blob);
+      object = new UntypedObject(blob);
     } catch (cause) {
       throw new RefusedBatch(`${statement} is recorded but is not an object`, { cause });
     }
-    records.push(recordOf(statement as Link<TypedObject>));
+    records.push(recordOf(object.link));
   }
   return records;
 }

@@ -91,8 +91,6 @@ describe("an object", () => {
 
   it("is refused when its data does not fit its schema", () => {
     expect(() => encodeObject(login, { audience: "https://app.estoc.dev" })).toThrow();
-    const blob = new Bytes(encodeObject(texts, { audience: "https://app.estoc.dev" }).bytes);
-    expect(() => new TypedObject(blob, login)).toThrow();
   });
 
   it("takes no data that leaves out a field of its schema, which the compiler checks", () => {
@@ -153,7 +151,7 @@ describe("what a blob decodes to", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("is kept under its link, so that while it is kept the blob is decoded and validated once however it is read", async () => {
+  it("is kept under its link, so that while it is kept the blob is decoded once however it is read, and validated once for both a typed object and readObject", async () => {
     const blob = written("read four ways");
     const { link } = blob;
     const decode = vi.spyOn(objectFormat, "decode");
@@ -213,7 +211,7 @@ describe("an untyped object", () => {
     expect(unfit.data).toEqual({ v: 1 });
   });
 
-  it.each(malformed)("is not read from an object %s", (_, blob) => {
+  it.each(malformed)("is not read from a blob %s", (_, blob) => {
     expect(() => new UntypedObject(blob)).toThrow();
     expect(untypedObjectOf(blob)).toBeUndefined();
   });

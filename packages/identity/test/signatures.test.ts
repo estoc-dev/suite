@@ -28,7 +28,7 @@ import {
   signatureSchema,
   solanaOffchain,
 } from "../src/index.ts";
-import { blobOf, byLink as blobsByLink, dataOf, schemaLinkOf, schemes } from "./fixtures.ts";
+import { blobOf, byLink as blobsByLink, dataOf, kindOf, schemes } from "./fixtures.ts";
 
 const { identities, signatures, publish } = identityKit;
 const verified = async (bytes: Bytes<never>, blobs: Reader = new Map()) =>
@@ -37,7 +37,7 @@ const verified = async (bytes: Bytes<never>, blobs: Reader = new Map()) =>
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 const written = (signature: Signature, data: ValueMap) =>
-  new Bytes(objectFormat.encode(new ObjectValue(schemaLinkOf(signature), data)));
+  new Bytes(objectFormat.encode(new ObjectValue(kindOf(signature), data)));
 const rewritten = (signature: Signature, change: ValueMap) => written(signature, { ...dataOf(signature), ...change });
 const linksOf = (blobs: readonly Bytes<unknown>[]) => blobs.map((blob) => blob.link);
 const byLink = (...identities: SignedIdentityObject[]) => blobsByLink(identities.flatMap(({ blobs }) => blobs));

@@ -5,8 +5,8 @@ import { decodeBundle, encodeBundle } from "../src/index.ts";
 const bytesOf = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
 const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-// why: the objects are made with `objectFormat` alone, to a schema that is text, so that the bytes
-// written out below turn on the object format alone.
+// why: the objects are made with `objectFormat` alone, with a kind that is plain text rather than a
+// schema, so that the bytes written out below do not turn on how a schema is encoded.
 const anything = new Bytes(new TextEncoder().encode("Anything"));
 const hello = new Bytes(objectFormat.encode(new ObjectValue(anything.link, { text: "hello" })));
 const image = new Bytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));

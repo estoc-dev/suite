@@ -79,10 +79,6 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
     this.members = members;
   }
 
-  /**
-   * why: rows put together link to those that each of them links to, put together as well, which one union
-   * holds only where each of them tells those and a union of them may be declared.
-   */
   rowsLinkedAt(field: string): RowsExpression | undefined {
     const [first, ...others] = this.rows.map((rows) => rows.rowsLinkedAt(field));
     if (first === undefined) return undefined;

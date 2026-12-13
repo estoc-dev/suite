@@ -67,7 +67,7 @@ describe("an index over records", () => {
 
 describe("an index over written objects", () => {
   const writtenNames = rowsOverObjects(
-    recordedWrittenObjects.linksAt("object"),
+    recordedWrittenObjects.blobsLinkedAt("object"),
     cardSchema,
     namedSchema,
     ({ data }) => [{ name: data.name, at: 0 }],
@@ -113,10 +113,15 @@ describe("an index over written objects", () => {
 
   it("gives of a later snapshot the rows of what was recorded since, among statements of other schemas, and runs its function once on each object", async () => {
     const readNames: string[] = [];
-    const index = rowsOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => {
-      readNames.push(data.name);
-      return [{ name: data.name, at: 0 }];
-    });
+    const index = rowsOverObjects(
+      recordedWrittenObjects.blobsLinkedAt("object"),
+      cardSchema,
+      namedSchema,
+      ({ data }) => {
+        readNames.push(data.name);
+        return [{ name: data.name, at: 0 }];
+      },
+    );
     const queryable = newQueryable();
     const [alice, bob] = [card("Alice"), card("Bob")];
     await queryable.store.commit({
@@ -133,9 +138,12 @@ describe("an index over written objects", () => {
   });
 
   it("gives the rows of an object once that was written again, which is recorded with the time of each", async () => {
-    const index = rowsOverObjects(recordedWrittenObjects.linksAt("object"), cardSchema, namedSchema, ({ data }) => [
-      { name: data.name, at: 0 },
-    ]);
+    const index = rowsOverObjects(
+      recordedWrittenObjects.blobsLinkedAt("object"),
+      cardSchema,
+      namedSchema,
+      ({ data }) => [{ name: data.name, at: 0 }],
+    );
     const queryable = newQueryable();
     const alice = card("Alice");
     await queryable.store.commit({ roots: [alice.link], blobs: [alice, ...cardSchema.blobs] });
@@ -187,6 +195,8 @@ describe("the Written Objects among the records", () => {
     });
     await queryable.store.commit(writtenObjectsOf([alice.link, image.link], 1));
     await queryable.store.commit(writtenObjectsOf([alice.link], 2));
-    expect(await linksIn(queryable, recordedWrittenObjects.linksAt("object"))).toEqual([alice.link, image.link].sort());
+    expect(await linksIn(queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual(
+      [alice.link, image.link].sort(),
+    );
   });
 });

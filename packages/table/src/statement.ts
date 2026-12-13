@@ -9,8 +9,8 @@ import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinked } from "./row-link.ts";
-import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-links.ts";
-import { sqlLinksAt, sqlRowsTaken } from "./taken-fields.ts";
+import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
+import { sqlMembersLinkedAt, sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
 
 /**
@@ -85,8 +85,8 @@ function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
       return sqlRowsOfFunction(expression, statement);
     case "linkRows":
       return sqlLinked(expression, sqlLinkRows(expression, statement));
-    case "linksAt":
-      return sqlLinksAt(expression, statement);
+    case "membersLinkedAt":
+      return sqlMembersLinkedAt(expression, statement);
     case "rowsUnion":
       return sqlRowsPutTogether(
         expression,

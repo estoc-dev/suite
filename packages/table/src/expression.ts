@@ -45,7 +45,7 @@ function isHeldInBlobs(expression: RowsExpression): boolean {
     case "membersOf":
       if (readsFieldsBesideLinks(expression)) return isHeldInBlobs(expression.collection);
       return givesBlobsTaken(expression.memberFunction);
-    case "linksAt":
+    case "membersLinkedAt":
       return linksToBlobsAt(expression.rows, expression.object.data.field);
     case "rowsOfEachGroup":
       return isHeldInBlobs(expression.rows);
@@ -68,7 +68,7 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
   switch (rows.of) {
     case "membersOf":
       return !readsFieldsBesideLinks(rows) || linksToBlobsAt(rows.collection, field);
-    case "linksAt": {
+    case "membersLinkedAt": {
       const rowsRead = rows.rows.rowsLinkedAt(rows.object.data.field);
       return rowsRead !== undefined && linksToBlobsAt(rowsRead, field);
     }
@@ -115,16 +115,16 @@ function requireBlobsLinkedAt(rows: RowsExpression, field: string, reading: stri
     );
 }
 
-function requireBlobsAmong(links: RowsExpression, reading: string): void {
-  if (isHeldInBlobs(links)) return;
-  if (links.of !== "linksAt")
+function requireBlobsAmong(collection: RowsExpression, reading: string): void {
+  if (isHeldInBlobs(collection)) return;
+  if (collection.of !== "membersLinkedAt")
     throw new Error(
-      `${reading} ${membersTold(links.members)} that are not told to be blobs held, and tables do not read those`,
+      `${reading} ${membersTold(collection.members)} that are not told to be blobs held, and tables do not read those`,
     );
-  const told = `${reading} what ${membersTold(links.rows.members)} link to under ${links.object.data.field}`;
+  const told = `${reading} what ${membersTold(collection.rows.members)} link to under ${collection.object.data.field}`;
   throw new Error(
-    links.members.of === "rows"
-      ? `${told}, which are ${membersTold(links.members)} not told to be blobs held, and tables do not read those`
+    collection.members.of === "rows"
+      ? `${told}, which are ${membersTold(collection.members)} not told to be blobs held, and tables do not read those`
       : `${told}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
   );
 }
@@ -185,7 +185,7 @@ function requireStatementOf(expression: RowsExpression): void {
       requireMembersGivenOfBlobs(expression);
       break;
     case "rowsOfFunction":
-      requireBlobsAmong(expression.links, `${membersTold(expression.members)} are given of`);
+      requireBlobsAmong(expression.collection, `${membersTold(expression.members)} are given of`);
       break;
     case "rowsOfEachGroup":
       requireGroupRead(expression);

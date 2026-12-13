@@ -7,7 +7,7 @@ import { type VerifiedSignatureData, verifiedSignatureFields, verifiedSignatureS
 
 const signerSchema = schema("Signer", { identity: link(), key: link() });
 
-const identitiesOfVersions = identityVersions.linksAt("identity").rowsOf(identitySchema);
+const identitiesOfVersions = identityVersions.blobsLinkedAt("identity").rowsOf(identitySchema);
 
 const signers = identitiesOfVersions
   .rowsTaking(signerSchema, (taking) => [taking.link("identity"), taking.field("key", "root")])

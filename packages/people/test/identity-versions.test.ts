@@ -110,7 +110,7 @@ describe("the index of identity versions", () => {
 });
 
 describe("the identity versions over links", () => {
-  const recordedVersions = identityVersionsOver(recordedWrittenObjects.linksAt("object"));
+  const recordedVersions = identityVersionsOver(recordedWrittenObjects.blobsLinkedAt("object"));
 
   it("hold the row of a Signed Identity given, and none of one that is held and not given", async () => {
     const recordedVersion = await publish(signer(ed25519, 7), { at: 1_000 });

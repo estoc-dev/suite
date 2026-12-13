@@ -14,7 +14,7 @@ const noteSchema = schema("Note", { text: string() });
 const listedSchema = schema("Listed", { text: string(), note: link() });
 
 const listedNotes = rowsOverObjects(
-  recordedWrittenObjects.linksAt("object"),
+  recordedWrittenObjects.blobsLinkedAt("object"),
   noteSchema,
   listedSchema,
   ({ link, data }) => [{ text: data.text, note: new LinkValue(link) }],

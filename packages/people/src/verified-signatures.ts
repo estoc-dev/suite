@@ -45,6 +45,6 @@ export function verifiedSignaturesOver(blobs: Blobs): Rows<VerifiedSignatureData
 
 export function verifiedSignaturesOf(schema: SchemaObject, blobs: Blobs): Rows<VerifiedSignatureData> {
   return verifiedSignaturesOver(
-    blobs.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).linksAt("left"),
+    blobs.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).blobsLinkedAt("left"),
   );
 }

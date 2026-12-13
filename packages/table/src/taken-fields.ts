@@ -39,9 +39,9 @@ export function sqlRowsTaken(expression: RowsTaken, statement: Statement): Sql {
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows)} read`;
 }
 
-type LinksAt = Extract<RowsExpression, { readonly of: "linksAt" }>;
+type MembersLinkedAt = Extract<RowsExpression, { readonly of: "membersLinkedAt" }>;
 
-export function sqlLinksAt(expression: LinksAt, statement: Statement): Sql {
+export function sqlMembersLinkedAt(expression: MembersLinkedAt, statement: Statement): Sql {
   const { field } = expression.object.data;
   const columns = [
     sql`read.${columnOf(field)} AS ${columnOf()}`,

@@ -16,7 +16,7 @@ const writtenCardSchema = schema("Written Card", {
 
 export type WrittenCardData = DataOf<typeof writtenCardSchema>;
 
-const honoredCards = honoredCardsAmong(recordedWrittenObjects.linksAt("object"));
+const honoredCards = honoredCardsAmong(recordedWrittenObjects.blobsLinkedAt("object"));
 
 /**
  * - why: not only the cards of an identity that the store records a Secret Key of, as `actorFor`

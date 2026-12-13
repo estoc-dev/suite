@@ -57,7 +57,7 @@ async function readingOf(queryable: Queryable, rows: Rows<VerifiedSignatureData>
 }
 
 describe("the verified signatures over links", () => {
-  const recordedSignatures = verifiedSignaturesOver(recordedWrittenObjects.linksAt("object"));
+  const recordedSignatures = verifiedSignaturesOver(recordedWrittenObjects.blobsLinkedAt("object"));
 
   it("hold the identifier that signed, the Signed Identity that signed it, the Signature and what it signs, of each Signature given, whatever it signs", async () => {
     const noteSignature = await signatureBy(31, note);
@@ -131,7 +131,7 @@ describe("the verified signatures of a schema", () => {
       [...recordedSignature.blobs, ...unrecordedSignature.blobs],
     );
     await queryable.store.commit(writtenObjectsOf([recordedSignature.link], 1));
-    const recordedNoteSignatures = verifiedSignaturesOf(noteSchema, recordedWrittenObjects.linksAt("object"));
+    const recordedNoteSignatures = verifiedSignaturesOf(noteSchema, recordedWrittenObjects.blobsLinkedAt("object"));
     expect(await readingOf(queryable, recordedNoteSignatures)).toEqual([rowOf(recordedSignature)]);
   });
 

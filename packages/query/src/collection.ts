@@ -20,8 +20,8 @@ import { rowSchemaOf } from "./members.ts";
 import { membersOf } from "./members-of.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
-import { linkRows, rowsOfFunction } from "./rows-of-links.ts";
-import { linkedRowsAt, linksAt, rowsTaking } from "./taken-fields.ts";
+import { linkRows, rowsOfFunction } from "./rows-of-collection.ts";
+import { linkedRowsAt, membersLinkedAt, rowsTaking } from "./taken-fields.ts";
 import { type LinkedByItemsAt, rowsUnnestedAt, type UnnestedRowData } from "./unnesting.ts";
 import type { ComparedValue } from "./value-objects.ts";
 
@@ -320,8 +320,8 @@ export class Rows<out F extends ValueMap> extends Objects {
    *   the store recorded may link to what a stranger sent. Where it has to be a statement of the
    *   store, ask whether a Record links to it.
    */
-  linksAt<N extends LinkedField<F>>(field: N): Blobs {
-    return new Blobs(linksAt(this.expression, field));
+  blobsLinkedAt<N extends LinkedField<F>>(field: N): Blobs {
+    return new Blobs(membersLinkedAt(this.expression, field));
   }
 
   rowsLinkedAt<N extends FieldGiving<F, LinkValue<Bytes<unknown>>>>(field: N): CollectionOf<MemberLinkedBy<F[N]>> {
@@ -377,4 +377,4 @@ export const placedBlobs: Rows<PlacedBlobData> = new Rows(placedBlobRows);
  */
 export const heldObjects: Objects = heldBlobs.objects();
 
-export const recordedStatements: Blobs = heldBlobs.rowsOf(recordSchema).linksAt("object");
+export const recordedStatements: Blobs = heldBlobs.rowsOf(recordSchema).blobsLinkedAt("object");

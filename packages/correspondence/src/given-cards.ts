@@ -19,7 +19,7 @@ const givenCardSchema = schema("Given Card", {
 
 export type GivenCardData = DataOf<typeof givenCardSchema>;
 
-const honoredCards = honoredCardsAmong(messages.linksAt("body"));
+const honoredCards = honoredCardsAmong(messages.blobsLinkedAt("body"));
 
 /**
  * - why: joined where the signer of the message is the identity of the card as well as where the body

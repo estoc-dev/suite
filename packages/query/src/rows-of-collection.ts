@@ -8,12 +8,14 @@ import { type Members, rowMembersOf } from "./members.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
 
-abstract class RowsOfLinks<D extends ValueMap & { readonly links: LinkValue<unknown> }> extends DeclaredRows<D> {
-  readonly links: RowsExpression;
+abstract class RowsOfCollection<
+  D extends ValueMap & { readonly collection: LinkValue<unknown> },
+> extends DeclaredRows<D> {
+  readonly collection: RowsExpression;
 
   constructor(object: TypedObject<D>, linked: LinkedObjects) {
     super(object, linked);
-    this.links = linked.rowsAt(object.data.links);
+    this.collection = linked.rowsAt(object.data.collection);
   }
 
   rowsLinkedAt(_field: string): RowsExpression | undefined {
@@ -21,13 +23,13 @@ abstract class RowsOfLinks<D extends ValueMap & { readonly links: LinkValue<unkn
   }
 }
 
-const rowsOfFunctionKind = schema("Rows Of Function", { links: link(), name: string(), rowSchema: link() });
+const rowsOfFunctionKind = schema("Rows Of Function", { collection: link(), name: string(), rowSchema: link() });
 
 /**
  * why: holds the name and not the function, since a queryable keeps the rows of a blob under the name and
  * runs the function its `FunctionTable` holds under it.
  */
-class RowsOfFunction extends RowsOfLinks<DataOf<typeof rowsOfFunctionKind>> {
+class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>> {
   readonly of = "rowsOfFunction";
   readonly rowSchema: SchemaObject;
   readonly members: Members;
@@ -40,35 +42,38 @@ class RowsOfFunction extends RowsOfLinks<DataOf<typeof rowsOfFunctionKind>> {
   }
 }
 
-const linkRowsKind = schema("Link Rows", { links: link() });
+const linkRowsKind = schema("Link Rows", { collection: link() });
 
 /** why: a row for each member, so that a collection of members that hold no fields is ordered and joined by the link. */
-class LinkRows extends RowsOfLinks<DataOf<typeof linkRowsKind>> {
+class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
   readonly of = "linkRows";
   readonly members = rowMembersOf(linkSchema);
 
   override rowsLinkedAt(field: string): RowsExpression | undefined {
-    return field === "link" ? this.links : undefined;
+    return field === "link" ? this.collection : undefined;
   }
 }
 
 export type { LinkRows, RowsOfFunction };
 
-export const kindsOfRowsOfLinks = {
+export const kindsOfRowsOfCollection = {
   rowsOfFunction: kindOf(rowsOfFunctionKind, RowsOfFunction),
   linkRows: kindOf(linkRowsKind, LinkRows),
 };
 
 export function rowsOfFunction<F extends ValueMap>(
-  links: RowsExpression,
+  collection: RowsExpression,
   { name, rows }: NamedFunction<F>,
 ): RowsOfFunction {
   return new RowsOfFunction(
-    encodeObject(rowsOfFunctionKind, { links: linkTo(links.object), name, rowSchema: linkTo(rows) }),
-    new LinkedObjects([links], [], [rows]),
+    encodeObject(rowsOfFunctionKind, { collection: linkTo(collection.object), name, rowSchema: linkTo(rows) }),
+    new LinkedObjects([collection], [], [rows]),
   );
 }
 
-export function linkRows(links: RowsExpression): LinkRows {
-  return new LinkRows(encodeObject(linkRowsKind, { links: linkTo(links.object) }), new LinkedObjects([links]));
+export function linkRows(collection: RowsExpression): LinkRows {
+  return new LinkRows(
+    encodeObject(linkRowsKind, { collection: linkTo(collection.object) }),
+    new LinkedObjects([collection]),
+  );
 }

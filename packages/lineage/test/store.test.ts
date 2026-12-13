@@ -25,7 +25,7 @@ const headSchema = schema("Head", { of: link(), head: link<LineageNodeObject>() 
 type Head = DataOf<typeof headSchema>;
 type HeadIndex = Rows<Head>;
 
-const writtenObjects = recordedWrittenObjects.linksAt("object");
+const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
 
 const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterable<Head>) =>
   new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (closure) {

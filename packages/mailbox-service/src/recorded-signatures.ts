@@ -9,6 +9,6 @@ const recordedSignatureSchema = schema("Recorded signature", { object: link(), s
  * signature that the store holds may have no record, as one that came in with a bundle has none.
  */
 export const recordedSignatures = recordedWrittenObjects
-  .linksAt("object")
+  .blobsLinkedAt("object")
   .rowsOf(signatureSchema)
   .rowsTaking(recordedSignatureSchema, (taking) => [taking.field("object", "object"), taking.link("signature")]);

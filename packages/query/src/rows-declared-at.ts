@@ -19,7 +19,7 @@ import { type Kind, LinkedObjects } from "./linked-objects.ts";
 import { kindsOfMemberFunctions, type MemberFunction } from "./member-functions.ts";
 import { kindsOfMembersOf } from "./members-of.ts";
 import { kindsOfOrderedRows } from "./ordering.ts";
-import { kindsOfRowsOfLinks } from "./rows-of-links.ts";
+import { kindsOfRowsOfCollection } from "./rows-of-collection.ts";
 import { kindsOfTakenRows } from "./taken-fields.ts";
 import { kindsOfUnnestedRows } from "./unnesting.ts";
 
@@ -28,7 +28,7 @@ const kindsOfRows: {
 } = {
   ...kindsOfBlobRows,
   ...kindsOfMembersOf,
-  ...kindsOfRowsOfLinks,
+  ...kindsOfRowsOfCollection,
   ...kindsOfKeptRows,
   ...kindsOfTakenRows,
   ...kindsOfJoinedRows,

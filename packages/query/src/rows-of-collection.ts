@@ -38,6 +38,7 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>>
   readonly name: string;
   readonly rowSchema: SchemaObject;
   readonly members: Members;
+  readonly object: TypedObject<DataOf<typeof rowsOfFunctionKind>>;
 
   constructor(collection: Blobs, name: string, rowSchema: SchemaObject) {
     requireFieldIn(rowSchema);
@@ -45,13 +46,10 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>>
     this.name = name;
     this.rowSchema = rowSchema;
     this.members = rowMembersOf(rowSchema);
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsOfFunctionKind>> {
-    return encodeObject(rowsOfFunctionKind, {
-      collection: linkTo(this.collection.expression.object),
-      name: this.name,
-      rowSchema: linkTo(this.rowSchema),
+    this.object = encodeObject(rowsOfFunctionKind, {
+      collection: linkTo(collection.expression.object),
+      name,
+      rowSchema: linkTo(rowSchema),
     });
   }
 
@@ -66,9 +64,11 @@ const linkRowsKind = schema("Link Rows", { collection: link() });
 class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
   readonly of = "linkRows";
   readonly members = rowMembersOf(linkSchema);
+  readonly object: TypedObject<DataOf<typeof linkRowsKind>>;
 
-  get object(): TypedObject<DataOf<typeof linkRowsKind>> {
-    return encodeObject(linkRowsKind, { collection: linkTo(this.collection.expression.object) });
+  constructor(collection: Blobs) {
+    super(collection);
+    this.object = encodeObject(linkRowsKind, { collection: linkTo(collection.expression.object) });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {

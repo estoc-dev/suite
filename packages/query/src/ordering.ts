@@ -46,18 +46,16 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<t
   readonly rows: Rows<F>;
   readonly members = rowMembersOf(orderedRowSchema);
   readonly by: readonly DirectedField[];
+  readonly object: TypedObject<DataOf<typeof rowsOrderedByKind>>;
 
   constructor(rows: Rows<F>, by: readonly DirectedField[]) {
     for (const directedField of by) fieldOf(rows.rowSchema, directedField.object.data.field);
     super();
     this.rows = rows;
     this.by = by;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsOrderedByKind>> {
-    return encodeObject(rowsOrderedByKind, {
-      rows: linkTo(this.rows.expression.object),
-      by: this.by.map(({ object }) => linkTo(object)),
+    this.object = encodeObject(rowsOrderedByKind, {
+      rows: linkTo(rows.expression.object),
+      by: by.map(({ object }) => linkTo(object)),
     });
   }
 

@@ -13,16 +13,16 @@ export const distinctGroupsOf = (groups: readonly RowsOfGroup[]): RowsOfGroup[] 
  * - why: a protected member, and the class of each kind exported as a type alone, so the compiler takes no
  *   object written out for rows declared.
  * - why: made of the collections, functions and objects they are declared of and of their other fields, and
- *   their object is written of those each time it is read, so rows hold what their object tells alone.
- *   The class of each kind holds each field that the object names, and a queryable reads them without
- *   checking them again.
- * - must: a kind gives among `linkedValues` each value its object links to, and among
- *   `collectionDependencies` each collection whose rows it reads.
+ *   their object is written of those as they are made, so rows hold what their object tells alone. The
+ *   class of each kind holds each field that the object names, and a queryable reads them without checking
+ *   them again.
+ * - must: a kind writes its object once its other fields are set, and gives among `linkedValues` each
+ *   value its object links to, and among `collectionDependencies` each collection whose rows it reads.
  */
 export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly members: Members;
-  abstract get object(): TypedObject<D>;
+  abstract readonly object: TypedObject<D>;
   protected abstract get linkedValues(): readonly LinkedValue[];
   abstract get collectionDependencies(): readonly Blobs[];
 

@@ -40,16 +40,14 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<
   readonly rows: Rows<F>;
   readonly field: string;
   readonly members = rowMembersOf(unnestedRowSchema);
+  readonly object: TypedObject<DataOf<typeof rowsUnnestedAtKind>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireLinksAt(rows.rowSchema, field);
     super();
     this.rows = rows;
     this.field = field;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsUnnestedAtKind>> {
-    return encodeObject(rowsUnnestedAtKind, { rows: linkTo(this.rows.expression.object), field: this.field });
+    this.object = encodeObject(rowsUnnestedAtKind, { rows: linkTo(rows.expression.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {

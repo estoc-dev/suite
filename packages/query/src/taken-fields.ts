@@ -76,6 +76,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
   readonly rowSchema: SchemaObject;
   readonly members: Members;
   readonly taken: readonly TakenField[];
+  readonly object: TypedObject<DataOf<typeof rowsTakingKind>>;
 
   constructor(rows: Rows<F>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
     const takenOnce = inSetOrder(taken, ({ object }) => object.link);
@@ -85,13 +86,10 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
     this.rowSchema = rowSchema;
     this.members = rowMembersOf(rowSchema);
     this.taken = takenOnce;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsTakingKind>> {
-    return encodeObject(rowsTakingKind, {
-      rows: linkTo(this.rows.expression.object),
-      rowSchema: linkTo(this.rowSchema),
-      taken: setOf(this.taken.map((takenField) => linkTo(takenField.object))),
+    this.object = encodeObject(rowsTakingKind, {
+      rows: linkTo(rows.expression.object),
+      rowSchema: linkTo(rowSchema),
+      taken: setOf(takenOnce.map((takenField) => linkTo(takenField.object))),
     });
   }
 
@@ -152,6 +150,7 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   readonly rows: Rows<F>;
   readonly field: string;
   readonly members: Members;
+  readonly object: TypedObject<DataOf<typeof membersLinkedAtKind>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireLinkAt(rows.rowSchema, field);
@@ -159,10 +158,7 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     this.rows = rows;
     this.field = field;
     this.members = rows.expression.rowsLinkedAt(field)?.expression.members ?? blobMembers;
-  }
-
-  get object(): TypedObject<DataOf<typeof membersLinkedAtKind>> {
-    return encodeObject(membersLinkedAtKind, { rows: linkTo(this.rows.expression.object), field: this.field });
+    this.object = encodeObject(membersLinkedAtKind, { rows: linkTo(rows.expression.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {

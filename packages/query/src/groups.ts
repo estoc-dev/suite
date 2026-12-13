@@ -27,15 +27,13 @@ const rowsOfGroupKind = schema("Rows Of Group", { rows: link(), field: string() 
 class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsOfGroupKind>, F> {
   readonly of = "rowsOfGroup";
   readonly field: string;
+  readonly object: TypedObject<DataOf<typeof rowsOfGroupKind>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireKeyAt(rows.rowSchema, field);
     super(rows);
     this.field = field;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsOfGroupKind>> {
-    return encodeObject(rowsOfGroupKind, { rows: linkTo(this.rows.expression.object), field: this.field });
+    this.object = encodeObject(rowsOfGroupKind, { rows: linkTo(rows.expression.object), field });
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {
@@ -50,6 +48,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   readonly group: Rows<F>;
   readonly rows: Blobs;
   readonly members: Members;
+  readonly object: TypedObject<DataOf<typeof rowsOfEachGroupKind>>;
 
   constructor(group: Rows<F>, rows: Blobs) {
     if (group.expression.of !== "rowsOfGroup")
@@ -60,12 +59,9 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     this.group = group;
     this.rows = rows;
     this.members = rows.expression.members;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsOfEachGroupKind>> {
-    return encodeObject(rowsOfEachGroupKind, {
-      group: linkTo(this.group.expression.object),
-      rows: linkTo(this.rows.expression.object),
+    this.object = encodeObject(rowsOfEachGroupKind, {
+      group: linkTo(group.expression.object),
+      rows: linkTo(rows.expression.object),
     });
   }
 

@@ -13,6 +13,7 @@ class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
   readonly collection: Blobs;
   readonly memberFunction: MemberFunction;
   readonly members: Members;
+  readonly object: TypedObject<DataOf<typeof membersOfKind>>;
 
   constructor(collection: Blobs, memberFunction: MemberFunction) {
     const { membersTaken, membersGiven } = memberFunction;
@@ -25,12 +26,9 @@ class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
     this.collection = collection;
     this.memberFunction = memberFunction;
     this.members = membersGiven;
-  }
-
-  get object(): TypedObject<DataOf<typeof membersOfKind>> {
-    return encodeObject(membersOfKind, {
-      collection: linkTo(this.collection.expression.object),
-      function: linkTo(this.memberFunction.object),
+    this.object = encodeObject(membersOfKind, {
+      collection: linkTo(collection.expression.object),
+      function: linkTo(memberFunction.object),
     });
   }
 

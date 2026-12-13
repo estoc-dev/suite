@@ -60,18 +60,16 @@ class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<type
   readonly of = "rowsJoinedAt";
   readonly field: string;
   readonly members = rowMembersOf(joinedRowSchema);
+  readonly object: TypedObject<DataOf<typeof rowsJoinedAtKind>>;
 
   constructor(left: Rows<F>, field: string, right: Blobs) {
     requireLinkAt(left.rowSchema, field);
     super(left, right);
     this.field = field;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsJoinedAtKind>> {
-    return encodeObject(rowsJoinedAtKind, {
-      left: linkTo(this.left.expression.object),
-      field: this.field,
-      right: linkTo(this.right.expression.object),
+    this.object = encodeObject(rowsJoinedAtKind, {
+      left: linkTo(left.expression.object),
+      field,
+      right: linkTo(right.expression.object),
     });
   }
 }
@@ -85,21 +83,17 @@ const rowsJoinedAtClosureOfKind = schema("Rows Joined At Closure Of", { left: li
  * reach, and joined rows are kept to the rows of others by joining them at `right`.
  */
 abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeof rowsJoinedAtLinksOfKind>> {
-  readonly #kind: SchemaObject<DataOf<typeof rowsJoinedAtLinksOfKind>>;
   readonly left: Rows<F>;
   readonly field: string;
   readonly members = rowMembersOf(joinedRowSchema);
+  readonly object: TypedObject<DataOf<typeof rowsJoinedAtLinksOfKind>>;
 
   constructor(kind: SchemaObject<DataOf<typeof rowsJoinedAtLinksOfKind>>, left: Rows<F>, field: string) {
     requireLinkAt(left.rowSchema, field);
     super();
-    this.#kind = kind;
     this.left = left;
     this.field = field;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsJoinedAtLinksOfKind>> {
-    return encodeObject(this.#kind, { left: linkTo(this.left.expression.object), field: this.field });
+    this.object = encodeObject(kind, { left: linkTo(left.expression.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
@@ -166,8 +160,8 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
   F,
   Rows<G>
 > {
-  readonly #kind: SchemaObject<DataOf<typeof rowsJoinedWhereKind>>;
   readonly same: readonly SameFields[];
+  readonly object: TypedObject<DataOf<typeof rowsJoinedWhereKind>>;
 
   constructor(
     kind: SchemaObject<DataOf<typeof rowsJoinedWhereKind>>,
@@ -180,15 +174,11 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
     for (const { data } of sameOnce) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
     super(left, right);
-    this.#kind = kind;
     this.same = sameOnce;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsJoinedWhereKind>> {
-    return encodeObject(this.#kind, {
-      left: linkTo(this.left.expression.object),
-      right: linkTo(this.right.expression.object),
-      same: setOf(this.same.map(linkTo)),
+    this.object = encodeObject(kind, {
+      left: linkTo(left.expression.object),
+      right: linkTo(right.expression.object),
+      same: setOf(sameOnce.map(linkTo)),
     });
   }
 

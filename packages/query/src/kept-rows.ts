@@ -66,19 +66,17 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof ro
   readonly of = "rowsWhere";
   readonly field: string;
   readonly value: ValueObject;
+  readonly object: TypedObject<DataOf<typeof rowsWhereKind>>;
 
   constructor(rows: Rows<F>, field: string, value: ValueObject) {
     requireFieldComparedWith(rows.rowSchema, field, value);
     super(rows);
     this.field = field;
     this.value = value;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsWhereKind>> {
-    return encodeObject(rowsWhereKind, {
-      rows: linkTo(this.rows.expression.object),
-      field: this.field,
-      value: linkTo(this.value.object),
+    this.object = encodeObject(rowsWhereKind, {
+      rows: linkTo(rows.expression.object),
+      field,
+      value: linkTo(value.object),
     });
   }
 
@@ -93,6 +91,7 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
   readonly of = "rowsUnion";
   readonly rows: readonly [Blobs, ...Blobs[]];
   readonly members: Members;
+  readonly object: TypedObject<DataOf<typeof rowsUnionKind>>;
 
   constructor(rows: readonly Blobs[]) {
     const [first, ...others] = inSetOrder(rows, (each) => each.expression.object.link);
@@ -103,10 +102,7 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
     super();
     this.rows = [first, ...others];
     this.members = members;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsUnionKind>> {
-    return encodeObject(rowsUnionKind, { rows: setOf(this.rows.map((each) => linkTo(each.expression.object))) });
+    this.object = encodeObject(rowsUnionKind, { rows: setOf(this.rows.map((each) => linkTo(each.expression.object))) });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
@@ -140,6 +136,7 @@ class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof r
   readonly field: string;
   readonly start: number;
   readonly end: number;
+  readonly object: TypedObject<DataOf<typeof rowsWithinKind>>;
 
   constructor(rows: Rows<F>, field: string, start: number, end: number) {
     requireIntegerAt(rows.rowSchema, field);
@@ -149,11 +146,7 @@ class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof r
     this.field = field;
     this.start = start;
     this.end = end;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsWithinKind>> {
-    const { field, start, end } = this;
-    return encodeObject(rowsWithinKind, { rows: linkTo(this.rows.expression.object), field, start, end });
+    this.object = encodeObject(rowsWithinKind, { rows: linkTo(rows.expression.object), field, start, end });
   }
 }
 
@@ -177,17 +170,14 @@ class RowsAtMost<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof r
   readonly of = "rowsAtMost";
   readonly field: string;
   readonly boundField: string;
+  readonly object: TypedObject<DataOf<typeof rowsAtMostKind>>;
 
   constructor(rows: Rows<F>, field: string, boundField: string) {
     requireFieldsOfOneType(rows.rowSchema, field, boundField);
     super(rows);
     this.field = field;
     this.boundField = boundField;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsAtMostKind>> {
-    const { field, boundField } = this;
-    return encodeObject(rowsAtMostKind, { rows: linkTo(this.rows.expression.object), field, boundField });
+    this.object = encodeObject(rowsAtMostKind, { rows: linkTo(rows.expression.object), field, boundField });
   }
 }
 
@@ -201,15 +191,13 @@ const rowsLackingKind = schema("Rows Lacking", { rows: link(), field: string() }
 class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsLackingKind>, F> {
   readonly of = "rowsLacking";
   readonly field: string;
+  readonly object: TypedObject<DataOf<typeof rowsLackingKind>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireOptionalAt(rows.rowSchema, field);
     super(rows);
     this.field = field;
-  }
-
-  get object(): TypedObject<DataOf<typeof rowsLackingKind>> {
-    return encodeObject(rowsLackingKind, { rows: linkTo(this.rows.expression.object), field: this.field });
+    this.object = encodeObject(rowsLackingKind, { rows: linkTo(rows.expression.object), field });
   }
 }
 

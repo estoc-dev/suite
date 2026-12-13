@@ -24,7 +24,7 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly membersTaken: Members;
   abstract readonly membersGiven: Members;
-  abstract get object(): TypedObject<D>;
+  abstract readonly object: TypedObject<D>;
   protected abstract get linkedValues(): readonly LinkedValue[];
 
   get blobs(): Bytes<unknown>[] {
@@ -42,10 +42,7 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof objectOfBlobKind>> {
   readonly membersTaken = blobMembers;
   readonly membersGiven = objectMembers;
   protected readonly linkedValues = [];
-
-  get object(): TypedObject<DataOf<typeof objectOfBlobKind>> {
-    return encodeObject(objectOfBlobKind, {});
-  }
+  readonly object = encodeObject(objectOfBlobKind, {});
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);
@@ -60,15 +57,13 @@ class RowOfSchema extends DeclaredFunction<DataOf<typeof rowOfSchemaKind>> {
   readonly membersTaken = blobMembers;
   readonly rowSchema: SchemaObject;
   readonly membersGiven: Members;
+  readonly object: TypedObject<DataOf<typeof rowOfSchemaKind>>;
 
   constructor(rowSchema: SchemaObject) {
     super();
     this.rowSchema = rowSchema;
     this.membersGiven = rowMembersOf(rowSchema);
-  }
-
-  get object(): TypedObject<DataOf<typeof rowOfSchemaKind>> {
-    return encodeObject(rowOfSchemaKind, { rowSchema: linkTo(this.rowSchema) });
+    this.object = encodeObject(rowOfSchemaKind, { rowSchema: linkTo(rowSchema) });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
@@ -92,10 +87,7 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObje
   readonly membersTaken = objectMembers;
   readonly membersGiven = rowMembersOf(heldObjectSchema);
   protected readonly linkedValues = [];
-
-  get object(): TypedObject<DataOf<typeof heldObjectOfObjectKind>> {
-    return encodeObject(heldObjectOfObjectKind, {});
-  }
+  readonly object = encodeObject(heldObjectOfObjectKind, {});
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);

@@ -20,10 +20,7 @@ class HeldBlobs extends DeclaredRows<DataOf<typeof heldBlobsKind>> {
 
   protected readonly linkedValues = [];
   readonly collectionDependencies = [];
-
-  get object(): TypedObject<DataOf<typeof heldBlobsKind>> {
-    return encodeObject(heldBlobsKind, {});
-  }
+  readonly object = encodeObject(heldBlobsKind, {});
 
   rowsLinkedAt(_field: string): undefined {
     return undefined;
@@ -64,10 +61,7 @@ class PlacedBlobs extends DeclaredRows<DataOf<typeof placedBlobsKind>> {
 
   protected readonly linkedValues = [];
   readonly collectionDependencies = [];
-
-  get object(): TypedObject<DataOf<typeof placedBlobsKind>> {
-    return encodeObject(placedBlobsKind, {});
-  }
+  readonly object = encodeObject(placedBlobsKind, {});
 
   rowsLinkedAt(_field: string): undefined {
     return undefined;

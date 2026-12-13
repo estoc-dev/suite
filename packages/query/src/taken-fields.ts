@@ -1,9 +1,25 @@
-import { encodeObject, type Field, type SchemaObject, setOf, typeNameOf, type ValueMap } from "@estoc/object";
+import {
+  encodeObject,
+  type Field,
+  type LinkValue,
+  type SchemaObject,
+  setOf,
+  type TypedObject,
+  typeNameOf,
+  type ValueMap,
+} from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import { Blobs, collectionAlike, membersTold, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { kindOf, LinkedObjects, linkTo, linkToCollection, type VariantOf } from "./linked-objects.ts";
-import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
+import {
+  type FieldGiving,
+  type FieldGivingAt,
+  type FieldTaking,
+  fieldOf,
+  requireFieldIn,
+  requireLinkAt,
+} from "./row-fields.ts";
 
 const takenFieldSchemas = {
   field: schema("Taken Field", { rowField: string(), name: string() }),
@@ -94,12 +110,57 @@ class RowsTaking<G extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
 
 export type { RowsTaking };
 
-export type FieldTold =
+type FieldTold =
   | { readonly take: "field"; readonly name: string }
   | { readonly take: "link" }
   | { readonly take: "fieldAt"; readonly link: string; readonly name: string };
 
-export type TakenFieldTold = readonly [rowField: string, told: FieldTold];
+type TakenFieldTold = readonly [rowField: string, told: FieldTold];
+
+/**
+ * why: the list that a function gives is held to both schemas, and not each call alone, as a field may be
+ * told by a method of other rows or kept from another list. The calls are held as well, so that a name
+ * that does not fit is refused where it is written.
+ */
+export type TakenFieldFitting<F extends ValueMap, G extends ValueMap> =
+  | {
+      [N in keyof G & string]: readonly [N, { readonly take: "field"; readonly name: FieldGiving<F, G[N]> }];
+    }[keyof G & string]
+  | {
+      [N in keyof G & string]: {
+        [K in keyof F & string]: readonly [
+          N,
+          { readonly take: "fieldAt"; readonly link: K; readonly name: FieldGivingAt<F, K, G[N]> },
+        ];
+      }[keyof F & string];
+    }[keyof G & string]
+  | readonly [FieldTaking<G, LinkValue<TypedObject<F>>>, { readonly take: "link" }];
+
+/**
+ * why: each field is told what it takes in a call of its own and not under a key of one object, since
+ * the types check a name that is given alone against the fields of the schema, and let an object
+ * have keys that the schema has not.
+ */
+export class TakenFields<F extends ValueMap, G extends ValueMap> {
+  field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(
+    rowField: N,
+    field: M,
+  ): readonly [N, { readonly take: "field"; readonly name: M }] {
+    return [rowField, { take: "field", name: field }];
+  }
+
+  fieldAt<N extends keyof G & string, K extends keyof F & string, M extends FieldGivingAt<F, K, G[N]>>(
+    rowField: N,
+    link: K,
+    field: M,
+  ): readonly [N, { readonly take: "fieldAt"; readonly link: K; readonly name: M }] {
+    return [rowField, { take: "fieldAt", link, name: field }];
+  }
+
+  link<N extends FieldTaking<G, LinkValue<TypedObject<F>>>>(rowField: N): readonly [N, { readonly take: "link" }] {
+    return [rowField, { take: "link" }];
+  }
+}
 
 function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
   switch (told.take) {

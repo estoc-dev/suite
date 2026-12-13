@@ -11,7 +11,7 @@ import { type DataOf, link, optional, schema, set, string } from "@estoc/schema"
 import { type Blobs, type MemberOf, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { kindOf, LinkedObjects, linkTo, linkToCollection } from "./linked-objects.ts";
-import { fieldOf, requireLinkAt } from "./row-fields.ts";
+import { type FieldJoinedWith, fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 /**
@@ -121,8 +121,35 @@ const sameFieldsSchema = schema("Same Fields", { field: string(), rightField: st
 
 export type SameFields = TypedObject<DataOf<typeof sameFieldsSchema>>;
 
-export const fieldsHoldingSame = (field: string, rightField: string): SameFields =>
-  encodeObject(sameFieldsSchema, { field, rightField });
+/**
+ * why: a class with a private field and not the object of the two names, so that an object written out,
+ * whose names the types have not held to the fields of each side, is not taken.
+ */
+export class SameFieldsTold {
+  readonly #sameFields: SameFields;
+
+  constructor(sameFields: SameFields) {
+    this.#sameFields = sameFields;
+  }
+
+  get sameFields(): SameFields {
+    return this.#sameFields;
+  }
+}
+
+/**
+ * - why: the variance is written out, since `F` and `G` stand only in the bounds of `same`, which the
+ *   compiler does not compare, and a function written for sides of other fields would be taken.
+ * - why: `F` is `out`, and the list that a function gives is not held to both sides as the fields that rows
+ *   take are, since `Rows` hands `F` on and takes rows of narrower types for rows of wider ones, while two
+ *   fields that hold the same hold one type. A function written for wider types is taken, and declaring the
+ *   rows refuses two fields it tells that hold two types here.
+ */
+export class JoinedSides<out F extends ValueMap, in out G extends ValueMap> {
+  same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(field: N, rightField: M): SameFieldsTold {
+    return new SameFieldsTold(encodeObject(sameFieldsSchema, { field, rightField }));
+  }
+}
 
 function requireFieldsJoined(left: SchemaObject, right: SchemaObject, { field, rightField }: SameFields["data"]): void {
   const [type, rightType] = [typeNameOf(fieldOf(left, field)), typeNameOf(fieldOf(right, rightField))];

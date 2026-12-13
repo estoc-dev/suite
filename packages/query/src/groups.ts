@@ -45,11 +45,21 @@ export const kindsOfGroupRows = {
   }),
 };
 
-export function rowsOfEachGroup<F extends ValueMap, C extends Blobs>(
-  rows: Rows<F>,
-  field: string,
-  rowsGivenOf: (group: Rows<F>) => C,
-): RowsOfEachGroup<C> {
-  const group = rowsOfGroup(rows, field);
-  return new RowsOfEachGroup(group, rowsGivenOf(group.given));
+export class GroupedRows<F extends ValueMap> {
+  readonly #rows: Rows<F>;
+  readonly #field: string;
+
+  constructor(rows: Rows<F>, field: string) {
+    this.#rows = rows;
+    this.#field = field;
+  }
+
+  /**
+   * must: `membersGivenOf` declares what is given of any one group, of the rows it is handed, since it is
+   * called once as the rows are declared and for no group in turn.
+   */
+  rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<F>) => C): ClassOf<C> {
+    const group = rowsOfGroup(this.#rows, this.#field);
+    return new RowsOfEachGroup(group, membersGivenOf(group.given)).given;
+  }
 }

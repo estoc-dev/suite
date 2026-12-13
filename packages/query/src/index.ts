@@ -1,26 +1,7 @@
 export { type LinkData, linkSchema, type PlacedBlobData, placedBlobOf, placedBlobSchema } from "./blob-rows.ts";
-export {
-  type Blobs,
-  type FieldGiving,
-  type FieldGivingAt,
-  type FieldJoinedWith,
-  type FieldOrderedWith,
-  type FieldTaking,
-  type GroupedRows,
-  isRows,
-  type JoinedSides,
-  type LinkedField,
-  type MemberLinkedBy,
-  membersTold,
-  type Objects,
-  type OptionalField,
-  type Rows,
-  type SameFieldsTold,
-  type TakenFields,
-  type ValueComparedWith,
-} from "./collection.ts";
+export { type Blobs, isRows, membersTold, type Objects, type Rows } from "./collection.ts";
 export type { RowsExpression } from "./expression.ts";
-export type { RowsOfEachGroup } from "./groups.ts";
+export type { GroupedRows, RowsOfEachGroup } from "./groups.ts";
 export {
   type HeldBlobs,
   heldBlobs,
@@ -31,6 +12,7 @@ export {
 } from "./held-blobs.ts";
 export {
   type JoinedRowData,
+  type JoinedSides,
   joinedRowSchema,
   type LeftJoinedRowData,
   leftJoinedRowSchema,
@@ -39,6 +21,7 @@ export {
   type RowsJoinedAtLinksOf,
   type RowsJoinedWhere,
   type RowsLeftJoinedWhere,
+  type SameFieldsTold,
 } from "./joins.ts";
 export type { RowsAtMost, RowsLacking, RowsOfGroup, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
 export {
@@ -62,10 +45,21 @@ export {
 } from "./ordering.ts";
 export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
-export { fieldOf } from "./row-fields.ts";
+export {
+  type FieldGiving,
+  type FieldGivingAt,
+  type FieldJoinedWith,
+  type FieldOrderedWith,
+  type FieldTaking,
+  fieldOf,
+  type LinkedField,
+  type MemberLinkedBy,
+  type OptionalField,
+  type ValueComparedWith,
+} from "./row-fields.ts";
 export { rowsDeclaredAt } from "./rows-declared-at.ts";
 export type { LinkRows, RowsOfFunction } from "./rows-of-members.ts";
-export type { LinksAt, RowsTaking, TakenField } from "./taken-fields.ts";
+export type { LinksAt, RowsTaking, TakenField, TakenFields } from "./taken-fields.ts";
 export {
   type LinkedByItemsAt,
   type RowsUnnestedAt,

@@ -93,7 +93,7 @@ export const tableOfSchema = (rowSchema: SchemaObject): FilledTable =>
 export const placedBlobsTable = tableOfOneRowOfEachBlob(
   encodeObject(schema("Placed Blobs", {}), {}).link,
   placedBlobSchema,
-  async (blob, place, reader) => placedBlobOf(blob, place, await readBlob(reader, blob)),
+  async (blob, place, reader) => placedBlobOf(await readBlob(reader, blob), place),
 );
 
 /**
@@ -160,7 +160,7 @@ export const linksOfBlobsTable: FilledTable = {
       PRIMARY KEY (blob, link)
     ) WITHOUT ROWID`,
   async sqlKeepingRowsOf(blob, _place, reader) {
-    const links = [...linksIn(blob, await readBlob(reader, blob))];
+    const links = [...linksIn(await readBlob(reader, blob))];
     return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfBlobsName} VALUES (${blob}, ${heldLink})`);
   },
 };

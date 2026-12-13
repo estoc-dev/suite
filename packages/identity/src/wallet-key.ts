@@ -1,4 +1,12 @@
-import { type EncodedObject, encodeObject, type Link, LinkValue, type Reader, readObject } from "@estoc/object";
+import {
+  type Bytes,
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  type Reader,
+  readObject,
+} from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
 import type { Key, KeyObject } from "./key/interface.ts";
@@ -16,7 +24,7 @@ export type WalletKeyData = DataOf<typeof walletKeySchema>;
 export interface WalletKeyObject {
   readonly link: Link<unknown>;
   readonly key: KeyObject;
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
 }
 
 export class WalletKeys {

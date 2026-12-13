@@ -1,12 +1,12 @@
-import { linkOf } from "@estoc/object";
+import { Bytes } from "@estoc/object";
 import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
 import { sourceOf, sourceWithLinks } from "./fixtures.ts";
 
 describe("a page of a set of links", () => {
-  const target = linkOf(Uint8Array.of(1));
-  const schema = linkOf(Uint8Array.of(3));
-  const held = Array.from({ length: 120 }, (_, at) => linkOf(Uint8Array.of(2, at)));
+  const target = new Bytes(Uint8Array.of(1)).link;
+  const schema = new Bytes(Uint8Array.of(3)).link;
+  const held = Array.from({ length: 120 }, (_, at) => new Bytes(Uint8Array.of(2, at)).link);
   const source = sourceWithLinks(sourceOf(), {
     objects: [[target, schema], ...held.map((object) => [schema, object] as const)],
     links: [[schema, target], ...held.slice(0, 30).map((source) => [target, source] as const)],

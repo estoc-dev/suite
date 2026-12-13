@@ -125,7 +125,7 @@ export function objectView(object: InspectedObject, reading?: Reading): HTMLElem
       h("dt", null, "Link"),
       h("dd", null, mono(object.link)),
       h("dt", null, "Size"),
-      h("dd", null, sizeOf(object.bytes)),
+      h("dd", null, sizeOf(object.blob.bytes)),
       h("dt", null, "Schema"),
       h("dd", null, schemaView(object.schema, table)),
     ),

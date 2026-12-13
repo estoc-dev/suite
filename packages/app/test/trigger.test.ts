@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
-import { encodeObject, LinkValue } from "@estoc/object";
+import { type Bytes, encodeObject, LinkValue } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Client, Growth, type ListedAction, listedAction, Runtime, Trigger, type TriggerHost } from "../src/index.ts";
@@ -76,7 +76,7 @@ describe("a runtime that runs the triggers of its app", () => {
     await runtime.runTriggers(unabortedSignal());
     expect(await growth.blobCountPast(readCount)).toBe(readCount + 1);
     const annotation = annotationOf("from a trigger");
-    expect(await client.get(annotation.link)).toEqual(annotation.bytes);
+    expect(await client.get(annotation.link)).toMatchObject({ bytes: annotation.bytes });
   });
 
   it("has an action performed for a trigger though the app does not list it for a page", async () => {
@@ -103,7 +103,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
     await runtime.runTriggers(unabortedSignal());
     expect(await client.get(annotationOf("from a trigger").link)).toBeDefined();
-    expect(await client.get(lateNote.link)).toEqual(lateNote.bytes);
+    expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
   });
 
   it("fails what a trigger has performed with what failed the action, and fails itself with what failed a trigger", async () => {
@@ -117,7 +117,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
     await expect(runtime.runTriggers(unabortedSignal())).rejects.toThrow("the action failed after it wrote");
     expect(performErrors).toEqual([new Error("the action failed after it wrote")]);
-    expect(await client.get(lateNote.link)).toEqual(lateNote.bytes);
+    expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
   });
 
   it("fails itself with what a trigger threw before it returned a promise, and runs the triggers listed after that one", async () => {
@@ -140,7 +140,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("gives a trigger a reading that holds what an action that a page had performed wrote", async () => {
     const annotation = annotationOf("seen");
-    const readBlobs: unknown[] = [];
+    const readBlobs: (Bytes<unknown> | undefined)[] = [];
     const readingTrigger = new Trigger(listedAction(annotate), async (host) => {
       readBlobs.push(await (await host.reading()).get(annotation.link));
     });
@@ -150,7 +150,7 @@ describe("a runtime that runs the triggers of its app", () => {
     await runtime.runTriggers(unabortedSignal());
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     await runtime.runTriggers(unabortedSignal());
-    expect(readBlobs).toEqual([undefined, annotation.bytes]);
+    expect(readBlobs.map((blob) => blob?.link)).toEqual([undefined, annotation.link]);
   });
 
   it("hands each trigger its signal, and is done once each of them has ended", async () => {

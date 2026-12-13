@@ -1,7 +1,7 @@
 import { answerCalls, answerTo, Caller, channelClosingOnAbort } from "@estoc/channel";
 import type { SignedIdentityObject } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
-import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
+import { Bytes, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import type { Reading } from "@estoc/task";
 import { socketChannel, socketChannelClosingWithoutSigns } from "@estoc/websocket";
@@ -34,7 +34,7 @@ class PickupCaller {
   async drop(ciphertext: Uint8Array): Promise<void> {
     const receipt = encodeObject(receiptSchema, {
       mailbox: new LinkValue(this.#request),
-      ciphertext: new LinkValue<Uint8Array>(linkOf(ciphertext)),
+      ciphertext: new LinkValue(new Bytes<Uint8Array>(ciphertext).link),
     });
     const { link, blobs } = await this.#sign(receipt);
     await this.#caller.call(dropCall, (attach) => ({ receipt: attach(link, blobs) }));
@@ -42,7 +42,7 @@ class PickupCaller {
 
   async #sign(object: EncodedObject) {
     const signature = await this.#actor.sign(object, await this.#reading());
-    return { link: signature.link, blobs: [...signature.blobs, object.bytes] };
+    return { link: signature.link, blobs: [...signature.blobs, object] };
   }
 }
 

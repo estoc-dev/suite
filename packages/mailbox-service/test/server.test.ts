@@ -2,11 +2,11 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
 import { ed25519, eip191, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import {
+  Bytes,
   type EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
-  linkOf,
   type Reader,
   readObject,
   readObjectNaming,
@@ -383,7 +383,7 @@ describe("a mailbox service", () => {
       "whose root is not a signature",
       async (service) => {
         const { offer } = await rootOf(service);
-        return encodeBundle(offer.link, [offer.bytes]);
+        return encodeBundle(offer.link, [offer]);
       },
     ],
     [
@@ -462,7 +462,7 @@ describe("a mailbox service", () => {
       offers: [new LinkValue(droppedOffer.link)],
     });
     const signature = await asService.sign(earlier);
-    const blobs = [...signature.blobs, earlier.bytes, droppedOffer.bytes, ...droppedSchema.blobs];
+    const blobs = [...signature.blobs, earlier, droppedOffer, ...droppedSchema.blobs];
     await queryable.store.commit({ roots: [signature.link], blobs });
     expect((await post(service, droppedOffer.link, (await directAcceptance(droppedOffer)).file)).status).toBe(410);
   });
@@ -501,9 +501,9 @@ describe("a mailbox service", () => {
     assert.exists(greater);
     assert.exists(lesser);
     for (const { object, signature } of [greater, lesser])
-      await first.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await first.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object] });
     for (const { object, signature } of [lesser, greater])
-      await second.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await second.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object] });
     for (const { service } of [first, second])
       expect((await rootOf(service)).signature.link).toBe(greater.signature.link);
   });
@@ -811,7 +811,7 @@ async function mailboxRequest(actor: FixedActor, offer: { readonly link: Link<un
   const signature = await actor.sign(request);
   return {
     signature,
-    file: encodeBundle(signature.link, [...signature.blobs, request.bytes]),
+    file: encodeBundle(signature.link, [...signature.blobs, request]),
   };
 }
 
@@ -844,12 +844,12 @@ type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
 interface SignedBlobs {
   readonly signature: Signature["link"];
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
 }
 
 async function signedBlobsOf(object: EncodedObject, actor: FixedActor): Promise<SignedBlobs> {
   const signature = await actor.sign(object);
-  return { signature: signature.link, blobs: [...signature.blobs, object.bytes] };
+  return { signature: signature.link, blobs: [...signature.blobs, object] };
 }
 
 const pickupRequest = (actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">) =>
@@ -858,7 +858,7 @@ const pickupRequest = (actor: FixedActor, mailbox: Pick<OpenedMailbox, "request"
 function receipt(actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">, ciphertext: Uint8Array) {
   const object = encodeObject(receiptSchema, {
     mailbox: mailbox.request,
-    ciphertext: new LinkValue<Uint8Array>(linkOf(ciphertext)),
+    ciphertext: new LinkValue(new Bytes<Uint8Array>(ciphertext).link),
   });
   return signedBlobsOf(object, actor);
 }
@@ -936,7 +936,7 @@ async function arrivalCallsAt(
 class WatchedBackend extends BlobsBackend {
   onGet: ((link: Link<unknown>) => void) | undefined;
 
-  override async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
+  override async get(link: Link<unknown>): Promise<Bytes<never> | undefined> {
     this.onGet?.(link);
     return super.get(link);
   }
@@ -1305,11 +1305,12 @@ describe("a mailbox that a service opened", () => {
     ];
     for (const ciphertext of [a, b, c, d]) expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
     // why: compared by link, since a difference between bytes this large takes long to print.
+    const linksOf = (ciphertexts: readonly Uint8Array[]) => ciphertexts.map((ciphertext) => new Bytes(ciphertext).link);
     const linksAt = async (receipts: readonly Uint8Array[]) =>
-      (await queueAt(service, mailbox, actor, receipts)).map((ciphertext) => linkOf(ciphertext));
-    expect(await linksAt([])).toEqual([linkOf(a), linkOf(b)]);
-    expect(await linksAt([a, b])).toEqual([linkOf(c)]);
-    expect(await linksAt([c])).toEqual([linkOf(d)]);
+      linksOf(await queueAt(service, mailbox, actor, receipts));
+    expect(await linksAt([])).toEqual(linksOf([a, b]));
+    expect(await linksAt([a, b])).toEqual(linksOf([c]));
+    expect(await linksAt([c])).toEqual(linksOf([d]));
   });
 
   it("answers a pickup by an agent that an identity version of the root lists which it has not seen, by the identity version that the request carries", async () => {
@@ -1388,8 +1389,8 @@ describe("a mailbox that a service opened", () => {
     [
       "that links to the request itself and not to a signature of it",
       async (_, mailbox) => {
-        const { link, bytes } = encodeObject(pickupRequestSchema, { mailbox: mailbox.request });
-        return { signature: link as Link<never>, blobs: [bytes] };
+        const request = encodeObject(pickupRequestSchema, { mailbox: mailbox.request });
+        return { signature: request.link as Link<never>, blobs: [request] };
       },
       `the object is written to ${pickupRequestSchema.link}`,
     ],

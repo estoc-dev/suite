@@ -1,6 +1,6 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
-import { type EncodedObject, type Link, readObject, schemaOf } from "@estoc/object";
+import { type EncodedObject, type Link, readBlob, readObject, schemaOf } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Accounts } from "./accounts.ts";
@@ -104,9 +104,7 @@ class MailboxService {
   async #acceptOffer(request: Request, id: string): Promise<Response> {
     const offer = id as Link<EncodedObject>;
     const reading = await this.#tasks.reading();
-    const bytes = await reading.get(offer);
-    if (bytes === undefined) throw new Error(`the store does not hold ${offer}`);
-    if (schemaOf(bytes) === accountOfferSchema.link) return this.#openAccount(request, offer);
+    if (schemaOf(await readBlob(reading, offer)) === accountOfferSchema.link) return this.#openAccount(request, offer);
     return this.#openMailbox(request, await readObject(reading, offer, mailboxOfferSchema));
   }
 

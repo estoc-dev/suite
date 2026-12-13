@@ -1,10 +1,12 @@
 import {
+  type Bytes,
+  blobAt,
   decodeSchema,
   isValueMap,
   type Link,
   LinkValue,
   type ObjectValue,
-  objectFormat,
+  objectValueOf,
   type Reader,
   type Schema,
   type SchemaObject,
@@ -34,11 +36,11 @@ export type NamedSchema =
  */
 export type Inspection =
   | { readonly kind: "absent"; readonly link: Link<unknown> }
-  | { readonly kind: "bytes"; readonly link: Link<unknown>; readonly bytes: Uint8Array }
+  | { readonly kind: "bytes"; readonly link: Link<unknown>; readonly blob: Bytes<unknown> }
   | {
       readonly kind: "object";
       readonly link: Link<unknown>;
-      readonly bytes: Uint8Array;
+      readonly blob: Bytes<unknown>;
       readonly data: ValueMap;
       readonly links: readonly DataLink[];
       readonly schema: NamedSchema;
@@ -50,22 +52,22 @@ export type Inspection =
  * signature verifies, is for the caller to settle.
  */
 export async function inspect(link: Link<unknown>, reader: Reader): Promise<Inspection> {
-  const bytes = await reader.get(link);
-  if (bytes === undefined) return { kind: "absent", link };
+  const blob = await blobAt(reader, link);
+  if (blob === undefined) return { kind: "absent", link };
   let object: ObjectValue;
   try {
-    object = objectFormat.decode(bytes);
+    object = objectValueOf(blob);
   } catch {
-    return { kind: "bytes", link, bytes };
+    return { kind: "bytes", link, blob };
   }
-  const schema = namedSchema(object.schema, await reader.get(object.schema), object.data);
-  return { kind: "object", link, bytes, data: object.data, links: Array.from(linksAt(object.data, "#")), schema };
+  const schema = namedSchema(object, await blobAt(reader, object.schema));
+  return { kind: "object", link, blob, data: object.data, links: Array.from(linksAt(object.data, "#")), schema };
 }
 
-function namedSchema(link: Link<unknown>, bytes: Uint8Array | undefined, data: ValueMap): NamedSchema {
-  if (bytes === undefined) return { kind: "absent", link };
+function namedSchema({ schema: link, data }: ObjectValue, blob: Bytes<never> | undefined): NamedSchema {
+  if (blob === undefined) return { kind: "absent", link };
   try {
-    const schema = decodeSchema(bytes);
+    const schema = decodeSchema(blob);
     return {
       kind: "schema",
       link: schema.link,

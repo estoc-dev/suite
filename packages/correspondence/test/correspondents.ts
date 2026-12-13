@@ -68,7 +68,7 @@ export async function recordCardOf({ queryable, card }: Correspondent, at: Corre
 
 export async function writeNote({ queryable }: Correspondent, text: string) {
   const note = encodeObject(noteSchema, { text });
-  await queryable.store.commit({ roots: [note.link], blobs: [note.bytes, ...noteSchema.blobs] });
+  await queryable.store.commit({ roots: [note.link], blobs: [note, ...noteSchema.blobs] });
   return note;
 }
 

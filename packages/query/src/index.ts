@@ -22,7 +22,7 @@ export {
   type RowsLeftJoinedWhere,
 } from "./joins.ts";
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
-export { type FunctionName, FunctionTable, type HeldBlob, NamedFunction } from "./named-function.ts";
+export { type FunctionName, FunctionTable, NamedFunction } from "./named-function.ts";
 export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
 export {
   ascending,

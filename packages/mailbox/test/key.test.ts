@@ -1,5 +1,5 @@
 import { encodeBundle } from "@estoc/bundle";
-import { encodeObject, linkOf } from "@estoc/object";
+import { Bytes, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { MailboxKey } from "../src/index.ts";
@@ -10,15 +10,15 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
 const note = schema("Note", { text: string() });
 const root = encodeObject(note, { text: "hello" });
-const blob = utf8("blob");
+const blob = new Bytes(utf8("blob"));
 const sealTo = async (key: MailboxKey, plaintext: Uint8Array) => seal(await publicKeyFrom(key.publicKey), plaintext);
-const ciphertext = await sealTo(bob, encodeBundle(root.link, [root.bytes, blob]));
+const ciphertext = await sealTo(bob, encodeBundle(root.link, [root, blob]));
 
 describe("a mailbox key", () => {
   it("opens what was sealed to it to the bundle inside, as many times as it arrives", async () => {
     for (const bundle of [await bob.open(ciphertext), await bob.open(ciphertext)]) {
       expect(bundle.link).toBe(root.link);
-      expect(bundle.get(linkOf(blob))).toEqual(blob);
+      expect(bundle.get(blob.link)).toEqual(blob);
     }
   });
 
@@ -44,9 +44,9 @@ describe("a mailbox key", () => {
     await expect(bob.open(await sealTo(bob, utf8('{"blobs":[],"entry":"ZQ"}')))).rejects.toThrow(
       /the root of a bundle is an object/,
     );
-    const withoutRoot = encodeBundle(root.link, [root.bytes, blob]).subarray(root.bytes.length);
+    const withoutRoot = encodeBundle(root.link, [root, blob]).subarray(root.bytes.length);
     await expect(bob.open(await sealTo(bob, withoutRoot))).rejects.toThrow(/the root of a bundle is an object/);
-    const cut = encodeBundle(root.link, [root.bytes, blob]).subarray(0, -1);
+    const cut = encodeBundle(root.link, [root, blob]).subarray(0, -1);
     await expect(bob.open(await sealTo(bob, cut))).rejects.toThrow();
   });
 

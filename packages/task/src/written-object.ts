@@ -18,7 +18,7 @@ export function writtenObjectsOf(
   );
   return {
     statements: statements.map(({ link }) => link),
-    blobs: [...statements.map(({ bytes }) => bytes), ...writtenObjectSchema.blobs],
+    blobs: [...statements, ...writtenObjectSchema.blobs],
   };
 }
 

@@ -96,7 +96,7 @@ describe("the contacts of a store", () => {
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
     const signature = await signatures.sign(note, aliceKey.signer, alice);
     const queryable = await queryableHolding(
-      heldWith(signature, { link: note.link, blobs: [note.bytes, ...note.schema.blobs] }),
+      heldWith(signature, { link: note.link, blobs: [note, ...note.schema.blobs] }),
     );
     await record(signature.link, queryable);
     expect(await contactsIn(queryable)).toEqual([]);
@@ -110,7 +110,7 @@ describe("the contacts of a store", () => {
       signature: overWorkCard.signature,
     });
     const queryable = await queryableHolding(
-      { link: retargeted.link, blobs: [...overWorkCard.blobs, retargeted.bytes] },
+      { link: retargeted.link, blobs: [...overWorkCard.blobs, retargeted] },
       homeCard,
     );
     await record(retargeted.link, queryable);
@@ -124,7 +124,7 @@ describe("the contacts of a store", () => {
       at: 0,
     });
     const [misfitCard, card] = [
-      await signedBy({ link: misfit.link, blobs: [misfit.bytes, ...misfit.schema.blobs] }),
+      await signedBy({ link: misfit.link, blobs: [misfit, ...misfit.schema.blobs] }),
       await signedBy(homeCard),
     ];
     const queryable = newQueryable();

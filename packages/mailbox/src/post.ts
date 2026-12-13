@@ -19,8 +19,6 @@ export interface Delivery {
   readonly link: Link<EncodedObject>;
 }
 
-type TransportBytes = { readonly bytes: Bytes<EncodedObject> };
-
 export class Post {
   readonly #tasks: Tasks;
   readonly #transports: readonly Transport[];
@@ -35,11 +33,12 @@ export class Post {
     return new Outbox(boundMailbox, this.#tasks);
   }
 
-  async openInbox(makeTransport: (publicKey: Uint8Array) => TransportBytes | Promise<TransportBytes>): Promise<Inbox> {
+  async openInbox(
+    makeTransport: (publicKey: Uint8Array) => Bytes<EncodedObject> | Promise<Bytes<EncodedObject>>,
+  ): Promise<Inbox> {
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
     const key = await MailboxKey.fromSecretKey(secretKey);
-    const { bytes } = await makeTransport(key.publicKey);
-    const decoded = decodeTransport(bytes, this.#transports);
+    const decoded = decodeTransport(await makeTransport(key.publicKey), this.#transports);
     if (decoded.transport === undefined) throw new Error(`no transport takes ${decoded.schema}`);
     const transport = decoded.object;
     const mailbox = encodeObject(mailboxSchema, {

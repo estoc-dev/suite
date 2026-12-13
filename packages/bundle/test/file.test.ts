@@ -1,4 +1,4 @@
-import { LinkValue, linkOf, ObjectValue, objectFormat, schemaOf } from "@estoc/object";
+import { Bytes, LinkValue, ObjectValue, objectFormat, schemaOf } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
 
@@ -7,27 +7,29 @@ const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
 // why: the objects are made with `objectFormat` alone, to a schema that is text, so that the bytes
 // written out below turn on the object format alone.
-const anything = new TextEncoder().encode("Anything");
-const hello = objectFormat.encode(new ObjectValue(linkOf(anything), { text: "hello" }));
-const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const root = objectFormat.encode(
-  new ObjectValue(linkOf(anything), { links: [new LinkValue(linkOf(hello)), new LinkValue(linkOf(image))] }),
+const anything = new Bytes(new TextEncoder().encode("Anything"));
+const hello = new Bytes(objectFormat.encode(new ObjectValue(anything.link, { text: "hello" })));
+const image = new Bytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+const root = new Bytes(
+  objectFormat.encode(
+    new ObjectValue(anything.link, { links: [new LinkValue(hello.link), new LinkValue(image.link)] }),
+  ),
 );
-const rootLink = linkOf(root);
-const text = new TextEncoder().encode('{"text":"hello"}');
+const rootLink = root.link;
+const text = new Bytes(new TextEncoder().encode('{"text":"hello"}'));
 
 // why: the files of the tests are written out by hand, in hex, so that they do not turn on the
 // writer they test.
-const rootHex = hexOf(root);
-const helloHex = `5839${hexOf(hello)}`;
-const imageHex = `48${hexOf(image)}`;
+const rootHex = hexOf(root.bytes);
+const helloHex = `5839${hexOf(hello.bytes)}`;
+const imageHex = `48${hexOf(image.bytes)}`;
 const rootAsBlobHex = `5883${rootHex}`;
 const decodeHex = (hex: string) => decodeBundle(bytesOf(hex));
 
 describe("the file of a bundle", () => {
   it("is the bytes of its root, then each blob as a byte string", () => {
-    expect(hello).toHaveLength(0x39);
-    expect(root).toHaveLength(0x83);
+    expect(hello.bytes).toHaveLength(0x39);
+    expect(root.bytes).toHaveLength(0x83);
     expect(hexOf(encodeBundle(rootLink, [root, hello, image]))).toBe(`${rootHex}${helloHex}${imageHex}`);
   });
 
@@ -35,15 +37,15 @@ describe("the file of a bundle", () => {
     const bundle = decodeBundle(encodeBundle(rootLink, [root, hello, image, anything]));
     expect(bundle.root).toEqual(root);
     expect(bundle.link).toBe(rootLink);
-    expect(schemaOf(bundle.root)).toBe(linkOf(anything));
-    for (const blob of [root, hello, image, anything]) expect(bundle.get(linkOf(blob))).toEqual(blob);
+    expect(schemaOf(bundle.root)).toBe(anything.link);
+    for (const blob of [root, hello, image, anything]) expect(bundle.get(blob.link)).toEqual(blob);
     expect([...bundle.blobs()]).toEqual([root, hello, image, anything]);
   });
 
   it("that carries no blob is the bytes of its root, with its link", () => {
     const file = encodeBundle(rootLink, [root]);
-    expect(file).toEqual(root);
-    expect(linkOf(file)).toBe(decodeBundle(file).link);
+    expect(file).toEqual(root.bytes);
+    expect(decodeBundle(file).link).toBe(rootLink);
     expect([...decodeBundle(file).blobs()]).toEqual([root]);
   });
 
@@ -56,11 +58,11 @@ describe("the file of a bundle", () => {
     [65535, "59ffff"],
     [65536, "5a00010000"],
   ])("writes a blob of %i bytes under the shortest head, and reads it back", (length, head) => {
-    const blob = new Uint8Array(length).fill(7);
+    const blob = new Bytes(new Uint8Array(length).fill(7));
     const file = encodeBundle(rootLink, [root, blob]);
-    expect(hexOf(file.subarray(0, root.length + head.length / 2))).toBe(`${rootHex}${head}`);
-    expect(file).toHaveLength(root.length + head.length / 2 + length);
-    expect(decodeBundle(file).get(linkOf(blob))).toEqual(blob);
+    expect(hexOf(file.subarray(0, root.bytes.length + head.length / 2))).toBe(`${rootHex}${head}`);
+    expect(file).toHaveLength(root.bytes.length + head.length / 2 + length);
+    expect(decodeBundle(file).get(blob.link)).toEqual(blob);
   });
 
   it("is written with its root first, wherever it is among the blobs", () => {
@@ -68,7 +70,7 @@ describe("the file of a bundle", () => {
   });
 
   it("is written with a blob given twice, its root among them, once", () => {
-    expect(hexOf(encodeBundle(rootLink, [root, hello, root, image, hello.slice()]))).toBe(
+    expect(hexOf(encodeBundle(rootLink, [root, hello, root, image, new Bytes(hello.bytes.slice())]))).toBe(
       `${rootHex}${helloHex}${imageHex}`,
     );
   });
@@ -85,20 +87,20 @@ describe("the file of a bundle", () => {
 
   it("reads without blobs its root links to, which it does not get", () => {
     const bundle = decodeHex(`${rootHex}${helloHex}`);
-    expect(bundle.get(linkOf(hello))).toEqual(hello);
-    expect(bundle.get(linkOf(image))).toBeUndefined();
+    expect(bundle.get(hello.link)).toEqual(hello);
+    expect(bundle.get(image.link)).toBeUndefined();
   });
 
   it("does not read the blobs it carries, so one that is no object is bytes as an image is", () => {
-    const cut = hello.slice(0, -1);
+    const cut = new Bytes(hello.bytes.slice(0, -1));
     const bundle = decodeBundle(encodeBundle(rootLink, [root, text, cut]));
-    expect(bundle.get(linkOf(text))).toEqual(text);
-    expect(bundle.get(linkOf(cut))).toEqual(cut);
+    expect(bundle.get(text.link)).toEqual(text);
+    expect(bundle.get(cut.link)).toEqual(cut);
   });
 
   it.each<[string, string, string | RegExp]>([
     ["no bytes", "", /the root of a bundle is an object/],
-    ["a root that is text", hexOf(text), /the root of a bundle is an object/],
+    ["a root that is text", hexOf(text.bytes), /the root of a bundle is an object/],
     ["a root that is a map under no tag", "a0", /the root of a bundle is an object/],
     ["a root that is a byte string, as a blob is", helloHex, /the root of a bundle is an object/],
     ["a root cut short", rootHex.slice(0, -2), /the root of a bundle is an object/],
@@ -107,13 +109,13 @@ describe("the file of a bundle", () => {
       `da656f663f9f${rootHex.slice(12)}ff`,
       /the root of a bundle is an object/,
     ],
-    ["a blob twice", `${rootHex}${helloHex}${imageHex}${helloHex}`, `holds the blob ${linkOf(hello)} twice`],
+    ["a blob twice", `${rootHex}${helloHex}${imageHex}${helloHex}`, `holds the blob ${hello.link} twice`],
     ["its root again as a blob", `${rootHex}${rootAsBlobHex}`, `holds the blob ${rootLink} twice`],
-    ["a blob whose length runs past the end of the file", `${rootHex}49${hexOf(image)}`, /not enough data/],
+    ["a blob whose length runs past the end of the file", `${rootHex}49${hexOf(image.bytes)}`, /not enough data/],
     ["a blob cut short in its head", `${rootHex}58`, /not enough data/],
-    ["a blob under a longer head", `${rootHex}5808${hexOf(image)}`, /more bytes than necessary/],
+    ["a blob under a longer head", `${rootHex}5808${hexOf(image.bytes)}`, /more bytes than necessary/],
     ["a blob of indefinite length", `${rootHex}5f${imageHex}ff`, /indefinite length/],
-    ["an object after the root that is not in a byte string", `${rootHex}${hexOf(hello)}`, /is a byte string/],
+    ["an object after the root that is not in a byte string", `${rootHex}${hexOf(hello.bytes)}`, /is a byte string/],
     ["a string after the root", `${rootHex}6568656c6c6f`, /is a byte string/],
     ["an integer after the root", `${rootHex}00`, /is a byte string/],
     ["an array of blobs after the root", `${rootHex}81${imageHex}`, /is a byte string/],
@@ -122,16 +124,17 @@ describe("the file of a bundle", () => {
     expect(() => decodeHex(hex)).toThrow(reason);
   });
 
-  it.each<[string, Uint8Array]>([
+  it.each<[string, Bytes<unknown>]>([
     ["bytes that are no object", image],
     ["text", text],
-    ["a file that carries a blob", bytesOf(`${rootHex}${imageHex}`)],
-  ])("is not written with %s as its root", (_, bytes) => {
-    expect(() => encodeBundle(linkOf(bytes), [bytes, hello])).toThrow(/the root of a bundle is an object/);
+    ["a file that carries a blob", new Bytes(bytesOf(`${rootHex}${imageHex}`))],
+  ])("is not written with %s as its root", (_, blob) => {
+    expect(() => encodeBundle(blob.link, [blob, hello])).toThrow(/the root of a bundle is an object/);
   });
 
   it("is written the same from Node Buffers", () => {
-    const file = encodeBundle(rootLink, [Buffer.from(root), Buffer.from(hello), Buffer.from(image)]);
+    const inBuffers = [root, hello, image].map(({ bytes }) => new Bytes(Buffer.from(bytes)));
+    const file = encodeBundle(rootLink, inBuffers);
     expect(hexOf(file)).toBe(`${rootHex}${helloHex}${imageHex}`);
   });
 });

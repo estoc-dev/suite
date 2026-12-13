@@ -1,4 +1,5 @@
 import {
+  type Bytes,
   digestOf,
   type EncodedObject,
   encodeObject,
@@ -34,7 +35,7 @@ export interface Signature {
   readonly key: KeyObject;
   readonly object: Link<never>;
   readonly signature: Uint8Array;
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
 }
 
 /**

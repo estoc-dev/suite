@@ -1,5 +1,5 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { encodeObject, LinkValue, readObject } from "@estoc/object";
+import { type Bytes, encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -15,7 +15,7 @@ const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });
 const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
-const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
+const signatureBlobs = [...signature.blobs, hello, ...note.blobs];
 
 async function openReceiver(network = new MemoryNetwork()) {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
@@ -23,7 +23,7 @@ async function openReceiver(network = new MemoryNetwork()) {
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();
   const inbox = await new Post(tasks, { transports: [network.transport] }).openInbox(() => queue.transport);
-  const sendToIt = async (blobs: Uint8Array[]) => {
+  const sendToIt = async (blobs: Bytes<unknown>[]) => {
     await (await mailboxAt(inbox.mailbox, queryable.store, { transports: [network.transport] })).send(
       signature.link,
       blobs,
@@ -53,7 +53,7 @@ describe("Receive", () => {
       at: latestTime(),
       via: new LinkValue(inbox.mailbox),
     });
-    expect(await queryable.store.get(hello.link)).toEqual(hello.bytes);
+    expect(await queryable.store.get(hello.link)).toMatchObject({ bytes: hello.bytes });
   });
 
   it("commits the bundle it took and the Inbound of it, and nothing else", async () => {

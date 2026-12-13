@@ -1,11 +1,11 @@
-import { type EncodedObject, encodeObject, LinkValue, linkOf, type SchemaObject, type ValueMap } from "@estoc/object";
+import { Bytes, type EncodedObject, encodeObject, LinkValue, type SchemaObject, type ValueMap } from "@estoc/object";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "../src/index.ts";
 
-const [here, there] = ["here", "there"].map((text) => new TextEncoder().encode(text)) as [Uint8Array, Uint8Array];
+const [here, there] = ["here", "there"].map((text) => new Bytes(new TextEncoder().encode(text))) as [Bytes, Bytes];
 
-export const [toHere, toThere] = [new LinkValue(linkOf(here)), new LinkValue(linkOf(there))];
+export const [toHere, toThere] = [new LinkValue(here.link), new LinkValue(there.link)];
 
 export async function heldRowsInOrder<F extends ValueMap, N extends keyof F & string>(
   queryableOn: (store: SqliteStore) => Queryable,
@@ -17,7 +17,7 @@ export async function heldRowsInOrder<F extends ValueMap, N extends keyof F & st
   const objects = written.map((data) => encodeObject(rowSchema, data));
   await store.commit({
     roots: objects.map(({ link }) => link),
-    blobs: [...objects.map(({ bytes }) => bytes), here, there, ...rowSchema.blobs],
+    blobs: [...objects, here, there, ...rowSchema.blobs],
   });
   return rowsInOrderOf(
     queryableOn(store).readsAt(await store.snapshot()),

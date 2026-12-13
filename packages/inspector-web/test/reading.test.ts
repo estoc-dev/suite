@@ -9,7 +9,7 @@ import {
   solanaOffchain,
 } from "@estoc/identity";
 import { inspect } from "@estoc/inspector";
-import { AbsentBlob, encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { AbsentBlob, Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodyReading } from "../src/body-reading.ts";
@@ -17,18 +17,18 @@ import { readingOf } from "../src/reading.ts";
 import { readings } from "../src/readings.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
-const readerOf = (blobs: readonly Uint8Array[]) =>
-  new Map<Link<unknown>, Uint8Array>(blobs.map((blob) => [linkOf(blob), blob]));
+const readerOf = (blobs: readonly Bytes<unknown>[]) =>
+  new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
 
-async function readingAt(bytes: Uint8Array, others: readonly Uint8Array[] = []) {
-  const reader = readerOf([bytes, ...others]);
-  return readingOf(await inspect(linkOf(bytes), reader), reader, readings);
+async function readingAt(blob: Bytes<unknown>, others: readonly Bytes<unknown>[] = []) {
+  const reader = readerOf([blob, ...others]);
+  return readingOf(await inspect(blob.link, reader), reader, readings);
 }
 
-function bytesOf({ link, blobs }: Signature): Uint8Array {
-  const bytes = blobs.find((blob) => linkOf(blob) === link);
-  if (bytes === undefined) throw new Error(`the blobs of ${link} do not hold it`);
-  return bytes;
+function blobOf({ link, blobs }: Signature): Bytes<unknown> {
+  const found = blobs.find((blob) => blob.link === link);
+  if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
+  return found;
 }
 
 const body = markdownBodyOf("## Identity\n");
@@ -43,7 +43,7 @@ const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the reading of what a link reads as", () => {
   it("is the body that a Markdown body reads as", async () => {
-    expect(await readingAt(body.bytes, markdownBodySchema.blobs)).toEqual({
+    expect(await readingAt(body, markdownBodySchema.blobs)).toEqual({
       kind: "read",
       as: bodyReading,
       value: readBody,
@@ -51,17 +51,17 @@ describe("the reading of what a link reads as", () => {
   });
 
   it("is the body where the reader has no blob for the schema of the body", async () => {
-    expect(await readingAt(body.bytes)).toEqual({ kind: "read", as: bodyReading, value: readBody });
+    expect(await readingAt(body)).toEqual({ kind: "read", as: bodyReading, value: readBody });
   });
 
   it("is nothing for an object of a schema of the same title that has another field", async () => {
     const lookalike = schema("Markdown Body", { text: string(), more: string() });
-    const { bytes } = encodeObject(lookalike, { text: "## Identity\n", more: "" });
-    expect(await readingAt(bytes, lookalike.blobs)).toBeUndefined();
+    const object = encodeObject(lookalike, { text: "## Identity\n", more: "" });
+    expect(await readingAt(object, lookalike.blobs)).toBeUndefined();
   });
 
   it("is what does not fit, for a body whose data does not fit its schema", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 }));
+    const misfit = new Bytes(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     const expectedReading = {
       kind: "unread",
       as: bodyReading,
@@ -72,7 +72,7 @@ describe("the reading of what a link reads as", () => {
   });
 
   it("is nothing for bytes that are not an object, and for a link with no blob", async () => {
-    expect(await readingAt(Uint8Array.of(0, 10, 255))).toBeUndefined();
+    expect(await readingAt(new Bytes(Uint8Array.of(0, 10, 255)))).toBeUndefined();
     const reader = readerOf([]);
     expect(await readingOf(await inspect(body.link, reader), reader, readings)).toBeUndefined();
   });
@@ -84,7 +84,7 @@ describe("the reading of what a link reads as", () => {
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
       const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
       const signature = await signatures.sign(body, agent, signedIdentity);
-      expect(await readingAt(bytesOf(signature), signedIdentity.blobs)).toMatchObject({
+      expect(await readingAt(blobOf(signature), signedIdentity.blobs)).toMatchObject({
         kind: "read",
         as: signatureReading,
         value: {
@@ -99,7 +99,7 @@ describe("the reading of what a link reads as", () => {
 
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
     const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
-    expect(await readingAt(bytesOf(signature), [...signedIdentity.blobs, ...later.blobs])).toMatchObject({
+    expect(await readingAt(blobOf(signature), [...signedIdentity.blobs, ...later.blobs])).toMatchObject({
       kind: "read",
       as: signatureReading,
       value: { link: signature.link },
@@ -107,7 +107,7 @@ describe("the reading of what a link reads as", () => {
   });
 
   it("is the link the reader gives no blob for, for a signature whose signed identity it lacks", async () => {
-    const reading = await readingAt(bytesOf(signature));
+    const reading = await readingAt(blobOf(signature));
     expect(reading).toMatchObject({ kind: "unread", as: signatureReading, error: { link: signedIdentity.link } });
     expect(reading).toHaveProperty("error", expect.any(AbsentBlob));
   });
@@ -119,7 +119,7 @@ describe("the reading of what a link reads as", () => {
       object: new LinkValue(signature.object),
       signature: bytes,
     });
-    expect(await readingAt(altered.bytes, signedIdentity.blobs)).toEqual({
+    expect(await readingAt(altered, signedIdentity.blobs)).toEqual({
       kind: "unread",
       as: signatureReading,
       error: new Error(`the signature does not verify for ${body.link}`),

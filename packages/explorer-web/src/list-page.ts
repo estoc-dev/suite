@@ -54,8 +54,8 @@ export async function readListPage(
     ...fieldsOrdered.flatMap((name) => columns.filter((column) => column.name === name)),
     ...columns.filter(({ name }) => !fieldsOrdered.includes(name)),
   ];
-  const rows = page.rows.map((bytes) => {
-    const { data } = decodeObject(bytes, schema);
+  const rows = page.rows.map((row) => {
+    const { data } = decodeObject(row, schema);
     return shownColumns.map(({ name }) => memberOf(data, name));
   });
   return {

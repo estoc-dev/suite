@@ -1,4 +1,4 @@
-import { encodeObject, LinkValue, linkOf } from "@estoc/object";
+import { Bytes, encodeObject, LinkValue } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -20,7 +20,7 @@ const tick: GivenAction = {
 };
 
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-const other = linkOf(Uint8Array.of(1));
+const other = new Bytes(Uint8Array.of(1)).link;
 
 async function sessionOver(source: ActionSource) {
   const [session] = await new ActionSessions(source).all();
@@ -122,8 +122,8 @@ describe("the session of an action", () => {
     session.setText("words", "hello");
     session.setText("to", entry.link);
     await session.perform();
-    const result = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
-    expect(session.state()).toEqual({ kind: "performed", result: result.bytes, commits });
+    const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
+    expect(session.state()).toEqual({ kind: "performed", result: new Bytes(bytes), commits });
   });
 
   it("reads the page of a result that the source has since stopped giving blobs for", async () => {
@@ -138,7 +138,7 @@ describe("the session of an action", () => {
     });
     isClosed = true;
     const result = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
-    expect(await session.readPageOf(result.bytes)).toMatchObject({
+    expect(await session.readPageOf(result)).toMatchObject({
       inspection: { kind: "object", link: result.link, schema: { kind: "schema", problems: [] } },
     });
   });

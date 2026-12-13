@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { blobsOf, encodeObject, LinkValue, linkOf, readObject, rootSchema } from "@estoc/object";
+import { type Bytes, blobsOf, encodeObject, LinkValue, readObject, rootSchema } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { secretSchema } from "@estoc/schema";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
@@ -17,7 +17,7 @@ import {
   queryableOfNote,
 } from "./fixtures.ts";
 
-const sortedLinksOf = (blobs: Iterable<Uint8Array>) => Array.from(blobs, (bytes) => linkOf(bytes)).sort();
+const sortedLinksOf = (blobs: Iterable<Bytes<unknown>>) => Array.from(blobs, (blob) => blob.link).sort();
 
 const blobCountOf = async (queryable: Queryable) => (await queryable.store.snapshot()).blobCount;
 
@@ -25,7 +25,7 @@ describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {
     const queryable = await queryableOfNote();
     const plainNote = encodeObject(noteSchema, { text: "with no image" });
-    await queryable.store.commit({ roots: [plainNote.link], blobs: [plainNote.bytes] });
+    await queryable.store.commit({ roots: [plainNote.link], blobs: [plainNote] });
 
     const bundle = decodeBundle(await clientOf(queryable).bundleFileOf(plainNote.link));
     expect(bundle.link).toBe(plainNote.link);
@@ -39,7 +39,7 @@ describe("a client of a runtime", () => {
 
   it("is refused the bundle file of a blob that is not an object", async () => {
     const client = clientOf(await queryableOfNote());
-    await expect(client.bundleFileOf(linkOf(image))).rejects.toThrow("the root of a bundle is an object");
+    await expect(client.bundleFileOf(image.link)).rejects.toThrow("the root of a bundle is an object");
   });
 
   it("is refused the bundle file of a root whose closure holds a Secret, which it reads as a blob", async () => {
@@ -50,7 +50,7 @@ describe("a client of a runtime", () => {
 
     const client = clientOf(queryable);
     await expect(client.bundleFileOf(keeper.link)).rejects.toThrow(`${secret.link} is a Secret, which is not sent`);
-    expect(await client.get(secret.link)).toEqual(secret.bytes);
+    expect(await client.get(secret.link)).toMatchObject({ bytes: secret.bytes });
   });
 });
 
@@ -74,23 +74,23 @@ describe("Receive Bundle File", () => {
 
     const { result } = await taker.perform(receiveBundleFile, { file: await giver.bundleFileOf(note.link) });
     expect(result.data.root.link).toBe(note.link);
-    expect(await taker.get(note.link)).toEqual(note.bytes);
-    expect(await taker.get(linkOf(image))).toEqual(image);
+    expect(await taker.get(note.link)).toMatchObject({ bytes: note.bytes });
+    expect(await taker.get(image.link)).toEqual(image);
   });
 
   it("fails for a file that is not a bundle, and writes nothing", async () => {
     const queryable = emptyQueryable();
-    const performed = perform(new Tasks(queryable, () => 7_000), receiveBundleFile, { file: image });
+    const performed = perform(new Tasks(queryable, () => 7_000), receiveBundleFile, { file: image.bytes });
     await expect(performed).rejects.toThrow("the root of a bundle is an object");
     expect(await blobCountOf(queryable)).toBe(0);
   });
 
   it("fails for a file that leaves out a blob that its root links to and the store does not hold, and writes nothing", async () => {
     const queryable = emptyQueryable();
-    const file = encodeBundle(note.link, [note.bytes, noteSchema.bytes, rootSchema.bytes]);
+    const file = encodeBundle(note.link, [note, noteSchema, rootSchema]);
     const performed = perform(new Tasks(queryable, () => 7_000), receiveBundleFile, { file });
     await expect(performed).rejects.toThrow(
-      `${note.link} links to ${linkOf(image)}, which neither the batch nor the store holds`,
+      `${note.link} links to ${image.link}, which neither the batch nor the store holds`,
     );
     expect(await blobCountOf(queryable)).toBe(0);
   });

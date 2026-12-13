@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type EncodedObject, encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
+import { Bytes, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -23,7 +23,7 @@ const letter = (text: string, from: EncodedObject, enclosedNote?: EncodedObject)
   });
 
 const blobsWith = (...objects: readonly EncodedObject[]) => [
-  ...objects.map(({ bytes }) => bytes),
+  ...objects,
   ...cardSchema.blobs,
   ...noteSchema.blobs,
   ...letterSchema.blobs,
@@ -45,7 +45,7 @@ function sides() {
     queryable,
     snapshot: () => snapshotOf(queryable),
     async receive(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
-      const bundle = decodeBundle(encodeBundle(root.link, [root.bytes, ...blobsWith(...others)]));
+      const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobsWith(...others)]));
       await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle));
     },
     async record(at: number, root: EncodedObject, ...others: readonly EncodedObject[]) {
@@ -91,7 +91,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const { queryable, record, snapshot } = sides();
     const ada = card("Ada");
     const secret = encodeObject(secretSchema, { bytes: Uint8Array.of(7) });
-    await queryable.store.commit({ roots: [secret.link], blobs: [secret.bytes, ...secretSchema.blobs] });
+    await queryable.store.commit({ roots: [secret.link], blobs: [secret, ...secretSchema.blobs] });
     await record(7, letter("the key is enclosed", ada, secret), ada);
 
     expect(await timesIn(await snapshot(), ada.link)).toEqual([7]);
@@ -113,16 +113,16 @@ describe("when something came to a user's devices, by the records of a store", (
   it("is that of the root, for a blob in its closure that is not an object", async () => {
     const { queryable, snapshot } = sides();
     const ada = card("Ada");
-    const image = new TextEncoder().encode("an image");
+    const image = new Bytes(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
       from: new LinkValue(ada.link),
-      enclosedNote: new LinkValue(linkOf(image)),
+      enclosedNote: new LinkValue(image.link),
     });
     await queryable.store.commit({ roots: [hello.link], blobs: [image, ...blobsWith(hello, ada)] });
     await queryable.store.commit(writtenObjectsOf([hello.link], 7));
 
-    expect(await timesIn(await snapshot(), linkOf(image))).toEqual([7]);
+    expect(await timesIn(await snapshot(), image.link)).toEqual([7]);
   });
 
   it("is nothing for what the store holds with no record of it", async () => {

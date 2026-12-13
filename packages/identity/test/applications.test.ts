@@ -1,4 +1,13 @@
-import { decodeObject, type EncodedObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
+import {
+  type Bytes,
+  blobAt,
+  decodeObject,
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  type Reader,
+} from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -41,7 +50,7 @@ async function loggedInIdentity(
   audience: string,
   nonce: string,
   signature: Link<unknown>,
-  blobs: readonly Uint8Array[],
+  blobs: readonly Bytes<unknown>[],
 ): Promise<IdentityObject | undefined> {
   const expected = encodeObject(login, { audience, nonce });
   const read = await signatures.read(signature, byLink(blobs));
@@ -93,18 +102,18 @@ async function saleInForce(
   link: Link<EncodedObject<Sale>>,
   receivedSignatures: ReceivedSignatures,
 ): Promise<Sale | undefined> {
-  const bytes = await receivedSignatures.blobs.get(link);
-  if (bytes === undefined) return undefined;
-  const terms = decodeObject(bytes, sale).data;
+  const blob = await blobAt(receivedSignatures.blobs, link);
+  if (blob === undefined) return undefined;
+  const terms = decodeObject(blob, sale).data;
   const signers = await signersOf(link, receivedSignatures);
   const hasSigned = (party: LinkValue<unknown>) => signers.some((identity) => identity.identifier === party.link);
   return hasSigned(terms.buyer) && hasSigned(terms.seller) ? terms : undefined;
 }
 
 async function isDeliveryConfirmed(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<boolean> {
-  const bytes = await receivedSignatures.blobs.get(link);
-  if (bytes === undefined) return false;
-  const terms = await saleInForce(decodeObject(bytes, delivery).data.sale.link, receivedSignatures);
+  const blob = await blobAt(receivedSignatures.blobs, link);
+  if (blob === undefined) return false;
+  const terms = await saleInForce(decodeObject(blob, delivery).data.sale.link, receivedSignatures);
   return (
     terms !== undefined &&
     (await signersOf(link, receivedSignatures)).some((identity) => identity.identifier === terms.buyer.link)
@@ -122,7 +131,7 @@ const terms = encodeObject(sale, {
 });
 const confirmation = encodeObject(delivery, { sale: new LinkValue(terms.link) });
 const receive = (givenSignatures: readonly Signature[]): ReceivedSignatures => ({
-  blobs: byLink([terms.bytes, confirmation.bytes, ...givenSignatures.flatMap(({ blobs }) => blobs)]),
+  blobs: byLink([terms, confirmation, ...givenSignatures.flatMap(({ blobs }) => blobs)]),
   signatures: givenSignatures.map(({ link }) => link),
 });
 const signedBy = (...pairs: [{ readonly link: Link<unknown> }, SoftwareSigner][]) =>

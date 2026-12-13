@@ -1,19 +1,11 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
-import { type Bytes, type Link, linkOf } from "./link.ts";
+import { Bytes } from "./link.ts";
 import { decodeObject } from "./object.ts";
 import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 
-export abstract class Schema<F extends ValueMap = ValueMap> {
+export abstract class Schema<F extends ValueMap = ValueMap> extends Bytes<Schema> {
   abstract readonly title: string;
-  readonly bytes: Bytes<Schema>;
-  readonly link: Link<Schema>;
-  readonly blobs: readonly Bytes<Schema>[];
-
-  constructor(bytes: Bytes<Schema>, root?: Schema) {
-    this.bytes = bytes;
-    this.link = linkOf(bytes);
-    this.blobs = root === undefined ? [bytes] : [bytes, ...root.blobs];
-  }
+  abstract get blobs(): readonly Bytes<Schema>[];
 
   abstract problemsIn(data: ValueMap): string[];
 
@@ -31,6 +23,10 @@ class RootSchema extends Schema<SchemaDocument> {
     super(new TextEncoder().encode(rootText));
   }
 
+  get blobs(): readonly Bytes<Schema>[] {
+    return [this];
+  }
+
   problemsIn(data: ValueMap): string[] {
     return Array.from(problemsOfDocument(data));
   }
@@ -42,10 +38,14 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends Schema<F> {
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
-  constructor(bytes: Bytes<Schema>, { title, fields }: SchemaDocument) {
-    super(bytes, rootSchema);
+  constructor(bytes: Uint8Array, { title, fields }: SchemaDocument) {
+    super(bytes);
     this.title = title;
     this.fields = fields;
+  }
+
+  get blobs(): readonly Bytes<Schema>[] {
+    return [this, ...rootSchema.blobs];
   }
 
   problemsIn(data: ValueMap): string[] {
@@ -54,14 +54,14 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends Schema<F> {
 }
 
 /** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
-export function decodeSchemaObject<F extends ValueMap = ValueMap>(bytes: Bytes<Schema>): SchemaObject<F> {
-  return new SchemaObject<F>(bytes, decodeObject(bytes as Uint8Array, rootSchema).data);
+export function decodeSchemaObject<F extends ValueMap = ValueMap>(blob: Bytes<Schema>): SchemaObject<F> {
+  return new SchemaObject<F>(blob.bytes, decodeObject(blob as Bytes<never>, rootSchema).data);
 }
 
-export function decodeSchema(bytes: Bytes<Schema>): RootSchema | SchemaObject {
-  return linkOf(bytes) === rootSchema.link ? rootSchema : decodeSchemaObject(bytes);
+export function decodeSchema(blob: Bytes<Schema>): RootSchema | SchemaObject {
+  return blob.link === rootSchema.link ? rootSchema : decodeSchemaObject(blob);
 }
 
 export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): SchemaObject<F> {
-  return decodeSchemaObject<F>(objectFormat.encode(new ObjectValue(rootSchema.link, document)));
+  return decodeSchemaObject<F>(new Bytes(objectFormat.encode(new ObjectValue(rootSchema.link, document))));
 }

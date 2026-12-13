@@ -1,4 +1,4 @@
-import { linkOf, namedSchemaOf } from "@estoc/object";
+import { type Bytes, namedSchemaOf } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { recordSchema } from "./record.ts";
 
@@ -9,11 +9,11 @@ import { recordSchema } from "./record.ts";
  * - why: the store of the other party refuses a bundle with a Record in it, so one is refused here,
  *   where the sender sees it.
  */
-export function* sendableBlobs<Blob extends Uint8Array>(blobs: Iterable<Blob>): Generator<Blob> {
-  for (const bytes of blobs) {
-    const namedSchema = namedSchemaOf(bytes);
-    if (namedSchema === secretSchema.link) throw new Error(`${linkOf(bytes)} is a Secret, which is not sent`);
-    if (namedSchema === recordSchema.link) throw new Error(`${linkOf(bytes)} is a Record, which is not sent`);
-    yield bytes;
+export function* sendableBlobs<Blob extends Bytes<unknown>>(blobs: Iterable<Blob>): Generator<Blob> {
+  for (const blob of blobs) {
+    const namedSchema = namedSchemaOf(blob);
+    if (namedSchema === secretSchema.link) throw new Error(`${blob.link} is a Secret, which is not sent`);
+    if (namedSchema === recordSchema.link) throw new Error(`${blob.link} is a Record, which is not sent`);
+    yield blob;
   }
 }

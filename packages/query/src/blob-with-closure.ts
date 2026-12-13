@@ -1,29 +1,27 @@
-import type { Link, Reader } from "@estoc/object";
+import type { Bytes, Link, Reader } from "@estoc/object";
 import { closureIn } from "@estoc/store";
 
 export class BlobWithClosure {
-  readonly link: Link<unknown>;
-  readonly bytes: Uint8Array;
+  readonly blob: Bytes<unknown>;
   readonly reader: Reader;
   // why: private, so the compiler takes what `readFrom` made alone for one, and a function is given a reader
   // of the closure alone.
-  readonly #closure: ReadonlyMap<Link<unknown>, Uint8Array>;
+  readonly #closure: ReadonlyMap<Link<unknown>, Bytes<unknown>>;
 
-  private constructor(link: Link<unknown>, bytes: Uint8Array, closure: ReadonlyMap<Link<unknown>, Uint8Array>) {
-    this.link = link;
-    this.bytes = bytes;
+  private constructor(blob: Bytes<unknown>, closure: ReadonlyMap<Link<unknown>, Bytes<unknown>>) {
+    this.blob = blob;
     this.#closure = closure;
-    this.reader = { get: (blobLink) => closure.get(blobLink) };
+    this.reader = { get: (link) => closure.get(link) };
   }
 
-  get closure(): ReadonlyMap<Link<unknown>, Uint8Array> {
+  get closure(): ReadonlyMap<Link<unknown>, Bytes<unknown>> {
     return this.#closure;
   }
 
   static async readFrom(reader: Reader, link: Link<unknown>): Promise<BlobWithClosure> {
     const closure = await closureIn(reader, link);
-    const bytes = closure.get(link);
-    if (bytes === undefined) throw new Error(`the closure of ${link} leaves it out`);
-    return new BlobWithClosure(link, bytes, closure);
+    const blob = closure.get(link);
+    if (blob === undefined) throw new Error(`the closure of ${link} leaves it out`);
+    return new BlobWithClosure(blob, closure);
   }
 }

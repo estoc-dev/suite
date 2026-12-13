@@ -1,12 +1,13 @@
 import type { Client } from "@estoc/app";
 import {
+  type Bytes,
+  type EncodedObject,
   encodeObject,
   type Field,
   isLink,
   itemsOf,
   type Link,
   LinkValue,
-  linkOf,
   type Schema,
   type SchemaObject,
   setOf,
@@ -92,7 +93,7 @@ function valueIn(text: string, { name, field }: FormField): Value | undefined {
   return field.type === "set" ? setOf(links) : links;
 }
 
-export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>): Uint8Array {
+export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>): EncodedObject {
   // why: assigning each member to an object would leave out a field named `__proto__`.
   const data = Object.fromEntries(
     form.fields.flatMap((field): [string, Value][] => {
@@ -100,20 +101,20 @@ export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>):
       return value === undefined ? [] : [[field.name, value]];
     }),
   );
-  return encodeObject(form.request, data).bytes;
+  return encodeObject(form.request, data);
 }
 
 /**
  * why: the result and its schema are held here, as the form holds the result schema, so what the result
- * holds is shown from the bytes of the reply with no read of the source.
+ * holds is shown from the blob of the reply with no read of the source.
  */
 export function readResultPage(
   source: Pick<ActionSource, "get">,
   form: ActionForm,
-  result: Uint8Array,
+  result: Bytes<unknown>,
 ): Promise<BlobPage> {
-  const resultBlobs = new Map<Link<unknown>, Uint8Array>(
-    [result, ...form.result.blobs].map((bytes) => [linkOf(bytes), bytes]),
+  const resultBlobs = new Map<Link<unknown>, Bytes<unknown>>(
+    [result, ...form.result.blobs].map((blob) => [blob.link, blob]),
   );
-  return readBlobPage({ get: async (link) => resultBlobs.get(link) ?? source.get(link) }, linkOf(result));
+  return readBlobPage({ get: async (link) => resultBlobs.get(link) ?? source.get(link) }, result.link);
 }

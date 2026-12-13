@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, type Channel } from "@estoc/channel";
-import { type Link, LinkValue, linkOf, objectFormat, readBlob, setOf } from "@estoc/object";
+import { type Bytes, type Link, LinkValue, objectValueOf, readBlob, setOf } from "@estoc/object";
 import { ascending, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
@@ -117,8 +117,8 @@ export class Runtime {
         ...Object.values(targetSchemas).filter((schema) => schema !== undefined),
       ]),
     ];
-    const schemaBlobs = new Map<Link<unknown>, Uint8Array>(
-      shownSchemas.flatMap(({ blobs }) => blobs.map((bytes) => [linkOf(bytes), bytes])),
+    const schemaBlobs = new Map<Link<unknown>, Bytes<unknown>>(
+      shownSchemas.flatMap(({ blobs }) => blobs.map((blob) => [blob.link, blob])),
     );
     const snapshotOf = async (blobCount: number | undefined) =>
       new QueryableSnapshot(
@@ -133,8 +133,8 @@ export class Runtime {
     this.#tasks = tasks;
     this.#answers = [
       answerTo(blobCall, async ({ link: { link } }) => {
-        const bytes = (await store.get(link)) ?? schemaBlobs.get(link);
-        return bytes === undefined ? {} : { bytes };
+        const blob = (await store.get(link)) ?? schemaBlobs.get(link);
+        return blob === undefined ? {} : { bytes: blob.bytes };
       }),
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
       // though the page reads each of those blobs by the call above.
@@ -146,7 +146,7 @@ export class Runtime {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
         const { rows, ...counts } = await list.page(await snapshotOf(blobCount), start, limit);
-        return { ...counts, rows: rows.map(({ link, bytes }) => attach(link, [bytes])) };
+        return { ...counts, rows: rows.map((row) => attach(row.link, [row])) };
       }),
       answerTo(objectsCall, async ({ schema, start, limit, blobCount }) => {
         const rows = heldObjects.rowsWhere("schema", schema);
@@ -160,12 +160,12 @@ export class Runtime {
         actions: actions.map((action) => attachAction(attach, action)),
       })),
       answerTo(performCall, async ({ request }, { attachments, attach }) => {
-        const { schema, data } = objectFormat.decode(await readBlob(attachments, request.link));
+        const { schema, data } = objectValueOf(await readBlob(attachments, request.link));
         const action = actionsByRequestSchema.get(schema);
         if (action === undefined) throw new Error(`no action takes a request written to ${schema}`);
         const { result, commits } = await action.perform(tasks, data);
         return {
-          result: attach(result.link, [result.bytes]),
+          result: attach(result.link, [result]),
           commits: commits.map((link) => new LinkValue(link)),
         };
       }),

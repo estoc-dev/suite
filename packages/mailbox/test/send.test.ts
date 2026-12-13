@@ -28,7 +28,7 @@ async function prepareSender() {
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
-  await queryable.store.commit({ roots: [hello.link], blobs: [hello.bytes, ...note.blobs] });
+  await queryable.store.commit({ roots: [hello.link], blobs: [hello, ...note.blobs] });
   const environment = { transports: [network.transport] };
   return { queryable, tasks: new Tasks(queryable, () => 1000), queue, mailbox, environment };
 }

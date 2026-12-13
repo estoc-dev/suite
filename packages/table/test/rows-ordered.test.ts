@@ -132,7 +132,7 @@ describe("the rows a table queryable puts in order", () => {
     const store = new Store(new BlobsBackend(memoryDatabase()));
     await store.commit({
       roots: written.map(({ link }) => link),
-      blobs: [...written.map(({ bytes }) => bytes), ...crate.blobs],
+      blobs: [...written, ...crate.blobs],
     });
     const snapshot = await store.snapshot();
     const queryable = queryableOn(store);

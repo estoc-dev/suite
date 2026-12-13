@@ -3,10 +3,10 @@ import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
 import {
   AbsentBlob,
+  Bytes,
   decodeObject,
   encodeObject,
   LinkValue,
-  linkOf,
   ObjectValue,
   objectFormat,
   readObject,
@@ -59,7 +59,7 @@ describe("a client of a runtime that is given actions", () => {
     const client = clientOf(queryable, appListing([], [listedAction(annotate)]));
     for (const shownSchema of [annotate.requestSchema, annotatedSchema, noteSchema]) {
       expect(await queryable.store.get(shownSchema.link)).toBeUndefined();
-      expect(await client.get(shownSchema.link)).toEqual(shownSchema.bytes);
+      expect(await client.get(shownSchema.link)).toMatchObject({ bytes: shownSchema.bytes });
     }
   });
 
@@ -68,7 +68,7 @@ describe("a client of a runtime that is given actions", () => {
     const client = clientOf(queryable, appListing([], [listedAction(annotate), listedAction(generateKey)]));
     const request = encodeObject(generateKey.requestSchema, { scheme: ed25519.name });
 
-    const { result, commits } = await client.performEncoded(request.bytes);
+    const { result, commits } = await client.performEncoded(request);
     const { key } = decodeObject(result, generateKey.resultSchema).data;
     expect(commits).toHaveLength(1);
     const [secretKey] = commits;
@@ -79,14 +79,14 @@ describe("a client of a runtime that is given actions", () => {
       commits,
     );
     expect(await queryable.store.get(request.link)).toBeUndefined();
-    expect(await queryable.store.get(linkOf(result))).toBeUndefined();
+    expect(await queryable.store.get(result.link)).toBeUndefined();
   });
 
   it("performs an action on the objects that the links of its request are to", async () => {
     const client = clientOf(await queryableOfNote(), appListing([], [listedAction(annotate)]));
     const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
 
-    const { result, commits } = await client.performEncoded(request.bytes);
+    const { result, commits } = await client.performEncoded(request);
     const { annotation } = decodeObject(result, annotatedSchema).data;
     expect(commits).toEqual([annotation.link]);
     expect((await readObject(client, annotation.link, noteSchema)).data).toEqual({
@@ -112,7 +112,7 @@ describe("a client of a runtime that is given actions", () => {
 
   it("performs an action in the environment it was listed with", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(tellTime, { clock: () => 9_000 })]));
-    const { result, commits } = await client.performEncoded(encodeObject(tellTime.requestSchema, {}).bytes);
+    const { result, commits } = await client.performEncoded(encodeObject(tellTime.requestSchema, {}));
     expect(decodeObject(result, tellTime.resultSchema).data).toEqual({ at: 9_000 });
     expect(commits).toEqual([]);
   });
@@ -120,8 +120,8 @@ describe("a client of a runtime that is given actions", () => {
   it("is told why an action failed, and reads what the action wrote before it did", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(writeThenFail)]));
     const request = encodeObject(writeThenFail.requestSchema, {});
-    await expect(client.performEncoded(request.bytes)).rejects.toThrow("the action failed after it wrote");
-    expect(await client.get(lateNote.link)).toEqual(lateNote.bytes);
+    await expect(client.performEncoded(request)).rejects.toThrow("the action failed after it wrote");
+    expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
   });
 
   it("is refused a request whose link is to an object of another schema than its field takes, and nothing is written", async () => {
@@ -132,20 +132,20 @@ describe("a client of a runtime that is given actions", () => {
       note: new LinkValue(noteSchema.link),
       text: "seen",
     });
-    await expect(client.performEncoded(request.bytes)).rejects.toThrow(`not to ${noteSchema.link}`);
+    await expect(client.performEncoded(request)).rejects.toThrow(`not to ${noteSchema.link}`);
     expect((await client.page("Blobs", 0, 10)).blobCount).toBe(4);
   });
 
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(generateKey)]));
-    const request = objectFormat.encode(new ObjectValue(generateKey.requestSchema.link, { scheme: 25519 }));
+    const request = new Bytes(objectFormat.encode(new ObjectValue(generateKey.requestSchema.link, { scheme: 25519 })));
     await expect(client.performEncoded(request)).rejects.toThrow();
     expect((await client.page("Records", 0, 10)).rowCount).toBe(0);
   });
 
   it("is refused a request written to a schema that no action takes", async () => {
     const client = clientOf(await queryableOfNote(), appListing([], [listedAction(annotate)]));
-    await expect(client.performEncoded(note.bytes)).rejects.toThrow(
+    await expect(client.performEncoded(note)).rejects.toThrow(
       `no action takes a request written to ${noteSchema.link}`,
     );
   });
@@ -153,7 +153,7 @@ describe("a client of a runtime that is given actions", () => {
   it("is refused a request that it links to and does not attach, though the store holds it, and has it performed once it attaches it", async () => {
     const queryable = await queryableOfNote();
     const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
-    await queryable.store.commit({ roots: [request.link], blobs: [request.bytes, ...annotate.requestSchema.blobs] });
+    await queryable.store.commit({ roots: [request.link], blobs: [request, ...annotate.requestSchema.blobs] });
     const [near, far] = channelEnds();
     new Runtime(queryable, appListing([], [listedAction(annotate)])).serve(far);
     const caller = new Caller(near);
@@ -163,7 +163,7 @@ describe("a client of a runtime that is given actions", () => {
     );
     expect((await queryable.store.snapshot()).blobCount).toBe(blobCount);
 
-    const { result } = await caller.call(performCall, (attach) => ({ request: attach(request.link, [request.bytes]) }));
+    const { result } = await caller.call(performCall, (attach) => ({ request: attach(request.link, [request]) }));
     const [annotation] = result.commits;
     assert.exists(annotation);
     expect((await readObject(queryable.store, annotation.link, noteSchema)).data.text).toBe("seen");

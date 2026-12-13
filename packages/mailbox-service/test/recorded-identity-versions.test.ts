@@ -1,5 +1,5 @@
 import { ed25519 } from "@estoc/identity";
-import { digestOf, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { Bytes, digestOf, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import { dataOf, keys, memoryQueryable, publish, signedIdentities, signer } from
 async function queryableRecording(
   recordedLinks: readonly Link<unknown>[],
   roots: readonly Link<unknown>[],
-  blobs: readonly Uint8Array[],
+  blobs: readonly Bytes<unknown>[],
 ): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
@@ -45,13 +45,15 @@ describe("the recorded identity versions", () => {
 
   it("hold none of a Signed Identity written that another key signed", async () => {
     const { identity, blobs } = await publish(signer(ed25519, 64), { at: 1_000 });
-    const forgedBytes = objectFormat.encode(
-      new ObjectValue(signedIdentities.schema.link, {
-        identity: new LinkValue(identity.link),
-        signature: await signer(ed25519, 65).sign(digestOf(identity.link)),
-      }),
+    const forgedBytes = new Bytes(
+      objectFormat.encode(
+        new ObjectValue(signedIdentities.schema.link, {
+          identity: new LinkValue(identity.link),
+          signature: await signer(ed25519, 65).sign(digestOf(identity.link)),
+        }),
+      ),
     );
-    const queryable = await queryableRecording([linkOf(forgedBytes)], [linkOf(forgedBytes)], [forgedBytes, ...blobs]);
+    const queryable = await queryableRecording([forgedBytes.link], [forgedBytes.link], [forgedBytes, ...blobs]);
     expect(await recordedIdentityVersionsIn(queryable)).toEqual([]);
   });
 });

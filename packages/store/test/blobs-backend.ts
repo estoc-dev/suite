@@ -1,10 +1,10 @@
-import { type Link, linkOf } from "@estoc/object";
+import { Bytes, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { type BlobsBackend, firstBlobs } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
 
-export const utf8 = (text: string) => new TextEncoder().encode(text);
-export const blobsOf = (...texts: string[]) => new Map(texts.map((text) => [linkOf(utf8(text)), utf8(text)]));
+export const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
+export const blobsOf = (...texts: string[]) => new Map(texts.map((text) => [utf8(text).link, utf8(text)]));
 
 export const firstLinksIn = async (backend: BlobsBackend, blobCount?: number): Promise<Link<unknown>[]> =>
   runOn(backend.connection, firstBlobs(blobCount ?? (await backend.blobCount()))).map(
@@ -33,14 +33,14 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
         expect(await backend.get(link)).toEqual(bytes);
         expect(await backend.has(link)).toBe(true);
       }
-      const missingLink = linkOf(utf8("three"));
+      const missingLink = utf8("three").link;
       expect(await backend.get(missingLink)).toBeUndefined();
       expect(await backend.has(missingLink)).toBe(false);
     });
 
     it("gives the first so many blobs put, each once and in the order they were first put", async () => {
       const backend = await openNew();
-      const [a, b, c] = [linkOf(utf8("a")), linkOf(utf8("b")), linkOf(utf8("c"))];
+      const [a, b, c] = [utf8("a").link, utf8("b").link, utf8("c").link];
       await backend.put(blobsOf("a", "b"));
       await backend.put(blobsOf("c", "a"));
       expect(await backend.blobCount()).toBe(3);
@@ -63,7 +63,7 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       const failure = new Error("cut short");
       await expect(backend.put(cutShort(blobsOf("one", "two"), failure))).rejects.toBe(failure);
       await backend.put(blobsOf("three"));
-      expect(await firstLinksIn(backend)).toEqual([linkOf(utf8("zero")), linkOf(utf8("three"))]);
+      expect(await firstLinksIn(backend)).toEqual([utf8("zero").link, utf8("three").link]);
     });
   });
 }

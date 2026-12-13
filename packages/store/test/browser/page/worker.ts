@@ -1,4 +1,4 @@
-import { type Link, linkOf } from "@estoc/object";
+import { Bytes, type Link } from "@estoc/object";
 import { BlobsBackend, firstBlobs } from "../../../src/index.ts";
 import { attachDerivedDatabase, runInTransactionOn, runOn, type SqliteDatabase, sql } from "../../../src/sqlite.ts";
 import { openOriginDirectory, wasmMemoryDatabase } from "../../../src/wasm.ts";
@@ -60,11 +60,13 @@ function openBackendIn(
 
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   for (const text of texts) {
-    const bytes = new TextEncoder().encode(text);
-    await blobs.put(new Map([[linkOf(bytes), bytes]]));
+    const blob = new Bytes(new TextEncoder().encode(text));
+    await blobs.put(new Map([[blob.link, blob]]));
   }
   const held = runOn(blobs.connection, firstBlobs(await blobs.blobCount()));
-  return Promise.all(held.map(async ({ link }) => new TextDecoder().decode(await blobs.get(link as Link<unknown>))));
+  return Promise.all(
+    held.map(async ({ link }) => new TextDecoder().decode((await blobs.get(link as Link<unknown>))?.bytes)),
+  );
 }
 
 async function putAndReadHeldTexts({ medium, directory, fileNamePrefix, texts }: Put): Promise<string[]> {

@@ -1,4 +1,4 @@
-import { type Implementations, type Link, type Reader, schemaOf } from "@estoc/object";
+import { type Bytes, type Implementations, type Link, type Reader, schemaOf } from "@estoc/object";
 import type { Lineage } from "./lineage.ts";
 
 /**
@@ -7,10 +7,10 @@ import type { Lineage } from "./lineage.ts";
  */
 export class SchemaLineage<T> {
   readonly lineage: Lineage;
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
   readonly #implementations: Implementations<T>;
 
-  constructor(lineage: Lineage, schemaBlobs: readonly Uint8Array[], implementations: Implementations<T>) {
+  constructor(lineage: Lineage, schemaBlobs: readonly Bytes<unknown>[], implementations: Implementations<T>) {
     this.lineage = lineage;
     this.blobs = [...lineage.blobs, ...schemaBlobs];
     this.#implementations = implementations;
@@ -20,7 +20,7 @@ export class SchemaLineage<T> {
     return this.#implementations.read(link, reader);
   }
 
-  hasSchemaNamedBy(bytes: Uint8Array): boolean {
-    return this.lineage.items.includes(schemaOf(bytes));
+  hasSchemaNamedBy(blob: Bytes<unknown>): boolean {
+    return this.lineage.items.includes(schemaOf(blob));
   }
 }

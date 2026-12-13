@@ -18,7 +18,7 @@ function summaryOf(inspection: Inspection): Child {
   ];
 }
 
-function blobView({ bytes, inspection, isRoot, isReachedFromRoot }: ListedBlob, isShown: boolean): HTMLElement {
+function blobView({ blob, inspection, isRoot, isReachedFromRoot }: ListedBlob, isShown: boolean): HTMLElement {
   return h(
     "li",
     { "aria-current": isShown && "true" },
@@ -33,7 +33,7 @@ function blobView({ bytes, inspection, isRoot, isReachedFromRoot }: ListedBlob, 
       "div",
       { class: "line" },
       h("span", null, summaryOf(inspection)),
-      h("span", { class: "muted size" }, sizeOf(bytes)),
+      h("span", { class: "muted size" }, sizeOf(blob.bytes)),
     ),
   );
 }

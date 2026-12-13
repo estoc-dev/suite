@@ -3,8 +3,8 @@ import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
 import { inspect } from "@estoc/inspector";
 import {
   AbsentBlob,
+  Bytes,
   type Link,
-  linkOf,
   ObjectValue,
   objectFormat,
   rootSchema,
@@ -20,10 +20,10 @@ import type { Reading } from "../src/reading.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
 async function viewOf(objectSchema: Schema, data: ValueMap, reading?: Reading): Promise<HTMLElement> {
-  const bytes = objectFormat.encode(new ObjectValue(objectSchema.link, data));
+  const bytes = new Bytes(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
   const blobs = [bytes, ...objectSchema.blobs];
-  const reader = new Map<Link<unknown>, Uint8Array>(blobs.map((blob) => [linkOf(blob), blob]));
-  const inspection = await inspect(linkOf(bytes), reader);
+  const reader = new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
+  const inspection = await inspect(bytes.link, reader);
   if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
   return objectView(inspection, reading);
 }

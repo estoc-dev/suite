@@ -1,4 +1,4 @@
-import { type Link, LinkValue, linkOf, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
+import { Bytes, type Link, LinkValue, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { p256 } from "@noble/curves/nist.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
@@ -21,7 +21,8 @@ import { byLink, closure, dataOf, schemes } from "./fixtures.ts";
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
 const digest = new Uint8Array(32).fill(7);
-const written = (schema: Link<unknown>, data: ValueMap) => objectFormat.encode(new ObjectValue(schema, data));
+const written = (schema: Link<unknown>, data: ValueMap) =>
+  new Bytes(objectFormat.encode(new ObjectValue(schema, data)));
 const heldSecret = written(secretSchema.link, { bytes: secret });
 const secretBlobs = [heldSecret, ...secretSchema.blobs];
 
@@ -46,7 +47,7 @@ describe("a Secret Key", () => {
   it.each(schemes)("in $name reads back from its blobs with a signer its key verifies", async (scheme) => {
     const secretKey = secretKeys.encode(scheme, secret);
     const read = await secretKeys.read(secretKey.link, byLink(secretKey.blobs));
-    expect(dataOf(read)).toEqual({ key: new LinkValue(secretKey.key.link), secret: new LinkValue(linkOf(heldSecret)) });
+    expect(dataOf(read)).toEqual({ key: new LinkValue(secretKey.key.link), secret: new LinkValue(heldSecret.link) });
     expect(read.key.link).toBe(keys.encode(SoftwareSigner.fromSecretKey(scheme, secret).key).link);
     expect(isSameKey(read.signer.key, read.key)).toBe(true);
     expect(verify(read.key, digest, await read.signer.sign(digest))).toBe(true);
@@ -56,7 +57,7 @@ describe("a Secret Key", () => {
     const secretKey = secretKeys.encode(scheme, secret);
     const blobsByLink = byLink(secretKey.blobs);
     expect(closure(secretKey.link, blobsByLink)).toEqual(new Set(blobsByLink.keys()));
-    expect(blobsByLink.get(linkOf(heldSecret))).toEqual(heldSecret);
+    expect(blobsByLink.get(heldSecret.link)).toMatchObject({ bytes: heldSecret.bytes });
   });
 
   it.each(schemes)("generated in $name is that of the secret key the curve of the scheme draws", (scheme) => {
@@ -73,9 +74,9 @@ describe("a Secret Key", () => {
     const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key);
     const bytes = written(secretKeys.schema.link, {
       key: new LinkValue(other.link),
-      secret: new LinkValue(linkOf(heldSecret)),
+      secret: new LinkValue(heldSecret.link),
     });
-    await expect(secretKeys.read(linkOf(bytes), byLink([bytes, ...secretBlobs, ...other.blobs]))).rejects.toThrow(
+    await expect(secretKeys.read(bytes.link, byLink([bytes, ...secretBlobs, ...other.blobs]))).rejects.toThrow(
       /is not that of/,
     );
   });
@@ -87,9 +88,9 @@ describe("a Secret Key", () => {
       const key = kit.keys.encode({ scheme, publicKey: new Uint8Array(scheme.publicKeyLength).fill(3) });
       const bytes = written(kit.secretKeys.schema.link, {
         key: new LinkValue(key.link),
-        secret: new LinkValue(linkOf(heldSecret)),
+        secret: new LinkValue(heldSecret.link),
       });
-      await expect(kit.secretKeys.read(linkOf(bytes), byLink([bytes, ...secretBlobs, ...key.blobs]))).rejects.toThrow(
+      await expect(kit.secretKeys.read(bytes.link, byLink([bytes, ...secretBlobs, ...key.blobs]))).rejects.toThrow(
         /not one a curve signs in/,
       );
     },

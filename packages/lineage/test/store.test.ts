@@ -49,11 +49,10 @@ const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
   );
 
 async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) {
-  const notes = [first, second, third, other].map(({ bytes }) => bytes);
   const heads = chains.map(({ head }) => head.link);
   await queryable.store.commit({
     roots: heads,
-    blobs: [...chains.flatMap(({ blobs }) => blobs), ...notes, ...note.blobs],
+    blobs: [...chains.flatMap(({ blobs }) => blobs), first, second, third, other, ...note.blobs],
   });
   await queryable.store.commit(writtenObjectsOf(heads, Date.now()));
 }
@@ -125,9 +124,9 @@ describe("an index that reads by a schema lineage", () => {
       crypto.randomUUID(),
       "titled notes",
       titled,
-      async function* ({ link, bytes }, reader) {
-        if (!notes.hasSchemaNamedBy(bytes)) return;
-        const { text, title } = await notes.read(link, reader);
+      async function* (blob, reader) {
+        if (!notes.hasSchemaNamedBy(blob)) return;
+        const { text, title } = await notes.read(blob.link, reader);
         yield { text, title: title ?? "" };
       },
     );
@@ -137,7 +136,7 @@ describe("an index that reads by a schema lineage", () => {
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
     await queryable.store.commit({
       roots: [untitled.link, titledObject.link],
-      blobs: [untitled.bytes, titledObject.bytes, ...notes.blobs],
+      blobs: [untitled, titledObject, ...notes.blobs],
     });
     await queryable.store.commit(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfBlob);

@@ -1,23 +1,23 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type EncodedObject, encodeObject, LinkValue, linkOf, rootSchema } from "@estoc/object";
+import { Bytes, type EncodedObject, encodeObject, LinkValue, rootSchema } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { blobListOf } from "../src/blob-list.ts";
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()) });
-const photo = new TextEncoder().encode("a photo");
-const reply = encodeObject(noteSchema, { text: "a reply", replies: [new LinkValue(linkOf(photo))] });
+const photo = new Bytes(new TextEncoder().encode("a photo"));
+const reply = encodeObject(noteSchema, { text: "a reply", replies: [new LinkValue(photo.link)] });
 const note = encodeObject(noteSchema, { text: "a note", replies: [new LinkValue(reply.link)] });
-const stray = new TextEncoder().encode("a stray blob");
+const stray = new Bytes(new TextEncoder().encode("a stray blob"));
 
-const listOf = (root: EncodedObject, blobs: Iterable<Uint8Array>) =>
-  blobListOf(decodeBundle(encodeBundle(root.link, [root.bytes, ...blobs])));
+const listOf = (root: EncodedObject, blobs: Iterable<Bytes<unknown>>) =>
+  blobListOf(decodeBundle(encodeBundle(root.link, [root, ...blobs])));
 
 describe("the blob list of a bundle", () => {
   it("has the root, then the blobs as the bundle carries them", async () => {
-    const blobs = await listOf(note, [photo, reply.bytes]);
-    expect(blobs.map(({ inspection }) => inspection.link)).toEqual([note.link, linkOf(photo), reply.link]);
-    expect(blobs.map(({ bytes }) => bytes)).toEqual([note.bytes, photo, reply.bytes]);
+    const blobs = await listOf(note, [photo, reply]);
+    expect(blobs.map(({ inspection }) => inspection.link)).toEqual([note.link, photo.link, reply.link]);
+    expect(blobs.map(({ blob }) => blob.link)).toEqual([note.link, photo.link, reply.link]);
     expect(blobs.map(({ isRoot }) => isRoot)).toEqual([true, false, false]);
   });
 
@@ -33,11 +33,11 @@ describe("the blob list of a bundle", () => {
   });
 
   it("reaches from the root the blobs that links in data and the schemas named lead to", async () => {
-    const blobs = await listOf(note, [reply.bytes, photo, ...noteSchema.blobs]);
+    const blobs = await listOf(note, [reply, photo, ...noteSchema.blobs]);
     expect(blobs.map(({ inspection }) => inspection.link)).toEqual([
       note.link,
       reply.link,
-      linkOf(photo),
+      photo.link,
       noteSchema.link,
       rootSchema.link,
     ]);
@@ -45,7 +45,7 @@ describe("the blob list of a bundle", () => {
   });
 
   it("does not reach a blob that nothing in the bundle links to", async () => {
-    const blobs = await listOf(note, [reply.bytes, stray]);
+    const blobs = await listOf(note, [reply, stray]);
     expect(blobs.map(({ isReachedFromRoot }) => isReachedFromRoot)).toEqual([true, true, false]);
   });
 
@@ -59,7 +59,7 @@ describe("the blob list of a bundle", () => {
       text: "two replies",
       replies: [new LinkValue(reply.link), new LinkValue(reply.link), new LinkValue(note.link)],
     });
-    const blobs = await listOf(both, [note.bytes, reply.bytes]);
+    const blobs = await listOf(both, [note, reply]);
     expect(blobs.map(({ isReachedFromRoot }) => isReachedFromRoot)).toEqual([true, true, true]);
   });
 });

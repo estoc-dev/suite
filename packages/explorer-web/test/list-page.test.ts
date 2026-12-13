@@ -1,4 +1,4 @@
-import { AbsentBlob, LinkValue, linkOf } from "@estoc/object";
+import { AbsentBlob, Bytes, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { readListPage, readRowSchema } from "../src/list-page.ts";
 import { ascendingBy, entriesOf, entrySchema, type GivenList, listOf, sourceOf } from "./fixtures.ts";
@@ -29,14 +29,14 @@ describe("the row schema of a list", () => {
   });
 
   it("is not read where the source gives no blob for it", async () => {
-    const absent = linkOf(new Uint8Array([1]));
+    const absent = new Bytes(new Uint8Array([1])).link;
     await expect(readRowSchema(sourceOf(), absent)).rejects.toThrow(new AbsentBlob(absent));
   });
 });
 
 describe("a row of a page", () => {
   it("holds a value for each column, and none where the row leaves the field out", async () => {
-    const target = linkOf(new Uint8Array([1]));
+    const target = new Bytes(new Uint8Array([1])).link;
     const list = listOf("Entries", [
       { name: "alone", count: 1 },
       { name: "linked", count: 2, to: new LinkValue(target) },

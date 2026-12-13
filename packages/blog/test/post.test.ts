@@ -1,14 +1,14 @@
-import { encodeObject, type Link, LinkValue, linkOf, readObject } from "@estoc/object";
+import { type Bytes, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodies, markdownBodyOf, markdownBodySchema, postSchema } from "../src/index.ts";
 
-const byLink = (blobs: readonly Uint8Array[]) =>
-  new Map<Link<unknown>, Uint8Array>(blobs.map((bytes) => [linkOf(bytes), bytes]));
+const byLink = (blobs: readonly Bytes<unknown>[]) =>
+  new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
 
 async function htmlOf(text: string): Promise<string> {
-  const { link, bytes } = markdownBodyOf(text);
-  return (await bodies.read(link, byLink([bytes]))).html;
+  const body = markdownBodyOf(text);
+  return (await bodies.read(body.link, byLink([body]))).html;
 }
 
 describe("a post", () => {
@@ -19,7 +19,7 @@ describe("a post", () => {
       publishedOn: "2026-10-20",
       body: new LinkValue(body.link),
     });
-    const reader = byLink([post.bytes, body.bytes]);
+    const reader = byLink([post, body]);
 
     const { data } = await readObject(reader, post.link, postSchema);
     const readBody = await bodies.read(data.body.link, reader);
@@ -53,7 +53,7 @@ describe("a Markdown body", () => {
 
 describe("a body written to a schema that is not listed", () => {
   it("is refused", async () => {
-    const { link, bytes } = encodeObject(schema("Plain Body", { text: string() }), { text: "plain" });
-    await expect(bodies.read(link, byLink([bytes]))).rejects.toThrow("is not a schema read here");
+    const body = encodeObject(schema("Plain Body", { text: string() }), { text: "plain" });
+    await expect(bodies.read(body.link, byLink([body]))).rejects.toThrow("is not a schema read here");
   });
 });

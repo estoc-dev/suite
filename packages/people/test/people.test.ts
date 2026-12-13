@@ -33,7 +33,7 @@ describe("the index of the people of a store", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged.bytes] });
+    await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged] });
 
     const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
     const signedIdentitiesOfRows = [];

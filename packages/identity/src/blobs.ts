@@ -1,8 +1,8 @@
-import { type EncodedObject, type Link, linkOf } from "@estoc/object";
+import type { Bytes, EncodedObject, Link } from "@estoc/object";
 
-export function distinctBlobsOf(object: EncodedObject, carried: Iterable<Uint8Array> = []): Uint8Array[] {
-  const blobs = new Map<Link<unknown>, Uint8Array>([[object.link, object.bytes]]);
-  for (const bytes of object.schema.blobs) blobs.set(linkOf(bytes), bytes);
-  for (const bytes of carried) blobs.set(linkOf(bytes), bytes);
+export function distinctBlobsOf(object: EncodedObject, carried: Iterable<Bytes<unknown>> = []): Bytes<unknown>[] {
+  const blobs = new Map<Link<unknown>, Bytes<unknown>>([[object.link, object]]);
+  for (const blob of object.schema.blobs) blobs.set(blob.link, blob);
+  for (const blob of carried) blobs.set(blob.link, blob);
   return [...blobs.values()];
 }

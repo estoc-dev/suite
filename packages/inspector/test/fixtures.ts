@@ -1,5 +1,5 @@
-import { type Link, linkOf, type Reader } from "@estoc/object";
+import type { Bytes, Link, Reader } from "@estoc/object";
 
-export function readerOf(...blobs: readonly Uint8Array[]): Reader {
-  return new Map<Link<unknown>, Uint8Array>(blobs.map((bytes) => [linkOf(bytes), bytes]));
+export function readerOf(...blobs: readonly Bytes<unknown>[]): Reader {
+  return new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
 }

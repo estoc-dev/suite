@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
-import { encodeObject, linkOf } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend, Store } from "../../src/index.ts";
@@ -44,19 +44,19 @@ describe("a backend of blobs in a file", () => {
     const [writer, reader] = [openBlobs(path), openBlobs(path)];
     const blobs = blobsOf("one");
     await writer.put(blobs);
-    expect(await reader.get(linkOf(utf8("one")))).toEqual(utf8("one"));
+    expect(await reader.get(utf8("one").link)).toEqual(utf8("one"));
     expect(await firstLinksIn(reader)).toEqual([...blobs.keys()]);
   });
 
   it("gives the first so many of its blobs by their order, where their rowids skip some", async () => {
-    const [a, b, c] = [linkOf(utf8("one")), linkOf(utf8("two")), linkOf(utf8("three"))];
+    const [a, b, c] = [utf8("one").link, utf8("two").link, utf8("three").link];
     const path = await makeTemporaryPath();
     const database = new DatabaseSync(path);
     database.exec("CREATE TABLE blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)");
     const insert = database.prepare("INSERT INTO blobs (rowid, link, bytes) VALUES (?, ?, ?)");
-    insert.run(1, a, utf8("one"));
-    insert.run(2, b, utf8("two"));
-    insert.run(7, c, utf8("three"));
+    insert.run(1, a, utf8("one").bytes);
+    insert.run(2, b, utf8("two").bytes);
+    insert.run(7, c, utf8("three").bytes);
     database.close();
     const reader = openBlobs(path);
     expect(await reader.blobCount()).toBe(3);
@@ -95,11 +95,11 @@ describe("a store whose backend has its blobs in a file", () => {
     const path = await makeTemporaryPath();
     const store = new Store(openBlobs(path));
     const note = encodeObject(anything, { text: "hello" });
-    await store.commit({ roots: [note.link], blobs: [note.bytes, ...anything.blobs] });
+    await store.commit({ roots: [note.link], blobs: [note, ...anything.blobs] });
     const file = new DatabaseSync(path);
     onTestFinished(() => file.close());
     file.prepare("UPDATE blobs SET bytes = ? WHERE link = ?").run(new TextEncoder().encode("changed"), note.link);
-    await expect(store.get(note.link)).rejects.toThrow(`another blob under ${note.link}`);
+    await expect(store.get(note.link)).rejects.toThrow(`the blob given for ${note.link}`);
   });
 });
 
@@ -109,8 +109,8 @@ describe("a store with nothing made to query it", () => {
     const backend = new BlobsBackend(nodeDatabase(path));
     const store = new Store(backend);
     const note = encodeObject(anything, { text: "hello" });
-    await store.commit({ roots: [note.link], blobs: [note.bytes, ...anything.blobs] });
-    expect(await store.get(note.link)).toEqual(note.bytes);
+    await store.commit({ roots: [note.link], blobs: [note, ...anything.blobs] });
+    expect(await store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect([...(await store.closure(note.link)).keys()]).toContain(anything.link);
     backend.close();
     expect(await readdir(dirname(path))).toEqual(["store.db"]);

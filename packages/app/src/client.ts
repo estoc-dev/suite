@@ -1,12 +1,11 @@
 import { Caller, type CallKind, type Channel } from "@estoc/channel";
 import {
-  type Bytes,
+  Bytes,
   decodeObject,
   type EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
-  linkOf,
   type Reader,
   readBlob,
   readObject,
@@ -43,7 +42,7 @@ export interface LinkPage {
 }
 
 export interface Page extends Omit<RowPage, "rows"> {
-  readonly rows: readonly Uint8Array[];
+  readonly rows: readonly Bytes<never>[];
 }
 
 export interface ListDescription extends Omit<ListData, "order"> {
@@ -82,10 +81,9 @@ export class Client implements Reader {
     return (await this.#caller.call(kind, () => parameters)).result;
   }
 
-  async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
+  async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
     const { bytes } = await this.#call(blobCall, { link: new LinkValue(link) });
-    if (bytes !== undefined && linkOf(bytes) !== link) throw new Error(`the blob given for ${link} is another blob`);
-    return bytes;
+    return bytes && new Bytes(bytes);
   }
 
   async bundleFileOf(root: Link<unknown>): Promise<Uint8Array> {
@@ -117,7 +115,7 @@ export class Client implements Reader {
     blobCount?: number,
   ): Promise<RowPage<F>> {
     const { rows, ...counts } = await this.page(list.name, start, limit, blobCount);
-    return { ...counts, rows: rows.map((bytes) => decodeObject(bytes, list.rowSchema)) };
+    return { ...counts, rows: rows.map((row) => decodeObject(row, list.rowSchema)) };
   }
 
   async objectsOf(schema: Link<Schema>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
@@ -141,9 +139,9 @@ export class Client implements Reader {
     );
   }
 
-  async performEncoded(request: Bytes<EncodedObject>): Promise<{ result: Uint8Array; commits: Link<unknown>[] }> {
+  async performEncoded(request: Bytes<EncodedObject>): Promise<{ result: Bytes<never>; commits: Link<unknown>[] }> {
     const { result, attachments } = await this.#caller.call(performCall, (attach) => ({
-      request: attach(linkOf(request), [request]),
+      request: attach(request.link, [request]),
     }));
     return {
       result: await readBlob(attachments, result.result.link),
@@ -155,7 +153,7 @@ export class Client implements Reader {
     action: { readonly requestSchema: Schema<Q>; readonly resultSchema: Schema<R> },
     request: NoInfer<Q>,
   ): Promise<ActionOutcome<R>> {
-    const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request).bytes);
+    const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));
     return { result: decodeObject(result, action.resultSchema), commits };
   }
 }

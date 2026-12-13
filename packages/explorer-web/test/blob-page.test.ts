@@ -8,7 +8,7 @@ import {
   signatureSchema,
   solanaOffchain,
 } from "@estoc/identity";
-import { AbsentBlob, encodeObject, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { AbsentBlob, Bytes, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { readBlobPage } from "../src/blob-page.ts";
@@ -16,13 +16,13 @@ import { bodyReading } from "../src/body-reading.tsx";
 import { signatureReading } from "../src/signature-reading.tsx";
 import { readerOf } from "./fixtures.ts";
 
-const readingAt = async (bytes: Uint8Array, others: readonly Uint8Array[] = []) =>
-  (await readBlobPage(readerOf(bytes, ...others), linkOf(bytes))).reading;
+const readingAt = async (blob: Bytes<unknown>, others: readonly Bytes<unknown>[] = []) =>
+  (await readBlobPage(readerOf(blob, ...others), blob.link)).reading;
 
-function bytesOf({ link, blobs }: Signature): Uint8Array {
-  const bytes = blobs.find((blob) => linkOf(blob) === link);
-  if (bytes === undefined) throw new Error(`the blobs of ${link} do not hold it`);
-  return bytes;
+function blobOf({ link, blobs }: Signature): Bytes<unknown> {
+  const found = blobs.find((blob) => blob.link === link);
+  if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
+  return found;
 }
 
 const body = markdownBodyOf("## Identity\n");
@@ -37,7 +37,7 @@ const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the page of a blob", () => {
   it("holds what the reader gives for the link, read as an object where it is one", async () => {
-    const reader = readerOf(body.bytes, ...markdownBodySchema.blobs);
+    const reader = readerOf(body, ...markdownBodySchema.blobs);
     expect((await readBlobPage(reader, body.link)).inspection).toMatchObject({
       kind: "object",
       link: body.link,
@@ -47,9 +47,9 @@ describe("the page of a blob", () => {
   });
 
   it("holds no reading for bytes that are not an object, and for a link with no blob", async () => {
-    const bytes = Uint8Array.of(0, 10, 255);
-    expect(await readBlobPage(readerOf(bytes), linkOf(bytes))).toEqual({
-      inspection: { kind: "bytes", link: linkOf(bytes), bytes },
+    const blob = new Bytes(Uint8Array.of(0, 10, 255));
+    expect(await readBlobPage(readerOf(blob), blob.link)).toEqual({
+      inspection: { kind: "bytes", link: blob.link, blob },
       reading: undefined,
     });
     expect(await readBlobPage(readerOf(), body.link)).toEqual({
@@ -61,7 +61,7 @@ describe("the page of a blob", () => {
 
 describe("the reading of a blob", () => {
   it("is the body that a Markdown body reads as", async () => {
-    expect(await readingAt(body.bytes, markdownBodySchema.blobs)).toEqual({
+    expect(await readingAt(body, markdownBodySchema.blobs)).toEqual({
       kind: "read",
       as: bodyReading,
       value: readBody,
@@ -69,17 +69,17 @@ describe("the reading of a blob", () => {
   });
 
   it("is the body where the reader has no blob for the schema of the body", async () => {
-    expect(await readingAt(body.bytes)).toEqual({ kind: "read", as: bodyReading, value: readBody });
+    expect(await readingAt(body)).toEqual({ kind: "read", as: bodyReading, value: readBody });
   });
 
   it("is none for an object of a schema of the same title that has another field", async () => {
     const lookalike = schema("Markdown Body", { text: string(), more: string() });
-    const { bytes } = encodeObject(lookalike, { text: "## Identity\n", more: "" });
-    expect(await readingAt(bytes, lookalike.blobs)).toBeUndefined();
+    const object = encodeObject(lookalike, { text: "## Identity\n", more: "" });
+    expect(await readingAt(object, lookalike.blobs)).toBeUndefined();
   });
 
   it("is what does not fit, for a body whose data does not fit its schema", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 }));
+    const misfit = new Bytes(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     const expectedReading = {
       kind: "unread",
       as: bodyReading,
@@ -96,7 +96,7 @@ describe("the reading of a blob", () => {
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
       const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
       const signature = await signatures.sign(body, agent, signedIdentity);
-      expect(await readingAt(bytesOf(signature), signedIdentity.blobs)).toMatchObject({
+      expect(await readingAt(blobOf(signature), signedIdentity.blobs)).toMatchObject({
         kind: "read",
         as: signatureReading,
         value: {
@@ -111,7 +111,7 @@ describe("the reading of a blob", () => {
 
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
     const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
-    expect(await readingAt(bytesOf(signature), [...signedIdentity.blobs, ...later.blobs])).toMatchObject({
+    expect(await readingAt(blobOf(signature), [...signedIdentity.blobs, ...later.blobs])).toMatchObject({
       kind: "read",
       as: signatureReading,
       value: { link: signature.link },
@@ -125,7 +125,7 @@ describe("the reading of a blob", () => {
       object: new LinkValue(signature.object),
       signature: bytes,
     });
-    expect(await readingAt(altered.bytes, signedIdentity.blobs)).toEqual({
+    expect(await readingAt(altered, signedIdentity.blobs)).toEqual({
       kind: "unread",
       as: signatureReading,
       error: new Error(`the signature does not verify for ${body.link}`),
@@ -136,7 +136,7 @@ describe("the reading of a blob", () => {
     const stranger = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(3));
     const unheldIdentity = await publish(stranger, { at: 1763078400000 });
     const unheldSignature = await signatures.sign(body, stranger, unheldIdentity);
-    const reading = await readingAt(bytesOf(unheldSignature));
+    const reading = await readingAt(blobOf(unheldSignature));
     expect(reading).toMatchObject({ kind: "unread", as: signatureReading, error: { link: unheldIdentity.link } });
     expect(reading).toHaveProperty("error", expect.any(AbsentBlob));
   });

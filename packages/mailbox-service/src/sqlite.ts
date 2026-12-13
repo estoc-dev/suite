@@ -1,5 +1,5 @@
 import { DatabaseSync, type SQLTagStore } from "node:sqlite";
-import { type Link, linkOf } from "@estoc/object";
+import { Bytes, type Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Accounts } from "./accounts.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
@@ -91,7 +91,7 @@ export class SqliteMailboxes implements Mailboxes {
       quotaBytes,
     }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
-    const link = linkOf(ciphertext);
+    const { link } = new Bytes<Uint8Array>(ciphertext);
     return this.#transaction(() => {
       this.#removeExpired(sendId, since);
       if (this.#sql.get`SELECT 1 FROM messages WHERE send_id = ${sendId} AND link = ${link}` !== undefined) return true;

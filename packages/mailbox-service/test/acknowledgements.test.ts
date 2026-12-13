@@ -1,5 +1,5 @@
 import { ed25519 } from "@estoc/identity";
-import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
@@ -10,10 +10,10 @@ import { actorOf, dataOf, memoryQueryable, signatures, signer, unverifiedSignatu
 const noteSchema = schema("Note", { text: string() });
 const acceptance = encodeObject(noteSchema, { text: "an acceptance" });
 const acknowledgement = encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: 5_000 });
-const misfit = objectFormat.encode(new ObjectValue(acknowledgementSchema.link, { at: 5_000 }));
+const misfit = new Bytes(objectFormat.encode(new ObjectValue(acknowledgementSchema.link, { at: 5_000 })));
 const signedBlobs = [
-  acceptance.bytes,
-  acknowledgement.bytes,
+  acceptance,
+  acknowledgement,
   misfit,
   ...noteSchema.blobs,
   ...acknowledgementSchema.blobs,
@@ -22,7 +22,7 @@ const signedBlobs = [
 
 interface HeldSignature {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
 }
 
 async function queryableRecording(
@@ -64,7 +64,7 @@ describe("the acknowledgements", () => {
   });
 
   it("hold none of an Acknowledgement signed that does not fit its schema", async () => {
-    const misfitSignature = await (await actorOf(signer(ed25519, 53))).sign({ link: linkOf(misfit) });
+    const misfitSignature = await (await actorOf(signer(ed25519, 53))).sign({ link: misfit.link });
     const queryable = await queryableRecording([misfitSignature]);
     expect(await acknowledgementsIn(queryable)).toEqual([]);
   });

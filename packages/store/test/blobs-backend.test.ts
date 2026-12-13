@@ -1,4 +1,4 @@
-import { linkOf } from "@estoc/object";
+import { Bytes } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend } from "../src/index.ts";
 import { blobsOf, describeBlobsBackend } from "./blobs-backend.ts";
@@ -14,7 +14,7 @@ describe("a backend of blobs that is closed", () => {
   it("rejects every call", async () => {
     const backend = new BlobsBackend(memoryDatabase());
     backend.close();
-    const link = linkOf(new TextEncoder().encode("input"));
+    const link = new Bytes(new TextEncoder().encode("input")).link;
     await expect(backend.get(link)).rejects.toThrow();
     await expect(backend.has(link)).rejects.toThrow();
     await expect(backend.hasAmongFirst(1, link)).rejects.toThrow();

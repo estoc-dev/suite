@@ -52,11 +52,11 @@ async function acknowledgementBy(by: FixedActor, request: Request) {
   const acknowledgement = encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: 1 });
   const signature = await by.sign(acknowledgement);
   const blobs = [
-    acknowledgement.bytes,
+    acknowledgement,
     ...acknowledgementSchema.blobs,
     acceptance.root,
     ...acceptance.blobs(),
-    offer.bytes,
+    offer,
     ...accountOfferSchema.blobs,
     ...serviceRoot.blobs,
   ];
@@ -212,7 +212,7 @@ describe("a service's offer of mailboxes", () => {
     const actor = await actorOf(alice);
     const { queryable, offer } = await withAccount(actor);
     const transport = await offer.open(actor, keyOf(7));
-    expect(await queryable.store.get(transport.link)).toEqual(transport.bytes);
+    expect(await queryable.store.get(transport.link)).toMatchObject({ bytes: transport.bytes });
     const openedMailboxes = [];
     for (const statement of await recordedStatementsIn(queryable)) {
       const openedMailbox = await readObjectNaming(queryable.store, statement, openedMailboxSchema);

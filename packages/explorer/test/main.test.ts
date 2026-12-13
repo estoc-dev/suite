@@ -268,7 +268,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
-    await expect.poll(() => client.get(posted.link), { timeout: 10_000 }).toEqual(posted.bytes);
+    await expect.poll(() => client.get(posted.link), { timeout: 10_000 }).toMatchObject({ bytes: posted.bytes });
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
   });

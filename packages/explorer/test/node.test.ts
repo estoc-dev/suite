@@ -60,7 +60,7 @@ describe("serve", () => {
     const { origin } = await startServer();
     const socket = openSocket(origin, origin);
     await once(socket, "open");
-    expect(await new Client(socketChannel(socket)).get(note.link)).toEqual(note.bytes);
+    expect(await new Client(socketChannel(socket)).get(note.link)).toMatchObject({ bytes: note.bytes });
   });
 
   it.each<[string, (origin: string) => string | undefined]>([

@@ -2,7 +2,15 @@ import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
 import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type EncodedObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import {
+  type Bytes,
+  type EncodedObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  readObject,
+  readObjectNaming,
+} from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -118,7 +126,7 @@ async function sendNote(queryable: Queryable, mailbox: Link<EncodedObject<Mailbo
   const sender = memoryQueryable();
   await sender.store.commit({
     roots: [mailbox, sentNote.link],
-    blobs: [...(await queryable.store.closure(mailbox)).values(), sentNote.bytes, ...noteSchema.blobs],
+    blobs: [...(await queryable.store.closure(mailbox)).values(), sentNote, ...noteSchema.blobs],
   });
   const post = new Post(new Tasks(sender, Date.now), { transports: [httpTransport] });
   await (await post.outbox(mailbox)).send(sentNote.link);
@@ -150,7 +158,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
 
     runTriggers();
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
-    for (const { link, bytes } of [note, laterNote]) expect(await queryable.store.get(link)).toEqual(bytes);
+    for (const { link, bytes } of [note, laterNote]) expect(await queryable.store.get(link)).toMatchObject({ bytes });
   });
 
   it("has what comes to wait at a mailbox while it runs received", async () => {
@@ -159,10 +167,10 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     const mailbox = await openInbox();
     runTriggers();
     await sendNote(queryable, mailbox);
-    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
 
     await sendNote(queryable, mailbox, laterNote);
-    await expect.poll(() => queryable.store.get(laterNote.link)).toEqual(laterNote.bytes);
+    await expect.poll(() => queryable.store.get(laterNote.link)).toMatchObject({ bytes: laterNote.bytes });
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
   });
 
@@ -173,7 +181,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     const mailbox = await openInbox();
 
     await sendNote(queryable, mailbox);
-    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
   });
 
   it("receives at each mailbox that a service opened, and opens one channel of arrivals for each", async () => {
@@ -184,8 +192,8 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
 
     await sendNote(queryable, first);
     await sendNote(queryable, second, laterNote);
-    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
-    await expect.poll(() => queryable.store.get(laterNote.link)).toEqual(laterNote.bytes);
+    await expect.poll(() => queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
+    await expect.poll(() => queryable.store.get(laterNote.link)).toMatchObject({ bytes: laterNote.bytes });
     for (const mailbox of [first, second])
       await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
     expect(arrivalChannelCount()).toBe(2);
@@ -200,7 +208,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     runTriggers();
 
     await sendNote(queryable, mailbox);
-    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect(arrivalChannelCount()).toBe(1);
   });
 
@@ -221,7 +229,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     let isDiskFull = false;
     let refusedPutCount = 0;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
+      override put(blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Promise<number> {
         if (!isDiskFull) return super.put(blobs);
         refusedPutCount += 1;
         return Promise.reject(new Error("the disk is full"));
@@ -237,7 +245,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     await expect.poll(() => refusedPutCount).toBeGreaterThan(0);
     expect(await waitingCountAt(mailboxes, queryable, mailbox)).toBe(1);
     isDiskFull = false;
-    await expect.poll(() => queryable.store.get(note.link), pastReopening).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(note.link), pastReopening).toMatchObject({ bytes: note.bytes });
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
   });
 
@@ -262,7 +270,9 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     await expect.poll(() => refusedReadCount).toBeGreaterThan(0);
     unreadableMailbox = undefined;
     await sendNote(queryable, second, laterNote);
-    await expect.poll(() => queryable.store.get(laterNote.link), pastReopening).toEqual(laterNote.bytes);
+    await expect
+      .poll(() => queryable.store.get(laterNote.link), pastReopening)
+      .toMatchObject({ bytes: laterNote.bytes });
   });
 
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
@@ -295,7 +305,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     runTriggers();
     await expect.poll(() => readsLeftToRefuse).toBe(0);
     expect(await queryable.store.get(note.link)).toBeUndefined();
-    await expect.poll(() => queryable.store.get(note.link), pastReopening).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(note.link), pastReopening).toMatchObject({ bytes: note.bytes });
   });
 
   it("has what it was receiving received and dropped, once, though the channel of the arrivals closed meanwhile", async () => {
@@ -303,7 +313,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     let isHeld = false;
     let heldPutCount = 0;
     const backend = new (class extends BlobsBackend {
-      override async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
+      override async put(blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Promise<number> {
         if (isHeld) {
           heldPutCount += 1;
           await taking.promise;
@@ -335,7 +345,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     await sendNote(queryable, mailbox);
 
     runTriggers();
-    await expect.poll(() => queryable.store.get(note.link), pastReopening).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(note.link), pastReopening).toMatchObject({ bytes: note.bytes });
     expect(arrivalChannelCount()).toBe(2);
   });
 
@@ -345,7 +355,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     const mailbox = await openInbox();
     const { stop } = runTriggers();
     await sendNote(queryable, mailbox);
-    await expect.poll(() => queryable.store.get(note.link)).toEqual(note.bytes);
+    await expect.poll(() => queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
 
     await stop();

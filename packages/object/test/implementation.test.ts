@@ -1,13 +1,14 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
+  Bytes,
+  type EncodedObject,
   encodeObject,
   encodeSchema,
   type Implementation,
   Implementations,
   type Link,
   LinkValue,
-  linkOf,
   ObjectValue,
   objectFormat,
   type Schema,
@@ -41,8 +42,7 @@ const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
 const echo = encodeObject(quote, { quotes: new LinkValue(hello.link) });
-const blobs = (...objects: { bytes: Uint8Array; link: Link<unknown> }[]) =>
-  new Map(objects.map(({ bytes, link }) => [link, bytes]));
+const blobs = (...objects: EncodedObject[]) => new Map(objects.map((object) => [object.link, object]));
 
 describe("implementations", () => {
   it("read each object with the implementation of the schema it names", async () => {
@@ -70,8 +70,8 @@ describe("implementations", () => {
   });
 
   it("refuse an object whose data does not fit its schema", async () => {
-    const bytes = objectFormat.encode(new ObjectValue(plain.link, { body: "hello" }));
-    await expect(texts.read(linkOf(bytes), new Map([[linkOf(bytes), bytes]]))).rejects.toThrow(
+    const bytes = new Bytes(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
+    await expect(texts.read(bytes.link, new Map([[bytes.link, bytes]]))).rejects.toThrow(
       "the data does not fit its schema",
     );
   });
@@ -83,7 +83,7 @@ describe("implementations", () => {
   });
 
   it("refuse a blob given for a link other than its own", async () => {
-    await expect(texts.read(hello.link, new Map([[hello.link, echo.bytes]]))).rejects.toThrow(
+    await expect(texts.read(hello.link, new Map([[hello.link, echo]]))).rejects.toThrow(
       `the blob given for ${hello.link} is another blob`,
     );
   });

@@ -128,7 +128,7 @@ describe("a runtime", () => {
     const growthPastNone = growth.blobCountPast(0);
     await expect(client.perform(writeThenFail, {})).rejects.toThrow("the action failed after it wrote");
     expect(await growthPastNone).toBe(await blobCountOf(client));
-    expect(await client.get(lateNote.link)).toEqual(lateNote.bytes);
+    expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
   });
 
   it("tells a page as it joins and as an action writes, and not as one that wrote nothing answers", async () => {

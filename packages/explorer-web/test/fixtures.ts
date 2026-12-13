@@ -1,10 +1,10 @@
 import type { LinkPage, ListDescription, OrderingFieldData } from "@estoc/app";
 import {
+  Bytes,
   encodeObject,
   type Link,
   LinkValue,
-  linkOf,
-  objectFormat,
+  objectValueOf,
   type Reader,
   type Schema,
   type SchemaObject,
@@ -20,8 +20,8 @@ export const entrySchema = schema("Entry", { name: string(), count: integer(), t
 export const entriesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `entry ${index}`, count: index }));
 
-export function readerOf(...blobs: readonly Uint8Array[]): Reader {
-  return new Map<Link<unknown>, Uint8Array>(blobs.map((bytes) => [linkOf(bytes), bytes]));
+export function readerOf(...blobs: readonly Bytes<unknown>[]): Reader {
+  return new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
 }
 
 export interface GivenList {
@@ -63,7 +63,7 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
         start: page.start,
         rowCount: rows.length,
         blobCount: rows.length,
-        rows: page.items.map((row) => encodeObject(list.rowSchema, row).bytes),
+        rows: page.items.map((row) => new Bytes(encodeObject(list.rowSchema, row).bytes)),
       };
     },
     objectsOf: noLinks,
@@ -102,7 +102,7 @@ export function sourceWithLinks<S extends object>(
   };
 }
 
-export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Uint8Array[]): S {
+export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Bytes<unknown>[]): S {
   const held = readerOf(...blobs);
   return { ...source, get: async (link) => (await held.get(link)) ?? source.get(link) };
 }
@@ -133,11 +133,11 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
         targets: Object.entries(targetSchemas).map(([field, { link }]) => ({ field, schema: new LinkValue(link) })),
       })),
     async performEncoded(request) {
-      const { schema, data } = objectFormat.decode(request);
+      const { schema, data } = objectValueOf(request);
       const action = actions.find(({ requestSchema }) => requestSchema.link === schema);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(action.requestSchema.validate(data));
-      return { result: encodeObject(action.resultSchema, result).bytes, commits };
+      return { result: new Bytes(encodeObject(action.resultSchema, result).bytes), commits };
     },
   };
 }

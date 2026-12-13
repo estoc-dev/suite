@@ -27,7 +27,7 @@ function CandidatesView(props: { session: ActionSession; name: string; target: S
       <Loading fallback={<span class="muted">Reading the objects held.</span>}>
         <Show
           when={objects().links.length > 0}
-          fallback={<span class="muted">The store holds no object written to {props.target.title}.</span>}
+          fallback={<span class="muted">The store holds no object that fits {props.target.title}.</span>}
         >
           <ul class="items candidates">
             <For each={objects().links}>

@@ -303,7 +303,7 @@ describe("a client of a runtime", () => {
     expect(page.rows).toHaveLength(1);
   });
 
-  it("reads the schemas held, sorted as links are, and counts those alone", async () => {
+  it("reads the objects held whose kind is the schema root, sorted as links are, and counts those alone", async () => {
     const queryable = await queryableOfNote();
     const otherSchema = schema("Other", {});
     await queryable.store.commit({ roots: [otherSchema.link], blobs: [otherSchema] });
@@ -313,6 +313,16 @@ describe("a client of a runtime", () => {
     expect(await client.schemas(1, 10)).toMatchObject({ start: 1, links: schemas.slice(1) });
     expect(await client.schemas(-1, 10)).toMatchObject({ start: 1, links: schemas.slice(1) });
     expect(await client.schemas(0, 1)).toMatchObject({ linkCount: 2, links: schemas.slice(0, 1) });
+  });
+
+  it("reads among the schemas an object of the schema root whose document is no schema, and is refused its objects", async () => {
+    const queryable = await queryableOfNote();
+    const float = { title: "Float", fields: { value: { type: "float" } } };
+    const misfit = new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, float)));
+    await queryable.store.commit({ roots: [misfit.link], blobs: [misfit] });
+    const client = clientOf(queryable);
+    expect((await client.schemas(0, 10)).links).toEqual([misfit.link, noteSchema.link].sort());
+    await expect(client.objectsOf(misfit.link, 0, 10)).rejects.toThrow("the data does not fit its schema");
   });
 
   it("reads the objects held that fit a schema, and leaves out those of its kind that do not", async () => {

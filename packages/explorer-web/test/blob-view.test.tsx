@@ -284,13 +284,21 @@ describe("the actions that take an object, under its view", () => {
     expect(hrefsOf(table, "a")).toEqual([placeOf(send, "note"), placeOf(send, "about"), placeOf(keep, "kept")]);
   });
 
-  it("are not listed where no field takes objects written to its schema, nor for bytes that are not an object", async () => {
+  it("are not listed where no field takes objects that fit its schema, nor for bytes that are not an object", async () => {
     const view = await viewOver(holding(send), noteSchema.link);
     await vi.waitFor(() => expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1));
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
     const bytes = await viewOver(sourceHolding(holding(send), photo), photo.link);
     await vi.waitFor(() => expect(textsOf(bytes, "section:last-of-type .note")).toHaveLength(1));
     expect(textsOf(bytes, "h2")).toEqual(["Linked from"]);
+  });
+
+  it("are not listed for an object whose data does not fit the schema it is written to", async () => {
+    const misfit = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
+    const view = await viewOver(sourceHolding(holding(send, keep), misfit), misfit.link);
+    await vi.waitFor(() => expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1));
+    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
+    expect(textsOf(view, "h2")).toEqual(["Linked from"]);
   });
 
   it("are replaced by why they were not read, with the object still shown", async () => {

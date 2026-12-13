@@ -53,9 +53,9 @@ const decodedBlobs = new LRUCache<Link<unknown>, ObjectValue>({ max: 10_000, max
 function decodedBlobOf({ link, bytes }: Bytes<unknown>): ObjectValue {
   const kept = decodedBlobs.get(link);
   if (kept !== undefined) return kept;
-  const decoded = objectFormat.decode(bytes);
-  decodedBlobs.set(link, decoded, { size: bytes.byteLength });
-  return decoded;
+  const object = objectFormat.decode(bytes);
+  decodedBlobs.set(link, object, { size: bytes.byteLength });
+  return object;
 }
 
 /** why: data decoded of a blob is of the one kind the blob names, so whether it fits is settled once, whoever asks. */

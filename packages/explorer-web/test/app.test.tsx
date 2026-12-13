@@ -518,7 +518,7 @@ describe("the page of an action", () => {
     ]);
     await vi.waitFor(() =>
       expect(cellsOf(root)).toEqual([
-        ["to", "The store holds no object written to Entry.", "link · to Entry"],
+        ["to", "The store holds no object that fits Entry.", "link · to Entry"],
         ["words", "", "string"],
         ["others", "Separate links with spaces or new lines.", "array of link"],
       ]),

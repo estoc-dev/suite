@@ -11,7 +11,6 @@ import {
   schemaRoot,
   TypedObject,
   typeNameOf,
-  UntypedObject,
   type Value,
   type ValueMap,
 } from "../src/index.ts";
@@ -20,15 +19,14 @@ import { documentHolding, schemaTaking } from "./documents.ts";
 const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
 const other = schemaTaking("title");
-const written = (data: ValueMap) => new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, data)));
-const dataOf = (blob: Bytes<unknown>) => new UntypedObject(blob).data;
+const blobOfDocument = (data: ValueMap) => new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, data)));
 
 describe("a schema object", () => {
   it("reads back what encodeSchema wrote, an object of its document whose kind is the schema root", () => {
     const read = new SchemaObject(new Bytes(login.bytes));
     expect(read).toEqual(login);
     expect(read.link).toBe(login.link);
-    expect(dataOf(read)).toEqual(loginDocument);
+    expect(read.data).toEqual(loginDocument);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
     expect(read.kind).toBe(schemaRoot.link);
   });
@@ -38,7 +36,7 @@ describe("a schema object", () => {
   });
 
   it("reads a schema written out by hand", () => {
-    expect(new SchemaObject(written(loginDocument)).link).toBe(login.link);
+    expect(new SchemaObject(blobOfDocument(loginDocument)).link).toBe(login.link);
   });
 
   it.each<[string, ValueMap]>([
@@ -51,7 +49,7 @@ describe("a schema object", () => {
       { title: "Note", fields: { $schema: { type: "string" }, schema: { type: "link" } } },
     ],
   ])("reads a schema with %s", (_, data) => {
-    const blob = written(data);
+    const blob = blobOfDocument(data);
     expect(new SchemaObject(blob).bytes).toEqual(blob.bytes);
   });
 
@@ -73,8 +71,11 @@ describe("a schema object", () => {
   });
 
   it("links to the schema root alone, so its closure is the two of them", () => {
-    expect([...objectFormat.links(new UntypedObject(login))]).toEqual([schemaRoot.link]);
+    expect([...objectFormat.links(login)]).toEqual([schemaRoot.link]);
     expect(login.blobs).toEqual([login, schemaRoot]);
+  });
+
+  it("is encoded in 83 bytes for a title and one string field", () => {
     expect(encodeSchema({ title: "Chat", fields: { text: { type: "string" } } }).bytes).toHaveLength(83);
   });
 
@@ -84,8 +85,11 @@ describe("a schema object", () => {
 
   it("is one blob however its fields are ordered", () => {
     const one = encodeSchema({ title: "Note", fields: { text: { type: "string" }, at: { type: "integer" } } });
-    const reordered = encodeSchema({ title: "Note", fields: { at: { type: "integer" }, text: { type: "string" } } });
-    expect(reordered.link).toBe(one.link);
+    const reorderedSchema = encodeSchema({
+      title: "Note",
+      fields: { at: { type: "integer" }, text: { type: "string" } },
+    });
+    expect(reorderedSchema.link).toBe(one.link);
   });
 
   it("is another blob under another title", () => {
@@ -224,7 +228,7 @@ describe("the document of a schema object", () => {
       ],
     ],
   ])("is refused %s, for each of its problems", (_, data, problems) => {
-    expect(() => new SchemaObject(written(data))).toThrow(
+    expect(() => new SchemaObject(blobOfDocument(data))).toThrow(
       new Error(`the data does not fit its schema: ${problems.join("; ")}`),
     );
   });

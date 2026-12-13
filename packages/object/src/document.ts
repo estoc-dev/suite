@@ -24,10 +24,7 @@ type ItemType =
   | { readonly type: Exclude<(typeof itemTypes)[number], keyof Formats> }
   | { readonly [T in keyof Formats]: { readonly type: T; readonly format?: Formats[T][number] } }[keyof Formats];
 
-/**
- * - why: an item is no array and no set, so that an array or a set holds values one deep.
- * - why: not optional, since an array has no place left empty.
- */
+/** why: not optional, since an array has no place left empty. */
 export type Item = ItemType & { readonly optional?: never };
 
 /** why: an array or a set that holds nothing says what a field left out would, so neither is optional. */

@@ -118,8 +118,7 @@ export class Runtime {
       if (actionsByRequestSchema.has(link)) throw new Error(`two actions take a request written to ${link}`);
       actionsByRequestSchema.set(link, action);
     }
-    // why: a page reads these schemas to show the lists and the actions, and the store holds a schema only
-    // once an object of it was written with it.
+    // why: a page reads these schemas to show the lists and the actions, which the store need not hold.
     const shownSchemas = [
       ...lists.map(({ rowSchema }) => rowSchema),
       ...actions.flatMap(({ requestSchema, resultSchema, targetSchemas }) => [

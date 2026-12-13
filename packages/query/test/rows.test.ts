@@ -38,6 +38,7 @@ import {
   placedBlobs,
   type Rows,
   type RowsExpression,
+  type RowsOrderedBy,
   rowsDeclaredAt,
   rowsInIndexOrder,
   rowsOrderedAs,
@@ -91,6 +92,9 @@ const takenBy = ({ expression }: RowsOfAnyFields) =>
         .map(({ of, object }) => ({ of, ...object.data }))
         .toSorted((one, other) => one.rowField.localeCompare(other.rowField))
     : [];
+
+const isOrdered = <C extends Blobs>(collection: C): collection is C & { readonly expression: RowsOrderedBy } =>
+  collection.expression.of === "rowsOrderedBy";
 
 const sameIn = ({ expression }: RowsOfAnyFields) =>
   expression.of === "rowsJoinedWhere" || expression.of === "rowsLeftJoinedWhere"
@@ -973,6 +977,16 @@ describe("the rows given of each group", () => {
     expect(groupOf(firstOfEach)).toBe(group.expression);
   });
 
+  it("are typed by the class of what is given of a group alone, whatever else its type tells", () => {
+    const orderedOfEach = parcels.groupedBy("to").rowsOfEachGroup((group) => {
+      const ordered = group.orderedBy(ascending("at"));
+      assert(isOrdered(ordered));
+      return ordered;
+    });
+    expect(orderedOfEach.expression.of).toBe("rowsOfEachGroup");
+    expectTypeOf(orderedOfEach).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
+  });
+
   it("are given of the rows of one link by groupings declared alike, also where one is given within the other", () => {
     const grouped = parcels.groupedBy("to");
     const [one, other] = [grouped.rowsOfEachGroup(firstByAt), grouped.rowsOfEachGroup(firstByAt)];
@@ -1048,12 +1062,25 @@ describe("a union of rows", () => {
     const ordered = parcels.orderedBy(ascending("at"));
     const [destinationLinks, orderedLinks] = [parcels.linksAt("to"), ordered.linksAt("row")];
     expect(destinationLinks.union(orderedLinks).expression.members).toEqual(blobMembers);
+    expect("objectRows" in destinationLinks.union(orderedLinks)).toBe(false);
     expect(orderedLinks.union(destinationLinks).expression.members).toEqual(blobMembers);
     expect(orderedLinks.union(heldObjects).expression.members).toEqual(objectMembers);
     const objectsUnited = heldObjects.union(orderedLinks.objects(), parcels);
     expect(objectsUnited.expression.members).toEqual(objectMembers);
+    expect("objectRows" in objectsUnited && !("rowSchema" in objectsUnited)).toBe(true);
     expectTypeOf(objectsUnited).toEqualTypeOf<Objects>();
+    expectTypeOf(parcels.union(heldObjects)).toEqualTypeOf<Objects>();
     expectTypeOf(orderedLinks.union(heldObjects)).toEqualTypeOf<Blobs>();
+  });
+
+  it("is typed by the class of the collections put together alone, whatever else their type tells", () => {
+    const ordered = parcels.orderedBy(ascending("at"));
+    assert(isOrdered(ordered));
+    expect(ordered.union(ordered).expression.of).toBe("rowsUnion");
+    expectTypeOf(ordered.union(ordered)).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
+    const objectRowsOfUnion = <C extends Objects>(one: C, other: C) => one.union(other).objectRows();
+    expect(objectRowsOfUnion(heldObjects, parcels).rowSchema).toBe(heldObjectSchema);
+    expectTypeOf(objectRowsOfUnion(heldObjects, parcels)).toEqualTypeOf<Rows<HeldObjectData>>();
   });
 
   it("links to those that each collection put together links to, put together as well", () => {
@@ -1412,6 +1439,10 @@ describe("rows declared", () => {
         expect(read.expression.constructor).toBe(expression.constructor);
         expect(read.expression).toEqual(expression);
         expect(read.expression.members).toEqual(expression.members);
+        expect("objectRows" in read).toBe(expression.members.of !== "blobs");
+        expect("rowSchema" in read ? read.rowSchema : undefined).toEqual(
+          expression.members.of === "rows" ? expression.members.rowSchema : undefined,
+        );
         expect(read.expression.rowsRead).toEqual(expression.rowsRead);
         expect(read.expression.blobs.map((blob) => blob.link).toSorted()).toEqual(
           expression.blobs.map((blob) => blob.link).toSorted(),

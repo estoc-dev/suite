@@ -742,19 +742,24 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are, of a union, those given of each collection put together", async () => {
       const reads = await readsOfLinked();
-      const expectGivenOfUnion = async <C extends Blobs>(one: C, other: C, givenOf: (members: C) => Blobs) => {
+      const expectGivenOfUnion = async <C extends Blobs>(
+        [one, other]: readonly [C, C],
+        united: C,
+        givenOf: (members: C) => Blobs,
+      ) => {
         const [ofOne, ofOther] = [await membersOf(reads, givenOf(one)), await membersOf(reads, givenOf(other))];
         expect(ofOne.filter((link) => !ofOther.includes(link))).not.toHaveLength(0);
         expect(ofOther.filter((link) => !ofOne.includes(link))).not.toHaveLength(0);
-        expect(await membersOf(reads, givenOf(one.union(other)))).toEqual(
-          [...new Set([...ofOne, ...ofOther])].toSorted(),
-        );
+        expect(await membersOf(reads, givenOf(united))).toEqual([...new Set([...ofOne, ...ofOther])].toSorted());
       };
       const [recorded, linked] = [recordedStatements, receipts.linksAt("parcel")];
+      const [recordedObjects, linkedObjects] = [recorded.objects(), linked.objects()];
 
-      await expectGivenOfUnion(recorded, linked, (members) => members.rowsOf(parcel));
-      await expectGivenOfUnion(recorded, linked, (members) => members.objects());
-      await expectGivenOfUnion(recorded.objects(), linked.objects(), (members) => members.objectRows());
+      await expectGivenOfUnion([recorded, linked], recorded.union(linked), (members) => members.rowsOf(parcel));
+      await expectGivenOfUnion([recorded, linked], recorded.union(linked), (members) => members.objects());
+      await expectGivenOfUnion([recordedObjects, linkedObjects], recordedObjects.union(linkedObjects), (members) =>
+        members.objectRows(),
+      );
     });
 
     it("are, as rows of a schema or as objects, among the members they are given of", async () => {

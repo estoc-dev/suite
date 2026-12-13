@@ -165,7 +165,17 @@ export class TakenFields<F extends ValueMap, G extends ValueMap> {
 
 declare const memberType: unique symbol;
 
+declare const classType: unique symbol;
+
 type MemberOf<C extends Blobs> = C[typeof memberType];
+
+/**
+ * - why: the class and not `C`, as `C` may tell more of a collection than its class does, such as which
+ *   expression it is of, and a collection made of it is of another expression.
+ * - why: a field and not `CollectionOf<MemberOf<C>>`, as the types work out a field of a type parameter by its
+ *   constraint and leave a conditional type of it unresolved.
+ */
+type ClassOf<C extends Blobs> = C[typeof classType];
 
 /** why: the members are taken whole and not each of a union apart, as members of two kinds are of the class common to both. */
 type CollectionOf<M extends Bytes<unknown>> = [M] extends [TypedObject<infer G extends ValueMap>]
@@ -176,25 +186,27 @@ type CollectionOf<M extends Bytes<unknown>> = [M] extends [TypedObject<infer G e
 
 /**
  * - why: it is bound to no store, so a module declares the members it reads with no queryable at hand.
- * - why: a class for members of each kind and not a type parameter of one class, so that a method that reads
- *   members of a kind is on the class of it alone, and a collection of narrower members, of a subclass, is
- *   taken for one of wider ones.
+ * - why: a class for members of each kind and not a type parameter of one class, as a type parameter is erased
+ *   at run time: one class would hold the methods that read fields on blobs as well, and each of them would
+ *   refuse blobs on its own.
  * - must: make one of an expression whose members are of the class or narrower, as the expression is asked
  *   which members it holds and the class is not.
  */
 export class Blobs {
-  // why: under a symbol that is not exported, as the field tells the types what the members are and holds nothing to read.
+  // why: under symbols that are not exported, as the fields tell the types what the members and the class are,
+  // and hold nothing to read.
   declare readonly [memberType]: Bytes<unknown>;
+  declare readonly [classType]: Blobs;
   readonly expression: RowsExpression;
 
   constructor(expression: RowsExpression) {
     this.expression = expression;
   }
 
-  union<C extends Blobs>(this: C, ...others: readonly C[]): C {
-    // why: each collection put together is of `C` or narrower, and so is the class common to them, which the
-    // types do not work out.
-    return collectionOf(rowsUnion([this.expression, ...others.map(({ expression }) => expression)])) as C;
+  union<C extends Blobs>(this: C, ...others: readonly C[]): ClassOf<C> {
+    // why: each collection put together is of the class of `C` or narrower, and so is the class common to them,
+    // which the types do not work out.
+    return collectionOf(rowsUnion([this.expression, ...others.map(({ expression }) => expression)])) as ClassOf<C>;
   }
 
   rowsOf<G extends ValueMap>(rowSchema: SchemaObject<G>): Rows<G> {
@@ -216,6 +228,7 @@ export class Blobs {
 
 export class Objects extends Blobs {
   declare readonly [memberType]: UntypedObject;
+  declare readonly [classType]: Objects;
 
   objectRows(): Rows<HeldObjectData> {
     return new Rows(membersOf(this.expression, heldObjectOfObject));
@@ -224,6 +237,7 @@ export class Objects extends Blobs {
 
 export class Rows<out F extends ValueMap> extends Objects {
   declare readonly [memberType]: TypedObject<F>;
+  declare readonly [classType]: Rows<F>;
   readonly rowSchema: SchemaObject<F>;
 
   constructor(expression: RowsExpression) {
@@ -329,11 +343,11 @@ export class GroupedRows<F extends ValueMap> {
    * must: `membersGivenOf` declares what is given of any one group, of the rows it is handed, since it is
    * called once as the rows are declared and for no group in turn.
    */
-  rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<F>) => C): C {
-    // why: the members are those given of a group, which are of `C` or narrower.
+  rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<F>) => C): ClassOf<C> {
+    // why: the members are those given of a group, which are of the class of `C` or narrower.
     return collectionOf(
       rowsOfEachGroup(this.#rows, this.#field, (group) => membersGivenOf(new Rows(group)).expression),
-    ) as C;
+    ) as ClassOf<C>;
   }
 }
 

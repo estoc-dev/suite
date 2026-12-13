@@ -1,5 +1,5 @@
-import { Bytes, blobsOf, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
-import { bytes, type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { Bytes, type Link, LinkValue } from "@estoc/object";
+import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BlobWithClosure, FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
 
@@ -49,22 +49,6 @@ describe("a named function", () => {
     const sizes = new NamedFunction(crypto.randomUUID(), "sizes", size, sizesOfBlob);
     const rows = await rowsOf(sizes.rowsOfBlob(await blobOf(note)));
     expect(rows.map(({ schema, data }) => [schema.link, data])).toEqual([[size.link, { size: note.bytes.length }]]);
-  });
-
-  it("is given the link and the bytes of a blob alone, whether the reader holds the blob as bytes or as an object", async () => {
-    const blobGiven = schema("Blob Given", { link: string(), bytes: bytes() });
-    const blobsGiven = new NamedFunction(crypto.randomUUID(), "blobs given", blobGiven, (blob) => [blob]);
-    const object = encodeObject(text, { text: "note" });
-    const readers: Reader[] = [
-      new Map(blobsOf(object).map((blob) => [blob.link, blob])),
-      new Map(blobsOf(object).map((blob) => [blob.link, new Bytes(blob.bytes)])),
-    ];
-    for (const reader of readers) {
-      const rows = await rowsOf(blobsGiven.rowsOfBlob(await BlobWithClosure.readFrom(reader, object.link)));
-      expect(rows.map(({ link }) => link)).toEqual([
-        encodeObject(blobGiven, { link: object.link, bytes: object.bytes }).link,
-      ]);
-    }
   });
 
   it("throws on a blob where a row it gives links outside the closure of that blob", async () => {

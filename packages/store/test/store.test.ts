@@ -1,4 +1,4 @@
-import { Bytes, digestOf, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
+import { AbsentBlob, Bytes, digestOf, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
@@ -159,7 +159,7 @@ describe("a store", () => {
     const store = newStore();
     const commitment = object({ hash: utf8("a secret").link });
     await store.commit(batchOf([commitment], anything.blobs));
-    expect([...(await store.closure(commitment.link)).keys()].sort()).toEqual(
+    expect([...(await store.closure(commitment.link)).blobs.keys()].sort()).toEqual(
       [commitment.link, anything.link, schemaRoot.link].sort(),
     );
   });
@@ -212,8 +212,8 @@ describe("a snapshot of a store", () => {
     await store.commit(batchOf([early], [image, ...anything.blobs]));
     const snapshot = await store.snapshot();
     await store.commit(batchOf([late]));
-    expect(await snapshot.closure(early.link)).toEqual(await store.closure(early.link));
-    await expect(snapshot.closure(late.link)).rejects.toThrow(`the snapshot does not hold ${late.link}`);
+    expect((await snapshot.closure(early.link)).blobs).toEqual((await store.closure(early.link)).blobs);
+    await expect(snapshot.closure(late.link)).rejects.toThrow(new AbsentBlob(late.link).message);
   });
 
   it("is of the first so many blobs where it is taken at a count, and of none at 0", async () => {
@@ -238,18 +238,18 @@ describe("a snapshot of a store", () => {
   });
 });
 
-describe("the closure of a blob", () => {
+describe("the closure of an object", () => {
   it("holds the blob, the blobs it links to and theirs in turn, its schema and the schema root among them", async () => {
     const store = newStore();
     const image = utf8("an image");
     const inner = object({ image: new LinkValue(image.link) });
     const outer = object({ inner: new LinkValue(inner.link) });
     await store.commit(batchOf([outer], [inner, image, ...anything.blobs]));
-    const closure = await store.closure(outer.link);
-    expect([...closure.keys()].sort()).toEqual(
+    const { blobs } = await store.closure(outer.link);
+    expect([...blobs.keys()].sort()).toEqual(
       [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
     );
-    expect(closure.get(inner.link)).toMatchObject({ bytes: inner.bytes });
+    expect(blobs.get(inner.link)).toMatchObject({ bytes: inner.bytes });
   });
 
   it("follows no link out of a blob that is not an object", async () => {
@@ -265,7 +265,7 @@ describe("the closure of a blob", () => {
     const outer = object({ attachments: blobs.map((blob) => new LinkValue(blob.link)) });
     await store.commit(batchOf([outer], [...blobs, target, ...anything.blobs]));
     const closure = await store.closure(outer.link);
-    expect([...closure.keys()].sort()).toEqual(
+    expect([...closure.blobs.keys()].sort()).toEqual(
       [outer.link, ...blobs.map((blob) => blob.link), anything.link, schemaRoot.link].sort(),
     );
     expect(await store.get(target.link)).toBeUndefined();
@@ -284,11 +284,18 @@ describe("the closure of a blob", () => {
     const outer = object({ inner: new LinkValue(inner.link) });
     const store = newStore(backendGiving(inner.link, absent.link));
     await store.commit(batchOf([outer], [inner, ...anything.blobs]));
-    await expect(store.closure(outer.link)).rejects.toThrow(`the store does not hold ${inner.link}`);
+    await expect(store.closure(outer.link)).rejects.toThrow(new AbsentBlob(inner.link).message);
   });
 
   it("is refused for a link the store does not hold", async () => {
     const { link } = object({ text: "absent" });
-    await expect(newStore().closure(link)).rejects.toThrow(`the store does not hold ${link}`);
+    await expect(newStore().closure(link)).rejects.toThrow(new AbsentBlob(link).message);
+  });
+
+  it("is refused for a blob the store holds that is not an object", async () => {
+    const store = newStore();
+    const image = utf8("an image");
+    await store.commit(batchOf([image]));
+    await expect(store.closure(image.link)).rejects.toThrow(`${image.link} is not an object`);
   });
 });

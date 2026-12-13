@@ -47,7 +47,7 @@ describe("the contacts of a store", () => {
     await recordSecretKey(aliceQueryable.store, aliceKey);
     const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(home.link) };
     const card = (await perform(tasksOver(aliceQueryable), makeCard, request)).result.data.card.link;
-    await receive({ link: card, blobs: [...(await aliceQueryable.store.closure(card)).values()] }, bobQueryable);
+    await receive({ link: card, blobs: [...(await aliceQueryable.store.closure(card)).blobs.values()] }, bobQueryable);
     await record(card, bobQueryable);
     expect(await contactsIn(bobQueryable)).toEqual([
       { identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },

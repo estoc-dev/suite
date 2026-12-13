@@ -13,6 +13,10 @@ export class UntypedObject extends Bytes<UntypedObject> {
     this.kind = kind;
     this.data = data;
   }
+
+  get links(): readonly Link<unknown>[] {
+    return [...objectFormat.links(this)];
+  }
 }
 
 export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined {

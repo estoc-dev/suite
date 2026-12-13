@@ -1,18 +1,18 @@
-import { type Bytes, blobAt, type Link } from "@estoc/object";
-import { type Batch, closureIn, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
+import { type Bytes, blobAt, Closure, type Link, type UntypedObject } from "@estoc/object";
+import { type Batch, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
 
 /**
- * why: a count and not the links, since a blob is put after the blobs it links to and none is deleted,
- * so the first so many stay the same whatever is written after, and hold the closure of each of them.
+ * why: a count and not the links, since an object is put after the blobs it links to and none is deleted,
+ * so the first so many stay the same whatever is written after, and hold the closure of each object among them.
  */
 export interface Snapshot {
   readonly blobCount: number;
   isOf(store: Store): boolean;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>>;
+  closure(link: Link<unknown>): Promise<Closure<UntypedObject>>;
 }
 
 /**
@@ -33,7 +33,7 @@ export interface Store {
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   commit(batch: Batch): Promise<number>;
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>>;
+  closure(link: Link<unknown>): Promise<Closure<UntypedObject>>;
   snapshot(): Promise<Snapshot>;
   snapshotAt(blobCount: number): Promise<Snapshot>;
 }
@@ -64,8 +64,8 @@ class SnapshotOfFirst implements Snapshot {
     return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.#store.get(link) : undefined;
   }
 
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>> {
-    return closureIn(this, link, "the snapshot");
+  closure(link: Link<unknown>): Promise<Closure<UntypedObject>> {
+    return Closure.readFrom(this, link);
   }
 }
 
@@ -91,8 +91,8 @@ export class StoreOf implements SqliteStore {
     return this.#backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend));
   }
 
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>> {
-    return closureIn(this, link);
+  closure(link: Link<unknown>): Promise<Closure<UntypedObject>> {
+    return Closure.readFrom(this, link);
   }
 
   async snapshot(): Promise<Snapshot> {

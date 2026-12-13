@@ -17,14 +17,14 @@ export const verifiedSignatureSchema = schema("Verified Signature", verifiedSign
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
-export const verifiedSignaturesOfBlob = new NamedFunction(
+export const verifiedSignaturesOfObject = new NamedFunction(
   "a5f9b0eb-087f-49f4-80c1-861b9c69a100",
   "verified signatures",
   verifiedSignatureSchema,
-  async function* ({ link }, reader) {
-    const object = await readObjectFitting(reader, link, signatures.schema);
+  async function* (closure) {
+    const object = await readObjectFitting(closure, closure.root.link, signatures.schema);
     if (object === undefined) return;
-    const signature = await signatures.verify(object, reader);
+    const signature = await signatures.verify(object, closure);
     yield {
       identifier: new LinkValue(signature.signedIdentity.identity.identifier),
       signedIdentity: new LinkValue(signature.signedIdentity.link),
@@ -40,7 +40,7 @@ export const verifiedSignaturesOfBlob = new NamedFunction(
  * versions a reader has seen; the reader checks that apart.
  */
 export function verifiedSignaturesOver(links: Collection<Bytes<unknown>>): Rows<VerifiedSignatureData> {
-  return links.rowsOfFunction(verifiedSignaturesOfBlob);
+  return links.rowsOfFunction(verifiedSignaturesOfObject);
 }
 
 export function verifiedSignaturesOf(

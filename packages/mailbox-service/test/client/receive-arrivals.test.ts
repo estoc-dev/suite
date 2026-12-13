@@ -126,7 +126,7 @@ async function sendNote(queryable: Queryable, mailbox: Link<TypedObject<MailboxD
   const sender = memoryQueryable();
   await sender.store.commit({
     roots: [mailbox, sentNote.link],
-    blobs: [...(await queryable.store.closure(mailbox)).values(), sentNote, ...noteSchema.blobs],
+    blobs: [...(await queryable.store.closure(mailbox)).blobs.values(), sentNote, ...noteSchema.blobs],
   });
   const post = new Post(new Tasks(sender, Date.now), { transports: [httpTransport] });
   await (await post.outbox(mailbox)).send(sentNote.link);

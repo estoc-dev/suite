@@ -150,7 +150,7 @@ export class Runtime {
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
       // though the page reads each of those blobs by the call above.
       answerTo(bundleFileCall, async ({ root: { link } }) => ({
-        file: encodeBundle(link, sendableBlobs((await store.closure(link)).values())),
+        file: encodeBundle(link, sendableBlobs((await store.closure(link)).blobs.values())),
       })),
       answerTo(listsCall, async (_, { attach }) => ({ lists: lists.map((list) => attachList(attach, list)) })),
       answerTo(pageCall, async ({ list: name, start, limit, blobCount }, { attach }) => {

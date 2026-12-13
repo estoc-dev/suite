@@ -1,52 +1,51 @@
 import {
-  type Bytes,
+  type Closure,
   encodeObject,
   linksIn,
-  type Reader,
   type SchemaObject,
   type TypedObject,
+  type UntypedObject,
   type ValueMap,
 } from "@estoc/object";
-import type { BlobWithClosure } from "./blob-with-closure.ts";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 
-type RowsOfBlob<F extends ValueMap> = (blob: Bytes<unknown>, reader: Reader) => Iterable<F> | AsyncIterable<F>;
+type RowsOfClosure<F extends ValueMap> = (closure: Closure<UntypedObject>) => Iterable<F> | AsyncIterable<F>;
 
 /**
- * - must: the rows depend on the closure of the blob alone, as the rows of a blob are kept for
- *   wherever it is read. What depends on what else is written, such as whether something replaced
- *   an object, is worked out from the rows when they are read.
- * - must: a queryable keeps the set of rows that `rowsOf` gave of a blob under `name` and `rows`, and no
- *   rows of a blob it threw on, and takes a function of that name and rows to give the same set of that
- *   blob each time. Nothing checks that it does, so give another name to a function that would give
- *   another set of some blob with the same `rows`, as by throwing where the other gave rows or after a
- *   change to what it calls.
+ * - must: the rows depend on the closure alone, as the rows of an object are kept for wherever it is
+ *   read. What depends on what else is written, such as whether something replaced an object, is
+ *   worked out from the rows when they are read.
+ * - must: a queryable keeps the set of rows that `rowsOf` gave of an object under `name` and `rows`, and
+ *   no rows of an object it threw on, and takes a function of that name and rows to give the same set of
+ *   that object each time. Nothing checks that it does, so give another name to a function that would
+ *   give another set of some object with the same `rows`, as by throwing where the other gave rows or
+ *   after a change to what it calls.
  */
 export class NamedFunction<F extends ValueMap> {
   readonly name: FunctionName;
   readonly label: string;
   readonly rows: SchemaObject<F>;
-  readonly #rowsOf: RowsOfBlob<F>;
+  readonly #rowsOf: RowsOfClosure<F>;
 
   // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a queryable holds functions
   // of any rows together.
-  constructor(name: FunctionName, label: string, rows: SchemaObject<F>, rowsOf: RowsOfBlob<NoInfer<F>>) {
+  constructor(name: FunctionName, label: string, rows: SchemaObject<F>, rowsOf: RowsOfClosure<NoInfer<F>>) {
     this.name = name;
     this.label = label;
     this.rows = rows;
     this.#rowsOf = rowsOf;
   }
 
-  async *rowsOfBlob({ blob, closure, reader }: BlobWithClosure): AsyncIterable<TypedObject<F>> {
-    // why: called apart from `this`, so the function is given a blob and a reader and no receiver.
+  async *rowsOfClosure(closure: Closure<UntypedObject>): AsyncIterable<TypedObject<F>> {
+    // why: called apart from `this`, so the function is given the closure and no receiver.
     const rowsOf = this.#rowsOf;
-    for await (const row of rowsOf(blob, reader)) {
+    for await (const row of rowsOf(closure)) {
       const object = encodeObject(this.rows, row);
       for (const linked of linksIn(object.data))
-        if (!closure.has(linked))
-          throw new Error(`a row of ${blob.link} links to ${linked}, which is not in its closure`);
+        if (!closure.blobs.has(linked))
+          throw new Error(`a row of ${closure.root.link} links to ${linked}, which is not in its closure`);
       yield object;
     }
   }

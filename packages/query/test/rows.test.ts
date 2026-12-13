@@ -1,5 +1,6 @@
 import {
   Bytes,
+  Closure,
   encodeObject,
   type Link,
   LinkValue,
@@ -14,7 +15,6 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { closureIn } from "@estoc/store";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
@@ -335,35 +335,35 @@ describe("rows taken of others", () => {
 });
 
 describe("the rows a function gives of each member", () => {
-  const destinationOfBlob = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
+  const destinationOfObject = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
 
   it("are of the schema that the function gives rows of, which the types say", () => {
-    const given = heldBlobs.rowsOfFunction(destinationOfBlob);
+    const given = heldBlobs.rowsOfFunction(destinationOfObject);
     expect(given.rowSchema()).toBe(destination);
     expectTypeOf(given).toEqualTypeOf<Rows<DataOf<typeof destination>>>();
   });
 
   it("are told by the name of the function, and the expression holds nothing else of it", () => {
     const destinationLinks = parcels.linksAt("to");
-    expect(declaredBy(destinationLinks.rowsOfFunction(destinationOfBlob))).toEqual({
+    expect(declaredBy(destinationLinks.rowsOfFunction(destinationOfObject))).toEqual({
       schema: "Rows Of Function",
       data: {
         links: linkTo(destinationLinks),
-        name: destinationOfBlob.name,
+        name: destinationOfObject.name,
         rowSchema: new LinkValue(destination.link),
       },
     });
   });
 
   it("are not given by a function of a schema with no fields", () => {
-    const nothingOfBlob = new NamedFunction(crypto.randomUUID(), "nothing", schema("Nothing", {}), () => [{}]);
-    expect(() => heldBlobs.rowsOfFunction(nothingOfBlob)).toThrow(
+    const nothingOfObject = new NamedFunction(crypto.randomUUID(), "nothing", schema("Nothing", {}), () => [{}]);
+    expect(() => heldBlobs.rowsOfFunction(nothingOfObject)).toThrow(
       "rows of Nothing hold no field, so they tell only whether there are any",
     );
   });
 
   it("are rows as those of a schema are: compared, taken of, joined and put together, which the types take", () => {
-    const given = heldBlobs.rowsOfFunction(destinationOfBlob);
+    const given = heldBlobs.rowsOfFunction(destinationOfObject);
     expectTypeOf(given.rowsWhere("to", new LinkValue(parcel.link)).union(destinations)).toEqualTypeOf(destinations);
     expectTypeOf(given.rowsJoinedAt("to", parcels)).toEqualTypeOf<
       Rows<JoinedRowData<DataOf<typeof destination>, Parcel>>
@@ -1176,13 +1176,13 @@ describe("the members read as rows", () => {
 
 describe("rows declared", () => {
   const light = parcels.rowsWhere("weight", 2);
-  const destinationOfBlob = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
+  const destinationOfObject = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
   const sameAt = (sides: JoinedSides<DataOf<typeof receipt>, DataOf<typeof parcel>>) =>
     [sides.same("at", "at")] as const;
   const firstReceiptOfEach = receipts
     .rowsJoinedAt("parcel", parcels.rowsWhere("note", "late").union(parcels.rowsLacking("weight")))
     .rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")])
-    .rowsJoinedWhere(heldBlobs.rowsOfFunction(destinationOfBlob).linksAt("to").rowsOf(receipt), (sides) => [
+    .rowsJoinedWhere(heldBlobs.rowsOfFunction(destinationOfObject).linksAt("to").rowsOf(receipt), (sides) => [
       sides.same("at", "at"),
     ])
     .linksAt("right")
@@ -1201,7 +1201,7 @@ describe("rows declared", () => {
       heldBlobs,
       placedBlobs,
       heldBlobs.rowsOf(parcel),
-      heldBlobs.rowsOfFunction(destinationOfBlob),
+      heldBlobs.rowsOfFunction(destinationOfObject),
       heldBlobs.objects(),
       heldObjects.objectRows(),
       heldBlobs.linkRows(),
@@ -1247,7 +1247,7 @@ describe("rows declared", () => {
     const links = parcels.linksAt("to");
     expect([heldBlobs.expression.rowsRead, placedBlobs.expression.rowsRead]).toEqual([[], []]);
     expect(links.rowsOf(parcel).expression.rowsRead).toEqual([links.expression]);
-    expect(links.rowsOfFunction(destinationOfBlob).expression.rowsRead).toEqual([links.expression]);
+    expect(links.rowsOfFunction(destinationOfObject).expression.rowsRead).toEqual([links.expression]);
     expect(links.objects().expression.rowsRead).toEqual([links.expression]);
     expect(links.linkRows().expression.rowsRead).toEqual([links.expression]);
   });
@@ -1363,8 +1363,8 @@ describe("rows declared", () => {
         [...expression.blobs, ...others].map((blob) => [blob.link, blob]),
       );
       expect(expression.blobs).toHaveLength(blobs.size - others.length);
-      const closure = await closureIn({ get: (blobLink) => blobs.get(blobLink) }, expression.object.link);
-      return { given: [...blobs.keys()].toSorted(), held: [...closure.keys()].toSorted() };
+      const closure = await Closure.readFrom(blobs, expression.object.link);
+      return { given: [...blobs.keys()].toSorted(), held: [...closure.blobs.keys()].toSorted() };
     };
     const { given, held } = await closureOf(firstReceiptOfEach);
     expect(held).toEqual(given);
@@ -1373,7 +1373,7 @@ describe("rows declared", () => {
 
     const there = new Bytes(new TextEncoder().encode("there"));
     const toThere = parcels.rowsWhere("to", new LinkValue(there.link));
-    await expect(closureOf(toThere)).rejects.toThrow(`the store does not hold ${there.link}`);
+    await expect(closureOf(toThere)).rejects.toThrow(`no blob is given for ${there.link}`);
     const withThere = await closureOf(toThere, there);
     expect(withThere.held).toEqual(withThere.given);
   });
@@ -1505,9 +1505,9 @@ describe("rows declared", () => {
 
     it("are refused where a function gives them of a schema with no fields, also as rows that other rows read", async () => {
       const nothing = schema("Nothing", {});
-      const givenOfNothing = writtenAs(heldBlobs.rowsOfFunction(destinationOfBlob), {
+      const givenOfNothing = writtenAs(heldBlobs.rowsOfFunction(destinationOfObject), {
         links: linkTo(heldBlobs),
-        name: destinationOfBlob.name,
+        name: destinationOfObject.name,
         rowSchema: linkOfBlob(nothing),
       });
       const together = writtenAs(parcels.union(light), { rows: setOf([linkOfBlob(givenOfNothing)]) });

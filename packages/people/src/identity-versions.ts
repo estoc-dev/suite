@@ -16,18 +16,18 @@ const identityVersionSchema = schema("Identity Version", {
 
 export type IdentityVersionData = DataOf<typeof identityVersionSchema>;
 
-export const identityVersionsOfBlob = new NamedFunction(
+export const identityVersionsOfObject = new NamedFunction(
   "ab3c3343-0af9-404f-86f9-e4f5b33e46df",
   "identity versions",
   identityVersionSchema,
-  async function* ({ link }, reader) {
-    const object = await readObjectFitting(reader, link, signedIdentities.schema);
-    if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object, reader));
+  async function* (closure) {
+    const object = await readObjectFitting(closure, closure.root.link, signedIdentities.schema);
+    if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object, closure));
   },
 );
 
 export function identityVersionsOver(links: Collection<Bytes<unknown>>): Rows<IdentityVersionData> {
-  return links.rowsOfFunction(identityVersionsOfBlob);
+  return links.rowsOfFunction(identityVersionsOfObject);
 }
 
 /**

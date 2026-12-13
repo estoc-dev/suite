@@ -408,7 +408,7 @@ describe("a client of a runtime", () => {
       requestedLinks.length = 0;
       await read(client);
       const requestedBlobs = [...requestedLinks];
-      const closureOfLater = await queryable.store.closure(later.link);
+      const { blobs: closureOfLater } = await queryable.store.closure(later.link);
       expect(requestedBlobs).toContain(later.link);
       expect(requestedBlobs.filter((link) => !closureOfLater.has(link))).toEqual([]);
       requestedLinks.length = 0;
@@ -443,8 +443,8 @@ const functionOverNotes = <F extends ValueMap>(
   label: string,
   rows: (note: TypedObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,
 ): NamedFunction<F> =>
-  new NamedFunction(crypto.randomUUID(), label, rowSchema, async function* ({ link }, reader) {
-    const note = await readObjectNaming(reader, link, noteSchema);
+  new NamedFunction(crypto.randomUUID(), label, rowSchema, async function* (closure) {
+    const note = await readObjectNaming(closure, closure.root.link, noteSchema);
     if (note !== undefined) yield* rows(note);
   });
 

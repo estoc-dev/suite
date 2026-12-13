@@ -30,24 +30,19 @@ const delivery = schema("Delivery", {
 });
 type Delivery = DataOf<typeof delivery>;
 
-const deliveriesOfStatement = new NamedFunction(
-  crypto.randomUUID(),
-  "deliveries",
-  delivery,
-  async function* ({ link }, reader) {
-    const inbound = await readObjectNaming(reader, link, inboundSchema);
-    // why: what was handed over out of band came in at no mailbox, and gives no row.
-    if (inbound?.data.via !== undefined) {
-      const { via, at, bundle } = inbound.data;
-      yield { direction: "inbound", mailbox: via, at, bundle };
-    }
-    const outbound = await readObjectNaming(reader, link, outboundSchema);
-    if (outbound !== undefined) {
-      const { mailbox, at, bundle } = outbound.data;
-      yield { direction: "outbound", mailbox, at, bundle };
-    }
-  },
-);
+const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries", delivery, async function* (closure) {
+  const inbound = await readObjectNaming(closure, closure.root.link, inboundSchema);
+  // why: what was handed over out of band came in at no mailbox, and gives no row.
+  if (inbound?.data.via !== undefined) {
+    const { via, at, bundle } = inbound.data;
+    yield { direction: "inbound", mailbox: via, at, bundle };
+  }
+  const outbound = await readObjectNaming(closure, closure.root.link, outboundSchema);
+  if (outbound !== undefined) {
+    const { mailbox, at, bundle } = outbound.data;
+    yield { direction: "outbound", mailbox, at, bundle };
+  }
+});
 const deliveries = recordedStatements.rowsOfFunction(deliveriesOfStatement);
 
 const newQueryable = () =>
@@ -76,7 +71,7 @@ interface Person {
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  const bundle = decodeBundle(encodeBundle(root, (await from.queryable.store.closure(root)).values()));
+  const bundle = decodeBundle(encodeBundle(root, (await from.queryable.store.closure(root)).blobs.values()));
   await to.tasks.run(new ReceiveBundleTask(bundle));
 }
 

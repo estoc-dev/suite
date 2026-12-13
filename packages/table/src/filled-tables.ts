@@ -1,4 +1,5 @@
 import {
+  Closure,
   encodeObject,
   type Link,
   LinkValue,
@@ -8,11 +9,12 @@ import {
   readObjectFitting,
   type SchemaObject,
   type TypedObject,
+  type UntypedObject,
+  untypedObjectOf,
   type ValueMap,
 } from "@estoc/object";
-import { BlobWithClosure, type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
+import { type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { linksIn } from "@estoc/store";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
@@ -96,16 +98,16 @@ export const placedBlobsTable = tableOfOneRowOfEachBlob(
 );
 
 /**
- * why: a blob that the function throws on gives no rows, and the others are read, since anyone can
- * send a blob that a function fails on.
+ * why: an object that the function throws on gives no rows, and the others are read, since anyone can
+ * send an object that a function fails on.
  */
 async function rowsGivenOf<F extends ValueMap>(
   namedFunction: NamedFunction<F>,
-  blob: BlobWithClosure,
+  closure: Closure<UntypedObject>,
 ): Promise<TypedObject<F>[]> {
   const rows: TypedObject<F>[] = [];
   try {
-    for await (const row of namedFunction.rowsOfBlob(blob)) rows.push(row);
+    for await (const row of namedFunction.rowsOfClosure(closure)) rows.push(row);
   } catch {
     return [];
   }
@@ -135,7 +137,8 @@ export function tableOfFunction(namedFunction: NamedFunction<ValueMap>): FilledT
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
     async sqlKeepingRowsOf(blob, place, reader) {
-      const rows = await rowsGivenOf(namedFunction, await BlobWithClosure.readFrom(reader, blob));
+      if (untypedObjectOf(await readBlob(reader, blob)) === undefined) return [];
+      const rows = await rowsGivenOf(namedFunction, await Closure.readFrom(reader, blob));
       return rows.map(
         (row) => sql`
           INSERT OR IGNORE INTO ${name} (input, ${columnOf()}, place ${columnsOf(rowSchema)})
@@ -145,21 +148,21 @@ export function tableOfFunction(namedFunction: NamedFunction<ValueMap>): FilledT
   };
 }
 
-const linksOfBlobsName = verbatim("tables.links");
+const linksOfObjectsName = verbatim("tables.links");
 
-export const linksOfBlobsTable: FilledTable = {
-  definition: encodeObject(schema("Links Of Blobs", {}), {}).link,
-  name: linksOfBlobsName,
-  // why: a link is kept with no place of the blob that holds it. A snapshot holds the closure of each
-  // of its blobs, so what is reached of one of them is of the snapshot, whatever the table was filled with since.
+export const linksOfObjectsTable: FilledTable = {
+  definition: encodeObject(schema("Links Of Objects", {}), {}).link,
+  name: linksOfObjectsName,
+  // why: a link is kept with no place of the object that holds it. A snapshot holds the closure of each
+  // of its objects, so what is reached of one of them is of the snapshot, whatever the table was filled with since.
   sqlMaking: sql`
-    CREATE TABLE IF NOT EXISTS ${linksOfBlobsName} (
-      blob TEXT NOT NULL,
+    CREATE TABLE IF NOT EXISTS ${linksOfObjectsName} (
+      object TEXT NOT NULL,
       link TEXT NOT NULL,
-      PRIMARY KEY (blob, link)
+      PRIMARY KEY (object, link)
     ) WITHOUT ROWID`,
   async sqlKeepingRowsOf(blob, _place, reader) {
-    const links = [...linksIn(await readBlob(reader, blob))];
-    return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfBlobsName} VALUES (${blob}, ${heldLink})`);
+    const links = untypedObjectOf(await readBlob(reader, blob))?.links ?? [];
+    return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob}, ${heldLink})`);
   },
 };

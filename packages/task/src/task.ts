@@ -1,4 +1,4 @@
-import type { Bytes, Link } from "@estoc/object";
+import type { Bytes, Closure, Link, UntypedObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Batch, Snapshot } from "@estoc/store";
@@ -8,7 +8,7 @@ export interface Reading {
   readonly snapshot: QueryableSnapshot;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>>;
+  closure(link: Link<unknown>): Promise<Closure<UntypedObject>>;
 }
 
 export interface TaskOutcome<O> {
@@ -60,7 +60,7 @@ class StoreReading implements Reading {
     return this.#blobs.get(link);
   }
 
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>> {
+  closure(link: Link<unknown>): Promise<Closure<UntypedObject>> {
     return this.#blobs.closure(link);
   }
 }

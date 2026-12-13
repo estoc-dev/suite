@@ -2,9 +2,9 @@ import { identityKit, type Signature, type Signer } from "@estoc/identity";
 import type { Link, ValueMap } from "@estoc/object";
 import type { NamedFunction } from "@estoc/query";
 import type { Reading } from "@estoc/task";
-import { identityVersionsOfBlob, peopleIn } from "./identity-versions.ts";
+import { identityVersionsOfObject, peopleIn } from "./identity-versions.ts";
 import type { SeenIdentityVersions } from "./person.ts";
-import { verifiedSignaturesOfBlob } from "./verified-signatures.ts";
+import { verifiedSignaturesOfObject } from "./verified-signatures.ts";
 
 export { honoredSignaturesAmong } from "./honored-signatures.ts";
 export {
@@ -19,7 +19,10 @@ export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-ar
 export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
 
 /** must: the function table of a queryable that reads the rows declared here holds each of these. */
-export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [identityVersionsOfBlob, verifiedSignaturesOfBlob];
+export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
+  identityVersionsOfObject,
+  verifiedSignaturesOfObject,
+];
 
 export interface Actor {
   readonly identifier: Link<unknown>;

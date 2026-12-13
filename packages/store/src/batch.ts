@@ -1,13 +1,4 @@
-import {
-  type Bytes,
-  blobAt,
-  blobsOf,
-  type Link,
-  objectFormat,
-  type Reader,
-  UntypedObject,
-  untypedObjectOf,
-} from "@estoc/object";
+import { type Bytes, blobsOf, type Link, UntypedObject, untypedObjectOf } from "@estoc/object";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
 
@@ -74,34 +65,8 @@ export function hashedBatchWith(
   return { blobs, records: records.map(({ link }) => link) };
 }
 
-export function linksIn(blob: Bytes<unknown>): Iterable<Link<unknown>> {
-  const object = untypedObjectOf(blob);
-  return object === undefined ? [] : objectFormat.links(object);
-}
-
-export async function closureIn(
-  reader: Reader,
-  link: Link<unknown>,
-  holder = "the store",
-): Promise<Map<Link<unknown>, Bytes<unknown>>> {
-  const closureBlobs = new Map<Link<unknown>, Bytes<unknown>>();
-  const seenLinks = new Set([link]);
-  const pendingLinks = [link];
-  for (let next = pendingLinks.pop(); next !== undefined; next = pendingLinks.pop()) {
-    const blob = await blobAt(reader, next);
-    if (blob === undefined) throw new Error(`${holder} does not hold ${next}`);
-    closureBlobs.set(next, blob);
-    for (const targetLink of linksIn(blob)) {
-      if (seenLinks.has(targetLink)) continue;
-      seenLinks.add(targetLink);
-      pendingLinks.push(targetLink);
-    }
-  }
-  return closureBlobs;
-}
-
 /**
- * why: `backend` holds the closure of each blob it holds, so a blob that `blobs` leaves out is only
+ * why: `backend` holds the closure of each object it holds, so a blob that `blobs` leaves out is only
  * asked for there and what it links to is not followed.
  */
 export async function leavesFirst(
@@ -111,7 +76,7 @@ export async function leavesFirst(
 ): Promise<Bytes<unknown>[]> {
   const orderedBlobs = new Map<Link<unknown>, Bytes<unknown>>();
   const heldLinks = new Set<Link<unknown>>();
-  const frame = (blob: Bytes<unknown>) => ({ blob, links: linksIn(blob)[Symbol.iterator]() });
+  const frame = (blob: Bytes<unknown>) => ({ blob, links: (untypedObjectOf(blob)?.links ?? [])[Symbol.iterator]() });
   for (const root of roots) {
     if (orderedBlobs.has(root)) continue;
     const rootBlob = blobs.get(root);

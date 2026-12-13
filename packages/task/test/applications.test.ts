@@ -53,7 +53,7 @@ describe("a reply", () => {
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
     await aliceQueryable.store.commit({ roots: [reply.link], blobs: [note, reply, ...schemas] });
-    const file = encodeBundle(reply.link, (await aliceQueryable.store.closure(reply.link)).values());
+    const file = encodeBundle(reply.link, (await aliceQueryable.store.closure(reply.link)).blobs.values());
 
     const bob = newQueryable();
     const received = await receive(bob, file);

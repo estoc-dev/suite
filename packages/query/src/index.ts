@@ -7,7 +7,6 @@ export {
   placedBlobOf,
   placedBlobSchema,
 } from "./blob-rows.ts";
-export { BlobWithClosure } from "./blob-with-closure.ts";
 export {
   type Collection,
   type FieldGiving,

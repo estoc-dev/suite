@@ -34,12 +34,12 @@ describe("a client of a runtime", () => {
 
   it("is refused the bundle file of a root that the store does not hold", async () => {
     const client = clientOf(emptyQueryable());
-    await expect(client.bundleFileOf(note.link)).rejects.toThrow(`the store does not hold ${note.link}`);
+    await expect(client.bundleFileOf(note.link)).rejects.toThrow(`no blob is given for ${note.link}`);
   });
 
   it("is refused the bundle file of a blob that is not an object", async () => {
     const client = clientOf(await queryableOfNote());
-    await expect(client.bundleFileOf(image.link)).rejects.toThrow("the root of a bundle is an object");
+    await expect(client.bundleFileOf(image.link)).rejects.toThrow(`${image.link} is not an object`);
   });
 
   it("is refused the bundle file of a root whose closure holds a Secret, which it reads as a blob", async () => {
@@ -65,7 +65,7 @@ describe("Receive Bundle File", () => {
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 7_000 });
     expect(commits).toEqual([note.link, inbound.link]);
     expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
-    expect(sortedLinksOf((await queryable.store.closure(note.link)).values())).toEqual(sortedLinksOf(noteBlobs));
+    expect(sortedLinksOf((await queryable.store.closure(note.link)).blobs.values())).toEqual(sortedLinksOf(noteBlobs));
   });
 
   it("takes the file that a client read of another runtime, and its own client then reads the closure of the root", async () => {

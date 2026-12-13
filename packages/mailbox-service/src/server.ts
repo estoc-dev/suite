@@ -162,8 +162,8 @@ class MailboxService {
    * begins after.
    */
   async #answerWith(link: Link<unknown>, status: number): Promise<Response> {
-    const blobs = (await (await this.#tasks.reading()).closure(link)).values();
-    return bundleAnswer(status, encodeBundle(link, sendableBlobs(blobs)));
+    const { blobs } = await (await this.#tasks.reading()).closure(link);
+    return bundleAnswer(status, encodeBundle(link, sendableBlobs(blobs.values())));
   }
 }
 

@@ -345,13 +345,16 @@ describe("the rows a function gives of each member", () => {
 
   it("are told by the name of the function, and the expression holds nothing else of it", () => {
     const destinationLinks = parcels.linksAt("to");
-    expect(declaredBy(destinationLinks.rowsOfFunction(destinationOfBlob))).toEqual({
-      schema: "Rows Of Function",
-      data: {
-        links: linkTo(destinationLinks),
-        name: destinationOfBlob.name,
-        rowSchema: new LinkValue(destination.link),
-      },
+    const given = destinationLinks.rowsOfFunction(destinationOfBlob);
+    assert(given.expression.of === "membersOf");
+    const { object } = given.expression.memberFunction;
+    expect(declaredBy(given)).toEqual({
+      schema: "Members Of",
+      data: { collection: linkTo(destinationLinks), function: new LinkValue(object.link) },
+    });
+    expect({ schema: object.schema.title, data: object.data }).toEqual({
+      schema: "Rows Of Named Function",
+      data: { name: destinationOfBlob.name, rowSchema: new LinkValue(destination.link) },
     });
   });
 
@@ -1137,8 +1140,15 @@ describe("the members read as rows", () => {
   it("are read of members of any kind, and of rows of any schema as the objects they are", () => {
     const bookmark = schema("Bookmark", { link: link(), note: string() });
     const bookmarked = heldBlobs.rowsOf(bookmark).rowsOf(parcel);
-    expect(bookmarked.expression).toMatchObject({ of: "rowsOf", links: { rowSchema: bookmark }, rowSchema: parcel });
-    expect(heldObjects.rowsOf(parcel).expression).toMatchObject({ of: "rowsOf", links: heldObjects.expression });
+    expect(bookmarked.expression).toMatchObject({
+      of: "membersOf",
+      collection: { members: { rowSchema: bookmark } },
+      members: { rowSchema: parcel },
+    });
+    expect(heldObjects.rowsOf(parcel).expression).toMatchObject({
+      of: "membersOf",
+      collection: heldObjects.expression,
+    });
   });
 
   it("are the objects among them, of which rows of Held Object are given, and not of blobs, which the types refuse as well", () => {
@@ -1328,7 +1338,7 @@ describe("rows declared", () => {
     assert(group?.expression.of === "rowsOfGroup");
     expect(group.expression).not.toBe(groupAgain?.expression);
     expect(once.map(linkTo)).toEqual(again.map(linkTo));
-    expect(new Set(once.map(({ expression }) => expression.of)).size).toBe(23);
+    expect(new Set(once.map(({ expression }) => expression.of)).size).toBe(20);
     expect(new Set(once.map(({ expression }) => expression.object.link)).size).toBe(23);
     expect(linkTo(parcels.rowsWhere("weight", 3))).not.toEqual(linkTo(light));
     expect(linkTo(receipts.rowsWhere("at", 2))).not.toEqual(linkTo(parcels.rowsWhere("at", 2)));
@@ -1386,6 +1396,12 @@ describe("rows declared", () => {
     const blobsOf = (...declared: readonly RowsOfAnyFields[]) => declared.flatMap(({ expression }) => expression.blobs);
     const writtenAs = ({ expression }: RowsOfAnyFields, data: ValueMap) =>
       new Bytes(objectFormat.encode(new ObjectValue(expression.object.schema.link, data)));
+    const functionWrittenAs = ({ expression }: RowsOfAnyFields, data: ValueMap) => {
+      assert(expression.of === "membersOf");
+      return new Bytes(objectFormat.encode(new ObjectValue(expression.memberFunction.object.schema.link, data)));
+    };
+    const givenBy = (collection: RowsOfAnyFields, memberFunction: Bytes<unknown>) =>
+      writtenAs(parcels, { collection: linkTo(collection), function: linkOfBlob(memberFunction) });
     const declaredBy = (blob: Bytes<unknown>, ...others: readonly Bytes<unknown>[]) =>
       rowsDeclaredAt(readerOf(blob, ...others), blob.link);
     const linkOfBlob = ({ link }: Bytes<unknown>) => new LinkValue(link);
@@ -1451,15 +1467,18 @@ describe("rows declared", () => {
         declaredBy(where(linkTo(parcels), new LinkValue(sameFields.link)), ...blobsOf(parcels), sameFields),
       ).rejects.toThrow(refusalOf(sameFields, values));
 
-      const ofSchema = (rowSchema: LinkValue<unknown>) => writtenAs(parcels, { links: linkTo(heldBlobs), rowSchema });
-      await expect(declaredBy(ofSchema(new LinkValue(aParcel.link)), ...blobsOf(heldBlobs), aParcel)).rejects.toThrow(
+      const ofSchema = (rowSchema: LinkValue<unknown>) => functionWrittenAs(parcels, { rowSchema });
+      const ofSchemaAt = (rowSchema: LinkValue<unknown>, ...others: readonly Bytes<unknown>[]) =>
+        declaredBy(givenBy(heldBlobs, ofSchema(rowSchema)), ofSchema(rowSchema), ...blobsOf(heldBlobs), ...others);
+      await expect(ofSchemaAt(new LinkValue(aParcel.link), aParcel)).rejects.toThrow(
         refusalOf(aParcel, "schema of rows"),
       );
-      await expect(
-        declaredBy(ofSchema(new LinkValue(schemaRoot.link)), ...blobsOf(heldBlobs), schemaRoot),
-      ).rejects.toThrow(refusalOf(schemaRoot, "schema of rows"));
-      await expect(declaredBy(ofSchema(new LinkValue(parcel.link)), ...blobsOf(heldBlobs))).rejects.toThrow(
-        `no blob is given for ${parcel.link}`,
+      await expect(ofSchemaAt(new LinkValue(schemaRoot.link), schemaRoot)).rejects.toThrow(
+        refusalOf(schemaRoot, "schema of rows"),
+      );
+      await expect(ofSchemaAt(new LinkValue(parcel.link))).rejects.toThrow(`no blob is given for ${parcel.link}`);
+      await expect(declaredBy(givenBy(heldBlobs, aParcel), aParcel, ...blobsOf(heldBlobs))).rejects.toThrow(
+        refusalOf(aParcel, "function of members"),
       );
 
       const givenOfParcels = writtenAs(ofEachGroup, { group: linkTo(parcels), rows: linkTo(parcels) });
@@ -1505,13 +1524,13 @@ describe("rows declared", () => {
 
     it("are refused where a function gives them of a schema with no fields, also as rows that other rows read", async () => {
       const nothing = schema("Nothing", {});
-      const givenOfNothing = writtenAs(heldBlobs.rowsOfFunction(destinationOfBlob), {
-        links: linkTo(heldBlobs),
+      const functionOfNothing = functionWrittenAs(heldBlobs.rowsOfFunction(destinationOfBlob), {
         name: destinationOfBlob.name,
         rowSchema: linkOfBlob(nothing),
       });
+      const givenOfNothing = givenBy(heldBlobs, functionOfNothing);
       const together = writtenAs(parcels.union(light), { rows: setOf([linkOfBlob(givenOfNothing)]) });
-      const blobsRead = [givenOfNothing, ...blobsOf(heldBlobs), ...nothing.blobs];
+      const blobsRead = [givenOfNothing, functionOfNothing, ...blobsOf(heldBlobs), ...nothing.blobs];
       const refusal = "rows of Nothing hold no field, so they tell only whether there are any";
       await expect(declaredBy(givenOfNothing, ...blobsRead)).rejects.toThrow(refusal);
       await expect(declaredBy(together, ...blobsRead)).rejects.toThrow(refusal);

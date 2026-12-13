@@ -890,6 +890,51 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
+  describe("what a function gives of each member", () => {
+    const givenBy: Readonly<Record<string, (members: Collection<Bytes<unknown>>) => Collection<Bytes<unknown>>>> = {
+      "rows of a schema": (members) => members.rowsOf(parcel),
+      "rows of a named function": (members) => members.rowsOfFunction(labelsOfParcel),
+      objects: (members) => members.objects(),
+      "rows of Held Object": (members) => members.objects().objectRows(),
+    };
+    const [received, late] = [receipts.linksAt("parcel"), parcels.rowsWhere("at", 2)];
+
+    async function readsOfParcels() {
+      const store = newStore();
+      const sent = parcelOf({ at: 1 });
+      await hold(store, sent, parcelOf({ at: 2 }), receiptOf(sent, 10), utf8("none"));
+      return queryableOn(store, new FunctionTable([labelsOfParcel])).readsAt(await store.snapshot());
+    }
+
+    const sortedLinksRead = async (reads: SnapshotReads, members: Collection<Bytes<unknown>>) =>
+      (await reads.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();
+
+    it("is, of a union, what it gives of each part put together", async () => {
+      const reads = await readsOfParcels();
+      for (const [told, givenOf] of Object.entries(givenBy)) {
+        const ofEach = [
+          ...(await sortedLinksRead(reads, givenOf(received))),
+          ...(await sortedLinksRead(reads, givenOf(late))),
+        ];
+        expect(ofEach, told).not.toHaveLength(0);
+        expect(await sortedLinksRead(reads, givenOf(received.union(late))), told).toEqual(
+          [...new Set(ofEach)].toSorted(),
+        );
+      }
+    });
+
+    it("is among the members, where it reads them as objects or as rows of a schema", async () => {
+      const reads = await readsOfParcels();
+      const members = received.union(late, heldBlobs.rowsOf(receipt));
+      const linksAmong = await sortedLinksRead(reads, members);
+      for (const given of [members.objects(), members.rowsOf(parcel), members.rowsOf(receipt)]) {
+        const linksGiven = await sortedLinksRead(reads, given);
+        expect(linksGiven).not.toHaveLength(0);
+        expect(linksAmong).toEqual(expect.arrayContaining(linksGiven));
+      }
+    });
+  });
+
   describe("rows taken of others", () => {
     it("are the objects of their schema that hold fields of the objects read and the link of each", async () => {
       const { snapshot, queryable } = await recordedStore();

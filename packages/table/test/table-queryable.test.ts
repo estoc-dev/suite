@@ -189,7 +189,7 @@ describe("the rows a table queryable reads", () => {
     const refused: readonly (readonly [Rows<ValueMap>, string])[] = [
       [
         pointersOfTwoSchemasInOrder.linksAt("row").rowsOf(pointer),
-        `rows of Pointer are read of what rows of Ordered Row link to under row, ${linkedUnknown}`,
+        `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
         pointersOfTwoSchemasInOrder.rowsJoinedAtLinksOf("row"),
@@ -197,11 +197,11 @@ describe("the rows a table queryable reads", () => {
       ],
       [
         pointersAndCardsInOrder.linksAt("row").rowsOf(pointer),
-        `rows of Pointer are read of what rows of Ordered Row link to under row, ${linkedUnknown}`,
+        `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
         copiedTwice.linksAt("pointer").rowsOf(pointer),
-        `rows of Pointer are read of what rows of Pointing link to under pointer, ${linkedUnknown}`,
+        `rows of Pointer are given of what rows of Pointing link to under pointer, ${linkedUnknown}`,
       ],
     ];
     for (const [rows, refusal] of refused) {

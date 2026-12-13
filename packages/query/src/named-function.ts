@@ -7,7 +7,7 @@ import {
   type TypedObject,
   type ValueMap,
 } from "@estoc/object";
-import type { BlobWithClosure } from "./blob-with-closure.ts";
+import type { Closure } from "./closure.ts";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
@@ -39,14 +39,14 @@ export class NamedFunction<F extends ValueMap> {
     this.#rowsOf = rowsOf;
   }
 
-  async *rowsOfBlob({ blob, closure, reader }: BlobWithClosure): AsyncIterable<TypedObject<F>> {
+  async *rowsOf({ root, blobs, reader }: Closure): AsyncIterable<TypedObject<F>> {
     // why: called apart from `this`, so the function is given a blob and a reader and no receiver.
     const rowsOf = this.#rowsOf;
-    for await (const row of rowsOf(blob, reader)) {
+    for await (const row of rowsOf(root, reader)) {
       const object = encodeObject(this.rows, row);
       for (const linked of linksIn(object.data))
-        if (!closure.has(linked))
-          throw new Error(`a row of ${blob.link} links to ${linked}, which is not in its closure`);
+        if (!blobs.has(linked))
+          throw new Error(`a row of ${root.link} links to ${linked}, which is not in its closure`);
       yield object;
     }
   }

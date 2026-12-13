@@ -8,18 +8,15 @@ import type {
   RowsLeftJoinedWhere,
 } from "./joins.ts";
 import type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
+import type { LinkRows, MembersOf } from "./members-of.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
-import type { LinkRows, ObjectRows, ObjectsOf, RowsOfFunction, RowsOfSchema } from "./rows-of-links.ts";
 import type { LinksAt, RowsTaking } from "./taken-fields.ts";
 import type { RowsUnnestedAt } from "./unnesting.ts";
 
 export type RowsExpression =
   | HeldBlobs
   | PlacedBlobs
-  | RowsOfSchema
-  | RowsOfFunction
-  | ObjectsOf
-  | ObjectRows
+  | MembersOf
   | LinkRows
   | LinksAt
   | RowsWhere

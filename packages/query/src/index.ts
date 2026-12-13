@@ -7,7 +7,7 @@ export {
   placedBlobOf,
   placedBlobSchema,
 } from "./blob-rows.ts";
-export { BlobWithClosure } from "./blob-with-closure.ts";
+export { Closure } from "./closure.ts";
 export {
   type Collection,
   type FieldGiving,
@@ -43,7 +43,17 @@ export {
   type RowsLeftJoinedWhere,
 } from "./joins.ts";
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
-export { blobMembers, type Members, membersTold, objectMembers, rowSchemaOf } from "./members.ts";
+export {
+  type HeldObjectData,
+  type HeldObjectOfObject,
+  heldObjectSchema,
+  type MemberFunction,
+  type ObjectOfBlob,
+  type RowOfSchema,
+  type RowsOfNamedFunction,
+} from "./member-functions.ts";
+export { blobMembers, isWithin, type Members, membersTold, objectMembers, rowSchemaOf } from "./members.ts";
+export type { LinkRows, MembersOf } from "./members-of.ts";
 export { type FunctionName, FunctionTable, NamedFunction } from "./named-function.ts";
 export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
 export {
@@ -58,15 +68,6 @@ export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export { fieldOf } from "./row-fields.ts";
 export { rowsDeclaredAt } from "./rows-declared-at.ts";
-export {
-  type HeldObjectData,
-  heldObjectSchema,
-  type LinkRows,
-  type ObjectRows,
-  type ObjectsOf,
-  type RowsOfFunction,
-  type RowsOfSchema,
-} from "./rows-of-links.ts";
 export type { LinksAt, RowsTaking, TakenField } from "./taken-fields.ts";
 export {
   type LinkedByItemsAt,

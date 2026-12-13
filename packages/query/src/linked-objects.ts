@@ -1,6 +1,7 @@
 import { type Bytes, blobsOf, type Link, LinkValue, linksIn, type SchemaObject, type TypedObject } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import type { RowsExpression } from "./expression.ts";
+import type { MemberFunction } from "./member-functions.ts";
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
 
@@ -27,15 +28,18 @@ export class LinkedObjects {
   readonly #rows: ReadonlyMap<Link<unknown>, RowsExpression>;
   readonly #objects: ReadonlyMap<Link<unknown>, TypedObject>;
   readonly #schemas: ReadonlyMap<Link<unknown>, SchemaObject>;
+  readonly #functions: ReadonlyMap<Link<unknown>, MemberFunction>;
 
   constructor(
     rows: Iterable<RowsExpression>,
     objects: Iterable<TypedObject> = [],
     schemas: Iterable<SchemaObject> = [],
+    functions: Iterable<MemberFunction> = [],
   ) {
     this.#rows = new Map(Array.from(rows, (each) => [each.object.link, each]));
     this.#objects = new Map(Array.from(objects, (each) => [each.link, each]));
     this.#schemas = new Map(Array.from(schemas, (each) => [each.link, each]));
+    this.#functions = new Map(Array.from(functions, (each) => [each.object.link, each]));
   }
 
   rowsAt({ link }: LinkValue<unknown>): RowsExpression {
@@ -44,6 +48,10 @@ export class LinkedObjects {
 
   schemaAt({ link }: LinkValue<unknown>): SchemaObject {
     return linkedAt(this.#schemas, link, "schema of rows");
+  }
+
+  functionAt({ link }: LinkValue<unknown>): MemberFunction {
+    return linkedAt(this.#functions, link, "function of members");
   }
 
   variantAt<S extends SchemasByName>({ link }: LinkValue<unknown>, schemas: S): VariantOf<S> {
@@ -70,8 +78,9 @@ export class LinkedObjects {
 
   blobsLinkedBy({ data }: TypedObject): Bytes<unknown>[] {
     return Array.from(linksIn(data)).flatMap<Bytes<unknown>>((link) => {
-      const [rows, object] = [this.#rows.get(link), this.#objects.get(link)];
+      const [rows, object, memberFunction] = [this.#rows.get(link), this.#objects.get(link), this.#functions.get(link)];
       if (rows !== undefined) return rows.blobs;
+      if (memberFunction !== undefined) return memberFunction.blobs;
       return object === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(object);
     });
   }

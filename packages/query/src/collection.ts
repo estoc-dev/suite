@@ -15,10 +15,17 @@ import {
   type SameFields,
 } from "./joins.ts";
 import { rowsAtMost, rowsLacking, rowsUnion, rowsWhere, rowsWithin } from "./kept-rows.ts";
+import {
+  type HeldObjectData,
+  heldObjectOfObject,
+  objectOfBlob,
+  rowOfSchema,
+  rowsOfNamedFunction,
+} from "./member-functions.ts";
 import { rowSchemaOf } from "./members.ts";
+import { linkRows, membersOf } from "./members-of.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
-import { type HeldObjectData, linkRows, objectRows, objectsOf, rowsOfFunction, rowsOfSchema } from "./rows-of-links.ts";
 import { linkedRowsAt, linksAt, rowsTaking } from "./taken-fields.ts";
 import { type LinkedByItemsAt, rowsUnnestedAt, type UnnestedRowData } from "./unnesting.ts";
 import type { ComparedValue } from "./value-objects.ts";
@@ -300,19 +307,19 @@ export class Collection<out M extends Bytes<unknown>> {
   }
 
   rowsOf<G extends ValueMap>(rowSchema: SchemaObject<G>): Rows<G> {
-    return new Collection(rowsOfSchema(this.expression, rowSchema));
+    return new Collection(membersOf(this.expression, rowOfSchema(rowSchema)));
   }
 
   rowsOfFunction<G extends ValueMap>(namedFunction: NamedFunction<G>): Rows<G> {
-    return new Collection(rowsOfFunction(this.expression, namedFunction));
+    return new Collection(membersOf(this.expression, rowsOfNamedFunction(namedFunction)));
   }
 
   objects(): Collection<UntypedObject> {
-    return new Collection(objectsOf(this.expression));
+    return new Collection(membersOf(this.expression, objectOfBlob));
   }
 
   objectRows(this: Collection<UntypedObject>): Rows<HeldObjectData> {
-    return new Collection(objectRows(this.expression));
+    return new Collection(membersOf(this.expression, heldObjectOfObject));
   }
 
   linkRows(): Rows<LinkData<M>> {

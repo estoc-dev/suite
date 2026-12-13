@@ -18,6 +18,17 @@ export const rowMembersOf = (rowSchema: SchemaObject): Members => ({ of: "rows",
 export const membersTold = (members: Members): string =>
   members.of === "rows" ? `rows of ${members.rowSchema.title}` : members.of;
 
+export function isWithin(members: Members, wider: Members): boolean {
+  switch (wider.of) {
+    case "blobs":
+      return true;
+    case "objects":
+      return members.of !== "blobs";
+    case "rows":
+      return members.of === "rows" && members.rowSchema.link === wider.rowSchema.link;
+  }
+}
+
 /**
  * why: rows of two schemas are not taken for objects, as a collection typed as rows of any schema holds both,
  * and its fields would be read as those of one.

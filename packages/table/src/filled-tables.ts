@@ -10,7 +10,7 @@ import {
   type TypedObject,
   type ValueMap,
 } from "@estoc/object";
-import { BlobWithClosure, type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
+import { Closure, type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { linksIn } from "@estoc/store";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
@@ -101,11 +101,11 @@ export const placedBlobsTable = tableOfOneRowOfEachBlob(
  */
 async function rowsGivenOf<F extends ValueMap>(
   namedFunction: NamedFunction<F>,
-  blob: BlobWithClosure,
+  closure: Closure,
 ): Promise<TypedObject<F>[]> {
   const rows: TypedObject<F>[] = [];
   try {
-    for await (const row of namedFunction.rowsOfBlob(blob)) rows.push(row);
+    for await (const row of namedFunction.rowsOf(closure)) rows.push(row);
   } catch {
     return [];
   }
@@ -135,7 +135,7 @@ export function tableOfFunction(namedFunction: NamedFunction<ValueMap>): FilledT
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
     async sqlKeepingRowsOf(blob, place, reader) {
-      const rows = await rowsGivenOf(namedFunction, await BlobWithClosure.readFrom(reader, blob));
+      const rows = await rowsGivenOf(namedFunction, await Closure.readFrom(reader, blob));
       return rows.map(
         (row) => sql`
           INSERT OR IGNORE INTO ${name} (input, ${columnOf()}, place ${columnsOf(rowSchema)})

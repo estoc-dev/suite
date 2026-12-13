@@ -865,8 +865,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are given the closure of the object alone to read", async () => {
       const store = newStore();
-      await hold(store, parcelOf({ at: 1 }));
+      await hold(store, parcelOf({ at: 1 }), there);
       const snapshot = await store.snapshot();
+      expect(await snapshot.get(there.link)).toEqual(there);
       const readable = new NamedFunction(crypto.randomUUID(), "readable", label, async function* (closure) {
         for (const to of [toHere, toThere]) if (closure.get(to.link) !== undefined) yield { note: "read", to };
       });

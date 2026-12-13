@@ -22,8 +22,8 @@ const letter = (text: string, from: TypedObject, enclosedNote?: TypedObject) =>
     ...(enclosedNote === undefined ? {} : { enclosedNote: new LinkValue(enclosedNote.link) }),
   });
 
-const blobsWith = (...objects: readonly TypedObject[]) => [
-  ...objects,
+const blobsWith = (...blobs: readonly Bytes<unknown>[]) => [
+  ...blobs,
   ...cardSchema.blobs,
   ...noteSchema.blobs,
   ...letterSchema.blobs,
@@ -44,7 +44,7 @@ function sides() {
   return {
     queryable,
     snapshot: () => snapshotOf(queryable),
-    async receive(at: number, root: TypedObject, ...others: readonly TypedObject[]) {
+    async receive(at: number, root: TypedObject, ...others: readonly Bytes<unknown>[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobsWith(...others)]));
       await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle));
     },
@@ -123,6 +123,37 @@ describe("when something came to a user's devices, by the records of a store", (
     await queryable.store.commit(writtenObjectsOf([hello.link], 7));
 
     expect(await timesIn(await snapshot(), image.link)).toEqual([7]);
+  });
+
+  it("is when it was recorded, for a blob recorded that is not an object", async () => {
+    const { queryable, snapshot } = sides();
+    const image = new Bytes(new TextEncoder().encode("an image"));
+    await queryable.store.commit({ roots: [image.link], blobs: [image] });
+    const snapshotOfHeld = await snapshot();
+    await queryable.store.commit(writtenObjectsOf([image.link], 3));
+
+    expect(await timesIn(snapshotOfHeld, image.link)).toEqual([]);
+    expect(await timesIn(await snapshot(), image.link)).toEqual([3]);
+  });
+
+  it("is the earliest, for a blob that is not an object, recorded and then in the closure of a root", async () => {
+    const { queryable, receive, snapshot } = sides();
+    const ada = card("Ada");
+    const image = new Bytes(new TextEncoder().encode("an image"));
+    const hello = encodeObject(letterSchema, {
+      text: "hello",
+      from: new LinkValue(ada.link),
+      enclosedNote: new LinkValue(image.link),
+    });
+    await queryable.store.commit({ roots: [image.link], blobs: [image] });
+    await queryable.store.commit(writtenObjectsOf([image.link], 3));
+    await receive(7, hello, ada, image);
+    await queryable.store.commit(writtenObjectsOf([image.link], 9));
+
+    const snapshotOfAll = await snapshot();
+    expect(await timesIn(snapshotOfAll, image.link)).toEqual([3]);
+    expect(await timesIn(snapshotOfAll, hello.link)).toEqual([7]);
+    expect(await timesIn(snapshotOfAll, letterSchema.link)).toEqual([7]);
   });
 
   it("is nothing for what the store holds with no record of it", async () => {

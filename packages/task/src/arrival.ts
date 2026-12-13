@@ -20,10 +20,13 @@ const rootArrivals = recordedStatements
 /**
  * why: the time comes of the records and not of where a store keeps a blob, so the same bytes sent
  * by someone else change no time unless they are recorded as coming in.
+ * why: the roots are taken beside their closures, as a blob that is not an object has no closure and is recorded all
+ * the same.
  */
 export const earliestArrivals: Rows<ArrivalData> = rootArrivals
   .rowsJoinedAtClosureOf("object")
   .rowsTaking(arrivalSchema, (taking) => [taking.field("object", "right"), taking.fieldAt("at", "left", "at")])
+  .union(rootArrivals)
   .groupedBy("object")
   .rowsOfEachGroup((arrivals) =>
     arrivals

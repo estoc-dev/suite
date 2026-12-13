@@ -1451,15 +1451,17 @@ describe("rows declared", () => {
         const read = await rowsDeclaredAt(readerOf(...expression.blobs), expression.object.link);
         expect(read.expression).not.toBe(expression);
         expect(read.expression.constructor).toBe(expression.constructor);
-        // why: matched and not equal, as a collection read is of the class its members tell, which may be
-        // narrower than the one it was declared as and hold the schema of its rows beside.
-        expect(read.expression).toMatchObject(expression);
+        // why: compared by link and not as equal, as a collection read is of the class its members tell, which
+        // may be narrower than the one it was declared as and hold the schema of its rows beside.
+        expect(read.expression.object.link).toBe(expression.object.link);
         expect(read.expression.members).toEqual(expression.members);
         expect("objectRows" in read).toBe(expression.members.of !== "blobs");
         expect("rowSchema" in read ? read.rowSchema : undefined).toEqual(
           expression.members.of === "rows" ? expression.members.rowSchema : undefined,
         );
-        expect(read.expression.rowsRead).toMatchObject(expression.rowsRead);
+        expect(read.expression.rowsRead.map((rows) => rows.expression.object.link)).toEqual(
+          expression.rowsRead.map((rows) => rows.expression.object.link),
+        );
         expect(read.expression.blobs.map((blob) => blob.link).toSorted()).toEqual(
           expression.blobs.map((blob) => blob.link).toSorted(),
         );

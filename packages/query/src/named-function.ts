@@ -12,10 +12,7 @@ import type { BlobWithClosure } from "./blob-with-closure.ts";
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 
-type RowsOfBlob<F extends ValueMap> = (
-  blob: Pick<Bytes<unknown>, "link" | "bytes">,
-  reader: Reader,
-) => Iterable<F> | AsyncIterable<F>;
+type RowsOfBlob<F extends ValueMap> = (blob: Bytes<unknown>, reader: Reader) => Iterable<F> | AsyncIterable<F>;
 
 /**
  * - must: the rows depend on the closure of the blob alone, as the rows of a blob are kept for
@@ -45,7 +42,7 @@ export class NamedFunction<F extends ValueMap> {
   async *rowsOfBlob({ blob, closure, reader }: BlobWithClosure): AsyncIterable<EncodedObject<F>> {
     // why: called apart from `this`, so the function is given a blob and a reader and no receiver.
     const rowsOf = this.#rowsOf;
-    for await (const row of rowsOf({ link: blob.link, bytes: blob.bytes }, reader)) {
+    for await (const row of rowsOf(blob, reader)) {
       const object = encodeObject(this.rows, row);
       for (const linked of linksIn(object.data))
         if (!closure.has(linked))

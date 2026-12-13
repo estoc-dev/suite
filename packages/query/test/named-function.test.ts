@@ -42,7 +42,7 @@ describe("a named function", () => {
 
   it("is run on a blob with no receiver, and gives each row as an object of its rows", async () => {
     const size = schema("Size", { size: integer() });
-    function sizesOfBlob(this: void, { bytes }: Pick<Bytes<unknown>, "bytes">) {
+    function sizesOfBlob(this: void, { bytes }: Bytes<unknown>) {
       if (this !== undefined) throw new Error("the function was given a receiver");
       return [{ size: bytes.length }];
     }

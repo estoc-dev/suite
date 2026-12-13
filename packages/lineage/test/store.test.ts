@@ -3,7 +3,6 @@ import {
   type Implementation,
   type Link,
   LinkValue,
-  readBlob,
   readObjectNaming,
   type ValueMap,
 } from "@estoc/object";
@@ -125,9 +124,9 @@ describe("an index that reads by a schema lineage", () => {
       crypto.randomUUID(),
       "titled notes",
       titled,
-      async function* ({ link }, reader) {
-        if (!notes.hasSchemaNamedBy(await readBlob(reader, link))) return;
-        const { text, title } = await notes.read(link, reader);
+      async function* (blob, reader) {
+        if (!notes.hasSchemaNamedBy(blob)) return;
+        const { text, title } = await notes.read(blob.link, reader);
         yield { text, title: title ?? "" };
       },
     );

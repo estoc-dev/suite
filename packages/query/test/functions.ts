@@ -14,10 +14,7 @@ const madeFunctions: NamedFunction<ValueMap>[] = [];
 /** why: each function is given a name of its own, so that none is taken to give what another gave. */
 export function functionGiving<F extends ValueMap>(
   rows: SchemaObject<F>,
-  rowsOf: (
-    blob: Pick<Bytes<unknown>, "link" | "bytes">,
-    reader: Reader,
-  ) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
+  rowsOf: (blob: Bytes<unknown>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): NamedFunction<F> {
   const named = new NamedFunction(crypto.randomUUID(), `function ${madeFunctions.length}`, rows, rowsOf);
   madeFunctions.push(named);

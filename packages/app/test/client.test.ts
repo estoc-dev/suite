@@ -25,7 +25,7 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, test } from "vitest";
 import { blobCall, pageCall } from "../src/calls.ts";
 import { Client, heldLinkSchema, listOf, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
@@ -393,7 +393,7 @@ describe("a client of a runtime", () => {
     await expect(client.page("Nothing", 0, 1)).rejects.toThrow("there is no list named Nothing");
   });
 
-  it("refuses a blob that is not the one the link names", async () => {
+  test("readBlob refuses a blob that a client gives under a link that does not name it", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [answerTo(blobCall, async () => ({ bytes: image.bytes }))]);
     await expect(readBlob(new Client(near), note.link)).rejects.toThrow(

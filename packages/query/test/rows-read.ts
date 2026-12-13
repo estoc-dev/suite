@@ -816,15 +816,13 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       }
     });
 
-    it("are given of the link and the bytes of each blob", async () => {
+    it("are given of the link and the bytes of each blob, and no more", async () => {
       const store = newStore();
       const recorded = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
       await record(store, ...recorded);
       const snapshot = await store.snapshot();
       const blobGiven = schema("Blob Given", { link: string(), bytes: bytes() });
-      const blobsGiven = new NamedFunction(crypto.randomUUID(), "blobs given", blobGiven, ({ link, bytes }) => [
-        { link, bytes },
-      ]);
+      const blobsGiven = new NamedFunction(crypto.randomUUID(), "blobs given", blobGiven, (blob) => [blob]);
       const queryable = queryableOn(store, new FunctionTable([blobsGiven]));
 
       const given = recorded.map(({ link, bytes }) => encodeObject(blobGiven, { link, bytes }));

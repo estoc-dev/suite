@@ -113,7 +113,7 @@ export async function leavesFirst(
   roots: Iterable<Link<unknown>>,
   blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>,
   backend: Pick<BlobsBackend, "has">,
-): Promise<Map<Link<unknown>, Bytes<unknown>>> {
+): Promise<Bytes<unknown>[]> {
   const orderedBlobs = new Map<Link<unknown>, Bytes<unknown>>();
   const heldLinks = new Set<Link<unknown>>();
   const frame = (blob: Bytes<unknown>) => ({ blob, links: linksIn(blob)[Symbol.iterator]() });
@@ -146,5 +146,5 @@ export async function leavesFirst(
       heldLinks.add(targetLink);
     }
   }
-  return orderedBlobs;
+  return [...orderedBlobs.values()];
 }

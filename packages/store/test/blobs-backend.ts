@@ -4,23 +4,16 @@ import { type BlobsBackend, firstBlobs } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
-export const blobsOf = (...texts: string[]) => new Map(texts.map((text) => [utf8(text).link, utf8(text)]));
+export const blobsOf = (...texts: string[]): Bytes<never>[] => texts.map(utf8);
 
 export const firstLinksIn = async (backend: BlobsBackend, blobCount?: number): Promise<Link<unknown>[]> =>
   runOn(backend.connection, firstBlobs(blobCount ?? (await backend.blobCount()))).map(
     ({ link }) => link as Link<unknown>,
   );
 
-function cutShort<K, V>(entries: ReadonlyMap<K, V>, failure: Error): ReadonlyMap<K, V> {
-  return new Proxy(entries, {
-    get: (target, property) =>
-      property === Symbol.iterator
-        ? function* () {
-            yield* target;
-            throw failure;
-          }
-        : Reflect.get(target, property, target),
-  });
+function* cutShort<T>(items: Iterable<T>, failure: Error): Iterable<T> {
+  yield* items;
+  throw failure;
 }
 
 export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsBackend>): void {
@@ -29,9 +22,9 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       const backend = await openNew();
       const blobs = blobsOf("one", "two");
       await backend.put(blobs);
-      for (const [link, bytes] of blobs) {
-        expect(await backend.get(link)).toEqual(bytes);
-        expect(await backend.has(link)).toBe(true);
+      for (const blob of blobs) {
+        expect(await backend.get(blob.link)).toEqual(blob);
+        expect(await backend.has(blob.link)).toBe(true);
       }
       const missingLink = utf8("three").link;
       expect(await backend.get(missingLink)).toBeUndefined();
@@ -53,7 +46,7 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       const blobs = blobsOf("one", "two");
       const failure = new Error("cut short");
       await expect(backend.put(cutShort(blobs, failure))).rejects.toBe(failure);
-      for (const link of blobs.keys()) expect(await backend.has(link)).toBe(false);
+      for (const { link } of blobs) expect(await backend.has(link)).toBe(false);
       expect(await backend.blobCount()).toBe(0);
     });
 

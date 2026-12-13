@@ -35,8 +35,8 @@ describe("a backend of blobs in a file", () => {
     await writer.put(blobs);
     writer.close();
     const reader = openBlobs(path);
-    for (const [link, bytes] of blobs) expect(await reader.get(link)).toEqual(bytes);
-    expect(await firstLinksIn(reader)).toEqual([...blobs.keys()]);
+    for (const blob of blobs) expect(await reader.get(blob.link)).toEqual(blob);
+    expect(await firstLinksIn(reader)).toEqual(blobs.map(({ link }) => link));
   });
 
   it("gives what another backend open on the same file puts", async () => {
@@ -45,7 +45,7 @@ describe("a backend of blobs in a file", () => {
     const blobs = blobsOf("one");
     await writer.put(blobs);
     expect(await reader.get(utf8("one").link)).toEqual(utf8("one"));
-    expect(await firstLinksIn(reader)).toEqual([...blobs.keys()]);
+    expect(await firstLinksIn(reader)).toEqual(blobs.map(({ link }) => link));
   });
 
   it("gives the first so many of its blobs by their order, where their rowids skip some", async () => {
@@ -86,7 +86,7 @@ describe("a backend of blobs in a file", () => {
     await once(writer, "message");
     const blobs = blobsOf("one");
     await backend.put(blobs);
-    expect(await firstLinksIn(backend)).toEqual([...blobs.keys()]);
+    expect(await firstLinksIn(backend)).toEqual(blobs.map(({ link }) => link));
   });
 });
 

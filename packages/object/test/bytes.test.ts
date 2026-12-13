@@ -10,9 +10,11 @@ describe("bytes", () => {
     expect(blob.link).toBe(`sha256:${createHash("sha256").update(blob.bytes).digest("hex")}`);
   });
 
-  it("are, to the compiler, neither an array alone nor a link given beside one", () => {
+  it("are, to the compiler, neither an array alone, nor a link given beside one, nor bytes spread with another link", () => {
     expectTypeOf<Uint8Array>().not.toExtend<Bytes<unknown>>();
     expectTypeOf<{ readonly bytes: Uint8Array; readonly link: Link<never> }>().not.toExtend<Bytes<unknown>>();
+    const spread = { ...blob, link: other.link };
+    expectTypeOf<typeof spread>().not.toExtend<Bytes<unknown>>();
   });
 });
 

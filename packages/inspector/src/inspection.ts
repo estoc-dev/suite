@@ -2,6 +2,7 @@ import {
   type Bytes,
   blobAt,
   decodeSchema,
+  type EncodedObject,
   isValueMap,
   type Link,
   LinkValue,
@@ -40,7 +41,7 @@ export type Inspection =
   | {
       readonly kind: "object";
       readonly link: Link<unknown>;
-      readonly blob: Bytes<unknown>;
+      readonly blob: Bytes<EncodedObject>;
       readonly data: ValueMap;
       readonly links: readonly DataLink[];
       readonly schema: NamedSchema;

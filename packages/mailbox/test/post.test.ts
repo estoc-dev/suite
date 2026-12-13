@@ -223,7 +223,7 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let writesLeft = 1;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Promise<number> {
+      override put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeDatabase());
@@ -292,7 +292,7 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let isDiskFull = false;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Promise<number> {
+      override put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
         return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
       }
     })(nodeDatabase());

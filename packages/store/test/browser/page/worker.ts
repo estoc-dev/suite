@@ -61,7 +61,7 @@ function openBackendIn(
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   for (const text of texts) {
     const blob = new Bytes(new TextEncoder().encode(text));
-    await blobs.put(new Map([[blob.link, blob]]));
+    await blobs.put([blob]);
   }
   const held = runOn(blobs.connection, firstBlobs(await blobs.blobCount()));
   return Promise.all(

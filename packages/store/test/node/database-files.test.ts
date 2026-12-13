@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import type { Bytes, Link } from "@estoc/object";
+import type { Bytes } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
@@ -51,10 +51,7 @@ function openOn(blobs: SqliteDatabase, derived: SqliteDatabase): BlobsBackend {
 
 const openAt = ({ blobsPath, derivedPath }: FilePaths) => openOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
 
-function writeTo(
-  { blobsPath, derivedPath }: FilePaths,
-  blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>,
-): Promise<void> {
+function writeTo({ blobsPath, derivedPath }: FilePaths, blobs: Iterable<Bytes<unknown>>): Promise<void> {
   const writer = backendOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
   return writer
     .put(blobs)
@@ -79,7 +76,7 @@ describe("a backend of blobs with a derived database, given the paths of their f
     await writeTo(files, blobs);
     await Promise.all([access(files.blobsPath), access(files.derivedPath)]);
     const reader = openAt(files);
-    expect(await firstLinksIn(reader)).toEqual([...blobs.keys()]);
+    expect(await firstLinksIn(reader)).toEqual(blobs.map(({ link }) => link));
     expect(derivedTextsIn(reader)).toEqual(["derived"]);
   }
 

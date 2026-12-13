@@ -18,8 +18,8 @@ export const firstBlobs = (blobCount: number): Sql =>
 
 const countOfBlobs = sql`SELECT count(*) AS blobCount FROM blobs`;
 
-function* sqlPutting(blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Iterable<Sql> {
-  for (const [link, { bytes }] of blobs) yield sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`;
+function* sqlPutting(blobs: Iterable<Bytes<unknown>>): Iterable<Sql> {
+  for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`;
   // why: counted in the transaction that puts them, so the count is of the blobs held once these
   // were put, with none that another connection put since, and a count that fails leaves none put.
   yield countOfBlobs;
@@ -70,7 +70,7 @@ export class BlobsBackend {
    * snapshot takes the blobs listed up to a blob to hold its closure, and nothing here checks that
    * they do.
    */
-  async put(blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Promise<number> {
+  async put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
     const [counted] = runInTransactionOn(this.connection, sqlPutting(blobs));
     return counted?.blobCount as number;
   }

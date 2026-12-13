@@ -168,9 +168,10 @@ describe("a store", () => {
     let order: Link<unknown>[] = [];
     const store = newStore(
       new (class extends BlobsBackend {
-        override put(blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Promise<number> {
-          order = [...blobs.keys()];
-          return super.put(blobs);
+        override put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
+          const given = [...blobs];
+          order = given.map(({ link }) => link);
+          return super.put(given);
         }
       })(memoryDatabase()),
     );

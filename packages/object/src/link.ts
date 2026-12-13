@@ -21,17 +21,13 @@ export type Link<T> = `sha256:${string}` & { readonly [target]?: T };
  */
 export class Bytes<T = never> {
   // why: keeps a link beside bytes it was not worked out of from passing as these where the types are checked.
-  declare readonly [marksBytes]: true;
+  declare private readonly [marksBytes]: true;
   readonly bytes: Uint8Array;
-  #link: Link<T> | undefined;
+  readonly link: Link<T>;
 
   constructor(bytes: Uint8Array) {
     this.bytes = bytes;
-  }
-
-  get link(): Link<T> {
-    this.#link ??= `sha256:${bytesToHex(sha256(this.bytes))}` as const;
-    return this.#link;
+    this.link = `sha256:${bytesToHex(sha256(bytes))}` as const;
   }
 }
 

@@ -1,5 +1,14 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { Bytes, encodeObject, type Link, LinkValue, setOf, TypedObject, type ValueMap } from "@estoc/object";
+import {
+  Bytes,
+  encodeObject,
+  type Link,
+  LinkValue,
+  schemaRoot,
+  setOf,
+  TypedObject,
+  type ValueMap,
+} from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -133,6 +142,7 @@ function closing(source: AppSource): { source: AppSource; close: () => void } {
       page: whileOpen(source.page),
       objectsOf: whileOpen(source.objectsOf),
       sourcesOf: whileOpen(source.sourcesOf),
+      schemas: whileOpen(source.schemas),
       actions: whileOpen(source.actions),
       performEncoded: whileOpen(source.performEncoded),
     },
@@ -1020,13 +1030,23 @@ describe("the page of a set of links", () => {
     expect(textsOf(root, "header [aria-current]")).toEqual([]);
   });
 
-  it("shows the objects written to a schema, and says which schema", async () => {
+  it("shows the objects that fit a schema, and says which schema", async () => {
     location.hash = `#objects=${encodeURIComponent(schema)}`;
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual(held.slice(0, 50)));
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, "main > .note")).toEqual([
-      `The objects the store holds that are written to ${schema}. Read from every blob the store holds, so one may be an object that a stranger sent.`,
+      `The objects the store holds that fit ${schema}. Read from every blob the store holds, so one may be an object that a stranger sent.`,
+    ]);
+  });
+
+  it("shows the schemas held", async () => {
+    location.hash = "#schemas";
+    const root = show(sourceWithLinks(sourceOf(), { objects: [[schemaRoot.link, schema]] }));
+    await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual([schema]));
+    expect(textsOf(root, "h1")).toEqual(["Schemas"]);
+    expect(textsOf(root, "main > .note")).toEqual([
+      "The objects the store holds whose kind is the schema root. Read from every blob the store holds, so one may be an object that a stranger sent.",
     ]);
   });
 

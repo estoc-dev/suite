@@ -13,7 +13,10 @@ export interface ListPlace extends PageOfSnapshot {
   readonly from?: number;
 }
 
-export type LinkSet = { readonly objectsOf: Link<unknown> } | { readonly sourcesOf: Link<unknown> };
+export type LinkSet =
+  | { readonly objectsOf: Link<SchemaObject> }
+  | { readonly sourcesOf: Link<unknown> }
+  | { readonly schemas: "all" };
 
 export type LinksPlace = LinkSet & PageOfSnapshot & { readonly from?: number };
 
@@ -47,20 +50,20 @@ export function fragmentOf(place: Place): string {
     const fieldParameters = filledField === undefined ? {} : { field: filledField.name, link: filledField.link };
     return `#${new URLSearchParams({ action, ...fieldParameters })}`;
   }
+  const counts = (
+    [
+      ["from", place.from],
+      ["blobCount", place.blobCount],
+    ] as const
+  ).flatMap(([counted, count]) => (count === undefined ? [] : [[counted, String(count)]]));
+  if ("schemas" in place) return ["#schemas", ...counts.map((count) => new URLSearchParams([count]))].join("&");
   const [name, value] =
     "list" in place
       ? ["list", place.list]
       : "objectsOf" in place
         ? ["objects", place.objectsOf]
         : ["sources", place.sourcesOf];
-  const counts = [
-    ["from", place.from],
-    ["blobCount", place.blobCount],
-  ] as const;
-  return `#${new URLSearchParams([
-    [name, value],
-    ...counts.flatMap(([counted, count]) => (count === undefined ? [] : [[counted, String(count)]])),
-  ])}`;
+  return `#${new URLSearchParams([[name, value], ...counts])}`;
 }
 
 function countIn(text: string | null): number | undefined {
@@ -85,6 +88,7 @@ export function placeIn(fragment: string): Place | undefined {
   const start = { ...(from !== undefined && { from }), ...(blobCount !== undefined && { blobCount }) };
   const list = parameters.get("list");
   if (list !== null) return { list, ...start };
+  if (parameters.get("schemas") === "") return { schemas: "all", ...start };
   const schema = parameters.get("objects");
   if (schema !== null) return isLink(schema) ? { objectsOf: schema, ...start } : undefined;
   const target = parameters.get("sources");

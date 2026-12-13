@@ -20,6 +20,8 @@ describe("the fragment of a place", () => {
     [{ sourcesOf: blob, from: 50, blobCount: 7 }, `#sources=${encodeURIComponent(blob)}&from=50&blobCount=7`],
     [{ blob }, `#${blob}`],
     [{ actions: "all" } as const, "#actions"],
+    [{ schemas: "all" } as const, "#schemas"],
+    [{ schemas: "all", from: 50, blobCount: 7 } as const, "#schemas&from=50&blobCount=7"],
     [{ action: blob }, `#action=${encodeURIComponent(blob)}`],
     [
       { action: blob, filledField: { name: "sent to", link: other } },

@@ -54,11 +54,16 @@ export type LinkPageData = DataOf<typeof linkPageSchema>;
 
 export const objectsCall = {
   parameters: schema("Objects Parameters", {
-    schema: link(),
+    schema: link<SchemaObject>(),
     start: integer(),
     limit: integer(),
     blobCount: optional(integer()),
   }),
+  result: linkPageSchema,
+};
+
+export const schemasCall = {
+  parameters: schema("Schemas Parameters", { start: integer(), limit: integer(), blobCount: optional(integer()) }),
   result: linkPageSchema,
 };
 

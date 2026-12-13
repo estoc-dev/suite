@@ -1,7 +1,17 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, type Channel } from "@estoc/channel";
-import { type Bytes, type Link, LinkValue, readBlob, setOf, UntypedObject } from "@estoc/object";
-import { ascending, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
+import {
+  type Bytes,
+  type Link,
+  LinkValue,
+  type Reader,
+  readBlob,
+  SchemaObject,
+  schemaRoot,
+  setOf,
+  UntypedObject,
+} from "@estoc/object";
+import { ascending, heldBlobs, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
@@ -20,6 +30,7 @@ import {
   orderingFieldSchema,
   pageCall,
   performCall,
+  schemasCall,
   sourcesCall,
 } from "./calls.ts";
 import { GrowthWaits } from "./growth-waits.ts";
@@ -120,6 +131,7 @@ export class Runtime {
     const schemaBlobs = new Map<Link<unknown>, Bytes<unknown>>(
       shownSchemas.flatMap(({ blobs }) => blobs.map((blob) => [blob.link, blob])),
     );
+    const reader: Reader = { get: async (link) => (await store.get(link)) ?? schemaBlobs.get(link) };
     const snapshotOf = async (blobCount: number | undefined) =>
       new QueryableSnapshot(
         queryable,
@@ -133,7 +145,7 @@ export class Runtime {
     this.#tasks = tasks;
     this.#answers = [
       answerTo(blobCall, async ({ link: { link } }) => {
-        const blob = (await store.get(link)) ?? schemaBlobs.get(link);
+        const blob = await reader.get(link);
         return blob === undefined ? {} : { bytes: blob.bytes };
       }),
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
@@ -149,7 +161,11 @@ export class Runtime {
         return { ...counts, rows: rows.map((row) => attach(row.link, [row])) };
       }),
       answerTo(objectsCall, async ({ schema, start, limit, blobCount }) => {
-        const rows = heldObjects.rowsWhere("schema", schema);
+        const objects = heldBlobs.rowsOf(new SchemaObject(await readBlob(reader, schema.link)));
+        return linkPageOf(await snapshotOf(blobCount), heldBlobs.rowsJoinedAt("link", objects), "right", start, limit);
+      }),
+      answerTo(schemasCall, async ({ start, limit, blobCount }) => {
+        const rows = heldObjects.rowsWhere("schema", new LinkValue(schemaRoot.link));
         return linkPageOf(await snapshotOf(blobCount), rows, "object", start, limit);
       }),
       answerTo(sourcesCall, async ({ target, start, limit, blobCount }) => {

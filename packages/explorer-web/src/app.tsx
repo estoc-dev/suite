@@ -75,7 +75,8 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
   });
   const linksPlace = createMemo(() => {
     const currentPlace = place();
-    return currentPlace !== undefined && ("objectsOf" in currentPlace || "sourcesOf" in currentPlace)
+    return currentPlace !== undefined &&
+      ("objectsOf" in currentPlace || "sourcesOf" in currentPlace || "schemas" in currentPlace)
       ? currentPlace
       : undefined;
   });

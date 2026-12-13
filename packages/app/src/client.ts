@@ -29,6 +29,7 @@ import {
   orderingFieldSchema,
   pageCall,
   performCall,
+  schemasCall,
   sourcesCall,
 } from "./calls.ts";
 import type { List, RowPage } from "./list.ts";
@@ -117,9 +118,13 @@ export class Client implements Reader {
     return { ...counts, rows: rows.map((row) => new TypedObject(row, list.rowSchema)) };
   }
 
-  async objectsOf(schema: Link<unknown>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
+  async objectsOf(schema: Link<SchemaObject>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, blobCount);
     return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), ...span }));
+  }
+
+  async schemas(start: number, limit: number, blobCount?: number): Promise<LinkPage> {
+    return linkPageOf(await this.#call(schemasCall, spanOf(start, limit, blobCount)));
   }
 
   async sourcesOf(target: Link<unknown>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {

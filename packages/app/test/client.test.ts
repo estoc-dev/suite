@@ -5,6 +5,8 @@ import {
   encodeObject,
   type Link,
   LinkValue,
+  ObjectValue,
+  objectFormat,
   readBlob,
   readObjectNaming,
   type SchemaObject,
@@ -175,7 +177,8 @@ describe("a client of a runtime", () => {
   it("fails a page at a count of more blobs than the store holds", async () => {
     const client = clientOf(await queryableOfNote());
     await expect(client.page("Blobs", 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
-    await expect(client.objectsOf(schemaRoot.link, 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
+    await expect(client.objectsOf(noteSchema.link, 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
+    await expect(client.schemas(0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
     await expect(client.sourcesOf(image.link, 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
   });
 
@@ -300,31 +303,46 @@ describe("a client of a runtime", () => {
     expect(page.rows).toHaveLength(1);
   });
 
-  it("reads the objects held that are written to a schema, sorted as links are, and counts those alone", async () => {
+  it("reads the schemas held, sorted as links are, and counts those alone", async () => {
     const queryable = await queryableOfNote();
     const otherSchema = schema("Other", {});
     await queryable.store.commit({ roots: [otherSchema.link], blobs: [otherSchema] });
     const client = clientOf(queryable);
-    const objects = [otherSchema.link, noteSchema.link].sort();
-    expect(await client.objectsOf(schemaRoot.link, 0, 10)).toEqual({
-      start: 0,
-      linkCount: 2,
-      blobCount: 5,
-      links: objects,
-    });
-    expect(await client.objectsOf(schemaRoot.link, 1, 10)).toMatchObject({ start: 1, links: objects.slice(1) });
-    expect(await client.objectsOf(schemaRoot.link, -1, 10)).toMatchObject({ start: 1, links: objects.slice(1) });
-    expect(await client.objectsOf(schemaRoot.link, 0, 1)).toMatchObject({ linkCount: 2, links: objects.slice(0, 1) });
+    const schemas = [otherSchema.link, noteSchema.link].sort();
+    expect(await client.schemas(0, 10)).toEqual({ start: 0, linkCount: 2, blobCount: 5, links: schemas });
+    expect(await client.schemas(1, 10)).toMatchObject({ start: 1, links: schemas.slice(1) });
+    expect(await client.schemas(-1, 10)).toMatchObject({ start: 1, links: schemas.slice(1) });
+    expect(await client.schemas(0, 1)).toMatchObject({ linkCount: 2, links: schemas.slice(0, 1) });
   });
 
-  it("reads no object for a schema that no object held is written to", async () => {
-    const client = clientOf(await queryableOfNote());
-    expect(await client.objectsOf(schema("Unused", {}).link, 0, 10)).toEqual({
+  it("reads the objects held that fit a schema, and leaves out those of its kind that do not", async () => {
+    const queryable = await queryableOfNote();
+    const misfit = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
+    await queryable.store.commit({ roots: [misfit.link], blobs: [misfit] });
+    expect(await clientOf(queryable).objectsOf(noteSchema.link, 0, 10)).toEqual({
+      start: 0,
+      linkCount: 1,
+      blobCount: 5,
+      links: [note.link],
+    });
+  });
+
+  it("reads no object for a schema held that no object held fits", async () => {
+    const queryable = await queryableOfNote();
+    const unused = schema("Unused", {});
+    await queryable.store.commit({ roots: [unused.link], blobs: [unused] });
+    expect(await clientOf(queryable).objectsOf(unused.link, 0, 10)).toEqual({
       start: 0,
       linkCount: 0,
-      blobCount: 4,
+      blobCount: 5,
       links: [],
     });
+  });
+
+  it("is refused the objects of a schema that the runtime gives no blob for, or that is no schema object", async () => {
+    const client = clientOf(await queryableOfNote());
+    await expect(client.objectsOf(schema("Unused", {}).link, 0, 10)).rejects.toThrow("no blob is given for");
+    await expect(client.objectsOf(schemaRoot.link, 0, 10)).rejects.toThrow();
   });
 
   it("reads what links to a blob, and nothing for a blob that nothing held links to", async () => {

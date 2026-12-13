@@ -349,7 +349,8 @@ describe("the rows a function gives of each member", () => {
   });
 
   it("are not given by a function of a schema with no fields", () => {
-    expect(() => new NamedFunction(crypto.randomUUID(), "nothing", schema("Nothing", {}), () => [{}])).toThrow(
+    const nothingOfBlob = new NamedFunction(crypto.randomUUID(), "nothing", schema("Nothing", {}), () => [{}]);
+    expect(() => heldBlobs.rowsOfFunction(nothingOfBlob)).toThrow(
       "rows of Nothing hold no field, so they tell only whether there are any",
     );
   });
@@ -1313,7 +1314,8 @@ describe("rows declared", () => {
 
     it("are those declared by the object there, of each kind, read of the blobs that those give alone", async () => {
       const toThere = parcels.rowsWhere("to", linkOfBlob(new TextEncoder().encode("there")));
-      for (const { expression } of [...rowsOfEachKind(), firstReceiptOfEach, toThere]) {
+      const ofNoFields = heldBlobs.rowsOf(schema("Nothing", {}));
+      for (const { expression } of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
         const read = await rowsDeclaredAt(readerOf(...expression.blobs), expression.object.link);
         expect(read.expression).not.toBe(expression);
         expect(read.expression.constructor).toBe(expression.constructor);
@@ -1413,6 +1415,20 @@ describe("rows declared", () => {
           ...destination.blobs,
         ),
       ).rejects.toThrow("rows of Destination are not told what they take for to");
+    });
+
+    it("are refused where a function gives them of a schema with no fields, also as rows that other rows read", async () => {
+      const nothing = schema("Nothing", {});
+      const givenOfNothing = writtenAs(heldBlobs.rowsOfFunction(destinationOfBlob), {
+        links: linkTo(heldBlobs),
+        name: destinationOfBlob.name,
+        rowSchema: linkOfBlob(nothing.bytes),
+      });
+      const together = writtenAs(parcels.union(light), { rows: setOf([linkOfBlob(givenOfNothing)]) });
+      const blobsRead = [givenOfNothing, ...blobsOf(heldBlobs), ...nothing.blobs];
+      const refusal = "rows of Nothing hold no field, so they tell only whether there are any";
+      await expect(declaredBy(givenOfNothing, ...blobsRead)).rejects.toThrow(refusal);
+      await expect(declaredBy(together, ...blobsRead)).rejects.toThrow(refusal);
     });
 
     it("are refused where the rows they read are", async () => {

@@ -64,14 +64,13 @@ async function objectsLinkedBy(
   return new LinkedObjects(rows, objects, schemas);
 }
 
-async function rowsOfKind(
+function rowsOfKind(
   reader: Reader,
   kind: KindOfRows<RowsExpression>,
   link: Link<unknown>,
   bytes: Uint8Array,
 ): Promise<RowsExpression> {
-  const object = decodeObjectAt(link, bytes, kind.schema);
-  return kind.rowsDeclaredBy(bytes, await objectsLinkedBy(reader, kind, object));
+  return kind.rowsDeclaredAt(link, bytes, (object) => objectsLinkedBy(reader, kind, object));
 }
 
 export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Rows<ValueMap>> {

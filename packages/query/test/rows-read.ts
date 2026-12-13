@@ -2704,7 +2704,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       return queryableOn(store, new FunctionTable([labelsOfParcel])).readsAt(await store.snapshot());
     }
 
-    it("give what the rows declared give, of each kind, read of their blobs in another store by a queryable that read neither", async () => {
+    it("give the same row links and counts as the original declarations in another store", async () => {
       const [reads, readsOfDeclared, declarations] = [await readsOfWritten(), await readsOfWritten(), newStore()];
       async function expectReadAsDeclared<F extends ValueMap>(rows: Rows<F>) {
         const { object, blobs } = rows.expression;

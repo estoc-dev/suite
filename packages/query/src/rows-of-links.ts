@@ -11,7 +11,7 @@ import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
 import type { NamedFunction } from "./named-function.ts";
-import { requireLinkAt } from "./row-fields.ts";
+import { requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
 abstract class RowsOfLinks<D extends ValueMap & { readonly links: LinkValue<unknown> }> extends DeclaredRows<D> {
   readonly links: RowsExpression;
@@ -52,6 +52,7 @@ class RowsOfFunction extends RowsOfLinks<DataOf<typeof rowsOfFunctionKind>> {
   constructor(object: EncodedObject<DataOf<typeof rowsOfFunctionKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rowSchema = linked.schemaAt(object.data.rowSchema);
+    requireFieldIn(this.rowSchema);
   }
 }
 

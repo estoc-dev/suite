@@ -1,12 +1,19 @@
-import { blobsOf, decodeObject, type EncodedObject, linkOf, type SchemaObject, type ValueMap } from "@estoc/object";
+import {
+  blobsOf,
+  decodeObjectAt,
+  type EncodedObject,
+  type Link,
+  linkOf,
+  type SchemaObject,
+  type ValueMap,
+} from "@estoc/object";
 import type { RowsExpression } from "./expression.ts";
 import type { LinkedObjects } from "./linked-objects.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
 /**
  * - why: a private field, and the class of each kind exported as a type alone, so the compiler takes no
- *   object written out for rows declared, and another module makes them by the function beside the class,
- *   or of an object it read by the kind told beside it.
+ *   object written out for rows declared.
  * - why: made of the object that declares them and of what its links lead to, and of nothing else, so rows
  *   hold what their object tells alone. The class of each kind holds each field that the object names to
  *   the rows it links to, and a queryable reads them without checking them again.
@@ -57,7 +64,11 @@ export interface KindOfRows<R extends DeclaredRows = DeclaredRows> {
    * schemas of the objects that its links lead to and that neither declare rows nor are a schema of rows.
    */
   readonly schemasLinked: readonly SchemaObject[];
-  rowsDeclaredBy(bytes: Uint8Array, linked: LinkedObjects): R;
+  rowsDeclaredAt(
+    link: Link<unknown>,
+    bytes: Uint8Array,
+    linkedBy: (object: EncodedObject) => Promise<LinkedObjects>,
+  ): Promise<R>;
 }
 
 export function kindOfRows<D extends ValueMap, R extends DeclaredRows<D>>(
@@ -65,5 +76,12 @@ export function kindOfRows<D extends ValueMap, R extends DeclaredRows<D>>(
   Rows: new (object: EncodedObject<D>, linked: LinkedObjects) => R,
   schemasLinked: readonly SchemaObject[] = [],
 ): KindOfRows<R> {
-  return { schema, schemasLinked, rowsDeclaredBy: (bytes, linked) => new Rows(decodeObject(bytes, schema), linked) };
+  return {
+    schema,
+    schemasLinked,
+    async rowsDeclaredAt(link, bytes, linkedBy) {
+      const object = decodeObjectAt(link, bytes, schema);
+      return new Rows(object, await linkedBy(object));
+    },
+  };
 }

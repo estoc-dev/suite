@@ -1,23 +1,30 @@
 import { LRUCache } from "lru-cache";
-import { type Bytes, type Link, linkOf } from "./link.ts";
+import { Bytes, type Link } from "./link.ts";
 import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 import type { Schema } from "./schema.ts";
 
-export interface EncodedObject<F extends ValueMap = ValueMap> {
+export class EncodedObject<F extends ValueMap = ValueMap> extends Bytes<EncodedObject<F>> {
   readonly schema: Schema<F>;
   readonly data: F;
-  readonly bytes: Bytes<EncodedObject<F>>;
-  readonly link: Link<EncodedObject<F>>;
+
+  constructor(blob: Bytes<EncodedObject<F>>, schema: Schema<F>) {
+    super(blob.bytes);
+    const decoded = decodedBlobOf(blob);
+    const { object } = decoded;
+    if (object.schema !== schema.link)
+      throw new Error(`the object is written to ${object.schema}, not to ${schema.link}`);
+    if (!decoded.hasValidData) {
+      schema.validate(object.data);
+      decoded.hasValidData = true;
+    }
+    this.schema = schema;
+    this.data = object.data as F;
+  }
 }
 
-/**
- * - must: a reader gives under a link only the blob that the link names, or nothing, so what reads
- *   from it can look at the bytes before choosing how to read them.
- * - must: a reader whose bytes come from where they may have changed, such as a disk or the network,
- *   hashes them before it gives them.
- */
+/** must: what reads from a reader asks `blobAt` or `readBlob`, which refuse a blob that the link does not name. */
 export interface Reader {
-  get(link: Link<unknown>): Uint8Array | undefined | Promise<Uint8Array | undefined>;
+  get(link: Link<unknown>): Bytes<unknown> | undefined | Promise<Bytes<unknown> | undefined>;
 }
 
 interface DecodedBlob {
@@ -27,55 +34,41 @@ interface DecodedBlob {
 }
 
 /**
- * - why: a link names one blob, which does not change, so nothing kept here goes stale. A blob is
- *   kept only once its bytes were hashed to the link, and is given after that without a look at them.
+ * - why: a link names one blob, which does not change, so nothing kept here goes stale.
  * - why: a blob counts for the length of its bytes, as what it decodes to may hold most of them.
  */
 const decodedBlobs = new LRUCache<Link<unknown>, DecodedBlob>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
 
-function keep(link: Link<unknown>, object: ObjectValue, hashedBytes: Uint8Array): DecodedBlob {
-  const blob = { object, hasValidData: false };
-  decodedBlobs.set(link, blob, { size: hashedBytes.byteLength });
-  return blob;
-}
-
-export function objectValueAt(link: Link<unknown>, bytes: Uint8Array): ObjectValue {
+function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedBlob {
   const kept = decodedBlobs.get(link);
-  if (kept !== undefined) return kept.object;
-  const object = objectFormat.decode(bytes);
-  if (linkOf(bytes) !== link) throw new Error(`the blob given for ${link} is another blob`);
-  return keep(link, object, bytes).object;
+  if (kept !== undefined) return kept;
+  const decoded = { object: objectFormat.decode(bytes), hasValidData: false };
+  decodedBlobs.set(link, decoded, { size: bytes.byteLength });
+  return decoded;
 }
 
-function encodedObjectAt<F extends ValueMap>(
-  link: Link<unknown>,
-  hashedBytes: Bytes<EncodedObject<F>>,
-  schema: Schema<F>,
-): EncodedObject<F> {
-  const blob = decodedBlobs.get(link) ?? keep(link, objectFormat.decode(hashedBytes), hashedBytes);
-  if (blob.object.schema !== schema.link)
-    throw new Error(`the object is written to ${blob.object.schema}, not to ${schema.link}`);
-  if (!blob.hasValidData) {
-    schema.validate(blob.object.data);
-    blob.hasValidData = true;
+export function objectValueOf(blob: Bytes<unknown>): ObjectValue {
+  return decodedBlobOf(blob).object;
+}
+
+export function schemaOf(blob: Bytes<unknown>): Link<Schema> {
+  return objectValueOf(blob).schema as Link<Schema>;
+}
+
+export function namedSchemaOf(blob: Bytes<unknown>): Link<Schema> | undefined {
+  try {
+    return schemaOf(blob);
+  } catch {
+    return undefined;
   }
-  return { schema, data: blob.object.data as F, bytes: hashedBytes, link: link as Link<EncodedObject<F>> };
 }
 
-export function decodeObject<F extends ValueMap>(bytes: Bytes<EncodedObject<F>>, schema: Schema<F>): EncodedObject<F> {
-  return encodedObjectAt(linkOf(bytes), bytes, schema);
+export function encodeObject<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): EncodedObject<F> {
+  return new EncodedObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
 }
 
-export function encodeObject<F extends ValueMap>(
-  schema: Schema<F>,
-  data: NoInfer<F>,
-): EncodedObject<F> & { readonly bytes: Uint8Array<ArrayBuffer> } {
-  const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
-  return { ...decodeObject(bytes, schema), bytes };
-}
-
-export function blobsOf(object: EncodedObject): Uint8Array[] {
-  return [object.bytes, ...object.schema.blobs];
+export function blobsOf(object: EncodedObject): Bytes<unknown>[] {
+  return [object, ...object.schema.blobs];
 }
 
 export class AbsentBlob extends Error {
@@ -88,12 +81,24 @@ export class AbsentBlob extends Error {
   }
 }
 
+export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Bytes<never> | undefined> {
+  const blob = await reader.get(link);
+  if (blob !== undefined && blob.link !== link) throw new Error(`the blob given for ${link} is another blob`);
+  return blob as Bytes<never> | undefined;
+}
+
+export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Bytes<never>> {
+  const blob = await blobAt(reader, link);
+  if (blob === undefined) throw new AbsentBlob(link);
+  return blob;
+}
+
 export async function readObject<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
   schema: Schema<F>,
 ): Promise<EncodedObject<F>> {
-  return decodeObjectAt(link, await readBlob(reader, link), schema);
+  return new EncodedObject(await readBlob(reader, link), schema);
 }
 
 export async function readObjectNaming<F extends ValueMap>(
@@ -101,8 +106,8 @@ export async function readObjectNaming<F extends ValueMap>(
   link: Link<unknown>,
   schema: Schema<F>,
 ): Promise<EncodedObject<F> | undefined> {
-  const bytes = await readBlob(reader, link);
-  return namedSchemaAt(link, bytes) === schema.link ? decodeObjectAt(link, bytes, schema) : undefined;
+  const blob = await readBlob(reader, link);
+  return namedSchemaOf(blob) === schema.link ? new EncodedObject(blob, schema) : undefined;
 }
 
 export async function readObjectFitting<F extends ValueMap>(
@@ -110,47 +115,7 @@ export async function readObjectFitting<F extends ValueMap>(
   link: Link<unknown>,
   schema: Schema<F>,
 ): Promise<EncodedObject<F> | undefined> {
-  const bytes = await readBlob(reader, link);
-  if (namedSchemaAt(link, bytes) !== schema.link) return undefined;
-  const { data } = objectValueAt(link, bytes);
-  return schema.problemsIn(data).length === 0 ? decodeObjectAt(link, bytes, schema) : undefined;
-}
-
-export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Uint8Array> {
-  const bytes = await reader.get(link);
-  if (bytes === undefined) throw new AbsentBlob(link);
-  return bytes;
-}
-
-export function decodeObjectAt<F extends ValueMap>(
-  link: Link<unknown>,
-  bytes: Bytes<EncodedObject<F>>,
-  schema: Schema<F>,
-): EncodedObject<F> {
-  if (linkOf(bytes) !== link) throw new Error(`the blob given for ${link} is another blob`);
-  return encodedObjectAt(link, bytes, schema);
-}
-
-export function schemaOf(bytes: Bytes<unknown>): Link<Schema> {
-  return objectFormat.decode(bytes).schema as Link<Schema>;
-}
-
-export function namedSchemaOf(bytes: Bytes<unknown>): Link<Schema> | undefined {
-  try {
-    return schemaOf(bytes);
-  } catch {
-    return undefined;
-  }
-}
-
-export function schemaAt(link: Link<unknown>, bytes: Uint8Array): Link<Schema> {
-  return objectValueAt(link, bytes).schema as Link<Schema>;
-}
-
-export function namedSchemaAt(link: Link<unknown>, bytes: Uint8Array): Link<Schema> | undefined {
-  try {
-    return schemaAt(link, bytes);
-  } catch {
-    return undefined;
-  }
+  const blob = await readBlob(reader, link);
+  if (namedSchemaOf(blob) !== schema.link) return undefined;
+  return schema.problemsIn(objectValueOf(blob).data).length === 0 ? new EncodedObject(blob, schema) : undefined;
 }

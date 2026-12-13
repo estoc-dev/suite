@@ -1,10 +1,9 @@
 import { identityKit, type SignedIdentityObject } from "@estoc/identity";
 import {
-  AbsentBlob,
-  decodeObject,
-  type EncodedObject,
+  EncodedObject,
   type Link,
   type LinkValue,
+  readBlob,
   readObject,
   type Schema,
   schemaOf,
@@ -41,10 +40,9 @@ async function offersOfSchema<F extends ValueMap & { readonly identity: LinkValu
 ): Promise<EncodedObject<F>[]> {
   const offers: EncodedObject<F>[] = [];
   for (const { link } of listing.offers) {
-    const bytes: Uint8Array | undefined = await reading.get(link);
-    if (bytes === undefined) throw new AbsentBlob(link);
-    if (schemaOf(bytes) !== schema.link) continue;
-    const offer = decodeObject(bytes, schema);
+    const blob = await readBlob(reading, link);
+    if (schemaOf(blob) !== schema.link) continue;
+    const offer = new EncodedObject(blob, schema);
     if (offer.data.identity.link !== listing.identifier) {
       throw new Error(`the Service of ${listing.identifier} lists an offer that names another identifier: ${link}`);
     }

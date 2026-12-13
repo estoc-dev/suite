@@ -1,5 +1,5 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { type EncodedObject, encodeObject, LinkValue, linkOf, rootSchema, type ValueMap } from "@estoc/object";
+import { Bytes, type EncodedObject, encodeObject, LinkValue, rootSchema, type ValueMap } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
@@ -10,10 +10,10 @@ import { onTestFinished } from "vitest";
 import { type App, Client, type List, type ListedAction, Runtime, storeLists, type Trigger } from "../src/index.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
-export const image = new TextEncoder().encode("not an object");
-export const note = encodeObject(noteSchema, { text: "with an image", image: new LinkValue(linkOf(image)) });
+export const image = new Bytes(new TextEncoder().encode("not an object"));
+export const note = encodeObject(noteSchema, { text: "with an image", image: new LinkValue(image.link) });
 
-export const noteBlobs = [rootSchema.bytes, noteSchema.bytes, image, note.bytes];
+export const noteBlobs: readonly Bytes<unknown>[] = [rootSchema, noteSchema, image, note];
 
 export const emptyQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
 
@@ -53,7 +53,7 @@ export const annotate = actionOver(
   annotatedSchema,
   async ({ note: annotated, text }, tasks) => {
     const annotation = encodeObject(noteSchema, { text, image: new LinkValue(annotated.link) });
-    await tasks.run(taskProposing({ roots: [annotation.link], blobs: [annotation.bytes] }));
+    await tasks.run(taskProposing({ roots: [annotation.link], blobs: [annotation] }));
     return { annotation: new LinkValue(annotation.link) };
   },
 ).taking("note", noteSchema);
@@ -61,7 +61,7 @@ export const annotate = actionOver(
 export const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
 
 export const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
-  await tasks.run(taskProposing({ roots: [lateNote.link], blobs: [lateNote.bytes, ...noteSchema.blobs] }));
+  await tasks.run(taskProposing({ roots: [lateNote.link], blobs: [lateNote, ...noteSchema.blobs] }));
   throw new Error("the action failed after it wrote");
 });
 

@@ -1,4 +1,4 @@
-import { type EncodedObject, type Link, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { Bytes, type EncodedObject, type Link, ObjectValue, objectFormat } from "@estoc/object";
 import { array, bytes, type DataOf, integer, link, schema, string, unixMilliseconds } from "@estoc/schema";
 
 /**
@@ -16,7 +16,7 @@ export const serviceSchema = schema("Service", {
 export type ServiceData = DataOf<typeof serviceSchema>;
 
 export function formOf({ at: _, ...content }: ServiceData): Link<unknown> {
-  return linkOf(objectFormat.encode(new ObjectValue(serviceSchema.link, content)));
+  return new Bytes(objectFormat.encode(new ObjectValue(serviceSchema.link, content))).link;
 }
 
 export const originSchema = schema("Origin", { origin: string() });

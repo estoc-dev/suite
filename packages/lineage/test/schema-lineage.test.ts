@@ -1,4 +1,4 @@
-import { encodeObject, type Implementation, type Link, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { Bytes, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { lineages } from "../src/index.ts";
@@ -24,8 +24,8 @@ const notes = lineages.schemaLineageOf([v1, v2]);
 
 const untitledNote = encodeObject(noteV1, { text: "hello" });
 const titledNote = encodeObject(noteV2, { title: "Greeting", body: "hello" });
-const byLink = (blobs: readonly Uint8Array[]) =>
-  new Map<Link<unknown>, Uint8Array>(blobs.map((bytes) => [linkOf(bytes), bytes]));
+const byLink = (blobs: readonly Bytes<unknown>[]) =>
+  new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
 
 describe("the schema lineage of versions", () => {
   it("is the lineage of their schemas, in their order", () => {
@@ -48,9 +48,9 @@ describe("the schema lineage of versions", () => {
   });
 
   it("has the schema that an object of a version names, and no other", () => {
-    expect(notes.hasSchemaNamedBy(untitledNote.bytes)).toBe(true);
-    expect(notes.hasSchemaNamedBy(titledNote.bytes)).toBe(true);
-    expect(notes.hasSchemaNamedBy(encodeObject(other, { text: "hello" }).bytes)).toBe(false);
+    expect(notes.hasSchemaNamedBy(untitledNote)).toBe(true);
+    expect(notes.hasSchemaNamedBy(titledNote)).toBe(true);
+    expect(notes.hasSchemaNamedBy(encodeObject(other, { text: "hello" }))).toBe(false);
   });
 
   it("refuses two versions of one schema", () => {
@@ -60,7 +60,7 @@ describe("the schema lineage of versions", () => {
 
 describe("reading with a schema lineage", () => {
   it("reads an object of each version with that version", async () => {
-    const reader = byLink([untitledNote.bytes, titledNote.bytes]);
+    const reader = byLink([untitledNote, titledNote]);
     await expect(notes.read(untitledNote.link, reader)).resolves.toEqual({ text: "hello" });
     await expect(notes.read(titledNote.link, reader)).resolves.toEqual({ title: "Greeting", text: "hello" });
   });
@@ -71,14 +71,12 @@ describe("reading with a schema lineage", () => {
 
   it("refuses an object of the schema of no version", async () => {
     const object = encodeObject(other, { text: "hello" });
-    await expect(notes.read(object.link, byLink([object.bytes]))).rejects.toThrow(
-      `${other.link} is not a schema read here`,
-    );
+    await expect(notes.read(object.link, byLink([object]))).rejects.toThrow(`${other.link} is not a schema read here`);
   });
 
   it("refuses an object of a version whose data does not fit its schema", async () => {
-    const bytes = objectFormat.encode(new ObjectValue(noteV1.link, { body: "hello" }));
-    await expect(notes.read(linkOf(bytes), byLink([bytes]))).rejects.toThrow("the data does not fit its schema");
+    const bytes = new Bytes(objectFormat.encode(new ObjectValue(noteV1.link, { body: "hello" })));
+    await expect(notes.read(bytes.link, byLink([bytes]))).rejects.toThrow("the data does not fit its schema");
   });
 
   it("refuses an object the reader does not give", async () => {

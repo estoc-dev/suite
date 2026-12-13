@@ -14,7 +14,7 @@ export function inspectionView(inspection: Inspection, reading?: Reading): HTMLE
       h("dl", { class: "head" }, link),
       h("p", { class: "note" }, "No blob is given for it."),
     );
-  const { bytes } = inspection;
+  const { bytes } = inspection.blob;
   const text = textOf(bytes);
   return h(
     "section",

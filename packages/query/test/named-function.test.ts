@@ -1,7 +1,7 @@
-import { type Link, LinkValue, linkOf } from "@estoc/object";
+import { Bytes, type Link, LinkValue } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { BlobWithClosure, FunctionTable, type HeldBlob, type heldBlobs, NamedFunction } from "../src/index.ts";
+import { BlobWithClosure, FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
 
 const text = schema("Text", { text: string() });
 
@@ -12,13 +12,10 @@ type Texts = NamedFunction<DataOf<typeof text>>;
 
 type PublicMembersOf<T> = Pick<T, keyof T>;
 
-const note = new TextEncoder().encode("note");
+const note = new Bytes(new TextEncoder().encode("note"));
 
-const blobOf = (bytes: Uint8Array) =>
-  BlobWithClosure.readFrom(
-    { get: (blobLink: Link<unknown>) => (blobLink === linkOf(bytes) ? bytes : undefined) },
-    linkOf(bytes),
-  );
+const blobOf = (blob: Bytes<unknown>) =>
+  BlobWithClosure.readFrom({ get: (link: Link<unknown>) => (link === blob.link ? blob : undefined) }, blob.link);
 
 async function rowsOf<T>(rows: AsyncIterable<T>): Promise<T[]> {
   const given: T[] = [];
@@ -45,23 +42,23 @@ describe("a named function", () => {
 
   it("is run on a blob with no receiver, and gives each row as an object of its rows", async () => {
     const size = schema("Size", { size: integer() });
-    function sizesOfBlob(this: void, { bytes }: HeldBlob) {
+    function sizesOfBlob(this: void, { bytes }: Bytes<unknown>) {
       if (this !== undefined) throw new Error("the function was given a receiver");
       return [{ size: bytes.length }];
     }
     const sizes = new NamedFunction(crypto.randomUUID(), "sizes", size, sizesOfBlob);
     const rows = await rowsOf(sizes.rowsOfBlob(await blobOf(note)));
-    expect(rows.map(({ schema, data }) => [schema.link, data])).toEqual([[size.link, { size: note.length }]]);
+    expect(rows.map(({ schema, data }) => [schema.link, data])).toEqual([[size.link, { size: note.bytes.length }]]);
   });
 
   it("throws on a blob where a row it gives links outside the closure of that blob", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const elsewhere = linkOf(new TextEncoder().encode("elsewhere"));
+    const elsewhere = new Bytes(new TextEncoder().encode("elsewhere")).link;
     const pointing = new NamedFunction(crypto.randomUUID(), "pointing", pointer, () => [
       { to: new LinkValue(elsewhere) },
     ]);
     await expect(rowsOf(pointing.rowsOfBlob(await blobOf(note)))).rejects.toThrow(
-      `a row of ${linkOf(note)} links to ${elsewhere}, which is not in its closure`,
+      `a row of ${note.link} links to ${elsewhere}, which is not in its closure`,
     );
   });
 });

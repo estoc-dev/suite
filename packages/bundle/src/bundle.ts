@@ -1,17 +1,19 @@
-import { type Bytes, type Link, linkOf, schemaOf } from "@estoc/object";
+import { Bytes, type Link, schemaOf } from "@estoc/object";
 import { encode, Tokenizer, Type } from "cborg";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
-  /** why: any object, a signature included, so neither its bytes nor its link name a type. */
-  readonly root: Uint8Array;
-  readonly link: Link<never>;
-  readonly #blobs: Map<string, Uint8Array>;
+  /** why: any object, a signature included, so neither it nor its link names a type. */
+  readonly root: Bytes<never>;
+  readonly #blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>;
 
-  constructor(root: Uint8Array, link: Link<never>, blobs: ReadonlyMap<Link<unknown>, Uint8Array>) {
+  constructor(root: Bytes<never>, blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>) {
     this.root = root;
-    this.link = link;
-    this.#blobs = new Map([[link, root], ...blobs]);
+    this.#blobs = new Map([[root.link, root], ...blobs]);
+  }
+
+  get link(): Link<never> {
+    return this.root.link;
   }
 
   get<T>(link: Link<T>): Bytes<T> | undefined;
@@ -25,9 +27,9 @@ export class Bundle {
   }
 }
 
-function checkRoot(bytes: Uint8Array): void {
+function checkRoot(root: Bytes<unknown>): void {
   try {
-    schemaOf(bytes);
+    schemaOf(root);
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }
@@ -61,17 +63,17 @@ export const bundleExtension = ".eof";
 export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>>): Uint8Array<ArrayBuffer> {
   const givenLinks = new Set<Link<unknown>>();
   const otherBlobs: Uint8Array[] = [];
-  let rootBytes: Uint8Array | undefined;
+  let rootBlob: Bytes<unknown> | undefined;
   for (const blob of blobs) {
-    const link = linkOf(blob);
+    const { link } = blob;
     if (givenLinks.has(link)) continue;
     givenLinks.add(link);
-    if (link === root) rootBytes = blob;
-    else otherBlobs.push(encode(blob));
+    if (link === root) rootBlob = blob;
+    else otherBlobs.push(encode(blob.bytes));
   }
-  if (rootBytes === undefined) throw new Error(`the blobs of a bundle hold its root, and ${root} is not among them`);
-  checkRoot(rootBytes);
-  return joined([rootBytes, ...otherBlobs]);
+  if (rootBlob === undefined) throw new Error(`the blobs of a bundle hold its root, and ${root} is not among them`);
+  checkRoot(rootBlob);
+  return joined([rootBlob.bytes, ...otherBlobs]);
 }
 
 /**
@@ -85,17 +87,16 @@ export function decodeBundle(file: Uint8Array): Bundle {
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }
-  const root = file.subarray(0, tokens.pos());
+  const root = new Bytes(file.subarray(0, tokens.pos()));
   checkRoot(root);
-  const link = linkOf(root);
-  const blobs = new Map<Link<unknown>, Uint8Array>();
+  const blobs = new Map<Link<unknown>, Bytes<unknown>>();
   while (!tokens.done()) {
     const token = tokens.next();
     if (!Type.equals(token.type, Type.bytes)) throw new Error("a blob after the root is a byte string");
-    const blob: Uint8Array = token.value;
-    const blobLink = linkOf(blob);
-    if (blobLink === link || blobs.has(blobLink)) throw new Error(`the file holds the blob ${blobLink} twice`);
-    blobs.set(blobLink, blob);
+    const blob = new Bytes<unknown>(token.value);
+    const { link } = blob;
+    if (link === root.link || blobs.has(link)) throw new Error(`the file holds the blob ${link} twice`);
+    blobs.set(link, blob);
   }
-  return new Bundle(root, link, blobs);
+  return new Bundle(root, blobs);
 }

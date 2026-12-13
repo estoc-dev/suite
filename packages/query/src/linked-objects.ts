@@ -1,4 +1,12 @@
-import { blobsOf, type EncodedObject, type Link, LinkValue, linksIn, type SchemaObject } from "@estoc/object";
+import {
+  type Bytes,
+  blobsOf,
+  type EncodedObject,
+  type Link,
+  LinkValue,
+  linksIn,
+  type SchemaObject,
+} from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import type { RowsExpression } from "./expression.ts";
 
@@ -68,8 +76,8 @@ export class LinkedObjects {
     return Array.from(linksIn(data)).flatMap((link) => this.#rows.get(link) ?? []);
   }
 
-  blobsLinkedBy({ data }: EncodedObject): Uint8Array[] {
-    return Array.from(linksIn(data)).flatMap((link) => {
+  blobsLinkedBy({ data }: EncodedObject): Bytes<unknown>[] {
+    return Array.from(linksIn(data)).flatMap<Bytes<unknown>>((link) => {
       const [rows, object] = [this.#rows.get(link), this.#objects.get(link)];
       if (rows !== undefined) return rows.blobs;
       return object === undefined ? linkedAt(this.#schemas, link, "schema of rows").blobs : blobsOf(object);

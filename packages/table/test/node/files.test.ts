@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
-import { encodeObject, linkOf } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { ascending, FunctionTable, heldBlobs, rowsInOrderOf } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -41,7 +41,7 @@ function openUntilFinishedIn(folder: string) {
 const write = (store: Store, ...ats: readonly number[]) =>
   store.commit({
     roots: ats.map((at) => entryAt(at).link),
-    blobs: [...ats.map((at) => entryAt(at).bytes), ...entry.blobs],
+    blobs: [...ats.map(entryAt), ...entry.blobs],
   });
 
 describe("a table kept in a file", () => {
@@ -91,6 +91,6 @@ describe("a table kept in a file", () => {
     await once(writer, "message");
 
     const rows = await rowsInOrderOf(queryable.readsAt(await store.snapshot()), entriesInOrder);
-    expect(rows.map(({ link }) => link)).toEqual([linkOf(entryAt(1).bytes), linkOf(entryAt(2).bytes)]);
+    expect(rows.map(({ link }) => link)).toEqual([entryAt(1).link, entryAt(2).link]);
   });
 });

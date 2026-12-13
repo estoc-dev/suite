@@ -139,7 +139,7 @@ export function objectView(object: InspectedObject, reading: Reading | undefined
         <dt>Link</dt>
         <dd class="mono">{object.link}</dd>
         <dt>Size</dt>
-        <dd>{quantityOf(object.bytes.length, "byte", "bytes")}</dd>
+        <dd>{quantityOf(object.blob.bytes.length, "byte", "bytes")}</dd>
         <dt>Schema</dt>
         <dd>{schemaView(object.schema, table)}</dd>
       </dl>

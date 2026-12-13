@@ -1,10 +1,10 @@
 import type { ChatMessageData } from "@estoc/chat";
 import type { GivenCardData, RecordedContactData } from "@estoc/correspondence";
-import { type Link, LinkValue, linkOf } from "@estoc/object";
+import { Bytes, type Link, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { conversationsOf } from "../src/conversations.ts";
 
-const linkNamed = (name: string): Link<never> => linkOf(new TextEncoder().encode(name)) as Link<never>;
+const linkNamed = (name: string): Link<never> => new Bytes(new TextEncoder().encode(name)).link as Link<never>;
 
 const [self, friend, stranger, third] = ["self", "friend", "stranger", "third"].map(linkNamed) as [
   Link<never>,

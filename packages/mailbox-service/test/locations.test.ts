@@ -1,5 +1,5 @@
 import { ed25519 } from "@estoc/identity";
-import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -9,10 +9,10 @@ import { actorOf, dataOf, memoryQueryable, publish, signatures, signer, unverifi
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
 const service = encodeObject(serviceSchema, { origin: "https://mail.example", at: 5_000, offers: [] });
-const misfit = objectFormat.encode(new ObjectValue(serviceSchema.link, { at: "soon" }));
-const signedBlobs = [note.bytes, service.bytes, misfit, ...noteSchema.blobs, ...serviceSchema.blobs];
+const misfit = new Bytes(objectFormat.encode(new ObjectValue(serviceSchema.link, { at: "soon" })));
+const signedBlobs = [note, service, misfit, ...noteSchema.blobs, ...serviceSchema.blobs];
 
-async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Uint8Array[]): Promise<Queryable> {
+async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Bytes<unknown>[]): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return queryable;
@@ -35,7 +35,7 @@ describe("the locations", () => {
   });
 
   it("hold none of a Service signed that does not fit its schema", async () => {
-    const misfitSignature = await (await actorOf(signer(ed25519, 42))).sign({ link: linkOf(misfit) });
+    const misfitSignature = await (await actorOf(signer(ed25519, 42))).sign({ link: misfit.link });
     const queryable = await queryableHolding([misfitSignature.link], misfitSignature.blobs);
     expect(await locationsIn(queryable)).toEqual([]);
   });

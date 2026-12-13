@@ -1,5 +1,5 @@
 import { signatureSchema } from "@estoc/identity";
-import { encodeObject, type Link, LinkValue, linkOf, ObjectValue, objectFormat } from "@estoc/object";
+import { Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
@@ -15,11 +15,14 @@ const signature = encodeObject(signatureSchema, {
   object: new LinkValue(note.link as Link<never>),
   signature: new Uint8Array(64),
 });
-const blobs = [signature.bytes, note.bytes, signer.bytes, ...signatureSchema.blobs, ...noteSchema.blobs];
+const blobs = [signature, note, signer, ...signatureSchema.blobs, ...noteSchema.blobs];
 
-async function queryableHolding(more: readonly Uint8Array[] = []): Promise<Queryable> {
+async function queryableHolding(more: readonly Bytes<unknown>[] = []): Promise<Queryable> {
   const queryable = memoryQueryable();
-  await queryable.store.commit({ roots: [signature.link, ...more.map(linkOf)], blobs: [...blobs, ...more] });
+  await queryable.store.commit({
+    roots: [signature.link, ...more.map(({ link }) => link)],
+    blobs: [...blobs, ...more],
+  });
   return queryable;
 }
 
@@ -42,18 +45,18 @@ describe("the recorded signatures", () => {
   });
 
   it("are none of what was written that is not a Signature", async () => {
-    const image = new TextEncoder().encode("an image");
+    const image = new Bytes(new TextEncoder().encode("an image"));
     const queryable = await queryableHolding([image]);
-    await queryable.store.commit(writtenObjectsOf([note.link, linkOf(image)], 1));
+    await queryable.store.commit(writtenObjectsOf([note.link, image.link], 1));
     expect(
       await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedSignatures),
     ).toEqual([]);
   });
 
   it("are none of a Signature written that does not fit its schema", async () => {
-    const misfit = objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 }));
+    const misfit = new Bytes(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 })));
     const queryable = await queryableHolding([misfit]);
-    await queryable.store.commit(writtenObjectsOf([signature.link, linkOf(misfit)], 1));
+    await queryable.store.commit(writtenObjectsOf([signature.link, misfit.link], 1));
     expect(
       await dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedSignatures),
     ).toHaveLength(1);

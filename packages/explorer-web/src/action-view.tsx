@@ -1,4 +1,4 @@
-import { type Link, type Schema, typeNameOf } from "@estoc/object";
+import { type Bytes, type Link, type Schema, typeNameOf } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Errored, For, Loading, Match, Show, Switch } from "solid-js";
 import { entryOf, type FormField } from "./action-page.ts";
@@ -84,7 +84,7 @@ function inputView({ name, field, target }: FormField, session: ActionSession): 
   );
 }
 
-function ResultView(props: { session: ActionSession; result: Uint8Array }) {
+function ResultView(props: { session: ActionSession; result: Bytes<unknown> }) {
   const page = createMemo(() => props.session.readPageOf(props.result));
   return <Loading fallback={<p class="note">Reading the result.</p>}>{blobPageView(page())}</Loading>;
 }

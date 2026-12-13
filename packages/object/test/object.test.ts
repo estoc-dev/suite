@@ -3,18 +3,18 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import {
   AbsentBlob,
+  Bytes,
   blobsOf,
-  decodeObject,
   decodeSchemaObject,
+  EncodedObject,
   encodeObject,
   encodeSchema,
   type Link,
   LinkValue,
-  linkOf,
-  namedSchemaAt,
+  namedSchemaOf,
   ObjectValue,
   objectFormat,
-  objectValueAt,
+  objectValueOf,
   readObject,
   readObjectFitting,
   readObjectNaming,
@@ -44,11 +44,11 @@ const namedSchema = encodeSchema({
   fields: { $schema: { type: "string" }, schema: { type: "link" } },
 });
 const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
-const malformed: [string, Uint8Array][] = [
-  ["of no bytes", new Uint8Array()],
-  ["that is a map under no tag", hexToBytes("a0")],
-  ["that is a link alone", hexToBytes(`da656f66215820${texts.link.slice("sha256:".length)}`)],
-  ["written in JSON", new TextEncoder().encode(`{"$schema":{"$link":"${texts.link}"},"v":1}`)],
+const malformed: [string, Bytes<never>][] = [
+  ["of no bytes", new Bytes(new Uint8Array())],
+  ["that is a map under no tag", new Bytes(hexToBytes("a0"))],
+  ["that is a link alone", new Bytes(hexToBytes(`da656f66215820${texts.link.slice("sha256:".length)}`))],
+  ["written in JSON", new Bytes(new TextEncoder().encode(`{"$schema":{"$link":"${texts.link}"},"v":1}`))],
 ];
 
 describe("an object", () => {
@@ -75,15 +75,10 @@ describe("an object", () => {
     ],
   ])("holding %s reads back with the same link", (_, schema, data) => {
     const object = encodeObject(schema, data);
-    const read = decodeObject(object.bytes, schema);
+    const read = new EncodedObject(object, schema);
     expect(read.data).toEqual(data);
     expect(read.link).toBe(object.link);
     expect(read.schema).toBe(schema);
-  });
-
-  it("is encoded to bytes over an `ArrayBuffer`, which a socket of a browser sends as they are", () => {
-    const bytes: Uint8Array<ArrayBuffer> = encodeObject(texts, greeting).bytes;
-    expect(bytes.buffer).toBeInstanceOf(ArrayBuffer);
   });
 
   it("is linked by the SHA-256 of its bytes", () => {
@@ -97,8 +92,8 @@ describe("an object", () => {
 
   it("is refused when its data does not fit its schema", () => {
     expect(() => encodeObject(login, { audience: "https://app.estoc.dev" })).toThrow();
-    const bytes = encodeObject(texts, { audience: "https://app.estoc.dev" }).bytes;
-    expect(() => decodeObject(bytes, login)).toThrow();
+    const blob = new Bytes(encodeObject(texts, { audience: "https://app.estoc.dev" }).bytes);
+    expect(() => new EncodedObject(blob, login)).toThrow();
   });
 
   it("takes no data that leaves out a field of its schema, which the compiler checks", () => {
@@ -120,24 +115,24 @@ describe("an object", () => {
   });
 
   it("is refused when read with a schema other than its own, even one its data fits", () => {
-    expect(() => decodeObject(encodeObject(login, greeting).bytes, texts)).toThrow();
+    expect(() => new EncodedObject(encodeObject(login, greeting), texts)).toThrow();
   });
 
-  it.each(malformed)("is refused %s", (_, bytes) => {
-    expect(() => decodeObject(bytes, texts)).toThrow();
+  it.each(malformed)("is refused %s", (_, blob) => {
+    expect(() => new EncodedObject(blob, texts)).toThrow();
   });
 });
 
 test("the blobs of an object are the object and the blobs of its schema", () => {
   const object = encodeObject(login, greeting);
-  expect(blobsOf(object)).toEqual([object.bytes, ...login.blobs]);
+  expect(blobsOf(object)).toEqual([object, ...login.blobs]);
 });
 
 describe("an object read by its link", () => {
   const object = encodeObject(login, greeting);
 
   it("is the object whose blob the reader gives for the link", async () => {
-    expect(await readObject(new Map([[object.link, object.bytes]]), object.link, login)).toEqual(object);
+    expect(await readObject(new Map([[object.link, object]]), object.link, login)).toEqual(object);
   });
 
   it("is refused when the reader gives no blob for the link, by an error that has the link", async () => {
@@ -148,48 +143,34 @@ describe("an object read by its link", () => {
 
   it("is refused when the reader gives another blob for the link", async () => {
     const other = encodeObject(login, { ...greeting, nonce: "9a2e" });
-    await expect(readObject(new Map([[object.link, other.bytes]]), object.link, login)).rejects.toThrow(
-      /is another blob/,
-    );
+    await expect(readObject(new Map([[object.link, other]]), object.link, login)).rejects.toThrow(/is another blob/);
   });
 });
 
 describe("what a blob decodes to", () => {
   // why: encoded by the format alone, not by `encodeObject`, so that nothing has decoded them before the test does.
-  const written = (nonce: string) => objectFormat.encode(new ObjectValue(login.link, { ...greeting, nonce }));
+  const written = (nonce: string) =>
+    new Bytes(objectFormat.encode(new ObjectValue(login.link, { ...greeting, nonce })));
 
   afterEach(() => vi.restoreAllMocks());
 
   it("is kept under its link, so that while it is kept the blob is decoded and validated once however it is read", async () => {
-    const bytes = written("read four ways");
-    const link = linkOf(bytes);
+    const blob = written("read four ways");
+    const { link } = blob;
     const decode = vi.spyOn(objectFormat, "decode");
     const validate = vi.spyOn(login, "validate");
-    expect(namedSchemaAt(link, bytes)).toBe(login.link);
-    expect(objectValueAt(link, bytes).data).toEqual({ ...greeting, nonce: "read four ways" });
-    expect(decodeObject(bytes, login).link).toBe(link);
-    expect((await readObject(new Map([[link, bytes]]), link, login)).link).toBe(link);
+    expect(namedSchemaOf(blob)).toBe(login.link);
+    expect(objectValueOf(blob).data).toEqual({ ...greeting, nonce: "read four ways" });
+    expect(new EncodedObject(blob, login).link).toBe(link);
+    expect((await readObject(new Map([[link, blob]]), link, login)).link).toBe(link);
     expect(decode).toHaveBeenCalledTimes(1);
     expect(validate).toHaveBeenCalledTimes(1);
   });
 
-  it("is not kept under the link of another blob", () => {
-    const [bytes, other] = [written("given for another"), written("asked for")];
-    expect(() => objectValueAt(linkOf(other), bytes)).toThrow(/is another blob/);
-    expect(namedSchemaAt(linkOf(other), bytes)).toBeUndefined();
-    expect(objectValueAt(linkOf(other), other).data).toMatchObject({ nonce: "asked for" });
-  });
-
-  it("is what its link names once it is kept, whatever bytes are given with the link", () => {
-    const [bytes, other] = [written("kept"), written("given later")];
-    objectValueAt(linkOf(bytes), bytes);
-    expect(objectValueAt(linkOf(bytes), other).data).toMatchObject({ nonce: "kept" });
-  });
-
   test("a blob whose data does not fit its schema is refused each time it is read", () => {
-    const bytes = objectFormat.encode(new ObjectValue(login.link, { audience: 1 }));
-    expect(() => decodeObject(bytes, login)).toThrow(/does not fit its schema/);
-    expect(() => decodeObject(bytes, login)).toThrow(/does not fit its schema/);
+    const blob = new Bytes(objectFormat.encode(new ObjectValue(login.link, { audience: 1 })));
+    expect(() => new EncodedObject(blob, login)).toThrow(/does not fit its schema/);
+    expect(() => new EncodedObject(blob, login)).toThrow(/does not fit its schema/);
   });
 
   describe("of a blob with many bytes in it", () => {
@@ -199,7 +180,7 @@ describe("what a blob decodes to", () => {
     });
     const MiB = 1024 * 1024;
     const writtenWith = (name: string, length: number) =>
-      objectFormat.encode(new ObjectValue(attachment.link, { name, bytes: new Uint8Array(length) }));
+      new Bytes(objectFormat.encode(new ObjectValue(attachment.link, { name, bytes: new Uint8Array(length) })));
 
     it("is kept until the blobs read after it are longer together than what is kept", () => {
       const [first, second, third] = [
@@ -207,19 +188,19 @@ describe("what a blob decodes to", () => {
         writtenWith("second", 12 * MiB),
         writtenWith("third", 12 * MiB),
       ];
-      for (const bytes of [first, second, third]) decodeObject(bytes, attachment);
+      for (const blob of [first, second, third]) new EncodedObject(blob, attachment);
       const decode = vi.spyOn(objectFormat, "decode");
-      expect(decodeObject(third, attachment).data.name).toBe("third");
+      expect(new EncodedObject(third, attachment).data.name).toBe("third");
       expect(decode).not.toHaveBeenCalled();
-      expect(decodeObject(first, attachment).data.name).toBe("first");
+      expect(new EncodedObject(first, attachment).data.name).toBe("first");
       expect(decode).toHaveBeenCalledTimes(1);
     });
 
     it("is not kept where the blob alone is longer than that, and is read as any other", () => {
-      const bytes = writtenWith("alone", 33 * MiB);
+      const blob = writtenWith("alone", 33 * MiB);
       const decode = vi.spyOn(objectFormat, "decode");
-      expect(decodeObject(bytes, attachment).data.name).toBe("alone");
-      expect(decodeObject(bytes, attachment).data.name).toBe("alone");
+      expect(new EncodedObject(blob, attachment).data.name).toBe("alone");
+      expect(new EncodedObject(blob, attachment).data.name).toBe("alone");
       expect(decode).toHaveBeenCalledTimes(2);
     });
   });
@@ -227,30 +208,30 @@ describe("what a blob decodes to", () => {
 
 describe("the schema an object names", () => {
   it("is read without the schema, whether or not the data fits it", () => {
-    expect(schemaOf(encodeObject(login, greeting).bytes)).toBe(login.link);
-    expect(schemaOf(objectFormat.encode(new ObjectValue(login.link, { v: 1 })))).toBe(login.link);
+    expect(schemaOf(encodeObject(login, greeting))).toBe(login.link);
+    expect(schemaOf(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))))).toBe(login.link);
   });
 
-  it.each(malformed)("is not read from an object %s", (_, bytes) => {
-    expect(() => schemaOf(bytes)).toThrow();
+  it.each(malformed)("is not read from an object %s", (_, blob) => {
+    expect(() => schemaOf(blob)).toThrow();
   });
 });
 
 describe("the object read that names a schema", () => {
   it("is the object where the blob names the schema, and none where it names another", async () => {
     const object = encodeObject(login, greeting);
-    const reader = { get: async () => object.bytes };
+    const reader = { get: async () => object };
     expect(await readObjectNaming(reader, object.link, login)).toEqual(object);
     expect(await readObjectNaming(reader, object.link, texts)).toBeUndefined();
   });
 
-  it.each(malformed)("is none of a blob %s", async (_, bytes) => {
-    expect(await readObjectNaming({ get: async () => bytes }, linkOf(bytes), login)).toBeUndefined();
+  it.each(malformed)("is none of a blob %s", async (_, blob) => {
+    expect(await readObjectNaming({ get: async () => blob }, blob.link, login)).toBeUndefined();
   });
 
   it("is refused where the blob names the schema and its data does not fit it", async () => {
-    const bytes = objectFormat.encode(new ObjectValue(login.link, { v: 1 }));
-    await expect(readObjectNaming({ get: async () => bytes }, linkOf(bytes), login)).rejects.toThrow(
+    const blob = new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 })));
+    await expect(readObjectNaming({ get: async () => blob }, blob.link, login)).rejects.toThrow(
       "does not fit its schema",
     );
   });
@@ -264,18 +245,18 @@ describe("the object read that names a schema", () => {
 describe("the object read that fits a schema", () => {
   it("is the object where the blob names the schema and fits it, and none where it names another", async () => {
     const object = encodeObject(login, greeting);
-    const reader = { get: async () => object.bytes };
+    const reader = { get: async () => object };
     expect(await readObjectFitting(reader, object.link, login)).toEqual(object);
     expect(await readObjectFitting(reader, object.link, texts)).toBeUndefined();
   });
 
-  it.each(malformed)("is none of a blob %s", async (_, bytes) => {
-    expect(await readObjectFitting({ get: async () => bytes }, linkOf(bytes), login)).toBeUndefined();
+  it.each(malformed)("is none of a blob %s", async (_, blob) => {
+    expect(await readObjectFitting({ get: async () => blob }, blob.link, login)).toBeUndefined();
   });
 
   it("is none where the blob names the schema and its data does not fit it", async () => {
-    const bytes = objectFormat.encode(new ObjectValue(login.link, { v: 1 }));
-    expect(await readObjectFitting({ get: async () => bytes }, linkOf(bytes), login)).toBeUndefined();
+    const blob = new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 })));
+    expect(await readObjectFitting({ get: async () => blob }, blob.link, login)).toBeUndefined();
   });
 
   it("is refused where the reader gives no blob", async () => {
@@ -286,6 +267,6 @@ describe("the object read that fits a schema", () => {
 
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
-  const schema = decodeSchemaObject(login.bytes);
-  expect(decodeObject(object.bytes, schema).link).toBe(object.link);
+  const schema = decodeSchemaObject(login);
+  expect(new EncodedObject(object, schema).link).toBe(object.link);
 });

@@ -2,32 +2,40 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 declare const target: unique symbol;
+declare const marksBytes: unique symbol;
 
 /**
- * why: what takes links or bytes has an overload for those of `unknown`. Where several kinds are
- * given at once, as in an array of the links of objects and signatures, TypeScript infers `T` from
- * one kind and refuses the others.
+ * why: what takes links has an overload for those of `unknown`. Where several kinds are given at once,
+ * as in an array of the links of objects and signatures, TypeScript infers `T` from one kind and
+ * refuses the others.
  */
 export type Link<T> = `sha256:${string}` & { readonly [target]?: T };
 
 /**
  * - must: `T`, what the bytes decode to, is a label and not a check: bytes read from a file or the
- *   network pass as any `Bytes<T>`.
+ *   network are made any `Bytes<T>`.
  * - must: what is given bytes may keep the array itself, and so may what gave them; neither changes
  *   it afterwards.
+ * - why: holds the array and is none, as a part cut from an array of a subclass is of that subclass
+ *   too, and a part of the bytes of an object is no such object.
  */
-export type Bytes<T> = Uint8Array & { readonly [target]?: T };
+export class Bytes<T = never> {
+  // why: keeps an object written of a link and bytes, or a value typed `Bytes` spread with another link, from
+  // passing as one where the types are checked.
+  declare private readonly [marksBytes]: true;
+  readonly bytes: Uint8Array;
+  readonly link: Link<T>;
+
+  constructor(bytes: Uint8Array) {
+    this.bytes = bytes;
+    this.link = `sha256:${bytesToHex(sha256(bytes))}` as const;
+  }
+}
 
 const linkText = /^sha256:[0-9a-f]{64}$/;
 
 export function isLink(value: unknown): value is Link<never> {
   return typeof value === "string" && linkText.test(value);
-}
-
-export function linkOf<T = never>(bytes: Bytes<T>): Link<T>;
-export function linkOf(bytes: Bytes<unknown>): Link<unknown>;
-export function linkOf(bytes: Uint8Array): Link<unknown> {
-  return `sha256:${bytesToHex(sha256(bytes))}` as const;
 }
 
 export function digestOf(link: Link<unknown>): Uint8Array {

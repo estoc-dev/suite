@@ -4,6 +4,6 @@ import { mailboxSchema } from "../src/index.ts";
 
 export function mailboxBundle(key: Uint8Array, transport: EncodedObject): Bundle {
   const mailbox = encodeObject(mailboxSchema, { key, transport: new LinkValue(transport.link) });
-  const closure = [mailbox.bytes, ...mailboxSchema.blobs, transport.bytes, ...transport.schema.blobs];
+  const closure = [mailbox, ...mailboxSchema.blobs, transport, ...transport.schema.blobs];
   return decodeBundle(encodeBundle(mailbox.link, closure));
 }

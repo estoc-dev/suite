@@ -2,7 +2,17 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, rootSchema, setOf } from "@estoc/object";
+import {
+  Bytes,
+  encodeObject,
+  type Link,
+  LinkValue,
+  ObjectValue,
+  objectFormat,
+  rootSchema,
+  setOf,
+  type ValueMap,
+} from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 // why: the files to open in the page by hand are written beside the package and kept out of git, as
@@ -19,7 +29,9 @@ const noteSchema = schema("Note", {
   photo: optional(link()),
   summary: optional(string()),
 });
-const photo = new TextEncoder().encode("a photo");
+const written = (schema: Link<unknown>, data: ValueMap) =>
+  new Bytes(objectFormat.encode(new ObjectValue(schema, data)));
+const photo = new Bytes(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, {
   text: "a reply",
   at: 1763078400001,
@@ -35,29 +47,21 @@ const note = encodeObject(noteSchema, {
   key: Uint8Array.from({ length: 32 }, (_, index) => index * 7),
   replies: [new LinkValue(reply.link)],
   tags: setOf(["second", "first", "third"]),
-  photo: new LinkValue(linkOf(photo)),
+  photo: new LinkValue(photo.link),
 });
-const misfit = objectFormat.encode(
-  new ObjectValue(noteSchema.link, {
-    text: 7,
-    replies: [new LinkValue(reply.link), "a reply", [new LinkValue(reply.link)]],
-    tags: ["second", "first", "first"],
-    title: "Hello",
-  }),
-);
+const misfit = written(noteSchema.link, {
+  text: 7,
+  replies: [new LinkValue(reply.link), "a reply", [new LinkValue(reply.link)]],
+  tags: ["second", "first", "first"],
+  title: "Hello",
+});
 const pathSchema = schema("Paths", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
-const unplacedExample = objectFormat.encode(
-  new ObjectValue(pathSchema.link, { a: ["a string"], "a/0": 7, label: "a string", "label: detail": 8 }),
-);
-const misfitSchema = objectFormat.encode(
-  new ObjectValue(rootSchema.link, {
-    title: "Float",
-    fields: { value: { type: "float" }, tags: { type: "array" }, text: "string" },
-  }),
-);
-const writtenToNote = objectFormat.encode(
-  new ObjectValue(note.link, { text: "written to a note, which is not a schema" }),
-);
+const unplacedExample = written(pathSchema.link, { a: ["a string"], "a/0": 7, label: "a string", "label: detail": 8 });
+const misfitSchema = written(rootSchema.link, {
+  title: "Float",
+  fields: { value: { type: "float" }, tags: { type: "array" }, text: "string" },
+});
+const writtenToNote = written(note.link, { text: "written to a note, which is not a schema" });
 const body = markdownBodyOf(
   [
     "## A heading",
@@ -75,7 +79,7 @@ const body = markdownBodyOf(
     "",
   ].join("\n"),
 );
-const misfitBody = objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 }));
+const misfitBody = written(markdownBodySchema.link, { text: 7 });
 const post = encodeObject(postSchema, {
   title: "A post",
   description: "What a post links to.",
@@ -88,14 +92,8 @@ const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
 const signature = await signatures.sign(post, agent, signedIdentity);
-const signedPost = [
-  ...signatures.schema.blobs,
-  post.bytes,
-  body.bytes,
-  ...postSchema.blobs,
-  ...markdownBodySchema.blobs,
-];
-const signatureAlone = signature.blobs.filter((bytes) => linkOf(bytes) === signature.link);
+const signedPost = [...signatures.schema.blobs, post, body, ...postSchema.blobs, ...markdownBodySchema.blobs];
+const signatureAlone = signature.blobs.filter((blob) => blob.link === signature.link);
 const unverifiedSignature = encodeObject(signatures.schema, {
   signedIdentity: new LinkValue(signedIdentity.link),
   object: new LinkValue(signature.object),
@@ -103,33 +101,33 @@ const unverifiedSignature = encodeObject(signatures.schema, {
 });
 
 const files: { readonly [name: string]: Uint8Array } = {
-  "note.eof": encodeBundle(note.link, [note.bytes, reply.bytes, photo, ...noteSchema.blobs]),
-  "post.eof": encodeBundle(post.link, [post.bytes, body.bytes, ...postSchema.blobs, ...markdownBodySchema.blobs]),
-  "body-misfit.eof": encodeBundle(linkOf(misfitBody), [misfitBody, ...markdownBodySchema.blobs]),
-  "body-misfit-schema-absent.eof": encodeBundle(linkOf(misfitBody), [misfitBody]),
+  "note.eof": encodeBundle(note.link, [note, reply, photo, ...noteSchema.blobs]),
+  "post.eof": encodeBundle(post.link, [post, body, ...postSchema.blobs, ...markdownBodySchema.blobs]),
+  "body-misfit.eof": encodeBundle(misfitBody.link, [misfitBody, ...markdownBodySchema.blobs]),
+  "body-misfit-schema-absent.eof": encodeBundle(misfitBody.link, [misfitBody]),
   "signature.eof": encodeBundle(signature.link, [...signature.blobs, ...signedPost]),
   "signature-identity-absent.eof": encodeBundle(signature.link, [...signatureAlone, ...signedPost]),
   "signature-unverified.eof": encodeBundle(unverifiedSignature.link, [
-    unverifiedSignature.bytes,
+    unverifiedSignature,
     ...signedIdentity.blobs,
     ...signedPost,
   ]),
-  "misfit.eof": encodeBundle(linkOf(misfit), [misfit, reply.bytes, ...noteSchema.blobs]),
-  "unplaced.eof": encodeBundle(linkOf(unplacedExample), [unplacedExample, ...pathSchema.blobs]),
+  "misfit.eof": encodeBundle(misfit.link, [misfit, reply, ...noteSchema.blobs]),
+  "unplaced.eof": encodeBundle(unplacedExample.link, [unplacedExample, ...pathSchema.blobs]),
   "left-out.eof": encodeBundle(note.link, [
-    note.bytes,
+    note,
     ...noteSchema.blobs,
     misfit,
-    new TextEncoder().encode("a stray blob"),
+    new Bytes(new TextEncoder().encode("a stray blob")),
   ]),
-  "schema-absent.eof": encodeBundle(note.link, [note.bytes]),
-  "schema-refused.eof": encodeBundle(linkOf(writtenToNote), [writtenToNote, note.bytes]),
+  "schema-absent.eof": encodeBundle(note.link, [note]),
+  "schema-refused.eof": encodeBundle(writtenToNote.link, [writtenToNote, note]),
   "note-schema.eof": encodeBundle(noteSchema.link, noteSchema.blobs),
-  "misfit-schema.eof": encodeBundle(linkOf(misfitSchema), [misfitSchema, ...rootSchema.blobs]),
-  "not-a-bundle.eof": photo,
+  "misfit-schema.eof": encodeBundle(misfitSchema.link, [misfitSchema, ...rootSchema.blobs]),
+  "not-a-bundle.eof": photo.bytes,
   "blob-twice.eof": Uint8Array.from([
-    ...encodeBundle(note.link, [note.bytes, photo]),
-    ...encodeBundle(note.link, [note.bytes, photo]).slice(note.bytes.length),
+    ...encodeBundle(note.link, [note, photo]),
+    ...encodeBundle(note.link, [note, photo]).slice(note.bytes.length),
   ]),
 };
 

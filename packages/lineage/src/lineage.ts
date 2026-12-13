@@ -1,4 +1,5 @@
 import {
+  type Bytes,
   type EncodedObject,
   encodeObject,
   type Implementation,
@@ -25,7 +26,7 @@ export interface Lineage {
   readonly head: LineageNodeObject;
   readonly nodes: readonly LineageNodeObject[];
   readonly items: readonly Link<unknown>[];
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
   appending(item: { readonly link: Link<unknown> }): Lineage;
 }
 
@@ -71,7 +72,7 @@ function lineageOf(before: readonly LineageNodeObject[], head: LineageNodeObject
     head,
     nodes,
     items: nodes.map((node) => node.data.item.link),
-    blobs: [...nodes.map((node) => node.bytes), ...lineageNodeSchema.blobs],
+    blobs: [...nodes, ...lineageNodeSchema.blobs],
     appending: (item) =>
       lineageOf(
         nodes,

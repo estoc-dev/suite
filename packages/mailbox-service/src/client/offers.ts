@@ -126,7 +126,7 @@ export class MailboxOffer {
     const signature = await actor.sign(request, await tasks.reading());
     const { signature: acknowledgement, data } = await this.#offeringService.requestAcknowledgement(
       this.link,
-      { signature, blobs: [request.bytes] },
+      { signature, blobs: [request] },
       mailboxAcknowledgementSchema,
       "request",
     );

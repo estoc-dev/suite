@@ -1,9 +1,9 @@
-import { linkOf } from "@estoc/object";
+import { Bytes } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { fragmentOf, placeIn } from "../src/place.ts";
 
-const blob = linkOf(Uint8Array.of(0, 10, 255));
-const other = linkOf(Uint8Array.of(1));
+const blob = new Bytes(Uint8Array.of(0, 10, 255)).link;
+const other = new Bytes(Uint8Array.of(1)).link;
 
 describe("the fragment of a place", () => {
   it.each([

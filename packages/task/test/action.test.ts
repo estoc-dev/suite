@@ -34,7 +34,7 @@ const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({
 
 const addingBatch = (name: string): Batch => ({
   roots: [card(name).link],
-  blobs: [card(name).bytes, ...cardSchema.blobs],
+  blobs: [card(name), ...cardSchema.blobs],
 });
 
 const addedCardNamed = (name: string) => ({ card: new LinkValue(card(name).link) });
@@ -78,7 +78,7 @@ describe("an action performed in the tasks of a store", () => {
     const queryable = newQueryable();
     const { commits } = await perform(tasksOver(queryable), addCard, { name: "ace" });
     expect(commits).toEqual([card("ace").link, writtenAt(card("ace"), 0).link]);
-    expect(await queryable.store.get(card("ace").link)).toEqual(card("ace").bytes);
+    expect(await queryable.store.get(card("ace").link)).toMatchObject({ bytes: card("ace").bytes });
     expect(await recordedStatementsIn(queryable)).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
@@ -135,7 +135,7 @@ describe("an action performed in the tasks of a store", () => {
         taskProposing({
           roots: once(cards.map(({ link }) => link)),
           statements: once([...statements]),
-          blobs: [...cards.map(({ bytes }) => bytes), ...cardSchema.blobs, ...blobs],
+          blobs: [...cards, ...cardSchema.blobs, ...blobs],
         }),
       );
       return {};
@@ -153,7 +153,7 @@ describe("an action performed in the tasks of a store", () => {
   it("gives every root of a batch with more roots than a call takes arguments", async () => {
     const roots = new Array<Link<unknown>>(150_000).fill(card("ace").link);
     const addMany = actionOver(schema("Add Many Cards", {}), schema("Added Many Cards", {}), async (_, tasks) => {
-      await tasks.run(taskProposing({ roots, blobs: [card("ace").bytes, ...cardSchema.blobs] }));
+      await tasks.run(taskProposing({ roots, blobs: [card("ace"), ...cardSchema.blobs] }));
       return {};
     });
     const { commits } = await perform(tasksOver(newQueryable()), addMany, {});
@@ -179,7 +179,7 @@ describe("an action performed in the tasks of a store", () => {
     const addBoth = actionOver(schema("Add Both Cards", {}), schema("Added Both Cards", {}), async (_, tasks) => {
       const { statements = [], blobs } = writtenObjectsOf([card("ace").link], 0);
       await Promise.all([
-        tasks.run(taskProposing({ statements, blobs: [...blobs, card("ace").bytes, ...cardSchema.blobs] })),
+        tasks.run(taskProposing({ statements, blobs: [...blobs, card("ace"), ...cardSchema.blobs] })),
         tasks.run(taskAddingCard("king")),
       ]);
       return {};
@@ -411,7 +411,7 @@ async function queryableOfCards(): Promise<Queryable> {
   const cards = [card("ace"), card("king"), card("queen")];
   await queryable.store.commit({
     roots: [...cards.map(({ link }) => link), joker.link],
-    blobs: [...cards.map(({ bytes }) => bytes), ...cardSchema.blobs, joker.bytes, ...jokerSchema.blobs],
+    blobs: [...cards, ...cardSchema.blobs, joker, ...jokerSchema.blobs],
   });
   return queryable;
 }

@@ -1,6 +1,6 @@
 import type { Bundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
@@ -27,7 +27,7 @@ const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });
 const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
-const signatureBlobs = [...signature.blobs, hello.bytes, ...note.blobs];
+const signatureBlobs = [...signature.blobs, hello, ...note.blobs];
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(
@@ -61,7 +61,7 @@ async function sendTo(
   network: MemoryNetwork,
   queryable: Queryable,
   mailbox: Link<EncodedObject<MailboxData>>,
-  blobs: Uint8Array[],
+  blobs: Bytes<unknown>[],
 ) {
   await (await mailboxAt(mailbox, queryable.store, { transports: [network.transport] })).send(signature.link, blobs);
 }
@@ -146,7 +146,7 @@ describe("an outbox", () => {
   it("refuses a root when the store no longer gives a blob of its closure, and sends and records nothing", async () => {
     let lostLink: Link<unknown> | undefined;
     const backend = new (class extends BlobsBackend {
-      override get(link: Link<unknown>): Promise<Uint8Array | undefined> {
+      override get(link: Link<unknown>): Promise<Bytes<never> | undefined> {
         return link === lostLink ? Promise.resolve(undefined) : super.get(link);
       }
     })(nodeDatabase());
@@ -170,7 +170,7 @@ describe("an outbox", () => {
     const key = encodeObject(keySchema, { secret: new LinkValue(secret.link) });
     await queryable.store.commit({
       roots: [key.link],
-      blobs: [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs],
+      blobs: [key, secret, ...keySchema.blobs, ...secretSchema.blobs],
     });
     const outbox = await post.outbox(mailbox.link);
     const before = await recordedIn(queryable);
@@ -216,14 +216,14 @@ describe("an inbox", () => {
       (await readObject(queryable.store, data.secret.link, secretSchema)).data.bytes,
     );
     expect(mailbox.data).toEqual({ key: key.publicKey, transport: new LinkValue(queue.transport.link) });
-    expect(await queryable.store.get(queue.transport.link)).toEqual(queue.transport.bytes);
+    expect(await queryable.store.get(queue.transport.link)).toMatchObject({ bytes: queue.transport.bytes });
   });
 
   it("records its Mailbox Key and its mailbox in one batch", async () => {
     const network = new MemoryNetwork();
     let writesLeft = 1;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
+      override put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeDatabase());
@@ -292,7 +292,7 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let isDiskFull = false;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
+      override put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
         return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
       }
     })(nodeDatabase());
@@ -344,7 +344,7 @@ describe("an inbox", () => {
       mailbox: new LinkValue(inbox.mailbox),
       secret: new LinkValue(secret.link),
     });
-    await queryable.store.commit({ statements: [wrong.link], blobs: [wrong.bytes, secret.bytes] });
+    await queryable.store.commit({ statements: [wrong.link], blobs: [wrong, secret] });
     await expect(post.inbox(wrong.link)).rejects.toThrow(`${inbox.mailbox} names another key than ${wrong.link} holds`);
   });
 
@@ -360,7 +360,7 @@ describe("an inbox", () => {
     await handOver({ queryable }, mailbox);
     await queryable.store.commit({
       roots: [sentKey.link],
-      blobs: [sentKey.bytes, secret.bytes, ...mailboxKeySchema.blobs],
+      blobs: [sentKey, secret, ...mailboxKeySchema.blobs],
     });
     await expect(post.inbox(sentKey.link)).rejects.toThrow(
       `${sentKey.link} is not a Mailbox Key among the records of the store`,

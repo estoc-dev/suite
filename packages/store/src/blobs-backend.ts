@@ -1,4 +1,4 @@
-import type { Link } from "@estoc/object";
+import { Bytes, type Link } from "@estoc/object";
 import {
   runInTransactionOn,
   runOn,
@@ -18,16 +18,14 @@ export const firstBlobs = (blobCount: number): Sql =>
 
 const countOfBlobs = sql`SELECT count(*) AS blobCount FROM blobs`;
 
-function* sqlPutting(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Iterable<Sql> {
-  for (const [link, bytes] of blobs) yield sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`;
+function* sqlPutting(blobs: Iterable<Bytes<unknown>>): Iterable<Sql> {
+  for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`;
   // why: counted in the transaction that puts them, so the count is of the blobs held once these
   // were put, with none that another connection put since, and a count that fails leaves none put.
   yield countOfBlobs;
 }
 
 /**
- * - why: the bytes of a blob are kept as given and not hashed here; the store hashes what it reads
- *   back, so a file that was damaged makes reading fail.
  * - must: what puts blobs in the file without a store, as what copies one file to another does, is
  *   trusted with the Records among them.
  * - must: join stores by writing bundles from one to another, not by copying their files; a file
@@ -52,9 +50,9 @@ export class BlobsBackend {
     }
   }
 
-  async get(link: Link<unknown>): Promise<Uint8Array | undefined> {
-    const [blob] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
-    return blob?.bytes as Uint8Array | undefined;
+  async get(link: Link<unknown>): Promise<Bytes<never> | undefined> {
+    const [kept] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
+    return kept && new Bytes(kept.bytes as Uint8Array);
   }
 
   async has(link: Link<unknown>): Promise<boolean> {
@@ -70,7 +68,7 @@ export class BlobsBackend {
    * snapshot takes the blobs listed up to a blob to hold its closure, and nothing here checks that
    * they do.
    */
-  async put(blobs: ReadonlyMap<Link<unknown>, Uint8Array>): Promise<number> {
+  async put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
     const [counted] = runInTransactionOn(this.connection, sqlPutting(blobs));
     return counted?.blobCount as number;
   }

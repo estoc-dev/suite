@@ -40,7 +40,7 @@ async function receive(queryable: Queryable, file: Uint8Array) {
   const bundle = decodeBundle(file);
   await queryable.store.commit({ roots: [bundle.link], blobs: [...schemas, ...bundle.blobs()] });
   const received = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.link) });
-  await queryable.store.commit({ statements: [received.link], blobs: [received.bytes, ...receivedSchema.blobs] });
+  await queryable.store.commit({ statements: [received.link], blobs: [received, ...receivedSchema.blobs] });
   return received;
 }
 
@@ -52,7 +52,7 @@ describe("a reply", () => {
     const aliceQueryable = newQueryable();
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
-    await aliceQueryable.store.commit({ roots: [reply.link], blobs: [note.bytes, reply.bytes, ...schemas] });
+    await aliceQueryable.store.commit({ roots: [reply.link], blobs: [note, reply, ...schemas] });
     const file = encodeBundle(reply.link, (await aliceQueryable.store.closure(reply.link)).values());
 
     const bob = newQueryable();
@@ -73,7 +73,7 @@ describe("a bundle that leaves out a blob in its objects' closures", () => {
     const bob = newQueryable();
     const note = encodeObject(noteSchema, { text: "hi Bob" });
     const reply = replyTo(note, "and hi again");
-    const file = encodeBundle(reply.link, [reply.bytes]);
+    const file = encodeBundle(reply.link, [reply]);
     await expect(receive(bob, file)).rejects.toThrow(`${reply.link} links to ${note.link}`);
     expect(await bob.store.get(reply.link)).toBeUndefined();
     expect(await recordsOf(bob, receivedSchema)).toEqual([]);
@@ -86,8 +86,8 @@ describe("an object slipped into a bundle", () => {
     const note = encodeObject(noteSchema, { text: "hi Bob" });
     const reply = replyTo(note, "and hi again");
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
-    await receive(bob, encodeBundle(reply.link, [reply.bytes, note.bytes, slippedContact.bytes]));
-    expect(await bob.store.get(note.link)).toEqual(note.bytes);
+    await receive(bob, encodeBundle(reply.link, [reply, note, slippedContact]));
+    expect(await bob.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect(await bob.store.get(slippedContact.link)).toBeUndefined();
   });
 
@@ -100,12 +100,12 @@ describe("an object slipped into a bundle", () => {
     );
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
-    await bob.store.commit({ roots: [contact.link], blobs: [contact.bytes, ...schemas] });
+    await bob.store.commit({ roots: [contact.link], blobs: [contact, ...schemas] });
     await bob.store.commit(writtenObjectsOf([contact.link], Date.now()));
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
     const reply = replyTo(slippedContact, "a friend of yours");
-    await receive(bob, encodeBundle(reply.link, [reply.bytes, slippedContact.bytes]));
+    await receive(bob, encodeBundle(reply.link, [reply, slippedContact]));
 
     expect((await readObject(bob.store, slippedContact.link, contactSchema)).data.name).toBe(
       "Mallory, a friend of Bob's",

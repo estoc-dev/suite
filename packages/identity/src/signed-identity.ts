@@ -1,4 +1,5 @@
 import {
+  type Bytes,
   digestOf,
   type EncodedObject,
   encodeObject,
@@ -25,7 +26,7 @@ export interface SignedIdentityObject {
   readonly link: Link<EncodedObject<SignedIdentityData>>;
   readonly identity: IdentityObject;
   readonly signature: Uint8Array;
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
 }
 
 export class SignedIdentities {

@@ -1,12 +1,10 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   type Bytes,
-  decodeObject,
-  type EncodedObject,
+  EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
-  linkOf,
   type Reader,
   type Schema,
   type ValueMap,
@@ -19,7 +17,7 @@ export interface Message<F extends ValueMap> {
 
 export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: Schema<F>): Message<F> {
   const bundle = decodeBundle(message);
-  return { data: decodeObject(bundle.root, schema).data, attachments: bundle };
+  return { data: new EncodedObject(bundle.root, schema).data, attachments: bundle };
 }
 
 /**
@@ -33,8 +31,8 @@ export function attachObject<F extends ValueMap>(
   schema: Schema<F>,
   data: NoInfer<F>,
 ): LinkValue<EncodedObject<F>> {
-  const { link, bytes } = encodeObject(schema, data);
-  return attach(link, [bytes]);
+  const object = encodeObject(schema, data);
+  return attach(object.link, [object]);
 }
 
 export class MessageWriter {
@@ -42,7 +40,7 @@ export class MessageWriter {
 
   readonly attach: Attach = (root, blobs) => {
     const attachments = [...blobs];
-    if (!attachments.some((blob) => linkOf(blob) === root))
+    if (!attachments.some((blob) => blob.link === root))
       throw new Error(`the blobs attached for ${root} do not hold it`);
     // why: an engine bounds how many arguments a function takes, and a whole bundle can hold more blobs than that.
     for (const blob of attachments) this.#attachments.push(blob);
@@ -50,7 +48,7 @@ export class MessageWriter {
   };
 
   encode<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): Uint8Array<ArrayBuffer> {
-    const { link, bytes } = encodeObject(schema, data);
-    return encodeBundle(link, [bytes, ...this.#attachments]);
+    const object = encodeObject(schema, data);
+    return encodeBundle(object.link, [object, ...this.#attachments]);
   }
 }

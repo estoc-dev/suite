@@ -1,11 +1,10 @@
 import { encodeBundle } from "@estoc/bundle";
 import {
-  AbsentBlob,
   type Bytes,
-  decodeObject,
-  type EncodedObject,
+  EncodedObject,
   type Link,
   type Reader,
+  readBlob,
   readObject,
   type Schema,
   schemaOf,
@@ -84,10 +83,7 @@ export async function mailboxAt(
 ): Promise<Mailbox> {
   const { data } = await readObject(reader, link, mailboxSchema);
   if (data.key.length !== 32) throw new Error("a mailbox's key is an x25519 public key, 32 bytes");
-  const transportLink = data.transport.link;
-  const bytes = await reader.get(transportLink);
-  if (bytes === undefined) throw new AbsentBlob(transportLink);
-  const decoded = decodeTransport(bytes, transports);
+  const decoded = decodeTransport(await readBlob(reader, data.transport.link), transports);
   if (decoded.transport === undefined)
     throw new UndeliveredMessage("gone", `no transport given takes ${decoded.schema}`);
   const route = decoded.transport.routeTo(decoded.object.data);
@@ -98,10 +94,10 @@ type DecodedTransport =
   | { readonly schema: Link<Schema>; readonly transport: Transport; readonly object: EncodedObject }
   | { readonly schema: Link<Schema>; readonly transport: undefined };
 
-export function decodeTransport(bytes: Bytes<EncodedObject>, transports: readonly Transport[]): DecodedTransport {
-  const schema = schemaOf(bytes);
+export function decodeTransport(blob: Bytes<EncodedObject>, transports: readonly Transport[]): DecodedTransport {
+  const schema = schemaOf(blob);
   const transport = transports.find((each) => each.schema.link === schema);
   return transport === undefined
     ? { schema, transport }
-    : { schema, transport, object: decodeObject(bytes, transport.schema) };
+    : { schema, transport, object: new EncodedObject(blob, transport.schema) };
 }

@@ -102,7 +102,7 @@ describe("the messages of a store", () => {
       signature: overHello.signature,
     });
     const queryable = await queryableHolding(
-      { link: retargeted.link, blobs: [...overHello.blobs, retargeted.bytes] },
+      { link: retargeted.link, blobs: [...overHello.blobs, retargeted] },
       signed,
     );
     expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);

@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, type Link, LinkValue, namedSchemaAt } from "@estoc/object";
+import { type Bytes, type EncodedObject, encodeObject, type Link, LinkValue, namedSchemaOf } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 
 /**
@@ -15,6 +15,6 @@ export function recordOf(statement: Link<EncodedObject>): RecordObject {
   return encodeObject(recordSchema, { object: new LinkValue(statement) });
 }
 
-export function isRecord(link: Link<unknown>, bytes: Uint8Array): boolean {
-  return namedSchemaAt(link, bytes) === recordSchema.link;
+export function isRecord(blob: Bytes<unknown>): boolean {
+  return namedSchemaOf(blob) === recordSchema.link;
 }

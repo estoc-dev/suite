@@ -21,11 +21,9 @@ describe("ReceiveBundleTask", () => {
     const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
-    const bundle = decodeBundle(
-      encodeBundle(key.link, [key.bytes, secret.bytes, ...keySchema.blobs, ...secretSchema.blobs]),
-    );
+    const bundle = decodeBundle(encodeBundle(key.link, [key, secret, ...keySchema.blobs, ...secretSchema.blobs]));
     await tasksAt(queryable).run(new ReceiveBundleTask(bundle));
-    expect(await queryable.store.get(secret.link)).toEqual(secret.bytes);
+    expect(await queryable.store.get(secret.link)).toMatchObject({ bytes: secret.bytes });
     expect(await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(recordedKeys)).toEqual([]);
   });
 });

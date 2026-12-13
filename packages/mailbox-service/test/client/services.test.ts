@@ -173,9 +173,9 @@ describe("a service found by its identifier", () => {
     assert.exists(greater);
     assert.exists(lesser);
     for (const { object, signature } of [greater, lesser])
-      await first.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await first.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object] });
     for (const { object, signature } of [lesser, greater])
-      await second.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object.bytes] });
+      await second.queryable.store.commit({ roots: [signature.link], blobs: [...signature.blobs, object] });
     for (const { services } of [first, second]) {
       expect(await services.latestOf(signedIdentity)).toMatchObject({
         origin: greater.object.data.origin,
@@ -276,7 +276,7 @@ describe("an offer found by its link", () => {
     const { queryable, services } = client();
     await queryable.store.commit({
       roots: [offer.link],
-      blobs: [offer.bytes, ...accountOfferSchema.blobs, ...serviceRoot.blobs],
+      blobs: [offer, ...accountOfferSchema.blobs, ...serviceRoot.blobs],
     });
     await expect(services.accountOffer(offer.link)).rejects.toThrow(`no Service of ${serviceRoot.link}`);
   });

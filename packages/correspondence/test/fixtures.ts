@@ -1,6 +1,6 @@
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
-import { blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type Bytes, blobsOf, type EncodedObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -48,7 +48,7 @@ export const cardOf = (name: string, mailbox: ReturnType<typeof mailboxNamed>, a
 
 export interface HeldObject {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
 }
 
 export type HeldSignature = HeldObject & { readonly link: Link<EncodedObject<SignatureData>> };

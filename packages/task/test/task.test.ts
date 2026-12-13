@@ -1,4 +1,4 @@
-import { encodeObject, LinkValue, linkOf, readObject } from "@estoc/object";
+import { type Bytes, encodeObject, LinkValue, readObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -43,7 +43,7 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
     return {
       output: written,
       batch: joinedBatch(
-        { roots: [written.link], blobs: [written.bytes, ...noteSchema.blobs] },
+        { roots: [written.link], blobs: [written, ...noteSchema.blobs] },
         writtenObjectsOf([written.link], at),
       ),
     };
@@ -51,9 +51,9 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
 });
 
 async function record(queryable: Queryable, text: string, at: number): Promise<void> {
-  const { link, bytes } = note(text);
-  await queryable.store.commit({ roots: [link], blobs: [bytes, ...noteSchema.blobs] });
-  await queryable.store.commit(writtenObjectsOf([link], at));
+  const written = note(text);
+  await queryable.store.commit({ roots: [written.link], blobs: [written, ...noteSchema.blobs] });
+  await queryable.store.commit(writtenObjectsOf([written.link], at));
 }
 
 describe("a reading", () => {
@@ -76,22 +76,22 @@ describe("a reading", () => {
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+    await queryable.store.commit({ roots: [soup.link], blobs: [soup, ...noteSchema.blobs] });
     const reading = await new Tasks(queryable, ticking(1000)).reading();
-    await queryable.store.commit({ roots: [salad.link], blobs: [salad.bytes] });
-    expect(await reading.get(soup.link)).toEqual(soup.bytes);
+    await queryable.store.commit({ roots: [salad.link], blobs: [salad] });
+    expect(await reading.get(soup.link)).toMatchObject({ bytes: soup.bytes });
     expect(await reading.get(salad.link)).toBeUndefined();
-    expect(await queryable.store.get(salad.link)).toEqual(salad.bytes);
+    expect(await queryable.store.get(salad.link)).toMatchObject({ bytes: salad.bytes });
   });
 
   it("gives the closure of what the store held when it began, and none of what the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup.link], blobs: [soup.bytes, ...noteSchema.blobs] });
+    await queryable.store.commit({ roots: [soup.link], blobs: [soup, ...noteSchema.blobs] });
     const reading = await new Tasks(queryable, ticking(1000)).reading();
-    await queryable.store.commit({ roots: [salad.link], blobs: [salad.bytes] });
+    await queryable.store.commit({ roots: [salad.link], blobs: [salad] });
     expect([...(await reading.closure(soup.link)).keys()].sort()).toEqual(
-      [soup.link, ...noteSchema.blobs.map((bytes) => linkOf(bytes))].sort(),
+      [soup.link, ...noteSchema.blobs.map((blob) => blob.link)].sort(),
     );
     await expect(reading.closure(salad.link)).rejects.toThrow(`the snapshot does not hold ${salad.link}`);
   });
@@ -125,7 +125,7 @@ describe("a task", () => {
 
   it("has its batch put once it has answered, and gives its output to what ran it", async () => {
     const queryable = newQueryable();
-    const heldWhileRunning: (Uint8Array | undefined)[] = [];
+    const heldWhileRunning: (Bytes<unknown> | undefined)[] = [];
     const output = await new Tasks(queryable, ticking(1000)).run({
       async outcomeAt(reading) {
         const outcome = await taskWritingNote("soup").outcomeAt(reading);
@@ -134,7 +134,7 @@ describe("a task", () => {
       },
     });
     expect(heldWhileRunning).toEqual([undefined]);
-    expect(await queryable.store.get(output.link)).toEqual(note("soup").bytes);
+    expect((await queryable.store.get(output.link))?.bytes).toEqual(note("soup").bytes);
     expect(await textsOfNotesListedIn(await new Tasks(queryable, ticking(2000)).reading())).toEqual(["soup"]);
   });
 
@@ -199,7 +199,11 @@ describe("a task", () => {
     const soup = await tasks.run(taskWritingNote("soup"));
     const next = await tasks.run({
       outcomeAt: async (reading) => ({
-        output: { at: reading.at, texts: await textsOfNotesListedIn(reading), bytes: await reading.get(soup.link) },
+        output: {
+          at: reading.at,
+          texts: await textsOfNotesListedIn(reading),
+          bytes: (await reading.get(soup.link))?.bytes,
+        },
       }),
     });
     expect(next).toEqual({ at: 1001, texts: ["soup"], bytes: soup.bytes });

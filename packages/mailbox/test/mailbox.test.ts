@@ -1,6 +1,6 @@
 import type { Bundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
+import { Bytes, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxAt, mailboxSchema, UndeliveredMessage } from "../src/index.ts";
@@ -24,10 +24,10 @@ const mailboxIn = (bundle: Bundle) => mailboxAt(bundle.link, bundle, options);
 describe("a mailbox", () => {
   it("carries a bundle to the queue it names, sealed so that its key opens it", async () => {
     const queue = network.queue();
-    await (await mailboxIn(queue.mailbox(bob.publicKey))).send(signature.link, [...signature.blobs, hello.bytes]);
+    await (await mailboxIn(queue.mailbox(bob.publicKey))).send(signature.link, [...signature.blobs, hello]);
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
-    expect(bundle.get(hello.link)).toEqual(hello.bytes);
+    expect(bundle.get(hello.link)).toMatchObject({ bytes: hello.bytes });
     expect((await signatures.read(bundle.link, bundle)).signedIdentity.identity).toEqual(
       identities.encode(alice.key, { at: 0 }),
     );
@@ -36,9 +36,9 @@ describe("a mailbox", () => {
   it("seals bundles whose files have the same sizes to the same length, whatever the files hold", async () => {
     const queue = network.queue();
     const mailbox = await mailboxIn(queue.mailbox(bob.publicKey));
-    await mailbox.send(hello.link, [hello.bytes, new Uint8Array(4096)]);
+    await mailbox.send(hello.link, [hello, new Bytes(new Uint8Array(4096))]);
     const repeating = queue.takeOne();
-    await mailbox.send(hello.link, [hello.bytes, crypto.getRandomValues(new Uint8Array(4096))]);
+    await mailbox.send(hello.link, [hello, new Bytes(crypto.getRandomValues(new Uint8Array(4096)))]);
     const random = queue.takeOne();
     expect(repeating.length).toBe(random.length);
   });
@@ -46,8 +46,8 @@ describe("a mailbox", () => {
   it("refuses to send a root that is not an object, and sends nothing", async () => {
     const queue = network.queue();
     const mailbox = await mailboxIn(queue.mailbox(bob.publicKey));
-    const text = new TextEncoder().encode("hello, Bob");
-    await expect(mailbox.send(linkOf(text), [text])).rejects.toThrow(/the root of a bundle is an object/);
+    const text = new Bytes(new TextEncoder().encode("hello, Bob"));
+    await expect(mailbox.send(text.link, [text])).rejects.toThrow(/the root of a bundle is an object/);
     expect(queue.take()).toEqual([]);
   });
 
@@ -57,15 +57,15 @@ describe("a mailbox", () => {
     const keySchema = schema("Key", { secret: link() });
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32) });
     const key = encodeObject(keySchema, { secret: new LinkValue(secret.link) });
-    await expect(mailbox.send(key.link, [key.bytes, secret.bytes])).rejects.toThrow(
+    await expect(mailbox.send(key.link, [key, secret])).rejects.toThrow(
       `${secret.link} is a Secret, which is not sent`,
     );
     expect(queue.take()).toEqual([]);
   });
 });
 
-const readerOf = (...blobs: Uint8Array[]) => {
-  const byLink = new Map<Link<unknown>, Uint8Array>(blobs.map((blob) => [linkOf(blob), blob]));
+const readerOf = (...blobs: Bytes<unknown>[]) => {
+  const byLink = new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
   return { get: (link: Link<unknown>) => byLink.get(link) };
 };
 
@@ -78,7 +78,7 @@ describe("a mailbox at a link", () => {
   });
 
   it("is refused when it is not a Mailbox", async () => {
-    await expect(mailboxAt(hello.link as Link<never>, readerOf(hello.bytes), options)).rejects.toThrow(/is written to/);
+    await expect(mailboxAt(hello.link as Link<never>, readerOf(hello), options)).rejects.toThrow(/is written to/);
   });
 
   it.each([31, 33])("is refused when its key is %i bytes", async (length) => {
@@ -86,14 +86,14 @@ describe("a mailbox at a link", () => {
       key: new Uint8Array(length),
       transport: new LinkValue(transport.link),
     });
-    await expect(mailboxAt(mailbox.link, readerOf(mailbox.bytes, transport.bytes), options)).rejects.toThrow(
+    await expect(mailboxAt(mailbox.link, readerOf(mailbox, transport), options)).rejects.toThrow(
       /a mailbox's key is an x25519 public key/,
     );
   });
 
   it("is refused when the reader does not hold its transport object", async () => {
     const mailbox = encodeObject(mailboxSchema, { key: bob.publicKey, transport: new LinkValue(transport.link) });
-    await expect(mailboxAt(mailbox.link, readerOf(mailbox.bytes), options)).rejects.toThrow(
+    await expect(mailboxAt(mailbox.link, readerOf(mailbox), options)).rejects.toThrow(
       `no blob is given for ${transport.link}`,
     );
   });
@@ -110,7 +110,7 @@ describe("a mailbox at a link", () => {
 
 describe("a transport object that no transport given takes", () => {
   it("is decoded to the schema it names, and to no transport", () => {
-    expect(decodeTransport(otherTransport.bytes, options.transports)).toEqual({
+    expect(decodeTransport(otherTransport, options.transports)).toEqual({
       schema: otherTransportSchema.link,
       transport: undefined,
     });

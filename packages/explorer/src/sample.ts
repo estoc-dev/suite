@@ -1,6 +1,6 @@
 import { markdownBodyOf, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { blobsOf, encodeObject, LinkValue, linkOf } from "@estoc/object";
+import { Bytes, blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -40,10 +40,12 @@ async function writeSample(store: Store): Promise<void> {
       ),
     );
   }
-  const image = new TextEncoder().encode(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>',
+  const image = new Bytes(
+    new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>',
+    ),
   );
-  const photo = encodeObject(photoSchema, { caption: "A circle", image: new LinkValue(linkOf(image)) });
+  const photo = encodeObject(photoSchema, { caption: "A circle", image: new LinkValue(image.link) });
   await store.commit(
     joinedBatch(
       { roots: [photo.link], blobs: [...blobsOf(photo), image] },

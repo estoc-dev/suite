@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { encodeBundle } from "@estoc/bundle";
-import { encodeObject, LinkValue, linkOf } from "@estoc/object";
+import { Bytes, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
@@ -8,10 +8,11 @@ import { h } from "../src/dom.ts";
 import { type Page, pageOf, readFile } from "../src/page.ts";
 import { pageView } from "../src/page-view.ts";
 
-const photo = Uint8Array.of(0, 10, 255);
+const photoBytes = Uint8Array.of(0, 10, 255);
+const photo = new Bytes(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new LinkValue(linkOf(photo)) });
-const albumFile = new File([encodeBundle(album.link, [album.bytes, photo])], "album.eof");
+const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
+const albumFile = new File([encodeBundle(album.link, [album, photo])], "album.eof");
 
 const viewOf = (page: Page) =>
   h(
@@ -43,7 +44,7 @@ describe("the view of a page", () => {
   });
 
   it("names a file that is not a bundle, with why it is refused", async () => {
-    const view = viewOf(await pageOf(readFile(new File([photo], "photo.jpg")), ""));
+    const view = viewOf(await pageOf(readFile(new File([photoBytes], "photo.jpg")), ""));
     expect(textsOf(view, "[role=alert] p:first-child")).toEqual([
       "photo.jpg is not a bundle: the root of a bundle is an object.",
     ]);

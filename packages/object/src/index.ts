@@ -1,16 +1,14 @@
 export { type Field, type Item, itemsOf, type SchemaDocument, typeNameOf } from "./document.ts";
 export { type Implementation, Implementations } from "./implementation.ts";
-export { type Bytes, digestOf, isLink, type Link, linkOf } from "./link.ts";
+export { Bytes, digestOf, isLink, type Link } from "./link.ts";
 export {
   AbsentBlob,
+  blobAt,
   blobsOf,
-  decodeObject,
-  decodeObjectAt,
-  type EncodedObject,
+  EncodedObject,
   encodeObject,
-  namedSchemaAt,
   namedSchemaOf,
-  objectValueAt,
+  objectValueOf,
   type Reader,
   readBlob,
   readObject,

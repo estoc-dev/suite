@@ -1,5 +1,5 @@
 import type { LinkPage } from "@estoc/app";
-import type { Link, Schema } from "@estoc/object";
+import type { Bytes, Link, Schema } from "@estoc/object";
 import { createSignal } from "solid-js";
 import { type ActionForm, type ActionSource, readActionForms, readResultPage, requestOf } from "./action-page.ts";
 import type { BlobPage } from "./blob-page.ts";
@@ -9,7 +9,7 @@ import type { ActionPlace } from "./place.ts";
 export type ActionState =
   | { readonly kind: "performing" }
   | { readonly kind: "failed"; readonly error: unknown }
-  | { readonly kind: "performed"; readonly result: Uint8Array; readonly commits: readonly Link<unknown>[] };
+  | { readonly kind: "performed"; readonly result: Bytes<unknown>; readonly commits: readonly Link<unknown>[] };
 
 /**
  * why: the session is kept apart from the page, as the runtime gives a reply once and keeps none, so
@@ -58,7 +58,7 @@ export class ActionSession {
     }
   }
 
-  readPageOf(result: Uint8Array): Promise<BlobPage> {
+  readPageOf(result: Bytes<unknown>): Promise<BlobPage> {
     return readResultPage(this.#source, this.form, result);
   }
 

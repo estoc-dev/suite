@@ -21,7 +21,7 @@ const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const sendSigned = async (mailbox: Mailbox, object: EncodedObject, by: SoftwareSigner) => {
   const signature = await signatures.sign(object, by, await publish(by, { at: 0 }));
-  await mailbox.send(signature.link, [...signature.blobs, object.bytes]);
+  await mailbox.send(signature.link, [...signature.blobs, object]);
   return signature;
 };
 
@@ -68,7 +68,7 @@ describe("a chat line", () => {
     assert.exists(receivedBundle);
     const signedLine = await readSigned(receivedBundle, chat);
     const carolsMailbox = await mailboxAt(atCarol.mailbox.link, atCarol.mailbox, { transports: [network.transport] });
-    await carolsMailbox.send(signedLine.signature.link, [...signedLine.signature.blobs, signedLine.object.bytes]);
+    await carolsMailbox.send(signedLine.signature.link, [...signedLine.signature.blobs, signedLine.object]);
     const [passedBundle] = await atCarol.take();
     assert.exists(passedBundle);
     return { sentSignature, receivedBundle, passedBundle };

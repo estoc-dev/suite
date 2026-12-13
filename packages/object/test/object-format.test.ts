@@ -1,10 +1,10 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
+  Bytes,
   isLink,
   type Link,
   LinkValue,
-  linkOf,
   linksIn,
   memberOf,
   ObjectValue,
@@ -13,9 +13,9 @@ import {
   type ValueMap,
 } from "../src/index.ts";
 
-const schema = linkOf(new TextEncoder().encode("schema"));
-const a = linkOf(new TextEncoder().encode("a"));
-const b = linkOf(new TextEncoder().encode("b"));
+const schema = new Bytes(new TextEncoder().encode("schema")).link;
+const a = new Bytes(new TextEncoder().encode("a")).link;
+const b = new Bytes(new TextEncoder().encode("b")).link;
 
 // why: the bytes of the tests are written out by hand, in hex, so that they do not turn on the
 // encoder they test.

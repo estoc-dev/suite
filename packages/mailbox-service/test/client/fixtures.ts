@@ -82,9 +82,9 @@ export async function signedService(origin: string, offers: readonly EncodedObje
   const service = encodeObject(serviceSchema, { origin, at, offers: listedOffers });
   const signature = await by.sign(service);
   const blobs = [
-    service.bytes,
+    service,
     ...serviceSchema.blobs,
-    ...offers.flatMap((object) => [object.bytes, ...object.schema.blobs]),
+    ...offers.flatMap((object) => [object, ...object.schema.blobs]),
     ...serviceRoot.blobs,
   ];
   return encodeBundle(signature.link, [...signature.blobs, ...blobs]);
@@ -95,7 +95,7 @@ export async function writeMailbox(queryable: Queryable, url: string) {
   const mailbox = encodeObject(mailboxSchema, { key: keyOf(7), transport: new LinkValue(transport.link) });
   await queryable.store.commit({
     roots: [mailbox.link],
-    blobs: [mailbox.bytes, ...mailboxSchema.blobs, transport.bytes, ...http.schema.blobs],
+    blobs: [mailbox, ...mailboxSchema.blobs, transport, ...http.schema.blobs],
   });
   return mailbox;
 }
@@ -132,6 +132,6 @@ export async function withAccount(actor: FixedActor, options: Parameters<typeof 
 export async function openMailbox(queryable: Queryable, offer: MailboxOffer, actor: FixedActor, key = keyOf(7)) {
   const transport = await offer.open(actor, key);
   const mailbox = encodeObject(mailboxSchema, { key, transport: new LinkValue(transport.link) });
-  await queryable.store.commit({ roots: [mailbox.link], blobs: [mailbox.bytes, ...mailboxSchema.blobs] });
+  await queryable.store.commit({ roots: [mailbox.link], blobs: [mailbox, ...mailboxSchema.blobs] });
   return { transport, mailbox: mailbox.link };
 }

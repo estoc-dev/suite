@@ -25,7 +25,7 @@ export function blobPageView({ inspection, reading }: BlobPage): JSX.Element {
         <p class="note">The runtime gives no blob for it.</p>
       </>
     );
-  const { bytes } = inspection;
+  const { bytes } = inspection.blob;
   const text = textOf(bytes);
   return (
     <>

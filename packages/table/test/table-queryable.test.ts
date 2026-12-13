@@ -1,4 +1,4 @@
-import { type EncodedObject, encodeObject, LinkValue, linkOf, readObjectFitting, type ValueMap } from "@estoc/object";
+import { Bytes, type EncodedObject, encodeObject, LinkValue, readObjectFitting, type ValueMap } from "@estoc/object";
 import {
   ascending,
   descending,
@@ -24,19 +24,14 @@ const other = schema("Other", { at: integer() });
 
 type Card = EncodedObject<DataOf<typeof card>>;
 
-const here = new TextEncoder().encode("here");
+const here = new Bytes(new TextEncoder().encode("here"));
 
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
-  encodeObject(card, { at: 0, to: new LinkValue(linkOf(here)), name: "", ...data });
+  encodeObject(card, { at: 0, to: new LinkValue(here.link), name: "", ...data });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const blobsWith = (written: readonly EncodedObject[]) => [
-  ...written.map(({ bytes }) => bytes),
-  here,
-  ...card.blobs,
-  ...other.blobs,
-];
+const blobsWith = (written: readonly EncodedObject[]) => [...written, here, ...card.blobs, ...other.blobs];
 
 const hold = (store: Store, ...written: readonly EncodedObject[]) =>
   store.commit({ roots: written.map(({ link }) => link), blobs: blobsWith(written) });
@@ -69,7 +64,7 @@ describe("the rows a table queryable reads", () => {
     await queryable.readsAt(snapshot).rowsOf(cards);
     const [table] = tablesKeptOn(store) as [string];
     runOn(store.connection, sql`UPDATE tables.${quoted(table)} SET ${quoted('["at"]')} = ${6}`);
-    await expect(queryable.readsAt(snapshot).rowsOf(cards)).rejects.toThrow("is another blob");
+    await expect(queryable.readsAt(snapshot).rowsOf(cards)).rejects.toThrow("is another object");
   });
 
   describe("of a schema with fields of any name", () => {
@@ -92,7 +87,7 @@ describe("the rows a table queryable reads", () => {
       const store = newStore();
       await store.commit({
         statements: written.map(({ link }) => link),
-        blobs: [...written.map(({ bytes }) => bytes), ...named.blobs],
+        blobs: [...written, ...named.blobs],
       });
       return new TableQueryable(store, functions).readsAt(await store.snapshot());
     };

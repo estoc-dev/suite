@@ -164,7 +164,7 @@ describe("a mailbox that a service opened", () => {
     const note = encodeObject(noteSchema, { text: "hello, Alice" });
     await sender.store.commit({
       roots: [inbox.mailbox, note.link],
-      blobs: [...(await queryable.store.closure(inbox.mailbox)).values(), note.bytes, ...noteSchema.blobs],
+      blobs: [...(await queryable.store.closure(inbox.mailbox)).values(), note, ...noteSchema.blobs],
     });
     const senderPost = new Post(new Tasks(sender, Date.now), options);
     const outbox = await senderPost.outbox(inbox.mailbox);
@@ -177,7 +177,7 @@ describe("a mailbox that a service opened", () => {
       bundle: note.link,
       mailbox: inbox.mailbox,
     });
-    expect(await queryable.store.get(note.link)).toEqual(note.bytes);
+    expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect(await pickUpAll(await pickupOf(queryable, inbox.mailbox, actor))).toEqual([]);
   });
 
@@ -493,12 +493,12 @@ async function mailboxAcknowledgementBy(
   });
   const signature = await by.sign(acknowledgement);
   const blobs = [
-    acknowledgement.bytes,
+    acknowledgement,
     ...mailboxAcknowledgementSchema.blobs,
     ...requestSignature.blobs,
-    request.bytes,
+    request,
     ...mailboxRequestSchema.blobs,
-    mailboxOffer.bytes,
+    mailboxOffer,
     ...mailboxOfferSchema.blobs,
     ...root.blobs,
   ];

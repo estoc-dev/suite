@@ -1,4 +1,4 @@
-import { encodeObject, type Link, LinkValue, linkOf } from "@estoc/object";
+import { type Bytes, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type LineageNodeObject, lineages } from "../src/index.ts";
@@ -7,8 +7,8 @@ const note = schema("Note", { text: string() });
 const first = encodeObject(note, { text: "first" });
 const second = encodeObject(note, { text: "second" });
 const third = encodeObject(note, { text: "third" });
-const byLink = (blobs: readonly Uint8Array[]) =>
-  new Map<Link<unknown>, Uint8Array>(blobs.map((bytes) => [linkOf(bytes), bytes]));
+const byLink = (blobs: readonly Bytes<unknown>[]) =>
+  new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
 const linksOf = (nodes: readonly LineageNodeObject[]) => nodes.map((node) => node.link);
 
 describe("a lineage started with an item", () => {
@@ -85,7 +85,7 @@ describe("reading a lineage", () => {
       previous: new LinkValue(first.link as Link<never>),
       item: new LinkValue(second.link),
     });
-    const blobs = byLink([head.bytes, ...lineages.schema.blobs, first.bytes, note.bytes]);
+    const blobs = byLink([head, ...lineages.schema.blobs, first, note]);
     await expect(lineages.read(head.link, blobs)).rejects.toThrow(
       `the object is written to ${note.link}, not to ${lineages.schema.link}`,
     );

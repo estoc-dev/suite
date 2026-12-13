@@ -103,7 +103,7 @@ async function chat(faults: Faults = {}) {
 
   const say = async ({ queryable, post }: Person, to: Mailbox, text: string) => {
     const object = encodeObject(line, { text });
-    await queryable.store.commit({ roots: [object.link], blobs: [object.bytes, ...line.blobs] });
+    await queryable.store.commit({ roots: [object.link], blobs: [object, ...line.blobs] });
     await (await post.outbox(to)).send(object.link);
     return object;
   };

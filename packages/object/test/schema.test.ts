@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeObject,
+  Bytes,
   decodeSchema,
   decodeSchemaObject,
+  EncodedObject,
   encodeObject,
   encodeSchema,
   itemsOf,
   LinkValue,
   ObjectValue,
   objectFormat,
+  objectValueOf,
   rootSchema,
   schemaOf,
   typeNameOf,
@@ -20,14 +22,14 @@ import { documentHolding, schemaTaking } from "./documents.ts";
 const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
 const other = schemaTaking("title");
-const written = (data: ValueMap) => objectFormat.encode(new ObjectValue(rootSchema.link, data));
-const dataOf = (bytes: Uint8Array) => objectFormat.decode(bytes).data;
+const written = (data: ValueMap) => new Bytes(objectFormat.encode(new ObjectValue(rootSchema.link, data)));
+const dataOf = (blob: Bytes<unknown>) => objectValueOf(blob).data;
 
 describe("decodeSchema", () => {
   it("reads the root schema and a schema object of their bytes, and refuses an object of another schema", () => {
-    expect(decodeSchema(rootSchema.bytes)).toBe(rootSchema);
-    expect(decodeSchema(login.bytes)).toEqual(login);
-    expect(() => decodeSchema(encodeObject(login, { audience: "", nonce: "" }).bytes as Uint8Array)).toThrow(
+    expect(decodeSchema(rootSchema)).toBe(rootSchema);
+    expect(decodeSchema(login)).toEqual(login);
+    expect(() => decodeSchema(new Bytes(encodeObject(login, { audience: "", nonce: "" }).bytes))).toThrow(
       /is written to/,
     );
   });
@@ -35,16 +37,16 @@ describe("decodeSchema", () => {
 
 describe("decodeSchemaObject", () => {
   it("reads back what encodeSchema wrote, an object of its document written to the root schema", () => {
-    const { bytes, link, title, fields } = decodeSchemaObject(login.bytes);
-    expect(bytes).toEqual(login.bytes);
-    expect(link).toBe(login.link);
-    expect(dataOf(bytes)).toEqual(loginDocument);
-    expect({ title, fields }).toEqual(loginDocument);
-    expect(schemaOf(bytes)).toBe(rootSchema.link);
+    const read = decodeSchemaObject(login);
+    expect(read).toEqual(login);
+    expect(read.link).toBe(login.link);
+    expect(dataOf(read)).toEqual(loginDocument);
+    expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
+    expect(schemaOf(read)).toBe(rootSchema.link);
   });
 
   it("refuses the root schema, which has no fields", () => {
-    expect(() => decodeSchemaObject(rootSchema.bytes)).toThrow();
+    expect(() => decodeSchemaObject(rootSchema)).toThrow();
   });
 
   it("reads a schema written out by hand", () => {
@@ -61,39 +63,39 @@ describe("decodeSchemaObject", () => {
       { title: "Note", fields: { $schema: { type: "string" }, schema: { type: "link" } } },
     ],
   ])("reads a schema with %s", (_, data) => {
-    const bytes = written(data);
-    expect(decodeSchemaObject(bytes).bytes).toEqual(bytes);
+    const blob = written(data);
+    expect(decodeSchemaObject(blob).bytes).toEqual(blob.bytes);
   });
 
-  it.each<[string, Uint8Array, RegExp]>([
-    ["bytes that are no object", new TextEncoder().encode('{"title":"Login","fields":{}}'), /./],
+  it.each<[string, Bytes<never>, RegExp]>([
+    ["bytes that are no object", new Bytes(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
     [
       "an object written to another schema, though its data is a title and fields",
-      objectFormat.encode(new ObjectValue(login.link, loginDocument)),
+      new Bytes(objectFormat.encode(new ObjectValue(login.link, loginDocument))),
       /is written to/,
     ],
-  ])("refuses %s", (_, bytes, reason) => {
-    expect(() => decodeSchemaObject(bytes)).toThrow(reason);
+  ])("refuses %s", (_, blob, reason) => {
+    expect(() => decodeSchemaObject(blob)).toThrow(reason);
   });
 
   it("refuses at compile time the bytes of an object of another schema", () => {
     const object = encodeObject(other, { title: "Login" });
     // @ts-expect-error: the bytes are those of an object, not of a schema.
-    expect(() => decodeSchemaObject(object.bytes)).toThrow(/is written to/);
+    expect(() => decodeSchemaObject(object)).toThrow(/is written to/);
   });
 });
 
 describe("a schema", () => {
   it("links to its root schema alone, so its closure is the two of them", () => {
-    expect([...objectFormat.links(objectFormat.decode(login.bytes))]).toEqual([rootSchema.link]);
-    expect(login.blobs).toEqual([login.bytes, rootSchema.bytes]);
+    expect([...objectFormat.links(objectValueOf(login))]).toEqual([rootSchema.link]);
+    expect(login.blobs).toEqual([login, rootSchema]);
     expect(encodeSchema({ title: "Chat", fields: { text: { type: "string" } } }).bytes).toHaveLength(83);
   });
 
   it("is an object of its root schema, and of no other schema", () => {
-    const bytes: Uint8Array = login.bytes;
-    expect(decodeObject(bytes, rootSchema).data).toEqual(loginDocument);
-    expect(() => decodeObject(bytes, other)).toThrow(/is written to/);
+    const blob = new Bytes(login.bytes);
+    expect(new EncodedObject(blob, rootSchema).data).toEqual(loginDocument);
+    expect(() => new EncodedObject(blob, other)).toThrow(/is written to/);
   });
 
   it("is one blob however its fields are ordered", () => {
@@ -119,7 +121,7 @@ describe("the root schema", () => {
   });
 
   it("is its whole closure", () => {
-    expect(rootSchema.blobs).toEqual([rootSchema.bytes]);
+    expect(rootSchema.blobs).toEqual([rootSchema]);
   });
 
   it("takes the document of a schema as data", () => {

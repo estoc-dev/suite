@@ -1,4 +1,4 @@
-import { type Bytes, type Link, linkOf } from "@estoc/object";
+import { type Bytes, blobAt, type Link } from "@estoc/object";
 import { type Batch, closureIn, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
@@ -12,7 +12,7 @@ export interface Snapshot {
   isOf(store: Store): boolean;
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
+  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>>;
 }
 
 /**
@@ -33,7 +33,7 @@ export interface Store {
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
   commit(batch: Batch): Promise<number>;
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>>;
+  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>>;
   snapshot(): Promise<Snapshot>;
   snapshotAt(blobCount: number): Promise<Snapshot>;
 }
@@ -64,7 +64,7 @@ class SnapshotOfFirst implements Snapshot {
     return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.#store.get(link) : undefined;
   }
 
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
+  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>> {
     return closureIn(this, link, "the snapshot");
   }
 }
@@ -80,10 +80,8 @@ export class StoreOf implements SqliteStore {
 
   get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
   get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
-    const bytes = await this.#backend.get(link);
-    if (bytes !== undefined && linkOf(bytes) !== link) throw new Error(`the backend holds another blob under ${link}`);
-    return bytes;
+  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
+    return blobAt(this.#backend, link);
   }
 
   async commit({ roots = [], statements = [], blobs }: Batch): Promise<number> {
@@ -93,7 +91,7 @@ export class StoreOf implements SqliteStore {
     return this.#backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend));
   }
 
-  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Uint8Array>> {
+  closure(link: Link<unknown>): Promise<ReadonlyMap<Link<unknown>, Bytes<unknown>>> {
     return closureIn(this, link);
   }
 

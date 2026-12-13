@@ -1,9 +1,9 @@
 import type { Bundle } from "@estoc/bundle";
 import { type Inspection, inspect } from "@estoc/inspector";
-import { type Link, linkOf } from "@estoc/object";
+import type { Bytes, Link } from "@estoc/object";
 
 export interface ListedBlob {
-  readonly bytes: Uint8Array;
+  readonly blob: Bytes<unknown>;
   readonly inspection: Inspection;
   readonly isRoot: boolean;
   /**
@@ -15,7 +15,7 @@ export interface ListedBlob {
 
 export async function blobListOf(bundle: Bundle): Promise<readonly ListedBlob[]> {
   const blobs = await Promise.all(
-    Array.from(bundle.blobs(), async (bytes) => ({ bytes, inspection: await inspect(linkOf(bytes), bundle) })),
+    Array.from(bundle.blobs(), async (blob) => ({ blob, inspection: await inspect(blob.link, bundle) })),
   );
   const inspectionAt = new Map(blobs.map(({ inspection }) => [inspection.link, inspection]));
   const reachedLinks = new Set<Link<unknown>>();
@@ -28,8 +28,8 @@ export async function blobListOf(bundle: Bundle): Promise<readonly ListedBlob[]>
     next.push(inspection.schema.link);
     for (const dataLink of inspection.links) next.push(dataLink.link);
   }
-  return blobs.map(({ bytes, inspection }) => ({
-    bytes,
+  return blobs.map(({ blob, inspection }) => ({
+    blob,
     inspection,
     isRoot: inspection.link === bundle.link,
     isReachedFromRoot: reachedLinks.has(inspection.link),

@@ -1,4 +1,4 @@
-import type { Link } from "@estoc/object";
+import type { Bytes, Link } from "@estoc/object";
 import { equalBytes } from "@noble/curves/utils.js";
 import { signingText } from "../signing-text.ts";
 
@@ -28,7 +28,7 @@ export type KeyData = { readonly publicKey: Uint8Array };
 
 export interface KeyObject extends Key {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Uint8Array[];
+  readonly blobs: readonly Bytes<unknown>[];
 }
 
 export function verify(key: Key, digest: Uint8Array, signature: Uint8Array, signedIdentity?: Uint8Array): boolean {

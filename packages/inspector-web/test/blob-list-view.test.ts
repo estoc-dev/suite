@@ -1,37 +1,37 @@
 // @vitest-environment happy-dom
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { encodeObject, LinkValue, linkOf, ObjectValue, objectFormat, rootSchema } from "@estoc/object";
+import { Bytes, encodeObject, LinkValue, ObjectValue, objectFormat, rootSchema } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { blobListOf } from "../src/blob-list.ts";
 import { blobListView } from "../src/blob-list-view.ts";
 
-const photo = Uint8Array.of(0, 10, 255);
+const photo = new Bytes(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new LinkValue(linkOf(photo)) });
-const stray = objectFormat.encode(new ObjectValue(album.link, {}));
+const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
+const stray = new Bytes(objectFormat.encode(new ObjectValue(album.link, {})));
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);
 
 describe("the view of a blob list", () => {
   it("has a blob an item, with what it reads as and its size", async () => {
-    const bundle = decodeBundle(encodeBundle(album.link, [album.bytes, photo, ...albumSchema.blobs, stray]));
-    const view = blobListView(await blobListOf(bundle), linkOf(photo));
-    const sizeOf = (bytes: Uint8Array) => `${bytes.length} bytes`;
+    const bundle = decodeBundle(encodeBundle(album.link, [album, photo, ...albumSchema.blobs, stray]));
+    const view = blobListView(await blobListOf(bundle), photo.link);
+    const sizeOf = ({ bytes }: Bytes<unknown>) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([
-      `${album.link}root` + `Album ${albumSchema.link}${sizeOf(album.bytes)}`,
-      `${linkOf(photo)}bytes3 bytes`,
-      `${albumSchema.link}Estoc Schema ${rootSchema.link}${sizeOf(albumSchema.bytes)}`,
-      `${rootSchema.link}bytes${sizeOf(rootSchema.bytes)}`,
-      `${linkOf(stray)}not reached from the root` +
+      `${album.link}root` + `Album ${albumSchema.link}${sizeOf(album)}`,
+      `${photo.link}bytes3 bytes`,
+      `${albumSchema.link}Estoc Schema ${rootSchema.link}${sizeOf(albumSchema)}`,
+      `${rootSchema.link}bytes${sizeOf(rootSchema)}`,
+      `${stray.link}not reached from the root` +
         `object written to ${album.link}, which is not a schema of Estoc Schema${sizeOf(stray)}`,
     ]);
   });
 
   it("marks as shown the blob of the link given, and no other", async () => {
-    const bundle = decodeBundle(encodeBundle(album.link, [album.bytes, photo]));
-    const view = blobListView(await blobListOf(bundle), linkOf(photo));
+    const bundle = decodeBundle(encodeBundle(album.link, [album, photo]));
+    const view = blobListView(await blobListOf(bundle), photo.link);
     expect(Array.from(view.querySelectorAll("li"), (item) => item.getAttribute("aria-current"))).toEqual([
       null,
       "true",
@@ -39,7 +39,7 @@ describe("the view of a blob list", () => {
   });
 
   it("says of an object whose schema the bundle leaves out that no blob is given for it", async () => {
-    const bundle = decodeBundle(encodeBundle(album.link, [album.bytes]));
+    const bundle = decodeBundle(encodeBundle(album.link, [album]));
     const view = blobListView(await blobListOf(bundle), album.link);
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` +

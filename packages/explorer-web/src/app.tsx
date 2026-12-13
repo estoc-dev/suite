@@ -8,7 +8,7 @@ import type { LinkSource } from "./link-page.ts";
 import { LinksView } from "./links-view.tsx";
 import type { Source } from "./list-page.ts";
 import { ListView } from "./list-view.tsx";
-import { actionsPlace, fragmentOf, placeIn } from "./place.ts";
+import { actionsPlace, fragmentOf, placeIn, schemasPlace } from "./place.ts";
 import { messageOf } from "./text.ts";
 
 const failureView = (error: () => unknown) => (
@@ -80,6 +80,10 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
       ? currentPlace
       : undefined;
   });
+  const isAtSchemas = createMemo(() => {
+    const currentPlace = place();
+    return currentPlace !== undefined && "schemas" in currentPlace;
+  });
   const actionPlace = createMemo(() => {
     const currentPlace = place();
     return currentPlace !== undefined && "action" in currentPlace ? currentPlace : undefined;
@@ -113,6 +117,9 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
                 </a>
               )}
             </For>
+            <a class="link" href={fragmentOf(schemasPlace)} aria-current={isAtSchemas() ? "page" : undefined}>
+              Schemas
+            </a>
             <a
               class="link"
               href={fragmentOf(actionsPlace)}

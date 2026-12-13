@@ -26,6 +26,8 @@ export interface BlobPlace {
 
 export const actionsPlace = { actions: "all" } as const;
 
+export const schemasPlace = { schemas: "all" } as const;
+
 export interface FilledField {
   readonly name: string;
   readonly link: Link<unknown>;

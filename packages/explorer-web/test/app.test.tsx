@@ -167,6 +167,7 @@ describe("the page", () => {
     expect(hrefsOf(root, "header a")).toEqual([
       ["Entries", "#list=Entries"],
       ["Others", "#list=Others"],
+      ["Schemas", "#schemas"],
       ["Actions", "#actions"],
     ]);
     expect(textsOf(root, "header [aria-current]")).toEqual(["Entries"]);
@@ -281,7 +282,7 @@ describe("the page", () => {
     );
     expect(textsOf(root, "h1")).toEqual(["Blob"]);
     expect(textsOf(root, ".head .title")).toEqual(["Entry"]);
-    expect(textsOf(root, "header a")).toEqual(["Entries", "Actions"]);
+    expect(textsOf(root, "header a")).toEqual(["Entries", "Schemas", "Actions"]);
     expect(textsOf(root, "header [aria-current]")).toEqual([]);
     await open("#list=Entries");
     expect(cellsOf(root)).toEqual([["", "entry 0", "0"]]);
@@ -438,7 +439,7 @@ describe("the page", () => {
         start === 0 ? Promise.reject(new Error("the channel is closed")) : source.page(list, start, limit),
     });
     await vi.waitFor(() => expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]));
-    expect(textsOf(root, "header a")).toEqual(["Entries", "Actions"]);
+    expect(textsOf(root, "header a")).toEqual(["Entries", "Schemas", "Actions"]);
     await open("#list=Entries&from=70");
     expect(cellsOf(root)[0]).toEqual(["", "entry 70", "70"]);
     expect(textsOf(root, "[role=alert]")).toEqual([]);
@@ -1040,11 +1041,12 @@ describe("the page of a set of links", () => {
     ]);
   });
 
-  it("shows the schemas held", async () => {
+  it("shows the schemas held, and marks the link to them in the header", async () => {
     location.hash = "#schemas";
     const root = show(sourceWithLinks(sourceOf(), { objects: [[schemaRoot.link, schema]] }));
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual([schema]));
     expect(textsOf(root, "h1")).toEqual(["Schemas"]);
+    expect(textsOf(root, "header [aria-current]")).toEqual(["Schemas"]);
     expect(textsOf(root, "main > .note")).toEqual([
       "The objects the store holds whose kind is the schema root. Read from every blob the store holds, so one may be an object that a stranger sent.",
     ]);

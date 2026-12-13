@@ -8,7 +8,7 @@ export {
   placedBlobSchema,
 } from "./blob-rows.ts";
 export {
-  type Collection,
+  type Blobs,
   type FieldGiving,
   type FieldGivingAt,
   type FieldJoinedWith,
@@ -20,6 +20,7 @@ export {
   type JoinedSides,
   type LinkedField,
   type MemberLinkedBy,
+  type Objects,
   type OptionalField,
   placedBlobs,
   type Rows,

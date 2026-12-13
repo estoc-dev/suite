@@ -1,8 +1,8 @@
 import type { SignatureData, SignedIdentityData } from "@estoc/identity";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
-import type { Bytes, TypedObject } from "@estoc/object";
+import type { TypedObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
-import { type Collection, heldBlobs, type Rows } from "@estoc/query";
+import { type Blobs, heldBlobs, type Rows } from "@estoc/query";
 import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { cardSchema } from "./card.ts";
 
@@ -23,8 +23,8 @@ export type HonoredCardData = DataOf<typeof honoredCardSchema>;
  * - why: a Card that another store made may link to anything under `mailbox`, so the cards are those
  *   that are joined to a Mailbox there, which leaves out a Card that links to something else.
  */
-export function honoredCardsAmong(links: Collection<Bytes<unknown>>): Rows<HonoredCardData> {
-  return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, links))
+export function honoredCardsAmong(blobs: Blobs): Rows<HonoredCardData> {
+  return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, blobs))
     .rowsJoinedAt("object", heldBlobs.rowsOf(cardSchema))
     .rowsTaking(honoredCardSchema, (taking) => [
       taking.fieldAt("identifier", "left", "identifier"),

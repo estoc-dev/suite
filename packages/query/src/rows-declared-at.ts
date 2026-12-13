@@ -10,7 +10,7 @@ import {
   untypedObjectOf,
 } from "@estoc/object";
 import { kindsOfBlobRows } from "./blob-rows.ts";
-import { Collection } from "./collection.ts";
+import { type Blobs, collectionOf } from "./collection.ts";
 import type { RowsExpression } from "./expression.ts";
 import { kindsOfGroupRows } from "./groups.ts";
 import { kindsOfJoinedRows } from "./joins.ts";
@@ -75,9 +75,9 @@ function declaredOfKind<T>(reader: Reader, kind: Kind<T>, blob: Bytes<never>): P
   return kind.declaredBy(blob, (object) => objectsLinkedBy(reader, kind, object));
 }
 
-export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Collection<Bytes<unknown>>> {
+export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
   const blob = await readBlob(reader, link);
   const kind = kindNamedBy<RowsExpression>(kindsOfRows, untypedObjectOf(blob)?.kind);
   if (kind === undefined) throw new Error(`the blob at ${link} is no object of a schema that declares rows`);
-  return new Collection(await declaredOfKind(reader, kind, blob));
+  return collectionOf(await declaredOfKind(reader, kind, blob));
 }

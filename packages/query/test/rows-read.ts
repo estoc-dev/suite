@@ -31,8 +31,8 @@ import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   ascending,
+  type Blobs,
   blobMembers,
-  type Collection,
   descending,
   FunctionTable,
   type HeldObjectData,
@@ -737,28 +737,29 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       return queryableOn(store).readsAt(await store.snapshot());
     }
 
-    const membersOf = async (reads: SnapshotReads, members: Collection<Bytes<unknown>>) =>
+    const membersOf = async (reads: SnapshotReads, members: Blobs) =>
       (await reads.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();
 
     it("are, of a union, those given of each collection put together", async () => {
       const reads = await readsOfLinked();
-      const expectGivenOfUnion = async <M extends Bytes<unknown>>(
-        one: Collection<M>,
-        other: Collection<M>,
-        givenOf: (members: Collection<M>) => Collection<Bytes<unknown>>,
+      const expectGivenOfUnion = async <C extends Blobs>(
+        [one, other]: readonly [C, C],
+        united: C,
+        givenOf: (members: C) => Blobs,
       ) => {
         const [ofOne, ofOther] = [await membersOf(reads, givenOf(one)), await membersOf(reads, givenOf(other))];
         expect(ofOne.filter((link) => !ofOther.includes(link))).not.toHaveLength(0);
         expect(ofOther.filter((link) => !ofOne.includes(link))).not.toHaveLength(0);
-        expect(await membersOf(reads, givenOf(one.union(other)))).toEqual(
-          [...new Set([...ofOne, ...ofOther])].toSorted(),
-        );
+        expect(await membersOf(reads, givenOf(united))).toEqual([...new Set([...ofOne, ...ofOther])].toSorted());
       };
       const [recorded, linked] = [recordedStatements, receipts.linksAt("parcel")];
+      const [recordedObjects, linkedObjects] = [recorded.objects(), linked.objects()];
 
-      await expectGivenOfUnion(recorded, linked, (members) => members.rowsOf(parcel));
-      await expectGivenOfUnion(recorded, linked, (members) => members.objects());
-      await expectGivenOfUnion(recorded.objects(), linked.objects(), (members) => members.objectRows());
+      await expectGivenOfUnion([recorded, linked], recorded.union(linked), (members) => members.rowsOf(parcel));
+      await expectGivenOfUnion([recorded, linked], recorded.union(linked), (members) => members.objects());
+      await expectGivenOfUnion([recordedObjects, linkedObjects], recordedObjects.union(linkedObjects), (members) =>
+        members.objectRows(),
+      );
     });
 
     it("are, as rows of a schema or as objects, among the members they are given of", async () => {
@@ -1867,8 +1868,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are joined at their right to the rows that it links to, as other joined rows are", async () => {
       const { snapshot, queryable } = await storeOfThree();
-      const leftsOf = async (links: Collection<Bytes<unknown>>) =>
-        (await queryable.readsAt(snapshot).rowsOf(links.linkRows())).map(({ data }) => data.link.link).toSorted();
+      const leftsOf = async (blobs: Blobs) =>
+        (await queryable.readsAt(snapshot).rowsOf(blobs.linkRows())).map(({ data }) => data.link.link).toSorted();
       expect(await leftsOf(ofLinks.rowsJoinedAt("right", parcels).linksAt("left"))).toEqual([
         joinedRowOf(third, sent).link,
       ]);
@@ -2781,12 +2782,12 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("give the same row links and counts as the original declarations in another store", async () => {
       const [reads, readsOfDeclared, declarations] = [await readsOfWritten(), await readsOfWritten(), newStore()];
-      async function expectReadAsDeclared(collection: Collection<Bytes<unknown>>) {
+      async function expectReadAsDeclared(collection: Blobs) {
         const { object, blobs } = collection.expression;
         await declarations.commit({ roots: [object.link], blobs: [...blobs, here, there] });
         const declared = await rowsDeclaredAt(declarations, object.link);
         expect(declared.expression.object.link).toBe(object.link);
-        const membersOf = async (readsOfStore: SnapshotReads, members: Collection<Bytes<unknown>>) =>
+        const membersOf = async (readsOfStore: SnapshotReads, members: Blobs) =>
           (await readsOfStore.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();
         const given = await membersOf(reads, collection);
         expect(given).not.toHaveLength(0);

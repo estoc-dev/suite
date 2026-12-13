@@ -7,10 +7,18 @@ export class EncodedObject<F extends ValueMap = ValueMap> extends Bytes<EncodedO
   readonly schema: Schema<F>;
   readonly data: F;
 
-  constructor(bytes: Uint8Array, schema: Schema<F>, data: F) {
-    super(bytes);
+  constructor(blob: Bytes<EncodedObject<F>>, schema: Schema<F>) {
+    super(blob.bytes);
+    const decoded = decodedBlobOf(blob);
+    const { object } = decoded;
+    if (object.schema !== schema.link)
+      throw new Error(`the object is written to ${object.schema}, not to ${schema.link}`);
+    if (!decoded.hasValidData) {
+      schema.validate(object.data);
+      decoded.hasValidData = true;
+    }
     this.schema = schema;
-    this.data = data;
+    this.data = object.data as F;
   }
 }
 
@@ -55,20 +63,8 @@ export function namedSchemaOf(blob: Bytes<unknown>): Link<Schema> | undefined {
   }
 }
 
-export function decodeObject<F extends ValueMap>(blob: Bytes<EncodedObject<F>>, schema: Schema<F>): EncodedObject<F> {
-  const decoded = decodedBlobOf(blob);
-  const { object } = decoded;
-  if (object.schema !== schema.link)
-    throw new Error(`the object is written to ${object.schema}, not to ${schema.link}`);
-  if (!decoded.hasValidData) {
-    schema.validate(object.data);
-    decoded.hasValidData = true;
-  }
-  return new EncodedObject(blob.bytes, schema, object.data as F);
-}
-
 export function encodeObject<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): EncodedObject<F> {
-  return decodeObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
+  return new EncodedObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
 }
 
 export function blobsOf(object: EncodedObject): Bytes<unknown>[] {
@@ -102,7 +98,7 @@ export async function readObject<F extends ValueMap>(
   link: Link<unknown>,
   schema: Schema<F>,
 ): Promise<EncodedObject<F>> {
-  return decodeObject(await readBlob(reader, link), schema);
+  return new EncodedObject(await readBlob(reader, link), schema);
 }
 
 export async function readObjectNaming<F extends ValueMap>(
@@ -111,7 +107,7 @@ export async function readObjectNaming<F extends ValueMap>(
   schema: Schema<F>,
 ): Promise<EncodedObject<F> | undefined> {
   const blob = await readBlob(reader, link);
-  return namedSchemaOf(blob) === schema.link ? decodeObject(blob, schema) : undefined;
+  return namedSchemaOf(blob) === schema.link ? new EncodedObject(blob, schema) : undefined;
 }
 
 export async function readObjectFitting<F extends ValueMap>(
@@ -121,5 +117,5 @@ export async function readObjectFitting<F extends ValueMap>(
 ): Promise<EncodedObject<F> | undefined> {
   const blob = await readBlob(reader, link);
   if (namedSchemaOf(blob) !== schema.link) return undefined;
-  return schema.problemsIn(objectValueOf(blob).data).length === 0 ? decodeObject(blob, schema) : undefined;
+  return schema.problemsIn(objectValueOf(blob).data).length === 0 ? new EncodedObject(blob, schema) : undefined;
 }

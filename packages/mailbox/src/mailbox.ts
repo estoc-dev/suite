@@ -1,8 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import {
   type Bytes,
-  decodeObject,
-  type EncodedObject,
+  EncodedObject,
   type Link,
   type Reader,
   readBlob,
@@ -100,5 +99,5 @@ export function decodeTransport(blob: Bytes<EncodedObject>, transports: readonly
   const transport = transports.find((each) => each.schema.link === schema);
   return transport === undefined
     ? { schema, transport }
-    : { schema, transport, object: decodeObject(blob, transport.schema) };
+    : { schema, transport, object: new EncodedObject(blob, transport.schema) };
 }

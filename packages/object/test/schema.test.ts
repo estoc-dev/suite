@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   Bytes,
-  decodeObject,
   decodeSchema,
   decodeSchemaObject,
+  EncodedObject,
   encodeObject,
   encodeSchema,
   itemsOf,
@@ -94,8 +94,8 @@ describe("a schema", () => {
 
   it("is an object of its root schema, and of no other schema", () => {
     const blob = new Bytes(login.bytes);
-    expect(decodeObject(blob, rootSchema).data).toEqual(loginDocument);
-    expect(() => decodeObject(blob, other)).toThrow(/is written to/);
+    expect(new EncodedObject(blob, rootSchema).data).toEqual(loginDocument);
+    expect(() => new EncodedObject(blob, other)).toThrow(/is written to/);
   });
 
   it("is one blob however its fields are ordered", () => {

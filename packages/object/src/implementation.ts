@@ -1,5 +1,5 @@
 import type { Link } from "./link.ts";
-import { decodeObject, type EncodedObject, type Reader, readBlob, schemaOf } from "./object.ts";
+import { EncodedObject, type Reader, readBlob, schemaOf } from "./object.ts";
 import type { ValueMap } from "./object-format.ts";
 import type { Schema } from "./schema.ts";
 
@@ -31,6 +31,6 @@ export class Implementations<T, I extends Implementation<T> = Implementation<T>>
     const schema = schemaOf(blob);
     const implementation = this.implementationOf(schema);
     if (implementation === undefined) throw new Error(`${schema} is not a schema read here`);
-    return implementation.read(decodeObject(blob, implementation.schema), reader);
+    return implementation.read(new EncodedObject(blob, implementation.schema), reader);
   }
 }

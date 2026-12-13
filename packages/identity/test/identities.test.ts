@@ -1,8 +1,8 @@
 import {
   AbsentBlob,
   Bytes,
-  decodeObject,
   digestOf,
+  EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -413,11 +413,11 @@ describe("an identity that follows another", () => {
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
   const read = async (bytes: Bytes<never>, blobs: readonly Bytes<unknown>[]) =>
-    signedIdentities.implementation.read(decodeObject(bytes, signedIdentitySchema), byLink(blobs));
+    signedIdentities.implementation.read(new EncodedObject(bytes, signedIdentitySchema), byLink(blobs));
 
   it("reads a signed identity as verifying it does", async () => {
     const signedIdentity = await publish(root, { prior: await publish(root, { at: 500 }), at: 1_000 });
-    const object = decodeObject(blobOf(signedIdentity), signedIdentities.schema);
+    const object = new EncodedObject(blobOf(signedIdentity), signedIdentities.schema);
     expect(await read(blobOf(signedIdentity), signedIdentity.blobs)).toEqual(
       await signedIdentities.verify(object, byLink(signedIdentity.blobs)),
     );

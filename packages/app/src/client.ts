@@ -1,8 +1,7 @@
 import { Caller, type CallKind, type Channel } from "@estoc/channel";
 import {
   Bytes,
-  decodeObject,
-  type EncodedObject,
+  EncodedObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -115,7 +114,7 @@ export class Client implements Reader {
     blobCount?: number,
   ): Promise<RowPage<F>> {
     const { rows, ...counts } = await this.page(list.name, start, limit, blobCount);
-    return { ...counts, rows: rows.map((row) => decodeObject(row, list.rowSchema)) };
+    return { ...counts, rows: rows.map((row) => new EncodedObject(row, list.rowSchema)) };
   }
 
   async objectsOf(schema: Link<Schema>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
@@ -154,6 +153,6 @@ export class Client implements Reader {
     request: NoInfer<Q>,
   ): Promise<ActionOutcome<R>> {
     const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));
-    return { result: decodeObject(result, action.resultSchema), commits };
+    return { result: new EncodedObject(result, action.resultSchema), commits };
   }
 }

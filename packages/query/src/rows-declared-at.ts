@@ -1,8 +1,7 @@
 import {
   type Bytes,
-  decodeObject,
   decodeSchemaObject,
-  type EncodedObject,
+  EncodedObject,
   type Link,
   linksIn,
   namedSchemaOf,
@@ -59,7 +58,7 @@ async function objectsLinkedBy(
     const kind = kindOfSchema(schemaNamed);
     const schemaLinked = schemasLinked.find((schema) => schema.link === schemaNamed);
     if (kind !== undefined) rows.push(await rowsOfKind(reader, kind, blob));
-    else if (schemaLinked !== undefined) objects.push(decodeObject(blob, schemaLinked));
+    else if (schemaLinked !== undefined) objects.push(new EncodedObject(blob, schemaLinked));
     else if (schemaNamed === rootSchema.link) schemas.push(decodeSchemaObject(blob));
   }
   return new LinkedObjects(rows, objects, schemas);

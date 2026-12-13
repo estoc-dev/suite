@@ -1,6 +1,6 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Bytes } from "./link.ts";
-import { decodeObject } from "./object.ts";
+import { EncodedObject } from "./object.ts";
 import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 
 export abstract class Schema<F extends ValueMap = ValueMap> extends Bytes<Schema> {
@@ -55,7 +55,7 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends Schema<F> {
 
 /** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
 export function decodeSchemaObject<F extends ValueMap = ValueMap>(blob: Bytes<Schema>): SchemaObject<F> {
-  return new SchemaObject<F>(blob.bytes, decodeObject(blob as Bytes<never>, rootSchema).data);
+  return new SchemaObject<F>(blob.bytes, new EncodedObject(blob as Bytes<never>, rootSchema).data);
 }
 
 export function decodeSchema(blob: Bytes<Schema>): RootSchema | SchemaObject {

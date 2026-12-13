@@ -1,6 +1,6 @@
 import type { Client, ListDescription } from "@estoc/app";
 import {
-  decodeObject,
+  EncodedObject,
   type Field,
   type Link,
   memberOf,
@@ -55,7 +55,7 @@ export async function readListPage(
     ...columns.filter(({ name }) => !fieldsOrdered.includes(name)),
   ];
   const rows = page.rows.map((row) => {
-    const { data } = decodeObject(row, schema);
+    const { data } = new EncodedObject(row, schema);
     return shownColumns.map(({ name }) => memberOf(data, name));
   });
   return {

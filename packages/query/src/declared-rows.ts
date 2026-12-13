@@ -1,4 +1,4 @@
-import { type Bytes, blobsOf, decodeObject, type EncodedObject, type SchemaObject, type ValueMap } from "@estoc/object";
+import { type Bytes, blobsOf, EncodedObject, type SchemaObject, type ValueMap } from "@estoc/object";
 import type { RowsExpression } from "./expression.ts";
 import type { LinkedObjects } from "./linked-objects.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
@@ -68,7 +68,7 @@ export function kindOfRows<D extends ValueMap, R extends DeclaredRows<D>>(
     schema,
     schemasLinked,
     async rowsDeclaredBy(blob, linkedBy) {
-      const object = decodeObject(blob, schema);
+      const object = new EncodedObject(blob, schema);
       return new Rows(object, await linkedBy(object));
     },
   };

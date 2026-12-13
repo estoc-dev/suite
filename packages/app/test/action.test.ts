@@ -4,7 +4,7 @@ import { generateKey } from "@estoc/keyring";
 import {
   AbsentBlob,
   Bytes,
-  decodeObject,
+  EncodedObject,
   encodeObject,
   LinkValue,
   ObjectValue,
@@ -69,13 +69,13 @@ describe("a client of a runtime that is given actions", () => {
     const request = encodeObject(generateKey.requestSchema, { scheme: ed25519.name });
 
     const { result, commits } = await client.performEncoded(request);
-    const { key } = decodeObject(result, generateKey.resultSchema).data;
+    const { key } = new EncodedObject(result, generateKey.resultSchema).data;
     expect(commits).toHaveLength(1);
     const [secretKey] = commits;
     assert.exists(secretKey);
     expect((await readObject(client, secretKey, secretKeys.schema)).data.key.link).toBe(key.link);
     const records = await client.page("Records", 0, 10);
-    expect(records.rows.map((bytes) => decodeObject(bytes, recordedStatementSchema).data.statement.link)).toEqual(
+    expect(records.rows.map((bytes) => new EncodedObject(bytes, recordedStatementSchema).data.statement.link)).toEqual(
       commits,
     );
     expect(await queryable.store.get(request.link)).toBeUndefined();
@@ -87,7 +87,7 @@ describe("a client of a runtime that is given actions", () => {
     const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
 
     const { result, commits } = await client.performEncoded(request);
-    const { annotation } = decodeObject(result, annotatedSchema).data;
+    const { annotation } = new EncodedObject(result, annotatedSchema).data;
     expect(commits).toEqual([annotation.link]);
     expect((await readObject(client, annotation.link, noteSchema)).data).toEqual({
       text: "seen",
@@ -113,7 +113,7 @@ describe("a client of a runtime that is given actions", () => {
   it("performs an action in the environment it was listed with", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(tellTime, { clock: () => 9_000 })]));
     const { result, commits } = await client.performEncoded(encodeObject(tellTime.requestSchema, {}));
-    expect(decodeObject(result, tellTime.resultSchema).data).toEqual({ at: 9_000 });
+    expect(new EncodedObject(result, tellTime.resultSchema).data).toEqual({ at: 9_000 });
     expect(commits).toEqual([]);
   });
 

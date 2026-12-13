@@ -2,8 +2,7 @@ import { setImmediate } from "node:timers/promises";
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   Bytes,
-  decodeObject,
-  type EncodedObject,
+  EncodedObject,
   encodeObject,
   LinkValue,
   ObjectValue,
@@ -148,7 +147,7 @@ describe("a caller", () => {
     const [near, far] = channelEnds();
     far.receive(
       (message) => {
-        const { id } = decodeObject(decodeBundle(message).root, callSchema).data;
+        const { id } = new EncodedObject(decodeBundle(message).root, callSchema).data;
         far.send(messageOf(replySchema, { id, ...reply }, attachments));
       },
       () => {},
@@ -228,7 +227,7 @@ describe("answerCalls", () => {
     answerCalls(far, [halfAnswer]);
     return new Promise<ValueMap>((resolve) => {
       near.receive(
-        (message) => resolve(decodeObject(decodeBundle(message).root, replySchema).data),
+        (message) => resolve(new EncodedObject(decodeBundle(message).root, replySchema).data),
         () => {},
       );
       near.send(messageOf(callSchema, { id: 7, parameters: new LinkValue(parameters.link) }, attachments));

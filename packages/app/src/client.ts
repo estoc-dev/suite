@@ -7,7 +7,7 @@ import {
   type Reader,
   readBlob,
   readObject,
-  type Schema,
+  type SchemaObject,
   TypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -29,6 +29,7 @@ import {
   orderingFieldSchema,
   pageCall,
   performCall,
+  schemasCall,
   sourcesCall,
 } from "./calls.ts";
 import type { List, RowPage } from "./list.ts";
@@ -55,7 +56,7 @@ export interface ActionDescription extends Omit<ActionData, "targets"> {
 const readData = <F extends ValueMap>(
   reader: Reader,
   links: readonly LinkValue<TypedObject<F>>[],
-  schema: Schema<F>,
+  schema: SchemaObject<F>,
 ): Promise<F[]> => Promise.all(links.map(async ({ link }) => (await readObject(reader, link, schema)).data));
 
 const linkPageOf = ({ links, ...counts }: LinkPageData): LinkPage => ({
@@ -117,9 +118,13 @@ export class Client implements Reader {
     return { ...counts, rows: rows.map((row) => new TypedObject(row, list.rowSchema)) };
   }
 
-  async objectsOf(schema: Link<unknown>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
+  async objectsOf(schema: Link<SchemaObject>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, blobCount);
     return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), ...span }));
+  }
+
+  async schemas(start: number, limit: number, blobCount?: number): Promise<LinkPage> {
+    return linkPageOf(await this.#call(schemasCall, spanOf(start, limit, blobCount)));
   }
 
   async sourcesOf(target: Link<unknown>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
@@ -149,7 +154,7 @@ export class Client implements Reader {
   }
 
   async perform<Q extends ValueMap, R extends ValueMap>(
-    action: { readonly requestSchema: Schema<Q>; readonly resultSchema: Schema<R> },
+    action: { readonly requestSchema: SchemaObject<Q>; readonly resultSchema: SchemaObject<R> },
     request: NoInfer<Q>,
   ): Promise<ActionOutcome<R>> {
     const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));

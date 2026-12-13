@@ -62,7 +62,7 @@ export function fieldTableOf({ data, schema }: InspectedObject): FieldTable {
   ];
 
   const unplacedProblems: string[] = [];
-  for (const problem of schema.kind === "schema" ? schema.problems : []) {
+  for (const problem of "problems" in schema ? schema.problems : []) {
     const [reading, ...others] = Array.from(readingsOf(problem)).flatMap(({ path, message }) =>
       (problemsAt.get(path) ?? []).map((problems) => ({ problems, message })),
     );

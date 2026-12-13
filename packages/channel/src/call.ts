@@ -1,4 +1,4 @@
-import type { Schema, ValueMap } from "@estoc/object";
+import type { SchemaObject, ValueMap } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 
 /** must: a caller gives each call an `id` that no call still waiting on the same channel has. */
@@ -15,6 +15,6 @@ export type Reply = DataOf<typeof replySchema>;
  * the receiver holds that already, as neither the link nor its field says which of the two it is.
  */
 export interface CallKind<P extends ValueMap, R extends ValueMap> {
-  readonly parameters: Schema<P>;
-  readonly result: Schema<R>;
+  readonly parameters: SchemaObject<P>;
+  readonly result: SchemaObject<R>;
 }

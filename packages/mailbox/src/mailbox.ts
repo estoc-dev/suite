@@ -5,7 +5,7 @@ import {
   type Reader,
   readBlob,
   readObject,
-  type Schema,
+  type SchemaObject,
   TypedObject,
   UntypedObject,
   type ValueMap,
@@ -19,7 +19,7 @@ import { type MailboxData, mailboxSchema } from "./schema.ts";
  * on and can arrive late, so the layer from end to end is the same whatever carries it.
  */
 export interface Transport<F extends ValueMap = ValueMap> {
-  readonly schema: Schema<F>;
+  readonly schema: SchemaObject<F>;
   /**
    * must: an implementation throws `UndeliveredMessage` when the transport object names a place that
    * no route reaches.

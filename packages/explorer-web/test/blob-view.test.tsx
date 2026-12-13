@@ -7,8 +7,8 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  rootSchema,
-  type Schema,
+  SchemaObject,
+  schemaRoot,
   type ValueMap,
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
@@ -33,9 +33,14 @@ async function viewOver(
 const viewAt = (link: Link<unknown>, ...blobs: readonly Bytes<unknown>[]) =>
   viewOver(sourceHolding(sourceOf(), ...blobs), link);
 
-function viewOf(objectSchema: Schema, data: ValueMap, ...others: readonly Bytes<unknown>[]): Promise<HTMLElement> {
+function viewOf(
+  objectSchema: SchemaObject | typeof schemaRoot,
+  data: ValueMap,
+  ...others: readonly Bytes<unknown>[]
+): Promise<HTMLElement> {
   const bytes = new Bytes(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
-  return viewAt(bytes.link, bytes, ...objectSchema.blobs, ...others);
+  const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
+  return viewAt(bytes.link, bytes, ...blobs, ...others);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -107,15 +112,15 @@ describe("the view of a blob", () => {
     ]);
   });
 
-  it("shows a schema under the title of the root schema, with no types, and that it fits", async () => {
+  it("shows a schema under the text of the schema root, with no types, and that it fits", async () => {
     const view = await viewAt(noteSchema.link, ...noteSchema.blobs);
-    expect(textsOf(view, ".head dd")[2]).toBe(`Estoc Schema ${rootSchema.link}The data fits it.`);
+    expect(textsOf(view, ".head dd")[2]).toBe(`Estoc Schema ${schemaRoot.link}The data fits it.`);
     expect(textsOf(view, "th")).toEqual(["Field", "Value"]);
     expect(textsOf(view, ".problem")).toEqual([]);
   });
 
   it("marks a problem of a schema in the field it is of", async () => {
-    const view = await viewOf(rootSchema, { title: "Float", fields: { value: { type: "float" } } });
+    const view = await viewOf(schemaRoot, { title: "Float", fields: { value: { type: "float" } } });
     expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
     expect(textsOf(view, "tbody tr")).toEqual([
       'title"Float"',
@@ -279,13 +284,21 @@ describe("the actions that take an object, under its view", () => {
     expect(hrefsOf(table, "a")).toEqual([placeOf(send, "note"), placeOf(send, "about"), placeOf(keep, "kept")]);
   });
 
-  it("are not listed where no field takes objects written to its schema, nor for bytes that are not an object", async () => {
+  it("are not listed where no field takes objects that fit its schema, nor for bytes that are not an object", async () => {
     const view = await viewOver(holding(send), noteSchema.link);
     await vi.waitFor(() => expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1));
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
     const bytes = await viewOver(sourceHolding(holding(send), photo), photo.link);
     await vi.waitFor(() => expect(textsOf(bytes, "section:last-of-type .note")).toHaveLength(1));
     expect(textsOf(bytes, "h2")).toEqual(["Linked from"]);
+  });
+
+  it("are not listed for an object whose data does not fit the schema it is written to", async () => {
+    const misfit = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
+    const view = await viewOver(sourceHolding(holding(send, keep), misfit), misfit.link);
+    await vi.waitFor(() => expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1));
+    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
+    expect(textsOf(view, "h2")).toEqual(["Linked from"]);
   });
 
   it("are replaced by why they were not read, with the object still shown", async () => {

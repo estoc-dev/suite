@@ -104,15 +104,17 @@ export function BlobView(props: {
   link: Link<unknown>;
 }) {
   const page = createMemo(() => readBlobPage(props.source, props.link));
-  const object = createMemo(() => {
+  const fittingObject = createMemo(() => {
     const { inspection } = page();
-    return inspection.kind === "object" ? inspection : undefined;
+    if (inspection.kind !== "object") return undefined;
+    const { schema } = inspection;
+    return schema.kind === "schema" && schema.problems.length === 0 ? { link: inspection.link, schema } : undefined;
   });
   return (
     <>
       <h1>Blob</h1>
       <section class="card">{blobPageView(page())}</section>
-      <Show when={object()}>
+      <Show when={fittingObject()}>
         {(object) => (
           <Errored fallback={problemView}>
             <Loading>

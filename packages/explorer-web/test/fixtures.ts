@@ -5,8 +5,8 @@ import {
   type Link,
   LinkValue,
   type Reader,
-  type Schema,
   type SchemaObject,
+  schemaRoot,
   UntypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -68,6 +68,7 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
     },
     objectsOf: noLinks,
     sourcesOf: noLinks,
+    schemas: noLinks,
     actions: async () => [],
     performEncoded: async () => {
       throw new Error("the source performs no action");
@@ -75,7 +76,7 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
   };
 }
 
-export type ObjectPair = readonly [schema: Link<unknown>, object: Link<unknown>];
+export type ObjectPair = readonly [kind: Link<unknown>, object: Link<unknown>];
 type LinkPair = readonly [target: Link<unknown>, source: Link<unknown>];
 
 /** why: each pair stands for a blob, so a page at a count of blobs is of the first so many pairs. */
@@ -99,6 +100,7 @@ export function sourceWithLinks<S extends object>(
     ...source,
     objectsOf: async (schema, start, limit, blobCount) => pageUnder(objects, schema, start, limit, blobCount),
     sourcesOf: async (target, start, limit, blobCount) => pageUnder(links, target, start, limit, blobCount),
+    schemas: async (start, limit, blobCount) => pageUnder(objects, schemaRoot.link, start, limit, blobCount),
   };
 }
 
@@ -109,8 +111,8 @@ export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly By
 
 export interface GivenAction {
   readonly requestSchema: SchemaObject;
-  readonly resultSchema: Schema;
-  readonly targetSchemas?: { readonly [field: string]: Schema };
+  readonly resultSchema: SchemaObject;
+  readonly targetSchemas?: { readonly [field: string]: SchemaObject };
   perform(request: ValueMap): Promise<{ result: ValueMap; commits: Link<unknown>[] }>;
 }
 

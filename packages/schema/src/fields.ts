@@ -1,12 +1,4 @@
-import {
-  encodeSchema,
-  type Field,
-  type Item,
-  type LinkValue,
-  type Schema,
-  type SchemaObject,
-  type SetValue,
-} from "@estoc/object";
+import { encodeSchema, type Field, type Item, type LinkValue, type SchemaObject, type SetValue } from "@estoc/object";
 
 declare const value: unique symbol;
 
@@ -47,4 +39,4 @@ export function schema<F extends FieldsOf>(title: string, fields: F): SchemaObje
   return encodeSchema({ title, fields });
 }
 
-export type DataOf<S extends Schema> = S extends Schema<infer F> ? F : never;
+export type DataOf<S extends SchemaObject> = S extends SchemaObject<infer F> ? F : never;

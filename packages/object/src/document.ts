@@ -24,10 +24,7 @@ type ItemType =
   | { readonly type: Exclude<(typeof itemTypes)[number], keyof Formats> }
   | { readonly [T in keyof Formats]: { readonly type: T; readonly format?: Formats[T][number] } }[keyof Formats];
 
-/**
- * - why: an item is no array and no set, so that an array or a set holds values one deep.
- * - why: not optional, since an array has no place left empty.
- */
+/** why: not optional, since an array has no place left empty. */
 export type Item = ItemType & { readonly optional?: never };
 
 /** why: an array or a set that holds nothing says what a field left out would, so neither is optional. */
@@ -45,7 +42,7 @@ export function typeNameOf(field: Field): string {
 /**
  * - why: no data is checked against the title; it sets apart two schemas of the same fields.
  * - why: a link field does not name the schema of what it links to, so that a reader checks data
- *   with the schema and its root schema alone.
+ *   with the schema alone.
  * - must: a field says no bounds, lengths or fixed values; the program that reads the object checks
  *   those.
  */
@@ -55,8 +52,8 @@ export type SchemaDocument = {
 };
 
 /**
- * - why: a schema links to the schema it is written to, and a blob cannot hold its own link, so the
- *   last of them is a name and no object.
+ * - why: an object links to its kind, and a blob cannot hold its own link, so the kind of every schema
+ *   object is a text and no object.
  * - why: how a schema is read is not told here, since a change to any byte of this gives every schema
  *   and object another link.
  * - must: a change that gives a schema already written another meaning, in place of refusing it,

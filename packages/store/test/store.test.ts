@@ -1,4 +1,4 @@
-import { Bytes, digestOf, encodeObject, type Link, LinkValue, rootSchema } from "@estoc/object";
+import { Bytes, digestOf, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
@@ -106,14 +106,14 @@ describe("a store", () => {
     expect((await store.snapshot()).blobCount).toBe(0);
   });
 
-  it("adds no blob to a batch without statements: it refuses one that leaves out the root schema, and takes one that gives it", async () => {
+  it("adds no blob to a batch without statements: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
     const store = newStore();
     const note = object({ text: "hello" });
     await expect(store.commit(batchOf([note], [anything]))).rejects.toThrow(
-      `${anything.link} links to ${rootSchema.link}, which neither the batch nor the store holds`,
+      `${anything.link} links to ${schemaRoot.link}, which neither the batch nor the store holds`,
     );
     expect((await store.snapshot()).blobCount).toBe(0);
-    await store.commit(batchOf([note], [anything, rootSchema]));
+    await store.commit(batchOf([note], [anything, schemaRoot]));
     expect((await store.snapshot()).blobCount).toBe(3);
   });
 
@@ -160,7 +160,7 @@ describe("a store", () => {
     const commitment = object({ hash: utf8("a secret").link });
     await store.commit(batchOf([commitment], anything.blobs));
     expect([...(await store.closure(commitment.link)).keys()].sort()).toEqual(
-      [commitment.link, anything.link, rootSchema.link].sort(),
+      [commitment.link, anything.link, schemaRoot.link].sort(),
     );
   });
 
@@ -179,7 +179,7 @@ describe("a store", () => {
     const inner = object({ image: new LinkValue(image.link) });
     const outer = object({ inner: new LinkValue(inner.link) });
     await store.commit(batchOf([outer], [inner, image, ...anything.blobs]));
-    expect(order).toEqual([rootSchema.link, anything.link, image.link, inner.link, outer.link]);
+    expect(order).toEqual([schemaRoot.link, anything.link, image.link, inner.link, outer.link]);
   });
 });
 
@@ -239,7 +239,7 @@ describe("a snapshot of a store", () => {
 });
 
 describe("the closure of a blob", () => {
-  it("holds the blob, the blobs it links to and theirs in turn, its schema and the root schema among them", async () => {
+  it("holds the blob, the blobs it links to and theirs in turn, its schema and the schema root among them", async () => {
     const store = newStore();
     const image = utf8("an image");
     const inner = object({ image: new LinkValue(image.link) });
@@ -247,7 +247,7 @@ describe("the closure of a blob", () => {
     await store.commit(batchOf([outer], [inner, image, ...anything.blobs]));
     const closure = await store.closure(outer.link);
     expect([...closure.keys()].sort()).toEqual(
-      [outer.link, inner.link, image.link, anything.link, rootSchema.link].sort(),
+      [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
     );
     expect(closure.get(inner.link)).toMatchObject({ bytes: inner.bytes });
   });
@@ -266,7 +266,7 @@ describe("the closure of a blob", () => {
     await store.commit(batchOf([outer], [...blobs, target, ...anything.blobs]));
     const closure = await store.closure(outer.link);
     expect([...closure.keys()].sort()).toEqual(
-      [outer.link, ...blobs.map((blob) => blob.link), anything.link, rootSchema.link].sort(),
+      [outer.link, ...blobs.map((blob) => blob.link), anything.link, schemaRoot.link].sort(),
     );
     expect(await store.get(target.link)).toBeUndefined();
   });

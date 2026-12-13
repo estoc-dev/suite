@@ -2,7 +2,6 @@ import {
   type Bytes,
   type Reader,
   readObjectFitting,
-  type Schema,
   type SchemaObject,
   type TypedObject,
   type ValueMap,
@@ -25,7 +24,7 @@ export function functionGiving<F extends ValueMap>(
 export const functionsMade = (): FunctionTable => new FunctionTable(madeFunctions);
 
 export function functionOverObjects<S extends ValueMap, F extends ValueMap>(
-  objectSchema: Schema<S>,
+  objectSchema: SchemaObject<S>,
   rowSchema: SchemaObject<F>,
   rows: (object: TypedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): NamedFunction<F> {
@@ -37,7 +36,7 @@ export function functionOverObjects<S extends ValueMap, F extends ValueMap>(
 
 export function rowsOverObjects<S extends ValueMap, F extends ValueMap>(
   links: Rows<LinkData>,
-  objectSchema: Schema<S>,
+  objectSchema: SchemaObject<S>,
   rowSchema: SchemaObject<F>,
   rows: (object: TypedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Rows<F> {

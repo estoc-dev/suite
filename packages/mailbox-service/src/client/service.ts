@@ -4,7 +4,7 @@ import {
   type LinkValue,
   readBlob,
   readObject,
-  type Schema,
+  type SchemaObject,
   TypedObject,
   UntypedObject,
   type ValueMap,
@@ -34,7 +34,7 @@ export interface HeldService {
 }
 
 async function offersOfSchema<F extends ValueMap & { readonly identity: LinkValue<unknown> }>(
-  schema: Schema<F>,
+  schema: SchemaObject<F>,
   listing: { readonly identifier: Link<unknown>; readonly offers: readonly LinkValue<unknown>[] },
   reading: Reading,
 ): Promise<TypedObject<F>[]> {

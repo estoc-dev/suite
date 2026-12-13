@@ -28,12 +28,14 @@ export function LinksView(props: { source: LinkSource; place: LinksPlace }) {
     from === undefined ? undefined : { ...props.place, from, blobCount: page().blobCount };
   return (
     <>
-      <h1>{"objectsOf" in props.place ? "Objects" : "Linked from"}</h1>
+      <h1>{"objectsOf" in props.place ? "Objects" : "sourcesOf" in props.place ? "Linked from" : "Schemas"}</h1>
       <p class="note">
         {"objectsOf" in props.place ? (
-          <>The objects the store holds that are written to {linkView(props.place.objectsOf)}.</>
-        ) : (
+          <>The objects the store holds that fit {linkView(props.place.objectsOf)}.</>
+        ) : "sourcesOf" in props.place ? (
           <>The objects the store holds that link to {linkView(props.place.sourcesOf)}.</>
+        ) : (
+          <>The objects the store holds whose kind is the schema root.</>
         )}{" "}
         Read from every blob the store holds, so one may be an object that a stranger sent.
       </p>

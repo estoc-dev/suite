@@ -5,7 +5,7 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  rootSchema,
+  schemaRoot,
   type ValueMap,
 } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
@@ -131,15 +131,15 @@ describe("the schema an object names", () => {
     expect(link).toBe(photo.link);
   });
 
-  it("is refused when it is an object written to another schema than the root schema", async () => {
+  it("is refused when it is an object of another kind than the schema root", async () => {
     const named = objectOf(reply.link, { text: "a note" });
     const { link, message } = await refusalOf(named, reply);
     expect(link).toBe(reply.link);
-    expect(message).toContain(`the object is written to ${noteSchema.link}, not to ${rootSchema.link}`);
+    expect(message).toContain(`the object is written to ${noteSchema.link}, not to ${schemaRoot.link}`);
   });
 
-  it("is refused when it is written to the root schema and does not fit it", async () => {
-    const float = objectOf(rootSchema.link, { title: "Float", fields: { value: { type: "float" } } });
+  it("is refused when it is of the schema root and its document does not fit", async () => {
+    const float = objectOf(schemaRoot.link, { title: "Float", fields: { value: { type: "float" } } });
     const { link, message } = await refusalOf(objectOf(float.link, { text: "a note" }), float);
     expect(link).toBe(float.link);
     expect(message).toContain("#/fields/value/type: not one of");
@@ -147,26 +147,20 @@ describe("the schema an object names", () => {
 });
 
 describe("a schema", () => {
-  it("is an object written to the root schema, with no links in its data", async () => {
-    const { data, links, schema } = await inspectedObject(noteSchema, rootSchema);
+  it("is an object of the schema root, with no links in its data, read with no blob for the root", async () => {
+    const { data, links, schema } = await inspectedObject(noteSchema);
     expect(data).toEqual(noteDocument);
     expect(links).toEqual([]);
-    expect(schema).toEqual({
-      kind: "schema",
-      link: rootSchema.link,
-      title: "Estoc Schema",
-      fields: undefined,
-      problems: [],
-    });
+    expect(schema).toEqual({ kind: "root", link: schemaRoot.link, title: "Estoc Schema", problems: [] });
   });
 
   it("lists what in its data no schema holds, each with its place", async () => {
     const { schema } = await inspectedObject(
-      objectOf(rootSchema.link, { title: "Float", fields: { value: { type: "float" }, at: 7 } }),
-      rootSchema,
+      objectOf(schemaRoot.link, { title: "Float", fields: { value: { type: "float" }, at: 7 } }),
+      schemaRoot,
     );
     expect(schema).toMatchObject({
-      kind: "schema",
+      kind: "root",
       problems: [
         "#/fields/at: not a map",
         "#/fields/value/type: not one of array, set, link, bytes, integer, string, boolean",
@@ -175,9 +169,9 @@ describe("a schema", () => {
   });
 });
 
-describe("the root schema", () => {
+describe("the schema root", () => {
   it("is bytes, as it is text and no object", async () => {
-    const { link } = rootSchema;
-    expect(await inspect(link, readerOf(rootSchema))).toEqual({ kind: "bytes", link, blob: rootSchema });
+    const { link } = schemaRoot;
+    expect(await inspect(link, readerOf(schemaRoot))).toEqual({ kind: "bytes", link, blob: schemaRoot });
   });
 });

@@ -7,8 +7,8 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  rootSchema,
-  type Schema,
+  SchemaObject,
+  schemaRoot,
   type ValueMap,
 } from "@estoc/object";
 import { array, schema, string, unixMilliseconds } from "@estoc/schema";
@@ -19,9 +19,13 @@ import { objectView } from "../src/object-view.ts";
 import type { Reading } from "../src/reading.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
-async function viewOf(objectSchema: Schema, data: ValueMap, reading?: Reading): Promise<HTMLElement> {
+async function viewOf(
+  objectSchema: SchemaObject | typeof schemaRoot,
+  data: ValueMap,
+  reading?: Reading,
+): Promise<HTMLElement> {
   const bytes = new Bytes(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
-  const blobs = [bytes, ...objectSchema.blobs];
+  const blobs = [bytes, ...(objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema])];
   const reader = new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
   const inspection = await inspect(bytes.link, reader);
   if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
@@ -59,8 +63,8 @@ describe("the view of an object", () => {
     ]);
   });
 
-  it("shows a schema under the title of the root schema, with no types, and marks a problem in the field it is of", async () => {
-    const view = await viewOf(rootSchema, { title: "Float", fields: { value: { type: "float" } } });
+  it("shows a schema under the text of the schema root, with no types, and marks a problem in the field it is of", async () => {
+    const view = await viewOf(schemaRoot, { title: "Float", fields: { value: { type: "float" } } });
     expect(textsOf(view, ".head .title")).toEqual(["Estoc Schema"]);
     expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
     expect(textsOf(view, "tr")).toEqual([

@@ -7,7 +7,6 @@ import {
   itemsOf,
   type Link,
   LinkValue,
-  type Schema,
   type SchemaObject,
   setOf,
   type TypedObject,
@@ -15,20 +14,20 @@ import {
   type Value,
 } from "@estoc/object";
 import { type BlobPage, readBlobPage } from "./blob-page.ts";
-import { readSchema, readSchemaObject } from "./schema.ts";
+import { readSchemaObject } from "./schema.ts";
 
 export type ActionSource = Pick<Client, "get" | "objectsOf" | "actions" | "performEncoded">;
 
 export interface FormField {
   readonly name: string;
   readonly field: Field;
-  readonly target?: Schema;
+  readonly target?: SchemaObject;
 }
 
 /** why: a form has no name, as an action has none but the title that its request schema gave itself. */
 export interface ActionForm {
   readonly request: SchemaObject;
-  readonly result: Schema;
+  readonly result: SchemaObject;
   readonly fields: readonly FormField[];
 }
 
@@ -38,13 +37,13 @@ export async function readActionForms(source: ActionSource): Promise<ActionForm[
       const request = await readSchemaObject(source, action.request.link);
       return {
         request,
-        result: await readSchema(source, action.result.link),
+        result: await readSchemaObject(source, action.result.link),
         fields: await Promise.all(
           Object.entries(request.fields).map(async ([name, field]) => {
             const target = action.targets.find((each) => each.field === name);
             return target === undefined
               ? { name, field }
-              : { name, field, target: await readSchema(source, target.schema.link) };
+              : { name, field, target: await readSchemaObject(source, target.schema.link) };
           }),
         ),
       };

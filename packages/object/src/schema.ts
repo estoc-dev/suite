@@ -1,67 +1,44 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
-import { Bytes } from "./link.ts";
-import { TypedObject } from "./object.ts";
+import { Bytes, type Link } from "./link.ts";
+import { UntypedObject } from "./object.ts";
 import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 
-export abstract class Schema<F extends ValueMap = ValueMap> extends Bytes<Schema> {
-  abstract readonly title: string;
-  abstract get blobs(): readonly Bytes<Schema>[];
+export const schemaRoot = new Bytes(new TextEncoder().encode(rootText));
 
-  abstract problemsIn(data: ValueMap): string[];
-
-  validate(data: ValueMap): F {
-    const problems = this.problemsIn(data);
-    if (problems.length > 0) throw new Error(`the data does not fit its schema: ${problems.join("; ")}`);
-    return data as F;
-  }
-}
-
-class RootSchema extends Schema<SchemaDocument> {
-  readonly title = rootText;
-
-  constructor() {
-    super(new TextEncoder().encode(rootText));
-  }
-
-  get blobs(): readonly Bytes<Schema>[] {
-    return [this];
-  }
-
-  problemsIn(data: ValueMap): string[] {
-    return Array.from(problemsOfDocument(data));
-  }
-}
-
-export const rootSchema = new RootSchema();
-
-export class SchemaObject<F extends ValueMap = ValueMap> extends Schema<F> {
+/** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
+export class SchemaObject<F extends ValueMap = ValueMap> extends UntypedObject {
+  declare readonly link: Link<SchemaObject>;
+  declare readonly data: SchemaDocument;
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
-  constructor(bytes: Uint8Array, { title, fields }: SchemaDocument) {
-    super(bytes);
-    this.title = title;
-    this.fields = fields;
+  constructor(blob: Bytes<SchemaObject>) {
+    super(blob);
+    if (this.kind !== schemaRoot.link)
+      throw new Error(`the object is written to ${this.kind}, not to ${schemaRoot.link}`);
+    requireNone(Array.from(problemsOfDocument(this.data)));
+    this.title = this.data.title;
+    this.fields = this.data.fields;
   }
 
-  get blobs(): readonly Bytes<Schema>[] {
-    return [this, ...rootSchema.blobs];
+  get blobs(): readonly Bytes<unknown>[] {
+    return [this, schemaRoot];
   }
 
   problemsIn(data: ValueMap): string[] {
     return Array.from(problemsOfData(data, this.fields));
   }
+
+  validate(data: ValueMap): F {
+    requireNone(this.problemsIn(data));
+    return data as F;
+  }
 }
 
-/** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
-export function decodeSchemaObject<F extends ValueMap = ValueMap>(blob: Bytes<Schema>): SchemaObject<F> {
-  return new SchemaObject<F>(blob.bytes, new TypedObject(blob as Bytes<never>, rootSchema).data);
-}
-
-export function decodeSchema(blob: Bytes<Schema>): RootSchema | SchemaObject {
-  return blob.link === rootSchema.link ? rootSchema : decodeSchemaObject(blob);
+function requireNone(problems: readonly string[]): void {
+  if (problems.length > 0) throw new Error(`the data does not fit its schema: ${problems.join("; ")}`);
 }
 
 export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): SchemaObject<F> {
-  return decodeSchemaObject<F>(new Bytes(objectFormat.encode(new ObjectValue(rootSchema.link, document))));
+  return new SchemaObject<F>(new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
 }

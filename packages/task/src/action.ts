@@ -3,7 +3,6 @@ import {
   type Link,
   LinkValue,
   readObject,
-  type Schema,
   type SchemaObject,
   type TypedObject,
   type Value,
@@ -27,7 +26,7 @@ type TargetSchemas<Q extends ValueMap> = {
   readonly [K in keyof Q]?: Exclude<Q[K], undefined> extends
     | LinkValue<TypedObject<infer F>>
     | readonly LinkValue<TypedObject<infer F>>[]
-    ? Schema<F>
+    ? SchemaObject<F>
     : never;
 };
 
@@ -36,7 +35,7 @@ let runOf: <Q extends ValueMap, R extends ValueMap, E extends object>(action: Ac
 
 export class Action<Q extends ValueMap, R extends ValueMap, E extends object = object> {
   readonly requestSchema: SchemaObject<Q>;
-  readonly resultSchema: Schema<R>;
+  readonly resultSchema: SchemaObject<R>;
   readonly targetSchemas: TargetSchemas<Q>;
   readonly #run: Run<Q, R, E>;
 
@@ -46,7 +45,7 @@ export class Action<Q extends ValueMap, R extends ValueMap, E extends object = o
 
   constructor(
     requestSchema: SchemaObject<Q>,
-    resultSchema: Schema<R>,
+    resultSchema: SchemaObject<R>,
     run: Run<Q, R, E>,
     targetSchemas: TargetSchemas<Q> = {},
   ) {
@@ -63,7 +62,7 @@ export class Action<Q extends ValueMap, R extends ValueMap, E extends object = o
 
 export function actionOver<Q extends ValueMap, R extends ValueMap, E extends object = object>(
   requestSchema: SchemaObject<Q>,
-  resultSchema: Schema<R>,
+  resultSchema: SchemaObject<R>,
   run: (request: Q, tasks: Tasks, environment: E) => NoInfer<R> | Promise<NoInfer<R>>,
 ): Action<Q, R, E> {
   return new Action(requestSchema, resultSchema, run);
@@ -88,7 +87,7 @@ export async function perform<Q extends ValueMap, R extends ValueMap>(
 ): Promise<ActionOutcome<R>> {
   // why: the type of a request admits what its schema refuses, such as a field the schema does not name.
   const validRequest = action.requestSchema.validate(request);
-  const targetSchemas: { readonly [field: string]: Schema | undefined } = action.targetSchemas;
+  const targetSchemas: { readonly [field: string]: SchemaObject | undefined } = action.targetSchemas;
   const reading = await tasks.reading();
   for (const [field, schema] of Object.entries(targetSchemas)) {
     if (schema === undefined) continue;

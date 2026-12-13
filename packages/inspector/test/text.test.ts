@@ -1,4 +1,4 @@
-import { rootSchema } from "@estoc/object";
+import { schemaRoot } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { textOf } from "../src/index.ts";
 
@@ -7,8 +7,8 @@ describe("the text of bytes", () => {
     expect(textOf(new TextEncoder().encode(text))).toBe(text);
   });
 
-  it("is that of the root schema", () => {
-    expect(textOf(rootSchema.bytes)).toBe("Estoc Schema");
+  it("is that of the schema root", () => {
+    expect(textOf(schemaRoot.bytes)).toBe("Estoc Schema");
   });
 
   it.each([

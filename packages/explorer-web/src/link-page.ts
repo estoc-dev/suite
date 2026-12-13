@@ -3,7 +3,7 @@ import type { Link } from "@estoc/object";
 import { pageSize } from "./list-page.ts";
 import type { LinkSet } from "./place.ts";
 
-export type LinkSource = Pick<Client, "objectsOf" | "sourcesOf">;
+export type LinkSource = Pick<Client, "objectsOf" | "sourcesOf" | "schemas">;
 
 export const shownLinkLimit = 10;
 
@@ -24,7 +24,9 @@ export async function readLinkSetPage(
 ): Promise<LinkSetPage> {
   const page = await ("objectsOf" in set
     ? source.objectsOf(set.objectsOf, from ?? 0, pageSize, blobCount)
-    : source.sourcesOf(set.sourcesOf, from ?? 0, pageSize, blobCount));
+    : "sourcesOf" in set
+      ? source.sourcesOf(set.sourcesOf, from ?? 0, pageSize, blobCount)
+      : source.schemas(from ?? 0, pageSize, blobCount));
   const { links, start, linkCount } = page;
   const end = start + links.length;
   return {

@@ -4,7 +4,7 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  rootSchema,
+  schemaRoot,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -190,7 +190,7 @@ describe("the rows of an object", () => {
   it("are not typed for a schema, and hold each problem of it at the part of a field that it is of", async () => {
     const { rows, isTyped, unplacedProblems } = await tableOf(
       { title: "Float", fields: { value: { type: "float" }, tags: { type: "array" } } },
-      rootSchema.link,
+      schemaRoot.link,
     );
     expect(isTyped).toBe(false);
     expect(unplacedProblems).toEqual([]);
@@ -231,7 +231,7 @@ describe("the rows of an object", () => {
   });
 
   it("hold at no slot the problem of what a schema leaves out, which has no row, and leave it unplaced", async () => {
-    const { rows, unplacedProblems } = await tableOf({ fields: {} }, rootSchema.link);
+    const { rows, unplacedProblems } = await tableOf({ fields: {} }, schemaRoot.link);
     expect(rows.map(({ name }) => name)).toEqual(["fields"]);
     expect(unplacedProblems).toEqual(["#/title: left out"]);
   });

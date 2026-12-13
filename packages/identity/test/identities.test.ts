@@ -7,8 +7,8 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  rootSchema,
-  type Schema,
+  type SchemaObject,
+  schemaRoot,
   TypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -93,7 +93,7 @@ describe("an identity", () => {
     expect(linksOf(identity.blobs)).toEqual([
       identity.link,
       identitySchema.link,
-      rootSchema.link,
+      schemaRoot.link,
       identity.root.link,
       kindOf(identity.root),
     ]);
@@ -150,7 +150,7 @@ describe("a signed identity", () => {
   });
 
   it("is refused by verify when it is written to another schema", async () => {
-    const otherSchema: Schema<SignedIdentityData> = schema("Another", {
+    const otherSchema: SchemaObject<SignedIdentityData> = schema("Another", {
       identity: link(),
       signature: bytes(),
     });
@@ -175,8 +175,8 @@ describe("a signed identity", () => {
     expect(linksOf(signedIdentity.blobs)).toEqual([
       signedIdentity.link,
       signedIdentitySchema.link,
-      rootSchema.link,
-      ...linksOf(signedIdentity.identity.blobs).filter((link) => link !== rootSchema.link),
+      schemaRoot.link,
+      ...linksOf(signedIdentity.identity.blobs).filter((link) => link !== schemaRoot.link),
     ]);
   });
 
@@ -281,7 +281,7 @@ describe("the agents of an identity", () => {
     expect(linksOf(identity.blobs)).toEqual([
       identity.link,
       identitySchema.link,
-      rootSchema.link,
+      schemaRoot.link,
       identity.root.link,
       kindOf(identity.root),
       first.link,

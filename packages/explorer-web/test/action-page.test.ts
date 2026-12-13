@@ -1,4 +1,4 @@
-import { Bytes, encodeObject, type Link, LinkValue, rootSchema, TypedObject } from "@estoc/object";
+import { Bytes, encodeObject, type Link, LinkValue, TypedObject } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldsTaking, readActionForms, readResultPage, requestOf } from "../src/action-page.ts";
@@ -58,11 +58,6 @@ describe("the forms of the actions", () => {
       },
       { request: { title: "Count" }, result: { title: "Counted" } },
     ]);
-  });
-
-  it("hold the root schema as the target of a field that links to a schema", async () => {
-    const { fields } = await formOf({ ...greet, targetSchemas: { to: rootSchema } });
-    expect(fields.find(({ name }) => name === "to")?.target).toBe(rootSchema);
   });
 
   it("hold no target for a field that the action names no schema for", async () => {

@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Bytes, encodeObject, LinkValue, rootSchema, type TypedObject } from "@estoc/object";
+import { Bytes, encodeObject, LinkValue, schemaRoot, type TypedObject } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { blobListOf } from "../src/blob-list.ts";
@@ -27,7 +27,7 @@ describe("the blob list of a bundle", () => {
     expect(blobs.map(({ inspection }) => inspection.kind === "object" && inspection.schema.kind)).toEqual([
       "schema",
       false,
-      "schema",
+      "root",
       false,
     ]);
   });
@@ -39,7 +39,7 @@ describe("the blob list of a bundle", () => {
       reply.link,
       photo.link,
       noteSchema.link,
-      rootSchema.link,
+      schemaRoot.link,
     ]);
     expect(blobs.map(({ isReachedFromRoot }) => isReachedFromRoot)).toEqual([true, true, true, true, true]);
   });

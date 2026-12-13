@@ -1,5 +1,14 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { Bytes, encodeObject, type Link, LinkValue, setOf, TypedObject, type ValueMap } from "@estoc/object";
+import {
+  Bytes,
+  encodeObject,
+  type Link,
+  LinkValue,
+  schemaRoot,
+  setOf,
+  TypedObject,
+  type ValueMap,
+} from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -133,6 +142,7 @@ function closing(source: AppSource): { source: AppSource; close: () => void } {
       page: whileOpen(source.page),
       objectsOf: whileOpen(source.objectsOf),
       sourcesOf: whileOpen(source.sourcesOf),
+      schemas: whileOpen(source.schemas),
       actions: whileOpen(source.actions),
       performEncoded: whileOpen(source.performEncoded),
     },
@@ -157,6 +167,7 @@ describe("the page", () => {
     expect(hrefsOf(root, "header a")).toEqual([
       ["Entries", "#list=Entries"],
       ["Others", "#list=Others"],
+      ["Schemas", "#schemas"],
       ["Actions", "#actions"],
     ]);
     expect(textsOf(root, "header [aria-current]")).toEqual(["Entries"]);
@@ -271,7 +282,7 @@ describe("the page", () => {
     );
     expect(textsOf(root, "h1")).toEqual(["Blob"]);
     expect(textsOf(root, ".head .title")).toEqual(["Entry"]);
-    expect(textsOf(root, "header a")).toEqual(["Entries", "Actions"]);
+    expect(textsOf(root, "header a")).toEqual(["Entries", "Schemas", "Actions"]);
     expect(textsOf(root, "header [aria-current]")).toEqual([]);
     await open("#list=Entries");
     expect(cellsOf(root)).toEqual([["", "entry 0", "0"]]);
@@ -428,7 +439,7 @@ describe("the page", () => {
         start === 0 ? Promise.reject(new Error("the channel is closed")) : source.page(list, start, limit),
     });
     await vi.waitFor(() => expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]));
-    expect(textsOf(root, "header a")).toEqual(["Entries", "Actions"]);
+    expect(textsOf(root, "header a")).toEqual(["Entries", "Schemas", "Actions"]);
     await open("#list=Entries&from=70");
     expect(cellsOf(root)[0]).toEqual(["", "entry 70", "70"]);
     expect(textsOf(root, "[role=alert]")).toEqual([]);
@@ -507,7 +518,7 @@ describe("the page of an action", () => {
     ]);
     await vi.waitFor(() =>
       expect(cellsOf(root)).toEqual([
-        ["to", "The store holds no object written to Entry.", "link · to Entry"],
+        ["to", "The store holds no object that fits Entry.", "link · to Entry"],
         ["words", "", "string"],
         ["others", "Separate links with spaces or new lines.", "array of link"],
       ]),
@@ -1020,13 +1031,24 @@ describe("the page of a set of links", () => {
     expect(textsOf(root, "header [aria-current]")).toEqual([]);
   });
 
-  it("shows the objects written to a schema, and says which schema", async () => {
+  it("shows the objects that fit a schema, and says which schema", async () => {
     location.hash = `#objects=${encodeURIComponent(schema)}`;
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual(held.slice(0, 50)));
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, "main > .note")).toEqual([
-      `The objects the store holds that are written to ${schema}. Read from every blob the store holds, so one may be an object that a stranger sent.`,
+      `The objects the store holds that fit ${schema}. Read from every blob the store holds, so one may be an object that a stranger sent.`,
+    ]);
+  });
+
+  it("shows the schemas held, and marks the link to them in the header", async () => {
+    location.hash = "#schemas";
+    const root = show(sourceWithLinks(sourceOf(), { objects: [[schemaRoot.link, schema]] }));
+    await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual([schema]));
+    expect(textsOf(root, "h1")).toEqual(["Schemas"]);
+    expect(textsOf(root, "header [aria-current]")).toEqual(["Schemas"]);
+    expect(textsOf(root, "main > .note")).toEqual([
+      "The objects the store holds whose kind is the schema root. Read from every blob the store holds, so one may be an object that a stranger sent.",
     ]);
   });
 

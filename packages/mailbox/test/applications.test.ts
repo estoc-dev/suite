@@ -8,7 +8,7 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import { encodeObject, LinkValue, readObject, type Schema, type TypedObject, type ValueMap } from "@estoc/object";
+import { encodeObject, LinkValue, readObject, type SchemaObject, type TypedObject, type ValueMap } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { type Mailbox, MailboxKey, mailboxAt } from "../src/index.ts";
@@ -25,7 +25,7 @@ const sendSigned = async (mailbox: Mailbox, object: TypedObject, by: SoftwareSig
   return signature;
 };
 
-async function readSigned<F extends ValueMap>(bundle: Bundle, schema: Schema<F>) {
+async function readSigned<F extends ValueMap>(bundle: Bundle, schema: SchemaObject<F>) {
   const signature = await signatures.read(bundle.link, bundle);
   return {
     signature,

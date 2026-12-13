@@ -1,4 +1,4 @@
-import { Bytes } from "@estoc/object";
+import { Bytes, schemaRoot } from "@estoc/object";
 import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
 import { sourceOf, sourceWithLinks } from "./fixtures.ts";
@@ -42,6 +42,19 @@ describe("a page of a set of links", () => {
       blobCount: 31,
     });
     expect(sourcesOf.mock.calls).toEqual([[target, 0, 50, undefined]]);
+  });
+
+  it("holds the schemas held, read as one page of the runtime", async () => {
+    const schemaHeld = new Bytes(Uint8Array.of(4)).link;
+    const withSchema = sourceWithLinks(sourceOf(), { objects: [[schemaRoot.link, schemaHeld]] });
+    const schemas = vi.spyOn(withSchema, "schemas");
+    expect(await readLinkSetPage(withSchema, { schemas: "all" }, undefined)).toEqual({
+      links: [schemaHeld],
+      start: 0,
+      linkCount: 1,
+      blobCount: 1,
+    });
+    expect(schemas.mock.calls).toEqual([[0, 50, undefined]]);
   });
 
   it("holds, read at a count of blobs, the links of the set as it was at that count", async () => {

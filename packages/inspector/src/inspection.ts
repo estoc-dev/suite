@@ -1,13 +1,14 @@
 import {
   type Bytes,
   blobAt,
-  decodeSchema,
   isValueMap,
   type Link,
   LinkValue,
+  problemsOfDocument,
   type Reader,
-  type Schema,
-  type SchemaObject,
+  rootText,
+  SchemaObject,
+  schemaRoot,
   type TypedObject,
   type UntypedObject,
   untypedObjectOf,
@@ -24,10 +25,16 @@ export type NamedSchema =
   | { readonly kind: "absent"; readonly link: Link<unknown> }
   | { readonly kind: "refused"; readonly link: Link<unknown>; readonly error: unknown }
   | {
-      readonly kind: "schema";
-      readonly link: Link<Schema>;
+      readonly kind: "root";
+      readonly link: Link<unknown>;
       readonly title: string;
-      readonly fields: SchemaObject["fields"] | undefined;
+      readonly problems: readonly string[];
+    }
+  | {
+      readonly kind: "schema";
+      readonly link: Link<SchemaObject>;
+      readonly title: string;
+      readonly fields: SchemaObject["fields"];
       readonly problems: readonly string[];
     };
 
@@ -57,19 +64,22 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
   if (blob === undefined) return { kind: "absent", link };
   const object = untypedObjectOf(blob);
   if (object === undefined) return { kind: "bytes", link, blob };
-  const schema = namedSchema(object, await blobAt(reader, object.kind));
+  const schema = await namedSchema(object, reader);
   return { kind: "object", link, blob, data: object.data, links: Array.from(linksAt(object.data, "#")), schema };
 }
 
-function namedSchema({ kind: link, data }: UntypedObject, blob: Bytes<never> | undefined): NamedSchema {
+async function namedSchema({ kind: link, data }: UntypedObject, reader: Reader): Promise<NamedSchema> {
+  if (link === schemaRoot.link)
+    return { kind: "root", link, title: rootText, problems: Array.from(problemsOfDocument(data)) };
+  const blob = await blobAt(reader, link);
   if (blob === undefined) return { kind: "absent", link };
   try {
-    const schema = decodeSchema(blob);
+    const schema = new SchemaObject(blob);
     return {
       kind: "schema",
       link: schema.link,
       title: schema.title,
-      fields: "fields" in schema ? schema.fields : undefined,
+      fields: schema.fields,
       problems: schema.problemsIn(data),
     };
   } catch (error) {

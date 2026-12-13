@@ -8,7 +8,7 @@ import {
   objectFormat,
   readBlob,
   readObject,
-  type Schema,
+  type SchemaObject,
   TypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -38,7 +38,7 @@ const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, at
 });
 
 function messageOf<F extends ValueMap>(
-  schema: Schema<F>,
+  schema: SchemaObject<F>,
   data: NoInfer<F>,
   attachments: Iterable<Bytes<unknown>> = [],
 ) {
@@ -234,7 +234,7 @@ describe("answerCalls", () => {
     });
   }
 
-  const encodedUnder = (schema: Schema, data: ValueMap) =>
+  const encodedUnder = (schema: SchemaObject, data: ValueMap) =>
     new Bytes(objectFormat.encode(new ObjectValue(schema.link, data)));
 
   it.each<[string, Bytes<unknown>, string]>([

@@ -41,6 +41,6 @@ export const heldLinks = heldObjects
 export const storeLists: readonly List[] = [
   listOf(recordedStatementRows, "Records", [descending("place")]),
   listOf(placedBlobs, "Blobs", [descending("place")]),
-  listOf(heldObjects, "Schemas", [ascending("schema"), ascending("object")]),
+  listOf(heldObjects, "Objects", [ascending("schema"), ascending("object")]),
   listOf(heldLinks, "Links", [ascending("target"), ascending("source")]),
 ];

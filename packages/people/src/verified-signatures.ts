@@ -1,6 +1,6 @@
 import { identityKit, type SignatureData, type SignedIdentityData } from "@estoc/identity";
-import { type Bytes, LinkValue, readObjectFitting, type SchemaObject, type TypedObject } from "@estoc/object";
-import { type Collection, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
+import { LinkValue, readObjectFitting, type SchemaObject, type TypedObject } from "@estoc/object";
+import { type Blobs, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, link, schema } from "@estoc/schema";
 
 const { signatures } = identityKit;
@@ -39,14 +39,11 @@ export const verifiedSignaturesOfObject = new NamedFunction(
  * must: a row says nothing of whether the signature is honored, which depends on the identity
  * versions a reader has seen; the reader checks that apart.
  */
-export function verifiedSignaturesOver(links: Collection<Bytes<unknown>>): Rows<VerifiedSignatureData> {
+export function verifiedSignaturesOver(links: Blobs): Rows<VerifiedSignatureData> {
   return links.rowsOfFunction(verifiedSignaturesOfObject);
 }
 
-export function verifiedSignaturesOf(
-  schema: SchemaObject,
-  links: Collection<Bytes<unknown>>,
-): Rows<VerifiedSignatureData> {
+export function verifiedSignaturesOf(schema: SchemaObject, links: Blobs): Rows<VerifiedSignatureData> {
   return verifiedSignaturesOver(
     links.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).linksAt("left"),
   );

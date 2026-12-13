@@ -1,5 +1,4 @@
 import {
-  type Bytes,
   type Closure,
   type Reader,
   readObjectFitting,
@@ -8,7 +7,7 @@ import {
   type UntypedObject,
   type ValueMap,
 } from "@estoc/object";
-import { type Collection, FunctionTable, NamedFunction, type Rows } from "../src/index.ts";
+import { type Blobs, FunctionTable, NamedFunction, type Rows } from "../src/index.ts";
 
 const madeFunctions: NamedFunction<ValueMap>[] = [];
 
@@ -37,7 +36,7 @@ export function functionOverObjects<S extends ValueMap, F extends ValueMap>(
 }
 
 export function rowsOverObjects<S extends ValueMap, F extends ValueMap>(
-  links: Collection<Bytes<unknown>>,
+  links: Blobs,
   objectSchema: SchemaObject<S>,
   rowSchema: SchemaObject<F>,
   rows: (object: TypedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,

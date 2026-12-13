@@ -34,7 +34,7 @@ export function listOf<F extends ValueMap>(
 ): List<F> {
   return {
     name,
-    rowSchema: rows.rowSchema(),
+    rowSchema: rows.rowSchema,
     order,
     async page(snapshot, start, limit) {
       const rowCount = await snapshot.rowCountOf(rows);

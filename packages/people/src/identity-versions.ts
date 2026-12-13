@@ -1,6 +1,6 @@
 import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
-import { type Bytes, type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
-import { type Collection, descending, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
+import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
+import { type Blobs, descending, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
 import type { People, Person } from "./person.ts";
@@ -26,7 +26,7 @@ export const identityVersionsOfObject = new NamedFunction(
   },
 );
 
-export function identityVersionsOver(links: Collection<Bytes<unknown>>): Rows<IdentityVersionData> {
+export function identityVersionsOver(links: Blobs): Rows<IdentityVersionData> {
   return links.rowsOfFunction(identityVersionsOfObject);
 }
 

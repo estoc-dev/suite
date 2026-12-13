@@ -4,6 +4,7 @@ import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { KeptRows } from "./kept-rows.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
+import { type Members, membersTold, rowSchemaOf } from "./members.ts";
 import { fieldOf } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -28,7 +29,7 @@ class RowsOfGroup extends KeptRows<DataOf<typeof rowsOfGroupKind>> {
 
   constructor(object: TypedObject<DataOf<typeof rowsOfGroupKind>>, linked: LinkedObjects) {
     super(object, linked);
-    requireKeyAt(this.rowSchema, object.data.field);
+    requireKeyAt(rowSchemaOf(this.members), object.data.field);
   }
 }
 
@@ -38,18 +39,18 @@ class RowsOfEachGroup extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
   readonly of = "rowsOfEachGroup";
   readonly group: RowsOfGroup;
   readonly rows: RowsExpression;
-  readonly rowSchema: SchemaObject;
+  readonly members: Members;
 
   constructor(object: TypedObject<DataOf<typeof rowsOfEachGroupKind>>, linked: LinkedObjects) {
     super(object, linked);
     const group = linked.rowsAt(object.data.group);
     if (group.of !== "rowsOfGroup")
       throw new Error(
-        `rows are given of each group, and rows of ${group.rowSchema.title} that are those of no group are told for it`,
+        `rows are given of each group, and ${membersTold(group.members)} that are those of no group are told for it`,
       );
     this.group = group;
     this.rows = linked.rowsAt(object.data.rows);
-    this.rowSchema = this.rows.rowSchema;
+    this.members = this.rows.members;
   }
 
   rowsLinkedAt(_field: string): undefined {

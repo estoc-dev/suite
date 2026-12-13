@@ -1,6 +1,6 @@
 import type { RowsExpression } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf, columnsLinkedAt, fieldNamesOf } from "./columns.ts";
+import { columnOf, columnsLinkedAt, fieldNamesOfMembers } from "./columns.ts";
 import { groupsReadBy } from "./expression.ts";
 import type { Statement } from "./statement.ts";
 
@@ -11,7 +11,9 @@ type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
  * order each time they are read. They go by their links last, as a schema may have no field to go by.
  */
 export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement): Sql {
-  const others = fieldNamesOf(rows.rowSchema).filter((name) => by.every(({ object }) => object.data.field !== name));
+  const others = fieldNamesOfMembers(rows.members).filter((name) =>
+    by.every(({ object }) => object.data.field !== name),
+  );
   // why: a column is named with its table, as SQLite may take a name in quotes that no column has for a string.
   const values = [
     ...by.map(({ of, object }) =>

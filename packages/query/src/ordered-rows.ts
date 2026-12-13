@@ -1,7 +1,8 @@
 import type { Link, TypedObject, ValueMap } from "@estoc/object";
+import type { Rows } from "./collection.ts";
+import { membersTold } from "./members.ts";
 import type { OrderedRowData } from "./ordering.ts";
 import type { SnapshotReads } from "./queryable.ts";
-import type { Rows } from "./rows.ts";
 
 export type IndexedRow = ValueMap & { readonly index: number };
 
@@ -20,13 +21,6 @@ export function rowsOrderedAs<F extends ValueMap>(
   });
 }
 
-function rowsOrderedIn<F extends ValueMap>(orderedRows: Rows<OrderedRowData<F>>): Rows<F> {
-  const { ordering, rowSchema } = orderedRows.expression;
-  if (ordering === undefined) throw new Error(`rows of ${rowSchema.title} are not those of one ordering`);
-  // why: the compiler is told what an ordered row links to, and the expression is asked which schema that is.
-  return orderedRows.linksAt("row").rowsOf(ordering.rows.rowSchema) as Rows<ValueMap> as Rows<F>;
-}
-
 /**
  * why: an ordered row holds the link of its row and none of the fields, so the rows are read as the
  * objects those links lead to, and put in the order of the indexes here.
@@ -35,6 +29,7 @@ export async function rowsInOrderOf<F extends ValueMap>(
   reads: SnapshotReads,
   orderedRows: Rows<OrderedRowData<F>>,
 ): Promise<TypedObject<F>[]> {
-  const rows = rowsOrderedIn(orderedRows);
-  return rowsOrderedAs(await reads.rowsOf(orderedRows), await reads.rowsOf(rows));
+  const { ordering, members } = orderedRows.expression;
+  if (ordering === undefined) throw new Error(`${membersTold(members)} are not those of one ordering`);
+  return rowsOrderedAs(await reads.rowsOf(orderedRows), await reads.rowsOf(orderedRows.rowsLinkedAt("row")));
 }

@@ -1,9 +1,9 @@
-import type { TypedObject, ValueMap } from "@estoc/object";
+import type { Bytes, TypedObject, ValueMap } from "@estoc/object";
 import type { Snapshot } from "@estoc/store";
+import type { Collection, Rows } from "./collection.ts";
 import { rowsInOrderOf } from "./ordered-rows.ts";
 import type { OrderedRowData } from "./ordering.ts";
 import type { Queryable, SnapshotReads } from "./queryable.ts";
-import type { Rows } from "./rows.ts";
 
 export class QueryableSnapshot {
   readonly blobCount: number;
@@ -19,8 +19,8 @@ export class QueryableSnapshot {
     return this.#reads.rowsOf(rows);
   }
 
-  rowCountOf<F extends ValueMap>(rows: Rows<F>): Promise<number> {
-    return this.#reads.rowCountOf(rows);
+  rowCountOf(collection: Collection<Bytes<unknown>>): Promise<number> {
+    return this.#reads.rowCountOf(collection);
   }
 
   rowsInOrderOf<F extends ValueMap>(orderedRows: Rows<OrderedRowData<F>>): Promise<TypedObject<F>[]> {

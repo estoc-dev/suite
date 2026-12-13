@@ -11,6 +11,7 @@ import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
+import { rowMembersOf, rowSchemaOf } from "./members.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -37,12 +38,12 @@ const rowsUnnestedAtKind = schema("Rows Unnested At", { rows: link(), field: str
 class RowsUnnestedAt extends DeclaredRows<DataOf<typeof rowsUnnestedAtKind>> {
   readonly of = "rowsUnnestedAt";
   readonly rows: RowsExpression;
-  readonly rowSchema = unnestedRowSchema;
+  readonly members = rowMembersOf(unnestedRowSchema);
 
   constructor(object: TypedObject<DataOf<typeof rowsUnnestedAtKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rows = linked.rowsAt(object.data.rows);
-    requireLinksAt(this.rows.rowSchema, object.data.field);
+    requireLinksAt(rowSchemaOf(this.rows.members), object.data.field);
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {

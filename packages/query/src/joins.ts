@@ -11,6 +11,7 @@ import { type DataOf, link, optional, schema, set, string } from "@estoc/schema"
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
+import { rowMembersOf, rowSchemaOf } from "./members.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -47,11 +48,11 @@ const rowsJoinedAtKind = schema("Rows Joined At", { left: link(), field: string(
 
 class RowsJoinedAt extends RowsJoined<DataOf<typeof rowsJoinedAtKind>> {
   readonly of = "rowsJoinedAt";
-  readonly rowSchema = joinedRowSchema;
+  readonly members = rowMembersOf(joinedRowSchema);
 
   constructor(object: TypedObject<DataOf<typeof rowsJoinedAtKind>>, linked: LinkedObjects) {
     super(object, linked);
-    requireLinkAt(this.left.rowSchema, object.data.field);
+    requireLinkAt(rowSchemaOf(this.left.members), object.data.field);
   }
 }
 
@@ -65,12 +66,12 @@ const rowsJoinedAtClosureOfKind = schema("Rows Joined At Closure Of", { left: li
  */
 abstract class RowsReached extends DeclaredRows<DataOf<typeof rowsJoinedAtLinksOfKind>> {
   readonly left: RowsExpression;
-  readonly rowSchema = joinedRowSchema;
+  readonly members = rowMembersOf(joinedRowSchema);
 
   constructor(object: TypedObject<DataOf<typeof rowsJoinedAtLinksOfKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.left = linked.rowsAt(object.data.left);
-    requireLinkAt(this.left.rowSchema, object.data.field);
+    requireLinkAt(rowSchemaOf(this.left.members), object.data.field);
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {
@@ -124,18 +125,19 @@ abstract class RowsJoinedBySame extends RowsJoined<DataOf<typeof rowsJoinedWhere
     this.same = object.data.same.map((sameFields) => linked.objectAt(sameFields, sameFieldsSchema));
     if (this.same.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
-    for (const { data } of this.same) requireFieldsJoined(this.left.rowSchema, this.right.rowSchema, data);
+    const [left, right] = [rowSchemaOf(this.left.members), rowSchemaOf(this.right.members)];
+    for (const { data } of this.same) requireFieldsJoined(left, right, data);
   }
 }
 
 class RowsJoinedWhere extends RowsJoinedBySame {
   readonly of = "rowsJoinedWhere";
-  readonly rowSchema = joinedRowSchema;
+  readonly members = rowMembersOf(joinedRowSchema);
 }
 
 class RowsLeftJoinedWhere extends RowsJoinedBySame {
   readonly of = "rowsLeftJoinedWhere";
-  readonly rowSchema = leftJoinedRowSchema;
+  readonly members = rowMembersOf(leftJoinedRowSchema);
 }
 
 export type { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };

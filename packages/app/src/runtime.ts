@@ -161,10 +161,10 @@ export class Runtime {
       }),
       answerTo(objectsCall, async ({ schema, start, limit, blobCount }) => {
         const objects = heldBlobs.rowsOf(new SchemaObject(await readBlob(reader, schema.link)));
-        return linkPageOf(await snapshotOf(blobCount), heldBlobs.rowsJoinedAt("link", objects), "right", start, limit);
+        return linkPageOf(await snapshotOf(blobCount), objects.linkRows(), "link", start, limit);
       }),
       answerTo(schemasCall, async ({ start, limit, blobCount }) => {
-        const rows = heldObjects.rowsWhere("schema", new LinkValue(schemaRoot.link));
+        const rows = heldObjects.objectRows().rowsWhere("schema", new LinkValue(schemaRoot.link));
         return linkPageOf(await snapshotOf(blobCount), rows, "object", start, limit);
       }),
       answerTo(sourcesCall, async ({ target, start, limit, blobCount }) => {

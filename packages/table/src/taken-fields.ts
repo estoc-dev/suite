@@ -1,6 +1,6 @@
 import type { RowsExpression, TakenField } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf, fieldNamesOf } from "./columns.ts";
+import { columnOf, fieldNamesOfMembers } from "./columns.ts";
 import { groupsReadBy } from "./expression.ts";
 import type { Statement } from "./statement.ts";
 
@@ -25,7 +25,7 @@ function columnsTakenBy(expression: RowsTaken, takenField: TakenField): Sql[] {
   if (rowsLinked === undefined) return [columnTaken];
   return [
     columnTaken,
-    ...fieldNamesOf(rowsLinked.rowSchema).map(
+    ...fieldNamesOfMembers(rowsLinked.members).map(
       (fieldName) => sql`read.${columnOf(...fieldNames, fieldName)} AS ${columnOf(rowField, fieldName)}`,
     ),
   ];
@@ -37,5 +37,19 @@ export function sqlRowsTaken(expression: RowsTaken, statement: Statement): Sql {
     ...statement.keysOf(groupsReadBy(expression), verbatim("read")),
   ];
   // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows)} read`;
+}
+
+type LinksAt = Extract<RowsExpression, { readonly of: "linksAt" }>;
+
+export function sqlLinksAt(expression: LinksAt, statement: Statement): Sql {
+  const { field } = expression.object.data;
+  const columns = [
+    sql`read.${columnOf(field)} AS ${columnOf()}`,
+    ...fieldNamesOfMembers(expression.members).map(
+      (fieldName) => sql`read.${columnOf(field, fieldName)} AS ${columnOf(fieldName)}`,
+    ),
+    ...statement.keysOf(groupsReadBy(expression), verbatim("read")),
+  ];
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows)} read`;
 }

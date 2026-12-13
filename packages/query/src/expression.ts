@@ -9,8 +9,8 @@ import type {
 } from "./joins.ts";
 import type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
-import type { RowsOfFunction, RowsOfObjects, RowsOfSchema } from "./rows-of-links.ts";
-import type { RowsTaking } from "./taken-fields.ts";
+import type { LinkRows, ObjectRows, ObjectsOf, RowsOfFunction, RowsOfSchema } from "./rows-of-links.ts";
+import type { LinksAt, RowsTaking } from "./taken-fields.ts";
 import type { RowsUnnestedAt } from "./unnesting.ts";
 
 export type RowsExpression =
@@ -18,7 +18,10 @@ export type RowsExpression =
   | PlacedBlobs
   | RowsOfSchema
   | RowsOfFunction
-  | RowsOfObjects
+  | ObjectsOf
+  | ObjectRows
+  | LinkRows
+  | LinksAt
   | RowsWhere
   | RowsTaking
   | RowsUnion

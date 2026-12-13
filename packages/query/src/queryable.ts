@@ -1,11 +1,11 @@
-import type { TypedObject, ValueMap } from "@estoc/object";
+import type { Bytes, TypedObject, ValueMap } from "@estoc/object";
 import type { Snapshot, Store } from "@estoc/store";
-import type { Rows } from "./rows.ts";
+import type { Collection, Rows } from "./collection.ts";
 
 export interface SnapshotReads {
   rowsOf<F extends ValueMap>(rows: Rows<F>): Promise<TypedObject<F>[]>;
 
-  rowCountOf<F extends ValueMap>(rows: Rows<F>): Promise<number>;
+  rowCountOf(collection: Collection<Bytes<unknown>>): Promise<number>;
 }
 
 export interface Queryable {

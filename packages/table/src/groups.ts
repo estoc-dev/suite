@@ -1,6 +1,6 @@
 import type { RowsOfEachGroup, RowsOfGroup, RowsUnion } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf, columnsBesideLinkAt, fieldNamesOf } from "./columns.ts";
+import { columnOf, columnsBesideLinkAt, fieldNamesOfMembers } from "./columns.ts";
 import { groupsReadBy } from "./expression.ts";
 import type { Statement } from "./statement.ts";
 
@@ -14,7 +14,7 @@ type RowsPutTogether = RowsUnion | RowsOfEachGroup;
 
 const columnsPutTogetherBy = (rows: RowsPutTogether): Sql[] => [
   columnOf(),
-  ...fieldNamesOf(rows.rowSchema).flatMap((fieldName) => [
+  ...fieldNamesOfMembers(rows.members).flatMap((fieldName) => [
     columnOf(fieldName),
     ...columnsBesideLinkAt(rows, fieldName),
   ]),

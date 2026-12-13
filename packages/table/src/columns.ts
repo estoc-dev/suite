@@ -1,8 +1,11 @@
 import type { SchemaObject } from "@estoc/object";
-import type { RowsExpression } from "@estoc/query";
+import type { Members, RowsExpression } from "@estoc/query";
 import { quoted, type Sql, sql } from "@estoc/store/sqlite";
 
 export const fieldNamesOf = ({ fields }: SchemaObject): string[] => Object.keys(fields);
+
+export const fieldNamesOfMembers = (members: Members): string[] =>
+  members.of === "rows" ? fieldNamesOf(members.rowSchema) : [];
 
 /**
  * - why: named by the array of the fields that lead from the row to the value, an empty one for the link of
@@ -18,14 +21,16 @@ export const columnOf = (...fieldNames: readonly string[]): Sql => quoted(column
 export function columnsBesideLinkAt(rows: RowsExpression, field: string): Sql[] {
   const rowsLinked = rows.rowsLinkedAt(field);
   if (rowsLinked === undefined) return [];
-  return fieldNamesOf(rowsLinked.rowSchema).map((fieldName) => columnOf(field, fieldName));
+  return fieldNamesOfMembers(rowsLinked.members).map((fieldName) => columnOf(field, fieldName));
 }
 
 /**
  * why: the fields of a row linked to go beside its link, so what takes a field of it, or reads the rows
  * linked to, reads them of the same statement.
  */
-export const columnsLinkedAt = (linkName: string, { rowSchema }: RowsExpression, row: Sql): Sql[] => [
+export const columnsLinkedAt = (linkName: string, { members }: RowsExpression, row: Sql): Sql[] => [
   sql`${row}.${columnOf()} AS ${columnOf(linkName)}`,
-  ...fieldNamesOf(rowSchema).map((fieldName) => sql`${row}.${columnOf(fieldName)} AS ${columnOf(linkName, fieldName)}`),
+  ...fieldNamesOfMembers(members).map(
+    (fieldName) => sql`${row}.${columnOf(fieldName)} AS ${columnOf(linkName, fieldName)}`,
+  ),
 ];

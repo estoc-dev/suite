@@ -1,6 +1,7 @@
 import { type Bytes, blobsOf, type SchemaObject, TypedObject, type ValueMap } from "@estoc/object";
 import type { RowsExpression } from "./expression.ts";
 import type { LinkedObjects } from "./linked-objects.ts";
+import type { Members } from "./members.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
 /**
@@ -12,7 +13,7 @@ import type { RowsOrderedBy } from "./ordering.ts";
  */
 export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
-  abstract readonly rowSchema: SchemaObject;
+  abstract readonly members: Members;
   readonly object: TypedObject<D>;
   readonly #linked: LinkedObjects;
 

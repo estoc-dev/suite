@@ -1,4 +1,4 @@
-import { type Bytes, namedSchemaOf } from "@estoc/object";
+import { type Bytes, untypedObjectOf } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { recordSchema } from "./record.ts";
 
@@ -11,9 +11,9 @@ import { recordSchema } from "./record.ts";
  */
 export function* sendableBlobs<Blob extends Bytes<unknown>>(blobs: Iterable<Blob>): Generator<Blob> {
   for (const blob of blobs) {
-    const namedSchema = namedSchemaOf(blob);
-    if (namedSchema === secretSchema.link) throw new Error(`${blob.link} is a Secret, which is not sent`);
-    if (namedSchema === recordSchema.link) throw new Error(`${blob.link} is a Record, which is not sent`);
+    const kind = untypedObjectOf(blob)?.kind;
+    if (kind === secretSchema.link) throw new Error(`${blob.link} is a Secret, which is not sent`);
+    if (kind === recordSchema.link) throw new Error(`${blob.link} is a Record, which is not sent`);
     yield blob;
   }
 }

@@ -1,4 +1,4 @@
-import { Bytes, type Link, schemaOf } from "@estoc/object";
+import { Bytes, type Link, UntypedObject } from "@estoc/object";
 import { encode, Tokenizer, Type } from "cborg";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
@@ -29,7 +29,7 @@ export class Bundle {
 
 function checkRoot(root: Bytes<unknown>): void {
   try {
-    schemaOf(root);
+    new UntypedObject(root);
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }

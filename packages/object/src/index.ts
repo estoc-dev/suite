@@ -6,15 +6,14 @@ export {
   blobAt,
   blobsOf,
   encodeObject,
-  namedSchemaOf,
-  objectValueOf,
   type Reader,
   readBlob,
   readObject,
   readObjectFitting,
   readObjectNaming,
-  schemaOf,
   TypedObject,
+  UntypedObject,
+  untypedObjectOf,
 } from "./object.ts";
 export {
   hasLoneSurrogate,

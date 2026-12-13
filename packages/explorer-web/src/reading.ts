@@ -1,5 +1,5 @@
 import type { InspectedObject } from "@estoc/inspector";
-import { type Implementations, type Link, type Reader, type Schema, TypedObject } from "@estoc/object";
+import { type Implementations, type Reader, TypedObject } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 
 export interface ReadingAs<T> {
@@ -19,7 +19,7 @@ export async function readingOf(
   readings: readonly ReadingAs<unknown>[],
 ): Promise<Reading | undefined> {
   for (const as of readings) {
-    const implementation = as.implementations.implementationOf(object.schema.link as Link<Schema>);
+    const implementation = as.implementations.implementationOf(object.schema.link);
     if (implementation === undefined) continue;
     try {
       return {

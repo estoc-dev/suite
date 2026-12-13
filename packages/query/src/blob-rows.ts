@@ -1,4 +1,4 @@
-import { type Bytes, encodeObject, LinkValue, namedSchemaOf, type Schema, type TypedObject } from "@estoc/object";
+import { type Bytes, encodeObject, LinkValue, type TypedObject, untypedObjectOf } from "@estoc/object";
 import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import { LinkedObjects } from "./linked-objects.ts";
@@ -28,19 +28,19 @@ export const placedBlobSchema = schema("Placed Blob", {
   blob: link(),
   place: integer(),
   size: integer(),
-  schema: optional(link<Schema>()),
+  schema: optional(link()),
 });
 
 export type PlacedBlobData = DataOf<typeof placedBlobSchema>;
 
 /** must: `place` is the place of `blob` among the blobs of the store that holds it. */
 export function placedBlobOf(blob: Bytes<unknown>, place: number): TypedObject<PlacedBlobData> {
-  const schemaNamed = namedSchemaOf(blob);
+  const kind = untypedObjectOf(blob)?.kind;
   return encodeObject(placedBlobSchema, {
     blob: new LinkValue(blob.link),
     place,
     size: blob.bytes.length,
-    ...(schemaNamed === undefined ? {} : { schema: new LinkValue(schemaNamed) }),
+    ...(kind === undefined ? {} : { schema: new LinkValue(kind) }),
   });
 }
 

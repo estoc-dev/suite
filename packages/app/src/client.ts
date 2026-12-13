@@ -117,7 +117,7 @@ export class Client implements Reader {
     return { ...counts, rows: rows.map((row) => new TypedObject(row, list.rowSchema)) };
   }
 
-  async objectsOf(schema: Link<Schema>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
+  async objectsOf(schema: Link<unknown>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, blobCount);
     return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), ...span }));
   }

@@ -1,4 +1,4 @@
-import { type Bytes, type Link, type ObjectValue, objectFormat, objectValueOf, type ValueMap } from "@estoc/object";
+import { type Bytes, type Link, objectFormat, UntypedObject, untypedObjectOf, type ValueMap } from "@estoc/object";
 import { type CurveScheme, ed25519, eip191, solanaOffchain } from "../src/index.ts";
 
 export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
@@ -15,11 +15,11 @@ export function blobOf({ link, blobs }: LinkWithBlobs): Bytes<never> {
   return found as Bytes<never>;
 }
 
-export const dataOf = (read: LinkWithBlobs): ValueMap => objectValueOf(blobOf(read)).data;
+export const dataOf = (read: LinkWithBlobs): ValueMap => new UntypedObject(blobOf(read)).data;
 
 export function schemaLinkOf(read: LinkWithBlobs): Link<unknown> {
-  const { schema } = objectValueOf(blobOf(read));
-  return typeof schema === "string" ? schema : read.link;
+  const { kind } = new UntypedObject(blobOf(read));
+  return typeof kind === "string" ? kind : read.link;
 }
 
 export function closure(link: Link<unknown>, blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Set<Link<unknown>> {
@@ -28,13 +28,9 @@ export function closure(link: Link<unknown>, blobs: ReadonlyMap<Link<unknown>, B
     const blob = blobs.get(next);
     if (blob === undefined) continue;
     // why: as in the closure a store gathers, a blob that is not an object links to nothing.
-    let value: ObjectValue;
-    try {
-      value = objectValueOf(blob);
-    } catch {
-      continue;
-    }
-    for (const linked of objectFormat.links(value)) reached.add(linked);
+    const object = untypedObjectOf(blob);
+    if (object === undefined) continue;
+    for (const linked of objectFormat.links(object)) reached.add(linked);
   }
   return reached;
 }

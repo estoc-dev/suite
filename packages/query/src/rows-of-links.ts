@@ -1,11 +1,4 @@
-import {
-  encodeObject,
-  type LinkValue,
-  type Schema,
-  type SchemaObject,
-  type TypedObject,
-  type ValueMap,
-} from "@estoc/object";
+import { encodeObject, type LinkValue, type SchemaObject, type TypedObject, type ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
@@ -56,7 +49,7 @@ class RowsOfFunction extends RowsOfLinks<DataOf<typeof rowsOfFunctionKind>> {
   }
 }
 
-export const heldObjectSchema = schema("Held Object", { schema: link<Schema>(), object: link() });
+export const heldObjectSchema = schema("Held Object", { schema: link(), object: link() });
 
 export type HeldObjectData = DataOf<typeof heldObjectSchema>;
 

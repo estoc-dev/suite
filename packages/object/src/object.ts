@@ -3,22 +3,39 @@ import { Bytes, type Link } from "./link.ts";
 import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 import type { Schema } from "./schema.ts";
 
-export class TypedObject<F extends ValueMap = ValueMap> extends Bytes<TypedObject<F>> {
+export class UntypedObject extends Bytes<UntypedObject> {
+  readonly kind: Link<unknown>;
+  readonly data: ValueMap;
+
+  constructor(blob: Bytes<unknown>) {
+    super(blob.bytes);
+    const { kind, data } = decodedBlobOf(blob);
+    this.kind = kind;
+    this.data = data;
+  }
+}
+
+export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined {
+  try {
+    return new UntypedObject(blob);
+  } catch {
+    return undefined;
+  }
+}
+
+export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {
+  declare readonly link: Link<TypedObject<F>>;
+  declare readonly data: F;
   readonly schema: Schema<F>;
-  readonly data: F;
 
   constructor(blob: Bytes<TypedObject<F>>, schema: Schema<F>) {
-    super(blob.bytes);
-    const decoded = decodedBlobOf(blob);
-    const { object } = decoded;
-    if (object.schema !== schema.link)
-      throw new Error(`the object is written to ${object.schema}, not to ${schema.link}`);
-    if (!decoded.hasValidData) {
-      schema.validate(object.data);
-      decoded.hasValidData = true;
+    super(blob);
+    if (this.kind !== schema.link) throw new Error(`the object is written to ${this.kind}, not to ${schema.link}`);
+    if (!validatedData.has(this.data)) {
+      schema.validate(this.data);
+      validatedData.add(this.data);
     }
     this.schema = schema;
-    this.data = object.data as F;
   }
 }
 
@@ -27,41 +44,22 @@ export interface Reader {
   get(link: Link<unknown>): Bytes<unknown> | undefined | Promise<Bytes<unknown> | undefined>;
 }
 
-interface DecodedBlob {
-  readonly object: ObjectValue;
-  /** why: the object names one schema, so whether its data fits is settled by the blob, whoever asks. */
-  hasValidData: boolean;
-}
-
 /**
  * - why: a link names one blob, which does not change, so nothing kept here goes stale.
  * - why: a blob counts for the length of its bytes, as what it decodes to may hold most of them.
  */
-const decodedBlobs = new LRUCache<Link<unknown>, DecodedBlob>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
+const decodedBlobs = new LRUCache<Link<unknown>, ObjectValue>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
 
-function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedBlob {
+function decodedBlobOf({ link, bytes }: Bytes<unknown>): ObjectValue {
   const kept = decodedBlobs.get(link);
   if (kept !== undefined) return kept;
-  const decoded = { object: objectFormat.decode(bytes), hasValidData: false };
+  const decoded = objectFormat.decode(bytes);
   decodedBlobs.set(link, decoded, { size: bytes.byteLength });
   return decoded;
 }
 
-export function objectValueOf(blob: Bytes<unknown>): ObjectValue {
-  return decodedBlobOf(blob).object;
-}
-
-export function schemaOf(blob: Bytes<unknown>): Link<Schema> {
-  return objectValueOf(blob).schema as Link<Schema>;
-}
-
-export function namedSchemaOf(blob: Bytes<unknown>): Link<Schema> | undefined {
-  try {
-    return schemaOf(blob);
-  } catch {
-    return undefined;
-  }
-}
+/** why: data decoded of a blob is of the one kind the blob names, so whether it fits is settled once, whoever asks. */
+const validatedData = new WeakSet<ValueMap>();
 
 export function encodeObject<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): TypedObject<F> {
   return new TypedObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
@@ -107,7 +105,7 @@ export async function readObjectNaming<F extends ValueMap>(
   schema: Schema<F>,
 ): Promise<TypedObject<F> | undefined> {
   const blob = await readBlob(reader, link);
-  return namedSchemaOf(blob) === schema.link ? new TypedObject(blob, schema) : undefined;
+  return untypedObjectOf(blob)?.kind === schema.link ? new TypedObject(blob, schema) : undefined;
 }
 
 export async function readObjectFitting<F extends ValueMap>(
@@ -116,6 +114,7 @@ export async function readObjectFitting<F extends ValueMap>(
   schema: Schema<F>,
 ): Promise<TypedObject<F> | undefined> {
   const blob = await readBlob(reader, link);
-  if (namedSchemaOf(blob) !== schema.link) return undefined;
-  return schema.problemsIn(objectValueOf(blob).data).length === 0 ? new TypedObject(blob, schema) : undefined;
+  const object = untypedObjectOf(blob);
+  if (object?.kind !== schema.link) return undefined;
+  return schema.problemsIn(object.data).length === 0 ? new TypedObject(blob, schema) : undefined;
 }

@@ -3,12 +3,12 @@ import {
   decodeSchemaObject,
   type Link,
   linksIn,
-  namedSchemaOf,
   type Reader,
   readBlob,
   rootSchema,
   type SchemaObject,
   TypedObject,
+  untypedObjectOf,
   type ValueMap,
 } from "@estoc/object";
 import { kindsOfBlobRows } from "./blob-rows.ts";
@@ -37,8 +37,8 @@ const kindsOfRows: {
   ...kindsOfGroupRows,
 };
 
-const kindOfSchema = (schemaNamed: Link<unknown> | undefined): KindOfRows<RowsExpression> | undefined =>
-  Object.values(kindsOfRows).find(({ schema }) => schema.link === schemaNamed);
+const kindOfSchema = (kind: Link<unknown> | undefined): KindOfRows<RowsExpression> | undefined =>
+  Object.values(kindsOfRows).find(({ schema }) => schema.link === kind);
 
 /**
  * why: a blob that is none of what is told apart here is left out and not refused, as the rows of the kind
@@ -54,12 +54,12 @@ async function objectsLinkedBy(
   const schemas: SchemaObject[] = [];
   for (const link of linksIn(data)) {
     const blob = await readBlob(reader, link);
-    const schemaNamed = namedSchemaOf(blob);
-    const kind = kindOfSchema(schemaNamed);
-    const schemaLinked = schemasLinked.find((schema) => schema.link === schemaNamed);
+    const objectKind = untypedObjectOf(blob)?.kind;
+    const kind = kindOfSchema(objectKind);
+    const schemaLinked = schemasLinked.find((schema) => schema.link === objectKind);
     if (kind !== undefined) rows.push(await rowsOfKind(reader, kind, blob));
     else if (schemaLinked !== undefined) objects.push(new TypedObject(blob, schemaLinked));
-    else if (schemaNamed === rootSchema.link) schemas.push(decodeSchemaObject(blob));
+    else if (objectKind === rootSchema.link) schemas.push(decodeSchemaObject(blob));
   }
   return new LinkedObjects(rows, objects, schemas);
 }
@@ -70,7 +70,7 @@ function rowsOfKind(reader: Reader, kind: KindOfRows<RowsExpression>, blob: Byte
 
 export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Rows<ValueMap>> {
   const blob = await readBlob(reader, link);
-  const kind = kindOfSchema(namedSchemaOf(blob));
+  const kind = kindOfSchema(untypedObjectOf(blob)?.kind);
   if (kind === undefined) throw new Error(`the blob at ${link} is no object of a schema that declares rows`);
   return new Rows(await rowsOfKind(reader, kind, blob));
 }

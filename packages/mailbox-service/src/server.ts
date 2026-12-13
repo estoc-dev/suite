@@ -1,6 +1,6 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
-import { type Link, readBlob, readObject, schemaOf, type TypedObject } from "@estoc/object";
+import { type Link, readBlob, readObject, type TypedObject, UntypedObject } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Accounts } from "./accounts.ts";
@@ -104,7 +104,8 @@ class MailboxService {
   async #acceptOffer(request: Request, id: string): Promise<Response> {
     const offer = id as Link<TypedObject>;
     const reading = await this.#tasks.reading();
-    if (schemaOf(await readBlob(reading, offer)) === accountOfferSchema.link) return this.#openAccount(request, offer);
+    if (new UntypedObject(await readBlob(reading, offer)).kind === accountOfferSchema.link)
+      return this.#openAccount(request, offer);
     return this.#openMailbox(request, await readObject(reading, offer, mailboxOfferSchema));
   }
 

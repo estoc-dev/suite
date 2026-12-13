@@ -5,7 +5,7 @@ import {
   readBlob,
   readObject,
   type Schema,
-  schemaOf,
+  UntypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { type Call, type CallKind, callSchema, replySchema } from "./call.ts";
@@ -79,7 +79,7 @@ function answerEach(channel: Channel, attachResult: AttachResult): Promise<void>
 }
 
 export function answerCalls(channel: Channel, answers: Iterable<Answer>): Promise<void> {
-  const answersBySchema = new Map<Link<Schema>, Answer>();
+  const answersBySchema = new Map<Link<unknown>, Answer>();
   for (const answer of answers) {
     const { parametersSchema } = answer;
     if (answersBySchema.has(parametersSchema))
@@ -87,9 +87,9 @@ export function answerCalls(channel: Channel, answers: Iterable<Answer>): Promis
     answersBySchema.set(parametersSchema, answer);
   }
   return answerEach(channel, async (call, reply) => {
-    const schema = schemaOf(await readBlob(call.attachments, call.data.parameters.link));
-    const answer = answersBySchema.get(schema);
-    if (answer === undefined) throw new Error(`no call takes parameters written to ${schema}`);
+    const { kind } = new UntypedObject(await readBlob(call.attachments, call.data.parameters.link));
+    const answer = answersBySchema.get(kind);
+    if (answer === undefined) throw new Error(`no call takes parameters written to ${kind}`);
     return answer.attachResult(call, reply);
   });
 }

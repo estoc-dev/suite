@@ -3,11 +3,11 @@ import {
   blobAt,
   blobsOf,
   type Link,
-  type ObjectValue,
   objectFormat,
-  objectValueOf,
   type Reader,
   type TypedObject,
+  UntypedObject,
+  untypedObjectOf,
 } from "@estoc/object";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
@@ -56,7 +56,7 @@ export function recordsOf(
       throw new RefusedBatch(`${statement} is recorded but is not among the blobs of the batch`);
     }
     try {
-      objectValueOf(blob);
+      new UntypedObject(blob);
     } catch (cause) {
       throw new RefusedBatch(`${statement} is recorded but is not an object`, { cause });
     }
@@ -75,13 +75,8 @@ export function hashedBatchWith(
 }
 
 export function linksIn(blob: Bytes<unknown>): Iterable<Link<unknown>> {
-  let object: ObjectValue;
-  try {
-    object = objectValueOf(blob);
-  } catch {
-    return [];
-  }
-  return objectFormat.links(object);
+  const object = untypedObjectOf(blob);
+  return object === undefined ? [] : objectFormat.links(object);
 }
 
 export async function closureIn(

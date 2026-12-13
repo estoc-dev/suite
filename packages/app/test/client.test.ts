@@ -7,8 +7,8 @@ import {
   LinkValue,
   readBlob,
   readObjectNaming,
-  rootSchema,
   type SchemaObject,
+  schemaRoot,
   TypedObject,
   type UntypedObject,
   type ValueMap,
@@ -109,9 +109,9 @@ describe("a client of a runtime", () => {
         blob: new LinkValue(noteSchema.link),
         place: 2,
         size: noteSchema.bytes.length,
-        schema: new LinkValue(rootSchema.link),
+        schema: new LinkValue(schemaRoot.link),
       },
-      { blob: new LinkValue(rootSchema.link), place: 1, size: rootSchema.bytes.length },
+      { blob: new LinkValue(schemaRoot.link), place: 1, size: schemaRoot.bytes.length },
     ]);
   });
 
@@ -175,7 +175,7 @@ describe("a client of a runtime", () => {
   it("fails a page at a count of more blobs than the store holds", async () => {
     const client = clientOf(await queryableOfNote());
     await expect(client.page("Blobs", 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
-    await expect(client.objectsOf(rootSchema.link, 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
+    await expect(client.objectsOf(schemaRoot.link, 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
     await expect(client.sourcesOf(image.link, 0, 10, 5)).rejects.toThrow("it holds 4, fewer than 5");
   });
 
@@ -256,7 +256,7 @@ describe("a client of a runtime", () => {
     expect(page).toMatchObject({ start: 0, rowCount: 2, blobCount: 4 });
     expect(objectPairsIn(page.rows)).toEqual(
       sortedPairs([
-        [rootSchema.link, noteSchema.link],
+        [schemaRoot.link, noteSchema.link],
         [noteSchema.link, note.link],
       ]),
     );
@@ -267,7 +267,7 @@ describe("a client of a runtime", () => {
     expect(page).toMatchObject({ start: 0, rowCount: 3, blobCount: 4 });
     expect(linkPairsIn(page.rows)).toEqual(
       sortedPairs([
-        [rootSchema.link, noteSchema.link],
+        [schemaRoot.link, noteSchema.link],
         [noteSchema.link, note.link],
         [image.link, note.link],
       ]),
@@ -306,15 +306,15 @@ describe("a client of a runtime", () => {
     await queryable.store.commit({ roots: [otherSchema.link], blobs: [otherSchema] });
     const client = clientOf(queryable);
     const objects = [otherSchema.link, noteSchema.link].sort();
-    expect(await client.objectsOf(rootSchema.link, 0, 10)).toEqual({
+    expect(await client.objectsOf(schemaRoot.link, 0, 10)).toEqual({
       start: 0,
       linkCount: 2,
       blobCount: 5,
       links: objects,
     });
-    expect(await client.objectsOf(rootSchema.link, 1, 10)).toMatchObject({ start: 1, links: objects.slice(1) });
-    expect(await client.objectsOf(rootSchema.link, -1, 10)).toMatchObject({ start: 1, links: objects.slice(1) });
-    expect(await client.objectsOf(rootSchema.link, 0, 1)).toMatchObject({ linkCount: 2, links: objects.slice(0, 1) });
+    expect(await client.objectsOf(schemaRoot.link, 1, 10)).toMatchObject({ start: 1, links: objects.slice(1) });
+    expect(await client.objectsOf(schemaRoot.link, -1, 10)).toMatchObject({ start: 1, links: objects.slice(1) });
+    expect(await client.objectsOf(schemaRoot.link, 0, 1)).toMatchObject({ linkCount: 2, links: objects.slice(0, 1) });
   });
 
   it("reads no object for a schema that no object held is written to", async () => {
@@ -335,7 +335,7 @@ describe("a client of a runtime", () => {
       blobCount: 4,
       links: [note.link],
     });
-    expect(await client.sourcesOf(rootSchema.link, 0, 10)).toMatchObject({ linkCount: 1, links: [noteSchema.link] });
+    expect(await client.sourcesOf(schemaRoot.link, 0, 10)).toMatchObject({ linkCount: 1, links: [noteSchema.link] });
     expect(await client.sourcesOf(note.link, 0, 10)).toEqual({ start: 0, linkCount: 0, blobCount: 4, links: [] });
   });
 

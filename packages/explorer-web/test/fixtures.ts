@@ -5,7 +5,6 @@ import {
   type Link,
   LinkValue,
   type Reader,
-  type Schema,
   type SchemaObject,
   UntypedObject,
   type ValueMap,
@@ -109,8 +108,8 @@ export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly By
 
 export interface GivenAction {
   readonly requestSchema: SchemaObject;
-  readonly resultSchema: Schema;
-  readonly targetSchemas?: { readonly [field: string]: Schema };
+  readonly resultSchema: SchemaObject;
+  readonly targetSchemas?: { readonly [field: string]: SchemaObject };
   perform(request: ValueMap): Promise<{ result: ValueMap; commits: Link<unknown>[] }>;
 }
 

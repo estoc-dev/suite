@@ -5,7 +5,7 @@ import {
   type Link,
   LinkValue,
   type Reader,
-  type Schema,
+  type SchemaObject,
   TypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -15,7 +15,7 @@ export interface Message<F extends ValueMap> {
   readonly attachments: Reader;
 }
 
-export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: Schema<F>): Message<F> {
+export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: SchemaObject<F>): Message<F> {
   const bundle = decodeBundle(message);
   return { data: new TypedObject(bundle.root, schema).data, attachments: bundle };
 }
@@ -28,7 +28,7 @@ export type Attach = <T>(root: Link<T>, blobs: Iterable<Bytes<unknown>>) => Link
 
 export function attachObject<F extends ValueMap>(
   attach: Attach,
-  schema: Schema<F>,
+  schema: SchemaObject<F>,
   data: NoInfer<F>,
 ): LinkValue<TypedObject<F>> {
   const object = encodeObject(schema, data);
@@ -47,7 +47,7 @@ export class MessageWriter {
     return new LinkValue(root);
   };
 
-  encode<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): Uint8Array<ArrayBuffer> {
+  encode<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): Uint8Array<ArrayBuffer> {
     const object = encodeObject(schema, data);
     return encodeBundle(object.link, [object, ...this.#attachments]);
   }

@@ -1,4 +1,4 @@
-import { isLink, type Link, type Schema } from "@estoc/object";
+import { isLink, type Link, type SchemaObject } from "@estoc/object";
 
 /**
  * why: a link from one page to another of the same list carries the `blobCount` of the page it is on,
@@ -33,7 +33,7 @@ export interface FilledField {
  * place, not on each visit, so a form that was shown is as it was left on going back to it.
  */
 export interface ActionPlace {
-  readonly action: Link<Schema>;
+  readonly action: Link<SchemaObject>;
   readonly filledField?: FilledField;
 }
 

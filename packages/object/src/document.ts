@@ -45,7 +45,7 @@ export function typeNameOf(field: Field): string {
 /**
  * - why: no data is checked against the title; it sets apart two schemas of the same fields.
  * - why: a link field does not name the schema of what it links to, so that a reader checks data
- *   with the schema and its root schema alone.
+ *   with the schema alone.
  * - must: a field says no bounds, lengths or fixed values; the program that reads the object checks
  *   those.
  */
@@ -55,8 +55,8 @@ export type SchemaDocument = {
 };
 
 /**
- * - why: a schema links to the schema it is written to, and a blob cannot hold its own link, so the
- *   last of them is a name and no object.
+ * - why: an object links to its kind, and a blob cannot hold its own link, so the kind of every schema
+ *   object is a text and no object.
  * - why: how a schema is read is not told here, since a change to any byte of this gives every schema
  *   and object another link.
  * - must: a change that gives a schema already written another meaning, in place of refusing it,

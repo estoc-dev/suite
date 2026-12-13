@@ -7,7 +7,7 @@ import {
   type Reader,
   readBlob,
   readObject,
-  type Schema,
+  type SchemaObject,
   TypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -55,7 +55,7 @@ export interface ActionDescription extends Omit<ActionData, "targets"> {
 const readData = <F extends ValueMap>(
   reader: Reader,
   links: readonly LinkValue<TypedObject<F>>[],
-  schema: Schema<F>,
+  schema: SchemaObject<F>,
 ): Promise<F[]> => Promise.all(links.map(async ({ link }) => (await readObject(reader, link, schema)).data));
 
 const linkPageOf = ({ links, ...counts }: LinkPageData): LinkPage => ({
@@ -149,7 +149,7 @@ export class Client implements Reader {
   }
 
   async perform<Q extends ValueMap, R extends ValueMap>(
-    action: { readonly requestSchema: Schema<Q>; readonly resultSchema: Schema<R> },
+    action: { readonly requestSchema: SchemaObject<Q>; readonly resultSchema: SchemaObject<R> },
     request: NoInfer<Q>,
   ): Promise<ActionOutcome<R>> {
     const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));

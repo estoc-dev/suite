@@ -5,7 +5,6 @@ import {
   AbsentBlob,
   Bytes,
   blobsOf,
-  decodeSchemaObject,
   encodeObject,
   encodeSchema,
   type Link,
@@ -15,7 +14,7 @@ import {
   readObject,
   readObjectFitting,
   readObjectNaming,
-  type Schema,
+  SchemaObject,
   TypedObject,
   UntypedObject,
   untypedObjectOf,
@@ -51,7 +50,7 @@ const malformed: [string, Bytes<never>][] = [
 ];
 
 describe("an object", () => {
-  it.each<[string, Schema, ValueMap]>([
+  it.each<[string, SchemaObject, ValueMap]>([
     ["fields", login, greeting],
     [
       "fields of every kind",
@@ -101,7 +100,7 @@ describe("an object", () => {
   });
 
   it("takes no link to anything for a field whose link is to one kind, which the compiler checks", () => {
-    const receipt = encodeSchema<{ readonly login: LinkValue<Schema> }>({
+    const receipt = encodeSchema<{ readonly login: LinkValue<SchemaObject> }>({
       title: "Receipt",
       fields: { login: { type: "link" } },
     });
@@ -267,6 +266,6 @@ describe("the object read that fits a schema", () => {
 
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
-  const schema = decodeSchemaObject(login);
+  const schema = new SchemaObject(new Bytes(login.bytes));
   expect(new TypedObject(object, schema).link).toBe(object.link);
 });

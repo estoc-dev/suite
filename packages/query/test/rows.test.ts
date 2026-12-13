@@ -1,14 +1,13 @@
 import {
   Bytes,
-  decodeSchemaObject,
   encodeObject,
   type Link,
   LinkValue,
   ObjectValue,
   objectFormat,
   type Reader,
-  rootSchema,
-  type SchemaObject,
+  SchemaObject,
+  schemaRoot,
   setOf,
   type TypedObject,
   type ValueMap,
@@ -93,10 +92,10 @@ const sameIn = ({ expression }: RowsOfAnyFields) =>
     : [];
 
 describe("the rows of a schema", () => {
-  it("are those of one that has fields, and so not of the root schema, where the types are checked", () => {
+  it("are those of a schema object, and not of the schema root, where the types are checked", () => {
     expect(heldBlobs.rowsOf(parcel).rowSchema).toBe(parcel);
-    // @ts-expect-error the root schema has no fields.
-    heldBlobs.rowsOf(rootSchema);
+    // @ts-expect-error the schema root is no schema object.
+    heldBlobs.rowsOf(schemaRoot);
   });
 });
 
@@ -879,7 +878,7 @@ describe("the rows unnested of an array or a set of links", () => {
   });
 
   it("are not declared of a field that the types are told holds links where the schema says it holds other items", () => {
-    const routesMistold = heldBlobs.rowsOf(decodeSchemaObject<{ readonly tags: readonly LinkValue<unknown>[] }>(route));
+    const routesMistold = heldBlobs.rowsOf(new SchemaObject<{ readonly tags: readonly LinkValue<unknown>[] }>(route));
     expect(() => routesMistold.rowsUnnestedAt("tags")).toThrow(
       "a row of Route may hold no array or set of links under tags",
     );
@@ -907,7 +906,7 @@ describe("rows of a schema that was read of its bytes", () => {
   const label = schema("Label", { label: string() });
 
   it("are taken of, kept within a range of, grouped by and linked at the fields that the types are told of the schema", () => {
-    const receiptRead = decodeSchemaObject<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt);
+    const receiptRead = new SchemaObject<{ readonly parcel: LinkValue<unknown>; readonly at: number }>(receipt);
     const receiptsRead = heldBlobs.rowsOf(receiptRead);
     expect(takenBy(receiptsRead.rowsTaking(moment, (taking) => [taking.field("at", "at")]))).toEqual([
       { of: "field", rowField: "at", name: "at" },
@@ -922,7 +921,7 @@ describe("rows of a schema that was read of its bytes", () => {
 
   it("are not declared with a field that the types are told holds another type than the schema says", () => {
     const receiptsMistold = heldBlobs.rowsOf(
-      decodeSchemaObject<{ readonly parcel: number; readonly at: string }>(receipt),
+      new SchemaObject<{ readonly parcel: number; readonly at: string }>(receipt),
     );
     expect(() => receiptsMistold.rowsTaking(label, (taking) => [taking.field("label", "at")])).toThrow(
       "the field label of Label holds string, and is given integer",
@@ -933,7 +932,7 @@ describe("rows of a schema that was read of its bytes", () => {
   });
 
   it("are taken of, kept within a range of and grouped by no field where the types are told none, which the types alone refuse", () => {
-    const receiptsUntold = heldBlobs.rowsOf(decodeSchemaObject(receipt));
+    const receiptsUntold = heldBlobs.rowsOf(new SchemaObject(receipt));
     // @ts-expect-error the types are told no field of the schema.
     expect(() => receiptsUntold.rowsTaking(moment, (taking) => [taking.field("at", "at")])).not.toThrow();
     // @ts-expect-error the types are told no field of the schema.
@@ -1330,7 +1329,7 @@ describe("rows declared", () => {
       const refusal = "is no object of a schema that declares rows";
       await expect(declaredBy(aParcel, ...parcel.blobs)).rejects.toThrow(`the blob at ${aParcel.link} ${refusal}`);
       await expect(declaredBy(new Bytes(new TextEncoder().encode("there")))).rejects.toThrow(refusal);
-      await expect(declaredBy(parcel, rootSchema)).rejects.toThrow(`the blob at ${parcel.link} ${refusal}`);
+      await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`the blob at ${parcel.link} ${refusal}`);
       await expect(rowsDeclaredAt(readerOf(), light.expression.object.link)).rejects.toThrow(
         `no blob is given for ${light.expression.object.link}`,
       );
@@ -1366,8 +1365,8 @@ describe("rows declared", () => {
         refusalOf(aParcel, "schema of rows"),
       );
       await expect(
-        declaredBy(ofSchema(new LinkValue(rootSchema.link)), ...blobsOf(heldBlobs), rootSchema),
-      ).rejects.toThrow(refusalOf(rootSchema, "schema of rows"));
+        declaredBy(ofSchema(new LinkValue(schemaRoot.link)), ...blobsOf(heldBlobs), schemaRoot),
+      ).rejects.toThrow(refusalOf(schemaRoot, "schema of rows"));
       await expect(declaredBy(ofSchema(new LinkValue(parcel.link)), ...blobsOf(heldBlobs))).rejects.toThrow(
         `no blob is given for ${parcel.link}`,
       );

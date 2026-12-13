@@ -4,7 +4,7 @@ import {
   type Reader,
   readBlob,
   readObject,
-  type Schema,
+  type SchemaObject,
   UntypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -15,7 +15,7 @@ import { type Attach, attachObject, decodeMessage, type Message, MessageWriter }
 type AttachResult = (call: Message<Call>, reply: MessageWriter) => Promise<LinkValue<unknown>>;
 
 export interface Answer {
-  readonly parametersSchema: Link<Schema>;
+  readonly parametersSchema: Link<SchemaObject>;
   readonly attachResult: AttachResult;
 }
 

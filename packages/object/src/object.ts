@@ -1,7 +1,7 @@
 import { LRUCache } from "lru-cache";
 import { Bytes, type Link } from "./link.ts";
 import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
-import type { Schema } from "./schema.ts";
+import type { SchemaObject } from "./schema.ts";
 
 export class UntypedObject extends Bytes<UntypedObject> {
   readonly kind: Link<unknown>;
@@ -26,9 +26,9 @@ export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined
 export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {
   declare readonly link: Link<TypedObject<F>>;
   declare readonly data: F;
-  readonly schema: Schema<F>;
+  readonly schema: SchemaObject<F>;
 
-  constructor(blob: Bytes<TypedObject<F>>, schema: Schema<F>) {
+  constructor(blob: Bytes<TypedObject<F>>, schema: SchemaObject<F>) {
     super(blob);
     if (this.kind !== schema.link) throw new Error(`the object is written to ${this.kind}, not to ${schema.link}`);
     if (!validatedData.has(this.data)) {
@@ -61,7 +61,7 @@ function decodedBlobOf({ link, bytes }: Bytes<unknown>): ObjectValue {
 /** why: data decoded of a blob is of the one kind the blob names, so whether it fits is settled once, whoever asks. */
 const validatedData = new WeakSet<ValueMap>();
 
-export function encodeObject<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): TypedObject<F> {
+export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): TypedObject<F> {
   return new TypedObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
 }
 
@@ -94,7 +94,7 @@ export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Byt
 export async function readObject<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
-  schema: Schema<F>,
+  schema: SchemaObject<F>,
 ): Promise<TypedObject<F>> {
   return new TypedObject(await readBlob(reader, link), schema);
 }
@@ -102,7 +102,7 @@ export async function readObject<F extends ValueMap>(
 export async function readObjectNaming<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
-  schema: Schema<F>,
+  schema: SchemaObject<F>,
 ): Promise<TypedObject<F> | undefined> {
   const blob = await readBlob(reader, link);
   return untypedObjectOf(blob)?.kind === schema.link ? new TypedObject(blob, schema) : undefined;
@@ -111,7 +111,7 @@ export async function readObjectNaming<F extends ValueMap>(
 export async function readObjectFitting<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
-  schema: Schema<F>,
+  schema: SchemaObject<F>,
 ): Promise<TypedObject<F> | undefined> {
   const blob = await readBlob(reader, link);
   const object = untypedObjectOf(blob);

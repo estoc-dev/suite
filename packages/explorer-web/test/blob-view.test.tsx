@@ -7,8 +7,8 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  rootSchema,
-  type Schema,
+  SchemaObject,
+  schemaRoot,
   type ValueMap,
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
@@ -33,9 +33,14 @@ async function viewOver(
 const viewAt = (link: Link<unknown>, ...blobs: readonly Bytes<unknown>[]) =>
   viewOver(sourceHolding(sourceOf(), ...blobs), link);
 
-function viewOf(objectSchema: Schema, data: ValueMap, ...others: readonly Bytes<unknown>[]): Promise<HTMLElement> {
+function viewOf(
+  objectSchema: SchemaObject | typeof schemaRoot,
+  data: ValueMap,
+  ...others: readonly Bytes<unknown>[]
+): Promise<HTMLElement> {
   const bytes = new Bytes(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
-  return viewAt(bytes.link, bytes, ...objectSchema.blobs, ...others);
+  const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
+  return viewAt(bytes.link, bytes, ...blobs, ...others);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -107,15 +112,15 @@ describe("the view of a blob", () => {
     ]);
   });
 
-  it("shows a schema under the title of the root schema, with no types, and that it fits", async () => {
+  it("shows a schema under the text of the schema root, with no types, and that it fits", async () => {
     const view = await viewAt(noteSchema.link, ...noteSchema.blobs);
-    expect(textsOf(view, ".head dd")[2]).toBe(`Estoc Schema ${rootSchema.link}The data fits it.`);
+    expect(textsOf(view, ".head dd")[2]).toBe(`Estoc Schema ${schemaRoot.link}The data fits it.`);
     expect(textsOf(view, "th")).toEqual(["Field", "Value"]);
     expect(textsOf(view, ".problem")).toEqual([]);
   });
 
   it("marks a problem of a schema in the field it is of", async () => {
-    const view = await viewOf(rootSchema, { title: "Float", fields: { value: { type: "float" } } });
+    const view = await viewOf(schemaRoot, { title: "Float", fields: { value: { type: "float" } } });
     expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
     expect(textsOf(view, "tbody tr")).toEqual([
       'title"Float"',

@@ -1,4 +1,4 @@
-import { Bytes, ObjectValue, objectFormat, rootSchema, TypedObject, type ValueMap } from "@estoc/object";
+import { Bytes, ObjectValue, objectFormat, schemaRoot, TypedObject, type ValueMap } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
@@ -40,7 +40,7 @@ describe("a key", () => {
     "in $name carries as its blobs its object and the closure of its schema, and reads back from them",
     async (scheme) => {
       const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key);
-      expect(key.blobs.map((blob) => blob.link)).toEqual([key.link, kindOf(key), rootSchema.link]);
+      expect(key.blobs.map((blob) => blob.link)).toEqual([key.link, kindOf(key), schemaRoot.link]);
       expect(await keys.read(key.link, byLink(key.blobs))).toEqual(key);
     },
   );

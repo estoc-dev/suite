@@ -1,4 +1,4 @@
-import type { Schema, TypedObject } from "@estoc/object";
+import type { SchemaObject, TypedObject } from "@estoc/object";
 import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 export const blobCall = {
@@ -17,7 +17,7 @@ export type OrderingFieldData = DataOf<typeof orderingFieldSchema>;
 
 export const listSchema = schema("List", {
   name: string(),
-  rows: link<Schema>(),
+  rows: link<SchemaObject>(),
   order: array(link<TypedObject<OrderingFieldData>>()),
 });
 
@@ -72,13 +72,13 @@ export const sourcesCall = {
   result: linkPageSchema,
 };
 
-export const actionTargetSchema = schema("Action Target", { field: string(), schema: link<Schema>() });
+export const actionTargetSchema = schema("Action Target", { field: string(), schema: link<SchemaObject>() });
 
 export type ActionTargetData = DataOf<typeof actionTargetSchema>;
 
 export const actionSchema = schema("Action", {
-  request: link<Schema>(),
-  result: link<Schema>(),
+  request: link<SchemaObject>(),
+  result: link<SchemaObject>(),
   targets: set(link<TypedObject<ActionTargetData>>()),
 });
 

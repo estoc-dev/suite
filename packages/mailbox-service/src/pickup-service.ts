@@ -1,5 +1,5 @@
 import { answerCalls, answerTo, type ChannelService } from "@estoc/channel";
-import type { LinkValue, Reader, Schema, ValueMap } from "@estoc/object";
+import type { LinkValue, Reader, SchemaObject, ValueMap } from "@estoc/object";
 import type { Tasks } from "@estoc/task";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { dropCall, pickUpCall } from "./pickup-calls.ts";
@@ -27,7 +27,7 @@ export function pickupServiceOf(mailbox: OpenMailbox, tasks: Tasks, mailboxes: M
   async function receiveSignedObject<F extends ValueMap & { readonly mailbox: LinkValue<unknown> }>(
     signatureLink: LinkValue<unknown>,
     attachments: Reader,
-    schema: Schema<F>,
+    schema: SchemaObject<F>,
   ) {
     const received = await receiveSignedRequest(signatureLink.link, attachments, tasks);
     const reading = await tasks.reading();

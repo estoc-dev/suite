@@ -1,4 +1,12 @@
-export { type Field, type Item, itemsOf, type SchemaDocument, typeNameOf } from "./document.ts";
+export {
+  type Field,
+  type Item,
+  itemsOf,
+  problemsOfDocument,
+  rootText,
+  type SchemaDocument,
+  typeNameOf,
+} from "./document.ts";
 export { type Implementation, Implementations } from "./implementation.ts";
 export { Bytes, digestOf, isLink, type Link } from "./link.ts";
 export {
@@ -27,12 +35,5 @@ export {
   type Value,
   type ValueMap,
 } from "./object-format.ts";
-export {
-  decodeSchema,
-  decodeSchemaObject,
-  encodeSchema,
-  rootSchema,
-  type Schema,
-  type SchemaObject,
-} from "./schema.ts";
+export { encodeSchema, SchemaObject, schemaRoot } from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";

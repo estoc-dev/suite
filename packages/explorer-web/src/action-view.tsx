@@ -1,4 +1,4 @@
-import { type Bytes, type Link, type Schema, typeNameOf } from "@estoc/object";
+import { type Bytes, type Link, type SchemaObject, typeNameOf } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Errored, For, Loading, Match, Show, Switch } from "solid-js";
 import { entryOf, type FormField } from "./action-page.ts";
@@ -9,13 +9,13 @@ import type { ActionPlace } from "./place.ts";
 import { messageOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
-const schemaView = ({ title, link }: Schema): JSX.Element => (
+const schemaView = ({ title, link }: SchemaObject): JSX.Element => (
   <>
     <span class="title">{title}</span> {linkView(link)}
   </>
 );
 
-function CandidatesView(props: { session: ActionSession; name: string; target: Schema; isAdded: boolean }) {
+function CandidatesView(props: { session: ActionSession; name: string; target: SchemaObject; isAdded: boolean }) {
   const target = () => props.target.link;
   const objects = createMemo(() => props.session.readObjectsOf(target()));
   const take = (object: Link<unknown>) => {

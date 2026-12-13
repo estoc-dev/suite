@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Bytes, blobsOf, encodeObject, LinkValue, readObject, rootSchema } from "@estoc/object";
+import { type Bytes, blobsOf, encodeObject, LinkValue, readObject, schemaRoot } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { secretSchema } from "@estoc/schema";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
@@ -87,7 +87,7 @@ describe("Receive Bundle File", () => {
 
   it("fails for a file that leaves out a blob that its root links to and the store does not hold, and writes nothing", async () => {
     const queryable = emptyQueryable();
-    const file = encodeBundle(note.link, [note, noteSchema, rootSchema]);
+    const file = encodeBundle(note.link, [note, noteSchema, schemaRoot]);
     const performed = perform(new Tasks(queryable, () => 7_000), receiveBundleFile, { file });
     await expect(performed).rejects.toThrow(
       `${note.link} links to ${image.link}, which neither the batch nor the store holds`,

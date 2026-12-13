@@ -9,7 +9,7 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  rootSchema,
+  schemaRoot,
   setOf,
   type ValueMap,
 } from "@estoc/object";
@@ -57,7 +57,7 @@ const misfit = written(noteSchema.link, {
 });
 const pathSchema = schema("Paths", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
 const unplacedExample = written(pathSchema.link, { a: ["a string"], "a/0": 7, label: "a string", "label: detail": 8 });
-const misfitSchema = written(rootSchema.link, {
+const misfitSchema = written(schemaRoot.link, {
   title: "Float",
   fields: { value: { type: "float" }, tags: { type: "array" }, text: "string" },
 });
@@ -123,7 +123,7 @@ const files: { readonly [name: string]: Uint8Array } = {
   "schema-absent.eof": encodeBundle(note.link, [note]),
   "schema-refused.eof": encodeBundle(writtenToNote.link, [writtenToNote, note]),
   "note-schema.eof": encodeBundle(noteSchema.link, noteSchema.blobs),
-  "misfit-schema.eof": encodeBundle(misfitSchema.link, [misfitSchema, ...rootSchema.blobs]),
+  "misfit-schema.eof": encodeBundle(misfitSchema.link, [misfitSchema, schemaRoot]),
   "not-a-bundle.eof": photo.bytes,
   "blob-twice.eof": Uint8Array.from([
     ...encodeBundle(note.link, [note, photo]),

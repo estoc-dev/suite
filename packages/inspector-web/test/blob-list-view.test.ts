@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Bytes, encodeObject, LinkValue, ObjectValue, objectFormat, rootSchema } from "@estoc/object";
+import { Bytes, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { blobListOf } from "../src/blob-list.ts";
@@ -22,8 +22,8 @@ describe("the view of a blob list", () => {
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` + `Album ${albumSchema.link}${sizeOf(album)}`,
       `${photo.link}bytes3 bytes`,
-      `${albumSchema.link}Estoc Schema ${rootSchema.link}${sizeOf(albumSchema)}`,
-      `${rootSchema.link}bytes${sizeOf(rootSchema)}`,
+      `${albumSchema.link}Estoc Schema ${schemaRoot.link}${sizeOf(albumSchema)}`,
+      `${schemaRoot.link}bytes${sizeOf(schemaRoot)}`,
       `${stray.link}not reached from the root` +
         `object written to ${album.link}, which is not a schema of Estoc Schema${sizeOf(stray)}`,
     ]);

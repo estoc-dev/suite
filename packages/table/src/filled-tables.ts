@@ -6,7 +6,6 @@ import {
   type Reader,
   readBlob,
   readObjectFitting,
-  type Schema,
   type SchemaObject,
   type TypedObject,
   type ValueMap,
@@ -81,7 +80,7 @@ function tableOfOneRowOfEachBlob<F extends ValueMap>(
   };
 }
 
-const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<Schema>() });
+const rowsOfSchemaSchema = schema("Rows Of Schema", { rows: link<SchemaObject>() });
 
 export const tableOfSchema = (rowSchema: SchemaObject): FilledTable =>
   tableOfOneRowOfEachBlob(
@@ -113,7 +112,7 @@ async function rowsGivenOf<F extends ValueMap>(
   return rows;
 }
 
-const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<Schema>() });
+const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
 
 export function tableOfFunction(namedFunction: NamedFunction<ValueMap>): FilledTable {
   const rowSchema = namedFunction.rows;

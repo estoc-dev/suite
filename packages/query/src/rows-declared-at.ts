@@ -1,12 +1,11 @@
 import {
   type Bytes,
-  decodeSchemaObject,
   type Link,
   linksIn,
   type Reader,
   readBlob,
-  rootSchema,
-  type SchemaObject,
+  SchemaObject,
+  schemaRoot,
   TypedObject,
   untypedObjectOf,
   type ValueMap,
@@ -59,7 +58,7 @@ async function objectsLinkedBy(
     const schemaLinked = schemasLinked.find((schema) => schema.link === objectKind);
     if (kind !== undefined) rows.push(await rowsOfKind(reader, kind, blob));
     else if (schemaLinked !== undefined) objects.push(new TypedObject(blob, schemaLinked));
-    else if (objectKind === rootSchema.link) schemas.push(decodeSchemaObject(blob));
+    else if (objectKind === schemaRoot.link) schemas.push(new SchemaObject(blob));
   }
   return new LinkedObjects(rows, objects, schemas);
 }

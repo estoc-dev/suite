@@ -6,7 +6,7 @@ import {
   type Link,
   LinkValue,
   readObject,
-  type Schema,
+  type SchemaObject,
   type TypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -48,7 +48,7 @@ export class OfferingService {
   async requestAcknowledgement<K extends string, F extends Readonly<Record<K, LinkValue<unknown>>> & ValueMap>(
     offer: Link<unknown>,
     request: { readonly signature: Signature; readonly blobs: readonly Bytes<unknown>[] },
-    schema: Schema<F>,
+    schema: SchemaObject<F>,
     field: K,
   ): Promise<{ readonly signature: Signature; readonly data: F }> {
     const answer = await postSigned(this.origin.urlAt(`/${offer}`), request.signature, request.blobs);

@@ -8,7 +8,7 @@ import {
   ObjectValue,
   objectFormat,
   type Reader,
-  rootSchema,
+  schemaRoot,
   TypedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -88,8 +88,8 @@ describe("a signature", () => {
     expect(linksOf(signature.blobs)).toEqual([
       signature.link,
       signatureSchema.link,
-      rootSchema.link,
-      ...linksOf(signature.signedIdentity.blobs).filter((link) => link !== rootSchema.link),
+      schemaRoot.link,
+      ...linksOf(signature.signedIdentity.blobs).filter((link) => link !== schemaRoot.link),
     ]);
   });
 

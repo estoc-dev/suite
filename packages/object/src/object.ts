@@ -112,13 +112,21 @@ export async function readObjectNaming<F extends ValueMap>(
   return untypedObjectOf(blob)?.kind === schema.link ? new TypedObject(blob, schema) : undefined;
 }
 
+export function objectFitting<F extends ValueMap>(
+  blob: Bytes<unknown>,
+  schema: SchemaObject<F>,
+): TypedObject<F> | undefined {
+  const object = untypedObjectOf(blob);
+  if (object?.kind !== schema.link) return undefined;
+  if (schema.problemsIn(object.data).length > 0) return undefined;
+  // why: the type of a blob tells what it is read as, which the object checks the blob to be.
+  return new TypedObject(blob as Bytes<TypedObject<F>>, schema);
+}
+
 export async function readObjectFitting<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
   schema: SchemaObject<F>,
 ): Promise<TypedObject<F> | undefined> {
-  const blob = await readBlob(reader, link);
-  const object = untypedObjectOf(blob);
-  if (object?.kind !== schema.link) return undefined;
-  return schema.problemsIn(object.data).length === 0 ? new TypedObject(blob, schema) : undefined;
+  return objectFitting(await readBlob(reader, link), schema);
 }

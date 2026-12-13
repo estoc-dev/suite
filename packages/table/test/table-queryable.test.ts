@@ -189,7 +189,7 @@ describe("the rows a table queryable reads", () => {
     const refused: readonly (readonly [Rows<ValueMap>, string])[] = [
       [
         pointersOfTwoSchemasInOrder.linksAt("row").rowsOf(pointer),
-        `rows of Pointer are read of what rows of Ordered Row link to under row, ${linkedUnknown}`,
+        `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
         pointersOfTwoSchemasInOrder.rowsJoinedAtLinksOf("row"),
@@ -197,11 +197,11 @@ describe("the rows a table queryable reads", () => {
       ],
       [
         pointersAndCardsInOrder.linksAt("row").rowsOf(pointer),
-        `rows of Pointer are read of what rows of Ordered Row link to under row, ${linkedUnknown}`,
+        `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
         copiedTwice.linksAt("pointer").rowsOf(pointer),
-        `rows of Pointer are read of what rows of Pointing link to under pointer, ${linkedUnknown}`,
+        `rows of Pointer are given of what rows of Pointing link to under pointer, ${linkedUnknown}`,
       ],
     ];
     for (const [rows, refusal] of refused) {
@@ -585,7 +585,7 @@ describe("the table of the links that blobs hold", () => {
 });
 
 describe("the table of the blobs held, each beside its place", () => {
-  it("is made as rows of Placed Blob or of Held Object are first read, and is one for both", async () => {
+  it("is made as rows of Placed Blob are first read", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     await hold(store, ...varied);
@@ -593,12 +593,46 @@ describe("the table of the blobs held, each beside its place", () => {
     expect(tablesKeptOn(store)).toEqual([]);
     expect(await queryable.readsAt(snapshot).rowCountOf(placedBlobs)).toBe(snapshot.blobCount);
     expect(tablesKeptOn(store)).toHaveLength(1);
-    expect(
-      await queryable
-        .readsAt(snapshot)
-        .rowCountOf(heldObjects.objectRows().rowsWhere("schema", new LinkValue(card.link))),
-    ).toBe(3);
-    expect(tablesKeptOn(store)).toHaveLength(1);
+  });
+
+  it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const [first, second] = varied as [Card, Card, Card];
+    const early = await store.snapshotAt(await hold(store, first));
+    const blobsRead = vi.spyOn(store, "get");
+    const countReadBy = async (read: () => Promise<unknown>) => {
+      blobsRead.mockClear();
+      await read();
+      return blobsRead.mock.calls.length;
+    };
+
+    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(placedBlobs))).toBe(early.blobCount);
+    const late = await store.snapshotAt(await hold(store, second));
+    expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(placedBlobs))).toBe(
+      late.blobCount - early.blobCount,
+    );
+    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(placedBlobs))).toBe(0);
+    expect(await queryable.readsAt(early).rowCountOf(placedBlobs)).toBe(early.blobCount);
+    expect(await queryable.readsAt(late).rowCountOf(placedBlobs)).toBe(late.blobCount);
+  });
+});
+
+describe("the table of what a function gives of each member", () => {
+  it("is one for each function, whichever members it is given, and is made as what it gives is first read", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    await hold(store, ...varied);
+    const reads = queryable.readsAt(await store.snapshot());
+    const ofCard = heldObjects.objectRows().rowsWhere("schema", new LinkValue(card.link));
+    expect(tablesKeptOn(store)).toEqual([]);
+    expect(await reads.rowCountOf(ofCard)).toBe(varied.length);
+    expect(tablesKeptOn(store)).toHaveLength(2);
+    expect(await reads.rowCountOf(cards)).toBe(varied.length);
+    expect(tablesKeptOn(store)).toHaveLength(3);
+    expect(await reads.rowCountOf(cards.linksAt("to").objects())).toBe(0);
+    expect(await reads.rowCountOf(heldObjects.rowsOf(card).rowsOf(card))).toBe(varied.length);
+    expect(tablesKeptOn(store)).toHaveLength(3);
   });
 
   it("is not made where objects are told of the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {
@@ -636,14 +670,14 @@ describe("the table of the blobs held, each beside its place", () => {
       return blobsRead.mock.calls.length;
     };
 
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(placedBlobs))).toBe(early.blobCount);
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(heldObjects))).toBe(0);
+    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(heldObjects))).toBe(early.blobCount);
     const late = await store.snapshotAt(await hold(store, second));
     expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(heldObjects))).toBe(
       late.blobCount - early.blobCount,
     );
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(placedBlobs))).toBe(0);
-    expect(await queryable.readsAt(early).rowCountOf(placedBlobs)).toBe(early.blobCount);
-    expect(await queryable.readsAt(late).rowCountOf(placedBlobs)).toBe(late.blobCount);
+    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(heldObjects))).toBe(0);
+    expect(await queryable.readsAt(late).rowCountOf(heldObjects)).toBe(
+      (await queryable.readsAt(early).rowCountOf(heldObjects)) + [second].length,
+    );
   });
 });

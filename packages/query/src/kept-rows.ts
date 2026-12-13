@@ -8,9 +8,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, set, string } from "@estoc/schema";
-import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
+import { DeclaredRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
-import { LinkedObjects, linkTo } from "./linked-objects.ts";
+import { kindOf, LinkedObjects, linkTo } from "./linked-objects.ts";
 import { type Members, membersCommonTo, rowSchemaOf } from "./members.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 import { fieldOf } from "./row-fields.ts";
@@ -150,11 +150,11 @@ class RowsLacking extends KeptRows<DataOf<typeof rowsLackingKind>> {
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin };
 
 export const kindsOfKeptRows = {
-  rowsWhere: kindOfRows(rowsWhereKind, RowsWhere, Object.values(valueSchemas)),
-  rowsUnion: kindOfRows(rowsUnionKind, RowsUnion),
-  rowsWithin: kindOfRows(rowsWithinKind, RowsWithin),
-  rowsAtMost: kindOfRows(rowsAtMostKind, RowsAtMost),
-  rowsLacking: kindOfRows(rowsLackingKind, RowsLacking),
+  rowsWhere: kindOf(rowsWhereKind, RowsWhere, Object.values(valueSchemas)),
+  rowsUnion: kindOf(rowsUnionKind, RowsUnion),
+  rowsWithin: kindOf(rowsWithinKind, RowsWithin),
+  rowsAtMost: kindOf(rowsAtMostKind, RowsAtMost),
+  rowsLacking: kindOf(rowsLackingKind, RowsLacking),
 };
 
 export function rowsWhere(rows: RowsExpression, field: string, value: ComparedValue): RowsWhere {

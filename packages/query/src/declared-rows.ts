@@ -1,4 +1,4 @@
-import { type Bytes, blobsOf, type SchemaObject, TypedObject, type ValueMap } from "@estoc/object";
+import { type Bytes, blobsOf, type TypedObject, type ValueMap } from "@estoc/object";
 import type { RowsExpression } from "./expression.ts";
 import type { LinkedObjects } from "./linked-objects.ts";
 import type { Members } from "./members.ts";
@@ -48,29 +48,4 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   get ordering(): RowsOrderedBy | undefined {
     return undefined;
   }
-}
-
-export interface KindOfRows<R extends DeclaredRows = DeclaredRows> {
-  readonly schema: SchemaObject;
-  /**
-   * why: an object read is decoded by a schema at hand, and a link does not tell which, so a kind tells the
-   * schemas of the objects that its links lead to and that neither declare rows nor are a schema of rows.
-   */
-  readonly schemasLinked: readonly SchemaObject[];
-  rowsDeclaredBy(blob: Bytes<never>, linkedBy: (object: TypedObject) => Promise<LinkedObjects>): Promise<R>;
-}
-
-export function kindOfRows<D extends ValueMap, R extends DeclaredRows<D>>(
-  schema: SchemaObject<D>,
-  Rows: new (object: TypedObject<D>, linked: LinkedObjects) => R,
-  schemasLinked: readonly SchemaObject[] = [],
-): KindOfRows<R> {
-  return {
-    schema,
-    schemasLinked,
-    async rowsDeclaredBy(blob, linkedBy) {
-      const object = new TypedObject(blob, schema);
-      return new Rows(object, await linkedBy(object));
-    },
-  };
 }

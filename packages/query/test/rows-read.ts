@@ -1863,8 +1863,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are joined at their right to the rows that it links to, as other joined rows are", async () => {
       const { snapshot, queryable } = await storeOfThree();
-      const leftsOf = async (links: Blobs) =>
-        (await queryable.readsAt(snapshot).rowsOf(links.linkRows())).map(({ data }) => data.link.link).toSorted();
+      const leftsOf = async (blobs: Blobs) =>
+        (await queryable.readsAt(snapshot).rowsOf(blobs.linkRows())).map(({ data }) => data.link.link).toSorted();
       expect(await leftsOf(ofLinks.rowsJoinedAt("right", parcels).linksAt("left"))).toEqual([
         joinedRowOf(third, sent).link,
       ]);

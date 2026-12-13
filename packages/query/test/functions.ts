@@ -36,10 +36,10 @@ export function functionOverObjects<S extends ValueMap, F extends ValueMap>(
 }
 
 export function rowsOverObjects<S extends ValueMap, F extends ValueMap>(
-  links: Blobs,
+  blobs: Blobs,
   objectSchema: SchemaObject<S>,
   rowSchema: SchemaObject<F>,
   rows: (object: TypedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,
 ): Rows<F> {
-  return links.rowsOfFunction(functionOverObjects(objectSchema, rowSchema, rows));
+  return blobs.rowsOfFunction(functionOverObjects(objectSchema, rowSchema, rows));
 }

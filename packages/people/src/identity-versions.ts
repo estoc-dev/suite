@@ -26,8 +26,8 @@ export const identityVersionsOfObject = new NamedFunction(
   },
 );
 
-export function identityVersionsOver(links: Blobs): Rows<IdentityVersionData> {
-  return links.rowsOfFunction(identityVersionsOfObject);
+export function identityVersionsOver(blobs: Blobs): Rows<IdentityVersionData> {
+  return blobs.rowsOfFunction(identityVersionsOfObject);
 }
 
 /**

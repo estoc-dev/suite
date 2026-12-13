@@ -39,12 +39,12 @@ export const verifiedSignaturesOfObject = new NamedFunction(
  * must: a row says nothing of whether the signature is honored, which depends on the identity
  * versions a reader has seen; the reader checks that apart.
  */
-export function verifiedSignaturesOver(links: Blobs): Rows<VerifiedSignatureData> {
-  return links.rowsOfFunction(verifiedSignaturesOfObject);
+export function verifiedSignaturesOver(blobs: Blobs): Rows<VerifiedSignatureData> {
+  return blobs.rowsOfFunction(verifiedSignaturesOfObject);
 }
 
-export function verifiedSignaturesOf(schema: SchemaObject, links: Blobs): Rows<VerifiedSignatureData> {
+export function verifiedSignaturesOf(schema: SchemaObject, blobs: Blobs): Rows<VerifiedSignatureData> {
   return verifiedSignaturesOver(
-    links.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).linksAt("left"),
+    blobs.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).linksAt("left"),
   );
 }

@@ -4,6 +4,8 @@ import { integer, link, schema } from "@estoc/schema";
 import { recordSchema } from "@estoc/store";
 import { type List, listOf } from "./list.ts";
 
+const heldObjectRows = heldObjects.objectRows();
+
 const placedRecordSchema = schema("Placed Record", { object: link<UntypedObject>(), place: integer() });
 
 export const recordedStatementSchema = schema("Recorded Statement", {
@@ -22,7 +24,7 @@ const recordedStatementRows = placedBlobs
     taking.fieldAt("object", "right", "object"),
     taking.fieldAt("place", "left", "place"),
   ])
-  .rowsJoinedWhere(heldObjects, (sides) => [sides.same("object", "object")])
+  .rowsJoinedWhere(heldObjectRows, (sides) => [sides.same("object", "object")])
   .rowsTaking(recordedStatementSchema, (taking) => [
     taking.fieldAt("statement", "left", "object"),
     taking.fieldAt("schema", "right", "schema"),
@@ -31,7 +33,7 @@ const recordedStatementRows = placedBlobs
 
 export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
 
-export const heldLinks = heldObjects
+export const heldLinks = heldObjectRows
   .rowsJoinedAtLinksOf("object")
   .rowsTaking(heldLinkSchema, (taking) => [
     taking.field("target", "right"),
@@ -41,6 +43,6 @@ export const heldLinks = heldObjects
 export const storeLists: readonly List[] = [
   listOf(recordedStatementRows, "Records", [descending("place")]),
   listOf(placedBlobs, "Blobs", [descending("place")]),
-  listOf(heldObjects, "Objects", [ascending("schema"), ascending("object")]),
+  listOf(heldObjectRows, "Objects", [ascending("schema"), ascending("object")]),
   listOf(heldLinks, "Links", [ascending("target"), ascending("source")]),
 ];

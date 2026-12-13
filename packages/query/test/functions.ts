@@ -6,7 +6,7 @@ import {
   type TypedObject,
   type ValueMap,
 } from "@estoc/object";
-import { FunctionTable, type LinkData, NamedFunction, type Rows } from "../src/index.ts";
+import { type Collection, FunctionTable, NamedFunction, type Rows } from "../src/index.ts";
 
 const madeFunctions: NamedFunction<ValueMap>[] = [];
 
@@ -35,7 +35,7 @@ export function functionOverObjects<S extends ValueMap, F extends ValueMap>(
 }
 
 export function rowsOverObjects<S extends ValueMap, F extends ValueMap>(
-  links: Rows<LinkData>,
+  links: Collection<Bytes<unknown>>,
   objectSchema: SchemaObject<S>,
   rowSchema: SchemaObject<F>,
   rows: (object: TypedObject<S>, reader: Reader) => Iterable<NoInfer<F>> | AsyncIterable<NoInfer<F>>,

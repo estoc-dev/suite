@@ -1,5 +1,5 @@
 import type { Link, SchemaObject, ValueMap } from "@estoc/object";
-import type { FunctionTable, RowsExpression } from "@estoc/query";
+import { type FunctionTable, type RowsExpression, rowSchemaOf } from "@estoc/query";
 import { firstBlobs, type SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -58,7 +58,7 @@ export class TablesBackend {
 
   async rowsOf(rows: RowsExpression, blobCount: number): Promise<Row[]> {
     const keptRows = await this.#read(rows, blobCount, sql`*`);
-    return keptRows.map((row) => rowOf(rows.rowSchema, row));
+    return keptRows.map((row) => rowOf(rowSchemaOf(rows.members), row));
   }
 
   async rowCountOf(rows: RowsExpression, blobCount: number): Promise<number> {

@@ -3,6 +3,7 @@ import { array, type DataOf, integer, link, schema, string } from "@estoc/schema
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo, type VariantOf } from "./linked-objects.ts";
+import { rowMembersOf, rowSchemaOf } from "./members.ts";
 import { fieldOf } from "./row-fields.ts";
 
 /**
@@ -43,14 +44,15 @@ const rowsOrderedByKind = schema("Rows Ordered By", { rows: link(), by: array(li
 class RowsOrderedBy extends DeclaredRows<DataOf<typeof rowsOrderedByKind>> {
   readonly of = "rowsOrderedBy";
   readonly rows: RowsExpression;
-  readonly rowSchema = orderedRowSchema;
+  readonly members = rowMembersOf(orderedRowSchema);
   readonly by: readonly DirectedField[];
 
   constructor(object: TypedObject<DataOf<typeof rowsOrderedByKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.rows = linked.rowsAt(object.data.rows);
     this.by = object.data.by.map((directedField) => linked.variantAt(directedField, directedFieldSchemas));
-    for (const directedField of this.by) fieldOf(this.rows.rowSchema, directedField.object.data.field);
+    const rowSchema = rowSchemaOf(this.rows.members);
+    for (const directedField of this.by) fieldOf(rowSchema, directedField.object.data.field);
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {

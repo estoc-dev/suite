@@ -11,18 +11,19 @@ import { type DataOf, integer, link, schema, set, string } from "@estoc/schema";
 import { DeclaredRows, kindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { LinkedObjects, linkTo } from "./linked-objects.ts";
+import { isSameMembers, type Members, rowSchemaOf } from "./members.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 import { fieldOf } from "./row-fields.ts";
 import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
 
 export abstract class KeptRows<D extends ValueMap & { readonly rows: LinkValue<unknown> }> extends DeclaredRows<D> {
   readonly rows: RowsExpression;
-  readonly rowSchema: SchemaObject;
+  readonly members: Members;
 
   constructor(object: TypedObject<D>, linked: LinkedObjects) {
     super(object, linked);
     this.rows = linked.rowsAt(object.data.rows);
-    this.rowSchema = this.rows.rowSchema;
+    this.members = this.rows.members;
   }
 
   rowsLinkedAt(field: string): RowsExpression | undefined {
@@ -56,7 +57,7 @@ class RowsWhere extends KeptRows<DataOf<typeof rowsWhereKind>> {
   constructor(object: TypedObject<DataOf<typeof rowsWhereKind>>, linked: LinkedObjects) {
     super(object, linked);
     this.value = linked.variantAt(object.data.value, valueSchemas);
-    requireFieldComparedWith(this.rowSchema, object.data.field, this.value);
+    requireFieldComparedWith(rowSchemaOf(this.members), object.data.field, this.value);
   }
 }
 
@@ -65,16 +66,16 @@ const rowsUnionKind = schema("Rows Union", { rows: set(link()) });
 class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
   readonly of = "rowsUnion";
   readonly rows: readonly [RowsExpression, ...RowsExpression[]];
-  readonly rowSchema: SchemaObject;
+  readonly members: Members;
 
   constructor(object: TypedObject<DataOf<typeof rowsUnionKind>>, linked: LinkedObjects) {
     super(object, linked);
     const [first, ...others] = object.data.rows.map((rows) => linked.rowsAt(rows));
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
-    if (others.some((each) => each.rowSchema.link !== first.rowSchema.link))
+    if (others.some((each) => !isSameMembers(each.members, first.members)))
       throw new Error("the rows in a union are of one schema, and some of these are of another");
     this.rows = [first, ...others];
-    this.rowSchema = first.rowSchema;
+    this.members = first.members;
   }
 
   /**
@@ -85,7 +86,7 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
     const [first, ...others] = this.rows.map((rows) => rows.rowsLinkedAt(field));
     if (first === undefined) return undefined;
     const othersOfOneSchema = others.filter(
-      (each): each is RowsExpression => each?.rowSchema.link === first.rowSchema.link,
+      (each): each is RowsExpression => each !== undefined && isSameMembers(each.members, first.members),
     );
     return othersOfOneSchema.length === others.length ? rowsUnion([first, ...othersOfOneSchema]) : undefined;
   }
@@ -104,7 +105,7 @@ class RowsWithin extends KeptRows<DataOf<typeof rowsWithinKind>> {
 
   constructor(object: TypedObject<DataOf<typeof rowsWithinKind>>, linked: LinkedObjects) {
     super(object, linked);
-    requireIntegerAt(this.rowSchema, object.data.field);
+    requireIntegerAt(rowSchemaOf(this.members), object.data.field);
   }
 }
 
@@ -129,7 +130,7 @@ class RowsAtMost extends KeptRows<DataOf<typeof rowsAtMostKind>> {
 
   constructor(object: TypedObject<DataOf<typeof rowsAtMostKind>>, linked: LinkedObjects) {
     super(object, linked);
-    requireFieldsOfOneType(this.rowSchema, object.data.field, object.data.boundField);
+    requireFieldsOfOneType(rowSchemaOf(this.members), object.data.field, object.data.boundField);
   }
 }
 
@@ -145,7 +146,7 @@ class RowsLacking extends KeptRows<DataOf<typeof rowsLackingKind>> {
 
   constructor(object: TypedObject<DataOf<typeof rowsLackingKind>>, linked: LinkedObjects) {
     super(object, linked);
-    requireOptionalAt(this.rowSchema, object.data.field);
+    requireOptionalAt(rowSchemaOf(this.members), object.data.field);
   }
 }
 

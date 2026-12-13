@@ -38,11 +38,9 @@ export class TableQueryable implements Queryable {
     };
   }
 
-  async #rowsAmongFirst<F extends ValueMap>(
-    blobCount: number,
-    { expression, rowSchema }: Rows<F>,
-  ): Promise<TypedObject<F>[]> {
-    const rows = await this.#backend.rowsOf(expression, blobCount);
+  async #rowsAmongFirst<F extends ValueMap>(blobCount: number, rowsRead: Rows<F>): Promise<TypedObject<F>[]> {
+    const rowSchema = rowsRead.rowSchema();
+    const rows = await this.#backend.rowsOf(rowsRead.expression, blobCount);
     return rows.map(({ source, data }) => {
       const row = encodeObject(rowSchema, rowSchema.validate(data));
       if (row.link !== source) throw new Error(`the row kept under ${source} is another object`);

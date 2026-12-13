@@ -8,9 +8,9 @@ import {
   schemaRoot,
   TypedObject,
   untypedObjectOf,
-  type ValueMap,
 } from "@estoc/object";
 import { kindsOfBlobRows } from "./blob-rows.ts";
+import { Collection } from "./collection.ts";
 import type { KindOfRows } from "./declared-rows.ts";
 import type { RowsExpression } from "./expression.ts";
 import { kindsOfGroupRows } from "./groups.ts";
@@ -18,7 +18,6 @@ import { kindsOfJoinedRows } from "./joins.ts";
 import { kindsOfKeptRows } from "./kept-rows.ts";
 import { LinkedObjects } from "./linked-objects.ts";
 import { kindsOfOrderedRows } from "./ordering.ts";
-import { Rows } from "./rows.ts";
 import { kindsOfRowsOfLinks } from "./rows-of-links.ts";
 import { kindsOfTakenRows } from "./taken-fields.ts";
 import { kindsOfUnnestedRows } from "./unnesting.ts";
@@ -67,9 +66,9 @@ function rowsOfKind(reader: Reader, kind: KindOfRows<RowsExpression>, blob: Byte
   return kind.rowsDeclaredBy(blob, (object) => objectsLinkedBy(reader, kind, object));
 }
 
-export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Rows<ValueMap>> {
+export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Collection<Bytes<unknown>>> {
   const blob = await readBlob(reader, link);
   const kind = kindOfSchema(untypedObjectOf(blob)?.kind);
   if (kind === undefined) throw new Error(`the blob at ${link} is no object of a schema that declares rows`);
-  return new Rows(await rowsOfKind(reader, kind, blob));
+  return new Collection(await rowsOfKind(reader, kind, blob));
 }

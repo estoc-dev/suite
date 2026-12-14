@@ -32,7 +32,7 @@ export class MembersOf extends DeclaredRows<DataOf<typeof MembersOf.schema>> {
     return [this.collection.formula, this.memberFunction];
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return [this.collection];
   }
 

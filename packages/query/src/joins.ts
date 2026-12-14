@@ -45,7 +45,7 @@ abstract class RowsJoined<
     return [this.left.formula, this.right.formula];
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return [this.left, this.right];
   }
 
@@ -103,7 +103,7 @@ abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeo
     return [this.left.formula];
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return [this.left];
   }
 

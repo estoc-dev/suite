@@ -1,5 +1,5 @@
 import type { Link } from "@estoc/object";
-import type { Blobs, FunctionTable, RowsOfGroup } from "@estoc/query";
+import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
 import type { FilledTable } from "./filled-tables.ts";
@@ -58,10 +58,11 @@ export class Statement {
     return name;
   }
 
-  /** why: named of the group alone and not of where it is read, so rows are written once wherever they are read. */
-  keyColumnOf({ object }: RowsOfGroup): Sql {
-    const column = this.#keyColumns.get(object.link) ?? verbatim(`group${this.#keyColumns.size}`);
-    this.#keyColumns.set(object.link, column);
+  /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */
+  keyColumnOf({ formula }: Grouping): Sql {
+    const { link } = formula.object;
+    const column = this.#keyColumns.get(link) ?? verbatim(`group${this.#keyColumns.size}`);
+    this.#keyColumns.set(link, column);
     return column;
   }
 
@@ -69,8 +70,8 @@ export class Statement {
    * why: a statement tells the rows of every group at once, each beside the key of its group, so what
    * reads the rows of a group carries that key up to where the rows given of each group are put together.
    */
-  keysOf(groups: readonly RowsOfGroup[], row: Sql): Sql[] {
-    return groups.map((group) => sql`${row}.${this.keyColumnOf(group)}`);
+  keysOf(groupsRead: readonly Grouping[], row: Sql): Sql[] {
+    return groupsRead.map((grouping) => sql`${row}.${this.keyColumnOf(grouping)}`);
   }
 }
 
@@ -97,7 +98,7 @@ function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
         statement,
       );
     case "rowsOfEachGroup":
-      return sqlRowsPutTogether(formula, collection, [statement.nameRows(formula.rows)], statement);
+      return sqlRowsPutTogether(formula, collection, [statement.nameRows(formula.given)], statement);
     case "rowsTaking":
       return sqlLinked(collection, sqlRowsTaken(formula, statement));
     case "rowsJoinedAt":

@@ -84,7 +84,7 @@ class RowsUnion extends DeclaredRows<DataOf<typeof RowsUnion.schema>> {
     return this.rows.map((each) => each.formula);
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return this.rows;
   }
 

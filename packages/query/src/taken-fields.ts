@@ -103,7 +103,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
     return [this.rows.formula, this.rowSchema, ...this.taken.map(({ object }) => linkedValueOf(object))];
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return [this.rows];
   }
 
@@ -165,7 +165,7 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     return [this.rows.formula];
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return [this.rows];
   }
 

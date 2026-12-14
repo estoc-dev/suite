@@ -1,6 +1,7 @@
-import type { LinkValue, ValueMap } from "@estoc/object";
+import type { ValueMap } from "@estoc/object";
 import type { Blobs, Rows } from "./collection.ts";
 import { Derivation } from "./derivation.ts";
+import type { Grouping } from "./groups.ts";
 import type { LinkedValue } from "./linked-values.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
@@ -20,10 +21,7 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> extends Deriva
   }
 }
 
-export abstract class KeptRows<
-  D extends ValueMap & { readonly rows: LinkValue<unknown> },
-  F extends ValueMap,
-> extends DeclaredRows<D> {
+export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends DeclaredRows<D> {
   readonly rows: Rows<F>;
 
   constructor(rows: Rows<F>) {
@@ -35,7 +33,7 @@ export abstract class KeptRows<
     return [this.rows.formula];
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly (Blobs | Grouping)[] {
     return [this.rows];
   }
 

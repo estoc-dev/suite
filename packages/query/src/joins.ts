@@ -1,6 +1,7 @@
 import {
   encodeObject,
   type LinkValue,
+  type Reader,
   type SchemaObject,
   setOf,
   type TypedObject,
@@ -10,9 +11,9 @@ import {
 import { type DataOf, link, optional, schema, set, string } from "@estoc/schema";
 import { type Blobs, type MemberOf, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, type LinkedObjects } from "./linked-objects.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
+import { objectAt, rowsAt, rowsDeclaredAt, valuesAt } from "./rows-declared-at.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 /**
@@ -54,18 +55,26 @@ abstract class RowsJoined<
   }
 }
 
-const rowsJoinedAtKind = schema("Rows Joined At", { left: link(), field: string(), right: link() });
+class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<typeof RowsJoinedAt.schema>, F, Blobs> {
+  static readonly schema = schema("Rows Joined At", { left: link(), field: string(), right: link() });
 
-class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<typeof rowsJoinedAtKind>, F, Blobs> {
+  static async read({ data }: RowsJoinedAt["object"], reader: Reader) {
+    return rowsJoinedAt(
+      await rowsAt(reader, data.left.link),
+      data.field,
+      await rowsDeclaredAt(reader, data.right.link),
+    );
+  }
+
   readonly of = "rowsJoinedAt";
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof rowsJoinedAtKind>>;
+  readonly object: TypedObject<DataOf<typeof RowsJoinedAt.schema>>;
 
   constructor(left: Rows<F>, field: string, right: Blobs) {
     requireLinkAt(left.rowSchema, field);
     super(left, right);
     this.field = field;
-    this.object = encodeObject(rowsJoinedAtKind, {
+    this.object = encodeObject(RowsJoinedAt.schema, {
       left: linkTo(left.formula.object),
       field,
       right: linkTo(right.formula.object),
@@ -73,25 +82,21 @@ class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<type
   }
 }
 
-const rowsJoinedAtLinksOfKind = schema("Rows Joined At Links Of", { left: link(), field: string() });
-
-const rowsJoinedAtClosureOfKind = schema("Rows Joined At Closure Of", { left: link(), field: string() });
-
 /**
  * why: no rows stand on the right, as what a row on the left links to tells every link its joined rows
  * reach, and joined rows are kept to the rows of others by joining them at `right`.
  */
-abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeof rowsJoinedAtLinksOfKind>> {
+abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeof RowsJoinedAtLinksOf.schema>> {
   readonly left: Rows<F>;
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof rowsJoinedAtLinksOfKind>>;
+  readonly object: TypedObject<DataOf<typeof RowsJoinedAtLinksOf.schema>>;
 
-  constructor(kind: SchemaObject<DataOf<typeof rowsJoinedAtLinksOfKind>>, left: Rows<F>, field: string) {
+  constructor(objectSchema: SchemaObject<DataOf<typeof RowsJoinedAtLinksOf.schema>>, left: Rows<F>, field: string) {
     requireLinkAt(left.rowSchema, field);
     super();
     this.left = left;
     this.field = field;
-    this.object = encodeObject(kind, { left: linkTo(left.formula.object), field });
+    this.object = encodeObject(objectSchema, { left: linkTo(left.formula.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
@@ -108,18 +113,30 @@ abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeo
 }
 
 class RowsJoinedAtLinksOf<F extends ValueMap = ValueMap> extends RowsReached<F> {
+  static readonly schema = schema("Rows Joined At Links Of", { left: link(), field: string() });
+
+  static async read({ data }: RowsJoinedAtLinksOf["object"], reader: Reader) {
+    return rowsJoinedAtLinksOf(await rowsAt(reader, data.left.link), data.field);
+  }
+
   readonly of = "rowsJoinedAtLinksOf";
 
   constructor(left: Rows<F>, field: string) {
-    super(rowsJoinedAtLinksOfKind, left, field);
+    super(RowsJoinedAtLinksOf.schema, left, field);
   }
 }
 
 class RowsJoinedAtClosureOf<F extends ValueMap = ValueMap> extends RowsReached<F> {
+  static readonly schema = schema("Rows Joined At Closure Of", { left: link(), field: string() });
+
+  static async read({ data }: RowsJoinedAtClosureOf["object"], reader: Reader) {
+    return rowsJoinedAtClosureOf(await rowsAt(reader, data.left.link), data.field);
+  }
+
   readonly of = "rowsJoinedAtClosureOf";
 
   constructor(left: Rows<F>, field: string) {
-    super(rowsJoinedAtClosureOfKind, left, field);
+    super(RowsJoinedAtClosureOf.schema, left, field);
   }
 }
 
@@ -149,20 +166,16 @@ function requireFieldsJoined(left: SchemaObject, right: SchemaObject, { field, r
     );
 }
 
-const rowsJoinedWhereKind = schema("Rows Joined Where", { left: link(), right: link(), same: set(link()) });
-
-const rowsLeftJoinedWhereKind = schema("Rows Left Joined Where", { left: link(), right: link(), same: set(link()) });
-
 abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends RowsJoined<
-  DataOf<typeof rowsJoinedWhereKind>,
+  DataOf<typeof RowsJoinedWhere.schema>,
   F,
   Rows<G>
 > {
   readonly same: readonly SameFields[];
-  readonly object: TypedObject<DataOf<typeof rowsJoinedWhereKind>>;
+  readonly object: TypedObject<DataOf<typeof RowsJoinedWhere.schema>>;
 
   constructor(
-    kind: SchemaObject<DataOf<typeof rowsJoinedWhereKind>>,
+    objectSchema: SchemaObject<DataOf<typeof RowsJoinedWhere.schema>>,
     left: Rows<F>,
     right: Rows<G>,
     same: readonly SameFields[],
@@ -173,7 +186,7 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
     for (const { data } of sameOnce) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
     super(left, right);
     this.same = sameOnce;
-    this.object = encodeObject(kind, {
+    this.object = encodeObject(objectSchema, {
       left: linkTo(left.formula.object),
       right: linkTo(right.formula.object),
       same: setOf(sameOnce.map(linkTo)),
@@ -186,58 +199,45 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
 }
 
 class RowsJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = ValueMap> extends RowsJoinedBySame<F, G> {
+  static readonly schema = schema("Rows Joined Where", { left: link(), right: link(), same: set(link()) });
+
+  static async read({ data }: RowsJoinedWhere["object"], reader: Reader) {
+    return rowsJoinedWhere(
+      await rowsAt(reader, data.left.link),
+      await rowsAt(reader, data.right.link),
+      await sameFieldsAt(reader, data.same),
+    );
+  }
+
   readonly of = "rowsJoinedWhere";
 
   constructor(left: Rows<F>, right: Rows<G>, same: readonly SameFields[]) {
-    super(rowsJoinedWhereKind, left, right, same);
+    super(RowsJoinedWhere.schema, left, right, same);
   }
 }
 
 class RowsLeftJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = ValueMap> extends RowsJoinedBySame<F, G> {
+  static readonly schema = schema("Rows Left Joined Where", { left: link(), right: link(), same: set(link()) });
+
+  static async read({ data }: RowsLeftJoinedWhere["object"], reader: Reader) {
+    return rowsLeftJoinedWhere(
+      await rowsAt(reader, data.left.link),
+      await rowsAt(reader, data.right.link),
+      await sameFieldsAt(reader, data.same),
+    );
+  }
+
   readonly of = "rowsLeftJoinedWhere";
 
   constructor(left: Rows<F>, right: Rows<G>, same: readonly SameFields[]) {
-    super(rowsLeftJoinedWhereKind, left, right, same);
+    super(RowsLeftJoinedWhere.schema, left, right, same);
   }
 }
 
-export type { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
+export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
-const sameFieldsAt = (linked: LinkedObjects, same: readonly LinkValue<unknown>[]): SameFields[] =>
-  same.map((sameFields) => linked.objectAt(sameFields, sameFieldsSchema));
-
-export const kindsOfJoinedRows = {
-  rowsJoinedAt: kindOf(rowsJoinedAtKind, ({ data }, linked) =>
-    rowsOfSharedSchema(
-      new RowsJoinedAt(linked.rowsAt(data.left), data.field, linked.collectionAt(data.right)),
-      joinedRowSchema,
-    ),
-  ),
-  rowsJoinedAtLinksOf: kindOf(rowsJoinedAtLinksOfKind, ({ data }, linked) =>
-    rowsOfSharedSchema(new RowsJoinedAtLinksOf(linked.rowsAt(data.left), data.field), joinedRowSchema),
-  ),
-  rowsJoinedAtClosureOf: kindOf(rowsJoinedAtClosureOfKind, ({ data }, linked) =>
-    rowsOfSharedSchema(new RowsJoinedAtClosureOf(linked.rowsAt(data.left), data.field), joinedRowSchema),
-  ),
-  rowsJoinedWhere: kindOf(
-    rowsJoinedWhereKind,
-    ({ data }, linked) =>
-      rowsOfSharedSchema(
-        new RowsJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
-        joinedRowSchema,
-      ),
-    [sameFieldsSchema],
-  ),
-  rowsLeftJoinedWhere: kindOf(
-    rowsLeftJoinedWhereKind,
-    ({ data }, linked) =>
-      rowsOfSharedSchema(
-        new RowsLeftJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
-        leftJoinedRowSchema,
-      ),
-    [sameFieldsSchema],
-  ),
-};
+const sameFieldsAt = (reader: Reader, same: readonly LinkValue<unknown>[]): Promise<SameFields[]> =>
+  valuesAt(reader, same, (reader, link) => objectAt(reader, link, sameFieldsSchema));
 
 export const rowsJoinedAt = <F extends ValueMap, R extends Blobs>(
   left: Rows<F>,

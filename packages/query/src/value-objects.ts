@@ -1,7 +1,7 @@
 import { encodeObject, LinkValue } from "@estoc/object";
 import { boolean, integer, schema, string } from "@estoc/schema";
 import { linkSchema } from "./blob-rows.ts";
-import type { VariantOf } from "./linked-objects.ts";
+import type { VariantOf } from "./rows-declared-at.ts";
 
 export type ComparedValue = LinkValue<unknown> | string | number | boolean;
 

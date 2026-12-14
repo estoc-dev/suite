@@ -1,11 +1,18 @@
-import { encodeObject, type SchemaObject, type TypedObject, typeNameOf, type ValueMap } from "@estoc/object";
+import {
+  encodeObject,
+  type Reader,
+  type SchemaObject,
+  type TypedObject,
+  typeNameOf,
+  type ValueMap,
+} from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, membersTold, type Rows } from "./collection.ts";
 import { DeclaredRows, distinctGroupsOf, KeptRows } from "./declared-rows.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
-import { kindOf } from "./linked-objects.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
+import { rowsAt, rowsDeclaredAt } from "./rows-declared-at.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 function requireKeyAt(rowSchema: SchemaObject, name: string): void {
@@ -17,23 +24,27 @@ function requireKeyAt(rowSchema: SchemaObject, name: string): void {
     );
 }
 
-const rowsOfGroupKind = schema("Rows Of Group", { rows: link(), field: string() });
-
 /**
  * why: the rows of a group are declared by the rows grouped and the field alone, so those declared alike
  * are of one link. Where a grouping is given within one declared alike, the rows of a group read in the
  * inner one are thus those of its own group.
  */
-class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof rowsOfGroupKind>, F> {
+class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsOfGroup.schema>, F> {
+  static readonly schema = schema("Rows Of Group", { rows: link(), field: string() });
+
+  static async read({ data }: RowsOfGroup["object"], reader: Reader): Promise<Rows<ValueMap>> {
+    return rowsKeptBy(new RowsOfGroup(await rowsAt(reader, data.rows.link), data.field));
+  }
+
   readonly of = "rowsOfGroup";
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof rowsOfGroupKind>>;
+  readonly object: TypedObject<DataOf<typeof RowsOfGroup.schema>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireKeyAt(rows.rowSchema, field);
     super(rows);
     this.field = field;
-    this.object = encodeObject(rowsOfGroupKind, { rows: linkTo(rows.formula.object), field });
+    this.object = encodeObject(RowsOfGroup.schema, { rows: linkTo(rows.formula.object), field });
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {
@@ -41,13 +52,18 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
   }
 }
 
-const rowsOfEachGroupKind = schema("Rows Of Each Group", { group: link(), rows: link() });
+class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsOfEachGroup.schema>> {
+  static readonly schema = schema("Rows Of Each Group", { group: link(), rows: link() });
 
-class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof rowsOfEachGroupKind>> {
+  static async read({ data }: RowsOfEachGroup["object"], reader: Reader): Promise<Blobs> {
+    const rows = await rowsDeclaredAt(reader, data.rows.link);
+    return collectionLike(rows, new RowsOfEachGroup(await rowsAt(reader, data.group.link), rows));
+  }
+
   readonly of = "rowsOfEachGroup";
   readonly group: Rows<F>;
   readonly rows: Blobs;
-  readonly object: TypedObject<DataOf<typeof rowsOfEachGroupKind>>;
+  readonly object: TypedObject<DataOf<typeof RowsOfEachGroup.schema>>;
 
   constructor(group: Rows<F>, rows: Blobs) {
     if (group.formula.of !== "rowsOfGroup")
@@ -57,7 +73,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     super();
     this.group = group;
     this.rows = rows;
-    this.object = encodeObject(rowsOfEachGroupKind, {
+    this.object = encodeObject(RowsOfEachGroup.schema, {
       group: linkTo(group.formula.object),
       rows: linkTo(rows.formula.object),
     });
@@ -80,17 +96,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   }
 }
 
-export type { RowsOfEachGroup, RowsOfGroup };
-
-export const kindsOfGroupRows = {
-  rowsOfGroup: kindOf(rowsOfGroupKind, ({ data }, linked) =>
-    rowsKeptBy(new RowsOfGroup(linked.rowsAt(data.rows), data.field)),
-  ),
-  rowsOfEachGroup: kindOf(rowsOfEachGroupKind, ({ data }, linked) => {
-    const rows = linked.collectionAt(data.rows);
-    return collectionLike(rows, new RowsOfEachGroup(linked.rowsAt(data.group), rows));
-  }),
-};
+export { RowsOfEachGroup, RowsOfGroup };
 
 export const rowsOfGroup = <F extends ValueMap>(rows: Rows<F>, field: string): Rows<F> =>
   rowsKeptBy(new RowsOfGroup(rows, field));

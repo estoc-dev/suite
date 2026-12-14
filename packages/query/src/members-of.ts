@@ -1,24 +1,28 @@
-import { encodeObject, type TypedObject } from "@estoc/object";
+import { encodeObject, type Reader, type TypedObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf } from "./linked-objects.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import type { MemberFunction } from "./member-functions.ts";
+import { functionAt, rowsDeclaredAt } from "./rows-declared-at.ts";
 
-const membersOfKind = schema("Members Of", { collection: link(), function: link() });
+export class MembersOf extends DeclaredRows<DataOf<typeof MembersOf.schema>> {
+  static readonly schema = schema("Members Of", { collection: link(), function: link() });
 
-export class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
+  static async read({ data }: MembersOf["object"], reader: Reader): Promise<Blobs> {
+    return (await functionAt(reader, data.function.link)).membersOf(await rowsDeclaredAt(reader, data.collection.link));
+  }
+
   readonly of = "membersOf";
   readonly collection: Blobs;
   readonly memberFunction: MemberFunction;
-  readonly object: TypedObject<DataOf<typeof membersOfKind>>;
+  readonly object: TypedObject<DataOf<typeof MembersOf.schema>>;
 
   constructor(collection: Blobs, memberFunction: MemberFunction) {
     super();
     this.collection = collection;
     this.memberFunction = memberFunction;
-    this.object = encodeObject(membersOfKind, {
+    this.object = encodeObject(MembersOf.schema, {
       collection: linkTo(collection.formula.object),
       function: linkTo(memberFunction.object),
     });
@@ -36,9 +40,3 @@ export class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
     return undefined;
   }
 }
-
-export const kindsOfMembersOf = {
-  membersOf: kindOf(membersOfKind, ({ data }, linked) =>
-    linked.functionAt(data.function).membersOf(linked.collectionAt(data.collection)),
-  ),
-};

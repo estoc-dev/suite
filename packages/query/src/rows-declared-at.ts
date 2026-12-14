@@ -1,83 +1,148 @@
 import {
-  type Bytes,
+  type Implementation,
+  Implementations,
   type Link,
-  linksIn,
+  type LinkValue,
   type Reader,
   readBlob,
   SchemaObject,
   schemaRoot,
   TypedObject,
   untypedObjectOf,
+  type ValueMap,
 } from "@estoc/object";
-import type { Blobs } from "./collection.ts";
+import type { DataOf } from "@estoc/schema";
+import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { RowsExpression } from "./formula.ts";
-import { kindsOfGroupRows } from "./groups.ts";
-import { kindsOfHeldBlobs } from "./held-blobs.ts";
-import { kindsOfJoinedRows } from "./joins.ts";
-import { kindsOfKeptRows } from "./kept-rows.ts";
-import { type Kind, LinkedObjects } from "./linked-objects.ts";
-import { kindsOfMemberFunctions, type MemberFunction } from "./member-functions.ts";
-import { kindsOfMembersOf } from "./members-of.ts";
-import { kindsOfOrderedRows } from "./ordering.ts";
-import { kindsOfRowsOfCollection } from "./rows-of-collection.ts";
-import { kindsOfTakenRows } from "./taken-fields.ts";
-import { kindsOfUnnestedRows } from "./unnesting.ts";
+import { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
+import { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
+import {
+  RowsJoinedAt,
+  RowsJoinedAtClosureOf,
+  RowsJoinedAtLinksOf,
+  RowsJoinedWhere,
+  RowsLeftJoinedWhere,
+} from "./joins.ts";
+import { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
+import { HeldObjectOfObject, type MemberFunction, ObjectOfBlob, RowOfSchema } from "./member-functions.ts";
+import { MembersOf } from "./members-of.ts";
+import { RowsOrderedBy } from "./ordering.ts";
+import { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
+import { MembersLinkedAt, RowsTaking } from "./taken-fields.ts";
+import { RowsUnnestedAt } from "./unnesting.ts";
 
-const kindsOfRows: {
-  readonly [K in RowsExpression["of"]]: Kind<Blobs>;
-} = {
-  ...kindsOfHeldBlobs,
-  ...kindsOfMembersOf,
-  ...kindsOfRowsOfCollection,
-  ...kindsOfKeptRows,
-  ...kindsOfTakenRows,
-  ...kindsOfJoinedRows,
-  ...kindsOfOrderedRows,
-  ...kindsOfUnnestedRows,
-  ...kindsOfGroupRows,
-};
-
-const kindsOfFunctions: {
-  readonly [K in MemberFunction["of"]]: Kind<Extract<MemberFunction, { readonly of: K }>>;
-} = kindsOfMemberFunctions;
-
-const kindNamedBy = <T>(kinds: { readonly [of: string]: Kind<T> }, kind: Link<unknown> | undefined) =>
-  Object.values(kinds).find(({ schema }) => schema.link === kind);
+type SchemasByName = { readonly [name: string]: SchemaObject };
 
 /**
- * why: a blob that is none of what is told apart here is left out and not refused, as the constructor of each
- * kind refuses a link that leads to none of what it reads at it.
+ * why: what a link leads to is told apart by the schema that the object there names, as a schema holds a
+ * field to one type and a string to no choice of values.
  */
-async function objectsLinkedBy(
+export type VariantOf<S extends SchemasByName> = {
+  readonly [N in keyof S & string]: { readonly of: N; readonly object: TypedObject<DataOf<S[N]>> };
+}[keyof S & string];
+
+type ClassesOf<U extends { readonly of: string; readonly object: TypedObject }, T> = {
+  readonly [K in U["of"]]: Implementation<T, Extract<U, { readonly of: K }>["object"]["data"]>;
+};
+
+/**
+ * why: made when a link is read and not as the module loads, as the modules of the kinds and the functions import
+ * this one and it imports them, so a table made as it loads could read a class not yet declared.
+ */
+function implementationsOfRows(): Implementations<Blobs> {
+  const classes: ClassesOf<RowsExpression, Blobs> = {
+    heldBlobs: HeldBlobs,
+    placedBlobs: PlacedBlobs,
+    membersOf: MembersOf,
+    rowsOfFunction: RowsOfFunction,
+    linkRows: LinkRows,
+    membersLinkedAt: MembersLinkedAt,
+    rowsWhere: RowsWhere,
+    rowsTaking: RowsTaking,
+    rowsUnion: RowsUnion,
+    rowsJoinedAt: RowsJoinedAt,
+    rowsJoinedAtLinksOf: RowsJoinedAtLinksOf,
+    rowsJoinedAtClosureOf: RowsJoinedAtClosureOf,
+    rowsJoinedWhere: RowsJoinedWhere,
+    rowsLeftJoinedWhere: RowsLeftJoinedWhere,
+    rowsOrderedBy: RowsOrderedBy,
+    rowsUnnestedAt: RowsUnnestedAt,
+    rowsWithin: RowsWithin,
+    rowsAtMost: RowsAtMost,
+    rowsLacking: RowsLacking,
+    rowsOfGroup: RowsOfGroup,
+    rowsOfEachGroup: RowsOfEachGroup,
+  };
+  return new Implementations(Object.values(classes));
+}
+
+function implementationsOfFunctions(): Implementations<MemberFunction> {
+  const classes: ClassesOf<MemberFunction, MemberFunction> = {
+    objectOfBlob: ObjectOfBlob,
+    rowOfSchema: RowOfSchema,
+    heldObjectOfObject: HeldObjectOfObject,
+  };
+  return new Implementations(Object.values(classes));
+}
+
+const refusalOf = (link: Link<unknown>, told: string): Error =>
+  new Error(`rows are declared with a link to ${link}, which leads to no ${told}`);
+
+export function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
+  return implementationsOfRows().read(link, reader);
+}
+
+/** why: one link is read after another and not all at once, so no read is left running once one is refused. */
+export async function valuesAt<T>(
   reader: Reader,
-  { schemasLinked }: Kind<unknown>,
-  { data }: TypedObject,
-): Promise<LinkedObjects> {
-  const collections: Blobs[] = [];
-  const objects: TypedObject[] = [];
-  const schemas: SchemaObject[] = [];
-  const functions: MemberFunction[] = [];
-  for (const link of linksIn(data)) {
-    const blob = await readBlob(reader, link);
-    const objectKind = untypedObjectOf(blob)?.kind;
-    const kindOfRows = kindNamedBy<Blobs>(kindsOfRows, objectKind);
-    const kindOfFunction = kindNamedBy<MemberFunction>(kindsOfFunctions, objectKind);
-    const schemaLinked = schemasLinked.find((schema) => schema.link === objectKind);
-    if (kindOfRows !== undefined) collections.push(await declaredOfKind(reader, kindOfRows, blob));
-    else if (kindOfFunction !== undefined) functions.push(await declaredOfKind(reader, kindOfFunction, blob));
-    else if (schemaLinked !== undefined) objects.push(new TypedObject(blob, schemaLinked));
-    else if (objectKind === schemaRoot.link) schemas.push(new SchemaObject(blob));
-  }
-  return new LinkedObjects(collections, objects, schemas, functions);
+  links: readonly LinkValue<unknown>[],
+  valueAt: (reader: Reader, link: Link<unknown>) => Promise<T>,
+): Promise<T[]> {
+  const values: T[] = [];
+  for (const { link } of links) values.push(await valueAt(reader, link));
+  return values;
 }
 
-function declaredOfKind<T>(reader: Reader, kind: Kind<T>, blob: Bytes<never>): Promise<T> {
-  return kind.declaredBy(blob, (object) => objectsLinkedBy(reader, kind, object));
+export async function rowsAt(reader: Reader, link: Link<unknown>): Promise<Rows<ValueMap>> {
+  const collection = await rowsDeclaredAt(reader, link);
+  requireRows(collection);
+  return collection;
 }
 
-export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
+export function functionAt(reader: Reader, link: Link<unknown>): Promise<MemberFunction> {
+  return implementationsOfFunctions().read(link, reader);
+}
+
+export async function schemaAt(reader: Reader, link: Link<unknown>): Promise<SchemaObject> {
   const blob = await readBlob(reader, link);
-  const kind = kindNamedBy<Blobs>(kindsOfRows, untypedObjectOf(blob)?.kind);
-  if (kind === undefined) throw new Error(`the blob at ${link} is no object of a schema that declares rows`);
-  return declaredOfKind(reader, kind, blob);
+  if (untypedObjectOf(blob)?.kind !== schemaRoot.link) throw refusalOf(link, "schema of rows");
+  return new SchemaObject(blob);
+}
+
+export async function variantAt<S extends SchemasByName>(
+  reader: Reader,
+  link: Link<unknown>,
+  schemas: S,
+): Promise<VariantOf<S>> {
+  const blob = await readBlob(reader, link);
+  const kind = untypedObjectOf(blob)?.kind;
+  const named = Object.entries(schemas).find(([, schema]) => schema.link === kind);
+  if (named === undefined)
+    throw refusalOf(
+      link,
+      `object of ${Object.values(schemas)
+        .map(({ title }) => title)
+        .join(", ")}`,
+    );
+  const [of, schema] = named;
+  // why: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
+  return { of, object: new TypedObject(blob, schema) } as VariantOf<S>;
+}
+
+export async function objectAt<S extends SchemaObject>(
+  reader: Reader,
+  link: Link<unknown>,
+  schema: S,
+): Promise<TypedObject<DataOf<S>>> {
+  return (await variantAt(reader, link, { schema })).object;
 }

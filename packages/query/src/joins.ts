@@ -18,7 +18,7 @@ import { comparedTypes } from "./value-objects.ts";
 
 /**
  * why: one schema for the rows of every join, as a schema says that a field holds a link and not
- * what the link leads to. Which rows are on each side is told by the formula and by the types.
+ * what the link leads to. Which rows are on each side is told by the query and by the types.
  */
 export const joinedRowSchema = schema("Joined Row", { left: link(), right: link() });
 
@@ -42,7 +42,7 @@ abstract class RowsJoined<
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.left.formula, this.right.formula];
+    return [this.left.query, this.right.query];
   }
 
   get dependencies(): readonly Blobs[] {
@@ -75,9 +75,9 @@ class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<type
     super(left, right);
     this.field = field;
     this.object = encodeObject(RowsJoinedAt.schema, {
-      left: linkTo(left.formula.object),
+      left: linkTo(left.query.object),
       field,
-      right: linkTo(right.formula.object),
+      right: linkTo(right.query.object),
     });
   }
 }
@@ -96,11 +96,11 @@ abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeo
     super();
     this.left = left;
     this.field = field;
-    this.object = encodeObject(objectSchema, { left: linkTo(left.formula.object), field });
+    this.object = encodeObject(objectSchema, { left: linkTo(left.query.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.left.formula];
+    return [this.left.query];
   }
 
   get dependencies(): readonly Blobs[] {
@@ -187,8 +187,8 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
     super(left, right);
     this.same = sameOnce;
     this.object = encodeObject(objectSchema, {
-      left: linkTo(left.formula.object),
-      right: linkTo(right.formula.object),
+      left: linkTo(left.query.object),
+      right: linkTo(right.query.object),
       same: setOf(sameOnce.map(linkTo)),
     });
   }

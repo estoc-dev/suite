@@ -16,7 +16,7 @@ import { rowsAt } from "./rows-declared-at.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
- *   they are unnested of is told by the formula and by the types, and what `item` links to by the types alone.
+ *   they are unnested of is told by the query and by the types, and what `item` links to by the types alone.
  * - why: an unnested row holds the index of its item as well, so two items of an array that hold the same are
  *   two rows.
  */
@@ -51,11 +51,11 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<
     super();
     this.rows = rows;
     this.field = field;
-    this.object = encodeObject(RowsUnnestedAt.schema, { rows: linkTo(rows.formula.object), field });
+    this.object = encodeObject(RowsUnnestedAt.schema, { rows: linkTo(rows.query.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.formula];
+    return [this.rows.query];
   }
 
   get dependencies(): readonly Blobs[] {

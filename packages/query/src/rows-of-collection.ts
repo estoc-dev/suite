@@ -60,14 +60,14 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schem
     this.name = name;
     this.rowSchema = rowSchema;
     this.object = encodeObject(RowsOfFunction.schema, {
-      collection: linkTo(collection.formula.object),
+      collection: linkTo(collection.query.object),
       name,
       rowSchema: linkTo(rowSchema),
     });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.collection.formula, this.rowSchema];
+    return [this.collection.query, this.rowSchema];
   }
 }
 
@@ -84,11 +84,11 @@ class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
 
   constructor(collection: Blobs) {
     super(collection);
-    this.object = encodeObject(LinkRows.schema, { collection: linkTo(collection.formula.object) });
+    this.object = encodeObject(LinkRows.schema, { collection: linkTo(collection.query.object) });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.collection.formula];
+    return [this.collection.query];
   }
 
   override rowsLinkedAt(field: string): Blobs | undefined {

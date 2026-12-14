@@ -171,10 +171,10 @@ export function requireRows(collection: Blobs): asserts collection is Rows<Value
  * why: cast, as the schema is shared by the rows of every kind alike and says that a field holds a link and not
  * what the link leads to, which the types tell alone.
  */
-export const rowsOfSharedSchema = <F extends ValueMap>(formula: RowsExpression, rowSchema: SchemaObject): Rows<F> =>
-  new Rows(formula, rowSchema as SchemaObject<F>);
+export const rowsOfSharedSchema = <F extends ValueMap>(query: RowsExpression, rowSchema: SchemaObject): Rows<F> =>
+  new Rows(query, rowSchema as SchemaObject<F>);
 
-export function collectionLike(collection: Blobs, formula: RowsExpression): Blobs {
-  if (collection instanceof Rows) return new Rows(formula, collection.rowSchema);
-  return collection instanceof Objects ? new Objects(formula) : new Blobs(formula);
+export function collectionLike(collection: Blobs, query: RowsExpression): Blobs {
+  if (collection instanceof Rows) return new Rows(query, collection.rowSchema);
+  return collection instanceof Objects ? new Objects(query) : new Blobs(query);
 }

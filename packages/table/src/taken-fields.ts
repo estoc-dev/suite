@@ -16,11 +16,11 @@ function fieldNamesTo(takenField: TakenField): readonly string[] {
 
 type RowsTaken = Extract<RowsExpression, { readonly of: "rowsTaking" }>;
 
-function columnsTakenBy(formula: RowsTaken, takenField: TakenField): Sql[] {
+function columnsTakenBy(query: RowsTaken, takenField: TakenField): Sql[] {
   const { rowField } = takenField.object.data;
   const fieldNames = fieldNamesTo(takenField);
   const columnTaken = sql`read.${columnOf(...fieldNames)} AS ${columnOf(rowField)}`;
-  const rowsLinked = formula.rowsLinkedAt(rowField);
+  const rowsLinked = query.rowsLinkedAt(rowField);
   if (rowsLinked === undefined) return [columnTaken];
   return [
     columnTaken,
@@ -30,25 +30,25 @@ function columnsTakenBy(formula: RowsTaken, takenField: TakenField): Sql[] {
   ];
 }
 
-export function sqlRowsTaken(formula: RowsTaken, statement: Statement): Sql {
+export function sqlRowsTaken(query: RowsTaken, statement: Statement): Sql {
   const columns = [
-    ...formula.taken.flatMap((takenField) => columnsTakenBy(formula, takenField)),
-    ...statement.keysOf(formula.groupsRead, verbatim("read")),
+    ...query.taken.flatMap((takenField) => columnsTakenBy(query, takenField)),
+    ...statement.keysOf(query.groupsRead, verbatim("read")),
   ];
   // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(formula.rows)} read`;
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(query.rows)} read`;
 }
 
 type MembersLinkedAt = Extract<RowsExpression, { readonly of: "membersLinkedAt" }>;
 
-export function sqlMembersLinkedAt(formula: MembersLinkedAt, collection: Blobs, statement: Statement): Sql {
-  const { field } = formula;
+export function sqlMembersLinkedAt(query: MembersLinkedAt, collection: Blobs, statement: Statement): Sql {
+  const { field } = query;
   const columns = [
     sql`read.${columnOf(field)} AS ${columnOf()}`,
     ...fieldNamesOfMembers(collection).map(
       (fieldName) => sql`read.${columnOf(field, fieldName)} AS ${columnOf(fieldName)}`,
     ),
-    ...statement.keysOf(formula.groupsRead, verbatim("read")),
+    ...statement.keysOf(query.groupsRead, verbatim("read")),
   ];
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(formula.rows)} read`;
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(query.rows)} read`;
 }

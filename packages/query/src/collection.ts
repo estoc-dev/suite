@@ -1,7 +1,6 @@
 import type { Bytes, LinkValue, SchemaObject, SetValue, TypedObject, UntypedObject, ValueMap } from "@estoc/object";
 import { Blobs, type ClassOf, type MemberOf } from "./blobs.ts";
 import type { RowsExpression } from "./formula.ts";
-import { rowsOfEachGroup, rowsOfGroup } from "./groups.ts";
 import { fieldsHoldingSame, type SameFields } from "./joins.ts";
 import { Objects } from "./objects.ts";
 import { Rows } from "./rows.ts";
@@ -156,25 +155,6 @@ export type CollectionOf<M extends Bytes<unknown>> = [M] extends [TypedObject<in
   : [M] extends [UntypedObject]
     ? Objects
     : Blobs;
-
-export class GroupedRows<F extends ValueMap> {
-  readonly #rows: Rows<F>;
-  readonly #field: string;
-
-  constructor(rows: Rows<F>, field: string) {
-    this.#rows = rows;
-    this.#field = field;
-  }
-
-  /**
-   * must: `membersGivenOf` declares what is given of any one group, of the rows it is handed, since it is
-   * called once as the rows are declared and for no group in turn.
-   */
-  rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<F>) => C): ClassOf<C> {
-    const group = rowsOfGroup(this.#rows, this.#field);
-    return rowsOfEachGroup(group, membersGivenOf(group));
-  }
-}
 
 export const membersTold = (collection: Blobs): string => {
   if (collection instanceof Rows) return `rows of ${collection.rowSchema.title}`;

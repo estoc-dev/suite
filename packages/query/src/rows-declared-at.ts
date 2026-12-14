@@ -14,7 +14,7 @@ import {
 import type { DataOf } from "@estoc/schema";
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { RowsExpression } from "./formula.ts";
-import { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
+import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 import { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
 import {
   RowsJoinedAt,
@@ -107,6 +107,10 @@ export async function rowsAt(reader: Reader, link: Link<unknown>): Promise<Rows<
   const collection = await rowsDeclaredAt(reader, link);
   requireRows(collection);
   return collection;
+}
+
+export async function groupingAt(reader: Reader, link: Link<unknown>): Promise<Grouping> {
+  return RowsGroupedBy.read(await objectAt(reader, link, RowsGroupedBy.schema), reader);
 }
 
 export function functionAt(reader: Reader, link: Link<unknown>): Promise<MemberFunction> {

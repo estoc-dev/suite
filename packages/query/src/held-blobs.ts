@@ -14,7 +14,7 @@ class HeldBlobs extends DeclaredRows<DataOf<typeof HeldBlobs.schema>> {
   readonly of = "heldBlobs";
 
   protected readonly linkedValues = [];
-  readonly collectionDependencies = [];
+  readonly dependencies = [];
   readonly object = encodeObject(HeldBlobs.schema, {});
 
   rowsLinkedAt(_field: string): undefined {
@@ -32,7 +32,7 @@ class PlacedBlobs extends DeclaredRows<DataOf<typeof PlacedBlobs.schema>> {
   readonly of = "placedBlobs";
 
   protected readonly linkedValues = [];
-  readonly collectionDependencies = [];
+  readonly dependencies = [];
   readonly object = encodeObject(PlacedBlobs.schema, {});
 
   rowsLinkedAt(_field: string): undefined {

@@ -58,7 +58,7 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<
     return [this.rows.formula];
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return [this.rows];
   }
 

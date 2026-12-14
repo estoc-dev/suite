@@ -25,7 +25,7 @@ abstract class RowsOfCollection<
     this.collection = collection;
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return [this.collection];
   }
 

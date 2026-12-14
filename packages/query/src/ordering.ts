@@ -72,7 +72,7 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<t
     return [this.rows.formula, ...this.by.map(({ object }) => linkedValueOf(object))];
   }
 
-  get collectionDependencies(): readonly Blobs[] {
+  get dependencies(): readonly Blobs[] {
     return [this.rows];
   }
 

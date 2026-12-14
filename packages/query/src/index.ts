@@ -6,7 +6,6 @@ export {
   type FieldJoinedWith,
   type FieldOrderedWith,
   type FieldTaking,
-  type GroupedRows,
   isRows,
   type JoinedSides,
   type LinkedField,
@@ -21,7 +20,8 @@ export {
   type ValueComparedWith,
 } from "./collection.ts";
 export type { RowsExpression } from "./formula.ts";
-export type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
+export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
+export { isGrouping } from "./groups.ts";
 export type { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
 export { heldBlobs, heldObjects, placedBlobs, recordedStatements } from "./held-collections.ts";
 export {

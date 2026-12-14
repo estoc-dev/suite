@@ -4,7 +4,6 @@ import {
   type CollectionOf,
   type FieldGiving,
   type FieldOrderedWith,
-  GroupedRows,
   JoinedSides,
   type LinkedField,
   type MemberLinkedBy,
@@ -15,6 +14,7 @@ import {
   type ValueComparedWith,
 } from "./collection.ts";
 import type { RowsExpression } from "./formula.ts";
+import { type Grouping, rowsGroupedBy } from "./groups.ts";
 import {
   type JoinedRowData,
   type LeftJoinedRowData,
@@ -75,8 +75,8 @@ export class Rows<out F extends ValueMap> extends Objects {
     return rowsUnnestedAt(this, field);
   }
 
-  groupedBy<N extends FieldGiving<F, ComparedValue>>(field: N): GroupedRows<F> {
-    return new GroupedRows(this, field);
+  groupedBy<N extends FieldGiving<F, ComparedValue>>(field: N): Grouping<F> {
+    return rowsGroupedBy(this, field);
   }
 
   rowsJoinedAt<N extends LinkedField<F>, R extends Blobs>(field: N, right: R): Rows<JoinedRowData<F, MemberOf<R>>> {

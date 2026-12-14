@@ -106,6 +106,41 @@ describe("a store", () => {
     expect((await store.snapshot()).blobCount).toBe(0);
   });
 
+  describe("given an object whose data is in many arrays", () => {
+    const image = utf8("an image");
+    const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
+    const nested = (depth: number) =>
+      new Bytes(
+        Uint8Array.from(
+          Buffer.from(`da656f663f82${linkHex(anything.link)}${"81".repeat(depth)}${linkHex(image.link)}`, "hex"),
+        ),
+      );
+
+    it("refuses a batch without what it links to where it reads as an object, and keeps that in its closure", async () => {
+      const store = newStore();
+      const deep = nested(253);
+      const pointer = object({ inner: new LinkValue(deep.link) });
+      await expect(store.commit(batchOf([pointer], [deep, ...anything.blobs]))).rejects.toThrow(
+        `${deep.link} links to ${image.link}`,
+      );
+      await store.commit(batchOf([pointer], [deep, image, ...anything.blobs]));
+      for (let read = 0; read < 2; read++)
+        expect([...(await store.closure(pointer.link)).blobs.keys()]).toContain(image.link);
+    });
+
+    it("keeps it as bytes, without what it links to, where it nests too deep to read as an object, each time it is read", async () => {
+      const store = newStore();
+      const deep = nested(10_000);
+      const pointer = object({ inner: new LinkValue(deep.link) });
+      await store.commit(batchOf([pointer], [deep, ...anything.blobs]));
+      for (let read = 0; read < 2; read++) {
+        const closure = [...(await store.closure(pointer.link)).blobs.keys()];
+        expect(closure).toContain(deep.link);
+        expect(closure).not.toContain(image.link);
+      }
+    });
+  });
+
   it("adds no blob to a batch without statements: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
     const store = newStore();
     const note = object({ text: "hello" });

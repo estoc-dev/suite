@@ -243,7 +243,7 @@ describe("answerCalls", () => {
       encodedUnder(pauseCall.parameters, {}),
       `no call takes parameters written to ${pauseCall.parameters.link}`,
     ],
-    ["whose parameters are not an object", new Bytes(Uint8Array.of(1)), "a blob of the object format is an object"],
+    ["whose parameters are not an object", new Bytes(Uint8Array.of(1)), "not an object"],
     ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), "#/of: left out"],
     ["whose result cannot be written", encodedUnder(halfCall.parameters, { of: 3 }), "a number is an integer"],
   ])("answers a call %s with why it failed", async (_, parameters, reason) => {

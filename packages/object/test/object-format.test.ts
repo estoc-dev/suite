@@ -12,6 +12,7 @@ import {
   type Value,
   type ValueMap,
 } from "../src/index.ts";
+import { fieldsIn } from "../src/object-format.ts";
 
 const descriptor = new Bytes(new TextEncoder().encode("descriptor")).link;
 const a = new Bytes(new TextEncoder().encode("a")).link;
@@ -23,7 +24,14 @@ const objectHead = "da656f663f82";
 const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
 const objectHex = (fields: string, descriptorHex = linkHex(descriptor)) => `${objectHead}${descriptorHex}${fields}`;
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
-const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
+
+const decoded = (bytes: Uint8Array) => {
+  const object = objectFormat.decode(bytes);
+  if (object === undefined) throw new Error("the bytes are not an object");
+  return object;
+};
+const decodeHex = (hex: string) => decoded(hexToBytes(hex));
+const fieldsOfHex = (hex: string) => fieldsIn(decodeHex(hex));
 const encoded = (data: ValueMap) => objectFormat.encode(new ObjectValue(descriptor, data));
 
 const valuesWritten: [string, Value, string][] = [
@@ -97,29 +105,55 @@ describe("an object", () => {
 
   it.each(valuesWritten)("writes %s one way, and reads it back", (_, value, hex) => {
     expect(bytesToHex(encoded({ v: value }))).toBe(objectHexHolding(hex));
-    expect(decodeHex(objectHexHolding(hex))).toEqual(new ObjectValue(descriptor, { v: value }));
+    expect(fieldsOfHex(objectHexHolding(hex))).toEqual({ v: value });
   });
 
   it("keeps a member named __proto__ as a member", () => {
     const source = JSON.parse('{"__proto__":{"__proto__":1}}');
-    const { data } = objectFormat.decode(encoded(source));
-    expect(Object.hasOwn(data, "__proto__")).toBe(true);
-    expect(Object.entries(data)).toEqual([["__proto__", JSON.parse('{"__proto__":1}')]]);
+    const fields = fieldsIn(decoded(encoded(source)));
+    expect(Object.hasOwn(fields, "__proto__")).toBe(true);
+    expect(Object.entries(fields)).toEqual([["__proto__", JSON.parse('{"__proto__":1}')]]);
   });
 });
 
-describe("strict decoding", () => {
-  it.each(valuesRefused)("refuses %s in the data of an object", (_, hex) => {
-    expect(() => objectFormat.decode(hexToBytes(objectHexHolding(hex)))).toThrow();
+describe("the fields of an object", () => {
+  it.each(valuesRefused)("are refused where the data holds %s", (_, hex) => {
+    expect(() => fieldsOfHex(objectHexHolding(hex))).toThrow();
+  });
+
+  it("are refused where the tag of the format is in a longer head", () => {
+    const hex = `db00000000656f663f82${linkHex(descriptor)}a0`;
+    expect(decodeHex(hex).links).toEqual([descriptor]);
+    expect(() => fieldsOfHex(hex)).toThrow();
   });
 
   it.each([
-    ["the tag of the format in a longer head", `db00000000656f663f82${linkHex(descriptor)}a0`],
-    ["keys out of order", objectHex("a2616201616101")],
-    ["a longer key before a shorter one", objectHex("a262616101616201")],
-    ["a repeated key", objectHex("a2616101616101")],
-    ["a key that is not a string", objectHex("a10101")],
-    ["invalid UTF-8 in a key", objectHex("a161ff01")],
+    ["keys out of order", "a2616201616101"],
+    ["a longer key before a shorter one", "a262616101616201"],
+    ["a repeated key", "a2616101616101"],
+    ["a key that is not a string", "a10101"],
+    ["an array", "80"],
+    ["a string", "6568656c6c6f"],
+    ["null", "f6"],
+  ])("are refused where the data is %s", (_, hex) => {
+    expect(() => decodeHex(objectHex(hex))).not.toThrow();
+    expect(() => fieldsOfHex(objectHex(hex))).toThrow();
+  });
+
+  it("are read from the same bytes written the one way", () => {
+    expect(fieldsOfHex(objectHexHolding("01"))).toEqual({ v: 1 });
+    expect(fieldsOfHex(objectHex("a2616101616201"))).toEqual({ a: 1, b: 1 });
+    expect(fieldsOfHex(objectHex("a0"))).toEqual({});
+  });
+
+  it("are the same map each time a decoded object is read for them", () => {
+    const object = decodeHex(objectHex("a0"));
+    expect(fieldsIn(object)).toBe(fieldsIn(object));
+  });
+});
+
+describe("decoding", () => {
+  it.each([
     ["a byte after the object", `${objectHex("a0")}00`],
     ["a second object after the first", objectHex("a0").repeat(2)],
     ["no bytes", ""],
@@ -128,17 +162,47 @@ describe("strict decoding", () => {
     ["a link under no tag of the format", linkHex(descriptor)],
     ["a descriptor without data", `da656f663f81${linkHex(descriptor)}`],
     ["a third item after its data", `da656f663f83${linkHex(descriptor)}a0a0`],
-    ["data that is not a map", `${objectHead}${linkHex(descriptor)}80`],
     ["a descriptor named by a string", objectHex("a0", "6473656c66")],
     ["a descriptor named by a hash that is bytes", objectHex("a0", `5820${a.slice("sha256:".length)}`)],
+    ["a link of 31 bytes in the data", objectHex(`da656f6621581f${"00".repeat(31)}`)],
+    ["a link around a string in the data", objectHex("da656f66216161")],
+    ["a link in chunks of 31 bytes in all", objectHex(`da656f66215f5810${"00".repeat(16)}4f${"00".repeat(15)}ff`)],
+    ["invalid UTF-8 in a key of the data", objectHex("a161ff01")],
+    ["a chunk of a string that is not a string", objectHex("7f01ff")],
+    ["a string of indefinite length without its break", objectHex("7f6161")],
+    ["a break outside an item of indefinite length", objectHex("ff")],
+    ["a simple value under 32 in two bytes", objectHex("f810")],
+    ["an array cut short in its last item", objectHex("82011901")],
+    ["a map of indefinite length that ends after a key", objectHex(`bf${linkHex(a)}ff`)],
+    ["a map of indefinite length that ends after a key, inside an array", objectHex(`81bf0102${linkHex(a)}ff`)],
+    ["an object of indefinite length without its break", `da656f663f9f${linkHex(descriptor)}a0`],
   ])("refuses %s", (_, hex) => {
-    expect(() => objectFormat.decode(hexToBytes(hex))).toThrow();
+    expect(() => decodeHex(hex)).toThrow();
   });
 
-  it("reads the same bytes written the one way", () => {
-    expect(decodeHex(objectHexHolding("01")).data).toEqual({ v: 1 });
-    expect(decodeHex(objectHex("a2616101616201")).data).toEqual({ a: 1, b: 1 });
-    expect(decodeHex(objectHex("a0")).data).toEqual({});
+  it.each([
+    ["null", "f6"],
+    ["undefined", "f7"],
+    ["a float", "f93e00"],
+    ["an integer written as a float", "f93c00"],
+    ["the same float in a wider head", "fa3f800000"],
+    ["an integer in a longer head", "1801"],
+    ["an integer equal to 2^53", "1b0020000000000000"],
+    ["a bignum", "c249010000000000000000"],
+    ["a tag other than that of a link", "c100"],
+    ["a string", "6568656c6c6f"],
+    ["an array holding a map", "81a16178f5"],
+    ["a map with integer keys", "a21864012002"],
+    ["a map with its keys out of order", "a22002186401"],
+    ["an array of indefinite length", "9f01ff"],
+  ])("reads data that is %s, and the descriptor alone as its links", (_, hex) => {
+    expect(decodeHex(objectHex(hex)).links).toEqual([descriptor]);
+  });
+
+  it("reads an object whose array is of indefinite length, though not as fields", () => {
+    const hex = `da656f663f9f${linkHex(descriptor)}${linkHex(a)}ff`;
+    expect(decodeHex(hex).links).toEqual([descriptor, a]);
+    expect(() => fieldsOfHex(`da656f663f9f${linkHex(descriptor)}a0ff`)).toThrow();
   });
 });
 
@@ -166,7 +230,13 @@ describe("encoding", () => {
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
     const bytes = encoded({ v: new Uint8Array(length) });
     expect(Buffer.isBuffer(bytes)).toBe(false);
-    expect(objectFormat.decode(bytes)).toEqual(new ObjectValue(descriptor, { v: new Uint8Array(length) }));
+    expect(fieldsIn(decoded(bytes))).toEqual({ v: new Uint8Array(length) });
+  });
+
+  it("refuses a field that nests too deep to be read, and writes one less deep", () => {
+    const nested = (levels: number): Value => (levels === 0 ? new LinkValue(a) : [nested(levels - 1)]);
+    expect(decoded(encoded({ v: nested(100) })).links).toEqual([descriptor, a]);
+    expect(() => encoded({ v: nested(1000) })).toThrow("nests too deep to be read");
   });
 
   it("refuses a link that is not one", () => {
@@ -176,12 +246,12 @@ describe("encoding", () => {
 });
 
 describe("the links in an object", () => {
-  it("are the ones under the tag of a link, at any depth, its descriptor among them", () => {
+  it("are the ones under the tag of a link, at every depth an object is read at, its descriptor first", () => {
     const value = new ObjectValue(descriptor, {
       list: [new LinkValue(a), { nested: [new LinkValue(b)] }],
       again: new LinkValue(b),
     });
-    expect([...objectFormat.links(value)]).toEqual([descriptor, a, b, b]);
+    expect(decoded(objectFormat.encode(value)).links).toEqual([descriptor, a, b, b]);
   });
 
   it("leave out a hash that is bytes, and a string that reads as a link, as a member or as a key", () => {
@@ -190,7 +260,49 @@ describe("the links in an object", () => {
       text: a,
       map: { [a]: 1 },
     });
-    expect([...objectFormat.links(value)]).toEqual([descriptor]);
+    expect(decoded(objectFormat.encode(value)).links).toEqual([descriptor]);
+  });
+
+  it.each([
+    ["the data itself", linkHex(a)],
+    ["a key of a map", `a1${linkHex(a)}f6`],
+    ["an array inside a tag other than that of a link", `d9d9f781${linkHex(a)}`],
+  ])("take in a link that is %s", (_, hex) => {
+    expect(decodeHex(objectHex(hex)).links).toEqual([descriptor, a]);
+  });
+
+  it("take in the descriptor and data of an object held in the data, as links of the one that holds it", () => {
+    expect(decodeHex(objectHex(objectHex(linkHex(a)))).links).toEqual([descriptor, descriptor, a]);
+  });
+
+  it.each([
+    ["a string of indefinite length", "7f6161ff"],
+    ["bytes of indefinite length", "5f4101ff"],
+    ["a simple value", "f0"],
+    ["a simple value in two bytes", "f8ff"],
+    ["undefined", "f7"],
+  ])("take in a link after %s, which the fields of the object do not hold", (_, hex) => {
+    const objectHexWith = objectHex(`82${hex}${linkHex(a)}`);
+    expect(decodeHex(objectHexWith).links).toEqual([descriptor, a]);
+    expect(() => fieldsOfHex(objectHex(`a16176${hex}`))).toThrow();
+  });
+
+  it.each([
+    ["1 and 1.0", `a201${linkHex(a)}f93c00${linkHex(b)}`],
+    ["the same key twice", `a201${linkHex(a)}01${linkHex(b)}`],
+  ])("take in the links under two keys of a map that are %s, in their order", (_, hex) => {
+    expect(decodeHex(objectHex(hex)).links).toEqual([descriptor, a, b]);
+    expect(() => fieldsOfHex(objectHex(hex))).toThrow();
+  });
+
+  it("take in a link whose bytes are in chunks", () => {
+    const digest = a.slice("sha256:".length);
+    const hex = `da656f66215f50${digest.slice(0, 32)}50${digest.slice(32)}ff`;
+    expect(decodeHex(objectHex(hex)).links).toEqual([descriptor, a]);
+  });
+
+  it("leave out the CBOR held in bytes", () => {
+    expect(decodeHex(objectHex(`d8185827${linkHex(a)}`)).links).toEqual([descriptor]);
   });
 });
 

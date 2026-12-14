@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@estoc/object": "workspace:*",
-    "cborg": "^6.2.1"
+    "cbor2": "^2.4.2"
   },
   "devDependencies": {
     "@estoc/schema": "workspace:*",

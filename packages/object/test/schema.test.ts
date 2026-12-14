@@ -1,16 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import {
+  AbsentBlob,
   Bytes,
+  cborSequenceIn,
   encodeObject,
   encodeSchema,
   itemsOf,
   LinkValue,
   ObjectValue,
   objectFormat,
+  RefusedSchema,
+  readSchemaOf,
   SchemaObject,
   schemaRoot,
   TypedObject,
   typeNameOf,
+  UntypedObject,
+  untypedObjectIn,
   type Value,
   type ValueMap,
 } from "../src/index.ts";
@@ -71,7 +77,7 @@ describe("a schema object", () => {
   });
 
   it("links to the schema root alone, so its closure is the two of them", () => {
-    expect([...objectFormat.links(login)]).toEqual([schemaRoot.link]);
+    expect(login.links).toEqual([schemaRoot.link]);
     expect(login.blobs).toEqual([login, schemaRoot]);
   });
 
@@ -79,7 +85,9 @@ describe("a schema object", () => {
     expect(encodeSchema({ title: "Chat", fields: { text: { type: "string" } } }).bytes).toHaveLength(83);
   });
 
-  it("is an object of no schema", () => {
+  it("is an object of the schema root alone, which reads its data as its document", () => {
+    expect(login.schema).toBe(schemaRoot);
+    expect(new TypedObject(new Bytes(login.bytes), schemaRoot).data).toEqual(loginDocument);
     expect(() => new TypedObject(new Bytes(login.bytes), other)).toThrow(/is written to/);
   });
 
@@ -100,7 +108,15 @@ describe("a schema object", () => {
 describe("the schema root", () => {
   it("is a text, and no object", () => {
     expect(new TextDecoder("utf-8", { fatal: true }).decode(schemaRoot.bytes)).toBe("Estoc Schema");
-    expect(() => objectFormat.decode(schemaRoot.bytes)).toThrow();
+    expect(objectFormat.decode(schemaRoot.bytes)).toBeUndefined();
+  });
+
+  it("is the schema of schemas, and gives itself alone as its blobs", () => {
+    expect(schemaRoot.title).toBe("Estoc Schema");
+    expect(schemaRoot.blobs).toEqual([schemaRoot]);
+    expect(schemaRoot.dataOf(login)).toEqual(loginDocument);
+    expect(schemaRoot.problemsIn({ title: "Note" })).toEqual(["#/fields: left out"]);
+    expect(() => schemaRoot.dataOf(encodeObject(other, { title: "Login" }))).toThrow(/is written to/);
   });
 
   it("has the link that Python's hashlib gives the bytes of the text", () => {
@@ -267,5 +283,71 @@ describe("the name of a type", () => {
   it("says what an array or a set holds", () => {
     expect(typeNameOf({ type: "array", items: { type: "string" } })).toBe("array of string");
     expect(typeNameOf({ type: "set", items: { type: "link" } })).toBe("set of link");
+  });
+});
+
+describe("the schema of an object", () => {
+  const readerOf = (...blobs: readonly Bytes<unknown>[]) => new Map(blobs.map((blob) => [blob.link, blob]));
+  const image = new Bytes(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+
+  it("is the schema root for a schema, read with no blob for the root", async () => {
+    expect(await readSchemaOf(readerOf(), new UntypedObject(login))).toBe(schemaRoot);
+  });
+
+  it("is the schema its descriptor links to", async () => {
+    const schema = await readSchemaOf(
+      readerOf(login),
+      new UntypedObject(encodeObject(login, { audience: "a", nonce: "n" })),
+    );
+    expect(schema).toEqual(login);
+  });
+
+  it.each<[string, Bytes<unknown>]>([
+    ["bytes", image],
+    ["an object of another schema", encodeObject(other, { title: "Login" })],
+  ])("is refused where its descriptor links to %s, by an error that has the link", async (_, descriptor) => {
+    const object = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(descriptor.link, {}))));
+    const reading = readSchemaOf(readerOf(descriptor), object);
+    await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
+    await expect(reading).rejects.toMatchObject({
+      link: descriptor.link,
+      message: `${descriptor.link} is not a schema`,
+    });
+  });
+
+  it("is refused where its descriptor is of the schema root and does not fit it", async () => {
+    const float = new Bytes(
+      objectFormat.encode(new ObjectValue(schemaRoot.link, { title: "Float", fields: { v: { type: "float" } } })),
+    );
+    const object = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(float.link, {}))));
+    const reading = readSchemaOf(readerOf(float), object);
+    await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
+    await expect(reading).rejects.toThrow(/not one of/);
+  });
+
+  it("is not read where the blob of its descriptor is absent", async () => {
+    const object = new UntypedObject(encodeObject(login, { audience: "a", nonce: "n" }));
+    await expect(readSchemaOf(readerOf(), object)).rejects.toThrow(AbsentBlob);
+  });
+
+  it("is not read, and not refused, where the reader fails, whose error it passes on", async () => {
+    const object = new UntypedObject(encodeObject(login, { audience: "a", nonce: "n" }));
+    const closed = new Error("the channel closed before the reply");
+    await expect(readSchemaOf({ get: () => Promise.reject(closed) }, object)).rejects.toBe(closed);
+  });
+});
+
+describe("an object of a schema", () => {
+  it("is read from the untyped object, without reading its bytes again", () => {
+    // why: written by the format and read of an item, not by `encodeObject`, so that no decoded object is kept under its link and a reading of its bytes decodes them.
+    const data = { audience: "a", nonce: "read of an item" };
+    const [item] = cborSequenceIn(objectFormat.encode(new ObjectValue(login.link, data))) ?? [];
+    assert.exists(item);
+    const object = untypedObjectIn(item);
+    assert.exists(object);
+    const decode = vi.spyOn(objectFormat, "decode");
+    expect(new TypedObject(object, login).data).toEqual(data);
+    expect(decode).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

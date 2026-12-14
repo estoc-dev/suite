@@ -21,7 +21,7 @@ const noteSchema = schema("Note", {
 });
 const photo = new LinkValue(new Bytes(new TextEncoder().encode("a photo")).link);
 
-async function tableOf(
+async function inspectedTableOf(
   data: ValueMap,
   schemaLink: Link<unknown> = noteSchema.link,
   ...others: readonly Bytes<unknown>[]
@@ -30,6 +30,12 @@ async function tableOf(
   const inspection = await inspect(bytes.link, readerOf(bytes, ...noteSchema.blobs, ...others));
   if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
   return { ...fieldTableOf(inspection), schema: inspection.schema };
+}
+
+async function tableOf(...given: Parameters<typeof inspectedTableOf>) {
+  const { rows, ...table } = await inspectedTableOf(...given);
+  if (rows === undefined) throw new Error("the data is not read as fields");
+  return { ...table, rows };
 }
 
 const slot = (
@@ -184,7 +190,7 @@ describe("the rows of an object", () => {
     const nothing = schema("Nothing", {});
     expect(await tableOf({ text: "a note", replies: [] })).toMatchObject({ isTyped: true });
     expect(await tableOf({ text: "a note" }, nothing.link, ...nothing.blobs)).toMatchObject({ isTyped: true });
-    expect(await tableOf({ text: "a note" }, photo.link)).toMatchObject({ isTyped: false });
+    expect(await inspectedTableOf({ text: "a note" }, photo.link)).toMatchObject({ isTyped: false });
   });
 
   it("are not typed for a schema, and hold each problem of it at the part of a field that it is of", async () => {
@@ -236,18 +242,15 @@ describe("the rows of an object", () => {
     expect(unplacedProblems).toEqual(["#/title: left out"]);
   });
 
-  it("are the members of its data alone when the reader has no blob for its schema", async () => {
-    const { rows } = await tableOf({ text: 7, title: "Hello" }, photo.link);
-    expect(rows).toEqual([
-      { name: "text", field: undefined, slot: slot(7) },
-      { name: "title", field: undefined, slot: slot("Hello") },
-    ]);
+  it("are none when the reader has no blob for its schema, which alone reads its data as fields", async () => {
+    const { rows } = await inspectedTableOf({ text: 7, title: "Hello" }, photo.link);
+    expect(rows).toBeUndefined();
   });
 
-  it("are the members of its data alone when what it names as its schema is not one", async () => {
+  it("are none when what it names as its schema is not one", async () => {
     const notSchema = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", replies: [] })));
-    const { rows, schema } = await tableOf({ text: 7 }, notSchema.link, notSchema);
+    const { rows, schema } = await inspectedTableOf({ text: 7 }, notSchema.link, notSchema);
     expect(schema.kind).toBe("refused");
-    expect(rows).toEqual([{ name: "text", field: undefined, slot: slot(7) }]);
+    expect(rows).toBeUndefined();
   });
 });

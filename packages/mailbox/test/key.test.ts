@@ -42,7 +42,7 @@ describe("a mailbox key", () => {
 
   it("refuses what opens but is not a bundle", async () => {
     await expect(bob.open(await sealTo(bob, utf8('{"blobs":[],"entry":"ZQ"}')))).rejects.toThrow(
-      /the root of a bundle is an object/,
+      /a bundle is a CBOR sequence/,
     );
     const withoutRoot = encodeBundle(root.link, [root, blob]).subarray(root.bytes.length);
     await expect(bob.open(await sealTo(bob, withoutRoot))).rejects.toThrow(/the root of a bundle is an object/);

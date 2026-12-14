@@ -4,7 +4,7 @@ import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
-import { rowsAt, type VariantOf, variantAt } from "./rows-declared-at.ts";
+import { rowsAt, type VariantOf, valuesAt, variantAt } from "./rows-declared-at.ts";
 
 /**
  * why: one schema for the rows of every ordering, as for the rows of every join. Which rows are
@@ -46,7 +46,7 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<t
     return rowsOfSharedSchema(
       new RowsOrderedBy(
         await rowsAt(reader, data.rows.link),
-        await Promise.all(data.by.map((directedField) => variantAt(reader, directedField.link, directedFieldSchemas))),
+        await valuesAt(reader, data.by, (reader, link) => variantAt(reader, link, directedFieldSchemas)),
       ),
       orderedRowSchema,
     );

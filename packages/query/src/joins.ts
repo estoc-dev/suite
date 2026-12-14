@@ -13,7 +13,7 @@ import { type Blobs, type MemberOf, type Rows, rowsOfSharedSchema } from "./coll
 import { DeclaredRows } from "./declared-rows.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
-import { objectAt, rowsAt, rowsDeclaredAt } from "./rows-declared-at.ts";
+import { objectAt, rowsAt, rowsDeclaredAt, valuesAt } from "./rows-declared-at.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 /**
@@ -58,10 +58,11 @@ abstract class RowsJoined<
 class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<typeof RowsJoinedAt.schema>, F, Blobs> {
   static readonly schema = schema("Rows Joined At", { left: link(), field: string(), right: link() });
 
-  static async read({ data }: RowsJoinedAt["object"], reader: Reader): Promise<Rows<JoinedRowData>> {
-    return rowsOfSharedSchema(
-      new RowsJoinedAt(await rowsAt(reader, data.left.link), data.field, await rowsDeclaredAt(reader, data.right.link)),
-      joinedRowSchema,
+  static async read({ data }: RowsJoinedAt["object"], reader: Reader) {
+    return rowsJoinedAt(
+      await rowsAt(reader, data.left.link),
+      data.field,
+      await rowsDeclaredAt(reader, data.right.link),
     );
   }
 
@@ -114,11 +115,8 @@ abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeo
 class RowsJoinedAtLinksOf<F extends ValueMap = ValueMap> extends RowsReached<F> {
   static readonly schema = schema("Rows Joined At Links Of", { left: link(), field: string() });
 
-  static async read({ data }: RowsJoinedAtLinksOf["object"], reader: Reader): Promise<Rows<JoinedRowData>> {
-    return rowsOfSharedSchema(
-      new RowsJoinedAtLinksOf(await rowsAt(reader, data.left.link), data.field),
-      joinedRowSchema,
-    );
+  static async read({ data }: RowsJoinedAtLinksOf["object"], reader: Reader) {
+    return rowsJoinedAtLinksOf(await rowsAt(reader, data.left.link), data.field);
   }
 
   readonly of = "rowsJoinedAtLinksOf";
@@ -131,11 +129,8 @@ class RowsJoinedAtLinksOf<F extends ValueMap = ValueMap> extends RowsReached<F> 
 class RowsJoinedAtClosureOf<F extends ValueMap = ValueMap> extends RowsReached<F> {
   static readonly schema = schema("Rows Joined At Closure Of", { left: link(), field: string() });
 
-  static async read({ data }: RowsJoinedAtClosureOf["object"], reader: Reader): Promise<Rows<JoinedRowData>> {
-    return rowsOfSharedSchema(
-      new RowsJoinedAtClosureOf(await rowsAt(reader, data.left.link), data.field),
-      joinedRowSchema,
-    );
+  static async read({ data }: RowsJoinedAtClosureOf["object"], reader: Reader) {
+    return rowsJoinedAtClosureOf(await rowsAt(reader, data.left.link), data.field);
   }
 
   readonly of = "rowsJoinedAtClosureOf";
@@ -206,14 +201,11 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
 class RowsJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = ValueMap> extends RowsJoinedBySame<F, G> {
   static readonly schema = schema("Rows Joined Where", { left: link(), right: link(), same: set(link()) });
 
-  static async read({ data }: RowsJoinedWhere["object"], reader: Reader): Promise<Rows<JoinedRowData>> {
-    return rowsOfSharedSchema(
-      new RowsJoinedWhere(
-        await rowsAt(reader, data.left.link),
-        await rowsAt(reader, data.right.link),
-        await sameFieldsAt(reader, data.same),
-      ),
-      joinedRowSchema,
+  static async read({ data }: RowsJoinedWhere["object"], reader: Reader) {
+    return rowsJoinedWhere(
+      await rowsAt(reader, data.left.link),
+      await rowsAt(reader, data.right.link),
+      await sameFieldsAt(reader, data.same),
     );
   }
 
@@ -227,14 +219,11 @@ class RowsJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = ValueM
 class RowsLeftJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = ValueMap> extends RowsJoinedBySame<F, G> {
   static readonly schema = schema("Rows Left Joined Where", { left: link(), right: link(), same: set(link()) });
 
-  static async read({ data }: RowsLeftJoinedWhere["object"], reader: Reader): Promise<Rows<LeftJoinedRowData>> {
-    return rowsOfSharedSchema(
-      new RowsLeftJoinedWhere(
-        await rowsAt(reader, data.left.link),
-        await rowsAt(reader, data.right.link),
-        await sameFieldsAt(reader, data.same),
-      ),
-      leftJoinedRowSchema,
+  static async read({ data }: RowsLeftJoinedWhere["object"], reader: Reader) {
+    return rowsLeftJoinedWhere(
+      await rowsAt(reader, data.left.link),
+      await rowsAt(reader, data.right.link),
+      await sameFieldsAt(reader, data.same),
     );
   }
 
@@ -248,7 +237,7 @@ class RowsLeftJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = Va
 export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
 const sameFieldsAt = (reader: Reader, same: readonly LinkValue<unknown>[]): Promise<SameFields[]> =>
-  Promise.all(same.map((sameFields) => objectAt(reader, sameFields.link, sameFieldsSchema)));
+  valuesAt(reader, same, (reader, link) => objectAt(reader, link, sameFieldsSchema));
 
 export const rowsJoinedAt = <F extends ValueMap, R extends Blobs>(
   left: Rows<F>,

@@ -19,9 +19,9 @@ import { schemaAt } from "./rows-declared-at.ts";
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
  *   once and run on any collection whose members it takes.
- * - why: a protected member, and the class of each function exported as a type alone, so the compiler takes
- *   no object written out for a function.
- * - must: a function gives among `linkedValues` each value its object links to.
+ * - why: a protected member, and the class of each function exported as a type alone from the package, so the
+ *   compiler takes no object written out for a function.
+ * - must: a function gives among `linkedValues` each value that the data of its object links to.
  * - must: `membersOf` refuses a collection of members that the function does not take, as what is read of a store
  *   is of no type that tells.
  */

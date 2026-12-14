@@ -14,7 +14,7 @@ import { DeclaredRows, KeptRows } from "./declared-rows.ts";
 import type { RowsOfGroup } from "./groups.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
-import { rowsAt, rowsDeclaredAt, variantAt } from "./rows-declared-at.ts";
+import { rowsAt, rowsDeclaredAt, valuesAt, variantAt } from "./rows-declared-at.ts";
 import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
 
 function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: ValueObject): void {
@@ -65,7 +65,7 @@ class RowsUnion extends DeclaredRows<DataOf<typeof RowsUnion.schema>> {
   static readonly schema = schema("Rows Union", { rows: set(link()) });
 
   static async read({ data }: RowsUnion["object"], reader: Reader): Promise<Blobs> {
-    return collectionPutTogether(await Promise.all(data.rows.map((rows) => rowsDeclaredAt(reader, rows.link))));
+    return collectionPutTogether(await valuesAt(reader, data.rows, rowsDeclaredAt));
   }
 
   readonly of = "rowsUnion";

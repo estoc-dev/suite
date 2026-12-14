@@ -2,6 +2,7 @@ import {
   type Implementation,
   Implementations,
   type Link,
+  type LinkValue,
   type Reader,
   readBlob,
   SchemaObject,
@@ -45,8 +46,8 @@ type ClassesOf<U extends { readonly of: string; readonly object: TypedObject }, 
 };
 
 /**
- * why: the kinds and the functions read what their links lead to through these, which hold them, so each is made
- * when a link is read and not as the modules load, which leaves the order they load in free.
+ * why: made when a link is read and not as the module loads, as the modules of the kinds and the functions import
+ * this one and it imports them, so a table made as it loads could read a class not yet declared.
  */
 function implementationsOfRows(): Implementations<Blobs> {
   const classes: ClassesOf<RowsExpression, Blobs> = {
@@ -89,6 +90,17 @@ const refusalOf = (link: Link<unknown>, told: string): Error =>
 
 export function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
   return implementationsOfRows().read(link, reader);
+}
+
+/** why: one link is read after another and not all at once, so no read is left running once one is refused. */
+export async function valuesAt<T>(
+  reader: Reader,
+  links: readonly LinkValue<unknown>[],
+  valueAt: (reader: Reader, link: Link<unknown>) => Promise<T>,
+): Promise<T[]> {
+  const values: T[] = [];
+  for (const { link } of links) values.push(await valueAt(reader, link));
+  return values;
 }
 
 export async function rowsAt(reader: Reader, link: Link<unknown>): Promise<Rows<ValueMap>> {

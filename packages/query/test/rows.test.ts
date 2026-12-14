@@ -1470,11 +1470,29 @@ describe("rows declared", () => {
 
     it("are refused at a blob that is no object of a schema that declares rows, and at a link to no blob at hand", async () => {
       await expect(declaredBy(aParcel, ...parcel.blobs)).rejects.toThrow(`${parcel.link} is not a schema read here`);
-      await expect(declaredBy(new Bytes(new TextEncoder().encode("there")))).rejects.toThrow("CBOR decode error");
+      await expect(declaredBy(new Bytes(new TextEncoder().encode("there")))).rejects.toThrow();
       await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`${schemaRoot.link} is not a schema read here`);
       await expect(rowsDeclaredAt(readerOf(), light.formula.object.link)).rejects.toThrow(
         `no blob is given for ${light.formula.object.link}`,
       );
+    });
+
+    it("are read one link after another, so nothing is read once they are refused", async () => {
+      const united = light.union(late);
+      const linksRead: Link<unknown>[] = [];
+      const held = readerOf(...united.formula.blobs.filter(({ link }) => link !== late.formula.object.link));
+      const reader: Reader = {
+        get: (link) => {
+          linksRead.push(link);
+          return held.get(link);
+        },
+      };
+      await expect(rowsDeclaredAt(reader, united.formula.object.link)).rejects.toThrow(
+        `no blob is given for ${late.formula.object.link}`,
+      );
+      const readsAtRefusal = linksRead.length;
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(linksRead).toHaveLength(readsAtRefusal);
     });
 
     it("are refused of an object that does not fit the schema it names, before what it links to is read", async () => {

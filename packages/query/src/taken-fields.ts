@@ -13,7 +13,7 @@ import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
-import { rowsAt, schemaAt, type VariantOf, variantAt } from "./rows-declared-at.ts";
+import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./rows-declared-at.ts";
 
 const takenFieldSchemas = {
   field: schema("Taken Field", { rowField: string(), name: string() }),
@@ -75,9 +75,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
 
   static async read({ data }: RowsTaking["object"], reader: Reader): Promise<Rows<ValueMap>> {
     const rowSchema = await schemaAt(reader, data.rowSchema.link);
-    const taken = await Promise.all(
-      data.taken.map((takenField) => variantAt(reader, takenField.link, takenFieldSchemas)),
-    );
+    const taken = await valuesAt(reader, data.taken, (reader, link) => variantAt(reader, link, takenFieldSchemas));
     return new Rows(new RowsTaking(await rowsAt(reader, data.rows.link), rowSchema, taken), rowSchema);
   }
 

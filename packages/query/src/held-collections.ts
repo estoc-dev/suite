@@ -4,7 +4,8 @@ import { Blobs, type Objects, Rows } from "./collection.ts";
 import { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
 
 /**
- * - must: a blob may be an attachment or what a stranger sent as well as an object of the store's own.
+ * - must: take a blob for a statement of the store only where a Record of the store links to it, as a blob
+ *   may as well be an attachment or what a stranger sent.
  * - why: made in a module that the modules of the collections and of the kinds do not load, as those load each
  *   other, and a collection made at the top of one of them may come before the class it is of.
  */

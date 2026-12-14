@@ -1,7 +1,7 @@
 import type { Link } from "./link.ts";
 import { type Reader, readBlob, TypedObject, UntypedObject } from "./object.ts";
-import type { ValueMap } from "./object-format.ts";
 import type { SchemaObject } from "./schema.ts";
+import type { ValueMap } from "./value.ts";
 
 export interface Implementation<T, F extends ValueMap = ValueMap> {
   readonly schema: SchemaObject<F>;

@@ -1,14 +1,9 @@
 import { LRUCache } from "lru-cache";
 import { Bytes, type Link } from "./link.ts";
-import {
-  type DecodedObject,
-  fieldsIn,
-  NotAnObject,
-  ObjectValue,
-  objectFormat,
-  type ValueMap,
-} from "./object-format.ts";
+import { type DecodedObject, fieldsIn, objectFormat } from "./object-format.ts";
+import { NotAnObject } from "./object-reader.ts";
 import type { Schema } from "./schema.ts";
+import { ObjectValue, type ValueMap } from "./value.ts";
 
 let fieldsOfObject: (object: UntypedObject) => ValueMap;
 

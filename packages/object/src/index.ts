@@ -25,6 +25,9 @@ export {
   UntypedObject,
   untypedObjectOf,
 } from "./object.ts";
+export { objectFormat } from "./object-format.ts";
+export { encodeSchema, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
+export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
 export {
   hasLoneSurrogate,
   isInteger,
@@ -33,9 +36,6 @@ export {
   linksIn,
   memberOf,
   ObjectValue,
-  objectFormat,
   type Value,
   type ValueMap,
-} from "./object-format.ts";
-export { encodeSchema, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
-export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
+} from "./value.ts";

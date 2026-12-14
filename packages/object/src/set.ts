@@ -1,4 +1,5 @@
-import { encodeValue, type Value } from "./object-format.ts";
+import type { Value } from "./value.ts";
+import { encodeValue } from "./value-encoding.ts";
 
 declare const marksSet: unique symbol;
 

@@ -1,7 +1,8 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Bytes, type Link } from "./link.ts";
 import { blobsOf, fieldsWrittenTo, TypedObject, type UntypedObject } from "./object.ts";
-import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
+import { objectFormat } from "./object-format.ts";
+import { ObjectValue, type ValueMap } from "./value.ts";
 
 /** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
 export interface Schema<F extends ValueMap = ValueMap> {

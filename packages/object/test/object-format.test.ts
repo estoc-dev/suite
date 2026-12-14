@@ -12,7 +12,8 @@ import {
   type Value,
   type ValueMap,
 } from "../src/index.ts";
-import { fieldsIn, nestingLimit } from "../src/object-format.ts";
+import { fieldsIn } from "../src/object-format.ts";
+import { nestingLimit } from "../src/object-reader.ts";
 
 const descriptor = new Bytes(new TextEncoder().encode("descriptor")).link;
 const a = new Bytes(new TextEncoder().encode("a")).link;

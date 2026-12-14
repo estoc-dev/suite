@@ -3,7 +3,7 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type LinkData, linkSchema } from "./blob-rows.ts";
 import { type Blobs, type MemberOf, Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf } from "./linked-objects.ts";
+import type { LinkedObjects } from "./linked-objects.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
@@ -27,24 +27,29 @@ abstract class RowsOfCollection<
   }
 }
 
-const rowsOfFunctionKind = schema("Rows Of Function", { collection: link(), name: string(), rowSchema: link() });
-
 /**
  * why: holds the name and not the function, since a queryable keeps the rows of a blob under the name and
  * runs the function its `FunctionTable` holds under it.
  */
-class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>> {
+class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schema>> {
+  static readonly schema = schema("Rows Of Function", { collection: link(), name: string(), rowSchema: link() });
+
+  static declaredOf({ data }: RowsOfFunction["object"], linked: LinkedObjects): Rows<ValueMap> {
+    const rowSchema = linked.schemaAt(data.rowSchema);
+    return new Rows(new RowsOfFunction(linked.collectionAt(data.collection), data.name, rowSchema), rowSchema);
+  }
+
   readonly of = "rowsOfFunction";
   readonly name: string;
   readonly rowSchema: SchemaObject;
-  readonly object: TypedObject<DataOf<typeof rowsOfFunctionKind>>;
+  readonly object: TypedObject<DataOf<typeof RowsOfFunction.schema>>;
 
   constructor(collection: Blobs, name: string, rowSchema: SchemaObject) {
     requireFieldIn(rowSchema);
     super(collection);
     this.name = name;
     this.rowSchema = rowSchema;
-    this.object = encodeObject(rowsOfFunctionKind, {
+    this.object = encodeObject(RowsOfFunction.schema, {
       collection: linkTo(collection.formula.object),
       name,
       rowSchema: linkTo(rowSchema),
@@ -56,16 +61,20 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>>
   }
 }
 
-const linkRowsKind = schema("Link Rows", { collection: link() });
-
 /** why: a row for each member, so that a collection of members that hold no fields is ordered and joined by the link. */
-class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
+class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
+  static readonly schema = schema("Link Rows", { collection: link() });
+
+  static declaredOf({ data }: LinkRows["object"], linked: LinkedObjects): Rows<LinkData> {
+    return rowsOfSharedSchema(new LinkRows(linked.collectionAt(data.collection)), linkSchema);
+  }
+
   readonly of = "linkRows";
-  readonly object: TypedObject<DataOf<typeof linkRowsKind>>;
+  readonly object: TypedObject<DataOf<typeof LinkRows.schema>>;
 
   constructor(collection: Blobs) {
     super(collection);
-    this.object = encodeObject(linkRowsKind, { collection: linkTo(collection.formula.object) });
+    this.object = encodeObject(LinkRows.schema, { collection: linkTo(collection.formula.object) });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
@@ -77,17 +86,7 @@ class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
   }
 }
 
-export type { LinkRows, RowsOfFunction };
-
-export const kindsOfRowsOfCollection = {
-  rowsOfFunction: kindOf(rowsOfFunctionKind, ({ data }, linked) => {
-    const rowSchema = linked.schemaAt(data.rowSchema);
-    return new Rows(new RowsOfFunction(linked.collectionAt(data.collection), data.name, rowSchema), rowSchema);
-  }),
-  linkRows: kindOf(linkRowsKind, ({ data }, linked) =>
-    rowsOfSharedSchema(new LinkRows(linked.collectionAt(data.collection)), linkSchema),
-  ),
-};
+export { LinkRows, RowsOfFunction };
 
 export const rowsOfFunction = <G extends ValueMap>(collection: Blobs, { name, rows }: NamedFunction<G>): Rows<G> =>
   new Rows(new RowsOfFunction(collection, name, rows), rows);

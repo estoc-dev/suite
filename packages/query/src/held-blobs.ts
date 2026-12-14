@@ -4,37 +4,44 @@ import { recordSchema } from "@estoc/store";
 import { type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
 import { Blobs, type Objects, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf } from "./linked-objects.ts";
 
-const heldBlobsKind = schema("Held Blobs", {});
+class HeldBlobs extends DeclaredRows<DataOf<typeof HeldBlobs.schema>> {
+  static readonly schema = schema("Held Blobs", {});
 
-class HeldBlobs extends DeclaredRows<DataOf<typeof heldBlobsKind>> {
+  static declaredOf(): Blobs {
+    return new Blobs(new HeldBlobs());
+  }
+
   readonly of = "heldBlobs";
 
   protected readonly linkedValues = [];
   readonly collectionDependencies = [];
-  readonly object = encodeObject(heldBlobsKind, {});
+  readonly object = encodeObject(HeldBlobs.schema, {});
 
   rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
 
-const placedBlobsKind = schema("Placed Blobs", {});
+class PlacedBlobs extends DeclaredRows<DataOf<typeof PlacedBlobs.schema>> {
+  static readonly schema = schema("Placed Blobs", {});
 
-class PlacedBlobs extends DeclaredRows<DataOf<typeof placedBlobsKind>> {
+  static declaredOf(): Rows<PlacedBlobData> {
+    return new Rows(new PlacedBlobs(), placedBlobSchema);
+  }
+
   readonly of = "placedBlobs";
 
   protected readonly linkedValues = [];
   readonly collectionDependencies = [];
-  readonly object = encodeObject(placedBlobsKind, {});
+  readonly object = encodeObject(PlacedBlobs.schema, {});
 
   rowsLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
 
-export type { HeldBlobs, PlacedBlobs };
+export { HeldBlobs, PlacedBlobs };
 
 /**
  * - must: a blob may be an attachment or what a stranger sent as well as an object of the store's own.
@@ -56,8 +63,3 @@ export const placedBlobs: Rows<PlacedBlobData> = new Rows(new PlacedBlobs(), pla
 export const heldObjects: Objects = heldBlobs.objects();
 
 export const recordedStatements: Blobs = heldBlobs.rowsOf(recordSchema).blobsLinkedAt("object");
-
-export const kindsOfHeldBlobs = {
-  heldBlobs: kindOf(heldBlobsKind, () => new Blobs(new HeldBlobs())),
-  placedBlobs: kindOf(placedBlobsKind, () => new Rows(new PlacedBlobs(), placedBlobSchema)),
-};

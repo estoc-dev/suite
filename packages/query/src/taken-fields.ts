@@ -10,7 +10,7 @@ import {
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, type VariantOf } from "./linked-objects.ts";
+import type { LinkedObjects, VariantOf } from "./linked-objects.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
@@ -69,14 +69,21 @@ function requireFieldsTaken(rows: Rows<ValueMap>, rowSchema: SchemaObject, taken
   if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
 }
 
-const rowsTakingKind = schema("Rows Taking", { rows: link(), rowSchema: link(), taken: set(link()) });
+class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsTaking.schema>> {
+  static readonly schema = schema("Rows Taking", { rows: link(), rowSchema: link(), taken: set(link()) });
+  static readonly schemasLinked = Object.values(takenFieldSchemas);
 
-class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof rowsTakingKind>> {
+  static declaredOf({ data }: RowsTaking["object"], linked: LinkedObjects): Rows<ValueMap> {
+    const rowSchema = linked.schemaAt(data.rowSchema);
+    const taken = data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas));
+    return new Rows(new RowsTaking(linked.rowsAt(data.rows), rowSchema, taken), rowSchema);
+  }
+
   readonly of = "rowsTaking";
   readonly rows: Rows<F>;
   readonly rowSchema: SchemaObject;
   readonly taken: readonly TakenField[];
-  readonly object: TypedObject<DataOf<typeof rowsTakingKind>>;
+  readonly object: TypedObject<DataOf<typeof RowsTaking.schema>>;
 
   constructor(rows: Rows<F>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
     const takenOnce = inSetOrder(taken, ({ object }) => object.link);
@@ -85,7 +92,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
     this.rows = rows;
     this.rowSchema = rowSchema;
     this.taken = takenOnce;
-    this.object = encodeObject(rowsTakingKind, {
+    this.object = encodeObject(RowsTaking.schema, {
       rows: linkTo(rows.formula.object),
       rowSchema: linkTo(rowSchema),
       taken: setOf(takenOnce.map((takenField) => linkTo(takenField.object))),
@@ -107,7 +114,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
   }
 }
 
-export type { RowsTaking };
+export { RowsTaking };
 
 export type FieldTold =
   | { readonly take: "field"; readonly name: string }
@@ -130,24 +137,28 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
   }
 }
 
-const membersLinkedAtKind = schema("Members Linked At", { rows: link(), field: string() });
-
 /**
  * why: the rows linked to are told without what they link to in turn, since what reads them holds their
  * fields beside the link alone.
  */
-class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof membersLinkedAtKind>> {
+class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof MembersLinkedAt.schema>> {
+  static readonly schema = schema("Members Linked At", { rows: link(), field: string() });
+
+  static declaredOf({ data }: MembersLinkedAt["object"], linked: LinkedObjects): Blobs {
+    return membersLinkedAt(linked.rowsAt(data.rows), data.field);
+  }
+
   readonly of = "membersLinkedAt";
   readonly rows: Rows<F>;
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof membersLinkedAtKind>>;
+  readonly object: TypedObject<DataOf<typeof MembersLinkedAt.schema>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireLinkAt(rows.rowSchema, field);
     super();
     this.rows = rows;
     this.field = field;
-    this.object = encodeObject(membersLinkedAtKind, { rows: linkTo(rows.formula.object), field });
+    this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.formula.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
@@ -163,22 +174,7 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   }
 }
 
-export type { MembersLinkedAt };
-
-export const kindsOfTakenRows = {
-  rowsTaking: kindOf(
-    rowsTakingKind,
-    ({ data }, linked) => {
-      const rowSchema = linked.schemaAt(data.rowSchema);
-      const taken = data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas));
-      return new Rows(new RowsTaking(linked.rowsAt(data.rows), rowSchema, taken), rowSchema);
-    },
-    Object.values(takenFieldSchemas),
-  ),
-  membersLinkedAt: kindOf(membersLinkedAtKind, ({ data }, linked) =>
-    membersLinkedAt(linked.rowsAt(data.rows), data.field),
-  ),
-};
+export { MembersLinkedAt };
 
 export const rowsTaking = <F extends ValueMap, G extends ValueMap>(
   rows: Rows<F>,

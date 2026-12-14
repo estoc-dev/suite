@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
-import { kindOf } from "./linked-objects.ts";
+import type { LinkedObjects } from "./linked-objects.ts";
 import { blobsOfDeclaration, type LinkedValue, linkTo } from "./linked-values.ts";
 import { MembersOf } from "./members-of.ts";
 
@@ -39,12 +39,16 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract membersOf(collection: Blobs): Blobs;
 }
 
-const objectOfBlobKind = schema("Object Of Blob", {});
+class ObjectOfBlob extends DeclaredFunction<DataOf<typeof ObjectOfBlob.schema>> {
+  static readonly schema = schema("Object Of Blob", {});
 
-class ObjectOfBlob extends DeclaredFunction<DataOf<typeof objectOfBlobKind>> {
+  static declaredOf(): ObjectOfBlob {
+    return new ObjectOfBlob();
+  }
+
   readonly of = "objectOfBlob";
   protected readonly linkedValues = [];
-  readonly object = encodeObject(objectOfBlobKind, {});
+  readonly object = encodeObject(ObjectOfBlob.schema, {});
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);
@@ -56,17 +60,21 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof objectOfBlobKind>> {
   }
 }
 
-const rowOfSchemaKind = schema("Row Of Schema", { rowSchema: link() });
+class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf<typeof RowOfSchema.schema>> {
+  static readonly schema = schema("Row Of Schema", { rowSchema: link() });
 
-class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf<typeof rowOfSchemaKind>> {
+  static declaredOf({ data }: RowOfSchema["object"], linked: LinkedObjects): RowOfSchema {
+    return new RowOfSchema(linked.schemaAt(data.rowSchema));
+  }
+
   readonly of = "rowOfSchema";
   readonly rowSchema: SchemaObject<G>;
-  readonly object: TypedObject<DataOf<typeof rowOfSchemaKind>>;
+  readonly object: TypedObject<DataOf<typeof RowOfSchema.schema>>;
 
   constructor(rowSchema: SchemaObject<G>) {
     super();
     this.rowSchema = rowSchema;
-    this.object = encodeObject(rowOfSchemaKind, { rowSchema: linkTo(rowSchema) });
+    this.object = encodeObject(RowOfSchema.schema, { rowSchema: linkTo(rowSchema) });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
@@ -87,12 +95,16 @@ export const heldObjectSchema = schema("Held Object", { schema: link(), object: 
 
 export type HeldObjectData = DataOf<typeof heldObjectSchema>;
 
-const heldObjectOfObjectKind = schema("Held Object Of Object", {});
+class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof HeldObjectOfObject.schema>> {
+  static readonly schema = schema("Held Object Of Object", {});
 
-class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObjectKind>> {
+  static declaredOf(): HeldObjectOfObject {
+    return new HeldObjectOfObject();
+  }
+
   readonly of = "heldObjectOfObject";
   protected readonly linkedValues = [];
-  readonly object = encodeObject(heldObjectOfObjectKind, {});
+  readonly object = encodeObject(HeldObjectOfObject.schema, {});
 
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);
@@ -111,13 +123,7 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObje
 
 export type MemberFunction = ObjectOfBlob | RowOfSchema | HeldObjectOfObject;
 
-export type { HeldObjectOfObject, ObjectOfBlob, RowOfSchema };
-
-export const kindsOfMemberFunctions = {
-  objectOfBlob: kindOf(objectOfBlobKind, () => new ObjectOfBlob()),
-  rowOfSchema: kindOf(rowOfSchemaKind, ({ data }, linked) => new RowOfSchema(linked.schemaAt(data.rowSchema))),
-  heldObjectOfObject: kindOf(heldObjectOfObjectKind, () => new HeldObjectOfObject()),
-};
+export { HeldObjectOfObject, ObjectOfBlob, RowOfSchema };
 
 export const objectOfBlob: ObjectOfBlob = new ObjectOfBlob();
 

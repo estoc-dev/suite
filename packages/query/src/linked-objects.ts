@@ -1,4 +1,4 @@
-import { type Bytes, type Link, type LinkValue, type SchemaObject, TypedObject, type ValueMap } from "@estoc/object";
+import type { Link, LinkValue, SchemaObject, TypedObject, ValueMap } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { MemberFunction } from "./member-functions.ts";
@@ -77,33 +77,18 @@ export class LinkedObjects {
   }
 }
 
-export interface Kind<T> {
-  readonly schema: SchemaObject;
+export interface DeclaringClass<D extends ValueMap, T> {
+  readonly schema: SchemaObject<D>;
   /**
-   * why: an object read is decoded by a schema at hand, and a link does not tell which, so a kind tells the
+   * why: an object read is decoded by a schema at hand, and a link does not tell which, so a class tells the
    * schemas of the objects that its links lead to, which declare neither rows nor a function and are no
    * schema of rows.
    */
-  readonly schemasLinked: readonly SchemaObject[];
-  declaredBy(blob: Bytes<never>, linkedBy: (object: TypedObject) => Promise<LinkedObjects>): Promise<T>;
-}
-
-/**
- * why: `declaredOf` makes what is declared of what the links of the object read lead to and of its other
- * fields, as where it is first declared, and so writes the object again. That object is the one read, as an
- * object is read of no bytes but those it is written to.
- */
-export function kindOf<D extends ValueMap, T>(
-  schema: SchemaObject<D>,
-  declaredOf: (object: TypedObject<D>, linked: LinkedObjects) => T,
-  schemasLinked: readonly SchemaObject[] = [],
-): Kind<T> {
-  return {
-    schema,
-    schemasLinked,
-    async declaredBy(blob, linkedBy) {
-      const object = new TypedObject(blob, schema);
-      return declaredOf(object, await linkedBy(object));
-    },
-  };
+  readonly schemasLinked?: readonly SchemaObject[];
+  /**
+   * why: makes what is declared of what the links of the object read lead to and of its other fields, as
+   * where it is first declared, and so writes the object again. That object is the one read, as an object is
+   * read of no bytes but those it is written to.
+   */
+  declaredOf(object: TypedObject<D>, linked: LinkedObjects): T;
 }

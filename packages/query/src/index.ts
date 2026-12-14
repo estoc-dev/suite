@@ -20,7 +20,7 @@ export {
   type TakenFields,
   type ValueComparedWith,
 } from "./collection.ts";
-export type { RowsExpression } from "./expression.ts";
+export type { RowsExpression } from "./formula.ts";
 export type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export {
   type HeldBlobs,

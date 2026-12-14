@@ -25,7 +25,7 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract get collectionDependencies(): readonly Blobs[];
 
   get groupsRead(): readonly RowsOfGroup[] {
-    return distinctGroupsOf(this.collectionDependencies.flatMap((collection) => collection.expression.groupsRead));
+    return distinctGroupsOf(this.collectionDependencies.flatMap((collection) => collection.formula.groupsRead));
   }
 
   get blobs(): Bytes<unknown>[] {
@@ -59,7 +59,7 @@ export abstract class KeptRows<
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.expression];
+    return [this.rows.formula];
   }
 
   get collectionDependencies(): readonly Blobs[] {
@@ -67,7 +67,7 @@ export abstract class KeptRows<
   }
 
   rowsLinkedAt(field: string): Blobs | undefined {
-    return this.rows.expression.rowsLinkedAt(field);
+    return this.rows.formula.rowsLinkedAt(field);
   }
 
   override get rowsKeptOf(): Rows<F> {
@@ -75,6 +75,6 @@ export abstract class KeptRows<
   }
 
   override get ordering(): RowsOrderedBy | undefined {
-    return this.rows.expression.ordering;
+    return this.rows.formula.ordering;
   }
 }

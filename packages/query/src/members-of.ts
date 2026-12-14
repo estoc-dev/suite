@@ -19,13 +19,13 @@ export class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
     this.collection = collection;
     this.memberFunction = memberFunction;
     this.object = encodeObject(membersOfKind, {
-      collection: linkTo(collection.expression.object),
+      collection: linkTo(collection.formula.object),
       function: linkTo(memberFunction.object),
     });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.collection.expression, this.memberFunction];
+    return [this.collection.formula, this.memberFunction];
   }
 
   get collectionDependencies(): readonly Blobs[] {

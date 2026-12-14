@@ -6,28 +6,28 @@ import type { Statement } from "./statement.ts";
 
 type KeptRows = Extract<RowsExpression, { readonly of: "rowsWhere" | "rowsWithin" | "rowsAtMost" | "rowsLacking" }>;
 
-export function sqlRowsKept(expression: KeptRows, statement: Statement): Sql {
-  const rows = statement.nameRows(expression.rows);
-  switch (expression.of) {
+export function sqlRowsKept(formula: KeptRows, statement: Statement): Sql {
+  const rows = statement.nameRows(formula.rows);
+  switch (formula.of) {
     case "rowsWithin": {
-      const { field, start, end } = expression;
+      const { field, start, end } = formula;
       return sql`
         SELECT * FROM ${rows} compared
         WHERE compared.${columnOf(field)} >= ${start} AND compared.${columnOf(field)} < ${end}`;
     }
     case "rowsAtMost": {
-      const { field, boundField } = expression;
+      const { field, boundField } = formula;
       return sql`
         SELECT * FROM ${rows} compared
         WHERE compared.${columnOf(field)} <= compared.${columnOf(boundField)}`;
     }
     case "rowsLacking":
-      return sql`SELECT * FROM ${rows} compared WHERE compared.${columnOf(expression.field)} IS NULL`;
+      return sql`SELECT * FROM ${rows} compared WHERE compared.${columnOf(formula.field)} IS NULL`;
     case "rowsWhere": {
-      const { field } = expression;
+      const { field } = formula;
       return sql`
         SELECT * FROM ${rows} compared
-        WHERE compared.${columnOf(field)} = ${fieldValueOf(expression.rows.rowSchema, field, valueHeldBy(expression.value))}`;
+        WHERE compared.${columnOf(field)} = ${fieldValueOf(formula.rows.rowSchema, field, valueHeldBy(formula.value))}`;
     }
   }
 }

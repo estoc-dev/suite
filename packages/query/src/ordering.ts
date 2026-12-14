@@ -8,7 +8,7 @@ import { fieldOf } from "./row-fields.ts";
 
 /**
  * why: one schema for the rows of every ordering, as for the rows of every join. Which rows are
- * put in order is told by the expression and by the types.
+ * put in order is told by the formula and by the types.
  */
 export const orderedRowSchema = schema("Ordered Row", { index: integer(), row: link() });
 
@@ -53,13 +53,13 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<t
     this.rows = rows;
     this.by = by;
     this.object = encodeObject(rowsOrderedByKind, {
-      rows: linkTo(rows.expression.object),
+      rows: linkTo(rows.formula.object),
       by: by.map(({ object }) => linkTo(object)),
     });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.expression, ...this.by.map(({ object }) => linkedValueOf(object))];
+    return [this.rows.formula, ...this.by.map(({ object }) => linkedValueOf(object))];
   }
 
   get collectionDependencies(): readonly Blobs[] {

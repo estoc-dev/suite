@@ -10,7 +10,7 @@ import {
   untypedObjectOf,
 } from "@estoc/object";
 import type { Blobs } from "./collection.ts";
-import type { RowsExpression } from "./expression.ts";
+import type { RowsExpression } from "./formula.ts";
 import { kindsOfGroupRows } from "./groups.ts";
 import { kindsOfHeldBlobs } from "./held-blobs.ts";
 import { kindsOfJoinedRows } from "./joins.ts";

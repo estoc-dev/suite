@@ -33,7 +33,7 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
     requireKeyAt(rows.rowSchema, field);
     super(rows);
     this.field = field;
-    this.object = encodeObject(rowsOfGroupKind, { rows: linkTo(rows.expression.object), field });
+    this.object = encodeObject(rowsOfGroupKind, { rows: linkTo(rows.formula.object), field });
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {
@@ -50,7 +50,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   readonly object: TypedObject<DataOf<typeof rowsOfEachGroupKind>>;
 
   constructor(group: Rows<F>, rows: Blobs) {
-    if (group.expression.of !== "rowsOfGroup")
+    if (group.formula.of !== "rowsOfGroup")
       throw new Error(
         `rows are given of each group, and ${membersTold(group)} that are those of no group are told for it`,
       );
@@ -58,13 +58,13 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     this.group = group;
     this.rows = rows;
     this.object = encodeObject(rowsOfEachGroupKind, {
-      group: linkTo(group.expression.object),
-      rows: linkTo(rows.expression.object),
+      group: linkTo(group.formula.object),
+      rows: linkTo(rows.formula.object),
     });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.group.expression, this.rows.expression];
+    return [this.group.formula, this.rows.formula];
   }
 
   get collectionDependencies(): readonly Blobs[] {
@@ -72,7 +72,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   }
 
   override get groupsRead(): readonly RowsOfGroup[] {
-    return super.groupsRead.filter(({ object }) => object.link !== this.group.expression.object.link);
+    return super.groupsRead.filter(({ object }) => object.link !== this.group.formula.object.link);
   }
 
   rowsLinkedAt(_field: string): undefined {

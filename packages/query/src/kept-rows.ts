@@ -39,14 +39,14 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof ro
     this.field = field;
     this.value = value;
     this.object = encodeObject(rowsWhereKind, {
-      rows: linkTo(rows.expression.object),
+      rows: linkTo(rows.formula.object),
       field,
       value: linkTo(value.object),
     });
   }
 
   protected override get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.expression, linkedValueOf(this.value.object)];
+    return [this.rows.formula, linkedValueOf(this.value.object)];
   }
 }
 
@@ -58,15 +58,15 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
   readonly object: TypedObject<DataOf<typeof rowsUnionKind>>;
 
   constructor(rows: readonly Blobs[]) {
-    const [first, ...others] = inSetOrder(rows, (each) => each.expression.object.link);
+    const [first, ...others] = inSetOrder(rows, (each) => each.formula.object.link);
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
     super();
     this.rows = [first, ...others];
-    this.object = encodeObject(rowsUnionKind, { rows: setOf(this.rows.map((each) => linkTo(each.expression.object))) });
+    this.object = encodeObject(rowsUnionKind, { rows: setOf(this.rows.map((each) => linkTo(each.formula.object))) });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return this.rows.map((each) => each.expression);
+    return this.rows.map((each) => each.formula);
   }
 
   get collectionDependencies(): readonly Blobs[] {
@@ -74,7 +74,7 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
   }
 
   rowsLinkedAt(field: string): Blobs | undefined {
-    const [first, ...others] = this.rows.map((rows) => rows.expression.rowsLinkedAt(field));
+    const [first, ...others] = this.rows.map((rows) => rows.formula.rowsLinkedAt(field));
     if (first === undefined) return undefined;
     const othersTold = others.filter((each): each is Blobs => each !== undefined);
     if (othersTold.length !== others.length) return undefined;
@@ -96,10 +96,10 @@ function widestAmong(collections: readonly [Blobs, ...Blobs[]]): Blobs | undefin
 }
 
 function collectionPutTogether(rows: readonly Blobs[]): Blobs {
-  const expression = new RowsUnion(rows);
-  const widest = widestAmong(expression.rows);
+  const formula = new RowsUnion(rows);
+  const widest = widestAmong(formula.rows);
   if (widest === undefined) throw new Error("the rows in a union are of one schema, and some of these are of another");
-  return collectionLike(widest, expression);
+  return collectionLike(widest, formula);
 }
 
 function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
@@ -125,7 +125,7 @@ class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof r
     this.field = field;
     this.start = start;
     this.end = end;
-    this.object = encodeObject(rowsWithinKind, { rows: linkTo(rows.expression.object), field, start, end });
+    this.object = encodeObject(rowsWithinKind, { rows: linkTo(rows.formula.object), field, start, end });
   }
 }
 
@@ -156,7 +156,7 @@ class RowsAtMost<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof r
     super(rows);
     this.field = field;
     this.boundField = boundField;
-    this.object = encodeObject(rowsAtMostKind, { rows: linkTo(rows.expression.object), field, boundField });
+    this.object = encodeObject(rowsAtMostKind, { rows: linkTo(rows.formula.object), field, boundField });
   }
 }
 
@@ -176,7 +176,7 @@ class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
     requireOptionalAt(rows.rowSchema, field);
     super(rows);
     this.field = field;
-    this.object = encodeObject(rowsLackingKind, { rows: linkTo(rows.expression.object), field });
+    this.object = encodeObject(rowsLackingKind, { rows: linkTo(rows.formula.object), field });
   }
 }
 
@@ -184,8 +184,8 @@ export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin };
 
 type RowsKept<F extends ValueMap> = RowsWhere<F> | RowsWithin<F> | RowsAtMost<F> | RowsLacking<F> | RowsOfGroup<F>;
 
-export const rowsKeptBy = <F extends ValueMap>(expression: RowsKept<F>): Rows<F> =>
-  new Rows(expression, expression.rows.rowSchema);
+export const rowsKeptBy = <F extends ValueMap>(formula: RowsKept<F>): Rows<F> =>
+  new Rows(formula, formula.rows.rowSchema);
 
 export const kindsOfKeptRows = {
   rowsWhere: kindOf(

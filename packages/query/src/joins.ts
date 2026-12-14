@@ -17,7 +17,7 @@ import { comparedTypes } from "./value-objects.ts";
 
 /**
  * why: one schema for the rows of every join, as a schema says that a field holds a link and not
- * what the link leads to. Which rows are on each side is told by the expression and by the types.
+ * what the link leads to. Which rows are on each side is told by the formula and by the types.
  */
 export const joinedRowSchema = schema("Joined Row", { left: link(), right: link() });
 
@@ -41,7 +41,7 @@ abstract class RowsJoined<
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.left.expression, this.right.expression];
+    return [this.left.formula, this.right.formula];
   }
 
   get collectionDependencies(): readonly Blobs[] {
@@ -66,9 +66,9 @@ class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<type
     super(left, right);
     this.field = field;
     this.object = encodeObject(rowsJoinedAtKind, {
-      left: linkTo(left.expression.object),
+      left: linkTo(left.formula.object),
       field,
-      right: linkTo(right.expression.object),
+      right: linkTo(right.formula.object),
     });
   }
 }
@@ -91,11 +91,11 @@ abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeo
     super();
     this.left = left;
     this.field = field;
-    this.object = encodeObject(kind, { left: linkTo(left.expression.object), field });
+    this.object = encodeObject(kind, { left: linkTo(left.formula.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.left.expression];
+    return [this.left.formula];
   }
 
   get collectionDependencies(): readonly Blobs[] {
@@ -174,8 +174,8 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
     super(left, right);
     this.same = sameOnce;
     this.object = encodeObject(kind, {
-      left: linkTo(left.expression.object),
-      right: linkTo(right.expression.object),
+      left: linkTo(left.formula.object),
+      right: linkTo(right.formula.object),
       same: setOf(sameOnce.map(linkTo)),
     });
   }

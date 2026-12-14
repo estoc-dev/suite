@@ -110,7 +110,9 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof HeldObjectOfObje
   membersGivenOf(member: Bytes<unknown>): readonly UntypedObject[] {
     const object = untypedObjectOf(member);
     if (object === undefined) return [];
-    return [encodeObject(heldObjectSchema, { schema: new LinkValue(object.kind), object: new LinkValue(object.link) })];
+    return [
+      encodeObject(heldObjectSchema, { schema: new LinkValue(object.descriptor), object: new LinkValue(object.link) }),
+    ];
   }
 
   membersOf(collection: Blobs): Rows<HeldObjectData> {

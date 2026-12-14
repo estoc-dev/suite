@@ -59,7 +59,7 @@ function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
     links.map(async (link) => {
       const bytes = await queryable.store.get(link);
       assert.exists(bytes);
-      return new UntypedObject(bytes).kind;
+      return new UntypedObject(bytes).descriptor;
     }),
   );
 }

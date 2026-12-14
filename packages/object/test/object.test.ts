@@ -155,7 +155,7 @@ describe("what a blob decodes to", () => {
     const { link } = blob;
     const decode = vi.spyOn(objectFormat, "decode");
     const validate = vi.spyOn(login, "validate");
-    expect(untypedObjectOf(blob)?.kind).toBe(login.link);
+    expect(untypedObjectOf(blob)?.descriptor).toBe(login.link);
     expect(new UntypedObject(blob).data).toEqual({ ...greeting, nonce: "read four ways" });
     expect(new TypedObject(blob, login).link).toBe(link);
     expect((await readObject(new Map([[link, blob]]), link, login)).link).toBe(link);
@@ -203,10 +203,10 @@ describe("what a blob decodes to", () => {
 });
 
 describe("an untyped object", () => {
-  it("is read without the schema its kind links to, whether or not the data fits it", () => {
-    expect(new UntypedObject(encodeObject(login, greeting)).kind).toBe(login.link);
+  it("is read without the schema its descriptor names, whether or not the data fits it", () => {
+    expect(new UntypedObject(encodeObject(login, greeting)).descriptor).toBe(login.link);
     const unfit = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
-    expect(unfit.kind).toBe(login.link);
+    expect(unfit.descriptor).toBe(login.link);
     expect(unfit.data).toEqual({ v: 1 });
   });
 
@@ -215,7 +215,7 @@ describe("an untyped object", () => {
     expect(untypedObjectOf(blob)).toBeUndefined();
   });
 
-  it("links to its kind and then to each link in its data", () => {
+  it("links to its descriptor and then to each link in its data", () => {
     const object = encodeObject(namedSchema, { $schema: "named", schema: new LinkValue(login.link) });
     expect(new UntypedObject(object).links).toEqual([namedSchema.link, login.link]);
   });

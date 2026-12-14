@@ -14,8 +14,8 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends UntypedObject {
 
   constructor(blob: Bytes<SchemaObject>) {
     super(blob);
-    if (this.kind !== schemaRoot.link)
-      throw new Error(`the object is written to ${this.kind}, not to ${schemaRoot.link}`);
+    if (this.descriptor !== schemaRoot.link)
+      throw new Error(`the object is written to ${this.descriptor}, not to ${schemaRoot.link}`);
     requireNone(Array.from(problemsOfDocument(this.data)));
     this.title = this.data.title;
     this.fields = this.data.fields;

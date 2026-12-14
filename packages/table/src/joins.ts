@@ -81,7 +81,7 @@ export function sqlRowsJoinedBySame(query: RowsJoinedBySame, statement: Statemen
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }
 
-// why: each object links to its kind, so a blob that holds no link in `links` is no object and has no closure.
+// why: each object links to its descriptor, so a blob that holds no link in `links` is no object and has no closure.
 const sqlClosuresLinkedAt = (rows: Sql, field: string, links: Sql): Sql => sql`
   WITH RECURSIVE closure (object, link) AS (
     SELECT linking.${columnOf(field)}, linking.${columnOf(field)} FROM ${rows} linking

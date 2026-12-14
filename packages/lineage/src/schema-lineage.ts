@@ -21,6 +21,6 @@ export class SchemaLineage<T> {
   }
 
   hasSchemaNamedBy(blob: Bytes<unknown>): boolean {
-    return this.lineage.items.includes(new UntypedObject(blob).kind);
+    return this.lineage.items.includes(new UntypedObject(blob).descriptor);
   }
 }

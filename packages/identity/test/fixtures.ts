@@ -17,7 +17,7 @@ export function blobOf({ link, blobs }: LinkWithBlobs): Bytes<never> {
 
 export const dataOf = (read: LinkWithBlobs): ValueMap => new UntypedObject(blobOf(read)).data;
 
-export const kindOf = (read: LinkWithBlobs): Link<unknown> => new UntypedObject(blobOf(read)).kind;
+export const descriptorOf = (read: LinkWithBlobs): Link<unknown> => new UntypedObject(blobOf(read)).descriptor;
 
 export function closure(link: Link<unknown>, blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>): Set<Link<unknown>> {
   const reached = new Set([link]);

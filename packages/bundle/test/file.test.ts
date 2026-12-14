@@ -37,7 +37,7 @@ describe("the file of a bundle", () => {
     const bundle = decodeBundle(encodeBundle(rootLink, [root, hello, image, anything]));
     expect(bundle.root).toEqual(root);
     expect(bundle.link).toBe(rootLink);
-    expect(new UntypedObject(bundle.root).kind).toBe(anything.link);
+    expect(new UntypedObject(bundle.root).descriptor).toBe(anything.link);
     for (const blob of [root, hello, image, anything]) expect(bundle.get(blob.link)).toEqual(blob);
     expect([...bundle.blobs()]).toEqual([root, hello, image, anything]);
   });

@@ -24,11 +24,11 @@ export type PlacedBlobData = DataOf<typeof placedBlobSchema>;
 
 /** must: `place` is the place of `blob` among the blobs of the store that holds it. */
 export function placedBlobOf(blob: Bytes<unknown>, place: number): TypedObject<PlacedBlobData> {
-  const kind = untypedObjectOf(blob)?.kind;
+  const descriptor = untypedObjectOf(blob)?.descriptor;
   return encodeObject(placedBlobSchema, {
     blob: new LinkValue(blob.link),
     place,
     size: blob.bytes.length,
-    ...(kind === undefined ? {} : { schema: new LinkValue(kind) }),
+    ...(descriptor === undefined ? {} : { schema: new LinkValue(descriptor) }),
   });
 }

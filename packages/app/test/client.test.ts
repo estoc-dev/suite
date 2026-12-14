@@ -254,7 +254,7 @@ describe("a client of a runtime", () => {
     expect(requestedLinks).toEqual([]);
   });
 
-  it("reads a page of Objects as a row for each object, sorted by its kind and then by the object", async () => {
+  it("reads a page of Objects as a row for each object, sorted by its descriptor and then by the object", async () => {
     const page = await clientOf(await queryableOfNote()).page("Objects", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 2, blobCount: 4 });
     expect(objectPairsIn(page.rows)).toEqual(
@@ -325,7 +325,7 @@ describe("a client of a runtime", () => {
     await expect(client.objectsOf(misfit.link, 0, 10)).rejects.toThrow("the data does not fit its schema");
   });
 
-  it("reads the objects held that fit a schema, and leaves out those of its kind that do not", async () => {
+  it("reads the objects held that fit a schema, and leaves out those written to it that do not", async () => {
     const queryable = await queryableOfNote();
     const misfit = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
     await queryable.store.commit({ roots: [misfit.link], blobs: [misfit] });

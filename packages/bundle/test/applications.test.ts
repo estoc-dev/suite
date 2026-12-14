@@ -13,7 +13,7 @@ const name = schema("Name", { name: string() });
 type Card = { readonly mailbox: Link<unknown>; readonly name: Link<unknown> };
 
 function cardOf(root: Bytes<never>): Card {
-  switch (new UntypedObject(root).kind) {
+  switch (new UntypedObject(root).descriptor) {
     case card.link: {
       const { data } = new TypedObject(root, card);
       return { mailbox: data.mailbox.link, name: data.name.link };

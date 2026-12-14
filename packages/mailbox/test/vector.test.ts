@@ -29,6 +29,6 @@ test("a ciphertext made elsewhere opens with that key to a bundle of a root and 
 
 test("the root of that bundle is written to the schema of a note as this suite writes it", async () => {
   const bundle = await key.open(hex.decode(ciphertext));
-  expect(new UntypedObject(bundle.root).kind).toBe(noteLink);
+  expect(new UntypedObject(bundle.root).descriptor).toBe(noteLink);
   expect(schema("Note", { text: string() }).link).toBe(noteLink);
 });

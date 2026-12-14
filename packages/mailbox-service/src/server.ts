@@ -104,7 +104,7 @@ class MailboxService {
   async #acceptOffer(request: Request, id: string): Promise<Response> {
     const offer = id as Link<TypedObject>;
     const reading = await this.#tasks.reading();
-    if (new UntypedObject(await readBlob(reading, offer)).kind === accountOfferSchema.link)
+    if (new UntypedObject(await readBlob(reading, offer)).descriptor === accountOfferSchema.link)
       return this.#openAccount(request, offer);
     return this.#openMailbox(request, await readObject(reading, offer, mailboxOfferSchema));
   }

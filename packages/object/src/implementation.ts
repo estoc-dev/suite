@@ -22,15 +22,15 @@ export class Implementations<T, I extends Implementation<T> = Implementation<T>>
     this.#implementations = byLink;
   }
 
-  implementationOf(kind: Link<unknown>): I | undefined {
-    return this.#implementations.get(kind);
+  implementationOf(descriptor: Link<unknown>): I | undefined {
+    return this.#implementations.get(descriptor);
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<T> {
     const blob = await readBlob(reader, link);
-    const { kind } = new UntypedObject(blob);
-    const implementation = this.implementationOf(kind);
-    if (implementation === undefined) throw new Error(`${kind} is not a schema read here`);
+    const { descriptor } = new UntypedObject(blob);
+    const implementation = this.implementationOf(descriptor);
+    if (implementation === undefined) throw new Error(`${descriptor} is not a schema read here`);
     return implementation.read(new TypedObject(blob, implementation.schema), reader);
   }
 }

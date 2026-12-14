@@ -1517,7 +1517,7 @@ describe("rows declared", () => {
     it("are refused where a link leads to none of the rows, the function, the schema or the object that their kind reads there", async () => {
       const refusalOf = ({ link }: { readonly link: Link<unknown> }, told: string) =>
         `a query is declared with a link to ${link}, which leads to no ${told}`;
-      const unreadKind = ({ kind }: UntypedObject) => `${kind} is not a schema read here`;
+      const unreadDescriptor = ({ descriptor }: UntypedObject) => `${descriptor} is not a schema read here`;
       const where = (rows: LinkValue<unknown>, value: LinkValue<unknown>) =>
         writtenAs(light, { rows, field: "weight", value });
       const sameFields = joinedByAt.query.of === "rowsJoinedWhere" ? joinedByAt.query.same[0] : undefined;
@@ -1526,8 +1526,8 @@ describe("rows declared", () => {
 
       await expect(
         declaredBy(where(new LinkValue(aParcel.link), toTwo), aParcel, ...parcel.blobs, two),
-      ).rejects.toThrow(unreadKind(aParcel));
-      await expect(declaredBy(where(toTwo, toTwo), two)).rejects.toThrow(unreadKind(two));
+      ).rejects.toThrow(unreadDescriptor(aParcel));
+      await expect(declaredBy(where(toTwo, toTwo), two)).rejects.toThrow(unreadDescriptor(two));
       await expect(declaredBy(where(linkTo(parcels), linkTo(heldBlobs)), ...blobsOf(parcels))).rejects.toThrow(
         refusalOf(heldBlobs.query.object, values),
       );
@@ -1538,10 +1538,10 @@ describe("rows declared", () => {
       const givenBy = (memberFunction: LinkValue<unknown>) =>
         writtenAs(parcels, { collection: linkTo(heldBlobs), function: memberFunction });
       await expect(declaredBy(givenBy(new LinkValue(aParcel.link)), ...blobsOf(heldBlobs), aParcel)).rejects.toThrow(
-        unreadKind(aParcel),
+        unreadDescriptor(aParcel),
       );
       await expect(declaredBy(givenBy(linkTo(heldBlobs)), ...blobsOf(heldBlobs))).rejects.toThrow(
-        unreadKind(heldBlobs.query.object),
+        unreadDescriptor(heldBlobs.query.object),
       );
 
       const ofSchema = (rowSchema: LinkValue<unknown>) => {
@@ -1564,7 +1564,7 @@ describe("rows declared", () => {
       );
       const { query: grouping } = parcels.groupedBy("to");
       await expect(collectionAt(readerOf(...grouping.blobs), grouping.object.link)).rejects.toThrow(
-        unreadKind(grouping.object),
+        unreadDescriptor(grouping.object),
       );
     });
 

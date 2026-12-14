@@ -118,7 +118,8 @@ describe("a store", () => {
 
     it("keeps what it links to from within the limit of the format, and refuses a batch without it", async () => {
       const store = newStore();
-      const deep = nested(256);
+      // why: an object nests 256 deep at most, and its tag, its array and the tag of the link take three of those.
+      const deep = nested(253);
       const pointer = object({ inner: new LinkValue(deep.link) });
       await expect(store.commit(batchOf([pointer], [deep, ...anything.blobs]))).rejects.toThrow(
         `${deep.link} links to ${image.link}`,

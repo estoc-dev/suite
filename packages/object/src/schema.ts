@@ -1,6 +1,14 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Bytes, type Link } from "./link.ts";
-import { blobsOf, fieldsWrittenTo, TypedObject, type UntypedObject } from "./object.ts";
+import {
+  blobsOf,
+  fieldsWrittenTo,
+  type Reader,
+  readBlob,
+  TypedObject,
+  type UntypedObject,
+  untypedObjectOf,
+} from "./object.ts";
 import { objectFormat } from "./object-format.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
@@ -72,4 +80,10 @@ function requireNone(problems: readonly string[]): void {
 
 export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): SchemaObject<F> {
   return new SchemaObject<F>(new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
+}
+
+export async function readSchemaOf(reader: Reader, object: UntypedObject): Promise<Schema | undefined> {
+  if (object.descriptor === schemaRoot.link) return schemaRoot;
+  const blob = await readBlob(reader, object.descriptor);
+  return untypedObjectOf(blob)?.descriptor === schemaRoot.link ? new SchemaObject(blob) : undefined;
 }

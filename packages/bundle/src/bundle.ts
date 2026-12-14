@@ -1,5 +1,5 @@
-import { Bytes, type Link, objectFormat, UntypedObject } from "@estoc/object";
-import { encode, SequenceEvents } from "cbor2";
+import { Bytes, type Link, UntypedObject } from "@estoc/object";
+import { decodeSequence, encode, getEncoded, SequenceEvents } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
@@ -35,12 +35,18 @@ function checkRoot(root: Bytes<unknown>): void {
   }
 }
 
+/** why: the root is read whole by cbor2 as the first item of the file, rather than measured, so that it ends where a reader of CBOR ends it. */
 function rootOf(file: Uint8Array): Bytes<never> {
+  let bytes: Uint8Array | undefined;
   try {
-    return new Bytes(file.subarray(0, objectFormat.lengthOfObjectAtStart(file)));
+    bytes = getEncoded(decodeSequence(file, { ignoreGlobalTags: true, saveOriginal: true }).next().value);
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }
+  if (bytes === undefined) throw new Error("the root of a bundle is an object");
+  const root = new Bytes<never>(bytes);
+  checkRoot(root);
+  return root;
 }
 
 const byteStringType = 2;
@@ -80,8 +86,8 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>
 }
 
 /**
- * why: there is no limit but the length of the file, as nothing in it is compressed and its length
- * bounds what reading it takes.
+ * why: the blobs after the root have no limit in number or size but the length of the file, as
+ * nothing in it is compressed and its length bounds what reading them takes.
  */
 export function decodeBundle(file: Uint8Array): Bundle {
   const root = rootOf(file);

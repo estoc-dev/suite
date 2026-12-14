@@ -1,5 +1,6 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { cdeEncodeOptions, encode, Tag } from "cbor2";
+import { CborMap, type CborValue } from "./cbor.ts";
 import { digestOf, type Link } from "./link.ts";
 import { hasLoneSurrogate, isInteger, isMap, LinkValue, type Value, type ValueMap } from "./value.ts";
 
@@ -46,19 +47,19 @@ export function linkOf(digest: unknown): Link<unknown> {
   return `sha256:${bytesToHex(digest)}` as const;
 }
 
-function dataValueOf(value: unknown): Value {
+function dataValueOf(value: CborValue): Value {
   if (typeof value === "boolean" || typeof value === "string" || value instanceof Uint8Array) return value;
   if (typeof value === "number" || typeof value === "bigint") return integerOf(value);
   if (Array.isArray(value)) return value.map(dataValueOf);
-  if (value instanceof Map) return dataMapOf(value);
+  if (value instanceof CborMap) return dataMapOf(value);
   if (value instanceof Tag && value.tag === linkTag) return new LinkValue(linkOf(value.contents));
   if (value instanceof Tag) throw new Error("the fields of an object hold no tag but that of a link");
   throw new Error("not a value of the fields of an object");
 }
 
-export function dataMapOf(map: Map<unknown, unknown>): ValueMap {
+export function dataMapOf(map: CborMap): ValueMap {
   return Object.fromEntries(
-    Array.from(map, ([key, value]) => {
+    map.entries.map(([key, value]) => {
       if (typeof key !== "string") throw new Error("the keys of a map are strings");
       return [key, dataValueOf(value)];
     }),

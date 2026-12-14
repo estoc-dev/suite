@@ -1,5 +1,6 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
+import { nestingLimit } from "../src/cbor.ts";
 import {
   Bytes,
   isLink,
@@ -13,7 +14,6 @@ import {
   type ValueMap,
 } from "../src/index.ts";
 import { fieldsIn } from "../src/object-format.ts";
-import { nestingLimit } from "../src/object-reader.ts";
 
 const descriptor = new Bytes(new TextEncoder().encode("descriptor")).link;
 const a = new Bytes(new TextEncoder().encode("a")).link;
@@ -25,7 +25,15 @@ const objectHead = "da656f663f82";
 const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
 const objectHex = (fields: string, descriptorHex = linkHex(descriptor)) => `${objectHead}${descriptorHex}${fields}`;
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
-const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
+// why: the tag of the object, its array and the tag of a link each nest a link in the data one deeper.
+const depthAroundData = 3;
+
+const decoded = (bytes: Uint8Array) => {
+  const object = objectFormat.decode(bytes);
+  if (object === undefined) throw new Error("the bytes are not an object");
+  return object;
+};
+const decodeHex = (hex: string) => decoded(hexToBytes(hex));
 const fieldsOfHex = (hex: string) => fieldsIn(decodeHex(hex));
 const encoded = (data: ValueMap) => objectFormat.encode(new ObjectValue(descriptor, data));
 
@@ -105,7 +113,7 @@ describe("an object", () => {
 
   it("keeps a member named __proto__ as a member", () => {
     const source = JSON.parse('{"__proto__":{"__proto__":1}}');
-    const fields = fieldsIn(objectFormat.decode(encoded(source)));
+    const fields = fieldsIn(decoded(encoded(source)));
     expect(Object.hasOwn(fields, "__proto__")).toBe(true);
     expect(Object.entries(fields)).toEqual([["__proto__", JSON.parse('{"__proto__":1}')]]);
   });
@@ -169,6 +177,10 @@ describe("decoding", () => {
     ["a simple value under 32 in two bytes", objectHex("f810")],
     ["data in more arrays than the limit", objectHex(`${"81".repeat(nestingLimit + 1)}00`)],
     ["data in more tags than the limit", objectHex(`${"c1".repeat(nestingLimit + 1)}00`)],
+    ["a half float cut short at the end", objectHex("f900")],
+    ["an array cut short in its last item", objectHex("82011901")],
+    ["a map of indefinite length that ends after a key", objectHex(`bf${linkHex(a)}ff`)],
+    ["a map of indefinite length that ends after a key, inside an array", objectHex(`81bf0102${linkHex(a)}ff`)],
     ["an object of indefinite length without its break", `da656f663f9f${linkHex(descriptor)}a0`],
   ])("refuses %s", (_, hex) => {
     expect(() => decodeHex(hex)).toThrow();
@@ -181,7 +193,7 @@ describe("decoding", () => {
     ["an integer written as a float", "f93c00"],
     ["the same float in a wider head", "fa3f800000"],
     ["an integer in a longer head", "1801"],
-    ["an integer beyond 2^53", "1b0020000000000000"],
+    ["an integer equal to 2^53", "1b0020000000000000"],
     ["a bignum", "c249010000000000000000"],
     ["a tag other than that of a link", "c100"],
     ["a string", "6568656c6c6f"],
@@ -197,12 +209,6 @@ describe("decoding", () => {
     const hex = `da656f663f9f${linkHex(descriptor)}${linkHex(a)}ff`;
     expect(decodeHex(hex).links).toEqual([descriptor, a]);
     expect(() => fieldsOfHex(`da656f663f9f${linkHex(descriptor)}a0ff`)).toThrow();
-  });
-
-  it("gives the length of the object at the start of bytes that go on after it", () => {
-    const hex = objectHex(`82${linkHex(a)}9f01ff`);
-    expect(objectFormat.lengthOfObjectAtStart(hexToBytes(`${hex}4101`))).toBe(hex.length / 2);
-    expect(() => objectFormat.lengthOfObjectAtStart(hexToBytes(hex.slice(0, -2)))).toThrow();
   });
 });
 
@@ -230,7 +236,14 @@ describe("encoding", () => {
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
     const bytes = encoded({ v: new Uint8Array(length) });
     expect(Buffer.isBuffer(bytes)).toBe(false);
-    expect(fieldsIn(objectFormat.decode(bytes))).toEqual({ v: new Uint8Array(length) });
+    expect(fieldsIn(decoded(bytes))).toEqual({ v: new Uint8Array(length) });
+  });
+
+  it("refuses a field that nests deeper than an object is read, one inside the map of fields, and writes one as deep as that", () => {
+    const nested = (levels: number): Value => (levels === 0 ? new LinkValue(a) : [nested(levels - 1)]);
+    const levelsInsideFields = nestingLimit - depthAroundData - 1;
+    expect(decoded(encoded({ v: nested(levelsInsideFields) })).links).toEqual([descriptor, a]);
+    expect(() => encoded({ v: nested(levelsInsideFields + 1) })).toThrow(`nests at most ${nestingLimit} deep`);
   });
 
   it("refuses a link that is not one", () => {
@@ -240,12 +253,12 @@ describe("encoding", () => {
 });
 
 describe("the links in an object", () => {
-  it("are the ones under the tag of a link, at any depth, its descriptor first", () => {
+  it("are the ones under the tag of a link, at every depth an object is read at, its descriptor first", () => {
     const value = new ObjectValue(descriptor, {
       list: [new LinkValue(a), { nested: [new LinkValue(b)] }],
       again: new LinkValue(b),
     });
-    expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([descriptor, a, b, b]);
+    expect(decoded(objectFormat.encode(value)).links).toEqual([descriptor, a, b, b]);
   });
 
   it("leave out a hash that is bytes, and a string that reads as a link, as a member or as a key", () => {
@@ -254,7 +267,7 @@ describe("the links in an object", () => {
       text: a,
       map: { [a]: 1 },
     });
-    expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([descriptor]);
+    expect(decoded(objectFormat.encode(value)).links).toEqual([descriptor]);
   });
 
   it.each([
@@ -299,8 +312,15 @@ describe("the links in an object", () => {
     ["arrays", "81"],
     ["maps", "a100"],
     ["tags", "c1"],
-  ])("take in a link in data that is in as many %s as the limit", (_, head) => {
-    const hex = objectHex(`${head.repeat(nestingLimit)}${linkHex(a)}`);
+  ])("take in a link in data in so many %s that the object nests as deep as the limit, and no deeper", (_, head) => {
+    const levels = nestingLimit - depthAroundData;
+    expect(decodeHex(objectHex(`${head.repeat(levels)}${linkHex(a)}`)).links).toEqual([descriptor, a]);
+    expect(() => decodeHex(objectHex(`${head.repeat(levels + 1)}${linkHex(a)}`))).toThrow();
+  });
+
+  it("take in a link next to a string in chunks, which nests no deeper than a string", () => {
+    const levels = nestingLimit - depthAroundData - 1;
+    const hex = objectHex(`${"81".repeat(levels)}82${"5f4101ff"}${linkHex(a)}`);
     expect(decodeHex(hex).links).toEqual([descriptor, a]);
   });
 

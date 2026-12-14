@@ -25,6 +25,8 @@ const helloHex = `5839${hexOf(hello.bytes)}`;
 const imageHex = `48${hexOf(image.bytes)}`;
 const rootAsBlobHex = `5883${rootHex}`;
 const decodeHex = (hex: string) => decodeBundle(bytesOf(hex));
+const linkHexOf = (link: Link<unknown>) => `da656f66215820${hexOf(digestOf(link))}`;
+const objectHexHolding = (dataHex: string) => `da656f663f82${linkHexOf(anything.link)}${dataHex}`;
 
 describe("the file of a bundle", () => {
   it("is the bytes of its root, then each blob as a byte string", () => {
@@ -109,6 +111,17 @@ describe("the file of a bundle", () => {
       `da656f663f9f${rootHex.slice(12)}`,
       /the root of a bundle is an object/,
     ],
+    ["a root cut short in a half float at its end", objectHexHolding("f900"), /the root of a bundle is an object/],
+    [
+      "a root cut short in the last item of its array",
+      objectHexHolding("82011901"),
+      /the root of a bundle is an object/,
+    ],
+    [
+      "a root whose map of indefinite length ends after a key, with the blob it would link to",
+      `${objectHexHolding(`bf${linkHexOf(image.link)}ff`)}${imageHex}`,
+      /the root of a bundle is an object/,
+    ],
     ["a blob twice", `${rootHex}${helloHex}${imageHex}${helloHex}`, `holds the blob ${hello.link} twice`],
     ["its root again as a blob", `${rootHex}${rootAsBlobHex}`, `holds the blob ${rootLink} twice`],
     ["a blob whose length runs past the end of the file", `${rootHex}49${hexOf(image.bytes)}`, /end of stream/],
@@ -125,12 +138,12 @@ describe("the file of a bundle", () => {
   });
 
   it.each([
+    ["a half float at its end", (link: string) => `82${link}f93c00`],
     ["an array of indefinite length", (link: string) => `9f${link}ff`],
     ["an integer in a longer head", (link: string) => `821801${link}`],
-    ["an integer beyond 2^53", (link: string) => `821b0020000000000000${link}`],
+    ["an integer equal to 2^53", (link: string) => `821b0020000000000000${link}`],
   ])("reads back a root whose data is %s, as it is written, with its blobs", (_, dataHex) => {
-    const linkHexOf = (link: Link<unknown>) => `da656f66215820${hexOf(digestOf(link))}`;
-    const written = new Bytes(bytesOf(`da656f663f82${linkHexOf(anything.link)}${dataHex(linkHexOf(image.link))}`));
+    const written = new Bytes(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link)))));
     expect(new UntypedObject(written).links).toEqual([anything.link, image.link]);
     const bundle = decodeBundle(encodeBundle(written.link, [written, image]));
     expect(bundle.root).toEqual(written);

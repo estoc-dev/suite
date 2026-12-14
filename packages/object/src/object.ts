@@ -1,7 +1,6 @@
 import { LRUCache } from "lru-cache";
 import { Bytes, type Link } from "./link.ts";
 import { type DecodedObject, fieldsIn, objectFormat } from "./object-format.ts";
-import { NotAnObject } from "./object-reader.ts";
 import type { Schema } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
@@ -18,9 +17,11 @@ export class UntypedObject extends Bytes<UntypedObject> {
 
   constructor(blob: Bytes<unknown>) {
     super(blob.bytes);
-    this.#decoded = decodedBlobOf(blob);
-    this.descriptor = this.#decoded.descriptor;
-    this.links = this.#decoded.links;
+    const decoded = blob instanceof UntypedObject ? blob.#decoded : decodedBlobOf(blob);
+    if (decoded === undefined) throw new Error("the bytes are not an object");
+    this.#decoded = decoded;
+    this.descriptor = decoded.descriptor;
+    this.links = decoded.links;
   }
 
   static {
@@ -39,12 +40,7 @@ export function fieldsWrittenTo(schema: Schema, object: UntypedObject): ValueMap
 }
 
 export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined {
-  try {
-    return new UntypedObject(blob);
-  } catch (error) {
-    if (error instanceof NotAnObject) return undefined;
-    throw error;
-  }
+  return decodedBlobOf(blob) === undefined ? undefined : new UntypedObject(blob);
 }
 
 export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {
@@ -52,8 +48,8 @@ export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {
   readonly data: F;
   readonly schema: Schema<F>;
 
-  constructor(blob: Bytes<TypedObject<F>>, schema: Schema<F>) {
-    super(blob);
+  constructor(object: Bytes<TypedObject<F>> | Bytes<UntypedObject>, schema: Schema<F>) {
+    super(object);
     const fields = schema.dataOf(this);
     this.data = validatedData.has(fields) ? (fields as F) : schema.validate(fields);
     validatedData.add(fields);
@@ -72,11 +68,11 @@ export interface Reader {
  */
 const decodedBlobs = new LRUCache<Link<unknown>, DecodedObject>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
 
-function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedObject {
+function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedObject | undefined {
   const kept = decodedBlobs.get(link);
   if (kept !== undefined) return kept;
   const object = objectFormat.decode(bytes);
-  decodedBlobs.set(link, object, { size: bytes.byteLength });
+  if (object !== undefined) decodedBlobs.set(link, object, { size: bytes.byteLength });
   return object;
 }
 
@@ -129,8 +125,8 @@ export async function readObjectNaming<F extends ValueMap>(
   link: Link<unknown>,
   schema: Schema<F>,
 ): Promise<TypedObject<F> | undefined> {
-  const blob = await readBlob(reader, link);
-  return untypedObjectOf(blob)?.descriptor === schema.link ? new TypedObject(blob, schema) : undefined;
+  const object = untypedObjectOf(await readBlob(reader, link));
+  return object?.descriptor === schema.link ? new TypedObject(object, schema) : undefined;
 }
 
 export function objectFitting<F extends ValueMap>(blob: Bytes<unknown>, schema: Schema<F>): TypedObject<F> | undefined {
@@ -143,8 +139,7 @@ export function objectFitting<F extends ValueMap>(blob: Bytes<unknown>, schema: 
     return undefined;
   }
   if (schema.problemsIn(fields).length > 0) return undefined;
-  // why: `schema.dataOf` has checked the descriptor and read the fields, and `schema.problemsIn` found none in them.
-  return new TypedObject(blob as Bytes<TypedObject<F>>, schema);
+  return new TypedObject(object, schema);
 }
 
 export async function readObjectFitting<F extends ValueMap>(

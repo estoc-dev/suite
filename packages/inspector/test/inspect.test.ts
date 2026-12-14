@@ -141,7 +141,7 @@ describe("the schema an object names", () => {
     const named = objectOf(reply.link, { text: "a note" });
     const { link, message } = await refusalOf(named, reply);
     expect(link).toBe(reply.link);
-    expect(message).toContain(`the object is written to ${noteSchema.link}, not to ${schemaRoot.link}`);
+    expect(message).toContain(`${reply.link} is not a schema`);
   });
 
   it("is refused when it is of the schema root and its document does not fit", async () => {

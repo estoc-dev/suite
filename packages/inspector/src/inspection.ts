@@ -1,11 +1,12 @@
 import {
+  AbsentBlob,
   type Bytes,
   blobAt,
   type Link,
   type Reader,
+  readSchemaOf,
   type Schema,
   SchemaObject,
-  schemaRoot,
   type TypedObject,
   type UntypedObject,
   untypedObjectOf,
@@ -51,7 +52,7 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
   if (blob === undefined) return { kind: "absent", link };
   const object = untypedObjectOf(blob);
   if (object === undefined) return { kind: "bytes", link, blob };
-  const schemaResult = await schemaAt(object.descriptor, reader);
+  const schemaResult = await schemaOf(object, reader);
   if (!("schema" in schemaResult))
     return { kind: "object", link, blob, data: undefined, links: object.links, schema: schemaResult };
   const { data, problems } = dataRead(object, schemaResult.schema);
@@ -60,13 +61,13 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
 
 type UnreadSchema = Extract<NamedSchema, { readonly kind: "absent" | "refused" }>;
 
-async function schemaAt(link: Link<unknown>, reader: Reader): Promise<{ readonly schema: Schema } | UnreadSchema> {
-  if (link === schemaRoot.link) return { schema: schemaRoot };
-  const blob = await blobAt(reader, link);
-  if (blob === undefined) return { kind: "absent", link };
+async function schemaOf(object: UntypedObject, reader: Reader): Promise<{ readonly schema: Schema } | UnreadSchema> {
+  const link = object.descriptor;
   try {
-    return { schema: new SchemaObject(blob) };
+    const schema = await readSchemaOf(reader, object);
+    return schema === undefined ? { kind: "refused", link, error: new Error(`${link} is not a schema`) } : { schema };
   } catch (error) {
+    if (error instanceof AbsentBlob && error.link === link) return { kind: "absent", link };
     return { kind: "refused", link, error };
   }
 }

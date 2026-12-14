@@ -8,7 +8,8 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, membersTold, type Rows } from "./collection.ts";
-import { DeclaredRows, distinctGroupsOf, KeptRows } from "./declared-rows.ts";
+import { DeclaredRows, KeptRows } from "./declared-rows.ts";
+import { distinctGroupsOf } from "./derivation.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";

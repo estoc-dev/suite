@@ -1,38 +1,10 @@
-import type { Bytes, LinkValue, TypedObject, ValueMap } from "@estoc/object";
+import type { LinkValue, ValueMap } from "@estoc/object";
 import type { Blobs, Rows } from "./collection.ts";
-import type { RowsOfGroup } from "./groups.ts";
-import { blobsOfDeclaration, type LinkedValue } from "./linked-values.ts";
+import { Derivation } from "./derivation.ts";
+import type { LinkedValue } from "./linked-values.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
-export const distinctGroupsOf = (groups: readonly RowsOfGroup[]): RowsOfGroup[] => [
-  ...new Map(groups.map((group) => [group.object.link, group])).values(),
-];
-
-/**
- * - why: a protected member, and the class of each kind exported as a type alone from the package, so the
- *   compiler takes no object written out for rows declared.
- * - why: made of the collections, functions and objects they are declared of and of their other fields, and
- *   their object is written of those as they are made, so rows hold what their object tells alone. The
- *   class of each kind holds each field that the object names, and a queryable reads them without checking
- *   them again.
- * - must: a kind writes its object once its other fields are set, and gives among `linkedValues` each value
- *   that the data of its object links to, and among `collectionDependencies` each collection whose rows it
- *   reads.
- */
-export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
-  abstract readonly of: string;
-  abstract readonly object: TypedObject<D>;
-  protected abstract get linkedValues(): readonly LinkedValue[];
-  abstract get collectionDependencies(): readonly Blobs[];
-
-  get groupsRead(): readonly RowsOfGroup[] {
-    return distinctGroupsOf(this.collectionDependencies.flatMap((collection) => collection.formula.groupsRead));
-  }
-
-  get blobs(): Bytes<unknown>[] {
-    return blobsOfDeclaration(this.object, this.linkedValues);
-  }
-
+export abstract class DeclaredRows<D extends ValueMap = ValueMap> extends Derivation<D> {
   abstract rowsLinkedAt(field: string): Blobs | undefined;
 
   get rowsKeptOf(): Blobs | undefined {

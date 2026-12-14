@@ -52,7 +52,7 @@ export type SchemaDocument = {
 };
 
 /**
- * - why: an object links to its kind, and a blob cannot hold its own link, so the kind of every schema
+ * - why: an object links to its descriptor, and a blob cannot hold its own link, so the descriptor of every schema
  *   object is a text and no object.
  * - why: how a schema is read is not told here, since a change to any byte of this gives every schema
  *   and object another link.

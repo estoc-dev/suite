@@ -68,7 +68,7 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
   return { kind: "object", link, blob, data: object.data, links: Array.from(linksAt(object.data, "#")), schema };
 }
 
-async function namedSchema({ kind: link, data }: UntypedObject, reader: Reader): Promise<NamedSchema> {
+async function namedSchema({ descriptor: link, data }: UntypedObject, reader: Reader): Promise<NamedSchema> {
   if (link === schemaRoot.link)
     return { kind: "root", link, title: rootText, problems: Array.from(problemsOfDocument(data)) };
   const blob = await blobAt(reader, link);

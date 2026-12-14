@@ -22,13 +22,13 @@ const other = schemaTaking("title");
 const blobOfDocument = (data: ValueMap) => new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, data)));
 
 describe("a schema object", () => {
-  it("reads back what encodeSchema wrote, an object of its document whose kind is the schema root", () => {
+  it("reads back what encodeSchema wrote, an object of its document whose descriptor is the schema root", () => {
     const read = new SchemaObject(new Bytes(login.bytes));
     expect(read).toEqual(login);
     expect(read.link).toBe(login.link);
     expect(read.data).toEqual(loginDocument);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
-    expect(read.kind).toBe(schemaRoot.link);
+    expect(read.descriptor).toBe(schemaRoot.link);
   });
 
   it("is not read of the schema root, which is no object", () => {
@@ -45,7 +45,7 @@ describe("a schema object", () => {
     ["a set", { title: "Note", fields: { parents: { type: "set", items: { type: "link" } } } }],
     ["an optional field", { title: "Note", fields: { more: { type: "bytes", optional: true } } }],
     [
-      "a field of any name, as an object keeps none for its kind",
+      "a field of any name, as an object keeps none for its descriptor",
       { title: "Note", fields: { $schema: { type: "string" }, schema: { type: "link" } } },
     ],
   ])("reads a schema with %s", (_, data) => {
@@ -56,7 +56,7 @@ describe("a schema object", () => {
   it.each<[string, Bytes<never>, RegExp]>([
     ["bytes that are no object", new Bytes(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
     [
-      "an object of another kind, though its data is a title and fields",
+      "an object with another descriptor, though its data is a title and fields",
       new Bytes(objectFormat.encode(new ObjectValue(login.link, loginDocument))),
       /is written to/,
     ],

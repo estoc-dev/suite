@@ -109,9 +109,9 @@ describe("a mailbox at a link", () => {
 });
 
 describe("a transport object that no transport given takes", () => {
-  it("is decoded to its kind, and to no transport", () => {
+  it("is decoded to its descriptor, and to no transport", () => {
     expect(decodeTransport(otherTransport, options.transports)).toEqual({
-      kind: otherTransportSchema.link,
+      descriptor: otherTransportSchema.link,
       transport: undefined,
     });
   });

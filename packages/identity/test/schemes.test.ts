@@ -22,7 +22,7 @@ import {
   signingText,
   solanaOffchain,
 } from "../src/index.ts";
-import { byLink, kindOf } from "./fixtures.ts";
+import { byLink, descriptorOf } from "./fixtures.ts";
 
 const secretKey = new Uint8Array(32).fill(1);
 
@@ -139,7 +139,7 @@ describe("loadIdentity", () => {
     const object = everyKey.encode(key);
     expect(() => keys.encode(key)).toThrow("the eip191 scheme is not one written here");
     await expect(keys.read(object.link, byLink(object.blobs))).rejects.toThrow(
-      `${kindOf(object)} is not a schema read here`,
+      `${descriptorOf(object)} is not a schema read here`,
     );
   });
 

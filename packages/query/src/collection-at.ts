@@ -119,7 +119,7 @@ export function functionAt(reader: Reader, link: Link<unknown>): Promise<MemberF
 
 export async function schemaAt(reader: Reader, link: Link<unknown>): Promise<SchemaObject> {
   const blob = await readBlob(reader, link);
-  if (untypedObjectOf(blob)?.kind !== schemaRoot.link) throw refusalOf(link, "schema of rows");
+  if (untypedObjectOf(blob)?.descriptor !== schemaRoot.link) throw refusalOf(link, "schema of rows");
   return new SchemaObject(blob);
 }
 
@@ -129,8 +129,8 @@ export async function variantAt<S extends SchemasByName>(
   schemas: S,
 ): Promise<VariantOf<S>> {
   const blob = await readBlob(reader, link);
-  const kind = untypedObjectOf(blob)?.kind;
-  const named = Object.entries(schemas).find(([, schema]) => schema.link === kind);
+  const descriptor = untypedObjectOf(blob)?.descriptor;
+  const named = Object.entries(schemas).find(([, schema]) => schema.link === descriptor);
   if (named === undefined)
     throw refusalOf(
       link,

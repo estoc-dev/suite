@@ -4,13 +4,13 @@ import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 import type { SchemaObject } from "./schema.ts";
 
 export class UntypedObject extends Bytes<UntypedObject> {
-  readonly kind: Link<unknown>;
+  readonly descriptor: Link<unknown>;
   readonly data: ValueMap;
 
   constructor(blob: Bytes<unknown>) {
     super(blob.bytes);
-    const { kind, data } = decodedBlobOf(blob);
-    this.kind = kind;
+    const { descriptor, data } = decodedBlobOf(blob);
+    this.descriptor = descriptor;
     this.data = data;
   }
 
@@ -34,7 +34,8 @@ export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {
 
   constructor(blob: Bytes<TypedObject<F>>, schema: SchemaObject<F>) {
     super(blob);
-    if (this.kind !== schema.link) throw new Error(`the object is written to ${this.kind}, not to ${schema.link}`);
+    if (this.descriptor !== schema.link)
+      throw new Error(`the object is written to ${this.descriptor}, not to ${schema.link}`);
     if (!validatedData.has(this.data)) {
       schema.validate(this.data);
       validatedData.add(this.data);
@@ -62,7 +63,7 @@ function decodedBlobOf({ link, bytes }: Bytes<unknown>): ObjectValue {
   return object;
 }
 
-/** why: data decoded of a blob is of the one kind the blob names, so whether it fits is settled once, whoever asks. */
+/** why: a blob names one descriptor, so whether its decoded data fits is settled once, whoever asks. */
 const validatedData = new WeakSet<ValueMap>();
 
 export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): TypedObject<F> {
@@ -109,7 +110,7 @@ export async function readObjectNaming<F extends ValueMap>(
   schema: SchemaObject<F>,
 ): Promise<TypedObject<F> | undefined> {
   const blob = await readBlob(reader, link);
-  return untypedObjectOf(blob)?.kind === schema.link ? new TypedObject(blob, schema) : undefined;
+  return untypedObjectOf(blob)?.descriptor === schema.link ? new TypedObject(blob, schema) : undefined;
 }
 
 export function objectFitting<F extends ValueMap>(
@@ -117,7 +118,7 @@ export function objectFitting<F extends ValueMap>(
   schema: SchemaObject<F>,
 ): TypedObject<F> | undefined {
   const object = untypedObjectOf(blob);
-  if (object?.kind !== schema.link) return undefined;
+  if (object?.descriptor !== schema.link) return undefined;
   if (schema.problemsIn(object.data).length > 0) return undefined;
   // why: the type of a blob tells what it is read as, which the object checks the blob to be.
   return new TypedObject(blob as Bytes<TypedObject<F>>, schema);

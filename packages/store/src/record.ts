@@ -24,5 +24,5 @@ export function recordOf(statement: Link<UntypedObject>): RecordObject {
 }
 
 export function isRecord(blob: Bytes<unknown>): boolean {
-  return untypedObjectOf(blob)?.kind === recordSchema.link;
+  return untypedObjectOf(blob)?.descriptor === recordSchema.link;
 }

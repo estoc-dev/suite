@@ -29,7 +29,7 @@ import {
   signedIdentitySchema,
   solanaOffchain,
 } from "../src/index.ts";
-import { blobOf, byLink, closure, dataOf, kindOf, schemes } from "./fixtures.ts";
+import { blobOf, byLink, closure, dataOf, descriptorOf, schemes } from "./fixtures.ts";
 
 const { keys, identities, signedIdentities, publish } = identityKit;
 
@@ -76,7 +76,7 @@ describe("an identity", () => {
     const { publicKey } = key(ed25519);
     const plain = identities.encode({ scheme: ed25519, publicKey }, { at: 0 });
     const solana = identities.encode({ scheme: solanaOffchain, publicKey }, { at: 0 });
-    expect(kindOf(plain)).toBe(kindOf(solana));
+    expect(descriptorOf(plain)).toBe(descriptorOf(solana));
     expect(plain.link).not.toBe(solana.link);
   });
 
@@ -95,7 +95,7 @@ describe("an identity", () => {
       identitySchema.link,
       schemaRoot.link,
       identity.root.link,
-      kindOf(identity.root),
+      descriptorOf(identity.root),
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("an identity", () => {
 
   it("is refused when it is written to another schema", async () => {
     const other = keys.encode(key(ed25519));
-    await expect(readFrom(blobOf(other))).rejects.toThrow(`the object is written to ${kindOf(other)}`);
+    await expect(readFrom(blobOf(other))).rejects.toThrow(`the object is written to ${descriptorOf(other)}`);
   });
 
   it("is refused when the reader gives another blob for its link", async () => {
@@ -283,9 +283,9 @@ describe("the agents of an identity", () => {
       identitySchema.link,
       schemaRoot.link,
       identity.root.link,
-      kindOf(identity.root),
+      descriptorOf(identity.root),
       first.link,
-      kindOf(first),
+      descriptorOf(first),
       second.link,
     ]);
   });

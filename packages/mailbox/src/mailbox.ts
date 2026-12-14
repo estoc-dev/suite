@@ -84,19 +84,20 @@ export async function mailboxAt(
   const { data } = await readObject(reader, link, mailboxSchema);
   if (data.key.length !== 32) throw new Error("a mailbox's key is an x25519 public key, 32 bytes");
   const decoded = decodeTransport(await readBlob(reader, data.transport.link), transports);
-  if (decoded.transport === undefined) throw new UndeliveredMessage("gone", `no transport given takes ${decoded.kind}`);
+  if (decoded.transport === undefined)
+    throw new UndeliveredMessage("gone", `no transport given takes ${decoded.descriptor}`);
   const route = decoded.transport.routeTo(decoded.object.data);
   return new Mailbox(link, await publicKeyFrom(data.key), route);
 }
 
 type DecodedTransport =
-  | { readonly kind: Link<unknown>; readonly transport: Transport; readonly object: TypedObject }
-  | { readonly kind: Link<unknown>; readonly transport: undefined };
+  | { readonly descriptor: Link<unknown>; readonly transport: Transport; readonly object: TypedObject }
+  | { readonly descriptor: Link<unknown>; readonly transport: undefined };
 
 export function decodeTransport(blob: Bytes<TypedObject>, transports: readonly Transport[]): DecodedTransport {
-  const { kind } = new UntypedObject(blob);
-  const transport = transports.find((each) => each.schema.link === kind);
+  const { descriptor } = new UntypedObject(blob);
+  const transport = transports.find((each) => each.schema.link === descriptor);
   return transport === undefined
-    ? { kind, transport }
-    : { kind, transport, object: new TypedObject(blob, transport.schema) };
+    ? { descriptor, transport }
+    : { descriptor, transport, object: new TypedObject(blob, transport.schema) };
 }

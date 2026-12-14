@@ -1,15 +1,15 @@
-import type { RowsExpression } from "@estoc/query";
+import type { CollectionQuery } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
+import { isGroupAmong } from "./collection-query.ts";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
 import { linksOfObjectsTable } from "./filled-tables.ts";
-import { isGroupAmong } from "./formula.ts";
 import type { Statement } from "./statement.ts";
 
-type JoinedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAt" }>;
+type JoinedRows = Extract<CollectionQuery, { readonly of: "rowsJoinedAt" }>;
 
-type ReachedRows = Extract<RowsExpression, { readonly of: "rowsJoinedAtLinksOf" | "rowsJoinedAtClosureOf" }>;
+type ReachedRows = Extract<CollectionQuery, { readonly of: "rowsJoinedAtLinksOf" | "rowsJoinedAtClosureOf" }>;
 
-type RowsJoinedBySame = Extract<RowsExpression, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
+type RowsJoinedBySame = Extract<CollectionQuery, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
 
 const [leftRow, rightRow] = [verbatim("leftRow"), verbatim("rightRow")];
 
@@ -19,7 +19,7 @@ interface KeysJoined {
 }
 
 /** why: a row of one group is joined to those of the same group alone, where the two sides read the rows of one. */
-function keysJoinedOf(left: RowsExpression, right: RowsExpression, statement: Statement): KeysJoined {
+function keysJoinedOf(left: CollectionQuery, right: CollectionQuery, statement: Statement): KeysJoined {
   const [groupsOfBoth, groupsOnRightAlone] = [
     right.groupsRead.filter((group) => isGroupAmong(left.groupsRead, group)),
     right.groupsRead.filter((group) => !isGroupAmong(left.groupsRead, group)),

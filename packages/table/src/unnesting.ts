@@ -1,9 +1,9 @@
-import type { RowsExpression } from "@estoc/query";
+import type { CollectionQuery } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
-type UnnestedRows = Extract<RowsExpression, { readonly of: "rowsUnnestedAt" }>;
+type UnnestedRows = Extract<CollectionQuery, { readonly of: "rowsUnnestedAt" }>;
 
 export function sqlRowsUnnested({ rows, field }: UnnestedRows, statement: Statement): Sql {
   const columns = [

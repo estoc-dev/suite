@@ -1,5 +1,5 @@
 import type { SchemaObject } from "@estoc/object";
-import { type Blobs, isRows, type RowsExpression } from "@estoc/query";
+import { type Blobs, type CollectionQuery, isRows } from "@estoc/query";
 import { quoted, type Sql, sql } from "@estoc/store/sqlite";
 
 export const fieldNamesOf = ({ fields }: SchemaObject): string[] => Object.keys(fields);
@@ -23,10 +23,10 @@ export const columnNameOf = (...fieldNames: readonly string[]): string =>
 
 export const columnOf = (...fieldNames: readonly string[]): Sql => quoted(columnNameOf(...fieldNames));
 
-export function columnsBesideLinkAt(rows: RowsExpression, field: string): Sql[] {
-  const rowsLinked = rows.rowsLinkedAt(field);
-  if (rowsLinked === undefined) return [];
-  return fieldNamesOfMembers(rowsLinked).map((fieldName) => columnOf(field, fieldName));
+export function columnsBesideLinkAt(rows: CollectionQuery, field: string): Sql[] {
+  const collectionLinked = rows.collectionLinkedAt(field);
+  if (collectionLinked === undefined) return [];
+  return fieldNamesOfMembers(collectionLinked).map((fieldName) => columnOf(field, fieldName));
 }
 
 /**

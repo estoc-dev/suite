@@ -1,6 +1,6 @@
 import type { Bytes, LinkValue, SchemaObject, SetValue, TypedObject, UntypedObject, ValueMap } from "@estoc/object";
 import { Blobs, type ClassOf, type MemberOf } from "./blobs.ts";
-import type { RowsExpression } from "./formula.ts";
+import type { CollectionQuery } from "./collection-query.ts";
 import { fieldsHoldingSame, type SameFields } from "./joins.ts";
 import { Objects } from "./objects.ts";
 import { Rows } from "./rows.ts";
@@ -171,10 +171,10 @@ export function requireRows(collection: Blobs): asserts collection is Rows<Value
  * why: cast, as the schema is shared by the rows of every kind alike and says that a field holds a link and not
  * what the link leads to, which the types tell alone.
  */
-export const rowsOfSharedSchema = <F extends ValueMap>(query: RowsExpression, rowSchema: SchemaObject): Rows<F> =>
+export const rowsOfSharedSchema = <F extends ValueMap>(query: CollectionQuery, rowSchema: SchemaObject): Rows<F> =>
   new Rows(query, rowSchema as SchemaObject<F>);
 
-export function collectionLike(collection: Blobs, query: RowsExpression): Blobs {
+export function collectionLike(collection: Blobs, query: CollectionQuery): Blobs {
   if (collection instanceof Rows) return new Rows(query, collection.rowSchema);
   return collection instanceof Objects ? new Objects(query) : new Blobs(query);
 }

@@ -1,7 +1,7 @@
 import type { Bytes, SchemaObject, ValueMap } from "@estoc/object";
 import type { LinkData } from "./blob-rows.ts";
 import type { Objects, Rows } from "./collection.ts";
-import type { RowsExpression } from "./formula.ts";
+import type { CollectionQuery } from "./collection-query.ts";
 import { rowsUnion } from "./kept-rows.ts";
 import { objectOfBlob, rowOfSchema } from "./member-functions.ts";
 import type { NamedFunction } from "./named-function.ts";
@@ -34,9 +34,9 @@ export type ClassOf<C extends Blobs> = C[typeof classType];
 export class Blobs {
   declare readonly [memberType]: Bytes<unknown>;
   declare readonly [classType]: Blobs;
-  readonly query: RowsExpression;
+  readonly query: CollectionQuery;
 
-  constructor(query: RowsExpression) {
+  constructor(query: CollectionQuery) {
     this.query = query;
   }
 

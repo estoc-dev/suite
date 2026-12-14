@@ -1,9 +1,9 @@
-import type { RowsExpression } from "@estoc/query";
+import type { CollectionQuery } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt, fieldNamesOf } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
-type OrderedRows = Extract<RowsExpression, { readonly of: "rowsOrderedBy" }>;
+type OrderedRows = Extract<CollectionQuery, { readonly of: "rowsOrderedBy" }>;
 
 /**
  * why: rows that hold the same under each field of `by` go by their other fields, so they are in one

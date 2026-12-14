@@ -5,10 +5,10 @@ import type { Grouping } from "./groups.ts";
 import type { LinkedValue } from "./linked-values.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
-export abstract class DeclaredRows<D extends ValueMap = ValueMap> extends Derivation<D> {
-  abstract rowsLinkedAt(field: string): Blobs | undefined;
+export abstract class CollectionDerivation<D extends ValueMap = ValueMap> extends Derivation<D> {
+  abstract collectionLinkedAt(field: string): Blobs | undefined;
 
-  get rowsKeptOf(): Blobs | undefined {
+  get rowsKeptOf(): Rows<ValueMap> | undefined {
     return undefined;
   }
 
@@ -21,7 +21,7 @@ export abstract class DeclaredRows<D extends ValueMap = ValueMap> extends Deriva
   }
 }
 
-export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends DeclaredRows<D> {
+export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends CollectionDerivation<D> {
   readonly rows: Rows<F>;
 
   constructor(rows: Rows<F>) {
@@ -37,8 +37,8 @@ export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends D
     return [this.rows];
   }
 
-  rowsLinkedAt(field: string): Blobs | undefined {
-    return this.rows.query.rowsLinkedAt(field);
+  collectionLinkedAt(field: string): Blobs | undefined {
+    return this.rows.query.collectionLinkedAt(field);
   }
 
   override get rowsKeptOf(): Rows<F> {

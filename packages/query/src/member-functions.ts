@@ -12,9 +12,9 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
+import { schemaAt } from "./collection-at.ts";
 import { blobsOfDeclaration, type LinkedValue, linkTo } from "./linked-values.ts";
 import { MembersOf } from "./members-of.ts";
-import { schemaAt } from "./rows-declared-at.ts";
 
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told

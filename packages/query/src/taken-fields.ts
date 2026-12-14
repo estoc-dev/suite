@@ -10,10 +10,10 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
-import { DeclaredRows } from "./declared-rows.ts";
+import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
+import { CollectionDerivation } from "./collection-derivation.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
-import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./rows-declared-at.ts";
 
 const takenFieldSchemas = {
   field: schema("Taken Field", { rowField: string(), name: string() }),
@@ -44,12 +44,12 @@ function requireFieldsTaken(rows: Rows<ValueMap>, rowSchema: SchemaObject, taken
       case "fieldAt": {
         const { rowField, link: linkField, name } = takenField.object.data;
         const schemaRead = rows.rowSchema;
-        const rowsLinked = rows.query.rowsLinkedAt(linkField);
-        if (rowsLinked === undefined)
+        const collectionLinked = rows.query.collectionLinkedAt(linkField);
+        if (collectionLinked === undefined)
           throw new Error(
             `${told(rowField)} takes a field of what ${linkField} links to, and nothing tells which rows a row of ${schemaRead.title} links to there`,
           );
-        const fieldRead = fieldTakenOf(rowsLinked, rowField, name);
+        const fieldRead = fieldTakenOf(collectionLinked, rowField, name);
         if (fieldOf(schemaRead, linkField).optional === true && fieldOf(rowSchema, rowField).optional !== true)
           throw new Error(
             `${told(rowField)} takes a field of what ${linkField} links to, which a row of ${schemaRead.title} may leave out`,
@@ -70,7 +70,7 @@ function requireFieldsTaken(rows: Rows<ValueMap>, rowSchema: SchemaObject, taken
   if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
 }
 
-class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsTaking.schema>> {
+class RowsTaking<F extends ValueMap = ValueMap> extends CollectionDerivation<DataOf<typeof RowsTaking.schema>> {
   static readonly schema = schema("Rows Taking", { rows: link(), rowSchema: link(), taken: set(link()) });
 
   static async read({ data }: RowsTaking["object"], reader: Reader): Promise<Rows<ValueMap>> {
@@ -107,10 +107,10 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
     return [this.rows];
   }
 
-  rowsLinkedAt(field: string): Blobs | undefined {
+  collectionLinkedAt(field: string): Blobs | undefined {
     const takenField = this.taken.find(({ object }) => object.data.rowField === field);
     if (takenField?.of === "link") return this.rows;
-    return takenField?.of === "field" ? this.rows.query.rowsLinkedAt(takenField.object.data.name) : undefined;
+    return takenField?.of === "field" ? this.rows.query.collectionLinkedAt(takenField.object.data.name) : undefined;
   }
 }
 
@@ -141,7 +141,9 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
  * why: the rows linked to are told without what they link to in turn, since what reads them holds their
  * fields beside the link alone.
  */
-class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof MembersLinkedAt.schema>> {
+class MembersLinkedAt<F extends ValueMap = ValueMap> extends CollectionDerivation<
+  DataOf<typeof MembersLinkedAt.schema>
+> {
   static readonly schema = schema("Members Linked At", { rows: link(), field: string() });
 
   static async read({ data }: MembersLinkedAt["object"], reader: Reader): Promise<Blobs> {
@@ -169,7 +171,7 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     return [this.rows];
   }
 
-  rowsLinkedAt(_field: string): undefined {
+  collectionLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
@@ -188,12 +190,12 @@ export const rowsTaking = <F extends ValueMap, G extends ValueMap>(
  */
 export function membersLinkedAt<F extends ValueMap>(rows: Rows<F>, field: string): Blobs {
   const query = new MembersLinkedAt(rows, field);
-  const rowsLinked = rows.query.rowsLinkedAt(field);
-  return rowsLinked === undefined ? new Blobs(query) : collectionLike(rowsLinked, query);
+  const collectionLinked = rows.query.collectionLinkedAt(field);
+  return collectionLinked === undefined ? new Blobs(query) : collectionLike(collectionLinked, query);
 }
 
-export function linkedRowsAt<F extends ValueMap>(rows: Rows<F>, field: string): Blobs {
-  if (rows.query.rowsLinkedAt(field) === undefined)
+export function linkedCollectionAt<F extends ValueMap>(rows: Rows<F>, field: string): Blobs {
+  if (rows.query.collectionLinkedAt(field) === undefined)
     throw new Error(
       `nothing tells which rows a row of ${rows.rowSchema.title} links to under ${field}, and a row that a stranger wrote may link to any blob there`,
     );

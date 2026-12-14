@@ -1,10 +1,10 @@
 import { encodeObject, type LinkValue, type Reader, type TypedObject, type ValueMap } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
-import { DeclaredRows } from "./declared-rows.ts";
+import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
+import { CollectionDerivation } from "./collection-derivation.ts";
 import { type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
-import { rowsAt, type VariantOf, valuesAt, variantAt } from "./rows-declared-at.ts";
 
 /**
  * why: one schema for the rows of every ordering, as for the rows of every join. Which rows are
@@ -39,7 +39,7 @@ export type DirectedField = VariantOf<typeof directedFieldSchemas>;
  * - must: which value goes first is the queryable's to tell, and it puts the rows in one order each time
  *   it reads a snapshot, also those that hold the same under each field of `by`.
  */
-class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsOrderedBy.schema>> {
+class RowsOrderedBy<F extends ValueMap = ValueMap> extends CollectionDerivation<DataOf<typeof RowsOrderedBy.schema>> {
   static readonly schema = schema("Rows Ordered By", { rows: link(), by: array(link()) });
 
   static async read({ data }: RowsOrderedBy["object"], reader: Reader): Promise<Rows<OrderedRowData>> {
@@ -76,7 +76,7 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<t
     return [this.rows];
   }
 
-  rowsLinkedAt(field: string): Rows<F> | undefined {
+  collectionLinkedAt(field: string): Rows<F> | undefined {
     return field === "row" ? this.rows : undefined;
   }
 

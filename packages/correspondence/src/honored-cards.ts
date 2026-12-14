@@ -35,5 +35,5 @@ export function honoredCardsAmong(blobs: Blobs): Rows<HonoredCardData> {
       taking.fieldAt("at", "right", "at"),
     ])
     .rowsJoinedAt("mailbox", heldBlobs.rowsOf(mailboxSchema))
-    .rowsLinkedAt("left");
+    .collectionLinkedAt("left");
 }

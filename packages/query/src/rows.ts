@@ -13,7 +13,7 @@ import {
   TakenFields,
   type ValueComparedWith,
 } from "./collection.ts";
-import type { RowsExpression } from "./formula.ts";
+import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, rowsGroupedBy } from "./groups.ts";
 import {
   type JoinedRowData,
@@ -27,7 +27,7 @@ import {
 import { rowsAtMost, rowsLacking, rowsWhere, rowsWithin } from "./kept-rows.ts";
 import { Objects } from "./objects.ts";
 import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
-import { linkedRowsAt, membersLinkedAt, rowsTaking } from "./taken-fields.ts";
+import { linkedCollectionAt, membersLinkedAt, rowsTaking } from "./taken-fields.ts";
 import { type LinkedByItemsAt, rowsUnnestedAt, type UnnestedRowData } from "./unnesting.ts";
 import type { ComparedValue } from "./value-objects.ts";
 
@@ -36,7 +36,7 @@ export class Rows<out F extends ValueMap> extends Objects {
   declare readonly [classType]: Rows<F>;
   readonly rowSchema: SchemaObject<F>;
 
-  constructor(query: RowsExpression, rowSchema: SchemaObject<F>) {
+  constructor(query: CollectionQuery, rowSchema: SchemaObject<F>) {
     super(query);
     this.rowSchema = rowSchema;
   }
@@ -110,7 +110,7 @@ export class Rows<out F extends ValueMap> extends Objects {
   /**
    * - why: typed as blobs whatever the schema says the field links to, as a stranger writes an object that
    *   links to any blob under any field. Where the query tells which rows are there, the collection is
-   *   of their class, and `rowsLinkedAt` types it so.
+   *   of their class, and `collectionLinkedAt` types it so.
    * - must: take no object linked to for the store's own because the rows are, since a statement that
    *   the store recorded may link to what a stranger sent. Where it has to be a statement of the
    *   store, ask whether a Record links to it.
@@ -119,8 +119,10 @@ export class Rows<out F extends ValueMap> extends Objects {
     return membersLinkedAt(this, field);
   }
 
-  rowsLinkedAt<N extends FieldGiving<F, LinkValue<Bytes<unknown>>>>(field: N): CollectionOf<MemberLinkedBy<F[N]>> {
+  collectionLinkedAt<N extends FieldGiving<F, LinkValue<Bytes<unknown>>>>(
+    field: N,
+  ): CollectionOf<MemberLinkedBy<F[N]>> {
     // why: the class is that of the rows the query tells there, and the types tell them of the field.
-    return linkedRowsAt(this, field) as CollectionOf<MemberLinkedBy<F[N]>>;
+    return linkedCollectionAt(this, field) as CollectionOf<MemberLinkedBy<F[N]>>;
   }
 }

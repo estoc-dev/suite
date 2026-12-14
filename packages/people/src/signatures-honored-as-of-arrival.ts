@@ -68,7 +68,7 @@ export function signaturesHonoredAsOfArrivalAmong(
     versions
       .orderedBy(...currentVersionFirst)
       .rowsWithin("index", 0, 1)
-      .rowsLinkedAt("row"),
+      .collectionLinkedAt("row"),
   );
   return signaturesBySignersAmong(
     verifiedSignatures.rowsJoinedWhere(currentVersionsThen, (sides) => [sides.same("signature", "signature")]),

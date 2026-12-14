@@ -13,7 +13,7 @@ import {
 } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
-import type { RowsExpression } from "./formula.ts";
+import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 import { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
 import {
@@ -49,8 +49,8 @@ type ClassesOf<U extends { readonly of: string; readonly object: TypedObject }, 
  * why: made when a link is read and not as the module loads, as the modules of the kinds and the functions import
  * this one and it imports them, so a table made as it loads could read a class not yet declared.
  */
-function implementationsOfRows(): Implementations<Blobs> {
-  const classes: ClassesOf<RowsExpression, Blobs> = {
+function implementationsOfCollections(): Implementations<Blobs> {
+  const classes: ClassesOf<CollectionQuery, Blobs> = {
     heldBlobs: HeldBlobs,
     placedBlobs: PlacedBlobs,
     membersOf: MembersOf,
@@ -86,10 +86,10 @@ function implementationsOfFunctions(): Implementations<MemberFunction> {
 }
 
 const refusalOf = (link: Link<unknown>, told: string): Error =>
-  new Error(`rows are declared with a link to ${link}, which leads to no ${told}`);
+  new Error(`a query is declared with a link to ${link}, which leads to no ${told}`);
 
-export function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
-  return implementationsOfRows().read(link, reader);
+export function collectionAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
+  return implementationsOfCollections().read(link, reader);
 }
 
 /** why: one link is read after another and not all at once, so no read is left running once one is refused. */
@@ -104,7 +104,7 @@ export async function valuesAt<T>(
 }
 
 export async function rowsAt(reader: Reader, link: Link<unknown>): Promise<Rows<ValueMap>> {
-  const collection = await rowsDeclaredAt(reader, link);
+  const collection = await collectionAt(reader, link);
   requireRows(collection);
   return collection;
 }

@@ -9,15 +9,15 @@ import {
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type LinkData, linkSchema } from "./blob-rows.ts";
 import { type Blobs, type MemberOf, Rows, rowsOfSharedSchema } from "./collection.ts";
-import { DeclaredRows } from "./declared-rows.ts";
+import { collectionAt, schemaAt } from "./collection-at.ts";
+import { CollectionDerivation } from "./collection-derivation.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
-import { rowsDeclaredAt, schemaAt } from "./rows-declared-at.ts";
 
 abstract class RowsOfCollection<
   D extends ValueMap & { readonly collection: LinkValue<unknown> },
-> extends DeclaredRows<D> {
+> extends CollectionDerivation<D> {
   readonly collection: Blobs;
 
   constructor(collection: Blobs) {
@@ -29,7 +29,7 @@ abstract class RowsOfCollection<
     return [this.collection];
   }
 
-  rowsLinkedAt(_field: string): Blobs | undefined {
+  collectionLinkedAt(_field: string): Blobs | undefined {
     return undefined;
   }
 }
@@ -44,7 +44,7 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schem
   static async read({ data }: RowsOfFunction["object"], reader: Reader): Promise<Rows<ValueMap>> {
     const rowSchema = await schemaAt(reader, data.rowSchema.link);
     return new Rows(
-      new RowsOfFunction(await rowsDeclaredAt(reader, data.collection.link), data.name, rowSchema),
+      new RowsOfFunction(await collectionAt(reader, data.collection.link), data.name, rowSchema),
       rowSchema,
     );
   }
@@ -76,7 +76,7 @@ class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
   static readonly schema = schema("Link Rows", { collection: link() });
 
   static async read({ data }: LinkRows["object"], reader: Reader): Promise<Rows<LinkData>> {
-    return rowsOfSharedSchema(new LinkRows(await rowsDeclaredAt(reader, data.collection.link)), linkSchema);
+    return rowsOfSharedSchema(new LinkRows(await collectionAt(reader, data.collection.link)), linkSchema);
   }
 
   readonly of = "linkRows";
@@ -91,7 +91,7 @@ class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
     return [this.collection.query];
   }
 
-  override rowsLinkedAt(field: string): Blobs | undefined {
+  override collectionLinkedAt(field: string): Blobs | undefined {
     return field === "link" ? this.collection : undefined;
   }
 }

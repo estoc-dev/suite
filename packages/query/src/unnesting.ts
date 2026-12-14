@@ -10,9 +10,9 @@ import {
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
-import { DeclaredRows } from "./declared-rows.ts";
+import { rowsAt } from "./collection-at.ts";
+import { CollectionDerivation } from "./collection-derivation.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
-import { rowsAt } from "./rows-declared-at.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -34,7 +34,7 @@ function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
     throw new Error(`a row of ${title} may hold no array or set of links under ${name}`);
 }
 
-class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsUnnestedAt.schema>> {
+class RowsUnnestedAt<F extends ValueMap = ValueMap> extends CollectionDerivation<DataOf<typeof RowsUnnestedAt.schema>> {
   static readonly schema = schema("Rows Unnested At", { rows: link(), field: string() });
 
   static async read({ data }: RowsUnnestedAt["object"], reader: Reader): Promise<Rows<UnnestedRowData>> {
@@ -62,7 +62,7 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<
     return [this.rows];
   }
 
-  rowsLinkedAt(field: string): Rows<F> | undefined {
+  collectionLinkedAt(field: string): Rows<F> | undefined {
     return field === "row" ? this.rows : undefined;
   }
 }

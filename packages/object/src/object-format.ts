@@ -1,5 +1,5 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { decode, encode, rfc8949EncodeOptions, Tagged } from "cborg";
+import { decode, encode, rfc8949EncodeOptions, type TagDecoder, Tagged } from "cborg";
 import { digestOf, isLink, type Link } from "./link.ts";
 
 // why: "eof?" in ASCII, so that the bytes of every object start with the name of the format.
@@ -101,18 +101,19 @@ function cborMapOf(map: ValueMap): Map<string, unknown> {
   return new Map(Object.entries(map).map(([key, value]) => [stringOf(key), cborValueOf(value)]));
 }
 
+function linkOf(digest: unknown): Link<unknown> {
+  if (!(digest instanceof Uint8Array) || digest.length !== 32) throw new Error("a link is the 32 bytes of a SHA-256");
+  return `sha256:${bytesToHex(digest)}` as const;
+}
+
 function dataValueOf(value: unknown): Value {
   if (typeof value === "boolean" || typeof value === "string" || value instanceof Uint8Array) return value;
   if (typeof value === "number" || typeof value === "bigint") return integerOf(value);
   if (Array.isArray(value)) return value.map(dataValueOf);
   if (value instanceof Map) return dataMapOf(value);
-  if (value instanceof Tagged && value.tag === linkTag) {
-    const digest: unknown = value.value;
-    if (!(digest instanceof Uint8Array) || digest.length !== 32) throw new Error("a link is the 32 bytes of a SHA-256");
-    return new LinkValue(`sha256:${bytesToHex(digest)}` as const);
-  }
-  if (value instanceof Tagged) throw new Error("an object is a blob as a whole, and data holds none");
-  throw new Error("not a value of the object format");
+  if (value instanceof Tagged && value.tag === linkTag) return new LinkValue(linkOf(value.value));
+  if (value instanceof Tagged) throw new Error("the fields of an object hold no tag but that of a link");
+  throw new Error("not a value of the fields of an object");
 }
 
 function dataMapOf(map: Map<unknown, unknown>): ValueMap {
@@ -124,16 +125,15 @@ function dataMapOf(map: Map<unknown, unknown>): ValueMap {
   );
 }
 
-function objectValueOf(value: unknown): ObjectValue {
-  if (!(value instanceof Tagged) || value.tag !== objectTag)
-    throw new Error("a blob of the object format is an object");
-  const parts: unknown = value.value;
-  if (!Array.isArray(parts) || parts.length !== 2) throw new Error("an object is its descriptor and its data");
-  const [descriptor, data] = parts;
-  if (!(data instanceof Map)) throw new Error("the data of an object is a map of its fields");
-  const descriptorValue = dataValueOf(descriptor);
-  if (!(descriptorValue instanceof LinkValue)) throw new Error("an object names its descriptor by link");
-  return new ObjectValue(descriptorValue.link, dataMapOf(data));
+function* linksInCbor(value: unknown): Generator<Link<unknown>> {
+  if (value instanceof Tagged && value.tag === linkTag) yield linkOf(value.value);
+  else if (value instanceof Tagged) yield* linksInCbor(value.value);
+  else if (Array.isArray(value)) for (const item of value) yield* linksInCbor(item);
+  else if (value instanceof Map)
+    for (const [key, member] of value) {
+      yield* linksInCbor(key);
+      yield* linksInCbor(member);
+    }
 }
 
 function bytesOf(cbor: unknown): Uint8Array<ArrayBuffer> {
@@ -142,16 +142,14 @@ function bytesOf(cbor: unknown): Uint8Array<ArrayBuffer> {
   return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
+// why: cborg refuses a tag it is given no decoder for, and the data of an object may hold any tag.
+const everyTag = new Proxy<{ [tag: number]: TagDecoder }>(
+  {},
+  { get: (_, tag) => (typeof tag === "string" ? Tagged.decoder(Number(tag)) : undefined) },
+);
+
 function cborOf(bytes: Uint8Array): unknown {
-  return decode(bytes, {
-    strict: true,
-    strictUtf8: true,
-    allowIndefinite: false,
-    allowUndefined: false,
-    rejectDuplicateMapKeys: true,
-    useMaps: true,
-    tags: Tagged.preserve(objectTag, linkTag),
-  });
+  return decode(bytes, { useMaps: true, tags: everyTag });
 }
 
 function isSame(a: Uint8Array, b: Uint8Array): boolean {
@@ -159,12 +157,51 @@ function isSame(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * why: bytes that are anything but what is written for the value they read as, in deterministic CBOR
+ * why: bytes that are anything but what is written for the fields they read as, in deterministic CBOR
  * ([RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1)), are refused,
- * not normalized, so that a value has one encoding and an object one link.
+ * not normalized, so that fields have one encoding and an object one link.
  */
 function refuseUnlessWritten(bytes: Uint8Array, written: Uint8Array): void {
   if (!isSame(written, bytes)) throw new Error("not in the deterministic encoding of RFC 8949");
+}
+
+/**
+ * why: the data is held to deterministic CBOR only once it is read as fields. Until a schema reads it,
+ * any CBOR value is read for its links alone, and a link names the bytes whatever value they encode.
+ */
+export class DecodedObject {
+  readonly descriptor: Link<unknown>;
+  readonly links: readonly Link<unknown>[];
+  readonly #bytes: Uint8Array;
+  readonly #data: unknown;
+  // why: kept, so that each read of the fields of a decoded object gives the same map.
+  #fields: ValueMap | undefined;
+
+  constructor(bytes: Uint8Array) {
+    const object = cborOf(bytes);
+    if (!(object instanceof Tagged) || object.tag !== objectTag)
+      throw new Error("a blob of the object format is an object");
+    const parts: unknown = object.value;
+    if (!Array.isArray(parts) || parts.length !== 2) throw new Error("an object is its descriptor and its data");
+    const [descriptor, data] = parts;
+    if (!(descriptor instanceof Tagged) || descriptor.tag !== linkTag)
+      throw new Error("an object names its descriptor by link");
+    this.descriptor = linkOf(descriptor.value);
+    this.links = [this.descriptor, ...linksInCbor(data)];
+    this.#bytes = bytes;
+    this.#data = data;
+  }
+
+  get fields(): ValueMap {
+    if (this.#fields === undefined) {
+      if (!(this.#data instanceof Map))
+        throw new Error("the data of an object read by a schema is a map of its fields");
+      const fields = dataMapOf(this.#data);
+      refuseUnlessWritten(this.#bytes, objectFormat.encode(new ObjectValue(this.descriptor, fields)));
+      this.#fields = fields;
+    }
+    return this.#fields;
+  }
 }
 
 export function encodeValue(value: Value): Uint8Array<ArrayBuffer> {
@@ -182,17 +219,7 @@ export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
     return bytesOf(new Tagged(objectTag, [cborValueOf(new LinkValue(object.descriptor)), cborMapOf(object.data)]));
   },
-  decode(bytes: Uint8Array): ObjectValue {
-    const object = objectValueOf(cborOf(bytes));
-    refuseUnlessWritten(bytes, objectFormat.encode(object));
-    return object;
-  },
-  /**
-   * why: it gives every link, more than the readers of the object may follow, as a reader checks each
-   * blob it follows and a blob left out would be missing when it is followed.
-   */
-  *links(object: ObjectValue): Iterable<Link<unknown>> {
-    yield object.descriptor;
-    for (const field of Object.values(object.data)) yield* linksIn(field);
+  decode(bytes: Uint8Array): DecodedObject {
+    return new DecodedObject(bytes);
   },
 };

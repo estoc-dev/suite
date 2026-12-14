@@ -1,22 +1,37 @@
 import { LRUCache } from "lru-cache";
 import { Bytes, type Link } from "./link.ts";
-import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
+import { type DecodedObject, ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 import type { SchemaObject } from "./schema.ts";
+
+let fieldsOfObject: (object: UntypedObject) => ValueMap;
 
 export class UntypedObject extends Bytes<UntypedObject> {
   readonly descriptor: Link<unknown>;
-  readonly data: ValueMap;
+  /**
+   * why: it gives every link, more than the readers of the object may follow, as a reader checks each
+   * blob it follows and a blob left out would be missing when it is followed.
+   */
+  readonly links: readonly Link<unknown>[];
+  readonly #decoded: DecodedObject;
 
   constructor(blob: Bytes<unknown>) {
     super(blob.bytes);
-    const { descriptor, data } = decodedBlobOf(blob);
-    this.descriptor = descriptor;
-    this.data = data;
+    this.#decoded = decodedBlobOf(blob);
+    this.descriptor = this.#decoded.descriptor;
+    this.links = this.#decoded.links;
   }
 
-  get links(): readonly Link<unknown>[] {
-    return [...objectFormat.links(this)];
+  static {
+    fieldsOfObject = (object) => object.#decoded.fields;
   }
+}
+
+/**
+ * why: a function rather than a member of an untyped object, which reads as its descriptor and links
+ * alone; the data is read as fields where a reader asks for that.
+ */
+export function fieldsOf(object: UntypedObject): ValueMap {
+  return fieldsOfObject(object);
 }
 
 export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined {
@@ -29,17 +44,16 @@ export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined
 
 export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {
   declare readonly link: Link<TypedObject<F>>;
-  declare readonly data: F;
+  readonly data: F;
   readonly schema: SchemaObject<F>;
 
   constructor(blob: Bytes<TypedObject<F>>, schema: SchemaObject<F>) {
     super(blob);
     if (this.descriptor !== schema.link)
       throw new Error(`the object is written to ${this.descriptor}, not to ${schema.link}`);
-    if (!validatedData.has(this.data)) {
-      schema.validate(this.data);
-      validatedData.add(this.data);
-    }
+    const fields = fieldsOf(this);
+    this.data = validatedData.has(fields) ? (fields as F) : schema.validate(fields);
+    validatedData.add(fields);
     this.schema = schema;
   }
 }
@@ -53,9 +67,9 @@ export interface Reader {
  * - why: a link names one blob, which does not change, so nothing kept here goes stale.
  * - why: a blob counts for the length of its bytes, as what it decodes to may hold most of them.
  */
-const decodedBlobs = new LRUCache<Link<unknown>, ObjectValue>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
+const decodedBlobs = new LRUCache<Link<unknown>, DecodedObject>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
 
-function decodedBlobOf({ link, bytes }: Bytes<unknown>): ObjectValue {
+function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedObject {
   const kept = decodedBlobs.get(link);
   if (kept !== undefined) return kept;
   const object = objectFormat.decode(bytes);
@@ -119,7 +133,13 @@ export function objectFitting<F extends ValueMap>(
 ): TypedObject<F> | undefined {
   const object = untypedObjectOf(blob);
   if (object?.descriptor !== schema.link) return undefined;
-  if (schema.problemsIn(object.data).length > 0) return undefined;
+  let fields: ValueMap;
+  try {
+    fields = fieldsOf(object);
+  } catch {
+    return undefined;
+  }
+  if (schema.problemsIn(fields).length > 0) return undefined;
   // why: the type of a blob tells what it is read as, which the object checks the blob to be.
   return new TypedObject(blob as Bytes<TypedObject<F>>, schema);
 }

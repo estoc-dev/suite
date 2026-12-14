@@ -54,12 +54,15 @@ export function fieldTableOf({ data, schema }: InspectedObject): FieldTable {
     const field = memberOf(fields, name);
     return { name, field, slot: slotAt(`#/${name}`, value, field) };
   };
-  const rows = [
-    ...Object.entries(data).map(([name, value]) => rowOf(name, value)),
-    ...Object.keys(fields)
-      .filter((name) => !Object.hasOwn(data, name))
-      .map((name) => rowOf(name, undefined)),
-  ];
+  const rows =
+    data === undefined
+      ? []
+      : [
+          ...Object.entries(data).map(([name, value]) => rowOf(name, value)),
+          ...Object.keys(fields)
+            .filter((name) => !Object.hasOwn(data, name))
+            .map((name) => rowOf(name, undefined)),
+        ];
 
   const unplacedProblems: string[] = [];
   for (const problem of "problems" in schema ? schema.problems : []) {

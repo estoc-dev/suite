@@ -71,7 +71,7 @@ describe("a schema object", () => {
   });
 
   it("links to the schema root alone, so its closure is the two of them", () => {
-    expect([...objectFormat.links(login)]).toEqual([schemaRoot.link]);
+    expect(login.links).toEqual([schemaRoot.link]);
     expect(login.blobs).toEqual([login, schemaRoot]);
   });
 

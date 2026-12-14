@@ -7,9 +7,11 @@ import {
   blobsOf,
   encodeObject,
   encodeSchema,
+  fieldsOf,
   type Link,
   LinkValue,
   ObjectValue,
+  objectFitting,
   objectFormat,
   readObject,
   readObjectFitting,
@@ -156,7 +158,7 @@ describe("what a blob decodes to", () => {
     const decode = vi.spyOn(objectFormat, "decode");
     const validate = vi.spyOn(login, "validate");
     expect(untypedObjectOf(blob)?.descriptor).toBe(login.link);
-    expect(new UntypedObject(blob).data).toEqual({ ...greeting, nonce: "read four ways" });
+    expect(fieldsOf(new UntypedObject(blob))).toEqual({ ...greeting, nonce: "read four ways" });
     expect(new TypedObject(blob, login).link).toBe(link);
     expect((await readObject(new Map([[link, blob]]), link, login)).link).toBe(link);
     expect(decode).toHaveBeenCalledTimes(1);
@@ -207,12 +209,21 @@ describe("an untyped object", () => {
     expect(new UntypedObject(encodeObject(login, greeting)).descriptor).toBe(login.link);
     const unfit = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
     expect(unfit.descriptor).toBe(login.link);
-    expect(unfit.data).toEqual({ v: 1 });
+    expect(fieldsOf(unfit)).toEqual({ v: 1 });
   });
 
   it.each(malformed)("is not read from a blob %s", (_, blob) => {
     expect(() => new UntypedObject(blob)).toThrow();
     expect(untypedObjectOf(blob)).toBeUndefined();
+  });
+
+  it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
+    const blob = new Bytes(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
+    const object = new UntypedObject(blob);
+    expect(object.links).toEqual([login.link]);
+    expect(() => fieldsOf(object)).toThrow(/map of its fields/);
+    expect(() => new TypedObject(blob, login)).toThrow(/map of its fields/);
+    expect(objectFitting(blob, login)).toBeUndefined();
   });
 
   it("links to its descriptor and then to each link in its data", () => {

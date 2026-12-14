@@ -1,6 +1,6 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Bytes, type Link } from "./link.ts";
-import { UntypedObject } from "./object.ts";
+import { fieldsOf, UntypedObject } from "./object.ts";
 import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 
 export const schemaRoot = new Bytes(new TextEncoder().encode(rootText));
@@ -8,7 +8,7 @@ export const schemaRoot = new Bytes(new TextEncoder().encode(rootText));
 /** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
 export class SchemaObject<F extends ValueMap = ValueMap> extends UntypedObject {
   declare readonly link: Link<SchemaObject>;
-  declare readonly data: SchemaDocument;
+  readonly data: SchemaDocument;
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
@@ -16,7 +16,9 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends UntypedObject {
     super(blob);
     if (this.descriptor !== schemaRoot.link)
       throw new Error(`the object is written to ${this.descriptor}, not to ${schemaRoot.link}`);
-    requireNone(Array.from(problemsOfDocument(this.data)));
+    const data = fieldsOf(this);
+    requireNone(Array.from(problemsOfDocument(data)));
+    this.data = data as SchemaDocument;
     this.title = this.data.title;
     this.fields = this.data.fields;
   }

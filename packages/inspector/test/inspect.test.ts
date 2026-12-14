@@ -1,5 +1,6 @@
 import {
   Bytes,
+  digestOf,
   encodeObject,
   type Link,
   LinkValue,
@@ -53,33 +54,38 @@ describe("a blob that is not an object", () => {
 });
 
 describe("an object", () => {
-  it("gives its data, and each link in it with its place", async () => {
+  it("gives its data, and its links, its descriptor first", async () => {
     const { link, blob, data, links } = await inspectedObject(note, ...noteSchema.blobs);
     expect({ link, blob, data }).toEqual({ link: note.link, blob: note, data: note.data });
-    expect(links).toEqual([
-      { path: "#/files/0", link: photo.link },
-      { path: "#/replies/0", link: reply.link },
-    ]);
+    expect(links).toEqual([noteSchema.link, photo.link, reply.link]);
   });
 
-  it("gives its links as walking its data meets them, a member named 10 before one named a", async () => {
-    const photoLink = new LinkValue(photo.link);
+  it("gives its links in the order of its bytes, a member named a before one named 10", async () => {
     const listSchema = schema("List", { a: link(), 10: link() });
-    const list = encodeObject(listSchema, { a: photoLink, 10: photoLink });
+    const list = encodeObject(listSchema, { a: new LinkValue(photo.link), 10: new LinkValue(reply.link) });
     const { data, links, schema: namedSchema } = await inspectedObject(list, ...listSchema.blobs);
     expect(namedSchema).toMatchObject({ kind: "schema", problems: [] });
-    expect(Object.keys(data)).toEqual(["10", "a"]);
-    expect(links.map(({ path }) => path)).toEqual(["#/10", "#/a"]);
+    expect(Object.keys(data ?? {})).toEqual(["10", "a"]);
+    expect(links).toEqual([listSchema.link, photo.link, reply.link]);
   });
 
   it("gives a link at any depth, also where its schema has no field of that type", async () => {
     const photoLink = new LinkValue(photo.link);
     const misfit = objectOf(noteSchema.link, { text: { files: [{ photo: photoLink }] }, 10: [photoLink] });
     const { links } = await inspectedObject(misfit, ...noteSchema.blobs);
-    expect(links).toEqual([
-      { path: "#/10/0", link: photo.link },
-      { path: "#/text/files/0/photo", link: photo.link },
-    ]);
+    expect(links).toEqual([noteSchema.link, photo.link, photo.link]);
+  });
+
+  it("gives its links and no data where its data is not a map of fields, and lists that as a problem", async () => {
+    const linkBytes = (link: Link<unknown>) => [0xda, 0x65, 0x6f, 0x66, 0x21, 0x58, 0x20, ...digestOf(link)];
+    // why: written out by hand, as nothing in the packages writes data that is not a map of fields.
+    const listing = new Bytes(
+      Uint8Array.of(0xda, 0x65, 0x6f, 0x66, 0x3f, 0x82, ...linkBytes(noteSchema.link), 0x81, ...linkBytes(photo.link)),
+    );
+    const { data, links, schema } = await inspectedObject(listing, ...noteSchema.blobs);
+    expect(data).toBeUndefined();
+    expect(links).toEqual([noteSchema.link, photo.link]);
+    expect(schema).toMatchObject({ kind: "schema", problems: [expect.stringMatching(/^#: .*map of its fields/)] });
   });
 
   it("gives the title and the fields of the schema it names, with no problems when its data fits", async () => {
@@ -99,13 +105,13 @@ describe("an object", () => {
       kind: "schema",
       problems: ["#/by: not a field of the schema", "#/text: not a string", "#/replies/1: not a link"],
     });
-    expect(links).toEqual([{ path: "#/replies/0", link: reply.link }]);
+    expect(links).toEqual([noteSchema.link, reply.link]);
   });
 
   it("gives its data and links when the reader does not give its schema", async () => {
     const { data, links, schema } = await inspectedObject(note);
     expect(data).toEqual(note.data);
-    expect(links).toHaveLength(2);
+    expect(links).toHaveLength(3);
     expect(schema).toEqual({ kind: "absent", link: noteSchema.link });
   });
 
@@ -113,8 +119,8 @@ describe("an object", () => {
     const reader = readerOf(note, reply, photo, ...noteSchema.blobs);
     const inspection = await inspect(note.link, reader);
     const links = inspection.kind === "object" ? inspection.links : [];
-    const kinds = await Promise.all(links.map(async ({ link }) => (await inspect(link, reader)).kind));
-    expect(kinds).toEqual(["bytes", "object"]);
+    const kinds = await Promise.all(links.map(async (link) => (await inspect(link, reader)).kind));
+    expect(kinds).toEqual(["object", "bytes", "object"]);
   });
 });
 
@@ -147,10 +153,10 @@ describe("the schema an object names", () => {
 });
 
 describe("a schema", () => {
-  it("is an object of the schema root, with no links in its data, read with no blob for the root", async () => {
+  it("is an object of the schema root, linking to the root alone, read with no blob for the root", async () => {
     const { data, links, schema } = await inspectedObject(noteSchema);
     expect(data).toEqual(noteDocument);
-    expect(links).toEqual([]);
+    expect(links).toEqual([schemaRoot.link]);
     expect(schema).toEqual({ kind: "root", link: schemaRoot.link, title: "Estoc Schema", problems: [] });
   });
 

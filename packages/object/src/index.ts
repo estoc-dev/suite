@@ -15,6 +15,7 @@ export {
   blobAt,
   blobsOf,
   encodeObject,
+  fieldsOf,
   objectFitting,
   type Reader,
   readBlob,

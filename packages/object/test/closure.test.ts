@@ -1,3 +1,4 @@
+import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
@@ -34,6 +35,16 @@ describe("the closure of an object", () => {
     const closure = await Closure.readFrom(reader, outer.link);
     expect(closure.get(text.link)?.bytes).toEqual(text.bytes);
     expect(closure.get(elsewhere.link)).toBeUndefined();
+  });
+
+  it("follows the links of an object whose data is not a map", async () => {
+    // why: written out by hand, as nothing in the package writes data that is not a map of fields.
+    const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
+    const listing = new Bytes(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
+    const closure = await Closure.readFrom(readerOf(listing, inner, text, ...pointer.blobs), listing.link);
+    expect(new Set(closure.blobs.keys())).toEqual(
+      new Set([listing, inner, text, ...pointer.blobs].map(({ link }) => link)),
+    );
   });
 
   it("is refused for a blob that is not an object", async () => {

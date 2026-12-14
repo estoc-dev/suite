@@ -1,5 +1,5 @@
-import type { HeldBlobs, PlacedBlobs } from "./blob-rows.ts";
 import type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
+import type { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
 import type {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,

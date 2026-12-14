@@ -8,7 +8,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
-import type { Blobs, Rows } from "./collection.ts";
+import { Blobs, collectionOf, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { inSetOrder, kindOf, type LinkedValue, linkedValueOf, linkTo, type VariantOf } from "./linked-objects.ts";
 import { blobMembers, type Members, rowMembersOf, rowSchemaOf } from "./members.ts";
@@ -131,11 +131,11 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
   }
 }
 
-export const rowsTaking = <F extends ValueMap>(
+export const rowsTaking = <F extends ValueMap, G extends ValueMap>(
   rows: Rows<F>,
-  rowSchema: SchemaObject,
+  rowSchema: SchemaObject<G>,
   taken: readonly TakenFieldTold[],
-): RowsTaking<F> => new RowsTaking(rows, rowSchema, taken.map(takenFieldOf));
+): Rows<G> => new Rows(new RowsTaking(rows, rowSchema, taken.map(takenFieldOf)));
 
 const membersLinkedAtKind = schema("Members Linked At", { rows: link(), field: string() });
 
@@ -180,26 +180,27 @@ export const kindsOfTakenRows = {
   rowsTaking: kindOf(
     rowsTakingKind,
     ({ data }, linked) =>
-      new RowsTaking(
-        linked.rowsAt(data.rows),
-        linked.schemaAt(data.rowSchema),
-        data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas)),
+      new Rows(
+        new RowsTaking(
+          linked.rowsAt(data.rows),
+          linked.schemaAt(data.rowSchema),
+          data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas)),
+        ),
       ),
     Object.values(takenFieldSchemas),
   ),
-  membersLinkedAt: kindOf(
-    membersLinkedAtKind,
-    ({ data }, linked) => new MembersLinkedAt(linked.rowsAt(data.rows), data.field),
+  membersLinkedAt: kindOf(membersLinkedAtKind, ({ data }, linked) =>
+    collectionOf(new MembersLinkedAt(linked.rowsAt(data.rows), data.field)),
   ),
 };
 
-export const membersLinkedAt = <F extends ValueMap>(rows: Rows<F>, field: string): MembersLinkedAt<F> =>
-  new MembersLinkedAt(rows, field);
+export const membersLinkedAt = <F extends ValueMap>(rows: Rows<F>, field: string): Blobs =>
+  new Blobs(new MembersLinkedAt(rows, field));
 
-export function linkedRowsAt<F extends ValueMap>(rows: Rows<F>, field: string): MembersLinkedAt<F> {
+export function linkedRowsAt<F extends ValueMap>(rows: Rows<F>, field: string): Blobs {
   if (rows.expression.rowsLinkedAt(field) === undefined)
     throw new Error(
       `nothing tells which rows a row of ${rows.rowSchema.title} links to under ${field}, and a row that a stranger wrote may link to any blob there`,
     );
-  return membersLinkedAt(rows, field);
+  return collectionOf(new MembersLinkedAt(rows, field));
 }

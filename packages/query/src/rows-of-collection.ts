@@ -1,7 +1,7 @@
 import { encodeObject, type LinkValue, type SchemaObject, type TypedObject, type ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import { linkSchema } from "./blob-rows.ts";
-import type { Blobs } from "./collection.ts";
+import { type LinkData, linkSchema } from "./blob-rows.ts";
+import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
 import { type Members, rowMembersOf } from "./members.ts";
@@ -86,14 +86,13 @@ export const kindsOfRowsOfCollection = {
   rowsOfFunction: kindOf(
     rowsOfFunctionKind,
     ({ data }, linked) =>
-      new RowsOfFunction(linked.collectionAt(data.collection), data.name, linked.schemaAt(data.rowSchema)),
+      new Rows(new RowsOfFunction(linked.collectionAt(data.collection), data.name, linked.schemaAt(data.rowSchema))),
   ),
-  linkRows: kindOf(linkRowsKind, ({ data }, linked) => new LinkRows(linked.collectionAt(data.collection))),
+  linkRows: kindOf(linkRowsKind, ({ data }, linked) => new Rows(new LinkRows(linked.collectionAt(data.collection)))),
 };
 
-export const rowsOfFunction = <F extends ValueMap>(
-  collection: Blobs,
-  { name, rows }: NamedFunction<F>,
-): RowsOfFunction => new RowsOfFunction(collection, name, rows);
+export const rowsOfFunction = <G extends ValueMap>(collection: Blobs, { name, rows }: NamedFunction<G>): Rows<G> =>
+  new Rows(new RowsOfFunction(collection, name, rows));
 
-export const linkRows = (collection: Blobs): LinkRows => new LinkRows(collection);
+export const linkRows = <C extends Blobs>(collection: C): Rows<LinkData<MemberOf<C>>> =>
+  new Rows(new LinkRows(collection));

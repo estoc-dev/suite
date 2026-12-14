@@ -8,7 +8,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import type { Blobs, Rows } from "./collection.ts";
+import { type Blobs, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
 import { rowMembersOf } from "./members.ts";
@@ -68,7 +68,7 @@ export type { RowsUnnestedAt };
 export const kindsOfUnnestedRows = {
   rowsUnnestedAt: kindOf(
     rowsUnnestedAtKind,
-    ({ data }, linked) => new RowsUnnestedAt(linked.rowsAt(data.rows), data.field),
+    ({ data }, linked) => new Rows(new RowsUnnestedAt(linked.rowsAt(data.rows), data.field)),
   ),
 };
 
@@ -76,5 +76,7 @@ export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extend
   ? T
   : unknown;
 
-export const rowsUnnestedAt = <F extends ValueMap>(rows: Rows<F>, field: string): RowsUnnestedAt<F> =>
-  new RowsUnnestedAt(rows, field);
+export const rowsUnnestedAt = <F extends ValueMap, N extends keyof F & string>(
+  rows: Rows<F>,
+  field: N,
+): Rows<UnnestedRowData<F, LinkedByItemsAt<F, N>>> => new Rows(new RowsUnnestedAt(rows, field));

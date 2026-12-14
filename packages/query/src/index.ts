@@ -1,36 +1,32 @@
-export {
-  type HeldBlobs,
-  type LinkData,
-  linkSchema,
-  type PlacedBlobData,
-  type PlacedBlobs,
-  placedBlobOf,
-  placedBlobSchema,
-} from "./blob-rows.ts";
-export {
-  type Blobs,
-  type FieldGiving,
-  type FieldGivingAt,
-  type FieldJoinedWith,
-  type FieldOrderedWith,
-  type FieldTaking,
-  type GroupedRows,
-  heldBlobs,
-  heldObjects,
-  type JoinedSides,
-  type LinkedField,
-  type MemberLinkedBy,
-  type Objects,
-  type OptionalField,
-  placedBlobs,
-  type Rows,
-  recordedStatements,
-  type SameFieldsTold,
-  type TakenFields,
-  type ValueComparedWith,
+export { type LinkData, linkSchema, type PlacedBlobData, placedBlobOf, placedBlobSchema } from "./blob-rows.ts";
+export type {
+  Blobs,
+  FieldGiving,
+  FieldGivingAt,
+  FieldJoinedWith,
+  FieldOrderedWith,
+  FieldTaking,
+  GroupedRows,
+  JoinedSides,
+  LinkedField,
+  MemberLinkedBy,
+  Objects,
+  OptionalField,
+  Rows,
+  SameFieldsTold,
+  TakenFields,
+  ValueComparedWith,
 } from "./collection.ts";
 export type { RowsExpression } from "./expression.ts";
 export type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
+export {
+  type HeldBlobs,
+  heldBlobs,
+  heldObjects,
+  type PlacedBlobs,
+  placedBlobs,
+  recordedStatements,
+} from "./held-blobs.ts";
 export {
   type JoinedRowData,
   joinedRowSchema,

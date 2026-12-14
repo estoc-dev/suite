@@ -8,7 +8,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, optional, schema, set, string } from "@estoc/schema";
-import type { Blobs, Rows } from "./collection.ts";
+import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { inSetOrder, kindOf, type LinkedObjects, type LinkedValue, linkedValueOf, linkTo } from "./linked-objects.ts";
 import { rowMembersOf } from "./members.ts";
@@ -213,47 +213,59 @@ const sameFieldsAt = (linked: LinkedObjects, same: readonly LinkValue<unknown>[]
 export const kindsOfJoinedRows = {
   rowsJoinedAt: kindOf(
     rowsJoinedAtKind,
-    ({ data }, linked) => new RowsJoinedAt(linked.rowsAt(data.left), data.field, linked.collectionAt(data.right)),
+    ({ data }, linked) =>
+      new Rows(new RowsJoinedAt(linked.rowsAt(data.left), data.field, linked.collectionAt(data.right))),
   ),
   rowsJoinedAtLinksOf: kindOf(
     rowsJoinedAtLinksOfKind,
-    ({ data }, linked) => new RowsJoinedAtLinksOf(linked.rowsAt(data.left), data.field),
+    ({ data }, linked) => new Rows(new RowsJoinedAtLinksOf(linked.rowsAt(data.left), data.field)),
   ),
   rowsJoinedAtClosureOf: kindOf(
     rowsJoinedAtClosureOfKind,
-    ({ data }, linked) => new RowsJoinedAtClosureOf(linked.rowsAt(data.left), data.field),
+    ({ data }, linked) => new Rows(new RowsJoinedAtClosureOf(linked.rowsAt(data.left), data.field)),
   ),
   rowsJoinedWhere: kindOf(
     rowsJoinedWhereKind,
     ({ data }, linked) =>
-      new RowsJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
+      new Rows(
+        new RowsJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
+      ),
     [sameFieldsSchema],
   ),
   rowsLeftJoinedWhere: kindOf(
     rowsLeftJoinedWhereKind,
     ({ data }, linked) =>
-      new RowsLeftJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
+      new Rows(
+        new RowsLeftJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
+      ),
     [sameFieldsSchema],
   ),
 };
 
-export const rowsJoinedAt = <F extends ValueMap>(left: Rows<F>, field: string, right: Blobs): RowsJoinedAt<F> =>
-  new RowsJoinedAt(left, field, right);
+export const rowsJoinedAt = <F extends ValueMap, R extends Blobs>(
+  left: Rows<F>,
+  field: string,
+  right: R,
+): Rows<JoinedRowData<F, MemberOf<R>>> => new Rows(new RowsJoinedAt(left, field, right));
 
-export const rowsJoinedAtLinksOf = <F extends ValueMap>(left: Rows<F>, field: string): RowsJoinedAtLinksOf<F> =>
-  new RowsJoinedAtLinksOf(left, field);
+export const rowsJoinedAtLinksOf = <F extends ValueMap>(
+  left: Rows<F>,
+  field: string,
+): Rows<JoinedRowData<F, unknown>> => new Rows(new RowsJoinedAtLinksOf(left, field));
 
-export const rowsJoinedAtClosureOf = <F extends ValueMap>(left: Rows<F>, field: string): RowsJoinedAtClosureOf<F> =>
-  new RowsJoinedAtClosureOf(left, field);
+export const rowsJoinedAtClosureOf = <F extends ValueMap>(
+  left: Rows<F>,
+  field: string,
+): Rows<JoinedRowData<F, unknown>> => new Rows(new RowsJoinedAtClosureOf(left, field));
 
 export const rowsJoinedWhere = <F extends ValueMap, G extends ValueMap>(
   left: Rows<F>,
   right: Rows<G>,
   same: readonly SameFields[],
-): RowsJoinedWhere<F, G> => new RowsJoinedWhere(left, right, same);
+): Rows<JoinedRowData<F, TypedObject<G>>> => new Rows(new RowsJoinedWhere(left, right, same));
 
 export const rowsLeftJoinedWhere = <F extends ValueMap, G extends ValueMap>(
   left: Rows<F>,
   right: Rows<G>,
   same: readonly SameFields[],
-): RowsLeftJoinedWhere<F, G> => new RowsLeftJoinedWhere(left, right, same);
+): Rows<LeftJoinedRowData<F, TypedObject<G>>> => new Rows(new RowsLeftJoinedWhere(left, right, same));

@@ -8,7 +8,7 @@ import { isWithin, type Members, membersTold } from "./members.ts";
 
 const membersOfKind = schema("Members Of", { collection: link(), function: link() });
 
-class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
+export class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
   readonly of = "membersOf";
   readonly collection: Blobs;
   readonly memberFunction: MemberFunction;
@@ -45,14 +45,8 @@ class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
   }
 }
 
-export type { MembersOf };
-
 export const kindsOfMembersOf = {
-  membersOf: kindOf(
-    membersOfKind,
-    ({ data }, linked) => new MembersOf(linked.collectionAt(data.collection), linked.functionAt(data.function)),
+  membersOf: kindOf(membersOfKind, ({ data }, linked) =>
+    linked.functionAt(data.function).membersOf(linked.collectionAt(data.collection)),
   ),
 };
-
-export const membersOf = (collection: Blobs, memberFunction: MemberFunction): MembersOf =>
-  new MembersOf(collection, memberFunction);

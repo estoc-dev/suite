@@ -108,9 +108,9 @@ describe("an object", () => {
     expect(links).toEqual([noteSchema.link, reply.link]);
   });
 
-  it("gives its data and links when the reader does not give its schema", async () => {
+  it("gives its links and no data when the reader does not give its schema, which alone reads the data", async () => {
     const { data, links, schema } = await inspectedObject(note);
-    expect(data).toEqual(note.data);
+    expect(data).toBeUndefined();
     expect(links).toHaveLength(3);
     expect(schema).toEqual({ kind: "absent", link: noteSchema.link });
   });
@@ -127,7 +127,7 @@ describe("an object", () => {
 describe("the schema an object names", () => {
   async function refusalOf(blob: Bytes<unknown>, ...others: readonly Bytes<unknown>[]) {
     const { data, schema } = await inspectedObject(blob, ...others);
-    expect(data).toEqual({ text: "a note" });
+    expect(data).toBeUndefined();
     if (schema.kind !== "refused") throw new Error(`read as ${schema.kind}`);
     return { link: schema.link, message: String(schema.error) };
   }

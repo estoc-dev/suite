@@ -23,7 +23,7 @@ export interface FieldRow {
 }
 
 export interface FieldTable {
-  readonly rows: readonly FieldRow[];
+  readonly rows: readonly FieldRow[] | undefined;
   readonly isTyped: boolean;
   readonly unplacedProblems: readonly string[];
 }
@@ -56,7 +56,7 @@ export function fieldTableOf({ data, schema }: InspectedObject): FieldTable {
   };
   const rows =
     data === undefined
-      ? []
+      ? undefined
       : [
           ...Object.entries(data).map(([name, value]) => rowOf(name, value)),
           ...Object.keys(fields)

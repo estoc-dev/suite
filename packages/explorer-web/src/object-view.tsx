@@ -50,6 +50,7 @@ function typeCell({ field }: FieldRow): JSX.Element {
 }
 
 function fieldTableView({ rows, isTyped }: FieldTable): JSX.Element {
+  if (rows === undefined) return <p class="note">The data is not read as fields.</p>;
   if (rows.length === 0) return <p class="note">The object has no fields.</p>;
   return (
     <table class="fields">

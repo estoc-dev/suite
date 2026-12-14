@@ -1,7 +1,7 @@
 import { LRUCache } from "lru-cache";
 import { Bytes, type Link } from "./link.ts";
 import { type DecodedObject, ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
-import type { SchemaObject } from "./schema.ts";
+import type { Schema } from "./schema.ts";
 
 let fieldsOfObject: (object: UntypedObject) => ValueMap;
 
@@ -27,10 +27,12 @@ export class UntypedObject extends Bytes<UntypedObject> {
 }
 
 /**
- * why: a function rather than a member of an untyped object, which reads as its descriptor and links
- * alone; the data is read as fields where a reader asks for that.
+ * why: given to the schemas of this package and not exported from it, so that the data of an object is read as
+ * fields by its schema alone.
  */
-export function fieldsOf(object: UntypedObject): ValueMap {
+export function fieldsWrittenTo(schema: Schema, object: UntypedObject): ValueMap {
+  if (object.descriptor !== schema.link)
+    throw new Error(`the object is written to ${object.descriptor}, not to ${schema.link}`);
   return fieldsOfObject(object);
 }
 
@@ -45,13 +47,11 @@ export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined
 export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {
   declare readonly link: Link<TypedObject<F>>;
   readonly data: F;
-  readonly schema: SchemaObject<F>;
+  readonly schema: Schema<F>;
 
-  constructor(blob: Bytes<TypedObject<F>>, schema: SchemaObject<F>) {
+  constructor(blob: Bytes<TypedObject<F>>, schema: Schema<F>) {
     super(blob);
-    if (this.descriptor !== schema.link)
-      throw new Error(`the object is written to ${this.descriptor}, not to ${schema.link}`);
-    const fields = fieldsOf(this);
+    const fields = schema.dataOf(this);
     this.data = validatedData.has(fields) ? (fields as F) : schema.validate(fields);
     validatedData.add(fields);
     this.schema = schema;
@@ -80,7 +80,7 @@ function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedObject {
 /** why: a blob names one descriptor, so whether its decoded data fits is settled once, whoever asks. */
 const validatedData = new WeakSet<ValueMap>();
 
-export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): TypedObject<F> {
+export function encodeObject<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): TypedObject<F> {
   return new TypedObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
 }
 
@@ -113,7 +113,7 @@ export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Byt
 export async function readObject<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
-  schema: SchemaObject<F>,
+  schema: Schema<F>,
 ): Promise<TypedObject<F>> {
   return new TypedObject(await readBlob(reader, link), schema);
 }
@@ -121,21 +121,18 @@ export async function readObject<F extends ValueMap>(
 export async function readObjectNaming<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
-  schema: SchemaObject<F>,
+  schema: Schema<F>,
 ): Promise<TypedObject<F> | undefined> {
   const blob = await readBlob(reader, link);
   return untypedObjectOf(blob)?.descriptor === schema.link ? new TypedObject(blob, schema) : undefined;
 }
 
-export function objectFitting<F extends ValueMap>(
-  blob: Bytes<unknown>,
-  schema: SchemaObject<F>,
-): TypedObject<F> | undefined {
+export function objectFitting<F extends ValueMap>(blob: Bytes<unknown>, schema: Schema<F>): TypedObject<F> | undefined {
   const object = untypedObjectOf(blob);
-  if (object?.descriptor !== schema.link) return undefined;
+  if (object === undefined) return undefined;
   let fields: ValueMap;
   try {
-    fields = fieldsOf(object);
+    fields = schema.dataOf(object);
   } catch {
     return undefined;
   }
@@ -147,7 +144,7 @@ export function objectFitting<F extends ValueMap>(
 export async function readObjectFitting<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
-  schema: SchemaObject<F>,
+  schema: Schema<F>,
 ): Promise<TypedObject<F> | undefined> {
   return objectFitting(await readBlob(reader, link), schema);
 }

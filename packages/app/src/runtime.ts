@@ -2,7 +2,6 @@ import { encodeBundle } from "@estoc/bundle";
 import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, type Channel } from "@estoc/channel";
 import {
   type Bytes,
-  fieldsOf,
   type Link,
   LinkValue,
   type Reader,
@@ -179,7 +178,7 @@ export class Runtime {
         const requestObject = new UntypedObject(await readBlob(attachments, request.link));
         const action = actionsByRequestSchema.get(requestObject.descriptor);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.descriptor}`);
-        const { result, commits } = await action.perform(tasks, fieldsOf(requestObject));
+        const { result, commits } = await action.perform(tasks, action.requestSchema.dataOf(requestObject));
         return {
           result: attach(result.link, [result]),
           commits: commits.map((link) => new LinkValue(link)),

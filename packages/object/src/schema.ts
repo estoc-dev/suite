@@ -1,30 +1,58 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Bytes, type Link } from "./link.ts";
-import { fieldsOf, UntypedObject } from "./object.ts";
+import { blobsOf, fieldsWrittenTo, TypedObject, type UntypedObject } from "./object.ts";
 import { ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
 
-export const schemaRoot = new Bytes(new TextEncoder().encode(rootText));
-
 /** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
-export class SchemaObject<F extends ValueMap = ValueMap> extends UntypedObject {
+export interface Schema<F extends ValueMap = ValueMap> {
+  readonly link: Link<unknown>;
+  readonly title: string;
+  readonly blobs: readonly Bytes<unknown>[];
+  dataOf(object: UntypedObject): ValueMap;
+  problemsIn(data: ValueMap): string[];
+  validate(data: ValueMap): F;
+}
+
+class SchemaRoot extends Bytes implements Schema<SchemaDocument> {
+  readonly title = rootText;
+
+  get blobs(): readonly Bytes<unknown>[] {
+    return [this];
+  }
+
+  dataOf(object: UntypedObject): ValueMap {
+    return fieldsWrittenTo(this, object);
+  }
+
+  problemsIn(data: ValueMap): string[] {
+    return Array.from(problemsOfDocument(data));
+  }
+
+  validate(data: ValueMap): SchemaDocument {
+    requireNone(this.problemsIn(data));
+    return data as SchemaDocument;
+  }
+}
+
+export const schemaRoot = new SchemaRoot(new TextEncoder().encode(rootText));
+
+export class SchemaObject<F extends ValueMap = ValueMap> extends TypedObject<SchemaDocument> implements Schema<F> {
   declare readonly link: Link<SchemaObject>;
-  readonly data: SchemaDocument;
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
   constructor(blob: Bytes<SchemaObject>) {
-    super(blob);
-    if (this.descriptor !== schemaRoot.link)
-      throw new Error(`the object is written to ${this.descriptor}, not to ${schemaRoot.link}`);
-    const data = fieldsOf(this);
-    requireNone(Array.from(problemsOfDocument(data)));
-    this.data = data as SchemaDocument;
+    super(blob, schemaRoot);
     this.title = this.data.title;
     this.fields = this.data.fields;
   }
 
   get blobs(): readonly Bytes<unknown>[] {
-    return [this, schemaRoot];
+    return blobsOf(this);
+  }
+
+  dataOf(object: UntypedObject): ValueMap {
+    return fieldsWrittenTo(this, object);
   }
 
   problemsIn(data: ValueMap): string[] {

@@ -7,7 +7,6 @@ import {
   blobsOf,
   encodeObject,
   encodeSchema,
-  fieldsOf,
   type Link,
   LinkValue,
   ObjectValue,
@@ -158,7 +157,7 @@ describe("what a blob decodes to", () => {
     const decode = vi.spyOn(objectFormat, "decode");
     const validate = vi.spyOn(login, "validate");
     expect(untypedObjectOf(blob)?.descriptor).toBe(login.link);
-    expect(fieldsOf(new UntypedObject(blob))).toEqual({ ...greeting, nonce: "read four ways" });
+    expect(login.dataOf(new UntypedObject(blob))).toEqual({ ...greeting, nonce: "read four ways" });
     expect(new TypedObject(blob, login).link).toBe(link);
     expect((await readObject(new Map([[link, blob]]), link, login)).link).toBe(link);
     expect(decode).toHaveBeenCalledTimes(1);
@@ -209,7 +208,12 @@ describe("an untyped object", () => {
     expect(new UntypedObject(encodeObject(login, greeting)).descriptor).toBe(login.link);
     const unfit = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
     expect(unfit.descriptor).toBe(login.link);
-    expect(fieldsOf(unfit)).toEqual({ v: 1 });
+    expect(login.dataOf(unfit)).toEqual({ v: 1 });
+  });
+
+  it("has its data read as fields by the schema its descriptor names alone", () => {
+    const object = new UntypedObject(encodeObject(login, greeting));
+    expect(() => texts.dataOf(object)).toThrow(`the object is written to ${login.link}, not to ${texts.link}`);
   });
 
   it.each(malformed)("is not read from a blob %s", (_, blob) => {
@@ -221,7 +225,7 @@ describe("an untyped object", () => {
     const blob = new Bytes(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
     const object = new UntypedObject(blob);
     expect(object.links).toEqual([login.link]);
-    expect(() => fieldsOf(object)).toThrow(/map of its fields/);
+    expect(() => login.dataOf(object)).toThrow(/map of its fields/);
     expect(() => new TypedObject(blob, login)).toThrow(/map of its fields/);
     expect(objectFitting(blob, login)).toBeUndefined();
   });

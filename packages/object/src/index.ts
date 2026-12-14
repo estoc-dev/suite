@@ -15,7 +15,6 @@ export {
   blobAt,
   blobsOf,
   encodeObject,
-  fieldsOf,
   objectFitting,
   type Reader,
   readBlob,
@@ -38,5 +37,5 @@ export {
   type Value,
   type ValueMap,
 } from "./object-format.ts";
-export { encodeSchema, SchemaObject, schemaRoot } from "./schema.ts";
+export { encodeSchema, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";

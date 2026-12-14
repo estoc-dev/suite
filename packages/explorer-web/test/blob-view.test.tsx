@@ -161,12 +161,12 @@ describe("the view of a blob", () => {
     const note = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", tags: [] })));
     const untyped = await viewAt(note.link, note);
     expect(textsOf(untyped, ".head p")).toEqual(["The runtime gives no blob for it."]);
-    expect(textsOf(untyped, "th")).toEqual(["Field", "Value"]);
+    expect(textsOf(untyped, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
 
     const toNote = new Bytes(objectFormat.encode(new ObjectValue(note.link, { text: "a note" })));
     const refused = await viewAt(toNote.link, toNote, note, ...noteSchema.blobs);
     expect(textsOf(refused, ".head .problem")).toEqual([expect.stringMatching(/^Not a schema of Estoc Schema: /)]);
-    expect(textsOf(refused, "th")).toEqual(["Field", "Value"]);
+    expect(textsOf(refused, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
   });
 
   it("says that an object with no data has no fields", async () => {

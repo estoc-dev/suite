@@ -1,4 +1,4 @@
-import { type Bytes, fieldsOf, type Link, UntypedObject, untypedObjectOf, type ValueMap } from "@estoc/object";
+import { type Bytes, type Link, SchemaObject, UntypedObject, untypedObjectOf, type ValueMap } from "@estoc/object";
 import { type CurveScheme, ed25519, eip191, solanaOffchain } from "../src/index.ts";
 
 export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
@@ -15,7 +15,10 @@ export function blobOf({ link, blobs }: LinkWithBlobs): Bytes<never> {
   return found as Bytes<never>;
 }
 
-export const dataOf = (read: LinkWithBlobs): ValueMap => fieldsOf(new UntypedObject(blobOf(read)));
+export function dataOf({ link, blobs }: LinkWithBlobs): ValueMap {
+  const object = new UntypedObject(blobOf({ link, blobs }));
+  return new SchemaObject(blobOf({ link: object.descriptor, blobs })).dataOf(object);
+}
 
 export const descriptorOf = (read: LinkWithBlobs): Link<unknown> => new UntypedObject(blobOf(read)).descriptor;
 

@@ -1,11 +1,9 @@
 import {
   type Bytes,
   blobAt,
-  fieldsOf,
   type Link,
-  problemsOfDocument,
   type Reader,
-  rootText,
+  type Schema,
   SchemaObject,
   schemaRoot,
   type TypedObject,
@@ -53,40 +51,36 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
   if (blob === undefined) return { kind: "absent", link };
   const object = untypedObjectOf(blob);
   if (object === undefined) return { kind: "bytes", link, blob };
-  const fields = fieldsIn(object);
-  const data = "data" in fields ? fields.data : undefined;
-  return { kind: "object", link, blob, data, links: object.links, schema: await namedSchema(object, fields, reader) };
+  const found = await schemaAt(object.descriptor, reader);
+  if (!("schema" in found)) return { kind: "object", link, blob, data: undefined, links: object.links, schema: found };
+  const { data, problems } = dataRead(object, found.schema);
+  return { kind: "object", link, blob, data, links: object.links, schema: namedSchema(found.schema, problems) };
 }
 
-type Fields = { readonly data: ValueMap } | { readonly problem: string };
+type UnreadSchema = Extract<NamedSchema, { readonly kind: "absent" | "refused" }>;
 
-function fieldsIn(object: UntypedObject): Fields {
-  try {
-    return { data: fieldsOf(object) };
-  } catch (error) {
-    return { problem: `#: ${error instanceof Error ? error.message : String(error)}` };
-  }
-}
-
-function problemsIn(fields: Fields, problemsOfData: (data: ValueMap) => Iterable<string>): string[] {
-  return "data" in fields ? Array.from(problemsOfData(fields.data)) : [fields.problem];
-}
-
-async function namedSchema({ descriptor: link }: UntypedObject, fields: Fields, reader: Reader): Promise<NamedSchema> {
-  if (link === schemaRoot.link)
-    return { kind: "root", link, title: rootText, problems: problemsIn(fields, problemsOfDocument) };
+async function schemaAt(link: Link<unknown>, reader: Reader): Promise<{ readonly schema: Schema } | UnreadSchema> {
+  if (link === schemaRoot.link) return { schema: schemaRoot };
   const blob = await blobAt(reader, link);
   if (blob === undefined) return { kind: "absent", link };
   try {
-    const schema = new SchemaObject(blob);
-    return {
-      kind: "schema",
-      link: schema.link,
-      title: schema.title,
-      fields: schema.fields,
-      problems: problemsIn(fields, (data) => schema.problemsIn(data)),
-    };
+    return { schema: new SchemaObject(blob) };
   } catch (error) {
     return { kind: "refused", link, error };
   }
+}
+
+function dataRead(object: UntypedObject, schema: Schema): { data: ValueMap | undefined; problems: string[] } {
+  try {
+    const data = schema.dataOf(object);
+    return { data, problems: schema.problemsIn(data) };
+  } catch (error) {
+    return { data: undefined, problems: [`#: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+}
+
+function namedSchema(schema: Schema, problems: readonly string[]): NamedSchema {
+  return schema instanceof SchemaObject
+    ? { kind: "schema", link: schema.link, title: schema.title, fields: schema.fields, problems }
+    : { kind: "root", link: schema.link, title: schema.title, problems };
 }

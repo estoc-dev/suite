@@ -79,7 +79,9 @@ describe("a schema object", () => {
     expect(encodeSchema({ title: "Chat", fields: { text: { type: "string" } } }).bytes).toHaveLength(83);
   });
 
-  it("is an object of no schema", () => {
+  it("is an object of the schema root alone, which reads its data as its document", () => {
+    expect(login.schema).toBe(schemaRoot);
+    expect(new TypedObject(new Bytes(login.bytes), schemaRoot).data).toEqual(loginDocument);
     expect(() => new TypedObject(new Bytes(login.bytes), other)).toThrow(/is written to/);
   });
 
@@ -101,6 +103,14 @@ describe("the schema root", () => {
   it("is a text, and no object", () => {
     expect(new TextDecoder("utf-8", { fatal: true }).decode(schemaRoot.bytes)).toBe("Estoc Schema");
     expect(() => objectFormat.decode(schemaRoot.bytes)).toThrow();
+  });
+
+  it("is the schema of schemas, its closure itself alone", () => {
+    expect(schemaRoot.title).toBe("Estoc Schema");
+    expect(schemaRoot.blobs).toEqual([schemaRoot]);
+    expect(schemaRoot.dataOf(login)).toEqual(loginDocument);
+    expect(schemaRoot.problemsIn({ title: "Note" })).toEqual(["#/fields: left out"]);
+    expect(() => schemaRoot.dataOf(encodeObject(other, { title: "Login" }))).toThrow(/is written to/);
   });
 
   it("has the link that Python's hashlib gives the bytes of the text", () => {

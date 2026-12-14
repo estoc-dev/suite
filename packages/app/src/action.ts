@@ -1,7 +1,10 @@
 import type { SchemaObject, ValueMap } from "@estoc/object";
 import { type Action, type ActionOutcome, perform, type Tasks } from "@estoc/task";
 
-/** why: `perform` takes any `ValueMap` and validates it, as a request is read with no schema in hand. */
+/**
+ * why: `perform` takes any `ValueMap` and validates it, as the runtime picks the action by the descriptor of a
+ * request it read, and holds no type for its data.
+ */
 export interface ListedAction<Q extends ValueMap = ValueMap, R extends ValueMap = ValueMap> {
   readonly requestSchema: SchemaObject<Q>;
   readonly resultSchema: SchemaObject<R>;

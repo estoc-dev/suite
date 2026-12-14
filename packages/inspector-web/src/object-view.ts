@@ -48,6 +48,7 @@ function typeCell({ field }: FieldRow): HTMLElement {
 }
 
 function fieldTableView({ rows, isTyped }: FieldTable): HTMLElement {
+  if (rows === undefined) return h("p", { class: "note" }, "The data is not read as fields.");
   if (rows.length === 0) return h("p", { class: "note" }, "The object has no fields.");
   return h(
     "table",

@@ -1,4 +1,4 @@
-import { fieldsOf, schemaRoot, UntypedObject } from "@estoc/object";
+import { schemaRoot, UntypedObject } from "@estoc/object";
 import { expect, test } from "vitest";
 import { array, date, integer, link, optional, schema, set, string, unixMilliseconds } from "../src/index.ts";
 
@@ -14,7 +14,7 @@ test("a schema is the object of its title and its fields, of the schema root", (
   });
   const object = new UntypedObject(note);
   expect(object.descriptor).toBe(schemaRoot.link);
-  expect(fieldsOf(object)).toEqual({
+  expect(schemaRoot.dataOf(object)).toEqual({
     title: "Note",
     fields: {
       text: { type: "string" },

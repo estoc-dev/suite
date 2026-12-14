@@ -19,6 +19,8 @@ import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
   type Blobs,
+  type CollectionQuery,
+  collectionAt,
   descending,
   type Grouping,
   type HeldObjectData,
@@ -38,9 +40,7 @@ import {
   orderedRowSchema,
   placedBlobs,
   type Rows,
-  type RowsExpression,
   type RowsOrderedBy,
-  rowsDeclaredAt,
   rowsInIndexOrder,
   rowsOrderedAs,
   type TakenFields,
@@ -78,7 +78,7 @@ const otherReceiptsOfParcels = heldBlobs
   .rowsJoinedAt("parcel", parcels);
 const moment = schema("Moment", { at: integer() });
 
-type RowsOfAnyFields = { readonly query: RowsExpression };
+type RowsOfAnyFields = { readonly query: CollectionQuery };
 
 const linkTo = ({ query }: RowsOfAnyFields | Grouping) => new LinkValue<unknown>(query.object.link);
 
@@ -749,7 +749,7 @@ describe("rows where one field holds at most what another does", () => {
   it("give the rows that the rows compared link to, and the ordering they are of", () => {
     const ordered = parcels.orderedBy(ascending("at"));
     const compared = ordered.rowsAtMost("index", "index");
-    expect(compared.query.rowsLinkedAt("row")).toBe(parcels);
+    expect(compared.query.collectionLinkedAt("row")).toBe(parcels);
     expect(compared.query.ordering).toBe(ordered.query);
     expect(compared.rowsTaking(moment, (taking) => [taking.fieldAt("at", "row", "at")]).rowSchema).toBe(moment);
   });
@@ -777,7 +777,7 @@ describe("rows that lack a value under a field", () => {
     const leftJoined = receipts.rowsLeftJoinedWhere(parcels, (sides) => [sides.same("at", "at")]);
     const unmatched = leftJoined.rowsLacking("right");
     expect(declaredBy(unmatched)).toMatchObject({ schema: "Rows Lacking", data: { field: "right" } });
-    expect(unmatched.query.rowsLinkedAt("left")).toBe(receipts);
+    expect(unmatched.query.collectionLinkedAt("left")).toBe(receipts);
     // @ts-expect-error each left joined row holds the link of the row on the left.
     expect(() => leftJoined.rowsLacking("left")).toThrow("each row of Left Joined Row holds a value under left");
   });
@@ -904,8 +904,8 @@ describe("the rows unnested of an array or a set of links", () => {
       { of: "fieldAt", rowField: "name", link: "row", name: "name" },
       { of: "field", rowField: "stop", name: "item" },
     ]);
-    expect(stops.query.rowsLinkedAt("row")).toBe(routes);
-    expect(stops.query.rowsLinkedAt("item")).toBeUndefined();
+    expect(stops.query.collectionLinkedAt("row")).toBe(routes);
+    expect(stops.query.collectionLinkedAt("item")).toBeUndefined();
     // @ts-expect-error a route has no field `sender`.
     expect(() => stops.rowsTaking(stopOfRoute, (taking) => [taking.fieldAt("name", "row", "sender")])).toThrow(
       "a row of Route has no field sender",
@@ -1089,8 +1089,8 @@ describe("a union of rows", () => {
   it("links to those that each collection put together links to, put together as well", () => {
     const linksOfAny = heldBlobs.linkRows().union(parcels.linkRows());
     expect(linksOfAny.rowSchema).toBe(linkSchema);
-    expect(membersTold(linksOfAny.rowsLinkedAt("link"))).toBe("blobs");
-    expectTypeOf(linksOfAny.rowsLinkedAt("link")).toEqualTypeOf<Blobs>();
+    expect(membersTold(linksOfAny.collectionLinkedAt("link"))).toBe("blobs");
+    expectTypeOf(linksOfAny.collectionLinkedAt("link")).toEqualTypeOf<Blobs>();
   });
 
   it("is not declared of rows of two schemas whose fields are alike, whichever comes first", () => {
@@ -1137,21 +1137,23 @@ describe("the blobs that rows link to under a field", () => {
 describe("the collection of the rows that rows link to under a field", () => {
   it("is of those the query tells there, of the type the field is said to link to", () => {
     const ordered = parcels.orderedBy(ascending("at"));
-    const rowsOrdered = ordered.rowsLinkedAt("row");
+    const rowsOrdered = ordered.collectionLinkedAt("row");
     expectTypeOf(rowsOrdered).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
     expect(rowsOrdered.rowSchema).toBe(parcel);
     expect(declaredBy(rowsOrdered)).toMatchObject({
       schema: "Members Linked At",
       data: { rows: linkTo(ordered), field: "row" },
     });
-    expectTypeOf(receipts.rowsJoinedAt("parcel", heldBlobs).rowsLinkedAt("right")).toEqualTypeOf<Blobs>();
+    expectTypeOf(receipts.rowsJoinedAt("parcel", heldBlobs).collectionLinkedAt("right")).toEqualTypeOf<Blobs>();
   });
 
   it("is not declared where nothing tells which rows the links lead to, though the types say which", () => {
     const refusal = "nothing tells which rows a row of Receipt links to under parcel";
-    expect(() => receipts.rowsLinkedAt("parcel")).toThrow(refusal);
+    expect(() => receipts.collectionLinkedAt("parcel")).toThrow(refusal);
     // @ts-expect-error the types say a parcel links to anything under `to`.
-    expect(() => parcels.rowsLinkedAt("to")).toThrow("nothing tells which rows a row of Parcel links to under to");
+    expect(() => parcels.collectionLinkedAt("to")).toThrow(
+      "nothing tells which rows a row of Parcel links to under to",
+    );
   });
 });
 
@@ -1181,21 +1183,21 @@ describe("the members read as rows", () => {
   it("are given a row of Link each, which links to the member", () => {
     const linkRows = heldBlobs.linkRows();
     expect(linkRows.rowSchema).toBe(linkSchema);
-    expect(linkRows.query.rowsLinkedAt("link")).toBe(heldBlobs);
-    expect(parcels.linkRows().query.rowsLinkedAt("link")).toBe(parcels);
+    expect(linkRows.query.collectionLinkedAt("link")).toBe(heldBlobs);
+    expect(parcels.linkRows().query.collectionLinkedAt("link")).toBe(parcels);
   });
 
   it("are typed to link to the members, so the members are read back through them", () => {
-    expectTypeOf(parcels.linkRows().rowsLinkedAt("link")).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
-    expectTypeOf(heldObjects.linkRows().rowsLinkedAt("link")).toEqualTypeOf<Objects>();
-    expectTypeOf(heldBlobs.linkRows().rowsLinkedAt("link")).toEqualTypeOf<Blobs>();
+    expectTypeOf(parcels.linkRows().collectionLinkedAt("link")).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
+    expectTypeOf(heldObjects.linkRows().collectionLinkedAt("link")).toEqualTypeOf<Objects>();
+    expectTypeOf(heldBlobs.linkRows().collectionLinkedAt("link")).toEqualTypeOf<Blobs>();
     const sent = schema("Sent", { at: integer(), to: link() });
     const taken = parcels
       .linkRows()
       .rowsTaking(sent, (taking) => [taking.fieldAt("at", "link", "at"), taking.fieldAt("to", "link", "to")]);
     expect(taken.rowSchema).toBe(sent);
     // @ts-expect-error a row of Link read of a blob is said to link to anything.
-    expect(() => heldBlobs.rowsOf(linkSchema).rowsLinkedAt("link")).toThrow(
+    expect(() => heldBlobs.rowsOf(linkSchema).collectionLinkedAt("link")).toThrow(
       "nothing tells which rows a row of Link links to under link",
     );
   });
@@ -1253,21 +1255,21 @@ describe("rows declared", () => {
 
   it("are, to the compiler, no object that holds each public member of them", () => {
     type PublicMembersOf<T> = Pick<T, keyof T>;
-    type RowsOfKind<K extends RowsExpression["of"]> = Extract<RowsExpression, { readonly of: K }>;
-    expectTypeOf<PublicMembersOf<RowsOfKind<"heldBlobs">>>().not.toExtend<RowsExpression>();
-    expectTypeOf<PublicMembersOf<RowsOfKind<"rowsWhere">>>().not.toExtend<RowsExpression>();
+    type RowsOfKind<K extends CollectionQuery["of"]> = Extract<CollectionQuery, { readonly of: K }>;
+    expectTypeOf<PublicMembersOf<RowsOfKind<"heldBlobs">>>().not.toExtend<CollectionQuery>();
+    expectTypeOf<PublicMembersOf<RowsOfKind<"rowsWhere">>>().not.toExtend<CollectionQuery>();
   });
 
   it("are asked which rows a field links to by the name of the field, whichever kind they are told to be", () => {
-    type FieldAskedOf<K extends RowsExpression["of"]> = Parameters<
-      Extract<RowsExpression, { readonly of: K }>["rowsLinkedAt"]
+    type FieldAskedOf<K extends CollectionQuery["of"]> = Parameters<
+      Extract<CollectionQuery, { readonly of: K }>["collectionLinkedAt"]
     >;
-    expectTypeOf<{ [K in RowsExpression["of"]]: FieldAskedOf<K> }>().toEqualTypeOf<
-      Record<RowsExpression["of"], [field: string]>
+    expectTypeOf<{ [K in CollectionQuery["of"]]: FieldAskedOf<K> }>().toEqualTypeOf<
+      Record<CollectionQuery["of"], [field: string]>
     >();
     const { query } = heldBlobs;
     assert(query.of === "heldBlobs");
-    expect(query.rowsLinkedAt("link")).toBeUndefined();
+    expect(query.collectionLinkedAt("link")).toBeUndefined();
   });
 
   it("read no rows where they are the blobs, and the rows that hold the links where they are read at links", () => {
@@ -1443,7 +1445,7 @@ describe("rows declared", () => {
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
       new Bytes(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
     const declaredBy = (blob: Bytes<unknown>, ...others: readonly Bytes<unknown>[]) =>
-      rowsDeclaredAt(readerOf(blob, ...others), blob.link);
+      collectionAt(readerOf(blob, ...others), blob.link);
     const linkOfBlob = ({ link }: Bytes<unknown>) => new LinkValue(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: new LinkValue(parcel.link), note: "", stops: [] });
@@ -1461,7 +1463,7 @@ describe("rows declared", () => {
       const ofNoFields = heldBlobs.rowsOf(schema("Nothing", {}));
       for (const declared of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
         const { query } = declared;
-        const read = await rowsDeclaredAt(readerOf(...query.blobs), query.object.link);
+        const read = await collectionAt(readerOf(...query.blobs), query.object.link);
         expect(read.query).not.toBe(query);
         expect(read.query.constructor).toBe(query.constructor);
         expect(read.constructor).toBe(declared.constructor);
@@ -1484,7 +1486,7 @@ describe("rows declared", () => {
       await expect(declaredBy(aParcel, ...parcel.blobs)).rejects.toThrow(`${parcel.link} is not a schema read here`);
       await expect(declaredBy(new Bytes(new TextEncoder().encode("there")))).rejects.toThrow();
       await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`${schemaRoot.link} is not a schema read here`);
-      await expect(rowsDeclaredAt(readerOf(), light.query.object.link)).rejects.toThrow(
+      await expect(collectionAt(readerOf(), light.query.object.link)).rejects.toThrow(
         `no blob is given for ${light.query.object.link}`,
       );
     });
@@ -1499,7 +1501,7 @@ describe("rows declared", () => {
           return held.get(link);
         },
       };
-      await expect(rowsDeclaredAt(reader, united.query.object.link)).rejects.toThrow(
+      await expect(collectionAt(reader, united.query.object.link)).rejects.toThrow(
         `no blob is given for ${late.query.object.link}`,
       );
       const readsAtRefusal = linksRead.length;
@@ -1514,7 +1516,7 @@ describe("rows declared", () => {
 
     it("are refused where a link leads to none of the rows, the function, the schema or the object that their kind reads there", async () => {
       const refusalOf = ({ link }: { readonly link: Link<unknown> }, told: string) =>
-        `rows are declared with a link to ${link}, which leads to no ${told}`;
+        `a query is declared with a link to ${link}, which leads to no ${told}`;
       const unreadKind = ({ kind }: UntypedObject) => `${kind} is not a schema read here`;
       const where = (rows: LinkValue<unknown>, value: LinkValue<unknown>) =>
         writtenAs(light, { rows, field: "weight", value });
@@ -1561,7 +1563,7 @@ describe("rows declared", () => {
         refusalOf(parcels.query.object, "object of Rows Grouped By"),
       );
       const { query: grouping } = parcels.groupedBy("to");
-      await expect(rowsDeclaredAt(readerOf(...grouping.blobs), grouping.object.link)).rejects.toThrow(
+      await expect(collectionAt(readerOf(...grouping.blobs), grouping.object.link)).rejects.toThrow(
         unreadKind(grouping.object),
       );
     });
@@ -1650,8 +1652,8 @@ describe("the rows that rows link to under a field", () => {
     const joinedRows = light.rowsJoinedAt("to", parcels);
     const toParcel = new LinkValue(parcel.link);
     const compared = joinedRows.rowsWhere("right", toParcel).rowsWhere("left", toParcel);
-    expect(joinedRows.query.rowsLinkedAt("right")).toBe(parcels);
-    const linked = compared.query.rowsLinkedAt("left");
+    expect(joinedRows.query.collectionLinkedAt("right")).toBe(parcels);
+    const linked = compared.query.collectionLinkedAt("left");
     expect(linked).toBe(light);
     expectTypeOf(linked).toEqualTypeOf<Blobs | undefined>();
     // @ts-expect-error the rows on a side are told to be blobs, whatever the rows joined are.
@@ -1662,46 +1664,46 @@ describe("the rows that rows link to under a field", () => {
     const joined = receipts.rowsJoinedWhere(parcels, (sides) => [sides.same("at", "at")]);
     const atOne = parcels.rowsWhere("at", 1);
     const leftJoined = receipts.rowsLeftJoinedWhere(atOne, (sides) => [sides.same("at", "at")]);
-    expect(joined.query.rowsLinkedAt("left")).toBe(receipts);
-    expect(joined.rowsWhere("left", new LinkValue(parcel.link)).query.rowsLinkedAt("right")).toBe(parcels);
-    expect(leftJoined.query.rowsLinkedAt("left")).toBe(receipts);
-    expect(leftJoined.query.rowsLinkedAt("right")).toBe(atOne);
-    expect(joined.query.rowsLinkedAt("at")).toBeUndefined();
+    expect(joined.query.collectionLinkedAt("left")).toBe(receipts);
+    expect(joined.rowsWhere("left", new LinkValue(parcel.link)).query.collectionLinkedAt("right")).toBe(parcels);
+    expect(leftJoined.query.collectionLinkedAt("left")).toBe(receipts);
+    expect(leftJoined.query.collectionLinkedAt("right")).toBe(atOne);
+    expect(joined.query.collectionLinkedAt("at")).toBeUndefined();
   });
 
   it("are those put in order, under the link of an ordered row, also of ordered rows that were compared", () => {
     const ordered = parcels.orderedBy(ascending("at"));
-    expect(ordered.query.rowsLinkedAt("row")).toBe(parcels);
-    expect(ordered.rowsWithin("index", 0, 9).rowsWhere("index", 1).query.rowsLinkedAt("row")).toBe(parcels);
-    expect(ordered.query.rowsLinkedAt("index")).toBeUndefined();
+    expect(ordered.query.collectionLinkedAt("row")).toBe(parcels);
+    expect(ordered.rowsWithin("index", 0, 9).rowsWhere("index", 1).query.collectionLinkedAt("row")).toBe(parcels);
+    expect(ordered.query.collectionLinkedAt("index")).toBeUndefined();
   });
 
   it("are the rows read under a field that took their link, and those the rows read link to under a field it took", () => {
     const pointer = schema("Pointer", { to: link() });
     const taken = parcels.rowsTaking(takenParcel, (taking) => [taking.field("to", "to"), taking.link("parcel")]);
-    expect(taken.query.rowsLinkedAt("parcel")).toBe(parcels);
-    expect(taken.query.rowsLinkedAt("to")).toBeUndefined();
+    expect(taken.query.collectionLinkedAt("parcel")).toBe(parcels);
+    expect(taken.query.collectionLinkedAt("to")).toBeUndefined();
     const copied = parcels.orderedBy(ascending("at")).rowsTaking(pointer, (taking) => [taking.field("to", "row")]);
-    expect(copied.rowsWhere("to", new LinkValue(parcel.link)).query.rowsLinkedAt("to")).toBe(parcels);
+    expect(copied.rowsWhere("to", new LinkValue(parcel.link)).query.collectionLinkedAt("to")).toBe(parcels);
     const ofRight = receiptsOfParcels.rowsTaking(pointer, (taking) => [taking.fieldAt("to", "right", "to")]);
-    expect(ofRight.query.rowsLinkedAt("to")).toBeUndefined();
+    expect(ofRight.query.collectionLinkedAt("to")).toBeUndefined();
   });
 
   it("are, of rows put together, those each of them links to put together, where these are of one schema", () => {
     const light = parcels.rowsWhere("weight", 2);
     const ordered = parcels.orderedBy(ascending("at")).union(light.orderedBy(ascending("at")));
-    expect(ordered.query.rowsLinkedAt("row")).toEqual(parcels.union(light));
+    expect(ordered.query.collectionLinkedAt("row")).toEqual(parcels.union(light));
     const joinedRows = receiptsOfParcels.union(otherReceiptsOfParcels);
-    expect(joinedRows.query.rowsLinkedAt("right")).toEqual(parcels.union(parcels));
-    expect(joinedRows.query.rowsLinkedAt("left")).toBeUndefined();
+    expect(joinedRows.query.collectionLinkedAt("right")).toEqual(parcels.union(parcels));
+    expect(joinedRows.query.collectionLinkedAt("left")).toBeUndefined();
   });
 
   it("are none where the query tells no rows there", () => {
-    expect(parcels.query.rowsLinkedAt("to")).toBeUndefined();
-    expect(receipts.query.rowsLinkedAt("parcel")).toBeUndefined();
-    expect(destinations.query.rowsLinkedAt("to")).toBeUndefined();
-    expect(receipts.rowsJoinedAtLinksOf("parcel").query.rowsLinkedAt("right")).toBeUndefined();
-    expect(heldBlobs.query.rowsLinkedAt("link")).toBeUndefined();
-    expect(parcels.blobsLinkedAt("to").query.rowsLinkedAt("link")).toBeUndefined();
+    expect(parcels.query.collectionLinkedAt("to")).toBeUndefined();
+    expect(receipts.query.collectionLinkedAt("parcel")).toBeUndefined();
+    expect(destinations.query.collectionLinkedAt("to")).toBeUndefined();
+    expect(receipts.rowsJoinedAtLinksOf("parcel").query.collectionLinkedAt("right")).toBeUndefined();
+    expect(heldBlobs.query.collectionLinkedAt("link")).toBeUndefined();
+    expect(parcels.blobsLinkedAt("to").query.collectionLinkedAt("link")).toBeUndefined();
   });
 });

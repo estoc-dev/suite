@@ -50,7 +50,7 @@ export const currentIdentityVersions: Rows<IdentityVersionData> = identityVersio
     versions
       .orderedBy(...currentVersionFirst)
       .rowsWithin("index", 0, 1)
-      .rowsLinkedAt("row"),
+      .collectionLinkedAt("row"),
   );
 
 export function identityVersionOf({ identity, link }: SignedIdentityObject): IdentityVersionData {

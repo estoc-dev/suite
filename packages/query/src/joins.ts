@@ -10,10 +10,10 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, optional, schema, set, string } from "@estoc/schema";
 import { type Blobs, type MemberOf, type Rows, rowsOfSharedSchema } from "./collection.ts";
-import { DeclaredRows } from "./declared-rows.ts";
+import { collectionAt, objectAt, rowsAt, valuesAt } from "./collection-at.ts";
+import { CollectionDerivation } from "./collection-derivation.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
-import { objectAt, rowsAt, rowsDeclaredAt, valuesAt } from "./rows-declared-at.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 /**
@@ -31,7 +31,7 @@ abstract class RowsJoined<
   D extends ValueMap & { readonly left: LinkValue<unknown>; readonly right: LinkValue<unknown> },
   F extends ValueMap,
   R extends Blobs,
-> extends DeclaredRows<D> {
+> extends CollectionDerivation<D> {
   readonly left: Rows<F>;
   readonly right: R;
 
@@ -49,7 +49,7 @@ abstract class RowsJoined<
     return [this.left, this.right];
   }
 
-  rowsLinkedAt(field: string): Rows<F> | R | undefined {
+  collectionLinkedAt(field: string): Rows<F> | R | undefined {
     if (field === "left") return this.left;
     return field === "right" ? this.right : undefined;
   }
@@ -59,11 +59,7 @@ class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<type
   static readonly schema = schema("Rows Joined At", { left: link(), field: string(), right: link() });
 
   static async read({ data }: RowsJoinedAt["object"], reader: Reader) {
-    return rowsJoinedAt(
-      await rowsAt(reader, data.left.link),
-      data.field,
-      await rowsDeclaredAt(reader, data.right.link),
-    );
+    return rowsJoinedAt(await rowsAt(reader, data.left.link), data.field, await collectionAt(reader, data.right.link));
   }
 
   readonly of = "rowsJoinedAt";
@@ -86,7 +82,7 @@ class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<type
  * why: no rows stand on the right, as what a row on the left links to tells every link its joined rows
  * reach, and joined rows are kept to the rows of others by joining them at `right`.
  */
-abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeof RowsJoinedAtLinksOf.schema>> {
+abstract class RowsReached<F extends ValueMap> extends CollectionDerivation<DataOf<typeof RowsJoinedAtLinksOf.schema>> {
   readonly left: Rows<F>;
   readonly field: string;
   readonly object: TypedObject<DataOf<typeof RowsJoinedAtLinksOf.schema>>;
@@ -107,7 +103,7 @@ abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeo
     return [this.left];
   }
 
-  rowsLinkedAt(field: string): Rows<F> | undefined {
+  collectionLinkedAt(field: string): Rows<F> | undefined {
     return field === "left" ? this.left : undefined;
   }
 }

@@ -1,8 +1,8 @@
-import type { Blobs, MembersOf, RowsExpression } from "@estoc/query";
+import type { Blobs, CollectionQuery, MembersOf } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
+import { readsFieldsBesideLinks } from "./collection-query.ts";
 import { columnOf, columnsLinkedAt, fieldNamesOfMembers } from "./columns.ts";
 import { type FilledTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
-import { readsFieldsBesideLinks } from "./formula.ts";
 import type { Statement } from "./statement.ts";
 
 function sqlLinksHeldBy(collection: Blobs, statement: Statement): Sql {
@@ -36,7 +36,7 @@ export function sqlMembersOf(query: MembersOf, membersGiven: Blobs, statement: S
   return sqlMembersGivenAmong(collection, tableOfMembersGiven(memberFunction, membersGiven), membersGiven, statement);
 }
 
-type RowsOfFunction = Extract<RowsExpression, { readonly of: "rowsOfFunction" }>;
+type RowsOfFunction = Extract<CollectionQuery, { readonly of: "rowsOfFunction" }>;
 
 export function sqlRowsOfFunction(
   { collection, name, rowSchema }: RowsOfFunction,
@@ -47,7 +47,7 @@ export function sqlRowsOfFunction(
   return sqlMembersGivenAmong(collection, table, membersGiven, statement);
 }
 
-type LinkRows = Extract<RowsExpression, { readonly of: "linkRows" }>;
+type LinkRows = Extract<CollectionQuery, { readonly of: "linkRows" }>;
 
 export function sqlLinkRows({ collection }: LinkRows, statement: Statement): Sql {
   const linking = verbatim("linking");

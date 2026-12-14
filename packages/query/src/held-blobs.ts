@@ -2,9 +2,9 @@ import { encodeObject } from "@estoc/object";
 import { type DataOf, schema } from "@estoc/schema";
 import { type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
 import { Blobs, Rows } from "./collection.ts";
-import { DeclaredRows } from "./declared-rows.ts";
+import { CollectionDerivation } from "./collection-derivation.ts";
 
-class HeldBlobs extends DeclaredRows<DataOf<typeof HeldBlobs.schema>> {
+class HeldBlobs extends CollectionDerivation<DataOf<typeof HeldBlobs.schema>> {
   static readonly schema = schema("Held Blobs", {});
 
   static async read(): Promise<Blobs> {
@@ -17,12 +17,12 @@ class HeldBlobs extends DeclaredRows<DataOf<typeof HeldBlobs.schema>> {
   readonly dependencies = [];
   readonly object = encodeObject(HeldBlobs.schema, {});
 
-  rowsLinkedAt(_field: string): undefined {
+  collectionLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
 
-class PlacedBlobs extends DeclaredRows<DataOf<typeof PlacedBlobs.schema>> {
+class PlacedBlobs extends CollectionDerivation<DataOf<typeof PlacedBlobs.schema>> {
   static readonly schema = schema("Placed Blobs", {});
 
   static async read(): Promise<Rows<PlacedBlobData>> {
@@ -35,7 +35,7 @@ class PlacedBlobs extends DeclaredRows<DataOf<typeof PlacedBlobs.schema>> {
   readonly dependencies = [];
   readonly object = encodeObject(PlacedBlobs.schema, {});
 
-  rowsLinkedAt(_field: string): undefined {
+  collectionLinkedAt(_field: string): undefined {
     return undefined;
   }
 }

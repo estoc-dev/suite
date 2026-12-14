@@ -10,11 +10,11 @@ import {
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, set, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, isRows, Objects, Rows } from "./collection.ts";
-import { DeclaredRows, KeptRows } from "./declared-rows.ts";
+import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
+import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
 import type { RowsOfGroup } from "./groups.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
-import { rowsAt, rowsDeclaredAt, valuesAt, variantAt } from "./rows-declared-at.ts";
 import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
 
 function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: ValueObject): void {
@@ -61,11 +61,11 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof Ro
   }
 }
 
-class RowsUnion extends DeclaredRows<DataOf<typeof RowsUnion.schema>> {
+class RowsUnion extends CollectionDerivation<DataOf<typeof RowsUnion.schema>> {
   static readonly schema = schema("Rows Union", { rows: set(link()) });
 
   static async read({ data }: RowsUnion["object"], reader: Reader): Promise<Blobs> {
-    return collectionPutTogether(await valuesAt(reader, data.rows, rowsDeclaredAt));
+    return collectionPutTogether(await valuesAt(reader, data.rows, collectionAt));
   }
 
   readonly of = "rowsUnion";
@@ -88,8 +88,8 @@ class RowsUnion extends DeclaredRows<DataOf<typeof RowsUnion.schema>> {
     return this.rows;
   }
 
-  rowsLinkedAt(field: string): Blobs | undefined {
-    const [first, ...others] = this.rows.map((rows) => rows.query.rowsLinkedAt(field));
+  collectionLinkedAt(field: string): Blobs | undefined {
+    const [first, ...others] = this.rows.map((rows) => rows.query.collectionLinkedAt(field));
     if (first === undefined) return undefined;
     const othersTold = others.filter((each): each is Blobs => each !== undefined);
     if (othersTold.length !== others.length) return undefined;

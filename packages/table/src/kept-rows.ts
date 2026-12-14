@@ -1,10 +1,10 @@
-import { type RowsExpression, valueHeldBy } from "@estoc/query";
+import { type CollectionQuery, valueHeldBy } from "@estoc/query";
 import { type Sql, sql } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 import type { Statement } from "./statement.ts";
 
-type KeptRows = Extract<RowsExpression, { readonly of: "rowsWhere" | "rowsWithin" | "rowsAtMost" | "rowsLacking" }>;
+type KeptRows = Extract<CollectionQuery, { readonly of: "rowsWhere" | "rowsWithin" | "rowsAtMost" | "rowsLacking" }>;
 
 export function sqlRowsKept(query: KeptRows, statement: Statement): Sql {
   const rows = statement.nameRows(query.rows);

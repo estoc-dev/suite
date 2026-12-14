@@ -1,13 +1,13 @@
 import type { Link } from "@estoc/object";
 import {
   type Blobs,
+  type CollectionQuery,
   type Grouping,
   isGrouping,
   isRows,
   type MemberFunction,
   type MembersOf,
   membersTold,
-  type RowsExpression,
   type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
   type RowsUnion,
@@ -40,7 +40,7 @@ function givesBlobsTaken({ of }: MemberFunction): boolean {
  * kept of the blobs a store holds. A row given of others may be of the bytes of one, and nothing tells that a
  * snapshot holds it or its closure.
  */
-function isHeldInBlobs(query: RowsExpression): boolean {
+function isHeldInBlobs(query: CollectionQuery): boolean {
   if (query.rowsKeptOf !== undefined) return isHeldInBlobs(query.rowsKeptOf.query);
   switch (query.of) {
     case "heldBlobs":
@@ -64,16 +64,16 @@ function isHeldInBlobs(query: RowsExpression): boolean {
  * or where it was read of an object or given by a function. Any other may be the link of a row given of
  * others, whose fields a statement holds beside the links the query tells alone.
  */
-function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
-  const rowsLinked = rows.rowsLinkedAt(field);
-  if (rowsLinked !== undefined) return isHeldInBlobs(rowsLinked.query);
+function linksToBlobsAt(rows: CollectionQuery, field: string): boolean {
+  const collectionLinked = rows.collectionLinkedAt(field);
+  if (collectionLinked !== undefined) return isHeldInBlobs(collectionLinked.query);
   if (rows.rowsKeptOf !== undefined) return linksToBlobsAt(rows.rowsKeptOf.query, field);
   switch (rows.of) {
     case "membersOf":
       return !readsFieldsBesideLinks(rows) || linksToBlobsAt(rows.collection.query, field);
     case "membersLinkedAt": {
-      const rowsRead = rows.rows.query.rowsLinkedAt(rows.field);
-      return rowsRead !== undefined && linksToBlobsAt(rowsRead.query, field);
+      const collectionRead = rows.rows.query.collectionLinkedAt(rows.field);
+      return collectionRead !== undefined && linksToBlobsAt(collectionRead.query, field);
     }
     case "placedBlobs":
     case "rowsOfFunction":
@@ -85,8 +85,8 @@ function linksToBlobsAt(rows: RowsExpression, field: string): boolean {
       const takenField = rows.taken.find(({ object }) => object.data.rowField === field);
       if (takenField?.of === "field") return linksToBlobsAt(rows.rows.query, takenField.object.data.name);
       if (takenField?.of !== "fieldAt") return false;
-      const rowsRead = rows.rows.query.rowsLinkedAt(takenField.object.data.link);
-      return rowsRead !== undefined && linksToBlobsAt(rowsRead.query, takenField.object.data.name);
+      const collectionRead = rows.rows.query.collectionLinkedAt(takenField.object.data.link);
+      return collectionRead !== undefined && linksToBlobsAt(collectionRead.query, takenField.object.data.name);
     }
     case "rowsUnion":
       return rows.rows.every((each) => linksToBlobsAt(each.query, field));
@@ -103,7 +103,7 @@ export const isGroupAmong = (groupsRead: readonly Grouping[], grouping: Grouping
   groupsRead.some(({ query }) => query.object.link === grouping.query.object.link);
 
 function requireLinksToldAt(rows: Blobs, field: string, reading: string): void {
-  if (rows.query.rowsLinkedAt(field) === undefined && !linksToBlobsAt(rows.query, field))
+  if (rows.query.collectionLinkedAt(field) === undefined && !linksToBlobsAt(rows.query, field))
     throw new Error(
       `${reading} what ${membersTold(rows)} link to under ${field}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
     );
@@ -111,10 +111,10 @@ function requireLinksToldAt(rows: Blobs, field: string, reading: string): void {
 
 function requireBlobsLinkedAt(rows: Blobs, field: string, reading: string): void {
   requireLinksToldAt(rows, field, reading);
-  const rowsLinked = rows.query.rowsLinkedAt(field);
-  if (rowsLinked !== undefined && !isHeldInBlobs(rowsLinked.query))
+  const collectionLinked = rows.query.collectionLinkedAt(field);
+  if (collectionLinked !== undefined && !isHeldInBlobs(collectionLinked.query))
     throw new Error(
-      `${reading} the blobs that ${membersTold(rows)} link to under ${field}, which are ${membersTold(rowsLinked)} not told to be blobs held, and tables do not read those`,
+      `${reading} the blobs that ${membersTold(rows)} link to under ${field}, which are ${membersTold(collectionLinked)} not told to be blobs held, and tables do not read those`,
     );
 }
 
@@ -142,7 +142,7 @@ function requireMembersGivenOfBlobs({ collection, memberFunction }: MembersOf, m
   requireBlobsAmong(collection, `${membersTold(membersGiven)} are given of`);
 }
 
-const readsEachOf = (rows: RowsExpression, groupings: readonly Grouping[]): boolean =>
+const readsEachOf = (rows: CollectionQuery, groupings: readonly Grouping[]): boolean =>
   groupings.every((grouping) => isGroupAmong(rows.groupsRead, grouping));
 
 /** why: rows that read no group are the same in each, and a statement has them beside the key of none. */

@@ -8,12 +8,12 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, type Rows } from "./collection.ts";
-import { DeclaredRows, KeptRows } from "./declared-rows.ts";
+import { collectionAt, groupingAt, rowsAt } from "./collection-at.ts";
+import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
 import { Derivation, distinctGroupingsOf } from "./derivation.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
-import { groupingAt, rowsAt, rowsDeclaredAt } from "./rows-declared-at.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 function requireKeyAt(rowSchema: SchemaObject, name: string): void {
@@ -111,11 +111,13 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
   }
 }
 
-class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsOfEachGroup.schema>> {
+class RowsOfEachGroup<F extends ValueMap = ValueMap> extends CollectionDerivation<
+  DataOf<typeof RowsOfEachGroup.schema>
+> {
   static readonly schema = schema("Rows Of Each Group", { grouping: link(), given: link() });
 
   static async read({ data }: RowsOfEachGroup["object"], reader: Reader): Promise<Blobs> {
-    const given = await rowsDeclaredAt(reader, data.given.link);
+    const given = await collectionAt(reader, data.given.link);
     return collectionLike(given, new RowsOfEachGroup(await groupingAt(reader, data.grouping.link), given));
   }
 
@@ -146,7 +148,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     return super.groupsRead.filter(({ query }) => query.object.link !== this.grouping.query.object.link);
   }
 
-  rowsLinkedAt(_field: string): undefined {
+  collectionLinkedAt(_field: string): undefined {
     return undefined;
   }
 }

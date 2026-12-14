@@ -19,7 +19,8 @@ export {
   type TakenFields,
   type ValueComparedWith,
 } from "./collection.ts";
-export type { RowsExpression } from "./formula.ts";
+export { collectionAt } from "./collection-at.ts";
+export type { CollectionQuery } from "./collection-query.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping } from "./groups.ts";
 export type { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
@@ -58,7 +59,6 @@ export {
 export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export { fieldOf } from "./row-fields.ts";
-export { rowsDeclaredAt } from "./rows-declared-at.ts";
 export type { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
 export type { MembersLinkedAt, RowsTaking, TakenField } from "./taken-fields.ts";
 export {

@@ -30,5 +30,5 @@ export async function rowsInOrderOf<F extends ValueMap>(
 ): Promise<TypedObject<F>[]> {
   if (orderedRows.query.ordering === undefined)
     throw new Error(`${membersTold(orderedRows)} are not those of one ordering`);
-  return rowsOrderedAs(await reads.rowsOf(orderedRows), await reads.rowsOf(orderedRows.rowsLinkedAt("row")));
+  return rowsOrderedAs(await reads.rowsOf(orderedRows), await reads.rowsOf(orderedRows.collectionLinkedAt("row")));
 }

@@ -1,16 +1,16 @@
 import { encodeObject, type Reader, type TypedObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
-import { DeclaredRows } from "./declared-rows.ts";
+import { collectionAt, functionAt } from "./collection-at.ts";
+import { CollectionDerivation } from "./collection-derivation.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import type { MemberFunction } from "./member-functions.ts";
-import { functionAt, rowsDeclaredAt } from "./rows-declared-at.ts";
 
-export class MembersOf extends DeclaredRows<DataOf<typeof MembersOf.schema>> {
+export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.schema>> {
   static readonly schema = schema("Members Of", { collection: link(), function: link() });
 
   static async read({ data }: MembersOf["object"], reader: Reader): Promise<Blobs> {
-    return (await functionAt(reader, data.function.link)).membersOf(await rowsDeclaredAt(reader, data.collection.link));
+    return (await functionAt(reader, data.function.link)).membersOf(await collectionAt(reader, data.collection.link));
   }
 
   readonly of = "membersOf";
@@ -36,7 +36,7 @@ export class MembersOf extends DeclaredRows<DataOf<typeof MembersOf.schema>> {
     return [this.collection];
   }
 
-  rowsLinkedAt(_field: string): undefined {
+  collectionLinkedAt(_field: string): undefined {
     return undefined;
   }
 }

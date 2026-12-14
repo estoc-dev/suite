@@ -1,11 +1,8 @@
 # Estoc Object Format
 
-The Estoc Object Format is a layout of CBOR. An object is a descriptor and
-data: the descriptor is a link, and is what the object has in common with
-every other object of the same descriptor; the data is the object's own.
-What a descriptor says of the data, and how the data is read, are for the
-application to define. An object can be followed by attachments, which
-carry the blobs it links to.
+The Estoc Object Format is a layout of CBOR. An object consists of a
+descriptor, which is a link, and data, which can be any CBOR data item.
+The application defines how to interpret them.
 
 ## 1. Blobs and links
 
@@ -25,43 +22,35 @@ object = #6.1701799487([descriptor: link, data: any])  ; 0x656f663f, "eof?"
 link   = #6.1701799457(bstr .size 32)                  ; 0x656f6621, "eof!"
 ```
 
-- An object is a CBOR data item of the shape `object` [RFC 8610]
-  [RFC 8949]. A blob is an object when its bytes are one such item.
-- The descriptor is a link, so that objects of the same descriptor share
-  one blob that says what they are. The format does not say what that
-  blob is.
-- The data is any data item. The format gives it no meaning and holds it
-  to no encoding: the link of an object is that of its bytes as they are
-  written.
-- The links of an object are its descriptor and every tag 1701799457 in
-  its data at any depth, in the keys of maps and the content of other tags
-  included. Each of these tags holds a byte string of 32 bytes; an item
-  where one holds anything else is no object. The content of a byte string
-  is not read, even where it is CBOR.
+A blob is an object if it encodes exactly one CBOR data item matching
+`object` [RFC 8610] [RFC 8949] and every occurrence of tag 1701799457
+in that item matches `link`.
+
+The links of the object are all the digests tagged this way at any depth,
+including in map keys and the contents of other tags. Byte strings are
+opaque.
+
+The format requires no particular CBOR encoding. The link of the object
+is the digest of its bytes as written.
 
 Only an object links to other blobs. The closure of a blob is the blob and
-every blob it links to, directly or through others. Any program finds the
-closure of an object without knowing what its descriptor or its data mean.
+every blob it links to, directly or through others.
 
-## 3. Attachments
+## 3. Bundles
 
-An object can be followed by attachments: byte strings, each holding the
-bytes of one blob. The object and its attachments are a CBOR sequence
-[RFC 8742], named a bundle, and as a file it has the extension `.eof`.
+A bundle consists of one object (the root) and any set of other blobs
+(the attachments).
 
-The attachments are there to carry the closure of the object, so that a
-reader is given what the object links to along with it. They need not
-carry all of it. No blob appears twice, the object included, and the
-order of the attachments is free, so a bundle has no link of its own and
-goes by the link of its object.
+A bundle is encoded as a CBOR sequence [RFC 8742]. The first item is the
+root as written. The attachments follow in any order, each encoded once
+as a byte string. A bundle file has the extension `.eof`.
 
 ## 4. Example
 
 Each blob is given in hexadecimal.
 
-The object whose descriptor is the link of the blob `note` (`6e6f7465`),
-and whose data is a map of a text string and a link to the blob `a`, is
-102 bytes:
+In this 102-byte object, the descriptor links to the blob `note`
+(`6e6f7465`). The data is a map with a text string and a link to `a`.
 
 ```
 da 656f663f                      tag 1701799487
@@ -84,9 +73,9 @@ Its link is
 sha256:db2914e11498cb9c198b8f199bf2cb618255f9ce2ce242544725efac3bd63b02
 ```
 
-It links to the blobs `note` and `a`. Neither is an object, so its closure
-is these three blobs. With the other two as attachments, it is a bundle of
-109 bytes:
+The object links to `note` and `a`. Neither is an object, so the closure
+consists of these three blobs. A bundle with the object as its root and
+`note` and `a` as attachments takes 109 bytes in the following encoding.
 
 ```
 da656f663f82 da656f66215820

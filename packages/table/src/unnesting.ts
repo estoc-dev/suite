@@ -10,7 +10,7 @@ export function sqlRowsUnnested({ rows, field }: UnnestedRows, statement: Statem
     ...columnsLinkedAt("row", rows, verbatim("opened")),
     sql`held.key AS ${columnOf("index")}`,
     sql`held.value AS ${columnOf("item")}`,
-    ...statement.keysOf(rows.formula.groupsRead, verbatim("opened")),
+    ...statement.keysOf(rows.query.groupsRead, verbatim("opened")),
   ];
   return sql`
     SELECT ${joined(columns, ", ")}

@@ -30,10 +30,10 @@ function requireKeyAt(rowSchema: SchemaObject, name: string): void {
  * `rowsOfEachGroup` declares.
  */
 export class Grouping<out F extends ValueMap = ValueMap> {
-  readonly formula: RowsGroupedBy<F>;
+  readonly query: RowsGroupedBy<F>;
 
-  constructor(formula: RowsGroupedBy<F>) {
-    this.formula = formula;
+  constructor(query: RowsGroupedBy<F>) {
+    this.query = query;
   }
 
   /**
@@ -64,11 +64,11 @@ class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typ
     super();
     this.rows = rows;
     this.field = field;
-    this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.formula.object), field });
+    this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.query.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.formula];
+    return [this.rows.query];
   }
 
   get dependencies(): readonly Blobs[] {
@@ -93,13 +93,13 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
   readonly object: TypedObject<DataOf<typeof RowsOfGroup.schema>>;
 
   constructor(grouping: Grouping<F>) {
-    super(grouping.formula.rows);
+    super(grouping.query.rows);
     this.grouping = grouping;
-    this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.formula.object) });
+    this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.query.object) });
   }
 
   protected override get linkedValues(): readonly LinkedValue[] {
-    return [this.grouping.formula];
+    return [this.grouping.query];
   }
 
   override get dependencies(): readonly Grouping[] {
@@ -129,13 +129,13 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     this.grouping = grouping;
     this.given = given;
     this.object = encodeObject(RowsOfEachGroup.schema, {
-      grouping: linkTo(grouping.formula.object),
-      given: linkTo(given.formula.object),
+      grouping: linkTo(grouping.query.object),
+      given: linkTo(given.query.object),
     });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.grouping.formula, this.given.formula];
+    return [this.grouping.query, this.given.query];
   }
 
   get dependencies(): readonly (Blobs | Grouping)[] {
@@ -143,7 +143,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   }
 
   override get groupsRead(): readonly Grouping[] {
-    return super.groupsRead.filter(({ formula }) => formula.object.link !== this.grouping.formula.object.link);
+    return super.groupsRead.filter(({ query }) => query.object.link !== this.grouping.query.object.link);
   }
 
   rowsLinkedAt(_field: string): undefined {

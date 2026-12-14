@@ -3,24 +3,24 @@ import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsBesideLinkAt, fieldNamesOfMembers } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
-export function sqlRowsOfGroup(formula: RowsOfGroup, statement: Statement): Sql {
-  const { rows, field } = formula.grouping.formula;
-  const key = sql`grouped.${columnOf(field)} AS ${statement.keyColumnOf(formula.grouping)}`;
+export function sqlRowsOfGroup(query: RowsOfGroup, statement: Statement): Sql {
+  const { rows, field } = query.grouping.query;
+  const key = sql`grouped.${columnOf(field)} AS ${statement.keyColumnOf(query.grouping)}`;
   return sql`SELECT grouped.*, ${key} FROM ${statement.nameRows(rows)} grouped`;
 }
 
 type RowsPutTogether = RowsUnion | RowsOfEachGroup;
 
-const columnsPutTogetherBy = (formula: RowsPutTogether, collection: Blobs): Sql[] => [
+const columnsPutTogetherBy = (query: RowsPutTogether, collection: Blobs): Sql[] => [
   columnOf(),
   ...fieldNamesOfMembers(collection).flatMap((fieldName) => [
     columnOf(fieldName),
-    ...columnsBesideLinkAt(formula, fieldName),
+    ...columnsBesideLinkAt(query, fieldName),
   ]),
 ];
 
 export function sqlRowsPutTogether(
-  formula: RowsPutTogether,
+  query: RowsPutTogether,
   collection: Blobs,
   rows: readonly Sql[],
   statement: Statement,
@@ -30,8 +30,8 @@ export function sqlRowsPutTogether(
   // row that two groups give is one row.
   const columns = joined(
     [
-      ...columnsPutTogetherBy(formula, collection).map((column) => sql`given.${column}`),
-      ...statement.keysOf(formula.groupsRead, verbatim("given")),
+      ...columnsPutTogetherBy(query, collection).map((column) => sql`given.${column}`),
+      ...statement.keysOf(query.groupsRead, verbatim("given")),
     ],
     ", ",
   );

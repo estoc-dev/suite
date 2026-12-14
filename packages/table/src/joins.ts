@@ -32,9 +32,9 @@ function keysJoinedOf(left: RowsExpression, right: RowsExpression, statement: St
   };
 }
 
-export function sqlRowsJoined(formula: JoinedRows, statement: Statement): Sql {
-  const { left, right, field } = formula;
-  const keys = keysJoinedOf(left.formula, right.formula, statement);
+export function sqlRowsJoined(query: JoinedRows, statement: Statement): Sql {
+  const { left, right, field } = query;
+  const keys = keysJoinedOf(left.query, right.query, statement);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     ...columnsLinkedAt("right", right, rightRow),
@@ -47,25 +47,25 @@ export function sqlRowsJoined(formula: JoinedRows, statement: Statement): Sql {
     JOIN ${statement.nameRows(right)} rightRow ON ${linked}`;
 }
 
-export function sqlRowsReached(formula: ReachedRows, statement: Statement): Sql {
-  const { left, field } = formula;
+export function sqlRowsReached(query: ReachedRows, statement: Statement): Sql {
+  const { left, field } = query;
   const leftRows = statement.nameRows(left);
   const links = statement.nameTable(linksOfObjectsTable);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     sql`reached.link AS ${columnOf("right")}`,
-    ...statement.keysOf(left.formula.groupsRead, leftRow),
+    ...statement.keysOf(left.query.groupsRead, leftRow),
   ];
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${leftRows} leftRow
-    JOIN (${formula.of === "rowsJoinedAtLinksOf" ? sql`SELECT object, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached
+    JOIN (${query.of === "rowsJoinedAtLinksOf" ? sql`SELECT object, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached
       ON reached.object = leftRow.${columnOf(field)}`;
 }
 
-export function sqlRowsJoinedBySame(formula: RowsJoinedBySame, statement: Statement): Sql {
-  const { left, right, same } = formula;
-  const keys = keysJoinedOf(left.formula, right.formula, statement);
+export function sqlRowsJoinedBySame(query: RowsJoinedBySame, statement: Statement): Sql {
+  const { left, right, same } = query;
+  const keys = keysJoinedOf(left.query, right.query, statement);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     ...columnsLinkedAt("right", right, rightRow),
@@ -77,7 +77,7 @@ export function sqlRowsJoinedBySame(formula: RowsJoinedBySame, statement: Statem
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(left)} leftRow
-    ${verbatim(formula.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameRows(right)} rightRow
+    ${verbatim(query.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameRows(right)} rightRow
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }
 

@@ -30,7 +30,7 @@ export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends D
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.formula];
+    return [this.rows.query];
   }
 
   get dependencies(): readonly (Blobs | Grouping)[] {
@@ -38,7 +38,7 @@ export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends D
   }
 
   rowsLinkedAt(field: string): Blobs | undefined {
-    return this.rows.formula.rowsLinkedAt(field);
+    return this.rows.query.rowsLinkedAt(field);
   }
 
   override get rowsKeptOf(): Rows<F> {
@@ -46,6 +46,6 @@ export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends D
   }
 
   override get ordering(): RowsOrderedBy | undefined {
-    return this.rows.formula.ordering;
+    return this.rows.query.ordering;
   }
 }

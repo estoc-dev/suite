@@ -44,7 +44,7 @@ function requireFieldsTaken(rows: Rows<ValueMap>, rowSchema: SchemaObject, taken
       case "fieldAt": {
         const { rowField, link: linkField, name } = takenField.object.data;
         const schemaRead = rows.rowSchema;
-        const rowsLinked = rows.formula.rowsLinkedAt(linkField);
+        const rowsLinked = rows.query.rowsLinkedAt(linkField);
         if (rowsLinked === undefined)
           throw new Error(
             `${told(rowField)} takes a field of what ${linkField} links to, and nothing tells which rows a row of ${schemaRead.title} links to there`,
@@ -93,14 +93,14 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
     this.rowSchema = rowSchema;
     this.taken = takenOnce;
     this.object = encodeObject(RowsTaking.schema, {
-      rows: linkTo(rows.formula.object),
+      rows: linkTo(rows.query.object),
       rowSchema: linkTo(rowSchema),
       taken: setOf(takenOnce.map((takenField) => linkTo(takenField.object))),
     });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.formula, this.rowSchema, ...this.taken.map(({ object }) => linkedValueOf(object))];
+    return [this.rows.query, this.rowSchema, ...this.taken.map(({ object }) => linkedValueOf(object))];
   }
 
   get dependencies(): readonly Blobs[] {
@@ -110,7 +110,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<type
   rowsLinkedAt(field: string): Blobs | undefined {
     const takenField = this.taken.find(({ object }) => object.data.rowField === field);
     if (takenField?.of === "link") return this.rows;
-    return takenField?.of === "field" ? this.rows.formula.rowsLinkedAt(takenField.object.data.name) : undefined;
+    return takenField?.of === "field" ? this.rows.query.rowsLinkedAt(takenField.object.data.name) : undefined;
   }
 }
 
@@ -158,11 +158,11 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
     super();
     this.rows = rows;
     this.field = field;
-    this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.formula.object), field });
+    this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.query.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.formula];
+    return [this.rows.query];
   }
 
   get dependencies(): readonly Blobs[] {
@@ -183,17 +183,17 @@ export const rowsTaking = <F extends ValueMap, G extends ValueMap>(
 ): Rows<G> => new Rows(new RowsTaking(rows, rowSchema, taken.map(takenFieldOf)), rowSchema);
 
 /**
- * why: of the class of the rows that the formula tells under the field and not of the schema of the field,
+ * why: of the class of the rows that the query tells under the field and not of the schema of the field,
  * as a stranger writes an object that links anywhere under any field.
  */
 export function membersLinkedAt<F extends ValueMap>(rows: Rows<F>, field: string): Blobs {
-  const formula = new MembersLinkedAt(rows, field);
-  const rowsLinked = rows.formula.rowsLinkedAt(field);
-  return rowsLinked === undefined ? new Blobs(formula) : collectionLike(rowsLinked, formula);
+  const query = new MembersLinkedAt(rows, field);
+  const rowsLinked = rows.query.rowsLinkedAt(field);
+  return rowsLinked === undefined ? new Blobs(query) : collectionLike(rowsLinked, query);
 }
 
 export function linkedRowsAt<F extends ValueMap>(rows: Rows<F>, field: string): Blobs {
-  if (rows.formula.rowsLinkedAt(field) === undefined)
+  if (rows.query.rowsLinkedAt(field) === undefined)
     throw new Error(
       `nothing tells which rows a row of ${rows.rowSchema.title} links to under ${field}, and a row that a stranger wrote may link to any blob there`,
     );

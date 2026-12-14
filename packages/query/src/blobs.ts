@@ -17,7 +17,7 @@ export type MemberOf<C extends Blobs> = C[typeof memberType];
 
 /**
  * - why: the class and not `C`, as `C` may tell more of a collection than its class does, such as which
- *   formula it is of, and a collection made of it is of another formula.
+ *   query it is of, and a collection made of it is of another query.
  * - why: a field and not `CollectionOf<MemberOf<C>>`, as the types work out a field of a type parameter by its
  *   constraint and leave a conditional type of it unresolved.
  */
@@ -28,16 +28,16 @@ export type ClassOf<C extends Blobs> = C[typeof classType];
  * - why: a class for members of each kind and not a type parameter of one class, as a type parameter is erased
  *   at run time: one class would hold the methods that read fields on blobs as well, and each of them would
  *   refuse blobs on its own.
- * - must: make one of a formula whose members are of the class, and rows of the schema given, as the class
- *   alone tells which members the formula gives, and nothing checks it against the formula.
+ * - must: make one of a query whose members are of the class, and rows of the schema given, as the class
+ *   alone tells which members the query gives, and nothing checks it against the query.
  */
 export class Blobs {
   declare readonly [memberType]: Bytes<unknown>;
   declare readonly [classType]: Blobs;
-  readonly formula: RowsExpression;
+  readonly query: RowsExpression;
 
-  constructor(formula: RowsExpression) {
-    this.formula = formula;
+  constructor(query: RowsExpression) {
+    this.query = query;
   }
 
   union<C extends Blobs>(this: C, ...others: readonly C[]): ClassOf<C> {

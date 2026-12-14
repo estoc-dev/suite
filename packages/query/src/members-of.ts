@@ -23,13 +23,13 @@ export class MembersOf extends DeclaredRows<DataOf<typeof MembersOf.schema>> {
     this.collection = collection;
     this.memberFunction = memberFunction;
     this.object = encodeObject(MembersOf.schema, {
-      collection: linkTo(collection.formula.object),
+      collection: linkTo(collection.query.object),
       function: linkTo(memberFunction.object),
     });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.collection.formula, this.memberFunction];
+    return [this.collection.query, this.memberFunction];
   }
 
   get dependencies(): readonly Blobs[] {

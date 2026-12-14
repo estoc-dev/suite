@@ -4,7 +4,7 @@ import type { Grouping } from "./groups.ts";
 import { blobsOfDeclaration, type LinkedValue } from "./linked-values.ts";
 
 export const distinctGroupingsOf = (groupings: readonly Grouping[]): Grouping[] => [
-  ...new Map(groupings.map((grouping) => [grouping.formula.object.link, grouping])).values(),
+  ...new Map(groupings.map((grouping) => [grouping.query.object.link, grouping])).values(),
 ];
 
 /**
@@ -25,7 +25,7 @@ export abstract class Derivation<D extends ValueMap = ValueMap> {
   abstract get dependencies(): readonly (Blobs | Grouping)[];
 
   get groupsRead(): readonly Grouping[] {
-    return distinctGroupingsOf(this.dependencies.flatMap((dependency) => dependency.formula.groupsRead));
+    return distinctGroupingsOf(this.dependencies.flatMap((dependency) => dependency.query.groupsRead));
   }
 
   get blobs(): Bytes<unknown>[] {

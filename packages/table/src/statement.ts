@@ -14,7 +14,7 @@ import { sqlMembersLinkedAt, sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
 
 /**
- * why: the rows of each link in the formula are written once, at the head of the statement, and the places
+ * why: the rows of each link in the query are written once, at the head of the statement, and the places
  * reading them go by their name. Written into each place, the statement would hold a copy for each, which SQLite
  * works out apart; under one name, SQLite can choose to work it out once.
  */
@@ -48,7 +48,7 @@ export class Statement {
   }
 
   nameRows(rows: Blobs): Sql {
-    const { link } = rows.formula.object;
+    const { link } = rows.query.object;
     const existingName = this.#names.get(link);
     if (existingName !== undefined) return existingName;
     const definition = sqlRowsOf(rows, this);
@@ -59,8 +59,8 @@ export class Statement {
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */
-  keyColumnOf({ formula }: Grouping): Sql {
-    const { link } = formula.object;
+  keyColumnOf({ query }: Grouping): Sql {
+    const { link } = query.object;
     const column = this.#keyColumns.get(link) ?? verbatim(`group${this.#keyColumns.size}`);
     this.#keyColumns.set(link, column);
     return column;
@@ -76,49 +76,49 @@ export class Statement {
 }
 
 function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
-  const { formula } = collection;
-  switch (formula.of) {
+  const { query } = collection;
+  switch (query.of) {
     case "heldBlobs":
       return sqlHeldBlobs(statement);
     case "placedBlobs":
       return sqlPlacedBlobs(statement);
     case "membersOf":
-      return sqlMembersOf(formula, collection, statement);
+      return sqlMembersOf(query, collection, statement);
     case "rowsOfFunction":
-      return sqlRowsOfFunction(formula, collection, statement);
+      return sqlRowsOfFunction(query, collection, statement);
     case "linkRows":
-      return sqlLinked(collection, sqlLinkRows(formula, statement));
+      return sqlLinked(collection, sqlLinkRows(query, statement));
     case "membersLinkedAt":
-      return sqlMembersLinkedAt(formula, collection, statement);
+      return sqlMembersLinkedAt(query, collection, statement);
     case "rowsUnion":
       return sqlRowsPutTogether(
-        formula,
+        query,
         collection,
-        formula.rows.map((rows) => statement.nameRows(rows)),
+        query.rows.map((rows) => statement.nameRows(rows)),
         statement,
       );
     case "rowsOfEachGroup":
-      return sqlRowsPutTogether(formula, collection, [statement.nameRows(formula.given)], statement);
+      return sqlRowsPutTogether(query, collection, [statement.nameRows(query.given)], statement);
     case "rowsTaking":
-      return sqlLinked(collection, sqlRowsTaken(formula, statement));
+      return sqlLinked(collection, sqlRowsTaken(query, statement));
     case "rowsJoinedAt":
-      return sqlLinked(collection, sqlRowsJoined(formula, statement));
+      return sqlLinked(collection, sqlRowsJoined(query, statement));
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
-      return sqlLinked(collection, sqlRowsReached(formula, statement));
+      return sqlLinked(collection, sqlRowsReached(query, statement));
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere":
-      return sqlLinked(collection, sqlRowsJoinedBySame(formula, statement));
+      return sqlLinked(collection, sqlRowsJoinedBySame(query, statement));
     case "rowsOrderedBy":
-      return sqlLinked(collection, sqlRowsOrdered(formula, statement));
+      return sqlLinked(collection, sqlRowsOrdered(query, statement));
     case "rowsUnnestedAt":
-      return sqlLinked(collection, sqlRowsUnnested(formula, statement));
+      return sqlLinked(collection, sqlRowsUnnested(query, statement));
     case "rowsOfGroup":
-      return sqlRowsOfGroup(formula, statement);
+      return sqlRowsOfGroup(query, statement);
     case "rowsWhere":
     case "rowsWithin":
     case "rowsAtMost":
     case "rowsLacking":
-      return sqlRowsKept(formula, statement);
+      return sqlRowsKept(query, statement);
   }
 }

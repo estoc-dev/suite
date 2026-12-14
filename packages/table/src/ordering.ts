@@ -21,7 +21,7 @@ export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement):
     ...others.map((field) => sql`ordered.${columnOf(field)}`),
   ];
   const order = joined([...values, sql`ordered.${columnOf()}`], ", ");
-  const keys = statement.keysOf(rows.formula.groupsRead, verbatim("ordered"));
+  const keys = statement.keysOf(rows.query.groupsRead, verbatim("ordered"));
   const groups = keys.length === 0 ? sql`` : sql`PARTITION BY ${joined(keys, ", ")} `;
   const columns = [
     sql`row_number() OVER (${groups}ORDER BY ${order}) - 1 AS ${columnOf("index")}`,

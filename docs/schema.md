@@ -1,9 +1,15 @@
 # Estoc Schema
 
 Estoc Schema is one way to interpret the objects of the
-[Estoc Object Format](object-format.md). A schema object says which
-fields a data object has. A data object is an object whose descriptor
-links to a schema object and whose data fits that schema.
+[Estoc Object Format](object-format.md). A schema object describes the
+fields of a data object.
+
+Schema objects and data objects must use the core deterministic encoding of
+[RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1).
+Each schema and each data map under a given schema has one encoding
+and one link. Other encodings are not normalized.
+
+An object that qualifies as neither kind remains an object with its links.
 
 ## 1. Schema objects
 
@@ -14,33 +20,34 @@ object. Its link is
 sha256:dc0e3c46d60fe76f4334340f20e5db601d2b99808564830f21dcdad5ad922d78
 ```
 
-A schema object is an object whose descriptor is the link of the schema
-root and whose data matches `schema` [RFC 8610]:
+A schema object's descriptor links to the schema root. Its data matches
+the CDDL rule `schema` [RFC 8610].
 
 ```cddl
 schema = { title: tstr, fields: { * tstr => field } }
 field  = { scalar, ? optional: true }
        / { type: "array" / "set", items: { scalar } }
-scalar = ( type: "link" / "bytes" / "boolean"
-        // type: "integer", ? format: "unix-milliseconds"
-        // type: "string", ? format: "date" )
+scalar = ( "type" => "link" / "bytes" / "boolean"
+        // "type" => "integer", ? format: "unix-milliseconds"
+        // "type" => "string", ? format: "date" )
 ```
 
 - `title` sets apart schemas that have the same fields. No data is
   validated against it.
 - `fields` maps the name of each field to its type.
-- `format` says what the values of a field mean. No data is validated
-  against it.
+- `format` gives a value a meaning without changing which values fit.
+  `date` means a calendar date written as an [RFC 3339 `full-date`](https://www.rfc-editor.org/rfc/rfc3339#section-5.6).
+  `unix-milliseconds` counts milliseconds since the Unix epoch.
 - A `link` field does not say what the linked blob is.
 
 ## 2. Data objects
 
-A data object is an object whose descriptor is the link of a schema
-object and whose data is a map that fits the schema:
+A data object's descriptor links to a schema object. Its data must be a
+map that fits the schema. A map fits exactly when all three conditions hold.
 
-- every key is the name of a field of the schema,
-- every field that is not optional is present, and
-- every value is of the type of its field.
+- Every key names a field of the schema.
+- Every field that is not optional is present.
+- Every value has the type of its field.
 
 | type | value |
 | --- | --- |
@@ -49,24 +56,10 @@ object and whose data is a map that fits the schema:
 | `integer` | an integer |
 | `string` | a text string |
 | `boolean` | `true` or `false` |
-| `array` | an array of values of the type of its `items` |
-| `set` | an array of values of the type of its `items`, each once, in order |
+| `array` | an array of values of the type specified by `items` |
+| `set` | an `array` whose item encodings are in strictly increasing bytewise lexicographic order |
 
-The items of a set are ordered bytewise by their encoding, as
-[RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1)
-orders the keys of a map.
-
-## 3. Encoding
-
-Schema objects and data objects are written in the core deterministic
-encoding of RFC 8949 section 4.2.1. An object written any other way is
-neither, and is not normalized. The same schema, or the same data under
-one schema, is therefore one blob with one link.
-
-An object that is neither a schema object nor a data object is still an
-object, with its links.
-
-## 4. Example
+## 3. Example
 
 Each blob is given in hexadecimal.
 
@@ -122,6 +115,8 @@ object and the schema root.
 
 ## References
 
+- [RFC 3339] Date and Time on the Internet: Timestamps, G. Klyne and
+  C. Newman, July 2002.
 - [RFC 8610] Concise Data Definition Language (CDDL), H. Birkholz,
   C. Vigano and C. Bormann, June 2019.
 - [RFC 8949] Concise Binary Object Representation (CBOR), C. Bormann and

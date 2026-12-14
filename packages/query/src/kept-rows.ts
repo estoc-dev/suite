@@ -1,6 +1,7 @@
 import {
   encodeObject,
   isInteger,
+  type Reader,
   type SchemaObject,
   setOf,
   type TypedObject,
@@ -13,7 +14,7 @@ import { DeclaredRows, KeptRows } from "./declared-rows.ts";
 import type { RowsOfGroup } from "./groups.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
-import type { LinkedObjects } from "./rows-declared-at.ts";
+import { rowsAt, rowsDeclaredAt, variantAt } from "./rows-declared-at.ts";
 import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
 
 function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: ValueObject): void {
@@ -28,9 +29,13 @@ function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: 
 class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsWhere.schema>, F> {
   static readonly schema = schema("Rows Where", { rows: link(), field: string(), value: link() });
 
-  static async fromObject({ data }: RowsWhere["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
+  static async read({ data }: RowsWhere["object"], reader: Reader): Promise<Rows<ValueMap>> {
     return rowsKeptBy(
-      new RowsWhere(await linked.rowsAt(data.rows), data.field, await linked.variantAt(data.value, valueSchemas)),
+      new RowsWhere(
+        await rowsAt(reader, data.rows.link),
+        data.field,
+        await variantAt(reader, data.value.link, valueSchemas),
+      ),
     );
   }
 
@@ -59,8 +64,8 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof Ro
 class RowsUnion extends DeclaredRows<DataOf<typeof RowsUnion.schema>> {
   static readonly schema = schema("Rows Union", { rows: set(link()) });
 
-  static async fromObject({ data }: RowsUnion["object"], linked: LinkedObjects): Promise<Blobs> {
-    return collectionPutTogether(await Promise.all(data.rows.map((rows) => linked.collectionAt(rows))));
+  static async read({ data }: RowsUnion["object"], reader: Reader): Promise<Blobs> {
+    return collectionPutTogether(await Promise.all(data.rows.map((rows) => rowsDeclaredAt(reader, rows.link))));
   }
 
   readonly of = "rowsUnion";
@@ -121,8 +126,8 @@ function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
 class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsWithin.schema>, F> {
   static readonly schema = schema("Rows Within", { rows: link(), field: string(), start: integer(), end: integer() });
 
-  static async fromObject({ data }: RowsWithin["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
-    return rowsKeptBy(new RowsWithin(await linked.rowsAt(data.rows), data.field, data.start, data.end));
+  static async read({ data }: RowsWithin["object"], reader: Reader): Promise<Rows<ValueMap>> {
+    return rowsKeptBy(new RowsWithin(await rowsAt(reader, data.rows.link), data.field, data.start, data.end));
   }
 
   readonly of = "rowsWithin";
@@ -160,8 +165,8 @@ function requireFieldsOfOneType(rowSchema: SchemaObject, field: string, boundFie
 class RowsAtMost<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsAtMost.schema>, F> {
   static readonly schema = schema("Rows At Most", { rows: link(), field: string(), boundField: string() });
 
-  static async fromObject({ data }: RowsAtMost["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
-    return rowsKeptBy(new RowsAtMost(await linked.rowsAt(data.rows), data.field, data.boundField));
+  static async read({ data }: RowsAtMost["object"], reader: Reader): Promise<Rows<ValueMap>> {
+    return rowsKeptBy(new RowsAtMost(await rowsAt(reader, data.rows.link), data.field, data.boundField));
   }
 
   readonly of = "rowsAtMost";
@@ -186,8 +191,8 @@ function requireOptionalAt(rowSchema: SchemaObject, name: string): void {
 class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsLacking.schema>, F> {
   static readonly schema = schema("Rows Lacking", { rows: link(), field: string() });
 
-  static async fromObject({ data }: RowsLacking["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
-    return rowsKeptBy(new RowsLacking(await linked.rowsAt(data.rows), data.field));
+  static async read({ data }: RowsLacking["object"], reader: Reader): Promise<Rows<ValueMap>> {
+    return rowsKeptBy(new RowsLacking(await rowsAt(reader, data.rows.link), data.field));
   }
 
   readonly of = "rowsLacking";

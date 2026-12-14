@@ -22,14 +22,8 @@ export {
 } from "./collection.ts";
 export type { RowsExpression } from "./formula.ts";
 export type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-export {
-  type HeldBlobs,
-  heldBlobs,
-  heldObjects,
-  type PlacedBlobs,
-  placedBlobs,
-  recordedStatements,
-} from "./held-blobs.ts";
+export type { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
+export { heldBlobs, heldObjects, placedBlobs, recordedStatements } from "./held-collections.ts";
 export {
   type JoinedRowData,
   joinedRowSchema,

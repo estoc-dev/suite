@@ -3,6 +3,7 @@ import {
   itemsOf,
   type LinkValue,
   memberOf,
+  type Reader,
   type SchemaObject,
   type TypedObject,
   type ValueMap,
@@ -11,7 +12,7 @@ import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
-import type { LinkedObjects } from "./rows-declared-at.ts";
+import { rowsAt } from "./rows-declared-at.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -36,8 +37,8 @@ function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
 class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsUnnestedAt.schema>> {
   static readonly schema = schema("Rows Unnested At", { rows: link(), field: string() });
 
-  static async fromObject({ data }: RowsUnnestedAt["object"], linked: LinkedObjects): Promise<Rows<UnnestedRowData>> {
-    return rowsOfSharedSchema(new RowsUnnestedAt(await linked.rowsAt(data.rows), data.field), unnestedRowSchema);
+  static async read({ data }: RowsUnnestedAt["object"], reader: Reader): Promise<Rows<UnnestedRowData>> {
+    return rowsOfSharedSchema(new RowsUnnestedAt(await rowsAt(reader, data.rows.link), data.field), unnestedRowSchema);
   }
 
   readonly of = "rowsUnnestedAt";

@@ -1,16 +1,16 @@
-import { encodeObject, type TypedObject } from "@estoc/object";
+import { encodeObject, type Reader, type TypedObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import type { MemberFunction } from "./member-functions.ts";
-import type { LinkedObjects } from "./rows-declared-at.ts";
+import { functionAt, rowsDeclaredAt } from "./rows-declared-at.ts";
 
 export class MembersOf extends DeclaredRows<DataOf<typeof MembersOf.schema>> {
   static readonly schema = schema("Members Of", { collection: link(), function: link() });
 
-  static async fromObject({ data }: MembersOf["object"], linked: LinkedObjects): Promise<Blobs> {
-    return (await linked.functionAt(data.function)).membersOf(await linked.collectionAt(data.collection));
+  static async read({ data }: MembersOf["object"], reader: Reader): Promise<Blobs> {
+    return (await functionAt(reader, data.function.link)).membersOf(await rowsDeclaredAt(reader, data.collection.link));
   }
 
   readonly of = "membersOf";

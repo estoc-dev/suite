@@ -1,6 +1,7 @@
 import {
+  type Implementation,
+  Implementations,
   type Link,
-  type LinkValue,
   type Reader,
   readBlob,
   SchemaObject,
@@ -39,120 +40,97 @@ export type VariantOf<S extends SchemasByName> = {
   readonly [N in keyof S & string]: { readonly of: N; readonly object: TypedObject<DataOf<S[N]>> };
 }[keyof S & string];
 
-export interface ClassOfObject<D extends ValueMap, T> {
-  readonly schema: SchemaObject<D>;
-  /**
-   * why: makes what is declared of what the links of the object lead to and of its other fields, as where it
-   * is first declared, and so writes the object again. That object is the one read, as an object is read of no
-   * bytes but those it is written to.
-   */
-  fromObject(object: TypedObject<D>, linked: LinkedObjects): Promise<T>;
+type ClassesOf<U extends { readonly of: string; readonly object: TypedObject }, T> = {
+  readonly [K in U["of"]]: Implementation<T, Extract<U, { readonly of: K }>["object"]["data"]>;
+};
+
+/**
+ * why: the kinds and the functions read what their links lead to through these, which hold them, so each is made
+ * when a link is read and not as the modules load, which leaves the order they load in free.
+ */
+function implementationsOfRows(): Implementations<Blobs> {
+  const classes: ClassesOf<RowsExpression, Blobs> = {
+    heldBlobs: HeldBlobs,
+    placedBlobs: PlacedBlobs,
+    membersOf: MembersOf,
+    rowsOfFunction: RowsOfFunction,
+    linkRows: LinkRows,
+    membersLinkedAt: MembersLinkedAt,
+    rowsWhere: RowsWhere,
+    rowsTaking: RowsTaking,
+    rowsUnion: RowsUnion,
+    rowsJoinedAt: RowsJoinedAt,
+    rowsJoinedAtLinksOf: RowsJoinedAtLinksOf,
+    rowsJoinedAtClosureOf: RowsJoinedAtClosureOf,
+    rowsJoinedWhere: RowsJoinedWhere,
+    rowsLeftJoinedWhere: RowsLeftJoinedWhere,
+    rowsOrderedBy: RowsOrderedBy,
+    rowsUnnestedAt: RowsUnnestedAt,
+    rowsWithin: RowsWithin,
+    rowsAtMost: RowsAtMost,
+    rowsLacking: RowsLacking,
+    rowsOfGroup: RowsOfGroup,
+    rowsOfEachGroup: RowsOfEachGroup,
+  };
+  return new Implementations(Object.values(classes));
 }
 
-type ClassesOf<U extends { readonly of: string; readonly object: TypedObject }, T> = {
-  readonly [K in U["of"]]: ClassOfObject<Extract<U, { readonly of: K }>["object"]["data"], T>;
-};
-
-const classesOfRows: ClassesOf<RowsExpression, Blobs> = {
-  heldBlobs: HeldBlobs,
-  placedBlobs: PlacedBlobs,
-  membersOf: MembersOf,
-  rowsOfFunction: RowsOfFunction,
-  linkRows: LinkRows,
-  membersLinkedAt: MembersLinkedAt,
-  rowsWhere: RowsWhere,
-  rowsTaking: RowsTaking,
-  rowsUnion: RowsUnion,
-  rowsJoinedAt: RowsJoinedAt,
-  rowsJoinedAtLinksOf: RowsJoinedAtLinksOf,
-  rowsJoinedAtClosureOf: RowsJoinedAtClosureOf,
-  rowsJoinedWhere: RowsJoinedWhere,
-  rowsLeftJoinedWhere: RowsLeftJoinedWhere,
-  rowsOrderedBy: RowsOrderedBy,
-  rowsUnnestedAt: RowsUnnestedAt,
-  rowsWithin: RowsWithin,
-  rowsAtMost: RowsAtMost,
-  rowsLacking: RowsLacking,
-  rowsOfGroup: RowsOfGroup,
-  rowsOfEachGroup: RowsOfEachGroup,
-};
-
-const classesOfFunctions: ClassesOf<MemberFunction, MemberFunction> = {
-  objectOfBlob: ObjectOfBlob,
-  rowOfSchema: RowOfSchema,
-  heldObjectOfObject: HeldObjectOfObject,
-};
-
-const classNamedBy = <T>(
-  classes: { readonly [of: string]: ClassOfObject<ValueMap, T> },
-  kind: Link<unknown> | undefined,
-): ClassOfObject<ValueMap, T> | undefined => Object.values(classes).find(({ schema }) => schema.link === kind);
+function implementationsOfFunctions(): Implementations<MemberFunction> {
+  const classes: ClassesOf<MemberFunction, MemberFunction> = {
+    objectOfBlob: ObjectOfBlob,
+    rowOfSchema: RowOfSchema,
+    heldObjectOfObject: HeldObjectOfObject,
+  };
+  return new Implementations(Object.values(classes));
+}
 
 const refusalOf = (link: Link<unknown>, told: string): Error =>
   new Error(`rows are declared with a link to ${link}, which leads to no ${told}`);
 
-export class LinkedObjects {
-  readonly #reader: Reader;
-
-  constructor(reader: Reader) {
-    this.#reader = reader;
-  }
-
-  collectionAt({ link }: LinkValue<unknown>): Promise<Blobs> {
-    return this.#declaredAt(classesOfRows, link, "rows");
-  }
-
-  async rowsAt(link: LinkValue<unknown>): Promise<Rows<ValueMap>> {
-    const collection = await this.collectionAt(link);
-    requireRows(collection);
-    return collection;
-  }
-
-  functionAt({ link }: LinkValue<unknown>): Promise<MemberFunction> {
-    return this.#declaredAt(classesOfFunctions, link, "function");
-  }
-
-  async schemaAt({ link }: LinkValue<unknown>): Promise<SchemaObject> {
-    const blob = await readBlob(this.#reader, link);
-    if (untypedObjectOf(blob)?.kind !== schemaRoot.link) throw refusalOf(link, "schema of rows");
-    return new SchemaObject(blob);
-  }
-
-  async variantAt<S extends SchemasByName>({ link }: LinkValue<unknown>, schemas: S): Promise<VariantOf<S>> {
-    const blob = await readBlob(this.#reader, link);
-    const kind = untypedObjectOf(blob)?.kind;
-    const named = Object.entries(schemas).find(([, schema]) => schema.link === kind);
-    if (named === undefined)
-      throw refusalOf(
-        link,
-        `object of ${Object.values(schemas)
-          .map(({ title }) => title)
-          .join(", ")}`,
-      );
-    const [of, schema] = named;
-    // why: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
-    return { of, object: new TypedObject(blob, schema) } as VariantOf<S>;
-  }
-
-  async objectAt<S extends SchemaObject>(link: LinkValue<unknown>, schema: S): Promise<TypedObject<DataOf<S>>> {
-    return (await this.variantAt(link, { schema })).object;
-  }
-
-  async #declaredAt<T>(
-    classes: { readonly [of: string]: ClassOfObject<ValueMap, T> },
-    link: Link<unknown>,
-    told: string,
-  ): Promise<T> {
-    const blob = await readBlob(this.#reader, link);
-    const declaring = classNamedBy(classes, untypedObjectOf(blob)?.kind);
-    if (declaring === undefined) throw refusalOf(link, told);
-    return declaring.fromObject(new TypedObject(blob, declaring.schema), this);
-  }
+export function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
+  return implementationsOfRows().read(link, reader);
 }
 
-export async function rowsDeclaredAt(reader: Reader, link: Link<unknown>): Promise<Blobs> {
+export async function rowsAt(reader: Reader, link: Link<unknown>): Promise<Rows<ValueMap>> {
+  const collection = await rowsDeclaredAt(reader, link);
+  requireRows(collection);
+  return collection;
+}
+
+export function functionAt(reader: Reader, link: Link<unknown>): Promise<MemberFunction> {
+  return implementationsOfFunctions().read(link, reader);
+}
+
+export async function schemaAt(reader: Reader, link: Link<unknown>): Promise<SchemaObject> {
   const blob = await readBlob(reader, link);
-  const declaring = classNamedBy(classesOfRows, untypedObjectOf(blob)?.kind);
-  if (declaring === undefined) throw new Error(`the blob at ${link} is no object of a schema that declares rows`);
-  return declaring.fromObject(new TypedObject(blob, declaring.schema), new LinkedObjects(reader));
+  if (untypedObjectOf(blob)?.kind !== schemaRoot.link) throw refusalOf(link, "schema of rows");
+  return new SchemaObject(blob);
+}
+
+export async function variantAt<S extends SchemasByName>(
+  reader: Reader,
+  link: Link<unknown>,
+  schemas: S,
+): Promise<VariantOf<S>> {
+  const blob = await readBlob(reader, link);
+  const kind = untypedObjectOf(blob)?.kind;
+  const named = Object.entries(schemas).find(([, schema]) => schema.link === kind);
+  if (named === undefined)
+    throw refusalOf(
+      link,
+      `object of ${Object.values(schemas)
+        .map(({ title }) => title)
+        .join(", ")}`,
+    );
+  const [of, schema] = named;
+  // why: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
+  return { of, object: new TypedObject(blob, schema) } as VariantOf<S>;
+}
+
+export async function objectAt<S extends SchemaObject>(
+  reader: Reader,
+  link: Link<unknown>,
+  schema: S,
+): Promise<TypedObject<DataOf<S>>> {
+  return (await variantAt(reader, link, { schema })).object;
 }

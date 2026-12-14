@@ -1,6 +1,7 @@
 import {
   encodeObject,
   type Field,
+  type Reader,
   type SchemaObject,
   setOf,
   type TypedObject,
@@ -12,7 +13,7 @@ import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
-import type { LinkedObjects, VariantOf } from "./rows-declared-at.ts";
+import { rowsAt, schemaAt, type VariantOf, variantAt } from "./rows-declared-at.ts";
 
 const takenFieldSchemas = {
   field: schema("Taken Field", { rowField: string(), name: string() }),
@@ -72,10 +73,12 @@ function requireFieldsTaken(rows: Rows<ValueMap>, rowSchema: SchemaObject, taken
 class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsTaking.schema>> {
   static readonly schema = schema("Rows Taking", { rows: link(), rowSchema: link(), taken: set(link()) });
 
-  static async fromObject({ data }: RowsTaking["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
-    const rowSchema = await linked.schemaAt(data.rowSchema);
-    const taken = await Promise.all(data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas)));
-    return new Rows(new RowsTaking(await linked.rowsAt(data.rows), rowSchema, taken), rowSchema);
+  static async read({ data }: RowsTaking["object"], reader: Reader): Promise<Rows<ValueMap>> {
+    const rowSchema = await schemaAt(reader, data.rowSchema.link);
+    const taken = await Promise.all(
+      data.taken.map((takenField) => variantAt(reader, takenField.link, takenFieldSchemas)),
+    );
+    return new Rows(new RowsTaking(await rowsAt(reader, data.rows.link), rowSchema, taken), rowSchema);
   }
 
   readonly of = "rowsTaking";
@@ -143,8 +146,8 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
 class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof MembersLinkedAt.schema>> {
   static readonly schema = schema("Members Linked At", { rows: link(), field: string() });
 
-  static async fromObject({ data }: MembersLinkedAt["object"], linked: LinkedObjects): Promise<Blobs> {
-    return membersLinkedAt(await linked.rowsAt(data.rows), data.field);
+  static async read({ data }: MembersLinkedAt["object"], reader: Reader): Promise<Blobs> {
+    return membersLinkedAt(await rowsAt(reader, data.rows.link), data.field);
   }
 
   readonly of = "membersLinkedAt";

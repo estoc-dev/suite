@@ -11,6 +11,7 @@ import {
   schemaRoot,
   setOf,
   type TypedObject,
+  type UntypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
@@ -1468,10 +1469,9 @@ describe("rows declared", () => {
     });
 
     it("are refused at a blob that is no object of a schema that declares rows, and at a link to no blob at hand", async () => {
-      const refusal = "is no object of a schema that declares rows";
-      await expect(declaredBy(aParcel, ...parcel.blobs)).rejects.toThrow(`the blob at ${aParcel.link} ${refusal}`);
-      await expect(declaredBy(new Bytes(new TextEncoder().encode("there")))).rejects.toThrow(refusal);
-      await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`the blob at ${parcel.link} ${refusal}`);
+      await expect(declaredBy(aParcel, ...parcel.blobs)).rejects.toThrow(`${parcel.link} is not a schema read here`);
+      await expect(declaredBy(new Bytes(new TextEncoder().encode("there")))).rejects.toThrow("CBOR decode error");
+      await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`${schemaRoot.link} is not a schema read here`);
       await expect(rowsDeclaredAt(readerOf(), light.formula.object.link)).rejects.toThrow(
         `no blob is given for ${light.formula.object.link}`,
       );
@@ -1485,6 +1485,7 @@ describe("rows declared", () => {
     it("are refused where a link leads to none of the rows, the function, the schema or the object that their kind reads there", async () => {
       const refusalOf = ({ link }: { readonly link: Link<unknown> }, told: string) =>
         `rows are declared with a link to ${link}, which leads to no ${told}`;
+      const unreadKind = ({ kind }: UntypedObject) => `${kind} is not a schema read here`;
       const where = (rows: LinkValue<unknown>, value: LinkValue<unknown>) =>
         writtenAs(light, { rows, field: "weight", value });
       const sameFields = joinedByAt.formula.of === "rowsJoinedWhere" ? joinedByAt.formula.same[0] : undefined;
@@ -1493,8 +1494,8 @@ describe("rows declared", () => {
 
       await expect(
         declaredBy(where(new LinkValue(aParcel.link), toTwo), aParcel, ...parcel.blobs, two),
-      ).rejects.toThrow(refusalOf(aParcel, "rows"));
-      await expect(declaredBy(where(toTwo, toTwo), two)).rejects.toThrow(refusalOf(two, "rows"));
+      ).rejects.toThrow(unreadKind(aParcel));
+      await expect(declaredBy(where(toTwo, toTwo), two)).rejects.toThrow(unreadKind(two));
       await expect(declaredBy(where(linkTo(parcels), linkTo(heldBlobs)), ...blobsOf(parcels))).rejects.toThrow(
         refusalOf(heldBlobs.formula.object, values),
       );
@@ -1505,10 +1506,10 @@ describe("rows declared", () => {
       const givenBy = (memberFunction: LinkValue<unknown>) =>
         writtenAs(parcels, { collection: linkTo(heldBlobs), function: memberFunction });
       await expect(declaredBy(givenBy(new LinkValue(aParcel.link)), ...blobsOf(heldBlobs), aParcel)).rejects.toThrow(
-        refusalOf(aParcel, "function"),
+        unreadKind(aParcel),
       );
       await expect(declaredBy(givenBy(linkTo(heldBlobs)), ...blobsOf(heldBlobs))).rejects.toThrow(
-        refusalOf(heldBlobs.formula.object, "function"),
+        unreadKind(heldBlobs.formula.object),
       );
 
       const ofSchema = (rowSchema: LinkValue<unknown>) => {

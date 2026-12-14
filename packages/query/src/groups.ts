@@ -1,11 +1,18 @@
-import { encodeObject, type SchemaObject, type TypedObject, typeNameOf, type ValueMap } from "@estoc/object";
+import {
+  encodeObject,
+  type Reader,
+  type SchemaObject,
+  type TypedObject,
+  typeNameOf,
+  type ValueMap,
+} from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, membersTold, type Rows } from "./collection.ts";
 import { DeclaredRows, distinctGroupsOf, KeptRows } from "./declared-rows.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
-import type { LinkedObjects } from "./rows-declared-at.ts";
+import { rowsAt, rowsDeclaredAt } from "./rows-declared-at.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 function requireKeyAt(rowSchema: SchemaObject, name: string): void {
@@ -25,8 +32,8 @@ function requireKeyAt(rowSchema: SchemaObject, name: string): void {
 class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsOfGroup.schema>, F> {
   static readonly schema = schema("Rows Of Group", { rows: link(), field: string() });
 
-  static async fromObject({ data }: RowsOfGroup["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
-    return rowsKeptBy(new RowsOfGroup(await linked.rowsAt(data.rows), data.field));
+  static async read({ data }: RowsOfGroup["object"], reader: Reader): Promise<Rows<ValueMap>> {
+    return rowsKeptBy(new RowsOfGroup(await rowsAt(reader, data.rows.link), data.field));
   }
 
   readonly of = "rowsOfGroup";
@@ -48,9 +55,9 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
 class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsOfEachGroup.schema>> {
   static readonly schema = schema("Rows Of Each Group", { group: link(), rows: link() });
 
-  static async fromObject({ data }: RowsOfEachGroup["object"], linked: LinkedObjects): Promise<Blobs> {
-    const rows = await linked.collectionAt(data.rows);
-    return collectionLike(rows, new RowsOfEachGroup(await linked.rowsAt(data.group), rows));
+  static async read({ data }: RowsOfEachGroup["object"], reader: Reader): Promise<Blobs> {
+    const rows = await rowsDeclaredAt(reader, data.rows.link);
+    return collectionLike(rows, new RowsOfEachGroup(await rowsAt(reader, data.group.link), rows));
   }
 
   readonly of = "rowsOfEachGroup";

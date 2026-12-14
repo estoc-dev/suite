@@ -1,9 +1,9 @@
 import { encodeObject, type LinkValue, type TypedObject, type ValueMap } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { type Blobs, Rows } from "./collection.ts";
+import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, type LinkedValue, linkedValueOf, linkTo, type VariantOf } from "./linked-objects.ts";
-import { rowMembersOf } from "./members.ts";
+import { kindOf, type VariantOf } from "./linked-objects.ts";
+import { type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
 
 /**
@@ -44,7 +44,6 @@ const rowsOrderedByKind = schema("Rows Ordered By", { rows: link(), by: array(li
 class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof rowsOrderedByKind>> {
   readonly of = "rowsOrderedBy";
   readonly rows: Rows<F>;
-  readonly members = rowMembersOf(orderedRowSchema);
   readonly by: readonly DirectedField[];
   readonly object: TypedObject<DataOf<typeof rowsOrderedByKind>>;
 
@@ -82,11 +81,12 @@ export const kindsOfOrderedRows = {
   rowsOrderedBy: kindOf(
     rowsOrderedByKind,
     ({ data }, linked) =>
-      new Rows(
+      rowsOfSharedSchema(
         new RowsOrderedBy(
           linked.rowsAt(data.rows),
           data.by.map((directedField) => linked.variantAt(directedField, directedFieldSchemas)),
         ),
+        orderedRowSchema,
       ),
     Object.values(directedFieldSchemas),
   ),
@@ -100,4 +100,4 @@ const directedFieldOf = ({ field, direction }: OrderingField): DirectedField => 
 export const rowsOrderedBy = <F extends ValueMap>(
   rows: Rows<F>,
   by: readonly OrderingField[],
-): Rows<OrderedRowData<F>> => new Rows(new RowsOrderedBy(rows, by.map(directedFieldOf)));
+): Rows<OrderedRowData<F>> => rowsOfSharedSchema(new RowsOrderedBy(rows, by.map(directedFieldOf)), orderedRowSchema);

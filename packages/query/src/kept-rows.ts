@@ -8,10 +8,11 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, set, string } from "@estoc/schema";
-import { type Blobs, type ClassOf, collectionOf, Rows } from "./collection.ts";
+import { type Blobs, type ClassOf, collectionLike, isRows, Objects, Rows } from "./collection.ts";
 import { DeclaredRows, KeptRows } from "./declared-rows.ts";
-import { inSetOrder, kindOf, type LinkedValue, linkedValueOf, linkTo } from "./linked-objects.ts";
-import { type Members, membersCommonTo } from "./members.ts";
+import type { RowsOfGroup } from "./groups.ts";
+import { kindOf } from "./linked-objects.ts";
+import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
 import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
 
@@ -54,18 +55,13 @@ const rowsUnionKind = schema("Rows Union", { rows: set(link()) });
 class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
   readonly of = "rowsUnion";
   readonly rows: readonly [Blobs, ...Blobs[]];
-  readonly members: Members;
   readonly object: TypedObject<DataOf<typeof rowsUnionKind>>;
 
   constructor(rows: readonly Blobs[]) {
     const [first, ...others] = inSetOrder(rows, (each) => each.expression.object.link);
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
-    const members = membersCommonTo([first.expression.members, ...others.map((each) => each.expression.members)]);
-    if (members === undefined)
-      throw new Error("the rows in a union are of one schema, and some of these are of another");
     super();
     this.rows = [first, ...others];
-    this.members = members;
     this.object = encodeObject(rowsUnionKind, { rows: setOf(this.rows.map((each) => linkTo(each.expression.object))) });
   }
 
@@ -82,9 +78,28 @@ class RowsUnion extends DeclaredRows<DataOf<typeof rowsUnionKind>> {
     if (first === undefined) return undefined;
     const othersTold = others.filter((each): each is Blobs => each !== undefined);
     if (othersTold.length !== others.length) return undefined;
-    const members = membersCommonTo([first.expression.members, ...othersTold.map((each) => each.expression.members)]);
-    return members === undefined ? undefined : rowsUnion([first, ...othersTold]);
+    return widestAmong([first, ...othersTold]) === undefined
+      ? undefined
+      : collectionPutTogether([first, ...othersTold]);
   }
+}
+
+/**
+ * why: rows of two schemas are not taken for objects, as a collection typed as rows of any schema holds both,
+ * and its fields would be read as those of one.
+ */
+function widestAmong(collections: readonly [Blobs, ...Blobs[]]): Blobs | undefined {
+  const widest = collections.find((each) => !(each instanceof Objects)) ?? collections.find((each) => !isRows(each));
+  if (widest !== undefined) return widest;
+  const schemas = new Set(collections.map((each) => (isRows(each) ? each.rowSchema.link : undefined)));
+  return schemas.size === 1 ? collections[0] : undefined;
+}
+
+function collectionPutTogether(rows: readonly Blobs[]): Blobs {
+  const expression = new RowsUnion(rows);
+  const widest = widestAmong(expression.rows);
+  if (widest === undefined) throw new Error("the rows in a union are of one schema, and some of these are of another");
+  return collectionLike(widest, expression);
 }
 
 function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
@@ -167,43 +182,45 @@ class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
 
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin };
 
+type RowsKept<F extends ValueMap> = RowsWhere<F> | RowsWithin<F> | RowsAtMost<F> | RowsLacking<F> | RowsOfGroup<F>;
+
+export const rowsKeptBy = <F extends ValueMap>(expression: RowsKept<F>): Rows<F> =>
+  new Rows(expression, expression.rows.rowSchema);
+
 export const kindsOfKeptRows = {
   rowsWhere: kindOf(
     rowsWhereKind,
     ({ data }, linked) =>
-      new Rows(new RowsWhere(linked.rowsAt(data.rows), data.field, linked.variantAt(data.value, valueSchemas))),
+      rowsKeptBy(new RowsWhere(linked.rowsAt(data.rows), data.field, linked.variantAt(data.value, valueSchemas))),
     Object.values(valueSchemas),
   ),
   rowsUnion: kindOf(rowsUnionKind, ({ data }, linked) =>
-    collectionOf(new RowsUnion(data.rows.map((rows) => linked.collectionAt(rows)))),
+    collectionPutTogether(data.rows.map((rows) => linked.collectionAt(rows))),
   ),
-  rowsWithin: kindOf(
-    rowsWithinKind,
-    ({ data }, linked) => new Rows(new RowsWithin(linked.rowsAt(data.rows), data.field, data.start, data.end)),
+  rowsWithin: kindOf(rowsWithinKind, ({ data }, linked) =>
+    rowsKeptBy(new RowsWithin(linked.rowsAt(data.rows), data.field, data.start, data.end)),
   ),
-  rowsAtMost: kindOf(
-    rowsAtMostKind,
-    ({ data }, linked) => new Rows(new RowsAtMost(linked.rowsAt(data.rows), data.field, data.boundField)),
+  rowsAtMost: kindOf(rowsAtMostKind, ({ data }, linked) =>
+    rowsKeptBy(new RowsAtMost(linked.rowsAt(data.rows), data.field, data.boundField)),
   ),
-  rowsLacking: kindOf(
-    rowsLackingKind,
-    ({ data }, linked) => new Rows(new RowsLacking(linked.rowsAt(data.rows), data.field)),
+  rowsLacking: kindOf(rowsLackingKind, ({ data }, linked) =>
+    rowsKeptBy(new RowsLacking(linked.rowsAt(data.rows), data.field)),
   ),
 };
 
 export const rowsWhere = <F extends ValueMap>(rows: Rows<F>, field: string, value: ComparedValue): Rows<F> =>
-  new Rows(new RowsWhere(rows, field, valueObjectOf(value)));
+  rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value)));
 
 export const rowsUnion = <C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> =>
   // why: each collection put together is of the class of `C` or narrower, and so is the class common to them,
   // which the types do not work out.
-  collectionOf(new RowsUnion(rows)) as ClassOf<C>;
+  collectionPutTogether(rows) as ClassOf<C>;
 
 export const rowsWithin = <F extends ValueMap>(rows: Rows<F>, field: string, start: number, end: number): Rows<F> =>
-  new Rows(new RowsWithin(rows, field, start, end));
+  rowsKeptBy(new RowsWithin(rows, field, start, end));
 
 export const rowsAtMost = <F extends ValueMap>(rows: Rows<F>, field: string, boundField: string): Rows<F> =>
-  new Rows(new RowsAtMost(rows, field, boundField));
+  rowsKeptBy(new RowsAtMost(rows, field, boundField));
 
 export const rowsLacking = <F extends ValueMap>(rows: Rows<F>, field: string): Rows<F> =>
-  new Rows(new RowsLacking(rows, field));
+  rowsKeptBy(new RowsLacking(rows, field));

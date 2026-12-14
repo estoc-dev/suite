@@ -1,8 +1,7 @@
 import type { Bytes, LinkValue, TypedObject, ValueMap } from "@estoc/object";
 import type { Blobs, Rows } from "./collection.ts";
 import type { RowsOfGroup } from "./groups.ts";
-import { blobsOfDeclaration, type LinkedValue } from "./linked-objects.ts";
-import type { Members } from "./members.ts";
+import { blobsOfDeclaration, type LinkedValue } from "./linked-values.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
 export const distinctGroupsOf = (groups: readonly RowsOfGroup[]): RowsOfGroup[] => [
@@ -21,7 +20,6 @@ export const distinctGroupsOf = (groups: readonly RowsOfGroup[]): RowsOfGroup[] 
  */
 export abstract class DeclaredRows<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
-  abstract readonly members: Members;
   abstract readonly object: TypedObject<D>;
   protected abstract get linkedValues(): readonly LinkedValue[];
   abstract get collectionDependencies(): readonly Blobs[];
@@ -54,12 +52,10 @@ export abstract class KeptRows<
   F extends ValueMap,
 > extends DeclaredRows<D> {
   readonly rows: Rows<F>;
-  readonly members: Members;
 
   constructor(rows: Rows<F>) {
     super();
     this.rows = rows;
-    this.members = rows.expression.members;
   }
 
   protected get linkedValues(): readonly LinkedValue[] {

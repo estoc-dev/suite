@@ -1,5 +1,5 @@
 import type { Link } from "@estoc/object";
-import type { FunctionTable, RowsExpression, RowsOfGroup } from "@estoc/query";
+import type { Blobs, FunctionTable, RowsOfGroup } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
 import { requireReadOfTables } from "./expression.ts";
@@ -27,7 +27,7 @@ export class Statement {
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
   readonly #definitions: Sql[] = [];
 
-  constructor(rows: RowsExpression, blobCount: number, functions: FunctionTable) {
+  constructor(rows: Blobs, blobCount: number, functions: FunctionTable) {
     requireReadOfTables(rows);
     this.blobCount = blobCount;
     this.functions = functions;
@@ -47,12 +47,13 @@ export class Statement {
     return table.name;
   }
 
-  nameRows(rows: RowsExpression): Sql {
-    const existingName = this.#names.get(rows.object.link);
+  nameRows(rows: Blobs): Sql {
+    const { link } = rows.expression.object;
+    const existingName = this.#names.get(link);
     if (existingName !== undefined) return existingName;
     const definition = sqlRowsOf(rows, this);
     const name = quoted(`_rows${this.#names.size}`);
-    this.#names.set(rows.object.link, name);
+    this.#names.set(link, name);
     this.#definitions.push(sql`${name} AS (${definition})`);
     return name;
   }
@@ -73,42 +74,44 @@ export class Statement {
   }
 }
 
-function sqlRowsOf(expression: RowsExpression, statement: Statement): Sql {
+function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
+  const { expression } = collection;
   switch (expression.of) {
     case "heldBlobs":
       return sqlHeldBlobs(statement);
     case "placedBlobs":
       return sqlPlacedBlobs(statement);
     case "membersOf":
-      return sqlMembersOf(expression, statement);
+      return sqlMembersOf(expression, collection, statement);
     case "rowsOfFunction":
-      return sqlRowsOfFunction(expression, statement);
+      return sqlRowsOfFunction(expression, collection, statement);
     case "linkRows":
-      return sqlLinked(expression, sqlLinkRows(expression, statement));
+      return sqlLinked(collection, sqlLinkRows(expression, statement));
     case "membersLinkedAt":
-      return sqlMembersLinkedAt(expression, statement);
+      return sqlMembersLinkedAt(expression, collection, statement);
     case "rowsUnion":
       return sqlRowsPutTogether(
         expression,
-        expression.rows.map((rows) => statement.nameRows(rows.expression)),
+        collection,
+        expression.rows.map((rows) => statement.nameRows(rows)),
         statement,
       );
     case "rowsOfEachGroup":
-      return sqlRowsPutTogether(expression, [statement.nameRows(expression.rows.expression)], statement);
+      return sqlRowsPutTogether(expression, collection, [statement.nameRows(expression.rows)], statement);
     case "rowsTaking":
-      return sqlLinked(expression, sqlRowsTaken(expression, statement));
+      return sqlLinked(collection, sqlRowsTaken(expression, statement));
     case "rowsJoinedAt":
-      return sqlLinked(expression, sqlRowsJoined(expression, statement));
+      return sqlLinked(collection, sqlRowsJoined(expression, statement));
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
-      return sqlLinked(expression, sqlRowsReached(expression, statement));
+      return sqlLinked(collection, sqlRowsReached(expression, statement));
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere":
-      return sqlLinked(expression, sqlRowsJoinedBySame(expression, statement));
+      return sqlLinked(collection, sqlRowsJoinedBySame(expression, statement));
     case "rowsOrderedBy":
-      return sqlLinked(expression, sqlRowsOrdered(expression, statement));
+      return sqlLinked(collection, sqlRowsOrdered(expression, statement));
     case "rowsUnnestedAt":
-      return sqlLinked(expression, sqlRowsUnnested(expression, statement));
+      return sqlLinked(collection, sqlRowsUnnested(expression, statement));
     case "rowsOfGroup":
       return sqlRowsOfGroup(expression, statement);
     case "rowsWhere":

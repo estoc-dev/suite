@@ -8,10 +8,10 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { type Blobs, Rows } from "./collection.ts";
+import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
-import { rowMembersOf } from "./members.ts";
+import { kindOf } from "./linked-objects.ts";
+import { type LinkedValue, linkTo } from "./linked-values.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -39,7 +39,6 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<
   readonly of = "rowsUnnestedAt";
   readonly rows: Rows<F>;
   readonly field: string;
-  readonly members = rowMembersOf(unnestedRowSchema);
   readonly object: TypedObject<DataOf<typeof rowsUnnestedAtKind>>;
 
   constructor(rows: Rows<F>, field: string) {
@@ -66,9 +65,8 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<
 export type { RowsUnnestedAt };
 
 export const kindsOfUnnestedRows = {
-  rowsUnnestedAt: kindOf(
-    rowsUnnestedAtKind,
-    ({ data }, linked) => new Rows(new RowsUnnestedAt(linked.rowsAt(data.rows), data.field)),
+  rowsUnnestedAt: kindOf(rowsUnnestedAtKind, ({ data }, linked) =>
+    rowsOfSharedSchema(new RowsUnnestedAt(linked.rowsAt(data.rows), data.field), unnestedRowSchema),
   ),
 };
 
@@ -79,4 +77,5 @@ export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extend
 export const rowsUnnestedAt = <F extends ValueMap, N extends keyof F & string>(
   rows: Rows<F>,
   field: N,
-): Rows<UnnestedRowData<F, LinkedByItemsAt<F, N>>> => new Rows(new RowsUnnestedAt(rows, field));
+): Rows<UnnestedRowData<F, LinkedByItemsAt<F, N>>> =>
+  rowsOfSharedSchema(new RowsUnnestedAt(rows, field), unnestedRowSchema);

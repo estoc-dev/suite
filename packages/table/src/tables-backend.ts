@@ -1,5 +1,5 @@
 import type { Link, SchemaObject, ValueMap } from "@estoc/object";
-import { type FunctionTable, type RowsExpression, rowSchemaOf } from "@estoc/query";
+import type { Blobs, FunctionTable, Rows } from "@estoc/query";
 import { firstBlobs, type SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -56,17 +56,17 @@ export class TablesBackend {
     ]);
   }
 
-  async rowsOf(rows: RowsExpression, blobCount: number): Promise<Row[]> {
+  async rowsOf(rows: Rows<ValueMap>, blobCount: number): Promise<Row[]> {
     const keptRows = await this.#read(rows, blobCount, sql`*`);
-    return keptRows.map((row) => rowOf(rowSchemaOf(rows.members), row));
+    return keptRows.map((row) => rowOf(rows.rowSchema, row));
   }
 
-  async rowCountOf(rows: RowsExpression, blobCount: number): Promise<number> {
+  async rowCountOf(rows: Blobs, blobCount: number): Promise<number> {
     const [counted] = await this.#read(rows, blobCount, sql`count(*) AS rowCount`);
     return counted?.rowCount as number;
   }
 
-  async #read(rows: RowsExpression, blobCount: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
+  async #read(rows: Blobs, blobCount: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
     const statement = new Statement(rows, blobCount, this.#functions);
     for (const table of statement.tables) await this.#fill(table, blobCount);
     return this.#run(statement.sqlReading(columns));

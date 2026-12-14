@@ -1,43 +1,7 @@
-import {
-  type Bytes,
-  blobsOf,
-  type Link,
-  LinkValue,
-  type SchemaObject,
-  setOf,
-  TypedObject,
-  type ValueMap,
-} from "@estoc/object";
+import { type Bytes, type Link, type LinkValue, type SchemaObject, TypedObject, type ValueMap } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
-import type { Blobs, Rows } from "./collection.ts";
+import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { MemberFunction } from "./member-functions.ts";
-import { rowSchemaOf } from "./members.ts";
-
-export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
-
-export interface LinkedValue {
-  readonly blobs: readonly Bytes<unknown>[];
-}
-
-/**
- * why: a link that an object linked to holds is taken as that link alone, such as one that rows are compared
- * with, so what it leads to is not gathered by way of the object.
- */
-export const linkedValueOf = (object: TypedObject): LinkedValue => ({ blobs: blobsOf(object) });
-
-export function blobsOfDeclaration(object: TypedObject, values: readonly LinkedValue[]): Bytes<unknown>[] {
-  const blobs = [...blobsOf(object), ...values.flatMap(({ blobs }) => blobs)];
-  return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
-}
-
-/**
- * why: held in the order and without the repeats of the set of their links, which is what their object holds,
- * so what is declared holds the same as what is read back of it.
- */
-export function inSetOrder<T>(items: readonly T[], linkOf: (item: T) => Link<unknown>): T[] {
-  const byLink = new Map(items.map((item) => [linkOf(item), item]));
-  return setOf(Array.from(byLink.keys(), (link) => new LinkValue(link))).flatMap(({ link }) => byLink.get(link) ?? []);
-}
 
 type SchemasByName = { readonly [name: string]: SchemaObject };
 
@@ -80,13 +44,10 @@ export class LinkedObjects {
     return linkedAt(this.#collections, link, "rows");
   }
 
-  /** must: ask it of collections read alone, as one declared here may be of a class wider than its members tell. */
   rowsAt(link: LinkValue<unknown>): Rows<ValueMap> {
     const collection = this.collectionAt(link);
-    rowSchemaOf(collection.expression.members);
-    // why: the members are asked and not the class, as the module of the classes reads this one as it loads. A
-    // collection read is made of the class its members tell.
-    return collection as Rows<ValueMap>;
+    requireRows(collection);
+    return collection;
   }
 
   schemaAt({ link }: LinkValue<unknown>): SchemaObject {

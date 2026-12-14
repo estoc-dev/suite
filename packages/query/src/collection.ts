@@ -1,4 +1,4 @@
-import type { Bytes, LinkValue, SetValue, TypedObject, UntypedObject, ValueMap } from "@estoc/object";
+import type { Bytes, LinkValue, SchemaObject, SetValue, TypedObject, UntypedObject, ValueMap } from "@estoc/object";
 import { Blobs, type ClassOf, type MemberOf } from "./blobs.ts";
 import type { RowsExpression } from "./expression.ts";
 import { rowsOfEachGroup, rowsOfGroup } from "./groups.ts";
@@ -176,13 +176,25 @@ export class GroupedRows<F extends ValueMap> {
   }
 }
 
-export function collectionOf(expression: RowsExpression): Blobs {
-  switch (expression.members.of) {
-    case "blobs":
-      return new Blobs(expression);
-    case "objects":
-      return new Objects(expression);
-    case "rows":
-      return new Rows(expression);
-  }
+export const membersTold = (collection: Blobs): string => {
+  if (collection instanceof Rows) return `rows of ${collection.rowSchema.title}`;
+  return collection instanceof Objects ? "objects" : "blobs";
+};
+
+export const isRows = (collection: Blobs): collection is Rows<ValueMap> => collection instanceof Rows;
+
+export function requireRows(collection: Blobs): asserts collection is Rows<ValueMap> {
+  if (!isRows(collection)) throw new Error(`the members are ${membersTold(collection)}, which hold no fields`);
+}
+
+/**
+ * why: cast, as the schema is shared by the rows of every kind alike and says that a field holds a link and not
+ * what the link leads to, which the types tell alone.
+ */
+export const rowsOfSharedSchema = <F extends ValueMap>(expression: RowsExpression, rowSchema: SchemaObject): Rows<F> =>
+  new Rows(expression, rowSchema as SchemaObject<F>);
+
+export function collectionLike(collection: Blobs, expression: RowsExpression): Blobs {
+  if (collection instanceof Rows) return new Rows(expression, collection.rowSchema);
+  return collection instanceof Objects ? new Objects(expression) : new Blobs(expression);
 }

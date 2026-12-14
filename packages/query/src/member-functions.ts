@@ -10,9 +10,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
-import { type Blobs, Objects, Rows } from "./collection.ts";
-import { blobsOfDeclaration, kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
-import { blobMembers, type Members, objectMembers, rowMembersOf } from "./members.ts";
+import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
+import { kindOf } from "./linked-objects.ts";
+import { blobsOfDeclaration, type LinkedValue, linkTo } from "./linked-values.ts";
 import { MembersOf } from "./members-of.ts";
 
 /**
@@ -21,11 +21,11 @@ import { MembersOf } from "./members-of.ts";
  * - why: a protected member, and the class of each function exported as a type alone, so the compiler takes
  *   no object written out for a function.
  * - must: a function gives among `linkedValues` each value its object links to.
+ * - must: `membersOf` refuses a collection of members that the function does not take, as what is read of a store
+ *   is of no type that tells.
  */
 abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
-  abstract readonly membersTaken: Members;
-  abstract readonly membersGiven: Members;
   abstract readonly object: TypedObject<D>;
   protected abstract get linkedValues(): readonly LinkedValue[];
 
@@ -43,8 +43,6 @@ const objectOfBlobKind = schema("Object Of Blob", {});
 
 class ObjectOfBlob extends DeclaredFunction<DataOf<typeof objectOfBlobKind>> {
   readonly of = "objectOfBlob";
-  readonly membersTaken = blobMembers;
-  readonly membersGiven = objectMembers;
   protected readonly linkedValues = [];
   readonly object = encodeObject(objectOfBlobKind, {});
 
@@ -62,15 +60,12 @@ const rowOfSchemaKind = schema("Row Of Schema", { rowSchema: link() });
 
 class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf<typeof rowOfSchemaKind>> {
   readonly of = "rowOfSchema";
-  readonly membersTaken = blobMembers;
   readonly rowSchema: SchemaObject<G>;
-  readonly membersGiven: Members;
   readonly object: TypedObject<DataOf<typeof rowOfSchemaKind>>;
 
   constructor(rowSchema: SchemaObject<G>) {
     super();
     this.rowSchema = rowSchema;
-    this.membersGiven = rowMembersOf(rowSchema);
     this.object = encodeObject(rowOfSchemaKind, { rowSchema: linkTo(rowSchema) });
   }
 
@@ -84,7 +79,7 @@ class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf
   }
 
   membersOf(collection: Blobs): Rows<G> {
-    return new Rows(new MembersOf(collection, this));
+    return new Rows(new MembersOf(collection, this), this.rowSchema);
   }
 }
 
@@ -96,8 +91,6 @@ const heldObjectOfObjectKind = schema("Held Object Of Object", {});
 
 class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObjectKind>> {
   readonly of = "heldObjectOfObject";
-  readonly membersTaken = objectMembers;
-  readonly membersGiven = rowMembersOf(heldObjectSchema);
   protected readonly linkedValues = [];
   readonly object = encodeObject(heldObjectOfObjectKind, {});
 
@@ -108,7 +101,11 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof heldObjectOfObje
   }
 
   membersOf(collection: Blobs): Rows<HeldObjectData> {
-    return new Rows(new MembersOf(collection, this));
+    if (!(collection instanceof Objects))
+      throw new Error(
+        `rows of ${heldObjectSchema.title} are given of objects, and these are ${membersTold(collection)}`,
+      );
+    return new Rows(new MembersOf(collection, this), heldObjectSchema);
   }
 }
 

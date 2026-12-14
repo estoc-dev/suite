@@ -36,7 +36,8 @@ The substrate turns bytes into values with a link and a schema, and
 carries and keeps blobs. It is shared, as a file format is: the Estoc
 Object Format is CBOR, which any CBOR decoder reads, deterministic where a
 schema reads it as fields, and it gives no meaning and no reader an
-advantage.
+advantage. It is specified in [docs/object-format.md](docs/object-format.md).
+Schemas are specified in [docs/schema.md](docs/schema.md).
 
 - `@estoc/object`: the Estoc Object Format, in CBOR, and over it objects
   and schemas. A schema is an object of a title and fields,

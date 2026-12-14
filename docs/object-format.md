@@ -2,7 +2,9 @@
 
 The Estoc Object Format is a layout of CBOR. An object consists of a
 descriptor, which is a link, and data, which can be any CBOR data item.
-The application defines how to interpret them.
+Objects with the same descriptor share one blob; the data is each object's
+own. The application defines how to interpret them. A bundle carries an
+object together with other blobs.
 
 ## 1. Blobs and links
 
@@ -30,8 +32,8 @@ The links of the object are all the digests tagged this way at any depth,
 including in map keys and the contents of other tags. Byte strings are
 opaque.
 
-The format requires no particular CBOR encoding. The link of the object
-is the digest of its bytes as written.
+The format requires no particular CBOR encoding. Two encodings of the
+same data item are two objects, each with its own link.
 
 Only an object links to other blobs. The closure of a blob is the blob and
 every blob it links to, directly or through others.
@@ -39,11 +41,14 @@ every blob it links to, directly or through others.
 ## 3. Bundles
 
 A bundle consists of one object (the root) and any set of other blobs
-(the attachments).
+(the attachments). The attachments are meant to carry blobs of the root's
+closure. The format does not require that they do, or that they carry all
+of it.
 
 A bundle is encoded as a CBOR sequence [RFC 8742]. The first item is the
-root as written. The attachments follow in any order, each encoded once
-as a byte string. A bundle file has the extension `.eof`.
+root itself, its bytes unchanged. The attachments follow in any order,
+each once, as a byte string holding its bytes. A bundle file has the
+extension `.eof`.
 
 ## 4. Example
 

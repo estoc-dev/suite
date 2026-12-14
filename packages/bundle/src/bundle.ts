@@ -1,5 +1,5 @@
-import { Bytes, type Link, UntypedObject } from "@estoc/object";
-import { encode, Tokenizer, Type } from "cborg";
+import { Bytes, type Link, objectFormat, UntypedObject } from "@estoc/object";
+import { encode, SequenceEvents } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
@@ -35,17 +35,20 @@ function checkRoot(root: Bytes<unknown>): void {
   }
 }
 
-// why: whether the value is an object is the object format's to say, once its bytes are set apart
-// from the blobs after it.
-function passValue(tokens: Tokenizer): void {
-  const token = tokens.next();
-  if (token.type.terminal) return;
-  const items = Type.equals(token.type, Type.tag)
-    ? 1
-    : Type.equals(token.type, Type.map)
-      ? token.value * 2
-      : token.value;
-  for (let item = 0; item < items; item++) passValue(tokens);
+function rootOf(file: Uint8Array): Bytes<never> {
+  try {
+    return new Bytes(file.subarray(0, objectFormat.lengthOfObjectAtStart(file)));
+  } catch (cause) {
+    throw new Error("the root of a bundle is an object", { cause });
+  }
+}
+
+const byteStringType = 2;
+const indefiniteLength = 31;
+
+// why: cbor2 writes a Node Buffer as a map of its JSON.
+function byteStringOf(bytes: Uint8Array): Uint8Array {
+  return encode(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
 }
 
 function joined(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
@@ -69,7 +72,7 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>
     if (givenLinks.has(link)) continue;
     givenLinks.add(link);
     if (link === root) rootBlob = blob;
-    else otherBlobs.push(encode(blob.bytes));
+    else otherBlobs.push(byteStringOf(blob.bytes));
   }
   if (rootBlob === undefined) throw new Error(`the blobs of a bundle hold its root, and ${root} is not among them`);
   checkRoot(rootBlob);
@@ -81,19 +84,14 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>
  * bounds what reading it takes.
  */
 export function decodeBundle(file: Uint8Array): Bundle {
-  const tokens = new Tokenizer(file, { strict: true, allowIndefinite: false });
-  try {
-    passValue(tokens);
-  } catch (cause) {
-    throw new Error("the root of a bundle is an object", { cause });
-  }
-  const root = new Bytes(file.subarray(0, tokens.pos()));
-  checkRoot(root);
+  const root = rootOf(file);
   const blobs = new Map<Link<unknown>, Bytes<unknown>>();
-  while (!tokens.done()) {
-    const token = tokens.next();
-    if (!Type.equals(token.type, Type.bytes)) throw new Error("a blob after the root is a byte string");
-    const blob = new Bytes<unknown>(token.value);
+  const events = new SequenceEvents(file.subarray(root.bytes.length), { requirePreferred: true });
+  for (let event = events.read(); event !== undefined; event = events.read()) {
+    const [type, info, value] = event;
+    if (type !== byteStringType || info === indefiniteLength)
+      throw new Error("a blob after the root is a byte string of definite length");
+    const blob = new Bytes<unknown>(value as Uint8Array);
     const { link } = blob;
     if (link === root.link || blobs.has(link)) throw new Error(`the file holds the blob ${link} twice`);
     blobs.set(link, blob);

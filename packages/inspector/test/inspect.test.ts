@@ -137,7 +137,7 @@ describe("the schema an object names", () => {
     expect(link).toBe(photo.link);
   });
 
-  it("is refused when it is an object of another kind than the schema root", async () => {
+  it("is refused when it is an object whose descriptor differs from the schema root", async () => {
     const named = objectOf(reply.link, { text: "a note" });
     const { link, message } = await refusalOf(named, reply);
     expect(link).toBe(reply.link);

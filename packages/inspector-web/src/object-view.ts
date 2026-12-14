@@ -6,7 +6,7 @@ import {
   type NamedSchema,
   type Slot,
 } from "@estoc/inspector";
-import { AbsentBlob, isValueMap, LinkValue, typeNameOf, type Value } from "@estoc/object";
+import { AbsentBlob, isValueMap, type Link, LinkValue, typeNameOf, type Value } from "@estoc/object";
 import { type Child, h, mono, muted } from "./dom.ts";
 import { linkView } from "./link-view.ts";
 import type { Reading } from "./reading.ts";
@@ -47,8 +47,17 @@ function typeCell({ field }: FieldRow): HTMLElement {
   return h("td", null, mono(typeNameOf(field)), field.optional === true && muted(" · optional"));
 }
 
-function fieldTableView({ rows, isTyped }: FieldTable): HTMLElement {
-  if (rows === undefined) return h("p", { class: "note" }, "The data is not read as fields.");
+function fieldTableView({ rows, isTyped }: FieldTable, dataLinks: readonly Link<unknown>[]): Child {
+  if (rows === undefined)
+    return [
+      h("p", { class: "note" }, "The data is not read as fields."),
+      dataLinks.length > 0 &&
+        h(
+          "ul",
+          { class: "data-links" },
+          dataLinks.map((link) => h("li", null, linkView(link))),
+        ),
+    ];
   if (rows.length === 0) return h("p", { class: "note" }, "The object has no fields.");
   return h(
     "table",
@@ -131,6 +140,6 @@ export function objectView(object: InspectedObject, reading?: Reading): HTMLElem
       h("dd", null, schemaView(object.schema, table)),
     ),
     reading !== undefined && readingView(reading),
-    fieldTableView(table),
+    fieldTableView(table, object.links.slice(1)),
   );
 }

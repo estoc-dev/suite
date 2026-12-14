@@ -105,7 +105,7 @@ describe("the schema root", () => {
     expect(() => objectFormat.decode(schemaRoot.bytes)).toThrow();
   });
 
-  it("is the schema of schemas, its closure itself alone", () => {
+  it("is the schema of schemas, and gives itself alone as its blobs", () => {
     expect(schemaRoot.title).toBe("Estoc Schema");
     expect(schemaRoot.blobs).toEqual([schemaRoot]);
     expect(schemaRoot.dataOf(login)).toEqual(loginDocument);

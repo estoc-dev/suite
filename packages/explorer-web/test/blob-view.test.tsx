@@ -2,6 +2,7 @@ import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
   Bytes,
+  digestOf,
   encodeObject,
   type Link,
   LinkValue,
@@ -167,6 +168,32 @@ describe("the view of a blob", () => {
     const refused = await viewAt(toNote.link, toNote, note, ...noteSchema.blobs);
     expect(textsOf(refused, ".head .problem")).toEqual([expect.stringMatching(/^Not a schema of Estoc Schema: /)]);
     expect(textsOf(refused, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
+  });
+
+  describe("of an object whose data is not read as fields", () => {
+    const caption = new Bytes(new TextEncoder().encode("a caption"));
+    const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
+    const album = schema("Album", { title: string() });
+    const object = new Bytes(
+      Uint8Array.from(
+        Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
+      ),
+    );
+
+    it.each([
+      ["its schema is not given", []],
+      ["its data is not a map", album.blobs],
+    ])("links to what the data links to, in its order, where %s", async (_, blobs) => {
+      const view = await viewAt(object.link, object, ...blobs);
+      expect(textsOf(view, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
+      expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
+      expect(view.querySelector("table.fields")).toBeNull();
+    });
+  });
+
+  it("lists no links apart from the fields of an object whose data is read as fields", async () => {
+    const view = await viewOf(noteSchema, { text: "a note", tags: [] });
+    expect(view.querySelector(".data-links")).toBeNull();
   });
 
   it("says that an object with no data has no fields", async () => {

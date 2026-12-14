@@ -1,4 +1,4 @@
-import { Bytes, LinkValue, ObjectValue, objectFormat, UntypedObject } from "@estoc/object";
+import { Bytes, digestOf, type Link, LinkValue, ObjectValue, objectFormat, UntypedObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
 
@@ -105,16 +105,16 @@ describe("the file of a bundle", () => {
     ["a root that is a byte string, as a blob is", helloHex, /the root of a bundle is an object/],
     ["a root cut short", rootHex.slice(0, -2), /the root of a bundle is an object/],
     [
-      "a root with an array of indefinite length",
-      `da656f663f9f${rootHex.slice(12)}ff`,
+      "a root whose array of indefinite length has no break",
+      `da656f663f9f${rootHex.slice(12)}`,
       /the root of a bundle is an object/,
     ],
     ["a blob twice", `${rootHex}${helloHex}${imageHex}${helloHex}`, `holds the blob ${hello.link} twice`],
     ["its root again as a blob", `${rootHex}${rootAsBlobHex}`, `holds the blob ${rootLink} twice`],
-    ["a blob whose length runs past the end of the file", `${rootHex}49${hexOf(image.bytes)}`, /not enough data/],
-    ["a blob cut short in its head", `${rootHex}58`, /not enough data/],
-    ["a blob under a longer head", `${rootHex}5808${hexOf(image.bytes)}`, /more bytes than necessary/],
-    ["a blob of indefinite length", `${rootHex}5f${imageHex}ff`, /indefinite length/],
+    ["a blob whose length runs past the end of the file", `${rootHex}49${hexOf(image.bytes)}`, /end of stream/],
+    ["a blob cut short in its head", `${rootHex}58`, /outside the bounds/],
+    ["a blob under a longer head", `${rootHex}5808${hexOf(image.bytes)}`, /long integer encoding/],
+    ["a blob of indefinite length", `${rootHex}5f${imageHex}ff`, /is a byte string of definite length/],
     ["an object after the root that is not in a byte string", `${rootHex}${hexOf(hello.bytes)}`, /is a byte string/],
     ["a string after the root", `${rootHex}6568656c6c6f`, /is a byte string/],
     ["an integer after the root", `${rootHex}00`, /is a byte string/],
@@ -122,6 +122,20 @@ describe("the file of a bundle", () => {
     ["a blob under a tag", `${rootHex}d82a${imageHex}`, /is a byte string/],
   ])("is refused with %s", (_, hex, reason) => {
     expect(() => decodeHex(hex)).toThrow(reason);
+  });
+
+  it.each([
+    ["an array of indefinite length", (link: string) => `9f${link}ff`],
+    ["an integer in a longer head", (link: string) => `821801${link}`],
+    ["an integer beyond 2^53", (link: string) => `821b0020000000000000${link}`],
+  ])("reads back a root whose data is %s, as it is written, with its blobs", (_, dataHex) => {
+    const linkHexOf = (link: Link<unknown>) => `da656f66215820${hexOf(digestOf(link))}`;
+    const written = new Bytes(bytesOf(`da656f663f82${linkHexOf(anything.link)}${dataHex(linkHexOf(image.link))}`));
+    expect(new UntypedObject(written).links).toEqual([anything.link, image.link]);
+    const bundle = decodeBundle(encodeBundle(written.link, [written, image]));
+    expect(bundle.root).toEqual(written);
+    expect(new UntypedObject(bundle.root).links).toEqual([anything.link, image.link]);
+    expect(bundle.get(image.link)).toEqual(image);
   });
 
   it.each<[string, Bytes<unknown>]>([

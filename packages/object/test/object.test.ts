@@ -221,6 +221,15 @@ describe("an untyped object", () => {
     expect(untypedObjectOf(blob)).toBeUndefined();
   });
 
+  it("is not taken to be absent where reading the blob fails for a reason other than its bytes", () => {
+    const blob = new Bytes(objectFormat.encode(new ObjectValue(login.link, { nonce: "fails" })));
+    vi.spyOn(objectFormat, "decode").mockImplementationOnce(() => {
+      throw new RangeError("Maximum call stack size exceeded");
+    });
+    expect(() => untypedObjectOf(blob)).toThrow(RangeError);
+    vi.restoreAllMocks();
+  });
+
   it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
     const blob = new Bytes(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
     const object = new UntypedObject(blob);

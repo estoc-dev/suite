@@ -6,7 +6,7 @@ import {
   type NamedSchema,
   type Slot,
 } from "@estoc/inspector";
-import { LinkValue, typeNameOf, type Value } from "@estoc/object";
+import { type Link, LinkValue, typeNameOf, type Value } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import type { Reading } from "./reading.ts";
 import { messageOf, quantityOf } from "./text.ts";
@@ -49,8 +49,20 @@ function typeCell({ field }: FieldRow): JSX.Element {
   );
 }
 
-function fieldTableView({ rows, isTyped }: FieldTable): JSX.Element {
-  if (rows === undefined) return <p class="note">The data is not read as fields.</p>;
+function fieldTableView({ rows, isTyped }: FieldTable, dataLinks: readonly Link<unknown>[]): JSX.Element {
+  if (rows === undefined)
+    return (
+      <>
+        <p class="note">The data is not read as fields.</p>
+        {dataLinks.length > 0 && (
+          <ul class="data-links">
+            {dataLinks.map((link) => (
+              <li>{linkView(link)}</li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
   if (rows.length === 0) return <p class="note">The object has no fields.</p>;
   return (
     <table class="fields">
@@ -145,7 +157,7 @@ export function objectView(object: InspectedObject, reading: Reading | undefined
         <dd>{schemaView(object.schema, table)}</dd>
       </dl>
       {reading !== undefined && readingView(reading)}
-      {fieldTableView(table)}
+      {fieldTableView(table, object.links.slice(1))}
     </>
   );
 }

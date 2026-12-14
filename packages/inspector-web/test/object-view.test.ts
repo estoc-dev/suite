@@ -4,6 +4,7 @@ import { inspect } from "@estoc/inspector";
 import {
   AbsentBlob,
   Bytes,
+  digestOf,
   type Link,
   ObjectValue,
   objectFormat,
@@ -85,6 +86,39 @@ describe("the view of an object", () => {
       "at" + "1763078400000 · 2025-11-14T00:00:00.000Z" + "integer",
       "seen" + "array · 1 item" + "0" + "0 · 1970-01-01T00:00:00.000Z" + "array of integer",
     ]);
+  });
+
+  describe("whose data is not read as fields", () => {
+    const photo = new Bytes(new TextEncoder().encode("a photo"));
+    const caption = new Bytes(new TextEncoder().encode("a caption"));
+    const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
+    const album = schema("Album", { title: string() });
+    const object = new Bytes(
+      Uint8Array.from(
+        Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
+      ),
+    );
+    const viewOver = async (...blobs: Bytes<unknown>[]) => {
+      const reader = new Map<Link<unknown>, Bytes<unknown>>([object, ...blobs].map((blob) => [blob.link, blob]));
+      const inspection = await inspect(object.link, reader);
+      if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
+      return objectView(inspection);
+    };
+
+    it.each([
+      ["its schema is not given", []],
+      ["its data is not a map", album.blobs],
+    ])("links to what the data links to, in its order, where %s", async (_, blobs) => {
+      const view = await viewOver(...blobs);
+      expect(textsOf(view, "section > .note")).toEqual(["The data is not read as fields."]);
+      expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
+      expect(view.querySelector("table")).toBeNull();
+    });
+  });
+
+  it("lists no links apart from its fields where the data is read as fields", async () => {
+    const view = await viewOf(schema("Note", { text: string() }), { text: "a note" });
+    expect(view.querySelector(".data-links")).toBeNull();
   });
 
   it("shows the body the page reads the object as, rendered above its fields", async () => {

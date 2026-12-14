@@ -51,10 +51,11 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
   if (blob === undefined) return { kind: "absent", link };
   const object = untypedObjectOf(blob);
   if (object === undefined) return { kind: "bytes", link, blob };
-  const found = await schemaAt(object.descriptor, reader);
-  if (!("schema" in found)) return { kind: "object", link, blob, data: undefined, links: object.links, schema: found };
-  const { data, problems } = dataRead(object, found.schema);
-  return { kind: "object", link, blob, data, links: object.links, schema: namedSchema(found.schema, problems) };
+  const schemaResult = await schemaAt(object.descriptor, reader);
+  if (!("schema" in schemaResult))
+    return { kind: "object", link, blob, data: undefined, links: object.links, schema: schemaResult };
+  const { data, problems } = dataRead(object, schemaResult.schema);
+  return { kind: "object", link, blob, data, links: object.links, schema: namedSchema(schemaResult.schema, problems) };
 }
 
 type UnreadSchema = Extract<NamedSchema, { readonly kind: "absent" | "refused" }>;

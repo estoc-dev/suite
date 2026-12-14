@@ -1,6 +1,13 @@
 import { LRUCache } from "lru-cache";
 import { Bytes, type Link } from "./link.ts";
-import { type DecodedObject, ObjectValue, objectFormat, type ValueMap } from "./object-format.ts";
+import {
+  type DecodedObject,
+  fieldsIn,
+  NotAnObject,
+  ObjectValue,
+  objectFormat,
+  type ValueMap,
+} from "./object-format.ts";
 import type { Schema } from "./schema.ts";
 
 let fieldsOfObject: (object: UntypedObject) => ValueMap;
@@ -22,7 +29,7 @@ export class UntypedObject extends Bytes<UntypedObject> {
   }
 
   static {
-    fieldsOfObject = (object) => object.#decoded.fields;
+    fieldsOfObject = (object) => fieldsIn(object.#decoded);
   }
 }
 
@@ -39,8 +46,9 @@ export function fieldsWrittenTo(schema: Schema, object: UntypedObject): ValueMap
 export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined {
   try {
     return new UntypedObject(blob);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof NotAnObject) return undefined;
+    throw error;
   }
 }
 
@@ -77,7 +85,10 @@ function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedObject {
   return object;
 }
 
-/** why: a blob names one descriptor, so whether its decoded data fits is settled once, whoever asks. */
+/**
+ * why: fields are known to fit by the identity of their map, as a decoded object, which names one descriptor,
+ * reads its fields to one map, and no two decoded objects share one.
+ */
 const validatedData = new WeakSet<ValueMap>();
 
 export function encodeObject<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): TypedObject<F> {
@@ -137,7 +148,7 @@ export function objectFitting<F extends ValueMap>(blob: Bytes<unknown>, schema: 
     return undefined;
   }
   if (schema.problemsIn(fields).length > 0) return undefined;
-  // why: the type of a blob tells what it is read as, which the object checks the blob to be.
+  // why: `schema.dataOf` has checked the descriptor and read the fields, and `schema.problemsIn` found none in them.
   return new TypedObject(blob as Bytes<TypedObject<F>>, schema);
 }
 

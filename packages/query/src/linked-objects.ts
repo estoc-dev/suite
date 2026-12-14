@@ -34,7 +34,7 @@ export class LinkedObjects {
     schemas: Iterable<SchemaObject> = [],
     functions: Iterable<MemberFunction> = [],
   ) {
-    this.#collections = new Map(Array.from(collections, (each) => [each.expression.object.link, each]));
+    this.#collections = new Map(Array.from(collections, (each) => [each.formula.object.link, each]));
     this.#objects = new Map(Array.from(objects, (each) => [each.link, each]));
     this.#schemas = new Map(Array.from(schemas, (each) => [each.link, each]));
     this.#functions = new Map(Array.from(functions, (each) => [each.object.link, each]));

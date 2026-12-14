@@ -531,7 +531,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await queryable.readsAt(snapshot).rowCountOf(receivedAndKept.rowsOf(receipt))).toBe(0);
     });
 
-    it("are put together with rows that the expression tells there, in either order, as blobs", async () => {
+    it("are put together with rows that the formula tells there, in either order, as blobs", async () => {
       const store = newStore();
       const [first, second, third] = [parcelOf({ at: 1 }), parcelOf({ at: 2 }), parcelOf({ at: 3 })];
       await hold(store, first, second, third, receiptOf(first, 10), receiptOf(third, 11));
@@ -2787,10 +2787,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("give the same row links and counts as the original declarations in another store", async () => {
       const [reads, readsOfDeclared, declarations] = [await readsOfWritten(), await readsOfWritten(), newStore()];
       async function expectReadAsDeclared(collection: Blobs) {
-        const { object, blobs } = collection.expression;
+        const { object, blobs } = collection.formula;
         await declarations.commit({ roots: [object.link], blobs: [...blobs, here, there] });
         const declared = await rowsDeclaredAt(declarations, object.link);
-        expect(declared.expression.object.link).toBe(object.link);
+        expect(declared.formula.object.link).toBe(object.link);
         const membersOf = async (readsOfStore: SnapshotReads, members: Blobs) =>
           (await readsOfStore.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();
         const given = await membersOf(reads, collection);

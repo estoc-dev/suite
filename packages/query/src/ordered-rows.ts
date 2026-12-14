@@ -28,7 +28,7 @@ export async function rowsInOrderOf<F extends ValueMap>(
   reads: SnapshotReads,
   orderedRows: Rows<OrderedRowData<F>>,
 ): Promise<TypedObject<F>[]> {
-  if (orderedRows.expression.ordering === undefined)
+  if (orderedRows.formula.ordering === undefined)
     throw new Error(`${membersTold(orderedRows)} are not those of one ordering`);
   return rowsOrderedAs(await reads.rowsOf(orderedRows), await reads.rowsOf(orderedRows.rowsLinkedAt("row")));
 }

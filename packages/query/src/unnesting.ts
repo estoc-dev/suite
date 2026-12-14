@@ -15,7 +15,7 @@ import { type LinkedValue, linkTo } from "./linked-values.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
- *   they are unnested of is told by the expression and by the types, and what `item` links to by the types alone.
+ *   they are unnested of is told by the formula and by the types, and what `item` links to by the types alone.
  * - why: an unnested row holds the index of its item as well, so two items of an array that hold the same are
  *   two rows.
  */
@@ -46,11 +46,11 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<
     super();
     this.rows = rows;
     this.field = field;
-    this.object = encodeObject(rowsUnnestedAtKind, { rows: linkTo(rows.expression.object), field });
+    this.object = encodeObject(rowsUnnestedAtKind, { rows: linkTo(rows.formula.object), field });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.expression];
+    return [this.rows.formula];
   }
 
   get collectionDependencies(): readonly Blobs[] {

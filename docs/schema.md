@@ -4,10 +4,10 @@ Estoc Schema is one way to interpret the objects of the
 [Estoc Object Format](object-format.md). A schema object describes the
 fields of a data object.
 
-Schema objects and data objects must use the core deterministic encoding of
+Both kinds are written in the core deterministic encoding of
 [RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1).
-Each schema and each data map under a given schema has one encoding
-and one link. Other encodings are not normalized.
+An object in any other encoding is neither. The same schema, or the same
+data under one schema, therefore has one link.
 
 An object that qualifies as neither kind remains an object with its links.
 
@@ -20,13 +20,13 @@ object. Its link is
 sha256:dc0e3c46d60fe76f4334340f20e5db601d2b99808564830f21dcdad5ad922d78
 ```
 
-A schema object's descriptor links to the schema root. Its data matches
-the CDDL rule `schema` [RFC 8610].
+An object is a schema object if its descriptor links to the schema root
+and its data matches the CDDL rule `schema` [RFC 8610].
 
 ```cddl
 schema = { title: tstr, fields: { * tstr => field } }
 field  = { scalar, ? optional: true }
-       / { type: "array" / "set", items: { scalar } }
+       / { "type" => "array" / "set", items: { scalar } }
 scalar = ( "type" => "link" / "bytes" / "boolean"
         // "type" => "integer", ? format: "unix-milliseconds"
         // "type" => "string", ? format: "date" )
@@ -36,14 +36,17 @@ scalar = ( "type" => "link" / "bytes" / "boolean"
   validated against it.
 - `fields` maps the name of each field to its type.
 - `format` gives a value a meaning without changing which values fit.
-  `date` means a calendar date written as an [RFC 3339 `full-date`](https://www.rfc-editor.org/rfc/rfc3339#section-5.6).
-  `unix-milliseconds` counts milliseconds since the Unix epoch.
+  A string of the format `date` is a calendar date written as an
+  [RFC 3339 `full-date`](https://www.rfc-editor.org/rfc/rfc3339#section-5.6).
+  An integer of the format `unix-milliseconds` counts milliseconds since
+  the Unix epoch.
 - A `link` field does not say what the linked blob is.
 
 ## 2. Data objects
 
-A data object's descriptor links to a schema object. Its data must be a
-map that fits the schema. A map fits exactly when all three conditions hold.
+An object is a data object if its descriptor links to a schema object
+and its data is a map that fits the schema. A map fits exactly when all
+three conditions hold.
 
 - Every key names a field of the schema.
 - Every field that is not optional is present.
@@ -57,7 +60,7 @@ map that fits the schema. A map fits exactly when all three conditions hold.
 | `string` | a text string |
 | `boolean` | `true` or `false` |
 | `array` | an array of values of the type specified by `items` |
-| `set` | an `array` whose item encodings are in strictly increasing bytewise lexicographic order |
+| `set` | an `array` whose item encodings strictly increase, bytewise |
 
 ## 3. Example
 

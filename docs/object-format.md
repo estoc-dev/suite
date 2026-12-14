@@ -1,211 +1,234 @@
 # Estoc Object Format
 
 The Estoc Object Format writes data as objects: CBOR data items that link
-to other blobs by their SHA-256 hash. It is made so that any CBOR decoder
-reads an object, any program finds the links an object holds without
-knowing what its data means, and the same data is written one way and so
+to other blobs by their SHA-256 hash. Any CBOR decoder reads an object,
+any program finds the links an object holds without knowing what its data
+means, and data that a schema reads as fields is written one way, and so
 has one link.
 
-## 1. Outline
+## 1. Reading
+
+Bytes are read in four steps, each from what the step before gives:
+
+1. **Items**: the bytes are a CBOR sequence [RFC 8742].
+2. **Object**: an item is an object, of a descriptor, data and links
+   (section 3).
+3. **Schema**: the descriptor names a schema (section 4).
+4. **Fields**: the schema reads the data as fields and validates them
+   (section 5).
+
+What a step refuses leaves the steps before it standing. An object whose
+schema is refused, or whose schema reads no fields of its data, is still
+an object, with its descriptor and its links.
+
+## 2. Blobs and links
+
+A blob is a sequence of bytes. Its link is the SHA-256 digest of those
+bytes [FIPS 180-4]. Outside CBOR, a link is written `sha256:` and the 64
+lowercase hexadecimal digits of the digest. The link of the one-byte blob
+`a` (`0x61`) is
+
+```
+sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
+```
+
+Only an object links to other blobs. The closure of a blob is the blob and
+every blob it links to, directly or through others.
+
+## 3. Objects
 
 ```cddl
 object = #6.1701799487([descriptor: link, data: any])  ; 0x656f663f, "eof?"
 link   = #6.1701799457(bstr .size 32)                  ; 0x656f6621, "eof!"
 ```
 
-- A blob is a sequence of bytes. Its link is the SHA-256 digest of those
-  bytes [FIPS 180-4].
-- An object is a blob whose bytes are, in full, one `object` above
-  [RFC 8610], in the encoding of section 4. Other blobs are not objects.
-- The descriptor names what the data is written to. The format gives data
-  no meaning: that is up to the descriptor and to the program that reads
-  it.
-- The links of an object are its descriptor and every link in its data at
-  any depth, in the keys of maps and the content of tags included. A blob
-  that is not an object holds no links. The closure of a blob is the blob
-  and every blob it links to, directly or through others.
+- An object is a data item of the shape `object` [RFC 8610]. A blob is an
+  object when its bytes are a sequence of one item, and that item is an
+  object.
+- The data is any data item. The format gives it no meaning: the schema
+  that the descriptor names reads it.
+- The links of an object are its descriptor and every tag 1701799457 in
+  its data at any depth, in the keys of maps and the content of other tags
+  included. Each of these tags holds a byte string of 32 bytes; an item
+  where one holds anything else is no object. The content of a byte string
+  is not read, even where it is CBOR.
+- An object is held to no encoding. Its link is that of its bytes as they
+  are written.
 
-The sections below add the details.
+## 4. Schemas
 
-## 2. Links as text
+The descriptor of an object names its schema.
 
-Outside CBOR, a link is written `sha256:` and the 64 lowercase hexadecimal
-digits of the digest. The link of the one-byte blob `a` (`0x61`) is
+- The schema root is the 12-byte blob `Estoc Schema` (UTF-8), which is no
+  object. An object whose descriptor is the link of the schema root is a
+  schema, and the root reads its data as a schema document.
+- Any other descriptor is the link of a schema. Where the blob it links to
+  is not a schema whose fields are a schema document, the schema is
+  refused.
 
-```
-sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
-```
+A schema document is fields of two names, and no others:
 
-## 3. Data
+- `title`: a text string. It sets apart two schemas of the same fields; no
+  data is validated against it.
+- `fields`: a map from the name of each field to a map that says what the
+  field holds:
+  - `type`: one of `link`, `bytes`, `integer`, `string`, `boolean`,
+    `array` and `set`.
+  - `items`: for an `array` or a `set`, a map of the `type` of its items,
+    which is neither of those two, and optionally their `format`. Only an
+    `array` or a `set` has items.
+  - `format`: `unix-milliseconds` for an `integer` and `date` for a
+    `string`. A format says what the values mean and validates nothing.
+    The other types have no format.
+  - `optional`: `true` where the field may be left out. An `array` or a
+    `set` is not optional, as one that holds nothing says what a field
+    left out would.
 
-Data is any CBOR data item of the generic data model
-([RFC 8949 section 2](https://www.rfc-editor.org/rfc/rfc8949#section-2)),
-and need not be a map. It holds to these rules:
+A field names no schema for what it links to, so data is validated with
+its own schema alone.
 
-- A text string, a key of a map included, is valid UTF-8.
-- A map holds no key twice.
-- Tag 1701799457 appears only as a `link`.
-- Tag 1701799487 does not appear: one object reaches another by its link.
+## 5. Fields
 
-The format reads any other tag as its number and its content, and leaves
-the content to the reader. Data is compared in the generic data model, so
-the bignum `2(h'01')` and the integer `1` are different data, and so are
-the integer `1` and the float `1.0`.
+The fields of an object are its data, read by its schema.
 
-A reader that cannot hold a value it decodes, such as an integer beyond
-the range of its numbers, refuses the object and does not read another
-value in its place.
+- The data is a map whose keys are text strings. Each value in it, at any
+  depth, is `true` or `false`, an integer, a text string, a byte string, a
+  link, an array, or a map whose keys are text strings. Data of any other
+  kind, such as a float, `null` or a tag other than that of a link, has no
+  fields.
+- The bytes of the object are, in full, the object of its descriptor and
+  fields in the core deterministic encoding of
+  [RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1).
+  An object written any other way has no fields and is not normalized, so
+  the same fields under one descriptor are one blob, with one link.
 
-## 4. Encoding
+Fields fit a schema when they hold each field that is not optional, no
+name that is not a field, and under each name a value of the type of that
+field:
 
-An object is written in the core deterministic encoding of
-[RFC 8949 section 4.2.1](https://www.rfc-editor.org/rfc/rfc8949#section-4.2.1),
-with every NaN written `f9 7e 00`. A reader refuses any other encoding and
-does not normalize it.
+| type | value |
+| --- | --- |
+| `link` | a link |
+| `bytes` | a byte string |
+| `integer` | an integer |
+| `string` | a text string |
+| `boolean` | `true` or `false` |
+| `array` | an array of values of the type of its `items` |
+| `set` | an array of values of the type of its `items`, each held once, in the order of their bytes |
 
-## 5. Bundles
+The items of a set are ordered by their bytes in the deterministic
+encoding, bytewise, as that encoding orders the keys of a map.
+
+## 6. Bundles
 
 A bundle carries blobs together, as a file or as the body of a message,
-with one object as the way in: its root. It is a CBOR sequence [RFC 8742]
-of
+with one object as the way in: its root. It is a CBOR sequence of
 
-1. the bytes of the root, and
-2. zero or more byte strings, each holding the bytes of one blob, written
-   as section 4 says.
+1. the root, and
+2. zero or more byte strings, each holding the bytes of one blob.
 
-No blob appears twice, the root included. A reader refuses a bundle whose
-first item is not an object, or that holds anything else after it.
+The bytes of the first item, as they are written, are the blob of the
+root. No blob appears twice, the root included. The order of the blobs
+after the root is free, so a bundle has no link of its own and goes by the
+link of its root. A bundle need not hold the closure of its root. A file
+that holds a bundle is named with the extension `.eof`.
 
-The order of the blobs after the root is free, so a bundle has no link of
-its own and goes by the link of its root. A bundle need not hold the
-closure of its root. A file that holds a bundle is named with the
-extension `.eof`.
-
-## 6. Versions
+## 7. Versions
 
 The format has no version number; its two tags name it. A change to which
-bytes are objects, or to what they link to, another hash included, comes
-with other tags.
+items are objects, or to what they link to, another hash included, comes
+with other tags. A change that gives a schema already written another
+meaning comes with another schema root.
 
-## 7. Examples
+## 8. Examples
 
-Each example is given in hexadecimal. The descriptor in all of them is the
-link of the 10-byte blob `descriptor` (ASCII):
+Each example is given in hexadecimal.
 
-```
-sha256:194b520dc30384b3fc233e123778835e2adc362d91c6e33015ed3db2379d7ea1
-```
+### 8.1 A schema
 
-### 7.1 An object
-
-The object of the data `{"text": "hello"}` is 57 bytes:
+The schema root `Estoc Schema` is `4573746f6320536368656d61`, and its link
+is
 
 ```
-da 656f663f                  tag 1701799487
-   82                        array of 2
-      da 656f6621            tag 1701799457
-         58 20               byte string of 32
-            194b520dc30384b3fc233e123778835e2adc362d91c6e33015ed3db2379d7ea1
-      a1                     map of 1
-         64 74657874         "text"
-         65 68656c6c6f       "hello"
+sha256:dc0e3c46d60fe76f4334340f20e5db601d2b99808564830f21dcdad5ad922d78
+```
+
+The schema of the document
+`{"title": "Note", "fields": {"text": {"type": "string"}}}` is 83 bytes:
+
+```
+da 656f663f                      tag 1701799487
+   82                            array of 2
+      da 656f6621                tag 1701799457
+         58 20                   byte string of 32
+            dc0e3c46d60fe76f4334340f20e5db601d2b99808564830f21dcdad5ad922d78
+      a2                         map of 2
+         65 7469746c65           "title"
+         64 4e6f7465             "Note"
+         66 6669656c6473         "fields"
+         a1                      map of 1
+            64 74657874          "text"
+            a1                   map of 1
+               64 74797065       "type"
+               66 737472696e67   "string"
 ```
 
 Its link is
 
 ```
-sha256:30b69e7e915bb6545eb75447fcbca6476ffe2d39a3ccd59b56b71fd1eeb5191f
+sha256:ba6f1f19d6766beb21b9e37fe2d5093e0ab881f9ac47c207a10d8f72aee3cbaa
 ```
 
-The object of the data `0` is the same 45 bytes before the data, then
-`00`, and its link is
+### 8.2 An object
+
+The object of the fields `{"text": "hello"}`, written to the schema of
+section 8.1, is 57 bytes:
 
 ```
-sha256:049a551c45f34ce4058770c07508e2e6e3882401ff948a3643507b56fbf232d4
+da 656f663f                      tag 1701799487
+   82                            array of 2
+      da 656f6621                tag 1701799457
+         58 20                   byte string of 32
+            ba6f1f19d6766beb21b9e37fe2d5093e0ab881f9ac47c207a10d8f72aee3cbaa
+      a1                         map of 1
+         64 74657874             "text"
+         65 68656c6c6f           "hello"
 ```
 
-### 7.2 Data written
-
-Each row is data and the bytes written for it, which follow the first 45
-bytes of an object above.
-
-| data | bytes |
-| --- | --- |
-| `{"text": "hello"}` | `a164746578746568656c6c6f` |
-| `0` | `00` |
-| `2^64 - 1` | `1bffffffffffffffff` |
-| `-(2^64)` | `3bffffffffffffffff` |
-| `{1: "a", "a": 1}` | `a2016161616101` |
-| `{"b": 1, "aa": 3, "a": 2}` | `a361610261620162616103` |
-| `1.0` | `f93c00` |
-| `1.5` | `f93e00` |
-| `100000.0` | `fa47c35000` |
-| `0.1` | `fb3fb999999999999a` |
-| `-0.0` | `f98000` |
-| NaN | `f97e00` |
-| `null` | `f6` |
-| `undefined` | `f7` |
-| `simple(16)` | `f0` |
-| `2(h'01')` | `c24101` |
-| `42(h'00')` | `d82a4100` |
-| a map from the link of `a` to `1` | `a1da656f66215820ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb01` |
-
-The links of the object of the last row are the descriptor and the link
-of `a`.
-
-### 7.3 Data refused
-
-A reader refuses an object whose data is written as any of these.
-
-| bytes | why |
-| --- | --- |
-| `1801` | an integer in a longer head |
-| `d9002a4100` | the number of a tag in a longer head |
-| `f810` | a simple value in two bytes |
-| `a2616201616101` | keys out of order |
-| `a262616101616201` | a longer key before a shorter one |
-| `a2616101616101` | a key held twice |
-| `9f01ff` | an array of indefinite length |
-| `7f6161ff` | a text string of indefinite length |
-| `fa3fc00000` | `1.5` in 32 bits |
-| `f97e01` | a NaN with a payload |
-| `fb7ff8000000000000` | a NaN in 64 bits |
-| `61ff` | a text string that is not UTF-8 |
-| `63eda080` | a surrogate written in UTF-8 |
-| `da656f6621581f` and 31 zero bytes | a link of 31 bytes |
-| `da656f66216161` | a link around a text string |
-| `da656f663f82da656f66215820194b520dc30384b3fc233e123778835e2adc362d91c6e33015ed3db2379d7ea1a0` | an object in data |
-
-### 7.4 Objects refused
-
-| bytes | why |
-| --- | --- |
-| the object of `0` and `00` | a byte after the object |
-| `db00000000656f663f82da656f66215820194b520dc30384b3fc233e123778835e2adc362d91c6e33015ed3db2379d7ea100` | the tag of an object in a longer head |
-| `82da656f66215820194b520dc30384b3fc233e123778835e2adc362d91c6e33015ed3db2379d7ea100` | a descriptor and data under no tag |
-| `da656f663f81da656f66215820194b520dc30384b3fc233e123778835e2adc362d91c6e33015ed3db2379d7ea1` | a descriptor without data |
-| `da656f663f826473656c6600` | a descriptor that is a text string |
-| `da656f663f825820194b520dc30384b3fc233e123778835e2adc362d91c6e33015ed3db2379d7ea100` | a descriptor that is a digest without the tag of a link |
-
-### 7.5 A bundle
-
-The object of the data `{"a": <the link of a>}`, followed by the blob `a`
-and the blob `descriptor`:
+Its link is
 
 ```
-da656f663f82da656f66215820194b520dc30384b3fc233e123778835e2adc362d91c6e33015ed3db2379d7ea1
-   a1 6161 da656f66215820ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
-41 61
-4a 64657363726970746f72
+sha256:783a20ffcf417231efaab803c6d479316350ed731e73306b78450362dabbe6ce
 ```
 
-It goes by the link of its root,
+It links to the schema, and its closure is the object, the schema and the
+schema root.
+
+### 8.3 Objects without fields
+
+Each row is the object of the first 45 bytes of section 8.2 and then the
+data given. Each links to the schema of section 8.1, and the schema reads
+no fields of it.
+
+| data | link | why |
+| --- | --- | --- |
+| `f93e00` | `sha256:d797949a5c560baa63f0fc7aa957f3b7dc8d9ef6867e7599bd567ddf965404a4` | `1.5` is no map |
+| `a17804746578746568656c6c6f` | `sha256:246860e4579de2b6b16e8fb6bb1af695d7baccdcfd94101f671e3ca7b07c9f22` | the key `"text"` gives its length in a longer head |
+
+### 8.4 A bundle
+
+The closure of the object of section 8.2, as a bundle of 155 bytes: the
+object, then the schema and the schema root as byte strings.
 
 ```
-sha256:df78757908f82025bbc295ad1dee1898cd0f1198b12bdeadd981379beabe9c8f
+da656f663f82da656f66215820ba6f1f19d6766beb21b9e37fe2d5093e0ab881f9ac47c207a10d8f72aee3cbaa
+   a164746578746568656c6c6f
+58 53 da656f663f82da656f66215820dc0e3c46d60fe76f4334340f20e5db601d2b99808564830f21dcdad5ad922d78
+      a2657469746c65644e6f7465666669656c6473a16474657874a1647479706566737472696e67
+4c 4573746f6320536368656d61
 ```
 
-and holds the closure of its root.
+It goes by the link of the object of section 8.2.
 
 ## References
 

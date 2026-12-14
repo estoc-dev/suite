@@ -1,5 +1,5 @@
 import { Bytes, encodeObject, SchemaObject, type ValueMap } from "@estoc/object";
-import { type RowsExpression, rowSchemaOf } from "@estoc/query";
+import { type Blobs, requireRows } from "@estoc/query";
 import { joined, type Sql, type SqliteConnection, type SqliteValue, sql, verbatim } from "@estoc/store/sqlite";
 import { columnNameOf, columnOf, fieldNamesOf } from "./columns.ts";
 import { valueKeptAs } from "./field-value.ts";
@@ -30,8 +30,9 @@ export const defineLinkFunctionOn = (connection: SqliteConnection): void =>
  * why: worked out in the statement, so what compares, joins at or takes the link of a row given of
  * others reads it there, as it does that of an object.
  */
-export function sqlLinked({ members }: RowsExpression, rows: Sql): Sql {
-  const rowSchema = rowSchemaOf(members);
+export function sqlLinked(collection: Blobs, rows: Sql): Sql {
+  requireRows(collection);
+  const { rowSchema } = collection;
   const fields = fieldNamesOf(rowSchema).map((fieldName) => sql`, derived.${columnOf(fieldName)}`);
   return sql`
     SELECT ${verbatim(linkFunctionName)}(${rowSchema.bytes} ${joined(fields, "")}) AS ${columnOf()}, derived.*

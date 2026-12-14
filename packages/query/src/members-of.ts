@@ -2,9 +2,9 @@ import { encodeObject, type TypedObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
+import { kindOf } from "./linked-objects.ts";
+import { type LinkedValue, linkTo } from "./linked-values.ts";
 import type { MemberFunction } from "./member-functions.ts";
-import { isWithin, type Members, membersTold } from "./members.ts";
 
 const membersOfKind = schema("Members Of", { collection: link(), function: link() });
 
@@ -12,20 +12,12 @@ export class MembersOf extends DeclaredRows<DataOf<typeof membersOfKind>> {
   readonly of = "membersOf";
   readonly collection: Blobs;
   readonly memberFunction: MemberFunction;
-  readonly members: Members;
   readonly object: TypedObject<DataOf<typeof membersOfKind>>;
 
   constructor(collection: Blobs, memberFunction: MemberFunction) {
-    const { membersTaken, membersGiven } = memberFunction;
-    const { members } = collection.expression;
-    if (!isWithin(members, membersTaken))
-      throw new Error(
-        `${membersTold(membersGiven)} are given of ${membersTold(membersTaken)}, and these are ${membersTold(members)}`,
-      );
     super();
     this.collection = collection;
     this.memberFunction = memberFunction;
-    this.members = membersGiven;
     this.object = encodeObject(membersOfKind, {
       collection: linkTo(collection.expression.object),
       function: linkTo(memberFunction.object),

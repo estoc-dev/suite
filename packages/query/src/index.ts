@@ -1,21 +1,24 @@
 export { type LinkData, linkSchema, type PlacedBlobData, placedBlobOf, placedBlobSchema } from "./blob-rows.ts";
-export type {
-  Blobs,
-  FieldGiving,
-  FieldGivingAt,
-  FieldJoinedWith,
-  FieldOrderedWith,
-  FieldTaking,
-  GroupedRows,
-  JoinedSides,
-  LinkedField,
-  MemberLinkedBy,
-  Objects,
-  OptionalField,
-  Rows,
-  SameFieldsTold,
-  TakenFields,
-  ValueComparedWith,
+export {
+  type Blobs,
+  type FieldGiving,
+  type FieldGivingAt,
+  type FieldJoinedWith,
+  type FieldOrderedWith,
+  type FieldTaking,
+  type GroupedRows,
+  isRows,
+  type JoinedSides,
+  type LinkedField,
+  type MemberLinkedBy,
+  membersTold,
+  type Objects,
+  type OptionalField,
+  type Rows,
+  requireRows,
+  type SameFieldsTold,
+  type TakenFields,
+  type ValueComparedWith,
 } from "./collection.ts";
 export type { RowsExpression } from "./expression.ts";
 export type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
@@ -47,7 +50,6 @@ export {
   type ObjectOfBlob,
   type RowOfSchema,
 } from "./member-functions.ts";
-export { blobMembers, type Members, membersTold, objectMembers, rowMembersOf, rowSchemaOf } from "./members.ts";
 export type { MembersOf } from "./members-of.ts";
 export { type FunctionName, FunctionTable, NamedFunction } from "./named-function.ts";
 export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";

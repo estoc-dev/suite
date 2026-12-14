@@ -28,8 +28,8 @@ export type ClassOf<C extends Blobs> = C[typeof classType];
  * - why: a class for members of each kind and not a type parameter of one class, as a type parameter is erased
  *   at run time: one class would hold the methods that read fields on blobs as well, and each of them would
  *   refuse blobs on its own.
- * - must: make one of an expression whose members are of the class or narrower, as the expression is asked
- *   which members it holds and the class is not.
+ * - must: make one of an expression whose members are of the class, and rows of the schema given, as the class
+ *   alone tells which members the expression gives, and nothing checks it against the expression.
  */
 export class Blobs {
   declare readonly [memberType]: Bytes<unknown>;

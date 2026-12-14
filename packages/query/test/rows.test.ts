@@ -18,7 +18,6 @@ import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
   type Blobs,
-  blobMembers,
   descending,
   type HeldObjectData,
   heldBlobs,
@@ -30,10 +29,10 @@ import {
   type LeftJoinedRowData,
   leftJoinedRowSchema,
   linkSchema,
+  membersTold,
   NamedFunction,
   type Objects,
   type OrderedRowData,
-  objectMembers,
   orderedRowSchema,
   placedBlobs,
   type Rows,
@@ -1061,12 +1060,12 @@ describe("a union of rows", () => {
   it("is of the members that each collection put together is of, where any of them are blobs or objects", () => {
     const ordered = parcels.orderedBy(ascending("at"));
     const [destinationBlobs, orderedLinks] = [parcels.blobsLinkedAt("to"), ordered.blobsLinkedAt("row")];
-    expect(destinationBlobs.union(orderedLinks).expression.members).toEqual(blobMembers);
+    expect(membersTold(destinationBlobs.union(orderedLinks))).toBe("blobs");
     expect("objectRows" in destinationBlobs.union(orderedLinks)).toBe(false);
-    expect(orderedLinks.union(destinationBlobs).expression.members).toEqual(blobMembers);
-    expect(orderedLinks.union(heldObjects).expression.members).toEqual(objectMembers);
+    expect(membersTold(orderedLinks.union(destinationBlobs))).toBe("blobs");
+    expect(membersTold(orderedLinks.union(heldObjects))).toBe("objects");
     const objectsUnited = heldObjects.union(orderedLinks.objects(), parcels);
-    expect(objectsUnited.expression.members).toEqual(objectMembers);
+    expect(membersTold(objectsUnited)).toBe("objects");
     expect("objectRows" in objectsUnited && !("rowSchema" in objectsUnited)).toBe(true);
     expectTypeOf(objectsUnited).toEqualTypeOf<Objects>();
     expectTypeOf(parcels.union(heldObjects)).toEqualTypeOf<Objects>();
@@ -1086,7 +1085,7 @@ describe("a union of rows", () => {
   it("links to those that each collection put together links to, put together as well", () => {
     const linksOfAny = heldBlobs.linkRows().union(parcels.linkRows());
     expect(linksOfAny.rowSchema).toBe(linkSchema);
-    expect(linksOfAny.rowsLinkedAt("link").expression.members).toEqual(blobMembers);
+    expect(membersTold(linksOfAny.rowsLinkedAt("link"))).toBe("blobs");
     expectTypeOf(linksOfAny.rowsLinkedAt("link")).toEqualTypeOf<Blobs>();
   });
 
@@ -1101,7 +1100,7 @@ describe("a union of rows", () => {
 describe("the blobs that rows link to under a field", () => {
   it("are the blobs there, whatever the schema says the field links to", () => {
     const destinationBlobs = parcels.blobsLinkedAt("to");
-    expect(destinationBlobs.expression.members).toEqual(blobMembers);
+    expect(membersTold(destinationBlobs)).toBe("blobs");
     expectTypeOf(destinationBlobs).toEqualTypeOf<Blobs>();
     expectTypeOf(receipts.blobsLinkedAt("parcel")).toEqualTypeOf<Blobs>();
     expect(declaredBy(destinationBlobs)).toMatchObject({
@@ -1112,7 +1111,7 @@ describe("the blobs that rows link to under a field", () => {
 
   it("are the rows that the expression tells there, though the types say the links lead to blobs", () => {
     const ordered = parcels.orderedBy(ascending("at"));
-    expect(ordered.blobsLinkedAt("row").expression.members).toEqual(parcels.expression.members);
+    expect(ordered.blobsLinkedAt("row")).toMatchObject({ rowSchema: parcel });
     expect(ordered.blobsLinkedAt("row").expression.collectionDependencies).toEqual([ordered]);
   });
 
@@ -1136,7 +1135,7 @@ describe("the collection of the rows that rows link to under a field", () => {
     const ordered = parcels.orderedBy(ascending("at"));
     const rowsOrdered = ordered.rowsLinkedAt("row");
     expectTypeOf(rowsOrdered).toEqualTypeOf<Rows<DataOf<typeof parcel>>>();
-    expect(rowsOrdered.expression.members).toEqual(parcels.expression.members);
+    expect(rowsOrdered.rowSchema).toBe(parcel);
     expect(declaredBy(rowsOrdered)).toMatchObject({
       schema: "Members Linked At",
       data: { rows: linkTo(ordered), field: "row" },
@@ -1168,7 +1167,7 @@ describe("the members read as rows", () => {
   });
 
   it("are the objects among them, of which rows of Held Object are given, and not of blobs", () => {
-    expect(heldObjects.expression.members).toEqual(objectMembers);
+    expect(membersTold(heldObjects)).toBe("objects");
     expectTypeOf(parcels.blobsLinkedAt("to").objects()).toEqualTypeOf<Objects>();
     expect(parcels.objects().objectRows().rowSchema).toBe(heldObjectSchema);
     expectTypeOf(parcels.objectRows()).toEqualTypeOf<Rows<HeldObjectData>>();
@@ -1450,17 +1449,17 @@ describe("rows declared", () => {
     it("are those declared by the object there, of each kind, read of the blobs that those give alone", async () => {
       const toThere = parcels.rowsWhere("to", linkOfBlob(new Bytes(new TextEncoder().encode("there"))));
       const ofNoFields = heldBlobs.rowsOf(schema("Nothing", {}));
-      for (const { expression } of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
+      for (const declared of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
+        const { expression } = declared;
         const read = await rowsDeclaredAt(readerOf(...expression.blobs), expression.object.link);
         expect(read.expression).not.toBe(expression);
         expect(read.expression.constructor).toBe(expression.constructor);
-        // why: compared by link and not as equal, as a collection read is of the class its members tell, which
-        // may be narrower than the one it was declared as and hold the schema of its rows beside.
+        expect(read.constructor).toBe(declared.constructor);
+        // why: compared by link and not as equal, as equality walks again the whole of what each is declared of,
+        // which takes longer than a test is given.
         expect(read.expression.object.link).toBe(expression.object.link);
-        expect(read.expression.members).toEqual(expression.members);
-        expect("objectRows" in read).toBe(expression.members.of !== "blobs");
         expect("rowSchema" in read ? read.rowSchema : undefined).toEqual(
-          expression.members.of === "rows" ? expression.members.rowSchema : undefined,
+          "rowSchema" in declared ? declared.rowSchema : undefined,
         );
         expect(read.expression.collectionDependencies.map((rows) => rows.expression.object.link)).toEqual(
           expression.collectionDependencies.map((rows) => rows.expression.object.link),

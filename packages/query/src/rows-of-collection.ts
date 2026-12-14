@@ -1,10 +1,10 @@
 import { encodeObject, type LinkValue, type SchemaObject, type TypedObject, type ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type LinkData, linkSchema } from "./blob-rows.ts";
-import { type Blobs, type MemberOf, Rows } from "./collection.ts";
+import { type Blobs, type MemberOf, Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
-import { type Members, rowMembersOf } from "./members.ts";
+import { kindOf } from "./linked-objects.ts";
+import { type LinkedValue, linkTo } from "./linked-values.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
 
@@ -37,7 +37,6 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>>
   readonly of = "rowsOfFunction";
   readonly name: string;
   readonly rowSchema: SchemaObject;
-  readonly members: Members;
   readonly object: TypedObject<DataOf<typeof rowsOfFunctionKind>>;
 
   constructor(collection: Blobs, name: string, rowSchema: SchemaObject) {
@@ -45,7 +44,6 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof rowsOfFunctionKind>>
     super(collection);
     this.name = name;
     this.rowSchema = rowSchema;
-    this.members = rowMembersOf(rowSchema);
     this.object = encodeObject(rowsOfFunctionKind, {
       collection: linkTo(collection.expression.object),
       name,
@@ -63,7 +61,6 @@ const linkRowsKind = schema("Link Rows", { collection: link() });
 /** why: a row for each member, so that a collection of members that hold no fields is ordered and joined by the link. */
 class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
   readonly of = "linkRows";
-  readonly members = rowMembersOf(linkSchema);
   readonly object: TypedObject<DataOf<typeof linkRowsKind>>;
 
   constructor(collection: Blobs) {
@@ -83,16 +80,17 @@ class LinkRows extends RowsOfCollection<DataOf<typeof linkRowsKind>> {
 export type { LinkRows, RowsOfFunction };
 
 export const kindsOfRowsOfCollection = {
-  rowsOfFunction: kindOf(
-    rowsOfFunctionKind,
-    ({ data }, linked) =>
-      new Rows(new RowsOfFunction(linked.collectionAt(data.collection), data.name, linked.schemaAt(data.rowSchema))),
+  rowsOfFunction: kindOf(rowsOfFunctionKind, ({ data }, linked) => {
+    const rowSchema = linked.schemaAt(data.rowSchema);
+    return new Rows(new RowsOfFunction(linked.collectionAt(data.collection), data.name, rowSchema), rowSchema);
+  }),
+  linkRows: kindOf(linkRowsKind, ({ data }, linked) =>
+    rowsOfSharedSchema(new LinkRows(linked.collectionAt(data.collection)), linkSchema),
   ),
-  linkRows: kindOf(linkRowsKind, ({ data }, linked) => new Rows(new LinkRows(linked.collectionAt(data.collection)))),
 };
 
 export const rowsOfFunction = <G extends ValueMap>(collection: Blobs, { name, rows }: NamedFunction<G>): Rows<G> =>
-  new Rows(new RowsOfFunction(collection, name, rows));
+  new Rows(new RowsOfFunction(collection, name, rows), rows);
 
 export const linkRows = <C extends Blobs>(collection: C): Rows<LinkData<MemberOf<C>>> =>
-  new Rows(new LinkRows(collection));
+  rowsOfSharedSchema(new LinkRows(collection), linkSchema);

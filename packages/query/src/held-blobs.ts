@@ -5,13 +5,11 @@ import { type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
 import { Blobs, type Objects, Rows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
 import { kindOf } from "./linked-objects.ts";
-import { blobMembers, rowMembersOf } from "./members.ts";
 
 const heldBlobsKind = schema("Held Blobs", {});
 
 class HeldBlobs extends DeclaredRows<DataOf<typeof heldBlobsKind>> {
   readonly of = "heldBlobs";
-  readonly members = blobMembers;
 
   protected readonly linkedValues = [];
   readonly collectionDependencies = [];
@@ -26,7 +24,6 @@ const placedBlobsKind = schema("Placed Blobs", {});
 
 class PlacedBlobs extends DeclaredRows<DataOf<typeof placedBlobsKind>> {
   readonly of = "placedBlobs";
-  readonly members = rowMembersOf(placedBlobSchema);
 
   protected readonly linkedValues = [];
   readonly collectionDependencies = [];
@@ -50,7 +47,7 @@ export const heldBlobs: Blobs = new Blobs(new HeldBlobs());
  * must: take no blob for an object of the schema it names, nor for one of the store's own, since anyone
  * can send a bundle with any blob in it.
  */
-export const placedBlobs: Rows<PlacedBlobData> = new Rows(new PlacedBlobs());
+export const placedBlobs: Rows<PlacedBlobData> = new Rows(new PlacedBlobs(), placedBlobSchema);
 
 /**
  * must: take no object for one that fits the schema it names, nor for one of the store's own, since
@@ -62,5 +59,5 @@ export const recordedStatements: Blobs = heldBlobs.rowsOf(recordSchema).blobsLin
 
 export const kindsOfHeldBlobs = {
   heldBlobs: kindOf(heldBlobsKind, () => new Blobs(new HeldBlobs())),
-  placedBlobs: kindOf(placedBlobsKind, () => new Rows(new PlacedBlobs())),
+  placedBlobs: kindOf(placedBlobsKind, () => new Rows(new PlacedBlobs(), placedBlobSchema)),
 };

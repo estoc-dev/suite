@@ -1,9 +1,10 @@
 import { encodeObject, type SchemaObject, type TypedObject, typeNameOf, type ValueMap } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import { type Blobs, type ClassOf, collectionOf, Rows } from "./collection.ts";
+import { type Blobs, type ClassOf, collectionLike, membersTold, type Rows } from "./collection.ts";
 import { DeclaredRows, distinctGroupsOf, KeptRows } from "./declared-rows.ts";
-import { kindOf, type LinkedValue, linkTo } from "./linked-objects.ts";
-import { type Members, membersTold } from "./members.ts";
+import { rowsKeptBy } from "./kept-rows.ts";
+import { kindOf } from "./linked-objects.ts";
+import { type LinkedValue, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -46,18 +47,16 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
   readonly of = "rowsOfEachGroup";
   readonly group: Rows<F>;
   readonly rows: Blobs;
-  readonly members: Members;
   readonly object: TypedObject<DataOf<typeof rowsOfEachGroupKind>>;
 
   constructor(group: Rows<F>, rows: Blobs) {
     if (group.expression.of !== "rowsOfGroup")
       throw new Error(
-        `rows are given of each group, and ${membersTold(group.expression.members)} that are those of no group are told for it`,
+        `rows are given of each group, and ${membersTold(group)} that are those of no group are told for it`,
       );
     super();
     this.group = group;
     this.rows = rows;
-    this.members = rows.expression.members;
     this.object = encodeObject(rowsOfEachGroupKind, {
       group: linkTo(group.expression.object),
       rows: linkTo(rows.expression.object),
@@ -84,18 +83,18 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf
 export type { RowsOfEachGroup, RowsOfGroup };
 
 export const kindsOfGroupRows = {
-  rowsOfGroup: kindOf(
-    rowsOfGroupKind,
-    ({ data }, linked) => new Rows(new RowsOfGroup(linked.rowsAt(data.rows), data.field)),
+  rowsOfGroup: kindOf(rowsOfGroupKind, ({ data }, linked) =>
+    rowsKeptBy(new RowsOfGroup(linked.rowsAt(data.rows), data.field)),
   ),
-  rowsOfEachGroup: kindOf(rowsOfEachGroupKind, ({ data }, linked) =>
-    collectionOf(new RowsOfEachGroup(linked.rowsAt(data.group), linked.collectionAt(data.rows))),
-  ),
+  rowsOfEachGroup: kindOf(rowsOfEachGroupKind, ({ data }, linked) => {
+    const rows = linked.collectionAt(data.rows);
+    return collectionLike(rows, new RowsOfEachGroup(linked.rowsAt(data.group), rows));
+  }),
 };
 
 export const rowsOfGroup = <F extends ValueMap>(rows: Rows<F>, field: string): Rows<F> =>
-  new Rows(new RowsOfGroup(rows, field));
+  rowsKeptBy(new RowsOfGroup(rows, field));
 
 export const rowsOfEachGroup = <F extends ValueMap, C extends Blobs>(group: Rows<F>, rows: C): ClassOf<C> =>
   // why: the members are those given of a group, which are of the class of `C` or narrower.
-  collectionOf(new RowsOfEachGroup(group, rows)) as ClassOf<C>;
+  collectionLike(rows, new RowsOfEachGroup(group, rows)) as ClassOf<C>;

@@ -32,7 +32,6 @@ import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   ascending,
   type Blobs,
-  blobMembers,
   descending,
   FunctionTable,
   type HeldObjectData,
@@ -41,6 +40,7 @@ import {
   joinedRowSchema,
   leftJoinedRowSchema,
   linkSchema,
+  membersTold,
   NamedFunction,
   type OrderingField,
   orderedRowSchema,
@@ -508,7 +508,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await hold(store, parcelOf({ at: 1 }), parcelOf({ at: 2 }), parcelOf({ at: 3, to: toThere }));
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
       const destinationBlobs = parcels.blobsLinkedAt("to");
-      expect(destinationBlobs.expression.members).toEqual(blobMembers);
+      expect(membersTold(destinationBlobs)).toBe("blobs");
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(destinationBlobs.linkRows()))).toEqual(
         sortedLinksOf([linkRowOf(toHere), linkRowOf(toThere)]),
       );

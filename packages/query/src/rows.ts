@@ -25,7 +25,6 @@ import {
   rowsLeftJoinedWhere,
 } from "./joins.ts";
 import { rowsAtMost, rowsLacking, rowsWhere, rowsWithin } from "./kept-rows.ts";
-import { rowSchemaOf } from "./members.ts";
 import { Objects } from "./objects.ts";
 import { type OrderedRowData, type OrderingField, rowsOrderedBy } from "./ordering.ts";
 import { linkedRowsAt, membersLinkedAt, rowsTaking } from "./taken-fields.ts";
@@ -37,11 +36,9 @@ export class Rows<out F extends ValueMap> extends Objects {
   declare readonly [classType]: Rows<F>;
   readonly rowSchema: SchemaObject<F>;
 
-  constructor(expression: RowsExpression) {
+  constructor(expression: RowsExpression, rowSchema: SchemaObject<F>) {
     super(expression);
-    // why: the methods here work out the types of the fields, and the expression has no type parameter that
-    // holds them.
-    this.rowSchema = rowSchemaOf(expression.members) as SchemaObject<F>;
+    this.rowSchema = rowSchema;
   }
 
   rowsTaking<G extends ValueMap>(
@@ -111,8 +108,9 @@ export class Rows<out F extends ValueMap> extends Objects {
   }
 
   /**
-   * - why: blobs whatever the schema says the field links to, as a stranger writes an object that links to
-   *   any blob under any field. The members are told as rows by `rowsLinkedAt`, where the expression tells them.
+   * - why: typed as blobs whatever the schema says the field links to, as a stranger writes an object that
+   *   links to any blob under any field. Where the expression tells which rows are there, the collection is
+   *   of their class, and `rowsLinkedAt` types it so.
    * - must: take no object linked to for the store's own because the rows are, since a statement that
    *   the store recorded may link to what a stranger sent. Where it has to be a statement of the
    *   store, ask whether a Record links to it.
@@ -122,7 +120,7 @@ export class Rows<out F extends ValueMap> extends Objects {
   }
 
   rowsLinkedAt<N extends FieldGiving<F, LinkValue<Bytes<unknown>>>>(field: N): CollectionOf<MemberLinkedBy<F[N]>> {
-    // why: the class is of the members the expression tells there, and the types tell them of the field.
+    // why: the class is that of the rows the expression tells there, and the types tell them of the field.
     return linkedRowsAt(this, field) as CollectionOf<MemberLinkedBy<F[N]>>;
   }
 }

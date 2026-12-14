@@ -8,10 +8,10 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, optional, schema, set, string } from "@estoc/schema";
-import { type Blobs, type MemberOf, Rows } from "./collection.ts";
+import { type Blobs, type MemberOf, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import { inSetOrder, kindOf, type LinkedObjects, type LinkedValue, linkedValueOf, linkTo } from "./linked-objects.ts";
-import { rowMembersOf } from "./members.ts";
+import { kindOf, type LinkedObjects } from "./linked-objects.ts";
+import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -59,7 +59,6 @@ const rowsJoinedAtKind = schema("Rows Joined At", { left: link(), field: string(
 class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<typeof rowsJoinedAtKind>, F, Blobs> {
   readonly of = "rowsJoinedAt";
   readonly field: string;
-  readonly members = rowMembersOf(joinedRowSchema);
   readonly object: TypedObject<DataOf<typeof rowsJoinedAtKind>>;
 
   constructor(left: Rows<F>, field: string, right: Blobs) {
@@ -85,7 +84,6 @@ const rowsJoinedAtClosureOfKind = schema("Rows Joined At Closure Of", { left: li
 abstract class RowsReached<F extends ValueMap> extends DeclaredRows<DataOf<typeof rowsJoinedAtLinksOfKind>> {
   readonly left: Rows<F>;
   readonly field: string;
-  readonly members = rowMembersOf(joinedRowSchema);
   readonly object: TypedObject<DataOf<typeof rowsJoinedAtLinksOfKind>>;
 
   constructor(kind: SchemaObject<DataOf<typeof rowsJoinedAtLinksOfKind>>, left: Rows<F>, field: string) {
@@ -189,7 +187,6 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
 
 class RowsJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = ValueMap> extends RowsJoinedBySame<F, G> {
   readonly of = "rowsJoinedWhere";
-  readonly members = rowMembersOf(joinedRowSchema);
 
   constructor(left: Rows<F>, right: Rows<G>, same: readonly SameFields[]) {
     super(rowsJoinedWhereKind, left, right, same);
@@ -198,7 +195,6 @@ class RowsJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = ValueM
 
 class RowsLeftJoinedWhere<F extends ValueMap = ValueMap, G extends ValueMap = ValueMap> extends RowsJoinedBySame<F, G> {
   readonly of = "rowsLeftJoinedWhere";
-  readonly members = rowMembersOf(leftJoinedRowSchema);
 
   constructor(left: Rows<F>, right: Rows<G>, same: readonly SameFields[]) {
     super(rowsLeftJoinedWhereKind, left, right, same);
@@ -211,32 +207,33 @@ const sameFieldsAt = (linked: LinkedObjects, same: readonly LinkValue<unknown>[]
   same.map((sameFields) => linked.objectAt(sameFields, sameFieldsSchema));
 
 export const kindsOfJoinedRows = {
-  rowsJoinedAt: kindOf(
-    rowsJoinedAtKind,
-    ({ data }, linked) =>
-      new Rows(new RowsJoinedAt(linked.rowsAt(data.left), data.field, linked.collectionAt(data.right))),
+  rowsJoinedAt: kindOf(rowsJoinedAtKind, ({ data }, linked) =>
+    rowsOfSharedSchema(
+      new RowsJoinedAt(linked.rowsAt(data.left), data.field, linked.collectionAt(data.right)),
+      joinedRowSchema,
+    ),
   ),
-  rowsJoinedAtLinksOf: kindOf(
-    rowsJoinedAtLinksOfKind,
-    ({ data }, linked) => new Rows(new RowsJoinedAtLinksOf(linked.rowsAt(data.left), data.field)),
+  rowsJoinedAtLinksOf: kindOf(rowsJoinedAtLinksOfKind, ({ data }, linked) =>
+    rowsOfSharedSchema(new RowsJoinedAtLinksOf(linked.rowsAt(data.left), data.field), joinedRowSchema),
   ),
-  rowsJoinedAtClosureOf: kindOf(
-    rowsJoinedAtClosureOfKind,
-    ({ data }, linked) => new Rows(new RowsJoinedAtClosureOf(linked.rowsAt(data.left), data.field)),
+  rowsJoinedAtClosureOf: kindOf(rowsJoinedAtClosureOfKind, ({ data }, linked) =>
+    rowsOfSharedSchema(new RowsJoinedAtClosureOf(linked.rowsAt(data.left), data.field), joinedRowSchema),
   ),
   rowsJoinedWhere: kindOf(
     rowsJoinedWhereKind,
     ({ data }, linked) =>
-      new Rows(
+      rowsOfSharedSchema(
         new RowsJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
+        joinedRowSchema,
       ),
     [sameFieldsSchema],
   ),
   rowsLeftJoinedWhere: kindOf(
     rowsLeftJoinedWhereKind,
     ({ data }, linked) =>
-      new Rows(
+      rowsOfSharedSchema(
         new RowsLeftJoinedWhere(linked.rowsAt(data.left), linked.rowsAt(data.right), sameFieldsAt(linked, data.same)),
+        leftJoinedRowSchema,
       ),
     [sameFieldsSchema],
   ),
@@ -246,26 +243,28 @@ export const rowsJoinedAt = <F extends ValueMap, R extends Blobs>(
   left: Rows<F>,
   field: string,
   right: R,
-): Rows<JoinedRowData<F, MemberOf<R>>> => new Rows(new RowsJoinedAt(left, field, right));
+): Rows<JoinedRowData<F, MemberOf<R>>> => rowsOfSharedSchema(new RowsJoinedAt(left, field, right), joinedRowSchema);
 
 export const rowsJoinedAtLinksOf = <F extends ValueMap>(
   left: Rows<F>,
   field: string,
-): Rows<JoinedRowData<F, unknown>> => new Rows(new RowsJoinedAtLinksOf(left, field));
+): Rows<JoinedRowData<F, unknown>> => rowsOfSharedSchema(new RowsJoinedAtLinksOf(left, field), joinedRowSchema);
 
 export const rowsJoinedAtClosureOf = <F extends ValueMap>(
   left: Rows<F>,
   field: string,
-): Rows<JoinedRowData<F, unknown>> => new Rows(new RowsJoinedAtClosureOf(left, field));
+): Rows<JoinedRowData<F, unknown>> => rowsOfSharedSchema(new RowsJoinedAtClosureOf(left, field), joinedRowSchema);
 
 export const rowsJoinedWhere = <F extends ValueMap, G extends ValueMap>(
   left: Rows<F>,
   right: Rows<G>,
   same: readonly SameFields[],
-): Rows<JoinedRowData<F, TypedObject<G>>> => new Rows(new RowsJoinedWhere(left, right, same));
+): Rows<JoinedRowData<F, TypedObject<G>>> =>
+  rowsOfSharedSchema(new RowsJoinedWhere(left, right, same), joinedRowSchema);
 
 export const rowsLeftJoinedWhere = <F extends ValueMap, G extends ValueMap>(
   left: Rows<F>,
   right: Rows<G>,
   same: readonly SameFields[],
-): Rows<LeftJoinedRowData<F, TypedObject<G>>> => new Rows(new RowsLeftJoinedWhere(left, right, same));
+): Rows<LeftJoinedRowData<F, TypedObject<G>>> =>
+  rowsOfSharedSchema(new RowsLeftJoinedWhere(left, right, same), leftJoinedRowSchema);

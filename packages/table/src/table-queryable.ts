@@ -34,13 +34,13 @@ export class TableQueryable implements Queryable {
     const { blobCount } = snapshot;
     return {
       rowsOf: (rows) => this.#rowsAmongFirst(blobCount, rows),
-      rowCountOf: ({ expression }) => this.#backend.rowCountOf(expression, blobCount),
+      rowCountOf: (rows) => this.#backend.rowCountOf(rows, blobCount),
     };
   }
 
   async #rowsAmongFirst<F extends ValueMap>(blobCount: number, rowsRead: Rows<F>): Promise<TypedObject<F>[]> {
     const { rowSchema } = rowsRead;
-    const rows = await this.#backend.rowsOf(rowsRead.expression, blobCount);
+    const rows = await this.#backend.rowsOf(rowsRead, blobCount);
     return rows.map(({ source, data }) => {
       const row = encodeObject(rowSchema, rowSchema.validate(data));
       if (row.link !== source) throw new Error(`the row kept under ${source} is another object`);

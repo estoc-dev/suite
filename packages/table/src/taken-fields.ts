@@ -1,4 +1,4 @@
-import type { RowsExpression, TakenField } from "@estoc/query";
+import type { Blobs, RowsExpression, TakenField } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOfMembers } from "./columns.ts";
 import type { Statement } from "./statement.ts";
@@ -24,7 +24,7 @@ function columnsTakenBy(expression: RowsTaken, takenField: TakenField): Sql[] {
   if (rowsLinked === undefined) return [columnTaken];
   return [
     columnTaken,
-    ...fieldNamesOfMembers(rowsLinked.expression.members).map(
+    ...fieldNamesOfMembers(rowsLinked).map(
       (fieldName) => sql`read.${columnOf(...fieldNames, fieldName)} AS ${columnOf(rowField, fieldName)}`,
     ),
   ];
@@ -36,19 +36,19 @@ export function sqlRowsTaken(expression: RowsTaken, statement: Statement): Sql {
     ...statement.keysOf(expression.groupsRead, verbatim("read")),
   ];
   // why: a row is the object its fields are written to, so rows that hold the same under each field are one row.
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows.expression)} read`;
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows)} read`;
 }
 
 type MembersLinkedAt = Extract<RowsExpression, { readonly of: "membersLinkedAt" }>;
 
-export function sqlMembersLinkedAt(expression: MembersLinkedAt, statement: Statement): Sql {
+export function sqlMembersLinkedAt(expression: MembersLinkedAt, collection: Blobs, statement: Statement): Sql {
   const { field } = expression;
   const columns = [
     sql`read.${columnOf(field)} AS ${columnOf()}`,
-    ...fieldNamesOfMembers(expression.members).map(
+    ...fieldNamesOfMembers(collection).map(
       (fieldName) => sql`read.${columnOf(field, fieldName)} AS ${columnOf(fieldName)}`,
     ),
     ...statement.keysOf(expression.groupsRead, verbatim("read")),
   ];
-  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows.expression)} read`;
+  return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(expression.rows)} read`;
 }

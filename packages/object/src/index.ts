@@ -1,4 +1,4 @@
-export { type CborValue, cborSequenceIn } from "./cbor.ts";
+export { byteStringIn, type CborItem, cborSequenceIn } from "./cbor.ts";
 export { Closure } from "./closure.ts";
 export {
   type Field,
@@ -28,7 +28,7 @@ export {
   untypedObjectOf,
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";
-export { encodeSchema, readSchemaOf, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
+export { encodeSchema, RefusedSchema, readSchemaOf, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
 export {
   hasLoneSurrogate,

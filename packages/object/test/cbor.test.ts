@@ -1,9 +1,9 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { Tag } from "cbor2";
 import { describe, expect, it } from "vitest";
-import { bytesReadFor, CborMap, cborSequenceIn } from "../src/cbor.ts";
+import { byteStringIn, bytesReadFor, CborMap, cborSequenceIn, valueIn } from "../src/cbor.ts";
 
-const sequenceOfHex = (hex: string) => cborSequenceIn(hexToBytes(hex));
+const sequenceOfHex = (hex: string) => cborSequenceIn(hexToBytes(hex))?.map(valueIn);
 
 describe("a CBOR sequence", () => {
   it("is read of no bytes, as no items", () => {
@@ -38,6 +38,18 @@ describe("a CBOR sequence", () => {
     ["an item after one that is not read", "011c"],
   ])("is not read of %s", (_, hex) => {
     expect(sequenceOfHex(hex)).toBeUndefined();
+  });
+});
+
+describe("the byte string of an item", () => {
+  it("is the bytes of an item that is a byte string, in any head or in chunks", () => {
+    const items = cborSequenceIn(hexToBytes("420102580201025f41014102ff")) ?? [];
+    expect(items.map(byteStringIn)).toEqual([Uint8Array.of(1, 2), Uint8Array.of(1, 2), Uint8Array.of(1, 2)]);
+  });
+
+  it("is none for an item of another type", () => {
+    const items = cborSequenceIn(hexToBytes("6161814101c14101")) ?? [];
+    expect(items.map(byteStringIn)).toEqual([undefined, undefined, undefined]);
   });
 });
 

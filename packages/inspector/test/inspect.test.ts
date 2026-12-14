@@ -6,6 +6,7 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
+  type Reader,
   schemaRoot,
   type ValueMap,
 } from "@estoc/object";
@@ -149,6 +150,15 @@ describe("the schema an object names", () => {
     const { link, message } = await refusalOf(objectOf(float.link, { text: "a note" }), float);
     expect(link).toBe(float.link);
     expect(message).toContain("#/fields/value/type: not one of");
+  });
+
+  it("is not refused when the reader fails as it reads it: the inspection fails, and reads the data once the reader gives it", async () => {
+    const closed = new Error("the channel closed before the reply");
+    const reader = readerOf(note, ...noteSchema.blobs);
+    let reads = 0;
+    const closing: Reader = { get: (link) => (++reads === 2 ? Promise.reject(closed) : reader.get(link)) };
+    await expect(inspect(note.link, closing)).rejects.toBe(closed);
+    expect(await inspect(note.link, closing)).toMatchObject({ kind: "object", data: note.data });
   });
 });
 

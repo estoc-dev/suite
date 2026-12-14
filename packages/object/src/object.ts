@@ -1,5 +1,5 @@
 import { LRUCache } from "lru-cache";
-import type { CborValue } from "./cbor.ts";
+import type { CborItem } from "./cbor.ts";
 import { Bytes, type Link } from "./link.ts";
 import { DecodedObject, decodedObjectIn, fieldsIn, objectFormat } from "./object-format.ts";
 import type { Schema } from "./schema.ts";
@@ -49,8 +49,8 @@ export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined
   return decodedBlobOf(blob) === undefined ? undefined : new UntypedObject(blob);
 }
 
-export function untypedObjectIn(value: CborValue): UntypedObject | undefined {
-  const decoded = decodedObjectIn(value);
+export function untypedObjectIn(item: CborItem): UntypedObject | undefined {
+  const decoded = decodedObjectIn(item);
   return decoded === undefined ? undefined : new UntypedObject(decoded);
 }
 

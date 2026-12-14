@@ -1,4 +1,4 @@
-import { Bytes, cborSequenceIn, type Link, UntypedObject, untypedObjectIn } from "@estoc/object";
+import { Bytes, byteStringIn, cborSequenceIn, type Link, UntypedObject, untypedObjectIn } from "@estoc/object";
 import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
@@ -76,12 +76,13 @@ export function decodeBundle(file: Uint8Array): Bundle {
   const items = cborSequenceIn(file);
   if (items === undefined) throw new Error("a bundle is a CBOR sequence");
   const [first, ...rest] = items;
-  const root = untypedObjectIn(first);
+  const root = first === undefined ? undefined : untypedObjectIn(first);
   if (root === undefined) throw new Error("the root of a bundle is an object");
   const blobs = new Map<Link<unknown>, Bytes<unknown>>();
   for (const item of rest) {
-    if (!(item instanceof Uint8Array)) throw new Error("a blob after the root is a byte string");
-    const blob = new Bytes<unknown>(item);
+    const bytes = byteStringIn(item);
+    if (bytes === undefined) throw new Error("a blob after the root is a byte string");
+    const blob = new Bytes<unknown>(bytes);
     const { link } = blob;
     if (link === root.link || blobs.has(link)) throw new Error(`the file holds the blob ${link} twice`);
     blobs.set(link, blob);

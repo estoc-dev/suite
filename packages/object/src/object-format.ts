@@ -1,5 +1,5 @@
 import { Tag } from "cbor2";
-import { bytesReadFor, CborMap, type CborValue, cborSequenceIn } from "./cbor.ts";
+import { bytesReadFor, type CborItem, CborMap, type CborValue, cborSequenceIn, valueIn } from "./cbor.ts";
 import type { Link } from "./link.ts";
 import { LinkValue, ObjectValue, type ValueMap } from "./value.ts";
 import { bytesOf, cborMapOf, cborValueOf, dataMapOf, linkOf, linkTag, objectTag } from "./value-encoding.ts";
@@ -92,14 +92,15 @@ export function fieldsIn(object: DecodedObject): ValueMap {
   return fieldsOfDecoded(object);
 }
 
-export function decodedObjectIn(value: CborValue): DecodedObject | undefined {
-  const object = objectIn(value);
+export function decodedObjectIn(item: CborItem): DecodedObject | undefined {
+  const object = objectIn(valueIn(item));
   return object === undefined ? undefined : new DecodedObject(object);
 }
 
 function decodedObjectOf(bytes: Uint8Array): DecodedObject | undefined {
   const sequence = cborSequenceIn(bytes);
-  return sequence?.length === 1 ? decodedObjectIn(sequence[0]) : undefined;
+  const item = sequence?.length === 1 ? sequence[0] : undefined;
+  return item === undefined ? undefined : decodedObjectIn(item);
 }
 
 export const objectFormat = {

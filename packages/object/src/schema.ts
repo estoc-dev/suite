@@ -82,8 +82,25 @@ export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocu
   return new SchemaObject<F>(new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
 }
 
-export async function readSchemaOf(reader: Reader, object: UntypedObject): Promise<Schema | undefined> {
-  if (object.descriptor === schemaRoot.link) return schemaRoot;
-  const blob = await readBlob(reader, object.descriptor);
-  return untypedObjectOf(blob)?.descriptor === schemaRoot.link ? new SchemaObject(blob) : undefined;
+export class RefusedSchema extends Error {
+  override readonly name = "RefusedSchema";
+  readonly link: Link<unknown>;
+
+  constructor(link: Link<unknown>, reason: string, options?: ErrorOptions) {
+    super(reason, options);
+    this.link = link;
+  }
+}
+
+export async function readSchemaOf(reader: Reader, object: UntypedObject): Promise<Schema> {
+  const { descriptor } = object;
+  if (descriptor === schemaRoot.link) return schemaRoot;
+  const blob = await readBlob(reader, descriptor);
+  if (untypedObjectOf(blob)?.descriptor !== schemaRoot.link)
+    throw new RefusedSchema(descriptor, `${descriptor} is not a schema`);
+  try {
+    return new SchemaObject(blob);
+  } catch (cause) {
+    throw new RefusedSchema(descriptor, cause instanceof Error ? cause.message : String(cause), { cause });
+  }
 }

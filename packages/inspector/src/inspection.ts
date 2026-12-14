@@ -4,6 +4,7 @@ import {
   blobAt,
   type Link,
   type Reader,
+  RefusedSchema,
   readSchemaOf,
   type Schema,
   SchemaObject,
@@ -64,11 +65,11 @@ type UnreadSchema = Extract<NamedSchema, { readonly kind: "absent" | "refused" }
 async function schemaOf(object: UntypedObject, reader: Reader): Promise<{ readonly schema: Schema } | UnreadSchema> {
   const link = object.descriptor;
   try {
-    const schema = await readSchemaOf(reader, object);
-    return schema === undefined ? { kind: "refused", link, error: new Error(`${link} is not a schema`) } : { schema };
+    return { schema: await readSchemaOf(reader, object) };
   } catch (error) {
     if (error instanceof AbsentBlob && error.link === link) return { kind: "absent", link };
-    return { kind: "refused", link, error };
+    if (error instanceof RefusedSchema) return { kind: "refused", link, error };
+    throw error;
   }
 }
 

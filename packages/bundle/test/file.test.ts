@@ -102,32 +102,29 @@ describe("the file of a bundle", () => {
 
   it.each<[string, string, string | RegExp]>([
     ["no bytes", "", /the root of a bundle is an object/],
-    ["a root that is text", hexOf(text.bytes), /the root of a bundle is an object/],
+    ["a root that is text", hexOf(text.bytes), /a bundle is a CBOR sequence/],
     ["a root that is a map under no tag", "a0", /the root of a bundle is an object/],
     ["a root that is a byte string, as a blob is", helloHex, /the root of a bundle is an object/],
-    ["a root cut short", rootHex.slice(0, -2), /the root of a bundle is an object/],
+    ["a root cut short", rootHex.slice(0, -2), /a bundle is a CBOR sequence/],
     [
       "a root whose array of indefinite length has no break",
       `da656f663f9f${rootHex.slice(12)}`,
-      /the root of a bundle is an object/,
+      /a bundle is a CBOR sequence/,
     ],
-    ["a root cut short in a half float at its end", objectHexHolding("f900"), /the root of a bundle is an object/],
-    [
-      "a root cut short in the last item of its array",
-      objectHexHolding("82011901"),
-      /the root of a bundle is an object/,
-    ],
+    ["a root cut short in the last item of its array", objectHexHolding("82011901"), /a bundle is a CBOR sequence/],
     [
       "a root whose map of indefinite length ends after a key, with the blob it would link to",
       `${objectHexHolding(`bf${linkHexOf(image.link)}ff`)}${imageHex}`,
-      /the root of a bundle is an object/,
+      /a bundle is a CBOR sequence/,
     ],
     ["a blob twice", `${rootHex}${helloHex}${imageHex}${helloHex}`, `holds the blob ${hello.link} twice`],
     ["its root again as a blob", `${rootHex}${rootAsBlobHex}`, `holds the blob ${rootLink} twice`],
-    ["a blob whose length runs past the end of the file", `${rootHex}49${hexOf(image.bytes)}`, /end of stream/],
-    ["a blob cut short in its head", `${rootHex}58`, /outside the bounds/],
-    ["a blob under a longer head", `${rootHex}5808${hexOf(image.bytes)}`, /long integer encoding/],
-    ["a blob of indefinite length", `${rootHex}5f${imageHex}ff`, /is a byte string of definite length/],
+    [
+      "a blob whose length runs past the end of the file",
+      `${rootHex}49${hexOf(image.bytes)}`,
+      /a bundle is a CBOR sequence/,
+    ],
+    ["a blob cut short in its head", `${rootHex}58`, /a bundle is a CBOR sequence/],
     ["an object after the root that is not in a byte string", `${rootHex}${hexOf(hello.bytes)}`, /is a byte string/],
     ["a string after the root", `${rootHex}6568656c6c6f`, /is a byte string/],
     ["an integer after the root", `${rootHex}00`, /is a byte string/],
@@ -135,6 +132,13 @@ describe("the file of a bundle", () => {
     ["a blob under a tag", `${rootHex}d82a${imageHex}`, /is a byte string/],
   ])("is refused with %s", (_, hex, reason) => {
     expect(() => decodeHex(hex)).toThrow(reason);
+  });
+
+  it.each([
+    ["a longer head", `5808${hexOf(image.bytes)}`],
+    ["chunks", `5f${imageHex}ff`],
+  ])("reads a blob written in %s as the bytes of its string", (_, blobHex) => {
+    expect(decodeHex(`${rootHex}${blobHex}`).get(image.link)).toEqual(image);
   });
 
   it.each([

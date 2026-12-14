@@ -1,5 +1,5 @@
 import { Tag } from "cbor2";
-import { type CborItem, CborMap, type CborValue, cborItemIn, nestingLimit } from "./cbor.ts";
+import { bytesReadFor, CborMap, type CborValue, cborSequenceIn } from "./cbor.ts";
 import type { Link } from "./link.ts";
 import { LinkValue, ObjectValue, type ValueMap } from "./value.ts";
 import { bytesOf, cborMapOf, cborValueOf, dataMapOf, linkOf, linkTag, objectTag } from "./value-encoding.ts";
@@ -35,19 +35,20 @@ function* linksInCbor(value: CborValue): Generator<Link<unknown> | undefined> {
 }
 
 interface ObjectInCbor {
+  readonly bytes: Uint8Array;
   readonly descriptor: Link<unknown>;
   readonly links: readonly Link<unknown>[];
   readonly data: CborValue;
 }
 
-function objectIn({ value }: CborItem): ObjectInCbor | undefined {
+function objectIn(value: CborValue): ObjectInCbor | undefined {
   if (!(value instanceof Tag) || value.tag !== objectTag) return undefined;
   const { contents } = value;
   if (!Array.isArray(contents) || contents.length !== 2 || !isLinkTag(contents[0])) return undefined;
   const links = [...linksInCbor(contents)];
   const [descriptor] = links;
   if (descriptor === undefined || !links.every((link) => link !== undefined)) return undefined;
-  return { descriptor, links, data: contents[1] };
+  return { bytes: bytesReadFor(value), descriptor, links, data: contents[1] };
 }
 
 let fieldsOfDecoded: (object: DecodedObject) => ValueMap;
@@ -57,16 +58,16 @@ let fieldsOfDecoded: (object: DecodedObject) => ValueMap;
  * the data, whatever CBOR item it is, is read for its links alone, and a link names the bytes whatever item they encode.
  */
 export class DecodedObject {
+  readonly bytes: Uint8Array;
   readonly descriptor: Link<unknown>;
   readonly links: readonly Link<unknown>[];
-  readonly #bytes: Uint8Array;
   readonly #data: CborValue;
   #fields: ValueMap | undefined;
 
-  constructor(bytes: Uint8Array, object: ObjectInCbor) {
+  constructor(object: ObjectInCbor) {
+    this.bytes = object.bytes;
     this.descriptor = object.descriptor;
     this.links = object.links;
-    this.#bytes = bytes;
     this.#data = object.data;
   }
 
@@ -81,7 +82,7 @@ export class DecodedObject {
     if (!(this.#data instanceof CborMap))
       throw new Error("the data of an object read by a schema is a map of its fields");
     const fields = dataMapOf(this.#data);
-    refuseUnlessWritten(this.#bytes, objectFormat.encode(new ObjectValue(this.descriptor, fields)));
+    refuseUnlessWritten(this.bytes, objectFormat.encode(new ObjectValue(this.descriptor, fields)));
     return fields;
   }
 }
@@ -91,17 +92,21 @@ export function fieldsIn(object: DecodedObject): ValueMap {
   return fieldsOfDecoded(object);
 }
 
+export function decodedObjectIn(value: CborValue): DecodedObject | undefined {
+  const object = objectIn(value);
+  return object === undefined ? undefined : new DecodedObject(object);
+}
+
 function decodedObjectOf(bytes: Uint8Array): DecodedObject | undefined {
-  const item = cborItemIn(bytes);
-  const object = item === undefined ? undefined : objectIn(item);
-  return object === undefined ? undefined : new DecodedObject(bytes, object);
+  const sequence = cborSequenceIn(bytes);
+  return sequence?.length === 1 ? decodedObjectIn(sequence[0]) : undefined;
 }
 
 export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
     const bytes = bytesOf(new Tag(objectTag, [cborValueOf(new LinkValue(object.descriptor)), cborMapOf(object.data)]));
     // why: what is written is read back rather than measured as it is written, so that one reading decides what an object is.
-    if (decodedObjectOf(bytes) === undefined) throw new Error(`an object nests at most ${nestingLimit} deep`);
+    if (decodedObjectOf(bytes) === undefined) throw new Error("the object nests too deep to be read");
     return bytes;
   },
   decode(bytes: Uint8Array): DecodedObject | undefined {

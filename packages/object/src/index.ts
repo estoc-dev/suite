@@ -1,3 +1,4 @@
+export { type CborValue, cborSequenceIn } from "./cbor.ts";
 export { Closure } from "./closure.ts";
 export {
   type Field,
@@ -23,6 +24,7 @@ export {
   readObjectNaming,
   TypedObject,
   UntypedObject,
+  untypedObjectIn,
   untypedObjectOf,
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";

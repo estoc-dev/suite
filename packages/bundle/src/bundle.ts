@@ -1,5 +1,5 @@
-import { Bytes, type Link, UntypedObject } from "@estoc/object";
-import { decodeSequence, encode, getEncoded, SequenceEvents } from "cbor2";
+import { Bytes, cborSequenceIn, type Link, UntypedObject, untypedObjectIn } from "@estoc/object";
+import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
@@ -34,23 +34,6 @@ function checkRoot(root: Bytes<unknown>): void {
     throw new Error("the root of a bundle is an object", { cause });
   }
 }
-
-/** why: the root is read whole by cbor2 as the first item of the file, rather than measured, so that it ends where a reader of CBOR ends it. */
-function rootOf(file: Uint8Array): Bytes<never> {
-  let bytes: Uint8Array | undefined;
-  try {
-    bytes = getEncoded(decodeSequence(file, { ignoreGlobalTags: true, saveOriginal: true }).next().value);
-  } catch (cause) {
-    throw new Error("the root of a bundle is an object", { cause });
-  }
-  if (bytes === undefined) throw new Error("the root of a bundle is an object");
-  const root = new Bytes<never>(bytes);
-  checkRoot(root);
-  return root;
-}
-
-const byteStringType = 2;
-const indefiniteLength = 31;
 
 // why: cbor2 writes a Node Buffer as a map of its JSON.
 function byteStringOf(bytes: Uint8Array): Uint8Array {
@@ -90,17 +73,18 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>
  * nothing in it is compressed and its length bounds what reading them takes.
  */
 export function decodeBundle(file: Uint8Array): Bundle {
-  const root = rootOf(file);
+  const items = cborSequenceIn(file);
+  if (items === undefined) throw new Error("a bundle is a CBOR sequence");
+  const [first, ...rest] = items;
+  const root = untypedObjectIn(first);
+  if (root === undefined) throw new Error("the root of a bundle is an object");
   const blobs = new Map<Link<unknown>, Bytes<unknown>>();
-  const events = new SequenceEvents(file.subarray(root.bytes.length), { requirePreferred: true });
-  for (let event = events.read(); event !== undefined; event = events.read()) {
-    const [type, info, value] = event;
-    if (type !== byteStringType || info === indefiniteLength)
-      throw new Error("a blob after the root is a byte string of definite length");
-    const blob = new Bytes<unknown>(value as Uint8Array);
+  for (const item of rest) {
+    if (!(item instanceof Uint8Array)) throw new Error("a blob after the root is a byte string");
+    const blob = new Bytes<unknown>(item);
     const { link } = blob;
     if (link === root.link || blobs.has(link)) throw new Error(`the file holds the blob ${link} twice`);
     blobs.set(link, blob);
   }
-  return new Bundle(root, blobs);
+  return new Bundle(new Bytes<never>(root.bytes), blobs);
 }

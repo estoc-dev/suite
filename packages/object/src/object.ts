@@ -1,6 +1,7 @@
 import { LRUCache } from "lru-cache";
+import type { CborValue } from "./cbor.ts";
 import { Bytes, type Link } from "./link.ts";
-import { type DecodedObject, fieldsIn, objectFormat } from "./object-format.ts";
+import { DecodedObject, decodedObjectIn, fieldsIn, objectFormat } from "./object-format.ts";
 import type { Schema } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
@@ -15,9 +16,14 @@ export class UntypedObject extends Bytes<UntypedObject> {
   readonly links: readonly Link<unknown>[];
   readonly #decoded: DecodedObject;
 
-  constructor(blob: Bytes<unknown>) {
-    super(blob.bytes);
-    const decoded = blob instanceof UntypedObject ? blob.#decoded : decodedBlobOf(blob);
+  constructor(source: Bytes<unknown> | DecodedObject) {
+    super(source.bytes);
+    const decoded =
+      source instanceof DecodedObject
+        ? source
+        : source instanceof UntypedObject
+          ? source.#decoded
+          : decodedBlobOf(source);
     if (decoded === undefined) throw new Error("the bytes are not an object");
     this.#decoded = decoded;
     this.descriptor = decoded.descriptor;
@@ -41,6 +47,11 @@ export function fieldsWrittenTo(schema: Schema, object: UntypedObject): ValueMap
 
 export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined {
   return decodedBlobOf(blob) === undefined ? undefined : new UntypedObject(blob);
+}
+
+export function untypedObjectIn(value: CborValue): UntypedObject | undefined {
+  const decoded = decodedObjectIn(value);
+  return decoded === undefined ? undefined : new UntypedObject(decoded);
 }
 
 export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {

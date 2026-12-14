@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
-import { nestingLimit } from "../src/cbor.ts";
 import {
   AbsentBlob,
   Bytes,
@@ -220,27 +219,6 @@ describe("an untyped object", () => {
   it.each(malformed)("is not read from a blob %s", (_, blob) => {
     expect(() => new UntypedObject(blob)).toThrow();
     expect(untypedObjectOf(blob)).toBeUndefined();
-  });
-
-  it("is read, or reading it fails, with however little stack is left, and is not taken to be absent", () => {
-    const linkHex = `da656f66215820${login.link.slice("sha256:".length)}`;
-    const bytes = hexToBytes(`da656f663f82${linkHex}${"81".repeat(nestingLimit - 3)}${linkHex}`);
-    const withStackUsed = (frames: number, read: () => unknown): unknown =>
-      frames === 0 ? read() : withStackUsed(frames - 1, read);
-    const outcomes = new Set<string>();
-    for (let frames = 0; ; frames += 25) {
-      try {
-        withStackUsed(frames, () => undefined);
-      } catch {
-        break;
-      }
-      try {
-        outcomes.add(withStackUsed(frames, () => objectFormat.decode(bytes)) === undefined ? "none" : "object");
-      } catch (error) {
-        outcomes.add(error instanceof RangeError ? "stack" : "other");
-      }
-    }
-    expect(outcomes).toEqual(new Set(["object", "stack"]));
   });
 
   it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {

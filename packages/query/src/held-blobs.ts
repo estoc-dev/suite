@@ -8,7 +8,7 @@ import { DeclaredRows } from "./declared-rows.ts";
 class HeldBlobs extends DeclaredRows<DataOf<typeof HeldBlobs.schema>> {
   static readonly schema = schema("Held Blobs", {});
 
-  static declaredOf(): Blobs {
+  static async fromObject(): Promise<Blobs> {
     return new Blobs(new HeldBlobs());
   }
 
@@ -26,7 +26,7 @@ class HeldBlobs extends DeclaredRows<DataOf<typeof HeldBlobs.schema>> {
 class PlacedBlobs extends DeclaredRows<DataOf<typeof PlacedBlobs.schema>> {
   static readonly schema = schema("Placed Blobs", {});
 
-  static declaredOf(): Rows<PlacedBlobData> {
+  static async fromObject(): Promise<Rows<PlacedBlobData>> {
     return new Rows(new PlacedBlobs(), placedBlobSchema);
   }
 

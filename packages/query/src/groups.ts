@@ -3,9 +3,9 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, membersTold, type Rows } from "./collection.ts";
 import { DeclaredRows, distinctGroupsOf, KeptRows } from "./declared-rows.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
-import type { LinkedObjects } from "./linked-objects.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
+import type { LinkedObjects } from "./rows-declared-at.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 function requireKeyAt(rowSchema: SchemaObject, name: string): void {
@@ -25,8 +25,8 @@ function requireKeyAt(rowSchema: SchemaObject, name: string): void {
 class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsOfGroup.schema>, F> {
   static readonly schema = schema("Rows Of Group", { rows: link(), field: string() });
 
-  static declaredOf({ data }: RowsOfGroup["object"], linked: LinkedObjects): Rows<ValueMap> {
-    return rowsKeptBy(new RowsOfGroup(linked.rowsAt(data.rows), data.field));
+  static async fromObject({ data }: RowsOfGroup["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
+    return rowsKeptBy(new RowsOfGroup(await linked.rowsAt(data.rows), data.field));
   }
 
   readonly of = "rowsOfGroup";
@@ -48,9 +48,9 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
 class RowsOfEachGroup<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsOfEachGroup.schema>> {
   static readonly schema = schema("Rows Of Each Group", { group: link(), rows: link() });
 
-  static declaredOf({ data }: RowsOfEachGroup["object"], linked: LinkedObjects): Blobs {
-    const rows = linked.collectionAt(data.rows);
-    return collectionLike(rows, new RowsOfEachGroup(linked.rowsAt(data.group), rows));
+  static async fromObject({ data }: RowsOfEachGroup["object"], linked: LinkedObjects): Promise<Blobs> {
+    const rows = await linked.collectionAt(data.rows);
+    return collectionLike(rows, new RowsOfEachGroup(await linked.rowsAt(data.group), rows));
   }
 
   readonly of = "rowsOfEachGroup";

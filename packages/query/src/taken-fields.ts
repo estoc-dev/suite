@@ -10,9 +10,9 @@ import {
 import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import type { LinkedObjects, VariantOf } from "./linked-objects.ts";
 import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
+import type { LinkedObjects, VariantOf } from "./rows-declared-at.ts";
 
 const takenFieldSchemas = {
   field: schema("Taken Field", { rowField: string(), name: string() }),
@@ -71,12 +71,11 @@ function requireFieldsTaken(rows: Rows<ValueMap>, rowSchema: SchemaObject, taken
 
 class RowsTaking<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsTaking.schema>> {
   static readonly schema = schema("Rows Taking", { rows: link(), rowSchema: link(), taken: set(link()) });
-  static readonly schemasLinked = Object.values(takenFieldSchemas);
 
-  static declaredOf({ data }: RowsTaking["object"], linked: LinkedObjects): Rows<ValueMap> {
-    const rowSchema = linked.schemaAt(data.rowSchema);
-    const taken = data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas));
-    return new Rows(new RowsTaking(linked.rowsAt(data.rows), rowSchema, taken), rowSchema);
+  static async fromObject({ data }: RowsTaking["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
+    const rowSchema = await linked.schemaAt(data.rowSchema);
+    const taken = await Promise.all(data.taken.map((takenField) => linked.variantAt(takenField, takenFieldSchemas)));
+    return new Rows(new RowsTaking(await linked.rowsAt(data.rows), rowSchema, taken), rowSchema);
   }
 
   readonly of = "rowsTaking";
@@ -144,8 +143,8 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
 class MembersLinkedAt<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof MembersLinkedAt.schema>> {
   static readonly schema = schema("Members Linked At", { rows: link(), field: string() });
 
-  static declaredOf({ data }: MembersLinkedAt["object"], linked: LinkedObjects): Blobs {
-    return membersLinkedAt(linked.rowsAt(data.rows), data.field);
+  static async fromObject({ data }: MembersLinkedAt["object"], linked: LinkedObjects): Promise<Blobs> {
+    return membersLinkedAt(await linked.rowsAt(data.rows), data.field);
   }
 
   readonly of = "membersLinkedAt";

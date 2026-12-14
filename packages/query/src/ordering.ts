@@ -2,9 +2,9 @@ import { encodeObject, type LinkValue, type TypedObject, type ValueMap } from "@
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import type { LinkedObjects, VariantOf } from "./linked-objects.ts";
 import { type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
+import type { LinkedObjects, VariantOf } from "./rows-declared-at.ts";
 
 /**
  * why: one schema for the rows of every ordering, as for the rows of every join. Which rows are
@@ -41,13 +41,12 @@ export type DirectedField = VariantOf<typeof directedFieldSchemas>;
  */
 class RowsOrderedBy<F extends ValueMap = ValueMap> extends DeclaredRows<DataOf<typeof RowsOrderedBy.schema>> {
   static readonly schema = schema("Rows Ordered By", { rows: link(), by: array(link()) });
-  static readonly schemasLinked = Object.values(directedFieldSchemas);
 
-  static declaredOf({ data }: RowsOrderedBy["object"], linked: LinkedObjects): Rows<OrderedRowData> {
+  static async fromObject({ data }: RowsOrderedBy["object"], linked: LinkedObjects): Promise<Rows<OrderedRowData>> {
     return rowsOfSharedSchema(
       new RowsOrderedBy(
-        linked.rowsAt(data.rows),
-        data.by.map((directedField) => linked.variantAt(directedField, directedFieldSchemas)),
+        await linked.rowsAt(data.rows),
+        await Promise.all(data.by.map((directedField) => linked.variantAt(directedField, directedFieldSchemas))),
       ),
       orderedRowSchema,
     );

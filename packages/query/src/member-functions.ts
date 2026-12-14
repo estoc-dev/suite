@@ -11,9 +11,9 @@ import {
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
-import type { LinkedObjects } from "./linked-objects.ts";
 import { blobsOfDeclaration, type LinkedValue, linkTo } from "./linked-values.ts";
 import { MembersOf } from "./members-of.ts";
+import type { LinkedObjects } from "./rows-declared-at.ts";
 
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
@@ -42,7 +42,7 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
 class ObjectOfBlob extends DeclaredFunction<DataOf<typeof ObjectOfBlob.schema>> {
   static readonly schema = schema("Object Of Blob", {});
 
-  static declaredOf(): ObjectOfBlob {
+  static async fromObject(): Promise<ObjectOfBlob> {
     return new ObjectOfBlob();
   }
 
@@ -63,8 +63,8 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof ObjectOfBlob.schema>> 
 class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf<typeof RowOfSchema.schema>> {
   static readonly schema = schema("Row Of Schema", { rowSchema: link() });
 
-  static declaredOf({ data }: RowOfSchema["object"], linked: LinkedObjects): RowOfSchema {
-    return new RowOfSchema(linked.schemaAt(data.rowSchema));
+  static async fromObject({ data }: RowOfSchema["object"], linked: LinkedObjects): Promise<RowOfSchema> {
+    return new RowOfSchema(await linked.schemaAt(data.rowSchema));
   }
 
   readonly of = "rowOfSchema";
@@ -98,7 +98,7 @@ export type HeldObjectData = DataOf<typeof heldObjectSchema>;
 class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof HeldObjectOfObject.schema>> {
   static readonly schema = schema("Held Object Of Object", {});
 
-  static declaredOf(): HeldObjectOfObject {
+  static async fromObject(): Promise<HeldObjectOfObject> {
     return new HeldObjectOfObject();
   }
 

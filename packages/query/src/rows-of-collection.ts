@@ -3,10 +3,10 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type LinkData, linkSchema } from "./blob-rows.ts";
 import { type Blobs, type MemberOf, Rows, rowsOfSharedSchema } from "./collection.ts";
 import { DeclaredRows } from "./declared-rows.ts";
-import type { LinkedObjects } from "./linked-objects.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
+import type { LinkedObjects } from "./rows-declared-at.ts";
 
 abstract class RowsOfCollection<
   D extends ValueMap & { readonly collection: LinkValue<unknown> },
@@ -34,9 +34,9 @@ abstract class RowsOfCollection<
 class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schema>> {
   static readonly schema = schema("Rows Of Function", { collection: link(), name: string(), rowSchema: link() });
 
-  static declaredOf({ data }: RowsOfFunction["object"], linked: LinkedObjects): Rows<ValueMap> {
-    const rowSchema = linked.schemaAt(data.rowSchema);
-    return new Rows(new RowsOfFunction(linked.collectionAt(data.collection), data.name, rowSchema), rowSchema);
+  static async fromObject({ data }: RowsOfFunction["object"], linked: LinkedObjects): Promise<Rows<ValueMap>> {
+    const rowSchema = await linked.schemaAt(data.rowSchema);
+    return new Rows(new RowsOfFunction(await linked.collectionAt(data.collection), data.name, rowSchema), rowSchema);
   }
 
   readonly of = "rowsOfFunction";
@@ -65,8 +65,8 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schem
 class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
   static readonly schema = schema("Link Rows", { collection: link() });
 
-  static declaredOf({ data }: LinkRows["object"], linked: LinkedObjects): Rows<LinkData> {
-    return rowsOfSharedSchema(new LinkRows(linked.collectionAt(data.collection)), linkSchema);
+  static async fromObject({ data }: LinkRows["object"], linked: LinkedObjects): Promise<Rows<LinkData>> {
+    return rowsOfSharedSchema(new LinkRows(await linked.collectionAt(data.collection)), linkSchema);
   }
 
   readonly of = "linkRows";

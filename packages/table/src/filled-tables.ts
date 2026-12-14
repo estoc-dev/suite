@@ -41,8 +41,9 @@ const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
     "",
   );
 
-function valuesOf(rowSchema: SchemaObject | undefined, { data }: UntypedObject): Sql {
+function valuesOf(rowSchema: SchemaObject | undefined, member: UntypedObject): Sql {
   if (rowSchema === undefined) return joined([], "");
+  const data = rowSchema.dataOf(member);
   return joined(
     fieldNamesOf(rowSchema).map((fieldName) => {
       const value = memberOf(data, fieldName);

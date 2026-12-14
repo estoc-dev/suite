@@ -175,10 +175,10 @@ export class Runtime {
         actions: actions.map((action) => attachAction(attach, action)),
       })),
       answerTo(performCall, async ({ request }, { attachments, attach }) => {
-        const { descriptor, data } = new UntypedObject(await readBlob(attachments, request.link));
-        const action = actionsByRequestSchema.get(descriptor);
-        if (action === undefined) throw new Error(`no action takes a request written to ${descriptor}`);
-        const { result, commits } = await action.perform(tasks, data);
+        const requestObject = new UntypedObject(await readBlob(attachments, request.link));
+        const action = actionsByRequestSchema.get(requestObject.descriptor);
+        if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.descriptor}`);
+        const { result, commits } = await action.perform(tasks, action.requestSchema.dataOf(requestObject));
         return {
           result: attach(result.link, [result]),
           commits: commits.map((link) => new LinkValue(link)),

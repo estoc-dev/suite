@@ -1,25 +1,18 @@
 import {
+  AbsentBlob,
   type Bytes,
   blobAt,
-  isValueMap,
   type Link,
-  LinkValue,
-  problemsOfDocument,
   type Reader,
-  rootText,
+  RefusedSchema,
+  readSchemaOf,
+  type Schema,
   SchemaObject,
-  schemaRoot,
   type TypedObject,
   type UntypedObject,
   untypedObjectOf,
-  type Value,
   type ValueMap,
 } from "@estoc/object";
-
-export interface DataLink {
-  readonly path: string;
-  readonly link: Link<unknown>;
-}
 
 export type NamedSchema =
   | { readonly kind: "absent"; readonly link: Link<unknown> }
@@ -38,10 +31,6 @@ export type NamedSchema =
       readonly problems: readonly string[];
     };
 
-/**
- * must: `links` come as walking `data` meets them, which is not always the order of the bytes, as
- * JavaScript lists a member named `10` before one named `a`; read no byte order from them.
- */
 export type Inspection =
   | { readonly kind: "absent"; readonly link: Link<unknown> }
   | { readonly kind: "bytes"; readonly link: Link<unknown>; readonly blob: Bytes<unknown> }
@@ -49,8 +38,8 @@ export type Inspection =
       readonly kind: "object";
       readonly link: Link<unknown>;
       readonly blob: Bytes<TypedObject>;
-      readonly data: ValueMap;
-      readonly links: readonly DataLink[];
+      readonly data: ValueMap | undefined;
+      readonly links: readonly Link<unknown>[];
       readonly schema: NamedSchema;
     };
 
@@ -64,33 +53,37 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
   if (blob === undefined) return { kind: "absent", link };
   const object = untypedObjectOf(blob);
   if (object === undefined) return { kind: "bytes", link, blob };
-  const schema = await namedSchema(object, reader);
-  return { kind: "object", link, blob, data: object.data, links: Array.from(linksAt(object.data, "#")), schema };
+  const schemaResult = await schemaOf(object, reader);
+  if (!("schema" in schemaResult))
+    return { kind: "object", link, blob, data: undefined, links: object.links, schema: schemaResult };
+  const { data, problems } = dataRead(object, schemaResult.schema);
+  return { kind: "object", link, blob, data, links: object.links, schema: namedSchema(schemaResult.schema, problems) };
 }
 
-async function namedSchema({ descriptor: link, data }: UntypedObject, reader: Reader): Promise<NamedSchema> {
-  if (link === schemaRoot.link)
-    return { kind: "root", link, title: rootText, problems: Array.from(problemsOfDocument(data)) };
-  const blob = await blobAt(reader, link);
-  if (blob === undefined) return { kind: "absent", link };
+type UnreadSchema = Extract<NamedSchema, { readonly kind: "absent" | "refused" }>;
+
+async function schemaOf(object: UntypedObject, reader: Reader): Promise<{ readonly schema: Schema } | UnreadSchema> {
+  const link = object.descriptor;
   try {
-    const schema = new SchemaObject(blob);
-    return {
-      kind: "schema",
-      link: schema.link,
-      title: schema.title,
-      fields: schema.fields,
-      problems: schema.problemsIn(data),
-    };
+    return { schema: await readSchemaOf(reader, object) };
   } catch (error) {
-    return { kind: "refused", link, error };
+    if (error instanceof AbsentBlob && error.link === link) return { kind: "absent", link };
+    if (error instanceof RefusedSchema) return { kind: "refused", link, error };
+    throw error;
   }
 }
 
-function* linksAt(value: Value, path: string): Generator<DataLink> {
-  if (value instanceof LinkValue) yield { path, link: value.link };
-  else if (Array.isArray(value))
-    for (const [index, item] of (value as readonly Value[]).entries()) yield* linksAt(item, `${path}/${index}`);
-  else if (isValueMap(value))
-    for (const [name, member] of Object.entries(value)) yield* linksAt(member, `${path}/${name}`);
+function dataRead(object: UntypedObject, schema: Schema): { data: ValueMap | undefined; problems: string[] } {
+  try {
+    const data = schema.dataOf(object);
+    return { data, problems: schema.problemsIn(data) };
+  } catch (error) {
+    return { data: undefined, problems: [`#: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+}
+
+function namedSchema(schema: Schema, problems: readonly string[]): NamedSchema {
+  return schema instanceof SchemaObject
+    ? { kind: "schema", link: schema.link, title: schema.title, fields: schema.fields, problems }
+    : { kind: "root", link: schema.link, title: schema.title, problems };
 }

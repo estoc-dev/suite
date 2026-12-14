@@ -12,9 +12,9 @@ test("a schema is the object of its title and its fields, of the schema root", (
     day: date(),
     size: integer(),
   });
-  const { descriptor, data } = new UntypedObject(note);
-  expect(descriptor).toBe(schemaRoot.link);
-  expect(data).toEqual({
+  const object = new UntypedObject(note);
+  expect(object.descriptor).toBe(schemaRoot.link);
+  expect(schemaRoot.dataOf(object)).toEqual({
     title: "Note",
     fields: {
       text: { type: "string" },

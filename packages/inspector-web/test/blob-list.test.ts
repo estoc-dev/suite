@@ -54,6 +54,15 @@ describe("the blob list of a bundle", () => {
     expect(blobs.map(({ isReachedFromRoot }) => isReachedFromRoot)).toEqual([true, false]);
   });
 
+  it("reaches from an object that links to one blob more times than a call takes arguments", async () => {
+    const album = encodeObject(noteSchema, {
+      text: "an album",
+      replies: Array.from({ length: 150_000 }, () => new LinkValue(photo.link)),
+    });
+    const blobs = await listOf(album, [photo, ...noteSchema.blobs]);
+    expect(blobs.map(({ isReachedFromRoot }) => isReachedFromRoot)).toEqual([true, true, true, true]);
+  });
+
   it("reaches each blob once where blobs link to the same one", async () => {
     const both = encodeObject(noteSchema, {
       text: "two replies",

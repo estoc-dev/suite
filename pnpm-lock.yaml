@@ -94,9 +94,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
-      cborg:
-        specifier: ^6.2.1
-        version: 6.2.1
+      cbor2:
+        specifier: ^2.4.2
+        version: 2.4.2
     devDependencies:
       '@estoc/schema':
         specifier: workspace:*
@@ -764,9 +764,9 @@ importers:
       '@noble/hashes':
         specifier: ^2.4.0
         version: 2.4.0
-      cborg:
-        specifier: ^6.2.1
-        version: 6.2.1
+      cbor2:
+        specifier: ^2.4.2
+        version: 2.4.2
       lru-cache:
         specifier: ^11.5.3
         version: 11.5.3
@@ -1041,6 +1041,10 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@cto.af/wtf8@1.0.1':
+    resolution: {integrity: sha512-kl6pH/D6SOCqArCVBcx7E45urbzBAPNr4xkMMaRAjrFSeI3y/s2+x78x5H0/UNr6F4GCgdxooTutPCNRymVzMg==}
+    engines: {node: '>=22'}
 
   '@emnapi/core@1.11.3':
     resolution: {integrity: sha512-zLpS5asjEb7lq8jYLq37N6XKaE41DIexlY1rF/z4/tIl3wo13Sqm28fRyfIsKZD+NZ8mM5RoKkpW/rBcuoSZSg==}
@@ -1436,9 +1440,9 @@ packages:
     resolution: {integrity: sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ==}
     engines: {node: '>=4.0'}
 
-  cborg@6.2.1:
-    resolution: {integrity: sha512-DwiF3Jd5RW6kJuTQMzQb/sdZD03utp15EcQNOMTvE/ZYCdDPzETsGOY5lj8imKxbsEuYvOzcMSiKLiT4C2/2Lw==}
-    hasBin: true
+  cbor2@2.4.2:
+    resolution: {integrity: sha512-fuz4FXnURAEvtFA8rS+3R85eSZAKZRL4vI9AU6eokOE1TghPsp7WZSh+VvB/3ltKaWZreWtjR/kahn/ogmsgsQ==}
+    engines: {node: '>=22'}
 
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
@@ -1901,6 +1905,8 @@ snapshots:
   '@biomejs/cli-win32-x64@2.6.3':
     optional: true
 
+  '@cto.af/wtf8@1.0.1': {}
+
   '@emnapi/core@1.11.3':
     dependencies:
       '@emnapi/wasi-threads': 1.2.3
@@ -2191,7 +2197,9 @@ snapshots:
     dependencies:
       '@types/node': 26.6.5
 
-  cborg@6.2.1: {}
+  cbor2@2.4.2:
+    dependencies:
+      '@cto.af/wtf8': 1.0.1
 
   chai@6.3.0: {}
 

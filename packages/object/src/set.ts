@@ -1,4 +1,5 @@
-import { encodeValue, type Value } from "./object-format.ts";
+import type { Value } from "./value.ts";
+import { encodeValue } from "./value-encoding.ts";
 
 declare const marksSet: unique symbol;
 
@@ -23,10 +24,10 @@ export function encodedOrderOf(a: Value, b: Value): number {
 }
 
 export function setOf<T extends Value>(items: Iterable<T>): SetValue<T> {
-  const encoded = Array.from(items, (item) => ({ item, bytes: encodeValue(item) }));
-  encoded.sort((a, b) => orderOf(a.bytes, b.bytes));
-  const held = encoded.filter(
-    ({ bytes }, at) => at === 0 || orderOf((encoded[at - 1] as (typeof encoded)[number]).bytes, bytes) !== 0,
+  const encodedItems = Array.from(items, (item) => ({ item, bytes: encodeValue(item) }));
+  encodedItems.sort((a, b) => orderOf(a.bytes, b.bytes));
+  const uniqueItems = encodedItems.filter(
+    ({ bytes }, at) => at === 0 || orderOf((encodedItems[at - 1] as (typeof encodedItems)[number]).bytes, bytes) !== 0,
   );
-  return held.map(({ item }) => item) as readonly T[] as SetValue<T>;
+  return uniqueItems.map(({ item }) => item) as readonly T[] as SetValue<T>;
 }

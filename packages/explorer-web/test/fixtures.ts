@@ -135,10 +135,12 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
         targets: Object.entries(targetSchemas).map(([field, { link }]) => ({ field, schema: new LinkValue(link) })),
       })),
     async performEncoded(request) {
-      const { descriptor, data } = new UntypedObject(request);
-      const action = actions.find(({ requestSchema }) => requestSchema.link === descriptor);
+      const requestObject = new UntypedObject(request);
+      const action = actions.find(({ requestSchema }) => requestSchema.link === requestObject.descriptor);
       if (action === undefined) throw new Error("no action takes that request");
-      const { result, commits } = await action.perform(action.requestSchema.validate(data));
+      const { result, commits } = await action.perform(
+        action.requestSchema.validate(action.requestSchema.dataOf(requestObject)),
+      );
       return { result: new Bytes(encodeObject(action.resultSchema, result).bytes), commits };
     },
   };

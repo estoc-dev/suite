@@ -1,13 +1,5 @@
-import {
-  hasLoneSurrogate,
-  isInteger,
-  isValueMap,
-  LinkValue,
-  memberOf,
-  type Value,
-  type ValueMap,
-} from "./object-format.ts";
 import { encodedOrderOf } from "./set.ts";
+import { hasLoneSurrogate, isInteger, isValueMap, LinkValue, memberOf, type Value, type ValueMap } from "./value.ts";
 
 const itemTypes = ["link", "bytes", "integer", "string", "boolean"] as const;
 

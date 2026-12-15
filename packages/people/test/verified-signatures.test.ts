@@ -1,5 +1,5 @@
 import { ed25519, type Signature } from "@estoc/identity";
-import { Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -17,10 +17,10 @@ import { publish, signatures, signer } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
-const image = new Bytes(new TextEncoder().encode("an image"));
+const image = new Blob(new TextEncoder().encode("an image"));
 const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "signed" });
-const misfitNote = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 1 })));
+const misfitNote = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 1 })));
 const signedBlobs = [note, misfitNote, card, image, ...noteSchema.blobs, ...cardSchema.blobs];
 
 async function signatureBy(fill: number, object: { readonly link: Link<unknown> }): Promise<Signature> {
@@ -36,7 +36,7 @@ const rowOf = ({ link, signedIdentity, object, key }: Signature): VerifiedSignat
   key: new LinkValue(key.link),
 });
 
-async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Bytes<unknown>[]): Promise<Queryable> {
+async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Blob<unknown>[]): Promise<Queryable> {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return queryable;
@@ -102,7 +102,7 @@ describe("the verified signatures over links", () => {
   });
 
   it("hold none of an object given that names the schema of a Signature and does not fit it", async () => {
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 })));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 })));
     const queryable = await queryableHolding([misfit.link], [misfit]);
     await queryable.store.commit(writtenObjectsOf([misfit.link], 1));
     expect(await readingOf(queryable, recordedSignatures)).toEqual([]);
@@ -166,7 +166,7 @@ describe("the verified signatures of a schema", () => {
   });
 
   it("hold none of a Signature that does not fit its schema, whatever it signs", async () => {
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 })));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 })));
     const queryable = await queryableHolding([misfit.link], [misfit]);
     expect(await readingOf(queryable, noteSignatures)).toEqual([]);
   });

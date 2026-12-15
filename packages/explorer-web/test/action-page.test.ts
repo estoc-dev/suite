@@ -1,4 +1,4 @@
-import { Bytes, DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldsTaking, readActionForms, readResultPage, requestOf } from "../src/action-page.ts";
@@ -25,7 +25,7 @@ const count: GivenAction = {
 };
 
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-const other = new Bytes(Uint8Array.of(1)).link;
+const other = new Blob(Uint8Array.of(1)).link;
 
 const formsOf = (...actions: readonly GivenAction[]) => readActionForms(sourceWithActions(sourceOf(), ...actions));
 

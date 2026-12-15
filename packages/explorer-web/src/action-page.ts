@@ -1,6 +1,6 @@
 import type { Client } from "@estoc/app";
 import {
-  type Bytes,
+  type Blob,
   type DataObject,
   encodeObject,
   type Field,
@@ -110,9 +110,9 @@ export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>):
 export function readResultPage(
   source: Pick<ActionSource, "get">,
   form: ActionForm,
-  result: Bytes<unknown>,
+  result: Blob<unknown>,
 ): Promise<BlobPage> {
-  const resultBlobs = new Map<Link<unknown>, Bytes<unknown>>(
+  const resultBlobs = new Map<Link<unknown>, Blob<unknown>>(
     [result, ...form.result.blobs].map((blob) => [blob.link, blob]),
   );
   return readBlobPage({ get: async (link) => resultBlobs.get(link) ?? source.get(link) }, result.link);

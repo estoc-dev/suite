@@ -1,6 +1,6 @@
 import type { Bundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Bytes, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxAt, mailboxSchema, UndeliveredMessage } from "../src/index.ts";
@@ -36,9 +36,9 @@ describe("a mailbox", () => {
   it("seals bundles whose files have the same sizes to the same length, whatever the files hold", async () => {
     const queue = network.queue();
     const mailbox = await mailboxIn(queue.mailbox(bob.publicKey));
-    await mailbox.send(hello.link, [hello, new Bytes(new Uint8Array(4096))]);
+    await mailbox.send(hello.link, [hello, new Blob(new Uint8Array(4096))]);
     const repeating = queue.takeOne();
-    await mailbox.send(hello.link, [hello, new Bytes(crypto.getRandomValues(new Uint8Array(4096)))]);
+    await mailbox.send(hello.link, [hello, new Blob(crypto.getRandomValues(new Uint8Array(4096)))]);
     const random = queue.takeOne();
     expect(repeating.length).toBe(random.length);
   });
@@ -46,7 +46,7 @@ describe("a mailbox", () => {
   it("refuses to send a root that is not an object, and sends nothing", async () => {
     const queue = network.queue();
     const mailbox = await mailboxIn(queue.mailbox(bob.publicKey));
-    const text = new Bytes(new TextEncoder().encode("hello, Bob"));
+    const text = new Blob(new TextEncoder().encode("hello, Bob"));
     await expect(mailbox.send(text.link, [text])).rejects.toThrow(/the root of a bundle is an object/);
     expect(queue.take()).toEqual([]);
   });
@@ -64,8 +64,8 @@ describe("a mailbox", () => {
   });
 });
 
-const readerOf = (...blobs: Bytes<unknown>[]) => {
-  const byLink = new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const readerOf = (...blobs: Blob<unknown>[]) => {
+  const byLink = new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
   return { get: (link: Link<unknown>) => byLink.get(link) };
 };
 

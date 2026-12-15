@@ -1,5 +1,5 @@
 import {
-  type Bytes,
+  type Blob,
   type DataObject,
   encodeObject,
   type Link,
@@ -23,6 +23,6 @@ export function recordOf(statement: Link<TaggedObject>): RecordObject {
   return encodeObject(recordSchema, { object: new LinkValue(statement) });
 }
 
-export function isRecord(blob: Bytes<unknown>): boolean {
+export function isRecord(blob: Blob<unknown>): boolean {
   return taggedObjectOf(blob)?.descriptor === recordSchema.link;
 }

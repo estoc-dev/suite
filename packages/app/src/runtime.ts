@@ -1,7 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, type Channel } from "@estoc/channel";
 import {
-  type Bytes,
+  type Blob,
   type Link,
   LinkValue,
   type Reader,
@@ -127,7 +127,7 @@ export class Runtime {
         ...Object.values(targetSchemas).filter((schema) => schema !== undefined),
       ]),
     ];
-    const schemaBlobs = new Map<Link<unknown>, Bytes<unknown>>(
+    const schemaBlobs = new Map<Link<unknown>, Blob<unknown>>(
       shownSchemas.flatMap(({ blobs }) => blobs.map((blob) => [blob.link, blob])),
     );
     const reader: Reader = { get: async (link) => (await store.get(link)) ?? schemaBlobs.get(link) };

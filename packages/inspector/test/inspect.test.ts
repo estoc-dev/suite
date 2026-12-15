@@ -1,5 +1,5 @@
 import {
-  Bytes,
+  Blob,
   type DataObject,
   digestOf,
   encodeObject,
@@ -26,7 +26,7 @@ const noteDocument = {
     files: { type: "array", items: { type: "link" } },
   },
 };
-const photo = new Bytes(new TextEncoder().encode("a photo"));
+const photo = new Blob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, { text: "a reply", replies: [], files: [] });
 const note = encodeObject(noteSchema, {
   text: "a note",
@@ -34,11 +34,11 @@ const note = encodeObject(noteSchema, {
   files: [new LinkValue(photo.link)],
 });
 
-function objectOf(schemaLink: Link<unknown>, data: ValueMap): Bytes<never> {
-  return new Bytes(objectFormat.encode(new ObjectValue(schemaLink, data)));
+function objectOf(schemaLink: Link<unknown>, data: ValueMap): Blob<never> {
+  return new Blob(objectFormat.encode(new ObjectValue(schemaLink, data)));
 }
 
-async function inspectedObject(blob: Bytes<unknown>, ...others: readonly Bytes<unknown>[]) {
+async function inspectedObject(blob: Blob<unknown>, ...others: readonly Blob<unknown>[]) {
   const inspection = await inspect(blob.link, readerOf(blob, ...others));
   if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
   return inspection;
@@ -82,7 +82,7 @@ describe("an object", () => {
   it("gives its links and no data where its data is not a map of fields, and lists that as a problem", async () => {
     const linkBytes = (link: Link<unknown>) => [0xda, 0x65, 0x6f, 0x66, 0x21, 0x58, 0x20, ...digestOf(link)];
     // why: written out by hand, as nothing in the packages writes data that is not a map of fields.
-    const listing = new Bytes(
+    const listing = new Blob(
       Uint8Array.of(0xda, 0x65, 0x6f, 0x66, 0x3f, 0x82, ...linkBytes(noteSchema.link), 0x81, ...linkBytes(photo.link)),
     );
     const { data, links, schema } = await inspectedObject(listing, ...noteSchema.blobs);
@@ -128,7 +128,7 @@ describe("an object", () => {
 });
 
 describe("the schema an object names", () => {
-  async function refusalOf(blob: Bytes<unknown>, ...others: readonly Bytes<unknown>[]) {
+  async function refusalOf(blob: Blob<unknown>, ...others: readonly Blob<unknown>[]) {
     const { data, schema } = await inspectedObject(blob, ...others);
     expect(data).toBeUndefined();
     if (schema.kind !== "refused") throw new Error(`read as ${schema.kind}`);
@@ -174,8 +174,8 @@ describe("a schema", () => {
 
   it("is given as a blob of some tagged object, whose link compares to that of a schema object", async () => {
     const { blob } = await inspectedObject(noteSchema);
-    expect(blob.link === new SchemaObject(new Bytes(noteSchema.bytes)).link).toBe(true);
-    expectTypeOf(blob).not.toExtend<Bytes<DataObject>>();
+    expect(blob.link === new SchemaObject(new Blob(noteSchema.bytes)).link).toBe(true);
+    expectTypeOf(blob).not.toExtend<Blob<DataObject>>();
   });
 
   it("lists what in its data no schema holds, each with its place", async () => {

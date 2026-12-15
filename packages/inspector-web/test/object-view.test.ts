@@ -3,7 +3,7 @@ import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
 import { inspect } from "@estoc/inspector";
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   digestOf,
   type Link,
   ObjectValue,
@@ -25,10 +25,10 @@ async function viewOf(
   data: ValueMap,
   reading?: Reading,
 ): Promise<HTMLElement> {
-  const bytes = new Bytes(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
-  const blobs = [bytes, ...(objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema])];
-  const reader = new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
-  const inspection = await inspect(bytes.link, reader);
+  const blob = new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
+  const blobs = [blob, ...(objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema])];
+  const reader = new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+  const inspection = await inspect(blob.link, reader);
   if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
   return objectView(inspection, reading);
 }
@@ -89,17 +89,17 @@ describe("the view of an object", () => {
   });
 
   describe("whose data is not read as fields", () => {
-    const photo = new Bytes(new TextEncoder().encode("a photo"));
-    const caption = new Bytes(new TextEncoder().encode("a caption"));
+    const photo = new Blob(new TextEncoder().encode("a photo"));
+    const caption = new Blob(new TextEncoder().encode("a caption"));
     const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
     const album = schema("Album", { title: string() });
-    const object = new Bytes(
+    const object = new Blob(
       Uint8Array.from(
         Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
       ),
     );
-    const viewOver = async (...blobs: Bytes<unknown>[]) => {
-      const reader = new Map<Link<unknown>, Bytes<unknown>>([object, ...blobs].map((blob) => [blob.link, blob]));
+    const viewOver = async (...blobs: Blob<unknown>[]) => {
+      const reader = new Map<Link<unknown>, Blob<unknown>>([object, ...blobs].map((blob) => [blob.link, blob]));
       const inspection = await inspect(object.link, reader);
       if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
       return objectView(inspection);

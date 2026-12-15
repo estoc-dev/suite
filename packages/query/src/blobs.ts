@@ -1,4 +1,4 @@
-import type { Bytes, SchemaObject, ValueMap } from "@estoc/object";
+import type { Blob, SchemaObject, ValueMap } from "@estoc/object";
 import type { LinkData } from "./blob-rows.ts";
 import type { Objects, Rows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
@@ -32,7 +32,7 @@ export type ClassOf<C extends Blobs> = C[typeof classType];
  *   alone tells which members the query gives, and nothing checks it against the query.
  */
 export class Blobs {
-  declare readonly [memberType]: Bytes<unknown>;
+  declare readonly [memberType]: Blob<unknown>;
   declare readonly [classType]: Blobs;
   readonly query: CollectionQuery;
 

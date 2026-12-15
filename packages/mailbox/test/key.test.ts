@@ -1,5 +1,5 @@
 import { encodeBundle } from "@estoc/bundle";
-import { Bytes, encodeObject } from "@estoc/object";
+import { Blob, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { MailboxKey } from "../src/index.ts";
@@ -10,7 +10,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
 const note = schema("Note", { text: string() });
 const root = encodeObject(note, { text: "hello" });
-const blob = new Bytes(utf8("blob"));
+const blob = new Blob(utf8("blob"));
 const sealTo = async (key: MailboxKey, plaintext: Uint8Array) => seal(await publicKeyFrom(key.publicKey), plaintext);
 const ciphertext = await sealTo(bob, encodeBundle(root.link, [root, blob]));
 

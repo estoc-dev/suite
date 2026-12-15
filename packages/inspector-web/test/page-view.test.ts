@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { encodeBundle } from "@estoc/bundle";
-import { Bytes, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
@@ -9,7 +9,7 @@ import { type Page, pageOf, readFile } from "../src/page.ts";
 import { pageView } from "../src/page-view.ts";
 
 const photoBytes = Uint8Array.of(0, 10, 255);
-const photo = new Bytes(photoBytes);
+const photo = new Blob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
 const albumFile = new File([encodeBundle(album.link, [album, photo])], "album.eof");

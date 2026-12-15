@@ -1,9 +1,9 @@
-import { Bytes, type DataObject, encodeObject, LinkValue, type SchemaObject, type ValueMap } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, LinkValue, type SchemaObject, type ValueMap } from "@estoc/object";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "../src/index.ts";
 
-const [here, there] = ["here", "there"].map((text) => new Bytes(new TextEncoder().encode(text))) as [Bytes, Bytes];
+const [here, there] = ["here", "there"].map((text) => new Blob(new TextEncoder().encode(text))) as [Blob, Blob];
 
 export const [toHere, toThere] = [new LinkValue(here.link), new LinkValue(there.link)];
 

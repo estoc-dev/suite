@@ -1,13 +1,13 @@
-import { Bytes, byteStringIn, cborSequenceIn, type Link, TaggedObject, taggedObjectIn } from "@estoc/object";
+import { Blob, byteStringIn, cborSequenceIn, type Link, TaggedObject, taggedObjectIn } from "@estoc/object";
 import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
   /** why: any object, a signature included, so neither it nor its link names a type. */
-  readonly root: Bytes<never>;
-  readonly #blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>;
+  readonly root: Blob<never>;
+  readonly #blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>;
 
-  constructor(root: Bytes<never>, blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>) {
+  constructor(root: Blob<never>, blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>) {
     this.root = root;
     this.#blobs = new Map([[root.link, root], ...blobs]);
   }
@@ -16,18 +16,18 @@ export class Bundle {
     return this.root.link;
   }
 
-  get<T>(link: Link<T>): Bytes<T> | undefined;
-  get(link: Link<unknown>): Bytes<unknown> | undefined;
-  get(link: Link<unknown>): Bytes<unknown> | undefined {
+  get<T>(link: Link<T>): Blob<T> | undefined;
+  get(link: Link<unknown>): Blob<unknown> | undefined;
+  get(link: Link<unknown>): Blob<unknown> | undefined {
     return this.#blobs.get(link);
   }
 
-  blobs(): Iterable<Bytes<unknown>> {
+  blobs(): Iterable<Blob<unknown>> {
     return this.#blobs.values();
   }
 }
 
-function checkRoot(root: Bytes<unknown>): void {
+function checkRoot(root: Blob<unknown>): void {
   try {
     new TaggedObject(root);
   } catch (cause) {
@@ -52,10 +52,10 @@ function joined(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
 
 export const bundleExtension = ".eof";
 
-export function encodeBundle(root: Link<unknown>, blobs: Iterable<Bytes<unknown>>): Uint8Array<ArrayBuffer> {
+export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob<unknown>>): Uint8Array<ArrayBuffer> {
   const givenLinks = new Set<Link<unknown>>();
   const otherBlobs: Uint8Array[] = [];
-  let rootBlob: Bytes<unknown> | undefined;
+  let rootBlob: Blob<unknown> | undefined;
   for (const blob of blobs) {
     const { link } = blob;
     if (givenLinks.has(link)) continue;
@@ -78,14 +78,14 @@ export function decodeBundle(file: Uint8Array): Bundle {
   const [first, ...rest] = items;
   const root = first === undefined ? undefined : taggedObjectIn(first);
   if (root === undefined) throw new Error("the root of a bundle is an object");
-  const blobs = new Map<Link<unknown>, Bytes<unknown>>();
+  const blobs = new Map<Link<unknown>, Blob<unknown>>();
   for (const item of rest) {
     const bytes = byteStringIn(item);
     if (bytes === undefined) throw new Error("a blob after the root is a byte string");
-    const blob = new Bytes<unknown>(bytes);
+    const blob = new Blob<unknown>(bytes);
     const { link } = blob;
     if (link === root.link || blobs.has(link)) throw new Error(`the file holds the blob ${link} twice`);
     blobs.set(link, blob);
   }
-  return new Bundle(new Bytes<never>(root.bytes), blobs);
+  return new Bundle(new Blob<never>(root.bytes), blobs);
 }

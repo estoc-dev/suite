@@ -1,9 +1,9 @@
-import { type Bytes, DataObject, encodeObject, type Link, LinkValue, readObject, TaggedObject } from "@estoc/object";
+import { type Blob, DataObject, encodeObject, type Link, LinkValue, readObject, TaggedObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type Bundle, decodeBundle, encodeBundle } from "../src/index.ts";
 
-const handOver = (root: Link<unknown>, blobs: Bytes<unknown>[]) => decodeBundle(encodeBundle(root, blobs));
+const handOver = (root: Link<unknown>, blobs: Blob<unknown>[]) => decodeBundle(encodeBundle(root, blobs));
 
 const card = schema("Card", { mailbox: link(), name: link() });
 const contact = schema("Contact", { displayName: link(), inbox: link() });
@@ -12,7 +12,7 @@ const name = schema("Name", { name: string() });
 
 type Card = { readonly mailbox: Link<unknown>; readonly name: Link<unknown> };
 
-function cardOf(root: Bytes<never>): Card {
+function cardOf(root: Blob<never>): Card {
   switch (new TaggedObject(root).descriptor) {
     case card.link: {
       const { data } = new DataObject(root, card);

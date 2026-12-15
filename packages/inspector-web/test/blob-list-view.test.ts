@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Bytes, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot } from "@estoc/object";
+import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { blobListOf } from "../src/blob-list.ts";
 import { blobListView } from "../src/blob-list-view.ts";
 
-const photo = new Bytes(Uint8Array.of(0, 10, 255));
+const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
-const stray = new Bytes(objectFormat.encode(new ObjectValue(album.link, {})));
+const stray = new Blob(objectFormat.encode(new ObjectValue(album.link, {})));
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);
@@ -18,7 +18,7 @@ describe("the view of a blob list", () => {
   it("has a blob an item, with what it reads as and its size", async () => {
     const bundle = decodeBundle(encodeBundle(album.link, [album, photo, ...albumSchema.blobs, stray]));
     const view = blobListView(await blobListOf(bundle), photo.link);
-    const sizeOf = ({ bytes }: Bytes<unknown>) => `${bytes.length} bytes`;
+    const sizeOf = ({ bytes }: Blob<unknown>) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` + `Album ${albumSchema.link}${sizeOf(album)}`,
       `${photo.link}bytes3 bytes`,

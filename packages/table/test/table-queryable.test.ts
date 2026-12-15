@@ -1,4 +1,4 @@
-import { Bytes, type DataObject, encodeObject, LinkValue, readObjectFitting, type ValueMap } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, LinkValue, readObjectFitting, type ValueMap } from "@estoc/object";
 import {
   ascending,
   descending,
@@ -24,7 +24,7 @@ const other = schema("Other", { at: integer() });
 
 type Card = DataObject<DataOf<typeof card>>;
 
-const here = new Bytes(new TextEncoder().encode("here"));
+const here = new Blob(new TextEncoder().encode("here"));
 
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
   encodeObject(card, { at: 0, to: new LinkValue(here.link), name: "", ...data });

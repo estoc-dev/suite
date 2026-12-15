@@ -1,10 +1,10 @@
-import { Bytes, type Link } from "@estoc/object";
+import { Blob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { type BlobsBackend, firstBlobs } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
 
-export const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
-export const blobsOf = (...texts: string[]): Bytes<never>[] => texts.map(utf8);
+export const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
+export const blobsOf = (...texts: string[]): Blob<never>[] => texts.map(utf8);
 
 export const firstLinksIn = async (backend: BlobsBackend, blobCount?: number): Promise<Link<unknown>[]> =>
   runOn(backend.connection, firstBlobs(blobCount ?? (await backend.blobCount()))).map(

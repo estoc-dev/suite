@@ -1,6 +1,6 @@
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   DataObject,
   digestOf,
   encodeObject,
@@ -31,15 +31,15 @@ import {
 import { blobOf, byLink as blobsByLink, dataOf, descriptorOf, schemes } from "./fixtures.ts";
 
 const { identities, signatures, publish } = identityKit;
-const verified = async (bytes: Bytes<never>, blobs: Reader = new Map()) =>
-  signatures.verify(new DataObject(bytes, signatureSchema), blobs);
+const verified = async (blob: Blob<never>, blobs: Reader = new Map()) =>
+  signatures.verify(new DataObject(blob, signatureSchema), blobs);
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 const written = (signature: Signature, data: ValueMap) =>
-  new Bytes(objectFormat.encode(new ObjectValue(descriptorOf(signature), data)));
+  new Blob(objectFormat.encode(new ObjectValue(descriptorOf(signature), data)));
 const rewritten = (signature: Signature, change: ValueMap) => written(signature, { ...dataOf(signature), ...change });
-const linksOf = (blobs: readonly Bytes<unknown>[]) => blobs.map((blob) => blob.link);
+const linksOf = (blobs: readonly Blob<unknown>[]) => blobs.map((blob) => blob.link);
 const byLink = (...identities: SignedIdentityObject[]) => blobsByLink(identities.flatMap(({ blobs }) => blobs));
 const identityOf = (signature: Signature) => byLink(signature.signedIdentity);
 const sign = async (object: { readonly link: Link<unknown> }, by: Signer) =>
@@ -126,10 +126,10 @@ describe("a signature", () => {
     ).rejects.toThrow();
   });
 
-  it.each<[string, (signature: Signature) => Bytes<never>]>([
+  it.each<[string, (signature: Signature) => Blob<never>]>([
     [
       "written to another schema",
-      (signature) => new Bytes(objectFormat.encode(new ObjectValue(note.link, dataOf(signature)))),
+      (signature) => new Blob(objectFormat.encode(new ObjectValue(note.link, dataOf(signature)))),
     ],
   ])("is refused as an object %s", async (_, change) => {
     const signature = await sign(hello, signer(ed25519));
@@ -139,7 +139,7 @@ describe("a signature", () => {
   it("is refused with a byte after it", async () => {
     const signature = await sign(hello, signer(ed25519));
     await expect(
-      verified(new Bytes(Uint8Array.of(...blobOf(signature).bytes, 0)), identityOf(signature)),
+      verified(new Blob(Uint8Array.of(...blobOf(signature).bytes, 0)), identityOf(signature)),
     ).rejects.toThrow();
   });
 
@@ -182,8 +182,8 @@ describe("a signature by an agent", () => {
   ])("is refused with %s", async (_, change) => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)] });
     const signature = await signatures.sign(hello, signer(ed25519, 3), signedIdentity);
-    const bytes = rewritten(signature, { signature: change(signature.signature) });
-    await expect(verified(bytes, identityOf(signature))).rejects.toThrow(/does not verify/);
+    const blob = rewritten(signature, { signature: change(signature.signature) });
+    await expect(verified(blob, identityOf(signature))).rejects.toThrow(/does not verify/);
   });
 
   it("made for one identity does not verify for another that lists the same agent", async () => {
@@ -242,8 +242,8 @@ describe("what a signature signs", () => {
 });
 
 describe("the implementation of the signature schema", () => {
-  const read = async (bytes: Bytes<never>, blobs: Reader = new Map()) =>
-    signatures.implementation.read(new DataObject(bytes, signatureSchema), blobs);
+  const read = async (blob: Blob<never>, blobs: Reader = new Map()) =>
+    signatures.implementation.read(new DataObject(blob, signatureSchema), blobs);
 
   it("reads a signature as verifying it does", async () => {
     const signature = await sign(hello, signer(ed25519));
@@ -309,7 +309,7 @@ describe("a signer", () => {
 test("a signature's bytes do not read as an object of another schema, nor an object's as a signature", async () => {
   const signature = await sign(hello, signer(ed25519));
   expect(() => new DataObject(blobOf(signature), note)).toThrow();
-  // @ts-expect-error: the bytes are typed as those of a note, not of a signature.
+  // @ts-expect-error: the blob is typed as that of a note, not of a signature.
   expect(() => new DataObject(hello, signatures.schema)).toThrow();
   expect(() => new DataObject(note, signatures.schema)).toThrow();
 });

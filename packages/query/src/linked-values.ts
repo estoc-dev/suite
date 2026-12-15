@@ -1,9 +1,9 @@
-import { type Bytes, blobsOf, type DataObject, type Link, LinkValue, setOf } from "@estoc/object";
+import { type Blob, blobsOf, type DataObject, type Link, LinkValue, setOf } from "@estoc/object";
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
 
 export interface LinkedValue {
-  readonly blobs: readonly Bytes<unknown>[];
+  readonly blobs: readonly Blob<unknown>[];
 }
 
 /**
@@ -12,7 +12,7 @@ export interface LinkedValue {
  */
 export const linkedValueOf = (object: DataObject): LinkedValue => ({ blobs: blobsOf(object) });
 
-export function blobsOfDeclaration(object: DataObject, values: readonly LinkedValue[]): Bytes<unknown>[] {
+export function blobsOfDeclaration(object: DataObject, values: readonly LinkedValue[]): Blob<unknown>[] {
   const blobs = [...blobsOf(object), ...values.flatMap(({ blobs }) => blobs)];
   return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
 }

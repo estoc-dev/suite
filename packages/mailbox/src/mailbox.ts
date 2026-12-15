@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import {
-  type Bytes,
+  type Blob,
   DataObject,
   type Link,
   type Reader,
@@ -67,7 +67,7 @@ export class Mailbox {
     this.#route = route;
   }
 
-  async send(root: Link<unknown>, blobs: Iterable<Bytes<unknown>>): Promise<void> {
+  async send(root: Link<unknown>, blobs: Iterable<Blob<unknown>>): Promise<void> {
     await this.#route.deliver(await seal(this.#key, encodeBundle(root, sendableBlobs(blobs))));
   }
 }
@@ -94,7 +94,7 @@ type DecodedTransport =
   | { readonly descriptor: Link<unknown>; readonly transport: Transport; readonly object: DataObject }
   | { readonly descriptor: Link<unknown>; readonly transport: undefined };
 
-export function decodeTransport(blob: Bytes<DataObject>, transports: readonly Transport[]): DecodedTransport {
+export function decodeTransport(blob: Blob<DataObject>, transports: readonly Transport[]): DecodedTransport {
   const { descriptor } = new TaggedObject(blob);
   const transport = transports.find((each) => each.schema.link === descriptor);
   return transport === undefined

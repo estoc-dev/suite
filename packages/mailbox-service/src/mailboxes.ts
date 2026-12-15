@@ -1,4 +1,4 @@
-import { Bytes, type Link } from "@estoc/object";
+import { Blob, type Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { MailboxTerms } from "./schemas.ts";
 
@@ -72,7 +72,7 @@ export class MemoryMailboxes implements Mailboxes {
     }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
     const queue = this.#removeExpired(sendId, since);
-    const { link } = new Bytes<Uint8Array>(ciphertext);
+    const { link } = new Blob<Uint8Array>(ciphertext);
     if (queue.has(link)) return true;
     let bytes = ciphertext.length;
     for (const held of queue.values()) bytes += held.ciphertext.length;

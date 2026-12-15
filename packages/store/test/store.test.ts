@@ -1,4 +1,4 @@
-import { AbsentBlob, Bytes, digestOf, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
+import { AbsentBlob, Blob, digestOf, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
@@ -14,15 +14,15 @@ const anything = schema("Anything", {
   attachments: array(link()),
 });
 const unnamedSchemas = [schema("Card", { name: string() }), schema("Tag", { text: string() })];
-const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
+const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
 
 const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
-const blobOfHex = (hex: string) => new Bytes(Uint8Array.from(Buffer.from(hex, "hex")));
+const blobOfHex = (hex: string) => new Blob(Uint8Array.from(Buffer.from(hex, "hex")));
 
-const batchOf = (objects: readonly Bytes<unknown>[], blobs: Iterable<Bytes<unknown>> = []): Batch => ({
+const batchOf = (objects: readonly Blob<unknown>[], blobs: Iterable<Blob<unknown>> = []): Batch => ({
   roots: objects.map(({ link }) => link),
   blobs: [...objects, ...blobs],
 });
@@ -201,7 +201,7 @@ describe("a store", () => {
     let order: Link<unknown>[] = [];
     const store = newStore(
       new (class extends BlobsBackend {
-        override put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
+        override put(blobs: Iterable<Blob<unknown>>): Promise<number> {
           const given = [...blobs];
           order = given.map(({ link }) => link);
           return super.put(given);
@@ -292,7 +292,7 @@ describe("the closure of an object", () => {
       utf8(`see ${target.link}`),
       blobOfHex(linkHex(target.link)),
       blobOfHex(`81${linkHex(target.link)}`),
-      new Bytes(Uint8Array.of(...object({ received: new LinkValue(target.link) }).bytes, 0)),
+      new Blob(Uint8Array.of(...object({ received: new LinkValue(target.link) }).bytes, 0)),
     ];
     const outer = object({ attachments: blobs.map((blob) => new LinkValue(blob.link)) });
     await store.commit(batchOf([outer], [...blobs, target, ...anything.blobs]));

@@ -1,7 +1,7 @@
 import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { Bytes, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
@@ -9,7 +9,7 @@ import { latestOnly } from "../src/latest.ts";
 import { type Page, pageOf, readFile } from "../src/page.ts";
 
 const photoBytes = Uint8Array.of(0, 10, 255);
-const photo = new Bytes(photoBytes);
+const photo = new Blob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
 const albumFile = new File([encodeBundle(album.link, [album, photo])], "album.eof");
@@ -22,8 +22,8 @@ const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const signedIdentity = await publish(root, { at: 0 });
 const signature = await signatures.sign(body, root, signedIdentity);
-const signatureBytes = signature.blobs.find((blob) => blob.link === signature.link);
-assert.exists(signatureBytes);
+const signatureBlob = signature.blobs.find((blob) => blob.link === signature.link);
+assert.exists(signatureBlob);
 const signatureFile = new File([encodeBundle(signature.link, [...signature.blobs, body])], "signature.eof");
 
 const removal = new Error("the file was removed");
@@ -81,7 +81,7 @@ describe("the page of a file", () => {
   });
 
   it("has why the page could not read a body, where the file leaves out the blob of its schema", async () => {
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     const page = await pageOf(readFile(new File([encodeBundle(misfit.link, [misfit])], "misfit.eof")), "");
     expect(page).toMatchObject({ inspection: { schema: { kind: "absent" } }, reading: { kind: "unread" } });
   });
@@ -95,7 +95,7 @@ describe("the page of a file", () => {
     expect(await pageOf(readFile(signatureFile), "")).toMatchObject({
       reading: { kind: "read", value: { link: signature.link } },
     });
-    const alone = new File([encodeBundle(signature.link, [signatureBytes])], "signature-alone.eof");
+    const alone = new File([encodeBundle(signature.link, [signatureBlob])], "signature-alone.eof");
     expect(await pageOf(readFile(alone), "")).toMatchObject({
       reading: { kind: "unread", error: { link: signature.signedIdentity.link } },
     });

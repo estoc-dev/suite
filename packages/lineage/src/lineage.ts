@@ -1,5 +1,5 @@
 import {
-  type Bytes,
+  type Blob,
   type DataObject,
   encodeObject,
   type Implementation,
@@ -26,7 +26,7 @@ export interface Lineage {
   readonly head: LineageNodeObject;
   readonly nodes: readonly LineageNodeObject[];
   readonly items: readonly Link<unknown>[];
-  readonly blobs: readonly Bytes<unknown>[];
+  readonly blobs: readonly Blob<unknown>[];
   appending(item: { readonly link: Link<unknown> }): Lineage;
 }
 

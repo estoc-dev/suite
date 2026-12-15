@@ -1,6 +1,6 @@
 import { markdownBodyOf, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Bytes, blobsOf, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -40,7 +40,7 @@ async function writeSample(store: Store): Promise<void> {
       ),
     );
   }
-  const image = new Bytes(
+  const image = new Blob(
     new TextEncoder().encode(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>',
     ),

@@ -1,5 +1,5 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { Bytes, type DataObject, encodeObject, LinkValue, schemaRoot, type ValueMap } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, LinkValue, schemaRoot, type ValueMap } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
@@ -10,10 +10,10 @@ import { onTestFinished } from "vitest";
 import { type App, Client, type List, type ListedAction, Runtime, storeLists, type Trigger } from "../src/index.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
-export const image = new Bytes(new TextEncoder().encode("not an object"));
+export const image = new Blob(new TextEncoder().encode("not an object"));
 export const note = encodeObject(noteSchema, { text: "with an image", image: new LinkValue(image.link) });
 
-export const noteBlobs: readonly Bytes<unknown>[] = [schemaRoot, noteSchema, image, note];
+export const noteBlobs: readonly Blob<unknown>[] = [schemaRoot, noteSchema, image, note];
 
 export const emptyQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
 

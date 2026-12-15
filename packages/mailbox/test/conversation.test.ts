@@ -229,12 +229,12 @@ describe("a conversation", () => {
       ]),
     );
     const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));
-    const heldBytes = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
-    await copy.store.commit({ roots: heldLinks, blobs: heldBytes.filter((bytes) => bytes !== undefined) });
+    const heldBlobs = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
+    await copy.store.commit({ roots: heldLinks, blobs: heldBlobs.filter((blob) => blob !== undefined) });
     for (const statement of [...statements, ...statements].reverse()) {
-      const bytes = await alice.queryable.store.get(statement);
-      assert.exists(bytes);
-      await copy.store.commit({ statements: [statement], blobs: [bytes] });
+      const blob = await alice.queryable.store.get(statement);
+      assert.exists(blob);
+      await copy.store.commit({ statements: [statement], blobs: [blob] });
     }
     const copied = await new Tasks(copy, () => 0).reading();
     expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));

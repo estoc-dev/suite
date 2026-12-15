@@ -1,4 +1,4 @@
-import { Bytes, type Link, LinkValue, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
+import { Blob, type Link, LinkValue, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { p256 } from "@noble/curves/nist.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
@@ -21,8 +21,7 @@ import { byLink, closure, dataOf, schemes } from "./fixtures.ts";
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
 const digest = new Uint8Array(32).fill(7);
-const written = (schema: Link<unknown>, data: ValueMap) =>
-  new Bytes(objectFormat.encode(new ObjectValue(schema, data)));
+const written = (schema: Link<unknown>, data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(schema, data)));
 const heldSecret = written(secretSchema.link, { bytes: secret });
 const secretBlobs = [heldSecret, ...secretSchema.blobs];
 
@@ -72,11 +71,11 @@ describe("a Secret Key", () => {
 
   it("is refused when its secret is not that of its key", async () => {
     const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key);
-    const bytes = written(secretKeys.schema.link, {
+    const blob = written(secretKeys.schema.link, {
       key: new LinkValue(other.link),
       secret: new LinkValue(heldSecret.link),
     });
-    await expect(secretKeys.read(bytes.link, byLink([bytes, ...secretBlobs, ...other.blobs]))).rejects.toThrow(
+    await expect(secretKeys.read(blob.link, byLink([blob, ...secretBlobs, ...other.blobs]))).rejects.toThrow(
       /is not that of/,
     );
   });
@@ -86,11 +85,11 @@ describe("a Secret Key", () => {
     async (scheme) => {
       const kit = loadIdentity([...schemes, scheme]);
       const key = kit.keys.encode({ scheme, publicKey: new Uint8Array(scheme.publicKeyLength).fill(3) });
-      const bytes = written(kit.secretKeys.schema.link, {
+      const blob = written(kit.secretKeys.schema.link, {
         key: new LinkValue(key.link),
         secret: new LinkValue(heldSecret.link),
       });
-      await expect(kit.secretKeys.read(bytes.link, byLink([bytes, ...secretBlobs, ...key.blobs]))).rejects.toThrow(
+      await expect(kit.secretKeys.read(blob.link, byLink([blob, ...secretBlobs, ...key.blobs]))).rejects.toThrow(
         /not one a curve signs in/,
       );
     },

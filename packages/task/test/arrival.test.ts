@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Bytes, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -22,7 +22,7 @@ const letter = (text: string, from: DataObject, enclosedNote?: DataObject) =>
     ...(enclosedNote === undefined ? {} : { enclosedNote: new LinkValue(enclosedNote.link) }),
   });
 
-const blobsWith = (...blobs: readonly Bytes<unknown>[]) => [
+const blobsWith = (...blobs: readonly Blob<unknown>[]) => [
   ...blobs,
   ...cardSchema.blobs,
   ...noteSchema.blobs,
@@ -44,7 +44,7 @@ function sides() {
   return {
     queryable,
     snapshot: () => snapshotOf(queryable),
-    async receive(at: number, root: DataObject, ...others: readonly Bytes<unknown>[]) {
+    async receive(at: number, root: DataObject, ...others: readonly Blob<unknown>[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobsWith(...others)]));
       await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle));
     },
@@ -113,7 +113,7 @@ describe("when something came to a user's devices, by the records of a store", (
   it("is that of the root, for a blob in its closure that is not an object", async () => {
     const { queryable, snapshot } = sides();
     const ada = card("Ada");
-    const image = new Bytes(new TextEncoder().encode("an image"));
+    const image = new Blob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
       from: new LinkValue(ada.link),
@@ -127,7 +127,7 @@ describe("when something came to a user's devices, by the records of a store", (
 
   it("is when it was recorded, for a blob recorded that is not an object", async () => {
     const { queryable, snapshot } = sides();
-    const image = new Bytes(new TextEncoder().encode("an image"));
+    const image = new Blob(new TextEncoder().encode("an image"));
     await queryable.store.commit({ roots: [image.link], blobs: [image] });
     const snapshotOfHeld = await snapshot();
     await queryable.store.commit(writtenObjectsOf([image.link], 3));
@@ -139,7 +139,7 @@ describe("when something came to a user's devices, by the records of a store", (
   it("is the earliest, for a blob that is not an object, recorded and then in the closure of a root", async () => {
     const { queryable, receive, snapshot } = sides();
     const ada = card("Ada");
-    const image = new Bytes(new TextEncoder().encode("an image"));
+    const image = new Blob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
       from: new LinkValue(ada.link),

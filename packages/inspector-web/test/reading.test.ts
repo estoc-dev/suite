@@ -9,7 +9,7 @@ import {
   solanaOffchain,
 } from "@estoc/identity";
 import { inspect } from "@estoc/inspector";
-import { AbsentBlob, Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { AbsentBlob, Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodyReading } from "../src/body-reading.ts";
@@ -17,15 +17,15 @@ import { readingOf } from "../src/reading.ts";
 import { readings } from "../src/readings.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
-const readerOf = (blobs: readonly Bytes<unknown>[]) =>
-  new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const readerOf = (blobs: readonly Blob<unknown>[]) =>
+  new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
 
-async function readingAt(blob: Bytes<unknown>, others: readonly Bytes<unknown>[] = []) {
+async function readingAt(blob: Blob<unknown>, others: readonly Blob<unknown>[] = []) {
   const reader = readerOf([blob, ...others]);
   return readingOf(await inspect(blob.link, reader), reader, readings);
 }
 
-function blobOf({ link, blobs }: Signature): Bytes<unknown> {
+function blobOf({ link, blobs }: Signature): Blob<unknown> {
   const found = blobs.find((blob) => blob.link === link);
   if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
   return found;
@@ -61,7 +61,7 @@ describe("the reading of what a link reads as", () => {
   });
 
   it("is what does not fit, for a body whose data does not fit its schema", async () => {
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     const expectedReading = {
       kind: "unread",
       as: bodyReading,
@@ -72,7 +72,7 @@ describe("the reading of what a link reads as", () => {
   });
 
   it("is nothing for bytes that are not an object, and for a link with no blob", async () => {
-    expect(await readingAt(new Bytes(Uint8Array.of(0, 10, 255)))).toBeUndefined();
+    expect(await readingAt(new Blob(Uint8Array.of(0, 10, 255)))).toBeUndefined();
     const reader = readerOf([]);
     expect(await readingOf(await inspect(body.link, reader), reader, readings)).toBeUndefined();
   });

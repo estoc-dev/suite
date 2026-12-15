@@ -1,4 +1,4 @@
-import { Bytes, type Link } from "@estoc/object";
+import { Blob, type Link } from "@estoc/object";
 import {
   runInTransactionOn,
   runOn,
@@ -18,7 +18,7 @@ export const firstBlobs = (blobCount: number): Sql =>
 
 const countOfBlobs = sql`SELECT count(*) AS blobCount FROM blobs`;
 
-function* sqlPutting(blobs: Iterable<Bytes<unknown>>): Iterable<Sql> {
+function* sqlPutting(blobs: Iterable<Blob<unknown>>): Iterable<Sql> {
   for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`;
   // why: counted in the transaction that puts them, so the count is of the blobs held once these
   // were put, with none that another connection put since, and a count that fails leaves none put.
@@ -50,9 +50,9 @@ export class BlobsBackend {
     }
   }
 
-  async get(link: Link<unknown>): Promise<Bytes<never> | undefined> {
+  async get(link: Link<unknown>): Promise<Blob<never> | undefined> {
     const [kept] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
-    return kept && new Bytes(kept.bytes as Uint8Array);
+    return kept && new Blob(kept.bytes as Uint8Array);
   }
 
   async has(link: Link<unknown>): Promise<boolean> {
@@ -68,7 +68,7 @@ export class BlobsBackend {
    * snapshot takes the blobs listed up to an object to hold its closure, and nothing here checks that
    * they do.
    */
-  async put(blobs: Iterable<Bytes<unknown>>): Promise<number> {
+  async put(blobs: Iterable<Blob<unknown>>): Promise<number> {
     const [counted] = runInTransactionOn(this.connection, sqlPutting(blobs));
     return counted?.blobCount as number;
   }

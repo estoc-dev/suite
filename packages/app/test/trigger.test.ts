@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
-import { type Bytes, encodeObject, LinkValue } from "@estoc/object";
+import { type Blob, encodeObject, LinkValue } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Client, Growth, type ListedAction, listedAction, Runtime, Trigger, type TriggerHost } from "../src/index.ts";
@@ -140,7 +140,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("gives a trigger a reading that holds what an action that a page had performed wrote", async () => {
     const annotation = annotationOf("seen");
-    const readBlobs: (Bytes<unknown> | undefined)[] = [];
+    const readBlobs: (Blob<unknown> | undefined)[] = [];
     const readingTrigger = new Trigger(listedAction(annotate), async (host) => {
       readBlobs.push(await (await host.reading()).get(annotation.link));
     });

@@ -1,10 +1,10 @@
-import { Bytes, type Link } from "@estoc/object";
+import { Blob, type Link } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { SqliteAccounts } from "../src/sqlite.ts";
 import { makeTemporaryPath } from "./fixtures.ts";
 
-const linkNamed = (name: string) => new Bytes(new TextEncoder().encode(name)).link as Link<never>;
+const linkNamed = (name: string) => new Blob(new TextEncoder().encode(name)).link as Link<never>;
 
 async function openInTemporaryFolder(): Promise<Accounts> {
   const accounts = new SqliteAccounts(await makeTemporaryPath());

@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Bytes, type DataObject, encodeObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
 import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -19,9 +19,9 @@ const anything = schema("Anything", {
   icon: optional(link()),
   to: optional(link()),
 });
-const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
+const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
-const bundleOf = (root: DataObject, blobs: Iterable<Bytes<unknown>> = [...anything.blobs]) =>
+const bundleOf = (root: DataObject, blobs: Iterable<Blob<unknown>> = [...anything.blobs]) =>
   decodeBundle(encodeBundle(root.link, [root, ...blobs]));
 
 function sides() {

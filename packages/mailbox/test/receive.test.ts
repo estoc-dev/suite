@@ -1,5 +1,5 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { type Bytes, encodeObject, LinkValue, readObject } from "@estoc/object";
+import { type Blob, encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -23,7 +23,7 @@ async function openReceiver(network = new MemoryNetwork()) {
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();
   const inbox = await new Post(tasks, { transports: [network.transport] }).openInbox(() => queue.transport);
-  const sendToIt = async (blobs: Bytes<unknown>[]) => {
+  const sendToIt = async (blobs: Blob<unknown>[]) => {
     await (await mailboxAt(inbox.mailbox, queryable.store, { transports: [network.transport] })).send(
       signature.link,
       blobs,

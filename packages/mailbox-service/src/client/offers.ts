@@ -1,7 +1,7 @@
 import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { httpTransport } from "@estoc/mailbox/http";
 import {
-  type Bytes,
+  type Blob,
   type DataObject,
   encodeObject,
   type Link,
@@ -47,7 +47,7 @@ export class OfferingService {
 
   async requestAcknowledgement<K extends string, F extends Readonly<Record<K, LinkValue<unknown>>> & ValueMap>(
     offer: Link<unknown>,
-    request: { readonly signature: Signature; readonly blobs: readonly Bytes<unknown>[] },
+    request: { readonly signature: Signature; readonly blobs: readonly Blob<unknown>[] },
     schema: SchemaObject<F>,
     field: K,
   ): Promise<{ readonly signature: Signature; readonly data: F }> {

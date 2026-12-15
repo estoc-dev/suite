@@ -1,4 +1,4 @@
-import { Bytes, type Link } from "@estoc/object";
+import { Blob, type Link } from "@estoc/object";
 import { BlobsBackend, firstBlobs } from "../../../src/index.ts";
 import { attachDerivedDatabase, runInTransactionOn, runOn, type SqliteDatabase, sql } from "../../../src/sqlite.ts";
 import { openOriginDirectory, wasmMemoryDatabase } from "../../../src/wasm.ts";
@@ -60,7 +60,7 @@ function openBackendIn(
 
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   for (const text of texts) {
-    const blob = new Bytes(new TextEncoder().encode(text));
+    const blob = new Blob(new TextEncoder().encode(text));
     await blobs.put([blob]);
   }
   const held = runOn(blobs.connection, firstBlobs(await blobs.blobCount()));

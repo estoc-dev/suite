@@ -1,7 +1,7 @@
 import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
-  Bytes,
+  Blob,
   digestOf,
   encodeObject,
   type Link,
@@ -31,17 +31,17 @@ async function viewOver(
   return root;
 }
 
-const viewAt = (link: Link<unknown>, ...blobs: readonly Bytes<unknown>[]) =>
+const viewAt = (link: Link<unknown>, ...blobs: readonly Blob<unknown>[]) =>
   viewOver(sourceHolding(sourceOf(), ...blobs), link);
 
 function viewOf(
   objectSchema: SchemaObject | typeof schemaRoot,
   data: ValueMap,
-  ...others: readonly Bytes<unknown>[]
+  ...others: readonly Blob<unknown>[]
 ): Promise<HTMLElement> {
-  const bytes = new Bytes(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
+  const blob = new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
   const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
-  return viewAt(bytes.link, bytes, ...blobs, ...others);
+  return viewAt(blob.link, blob, ...blobs, ...others);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -53,7 +53,7 @@ const hrefsOf = (view: HTMLElement, selector: string) =>
 const partsOf = (view: HTMLElement) =>
   Array.from(view.querySelector(".card")?.children ?? [], ({ className, tagName }) => className || tagName);
 
-const photo = new Bytes(Uint8Array.of(0, 10, 255));
+const photo = new Blob(Uint8Array.of(0, 10, 255));
 const noteSchema = schema("Note", { text: string(), tags: array(string()), more: optional(bytes()) });
 
 describe("the view of a blob", () => {
@@ -71,14 +71,14 @@ describe("the view of a blob", () => {
 
   it("shows bytes that are text as that text", async () => {
     const text = "a line\nand another";
-    const bytes = new Bytes(new TextEncoder().encode(text));
-    const view = await viewAt(bytes.link, bytes);
+    const blob = new Blob(new TextEncoder().encode(text));
+    const view = await viewAt(blob.link, blob);
     expect(textsOf(view, ".dump")).toEqual([text]);
   });
 
   it("leads from an object to the schema it names and to each link in its data", async () => {
     const albumSchema = schema("Album", { cover: link(), more: array(link()) });
-    const other = new Bytes(Uint8Array.of(1)).link;
+    const other = new Blob(Uint8Array.of(1)).link;
     const view = await viewOf(albumSchema, {
       cover: new LinkValue(photo.link),
       more: [new LinkValue(other)],
@@ -159,22 +159,22 @@ describe("the view of a blob", () => {
   });
 
   it("shows no type where the schema is not given or is not one", async () => {
-    const note = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", tags: [] })));
+    const note = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", tags: [] })));
     const untyped = await viewAt(note.link, note);
     expect(textsOf(untyped, ".head p")).toEqual(["The runtime gives no blob for it."]);
     expect(textsOf(untyped, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
 
-    const toNote = new Bytes(objectFormat.encode(new ObjectValue(note.link, { text: "a note" })));
+    const toNote = new Blob(objectFormat.encode(new ObjectValue(note.link, { text: "a note" })));
     const refused = await viewAt(toNote.link, toNote, note, ...noteSchema.blobs);
     expect(textsOf(refused, ".head .problem")).toEqual([expect.stringMatching(/^Not a schema of Estoc Schema: /)]);
     expect(textsOf(refused, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
   });
 
   describe("of an object whose data is not read as fields", () => {
-    const caption = new Bytes(new TextEncoder().encode("a caption"));
+    const caption = new Blob(new TextEncoder().encode("a caption"));
     const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
     const album = schema("Album", { title: string() });
-    const object = new Bytes(
+    const object = new Blob(
       Uint8Array.from(
         Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
       ),
@@ -241,10 +241,10 @@ describe("the view of a blob", () => {
 
 describe("what links to a blob, under its view", () => {
   const target = photo.link;
-  const sourcesOf = (count: number) => Array.from({ length: count }, (_, at) => new Bytes(Uint8Array.of(at)).link);
+  const sourcesOf = (count: number) => Array.from({ length: count }, (_, at) => new Blob(Uint8Array.of(at)).link);
   const linkedFrom = (...sources: readonly Link<unknown>[]) =>
     sourceWithLinks(sourceOf(), {
-      links: [[new Bytes(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
+      links: [[new Blob(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
     });
   const sectionOf = (view: HTMLElement) => view.querySelector("section:last-of-type") as HTMLElement;
 
@@ -321,7 +321,7 @@ describe("the actions that take an object, under its view", () => {
   });
 
   it("are not listed for an object whose data does not fit the schema it is written to", async () => {
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
     const view = await viewOver(sourceHolding(holding(send, keep), misfit), misfit.link);
     await vi.waitFor(() => expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1));
     expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);

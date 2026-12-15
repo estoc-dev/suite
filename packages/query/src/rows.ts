@@ -1,4 +1,4 @@
-import type { Bytes, DataObject, LinkValue, SchemaObject, ValueMap } from "@estoc/object";
+import type { Blob, DataObject, LinkValue, SchemaObject, ValueMap } from "@estoc/object";
 import type { Blobs, classType, MemberOf, memberType } from "./blobs.ts";
 import {
   type CollectionOf,
@@ -119,9 +119,7 @@ export class Rows<out F extends ValueMap> extends Objects {
     return membersLinkedAt(this, field);
   }
 
-  collectionLinkedAt<N extends FieldGiving<F, LinkValue<Bytes<unknown>>>>(
-    field: N,
-  ): CollectionOf<MemberLinkedBy<F[N]>> {
+  collectionLinkedAt<N extends FieldGiving<F, LinkValue<Blob<unknown>>>>(field: N): CollectionOf<MemberLinkedBy<F[N]>> {
     // why: the class is that of the rows the query tells there, and the types tell them of the field.
     return linkedCollectionAt(this, field) as CollectionOf<MemberLinkedBy<F[N]>>;
   }

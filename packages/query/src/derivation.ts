@@ -1,4 +1,4 @@
-import type { Bytes, DataObject, ValueMap } from "@estoc/object";
+import type { Blob, DataObject, ValueMap } from "@estoc/object";
 import type { Blobs } from "./collection.ts";
 import type { Grouping } from "./groups.ts";
 import { blobsOfDeclaration, type LinkedValue } from "./linked-values.ts";
@@ -28,7 +28,7 @@ export abstract class Derivation<D extends ValueMap = ValueMap> {
     return distinctGroupingsOf(this.dependencies.flatMap((dependency) => dependency.query.groupsRead));
   }
 
-  get blobs(): Bytes<unknown>[] {
+  get blobs(): Blob<unknown>[] {
     return blobsOfDeclaration(this.object, this.linkedValues);
   }
 }

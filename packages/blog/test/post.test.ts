@@ -1,10 +1,10 @@
-import { type Bytes, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type Blob, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodies, markdownBodyOf, markdownBodySchema, postSchema } from "../src/index.ts";
 
-const byLink = (blobs: readonly Bytes<unknown>[]) =>
-  new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const byLink = (blobs: readonly Blob<unknown>[]) =>
+  new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
 
 async function htmlOf(text: string): Promise<string> {
   const body = markdownBodyOf(text);

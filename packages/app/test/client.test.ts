@@ -1,7 +1,7 @@
 import { answerCalls, answerTo } from "@estoc/channel";
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   DataObject,
   encodeObject,
   type Link,
@@ -43,23 +43,18 @@ import {
   queryableOfNote,
 } from "./fixtures.ts";
 
-const placedBlobsIn = (rows: readonly Bytes<never>[]) =>
-  rows.map((bytes) => new DataObject(bytes, placedBlobSchema).data);
+const placedBlobsIn = (rows: readonly Blob<never>[]) => rows.map((row) => new DataObject(row, placedBlobSchema).data);
 
-const recordedStatementsIn = (rows: readonly Bytes<never>[]) =>
-  rows.map((bytes) => new DataObject(bytes, recordedStatementSchema).data);
+const recordedStatementsIn = (rows: readonly Blob<never>[]) =>
+  rows.map((row) => new DataObject(row, recordedStatementSchema).data);
 
 const placeFirst = [{ field: "place", isDescending: true }];
 
-const linkPairsIn = (rows: readonly Bytes<never>[]) =>
-  rows
-    .map((bytes) => new DataObject(bytes, heldLinkSchema).data)
-    .map(({ target, source }) => [target.link, source.link]);
+const linkPairsIn = (rows: readonly Blob<never>[]) =>
+  rows.map((row) => new DataObject(row, heldLinkSchema).data).map(({ target, source }) => [target.link, source.link]);
 
-const objectPairsIn = (rows: readonly Bytes<never>[]) =>
-  rows
-    .map((bytes) => new DataObject(bytes, heldObjectSchema).data)
-    .map(({ schema, object }) => [schema.link, object.link]);
+const objectPairsIn = (rows: readonly Blob<never>[]) =>
+  rows.map((row) => new DataObject(row, heldObjectSchema).data).map(({ schema, object }) => [schema.link, object.link]);
 
 const sortedPairs = (pairs: [string, string][]) => [...pairs].sort();
 
@@ -77,7 +72,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(await queryableOfNote());
     expect(await client.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect(await client.get(image.link)).toEqual(image);
-    expect(await client.get(new Bytes(new Uint8Array([1])).link)).toBeUndefined();
+    expect(await client.get(new Blob(new Uint8Array([1])).link)).toBeUndefined();
   });
 
   it("lists Records, Blobs, Objects and Links, each by its rows and its order", async () => {
@@ -318,7 +313,7 @@ describe("a client of a runtime", () => {
   it("reads among the schemas an object of the schema root whose document is no schema, and is refused its objects", async () => {
     const queryable = await queryableOfNote();
     const float = { title: "Float", fields: { value: { type: "float" } } };
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, float)));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, float)));
     await queryable.store.commit({ roots: [misfit.link], blobs: [misfit] });
     const client = clientOf(queryable);
     expect((await client.schemas(0, 10)).links).toEqual([misfit.link, noteSchema.link].sort());
@@ -327,7 +322,7 @@ describe("a client of a runtime", () => {
 
   it("reads the objects held that fit a schema, and leaves out those written to it that do not", async () => {
     const queryable = await queryableOfNote();
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
     await queryable.store.commit({ roots: [misfit.link], blobs: [misfit] });
     expect(await clientOf(queryable).objectsOf(noteSchema.link, 0, 10)).toEqual({
       start: 0,
@@ -474,8 +469,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   const blobCountOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).blobCount;
 
-  const textsIn = (rows: readonly Bytes<never>[]) =>
-    rows.map((bytes) => new DataObject(bytes, notedTextSchema).data.text);
+  const textsIn = (rows: readonly Blob<never>[]) => rows.map((row) => new DataObject(row, notedTextSchema).data.text);
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {
     const lists = await clientOf(await queryableRecording(), notesApp).lists();

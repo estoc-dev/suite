@@ -1,6 +1,6 @@
 import type { LinkPage, ListDescription, OrderingFieldData } from "@estoc/app";
 import {
-  Bytes,
+  Blob,
   encodeObject,
   type Link,
   LinkValue,
@@ -20,8 +20,8 @@ export const entrySchema = schema("Entry", { name: string(), count: integer(), t
 export const entriesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `entry ${index}`, count: index }));
 
-export function readerOf(...blobs: readonly Bytes<unknown>[]): Reader {
-  return new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
+export function readerOf(...blobs: readonly Blob<unknown>[]): Reader {
+  return new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
 }
 
 export interface GivenList {
@@ -63,7 +63,7 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
         start: page.start,
         rowCount: rows.length,
         blobCount: rows.length,
-        rows: page.items.map((row) => new Bytes(encodeObject(list.rowSchema, row).bytes)),
+        rows: page.items.map((row) => new Blob(encodeObject(list.rowSchema, row).bytes)),
       };
     },
     objectsOf: noLinks,
@@ -104,7 +104,7 @@ export function sourceWithLinks<S extends object>(
   };
 }
 
-export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Bytes<unknown>[]): S {
+export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Blob<unknown>[]): S {
   const held = readerOf(...blobs);
   return { ...source, get: async (link) => (await held.get(link)) ?? source.get(link) };
 }
@@ -141,7 +141,7 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
       const { result, commits } = await action.perform(
         action.requestSchema.validate(action.requestSchema.dataOf(requestObject)),
       );
-      return { result: new Bytes(encodeObject(action.resultSchema, result).bytes), commits };
+      return { result: new Blob(encodeObject(action.resultSchema, result).bytes), commits };
     },
   };
 }

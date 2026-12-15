@@ -1,5 +1,5 @@
 import { ed25519, eip191, type SignatureData, type SignedIdentityData } from "@estoc/identity";
-import { type Bytes, blobsOf, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type Blob, blobsOf, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -49,7 +49,7 @@ const envelopeSchema = schema("Envelope", { enclosed: link() });
 
 interface HeldObject {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Bytes<unknown>[];
+  readonly blobs: readonly Blob<unknown>[];
 }
 
 const emptyQueryable = () =>

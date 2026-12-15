@@ -1,5 +1,5 @@
 import { signatureSchema } from "@estoc/identity";
-import { Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
@@ -17,7 +17,7 @@ const signature = encodeObject(signatureSchema, {
 });
 const blobs = [signature, note, signer, ...signatureSchema.blobs, ...noteSchema.blobs];
 
-async function queryableHolding(more: readonly Bytes<unknown>[] = []): Promise<Queryable> {
+async function queryableHolding(more: readonly Blob<unknown>[] = []): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({
     roots: [signature.link, ...more.map(({ link }) => link)],
@@ -45,7 +45,7 @@ describe("the recorded signatures", () => {
   });
 
   it("are none of what was written that is not a Signature", async () => {
-    const image = new Bytes(new TextEncoder().encode("an image"));
+    const image = new Blob(new TextEncoder().encode("an image"));
     const queryable = await queryableHolding([image]);
     await queryable.store.commit(writtenObjectsOf([note.link, image.link], 1));
     expect(
@@ -54,7 +54,7 @@ describe("the recorded signatures", () => {
   });
 
   it("are none of a Signature written that does not fit its schema", async () => {
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 })));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 })));
     const queryable = await queryableHolding([misfit]);
     await queryable.store.commit(writtenObjectsOf([signature.link, misfit.link], 1));
     expect(

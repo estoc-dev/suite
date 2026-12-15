@@ -1,16 +1,16 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Bytes, type DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { blobListOf } from "../src/blob-list.ts";
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()) });
-const photo = new Bytes(new TextEncoder().encode("a photo"));
+const photo = new Blob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, { text: "a reply", replies: [new LinkValue(photo.link)] });
 const note = encodeObject(noteSchema, { text: "a note", replies: [new LinkValue(reply.link)] });
-const stray = new Bytes(new TextEncoder().encode("a stray blob"));
+const stray = new Blob(new TextEncoder().encode("a stray blob"));
 
-const listOf = (root: DataObject, blobs: Iterable<Bytes<unknown>>) =>
+const listOf = (root: DataObject, blobs: Iterable<Blob<unknown>>) =>
   blobListOf(decodeBundle(encodeBundle(root.link, [root, ...blobs])));
 
 describe("the blob list of a bundle", () => {

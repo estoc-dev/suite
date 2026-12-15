@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { inspect } from "@estoc/inspector";
-import { Bytes, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { inspectionView } from "../src/inspection-view.ts";
 
-const photo = new Bytes(Uint8Array.of(0, 10, 255));
+const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
-const reader = new Map<Link<unknown>, Bytes<unknown>>(
+const reader = new Map<Link<unknown>, Blob<unknown>>(
   [album, photo, ...albumSchema.blobs].map((blob) => [blob.link, blob]),
 );
 
@@ -19,7 +19,7 @@ const textsOf = (view: HTMLElement, selector: string) =>
 
 describe("the view of an inspection", () => {
   it("shows the link alone where no blob is given", async () => {
-    const absentLink = new Bytes(Uint8Array.of(1)).link;
+    const absentLink = new Blob(Uint8Array.of(1)).link;
     const view = await viewOf(absentLink);
     expect(textsOf(view, "dd")).toEqual([absentLink]);
     expect(textsOf(view, ".note")).toEqual(["No blob is given for it."]);
@@ -33,8 +33,8 @@ describe("the view of an inspection", () => {
 
   it("shows bytes that are text as that text", async () => {
     const text = "a line\nand another";
-    const bytes = new Bytes(new TextEncoder().encode(text));
-    const view = inspectionView(await inspect(bytes.link, new Map([[bytes.link, bytes]])));
+    const blob = new Blob(new TextEncoder().encode(text));
+    const view = inspectionView(await inspect(blob.link, new Map([[blob.link, blob]])));
     expect(textsOf(view, ".dump")).toEqual([text]);
   });
 

@@ -8,23 +8,23 @@ export interface WrittenCard extends WrittenCardData {
 }
 
 export interface ChatReading {
-  readonly blobCount: number;
+  readonly revision: number;
   readonly writtenCard: WrittenCard | undefined;
   readonly contacts: readonly RecordedContactData[];
   readonly givenCards: readonly GivenCardData[];
   readonly messages: readonly ChatMessageData[];
 }
 
-/** why: the lists are read at one count of blobs, so the rows of one are of the same store as those of another. */
+/** why: the lists are read at one revision, so the rows of one are of the same store as those of another. */
 export async function readChat(source: Pick<Client, "rowsOf" | "bundleFileOf">): Promise<ChatReading> {
   const writtenCards = await source.rowsOf(writtenCardsList, 0);
-  const { blobCount } = writtenCards;
-  const contacts = await source.rowsOf(contactsList, 0, undefined, blobCount);
-  const givenCards = await source.rowsOf(givenCardsList, 0, undefined, blobCount);
-  const messages = await source.rowsOf(chatMessagesList, 0, undefined, blobCount);
+  const { revision } = writtenCards;
+  const contacts = await source.rowsOf(contactsList, 0, undefined, revision);
+  const givenCards = await source.rowsOf(givenCardsList, 0, undefined, revision);
+  const messages = await source.rowsOf(chatMessagesList, 0, undefined, revision);
   const [writtenCard] = writtenCards.rows;
   return {
-    blobCount,
+    revision,
     writtenCard:
       writtenCard === undefined
         ? undefined

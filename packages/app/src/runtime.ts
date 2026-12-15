@@ -54,7 +54,7 @@ async function linkPageOf<N extends string>(
   return {
     start: range.start,
     linkCount,
-    blobCount: snapshot.blobCount,
+    revision: snapshot.revision,
     links: pageRows.map(({ data }) => data[field]),
   };
 }
@@ -83,8 +83,8 @@ const attachAction = (attach: Attach, { requestSchema, resultSchema, targetSchem
 
 // why: a call fails where the page refuses it or its channel closed, and neither leaves the runtime
 // anything to do.
-function tellBlobCount(growthCaller: Caller, blobCount: number): void {
-  growthCaller.call(growthCall, () => ({ blobCount })).catch(() => {});
+function tellRevision(growthCaller: Caller, revision: number): void {
+  growthCaller.call(growthCall, () => ({ revision })).catch(() => {});
 }
 
 /**
@@ -93,7 +93,7 @@ function tellBlobCount(growthCaller: Caller, blobCount: number): void {
  */
 export class Runtime {
   readonly #answers: readonly Answer[];
-  readonly #growthReceivers = new Set<(blobCount: number) => void>();
+  readonly #growthReceivers = new Set<(revision: number) => void>();
   readonly #store: Store;
   readonly #tasks: Tasks;
   readonly #triggers: readonly Trigger[];
@@ -131,15 +131,12 @@ export class Runtime {
       shownSchemas.flatMap(({ blobs }) => blobs.map((blob) => [blob.link, blob])),
     );
     const reader: Reader = { get: async (link) => (await store.get(link)) ?? schemaBlobs.get(link) };
-    const snapshotOf = async (blobCount: number | undefined) =>
-      new QueryableSnapshot(
-        queryable,
-        await (blobCount === undefined ? store.snapshot() : store.snapshotAt(blobCount)),
-      );
+    const snapshotOf = async (revision: number | undefined) =>
+      new QueryableSnapshot(queryable, await (revision === undefined ? store.snapshot() : store.snapshotAt(revision)));
     // why: told as each batch is put and not as an action answers, since an action that fails may
     // have written before it did.
-    const tasks = new Tasks(queryable, Date.now, (blobCount) => {
-      for (const tell of this.#growthReceivers) tell(blobCount);
+    const tasks = new Tasks(queryable, Date.now, (revision) => {
+      for (const tell of this.#growthReceivers) tell(revision);
     });
     this.#tasks = tasks;
     this.#answers = [
@@ -153,23 +150,23 @@ export class Runtime {
         file: encodeBundle(link, sendableBlobs((await store.closure(link)).blobs.values())),
       })),
       answerTo(listsCall, async (_, { attach }) => ({ lists: lists.map((list) => attachList(attach, list)) })),
-      answerTo(pageCall, async ({ list: name, start, limit, blobCount }, { attach }) => {
+      answerTo(pageCall, async ({ list: name, start, limit, revision }, { attach }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
-        const { rows, ...counts } = await list.page(await snapshotOf(blobCount), start, limit);
+        const { rows, ...counts } = await list.page(await snapshotOf(revision), start, limit);
         return { ...counts, rows: rows.map((row) => attach(row.link, [row])) };
       }),
-      answerTo(objectsCall, async ({ schema, start, limit, blobCount }) => {
+      answerTo(objectsCall, async ({ schema, start, limit, revision }) => {
         const objects = heldBlobs.rowsOf(new SchemaObject(await readBlob(reader, schema.link)));
-        return linkPageOf(await snapshotOf(blobCount), objects.linkRows(), "link", start, limit);
+        return linkPageOf(await snapshotOf(revision), objects.linkRows(), "link", start, limit);
       }),
-      answerTo(schemasCall, async ({ start, limit, blobCount }) => {
+      answerTo(schemasCall, async ({ start, limit, revision }) => {
         const rows = heldObjects.objectRows().rowsWhere("schema", new LinkValue(schemaRoot.link));
-        return linkPageOf(await snapshotOf(blobCount), rows, "object", start, limit);
+        return linkPageOf(await snapshotOf(revision), rows, "object", start, limit);
       }),
-      answerTo(sourcesCall, async ({ target, start, limit, blobCount }) => {
+      answerTo(sourcesCall, async ({ target, start, limit, revision }) => {
         const rows = heldLinks.rowsWhere("target", target);
-        return linkPageOf(await snapshotOf(blobCount), rows, "source", start, limit);
+        return linkPageOf(await snapshotOf(revision), rows, "source", start, limit);
       }),
       answerTo(actionsCall, async (_, { attach }) => ({
         actions: actions.map((action) => attachAction(attach, action)),
@@ -192,15 +189,15 @@ export class Runtime {
   }
 
   /**
-   * why: the page is told the count as it joins as well, so that what was written before it joined
+   * why: the page is told the revision as it joins as well, so that what was written before it joined
    * and after it last read is not left untold.
    */
   async tellOfGrowth(channel: Channel): Promise<void> {
     const growthCaller = new Caller(channel);
-    const tell = (blobCount: number) => tellBlobCount(growthCaller, blobCount);
+    const tell = (revision: number) => tellRevision(growthCaller, revision);
     this.#growthReceivers.add(tell);
     try {
-      tell((await this.#store.snapshot()).blobCount);
+      tell((await this.#store.snapshot()).revision);
     } catch {
       // why: a page whose channel is open takes it that it was told what the store held as it joined,
       // so the channel to one that cannot be told closes.
@@ -211,8 +208,8 @@ export class Runtime {
   }
 
   /**
-   * - why: a page is told the count as it joins and the triggers are told none as they start, since each batch
-   *   that an action of this runtime puts after this began is told, so a trigger that asks past the count of a
+   * - why: a page is told the revision as it joins and the triggers are told none as they start, since each batch
+   *   that an action of this runtime puts after this began is told, so a trigger that asks past the revision of a
    *   reading it took of its host misses none of those.
    * - why: the triggers are told until the last of them ends or `signal` aborts, and not until this is done,
    *   since this is done at the first of them to fail, and the others run on.
@@ -220,7 +217,7 @@ export class Runtime {
   async runTriggers(signal: AbortSignal): Promise<void> {
     const growthWaits = new GrowthWaits();
     const stopError = new Error("the triggers were stopped");
-    const tell = (blobCount: number) => growthWaits.tell(blobCount);
+    const tell = (revision: number) => growthWaits.tell(revision);
     const stopTelling = () => {
       signal.removeEventListener("abort", stopTelling);
       this.#growthReceivers.delete(tell);
@@ -229,7 +226,7 @@ export class Runtime {
     this.#growthReceivers.add(tell);
     if (signal.aborted) stopTelling();
     else signal.addEventListener("abort", stopTelling);
-    // why: the host refuses and not the waits alone, since the waits give a count that the store had grown past
+    // why: the host refuses and not the waits alone, since the waits give a revision that the store had grown to
     // though they have ended, and a trigger that was given it after `signal` aborted would have an action begun.
     const refuseOnceAborted = () => {
       if (signal.aborted) throw stopError;
@@ -243,9 +240,9 @@ export class Runtime {
             refuseOnceAborted();
             return this.#tasks.reading();
           },
-          blobCountPast: async (blobCount) => {
+          revisionPast: async (revision) => {
             refuseOnceAborted();
-            return growthWaits.blobCountPast(blobCount);
+            return growthWaits.revisionPast(revision);
           },
           perform: async (request) => {
             refuseOnceAborted();

@@ -26,7 +26,7 @@ export interface ListPage {
   readonly rows: readonly (readonly (Value | undefined)[])[];
   readonly start: number;
   readonly rowCount: number;
-  readonly blobCount: number;
+  readonly revision: number;
   readonly previous?: number;
   readonly next?: number;
 }
@@ -36,9 +36,9 @@ export async function readListPage(
   list: ListDescription,
   { schema, columns }: RowSchema,
   from: number | undefined,
-  blobCount?: number,
+  revision?: number,
 ): Promise<ListPage> {
-  const page = await source.page(list.name, from ?? 0, pageSize, blobCount);
+  const page = await source.page(list.name, from ?? 0, pageSize, revision);
   const end = page.start + page.rows.length;
   const fieldsOrdered = list.order.map(({ field }) => field);
   // why: the fields a list is sorted by come first, so the order of its rows is read off the first columns.
@@ -55,7 +55,7 @@ export async function readListPage(
     rows,
     start: page.start,
     rowCount: page.rowCount,
-    blobCount: page.blobCount,
+    revision: page.revision,
     ...(page.start > 0 && { previous: Math.max(page.start - pageSize, 0) }),
     ...(end < page.rowCount && { next: end }),
   };

@@ -5,7 +5,7 @@ import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
 import { type Correspondent, Correspondents, recordCardOf, writeNote, writeRequestOf } from "./correspondents.ts";
-import { blobCountOf, messagesIn, signatures, tasksOver } from "./fixtures.ts";
+import { messagesIn, revisionOf, signatures, tasksOver } from "./fixtures.ts";
 
 async function aliceWithContactBob(correspondents = new Correspondents()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -78,27 +78,27 @@ describe("Write Message", () => {
     const closure = await bob.queryable.store.closure(bob.card);
     await alice.queryable.store.commit({ roots: [bob.card], blobs: closure.blobs.values() });
     const body = await writeNote(alice, "hi Bob");
-    const blobCount = await blobCountOf(alice.queryable);
+    const revision = await revisionOf(alice.queryable);
     const writing = writeFrom(alice, writeRequestOf(alice, bob, body.link));
     await expect(writing).rejects.toThrow(bob.signedIdentity.identity.identifier);
-    expect(await blobCountOf(alice.queryable)).toBe(blobCount);
+    expect(await revisionOf(alice.queryable)).toBe(revision);
   });
 
   it("fails for a body the store does not hold, and writes nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const elsewhere = await writeNote(bob, "held by Bob alone");
-    const blobCount = await blobCountOf(alice.queryable);
+    const revision = await revisionOf(alice.queryable);
     await expect(writeFrom(alice, writeRequestOf(alice, bob, elsewhere.link))).rejects.toThrow(elsewhere.link);
-    expect(await blobCountOf(alice.queryable)).toBe(blobCount);
+    expect(await revisionOf(alice.queryable)).toBe(revision);
   });
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const closure = await bob.queryable.store.closure(bob.signedIdentity.link);
     await alice.queryable.store.commit({ roots: [bob.signedIdentity.link], blobs: closure.blobs.values() });
-    const blobCount = await blobCountOf(alice.queryable);
+    const revision = await revisionOf(alice.queryable);
     const request = { ...writeRequestOf(alice, bob, body.link), actor: new LinkValue(bob.signedIdentity.link) };
     await expect(writeFrom(alice, request)).rejects.toThrow(bob.signedIdentity.link);
-    expect(await blobCountOf(alice.queryable)).toBe(blobCount);
+    expect(await revisionOf(alice.queryable)).toBe(revision);
   });
 });

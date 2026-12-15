@@ -65,16 +65,16 @@ describe("a trigger", () => {
 });
 
 describe("a runtime that runs the triggers of its app", () => {
-  it("has the action of a trigger performed on a request that the trigger hands it, and tells a page the count of blobs once it wrote", async () => {
+  it("has the action of a trigger performed on a request that the trigger hands it, and tells a page the revision of the store once it wrote", async () => {
     const annotationTrigger = new Trigger(listedAction(annotate), (host) =>
       host.perform({ note: new LinkValue(note.link), text: "from a trigger" }),
     );
     const runtime = await runtimeOf([], annotationTrigger);
     const { client, growth } = pageOf(runtime);
-    const readCount = await growth.blobCountPast(-1);
+    const readRevision = await growth.revisionPast(-1);
 
     await runtime.runTriggers(unabortedSignal());
-    expect(await growth.blobCountPast(readCount)).toBe(readCount + 1);
+    expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
     const annotation = annotationOf("from a trigger");
     expect(await client.get(annotation.link)).toMatchObject({ bytes: annotation.bytes });
   });
@@ -179,106 +179,106 @@ describe("a runtime that runs the triggers of its app", () => {
     await run;
   });
 
-  it("gives a trigger the count of blobs once an action that a page had performed wrote after the reading that the trigger took", async () => {
-    const readCount = Promise.withResolvers<number>();
-    const grownCounts: number[] = [];
+  it("gives a trigger the revision of the store once an action that a page had performed wrote after the reading that the trigger took", async () => {
+    const readRevision = Promise.withResolvers<number>();
+    const grownRevisions: number[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { blobCount } = (await host.reading()).snapshot;
-      readCount.resolve(blobCount);
-      grownCounts.push(await host.blobCountPast(blobCount));
+      const { revision } = (await host.reading()).snapshot;
+      readRevision.resolve(revision);
+      grownRevisions.push(await host.revisionPast(revision));
     });
     const runtime = await runtimeOf([listedAction(annotate)], watchingTrigger);
     const { client } = pageOf(runtime);
     const run = runtime.runTriggers(unabortedSignal());
-    const blobCount = await readCount.promise;
+    const revision = await readRevision.promise;
 
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     await run;
-    expect(grownCounts).toEqual([blobCount + 1]);
+    expect(grownRevisions).toEqual([revision + 1]);
   });
 
-  it("gives a trigger the count of blobs at once where an action wrote between the reading that the trigger took and its asking", async () => {
-    const readCount = Promise.withResolvers<number>();
+  it("gives a trigger the revision of the store at once where an action wrote between the reading that the trigger took and its asking", async () => {
+    const readRevision = Promise.withResolvers<number>();
     const writeCompletion = Promise.withResolvers<void>();
-    const grownCounts: number[] = [];
+    const grownRevisions: number[] = [];
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { blobCount } = (await host.reading()).snapshot;
-      readCount.resolve(blobCount);
+      const { revision } = (await host.reading()).snapshot;
+      readRevision.resolve(revision);
       await writeCompletion.promise;
-      grownCounts.push(await host.blobCountPast(blobCount));
+      grownRevisions.push(await host.revisionPast(revision));
     });
     const runtime = await runtimeOf([listedAction(annotate)], lateTrigger);
     const { client } = pageOf(runtime);
     const run = runtime.runTriggers(unabortedSignal());
-    const blobCount = await readCount.promise;
+    const revision = await readRevision.promise;
 
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     writeCompletion.resolve();
     await run;
-    expect(grownCounts).toEqual([blobCount + 1]);
+    expect(grownRevisions).toEqual([revision + 1]);
   });
 
-  it("gives a trigger the count of blobs once the action of another trigger wrote", async () => {
-    const readCount = Promise.withResolvers<number>();
-    const grownCounts: number[] = [];
+  it("gives a trigger the revision of the store once the action of another trigger wrote", async () => {
+    const readRevision = Promise.withResolvers<number>();
+    const grownRevisions: number[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { blobCount } = (await host.reading()).snapshot;
-      readCount.resolve(blobCount);
-      grownCounts.push(await host.blobCountPast(blobCount));
+      const { revision } = (await host.reading()).snapshot;
+      readRevision.resolve(revision);
+      grownRevisions.push(await host.revisionPast(revision));
     });
     const annotationTrigger = new Trigger(listedAction(annotate), async (host) => {
-      await readCount.promise;
+      await readRevision.promise;
       await host.perform({ note: new LinkValue(note.link), text: "from a trigger" });
     });
     const runtime = await runtimeOf([], watchingTrigger, annotationTrigger);
 
     await runtime.runTriggers(unabortedSignal());
-    expect(grownCounts).toEqual([(await readCount.promise) + 1]);
+    expect(grownRevisions).toEqual([(await readRevision.promise) + 1]);
   });
 
-  it("has a trigger that asks past a count wait until an action writes, though the store held more blobs than that as the triggers started", async () => {
-    let grownCount: number | undefined;
+  it("has a trigger that asks past a revision wait until an action writes, though the store was past that as the triggers started", async () => {
+    let grownRevision: number | undefined;
     const waitingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      grownCount = await host.blobCountPast(-1);
+      grownRevision = await host.revisionPast(-1);
     });
     const runtime = await runtimeOf([listedAction(annotate)], waitingTrigger);
     const { client, growth } = pageOf(runtime);
-    const readCount = await growth.blobCountPast(-1);
+    const readRevision = await growth.revisionPast(-1);
     const run = runtime.runTriggers(unabortedSignal());
 
     await setImmediate();
-    expect(grownCount).toBeUndefined();
+    expect(grownRevision).toBeUndefined();
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     await run;
-    expect(grownCount).toBe(readCount + 1);
+    expect(grownRevision).toBe(readRevision + 1);
   });
 
-  it("gives a trigger the count of blobs though a trigger listed before it has failed the run", async () => {
+  it("gives a trigger the revision of the store though a trigger listed before it has failed the run", async () => {
     const triggerError = new Error("the trigger has no source");
     const throwingTrigger = new Trigger(listedAction(annotate), () => {
       throw triggerError;
     });
-    const readCount = Promise.withResolvers<number>();
-    const grownCount = Promise.withResolvers<number>();
+    const readRevision = Promise.withResolvers<number>();
+    const grownRevision = Promise.withResolvers<number>();
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { blobCount } = (await host.reading()).snapshot;
-      readCount.resolve(blobCount);
-      grownCount.resolve(await host.blobCountPast(blobCount));
+      const { revision } = (await host.reading()).snapshot;
+      readRevision.resolve(revision);
+      grownRevision.resolve(await host.revisionPast(revision));
     });
     const runtime = await runtimeOf([listedAction(annotate)], throwingTrigger, watchingTrigger);
     const { client } = pageOf(runtime);
 
     await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(triggerError);
-    const blobCount = await readCount.promise;
+    const revision = await readRevision.promise;
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    expect(await grownCount.promise).toBe(blobCount + 1);
+    expect(await grownRevision.promise).toBe(revision + 1);
   });
 
   it("fails what a trigger waits for once its signal aborts, and what the trigger asks after", async () => {
     const waitErrors: unknown[] = [];
     const waitingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      await host.blobCountPast(Number.MAX_SAFE_INTEGER).catch((error: unknown) => waitErrors.push(error));
-      await host.blobCountPast(Number.MAX_SAFE_INTEGER).catch((error: unknown) => waitErrors.push(error));
+      await host.revisionPast(Number.MAX_SAFE_INTEGER).catch((error: unknown) => waitErrors.push(error));
+      await host.revisionPast(Number.MAX_SAFE_INTEGER).catch((error: unknown) => waitErrors.push(error));
     });
     const runtime = await runtimeOf([], waitingTrigger);
     const controller = new AbortController();
@@ -292,15 +292,15 @@ describe("a runtime that runs the triggers of its app", () => {
     expect(waitErrors).toEqual([stopError, stopError]);
   });
 
-  it("fails what a trigger asks of its host after its signal aborted, though the store had grown past the count that the trigger asks past, and begins no action", async () => {
-    const readCount = Promise.withResolvers<number>();
+  it("fails what a trigger asks of its host after its signal aborted, though the store had grown past the revision that the trigger asks past, and begins no action", async () => {
+    const readRevision = Promise.withResolvers<number>();
     const abortCompletion = Promise.withResolvers<void>();
     const askErrors: unknown[] = [];
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { blobCount } = (await host.reading()).snapshot;
-      readCount.resolve(blobCount);
+      const { revision } = (await host.reading()).snapshot;
+      readRevision.resolve(revision);
       await abortCompletion.promise;
-      await host.blobCountPast(blobCount).catch((error: unknown) => askErrors.push(error));
+      await host.revisionPast(revision).catch((error: unknown) => askErrors.push(error));
       await host
         .perform({ note: new LinkValue(note.link), text: "after the abort" })
         .catch((error: unknown) => askErrors.push(error));
@@ -311,7 +311,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const controller = new AbortController();
     const run = runtime.runTriggers(controller.signal);
 
-    await readCount.promise;
+    await readRevision.promise;
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     controller.abort();
     abortCompletion.resolve();
@@ -323,7 +323,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("fails what a trigger asks where its signal had aborted before the triggers ran", async () => {
     const askingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      await host.blobCountPast(-1);
+      await host.revisionPast(-1);
     });
     const runtime = await runtimeOf([], askingTrigger);
 

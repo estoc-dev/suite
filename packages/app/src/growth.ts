@@ -6,8 +6,8 @@ export class Growth {
   readonly #waits = new GrowthWaits();
 
   constructor(channel: Channel) {
-    const growthAnswer = answerTo(growthCall, async ({ blobCount }) => {
-      this.#waits.tell(blobCount);
+    const growthAnswer = answerTo(growthCall, async ({ revision }) => {
+      this.#waits.tell(revision);
       return {};
     });
     void answerCalls(channel, [growthAnswer]).then(() =>
@@ -15,7 +15,7 @@ export class Growth {
     );
   }
 
-  blobCountPast(blobCount: number): Promise<number> {
-    return this.#waits.blobCountPast(blobCount);
+  revisionPast(revision: number): Promise<number> {
+    return this.#waits.revisionPast(revision);
   }
 }

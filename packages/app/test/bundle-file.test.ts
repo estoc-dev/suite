@@ -19,7 +19,7 @@ import {
 
 const sortedLinksOf = (blobs: Iterable<Blob<unknown>>) => Array.from(blobs, (blob) => blob.link).sort();
 
-const blobCountOf = async (queryable: Queryable) => (await queryable.store.snapshot()).blobCount;
+const revisionOf = async (queryable: Queryable) => (await queryable.store.snapshot()).revision;
 
 describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {
@@ -82,7 +82,7 @@ describe("Receive Bundle File", () => {
     const queryable = emptyQueryable();
     const performed = perform(new Tasks(queryable, () => 7_000), receiveBundleFile, { file: image.bytes });
     await expect(performed).rejects.toThrow("a bundle is a CBOR sequence");
-    expect(await blobCountOf(queryable)).toBe(0);
+    expect(await revisionOf(queryable)).toBe(0);
   });
 
   it("fails for a file that leaves out a blob that its root links to and the store does not hold, and writes nothing", async () => {
@@ -92,6 +92,6 @@ describe("Receive Bundle File", () => {
     await expect(performed).rejects.toThrow(
       `${note.link} links to ${image.link}, which neither the batch nor the store holds`,
     );
-    expect(await blobCountOf(queryable)).toBe(0);
+    expect(await revisionOf(queryable)).toBe(0);
   });
 });

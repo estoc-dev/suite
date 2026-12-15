@@ -131,7 +131,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
     const page = await new Client(socketChannel(socket)).page("Blobs", 0, 3);
-    expect(page).toMatchObject({ start: 0, rowCount: blobs.length, blobCount: blobs.length });
+    expect(page).toMatchObject({ start: 0, rowCount: blobs.length });
     expect(page.rows.map((row) => new DataObject(row, placedBlobSchema).data.blob.link)).toEqual(
       blobs.slice(-3).toReversed(),
     );
@@ -288,7 +288,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const filledTables = () => {
       const tables = new DatabaseSync(`${database}-tables`, { readOnly: true });
       try {
-        return tables.prepare("SELECT definition, blobCount FROM filled ORDER BY definition").all();
+        return tables.prepare("SELECT definition, revision FROM filled ORDER BY definition").all();
       } finally {
         tables.close();
       }

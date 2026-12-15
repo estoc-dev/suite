@@ -267,7 +267,7 @@ describe("what links to a blob, under its view", () => {
     await vi.waitFor(() => expect(textsOf(sectionOf(view), ".note")).toEqual(["The first 10 of 12 objects."]));
     expect(hrefsOf(sectionOf(view), "a")).toEqual([
       ...sources.slice(0, 10).map((link) => `#${link}`),
-      `#sources=${encodeURIComponent(target)}&blobCount=13`,
+      `#sources=${encodeURIComponent(target)}&revision=13`,
     ]);
   });
 

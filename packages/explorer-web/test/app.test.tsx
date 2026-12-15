@@ -200,8 +200,8 @@ describe("the page", () => {
     expect(textsOf(root, "h1")).toEqual(["Others"]);
     expect(cellsOf(root)[0]).toEqual(["", "entry 120", "120"]);
     expect(hrefsOf(root, ".turns a")).toEqual([
-      ["Previous", "#list=Others&from=70&blobCount=200"],
-      ["Next", "#list=Others&from=170&blobCount=200"],
+      ["Previous", "#list=Others&from=70&revision=200"],
+      ["Next", "#list=Others&from=170&revision=200"],
     ]);
     expect(textsOf(root, ".turns .muted")).toEqual(["Rows 121 to 170 of 200"]);
   });
@@ -404,16 +404,16 @@ describe("the page", () => {
     const list = listOf("Entries", entriesOf(120));
     location.hash = "#list=Entries&from=20";
     const root = show(sourceOf(list));
-    const next = "#list=Entries&from=70&blobCount=120";
+    const next = "#list=Entries&from=70&revision=120";
     await vi.waitFor(() => expect(hrefsOf(root, ".turns a")[1]).toEqual(["Next", next]));
     list.rows.push(...entriesOf(180).slice(120));
     await open(next);
     expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 120"]);
     expect(cellsOf(root)[0]).toEqual(["", "entry 70", "70"]);
-    expect(hrefsOf(root, ".turns a")).toEqual([["Previous", "#list=Entries&from=20&blobCount=120"]]);
+    expect(hrefsOf(root, ".turns a")).toEqual([["Previous", "#list=Entries&from=20&revision=120"]]);
     await open("#list=Entries&from=70");
     expect(textsOf(root, ".turns .muted")).toEqual(["Rows 71 to 120 of 180"]);
-    expect(hrefsOf(root, ".turns a")[1]).toEqual(["Next", "#list=Entries&from=120&blobCount=180"]);
+    expect(hrefsOf(root, ".turns a")[1]).toEqual(["Next", "#list=Entries&from=120&revision=180"]);
   });
 
   it("says that the runtime gives no list of the name the fragment holds", async () => {
@@ -792,7 +792,7 @@ describe("the page of an action", () => {
     const root = show(sourceWithActions({ ...source, objectsOf: (...asked) => source.objectsOf(...asked) }, greet));
     await vi.waitFor(() => expect(textsOf(root, ".remaining")).toEqual(["The first 10 of 12 objects."]));
     expect(textsOf(root, ".candidates a")).toEqual(objects.slice(0, 10));
-    const place = `#objects=${encodeURIComponent(entrySchema.link)}&blobCount=12`;
+    const place = `#objects=${encodeURIComponent(entrySchema.link)}&revision=12`;
     expect(hrefsOf(root, ".remaining a")).toEqual([["12 objects", place]]);
     source = holding(...objects, new Blob(Uint8Array.of(12)).link);
     await open(place);
@@ -1048,10 +1048,10 @@ describe("the page of a set of links", () => {
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toHaveLength(50));
     expect(hrefsOf(root, ".turns a")).toEqual([
-      ["Previous", `${sourcesPlace}&from=0&blobCount=121`],
-      ["Next", `${sourcesPlace}&from=100&blobCount=121`],
+      ["Previous", `${sourcesPlace}&from=0&revision=121`],
+      ["Next", `${sourcesPlace}&from=100&revision=121`],
     ]);
-    await open(`${sourcesPlace}&from=100&blobCount=121`);
+    await open(`${sourcesPlace}&from=100&revision=121`);
     expect(textsOf(root, ".sources a")).toEqual(held.slice(100));
     expect(textsOf(root, ".turns")).toEqual(["PreviousObjects 101 to 120 of 120"]);
   });

@@ -133,7 +133,7 @@ describe("a client of a runtime that is given actions", () => {
       text: "seen",
     });
     await expect(client.performEncoded(request)).rejects.toThrow(`not to ${noteSchema.link}`);
-    expect((await client.page("Blobs", 0, 10)).blobCount).toBe(4);
+    expect((await client.page("Blobs", 0, 10)).revision).toBe(1);
   });
 
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {
@@ -157,11 +157,11 @@ describe("a client of a runtime that is given actions", () => {
     const [near, far] = channelEnds();
     new Runtime(queryable, appListing([], [listedAction(annotate)])).serve(far);
     const caller = new Caller(near);
-    const { blobCount } = await queryable.store.snapshot();
+    const { revision } = await queryable.store.snapshot();
     await expect(caller.call(performCall, () => ({ request: new LinkValue(request.link) }))).rejects.toThrow(
       new AbsentBlob(request.link).message,
     );
-    expect((await queryable.store.snapshot()).blobCount).toBe(blobCount);
+    expect((await queryable.store.snapshot()).revision).toBe(revision);
 
     const { result } = await caller.call(performCall, (attach) => ({ request: attach(request.link, [request]) }));
     const [annotation] = result.commits;

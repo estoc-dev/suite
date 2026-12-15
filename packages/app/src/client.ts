@@ -37,7 +37,7 @@ import type { List, RowPage } from "./list.ts";
 export interface LinkPage {
   readonly start: number;
   readonly linkCount: number;
-  readonly blobCount: number;
+  readonly revision: number;
   readonly links: readonly Link<unknown>[];
 }
 
@@ -64,10 +64,10 @@ const linkPageOf = ({ links, ...counts }: LinkPageData): LinkPage => ({
   links: links.map(({ link }) => link),
 });
 
-const spanOf = (start: number, limit: number, blobCount: number | undefined) => ({
+const spanOf = (start: number, limit: number, revision: number | undefined) => ({
   start,
   limit,
-  ...(blobCount !== undefined && { blobCount }),
+  ...(revision !== undefined && { revision }),
 });
 
 export class Client implements Reader {
@@ -98,12 +98,12 @@ export class Client implements Reader {
     );
   }
 
-  async page(list: string, start: number, limit?: number, blobCount?: number): Promise<Page> {
+  async page(list: string, start: number, limit?: number, revision?: number): Promise<Page> {
     const { result, attachments } = await this.#caller.call(pageCall, () => ({
       list,
       start,
       ...(limit !== undefined && { limit }),
-      ...(blobCount !== undefined && { blobCount }),
+      ...(revision !== undefined && { revision }),
     }));
     return { ...result, rows: await Promise.all(result.rows.map(({ link }) => readBlob(attachments, link))) };
   }
@@ -112,23 +112,23 @@ export class Client implements Reader {
     list: List<F>,
     start: number,
     limit?: number,
-    blobCount?: number,
+    revision?: number,
   ): Promise<RowPage<F>> {
-    const { rows, ...counts } = await this.page(list.name, start, limit, blobCount);
+    const { rows, ...counts } = await this.page(list.name, start, limit, revision);
     return { ...counts, rows: rows.map((row) => new DataObject(row, list.rowSchema)) };
   }
 
-  async objectsOf(schema: Link<SchemaObject>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
-    const span = spanOf(start, limit, blobCount);
+  async objectsOf(schema: Link<SchemaObject>, start: number, limit: number, revision?: number): Promise<LinkPage> {
+    const span = spanOf(start, limit, revision);
     return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), ...span }));
   }
 
-  async schemas(start: number, limit: number, blobCount?: number): Promise<LinkPage> {
-    return linkPageOf(await this.#call(schemasCall, spanOf(start, limit, blobCount)));
+  async schemas(start: number, limit: number, revision?: number): Promise<LinkPage> {
+    return linkPageOf(await this.#call(schemasCall, spanOf(start, limit, revision)));
   }
 
-  async sourcesOf(target: Link<unknown>, start: number, limit: number, blobCount?: number): Promise<LinkPage> {
-    const span = spanOf(start, limit, blobCount);
+  async sourcesOf(target: Link<unknown>, start: number, limit: number, revision?: number): Promise<LinkPage> {
+    const span = spanOf(start, limit, revision);
     return linkPageOf(await this.#call(sourcesCall, { target: new LinkValue(target), ...span }));
   }
 

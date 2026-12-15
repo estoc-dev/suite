@@ -19,7 +19,7 @@ import { sqlRowsUnnested } from "./unnesting.ts";
  * works out apart; under one name, SQLite can choose to work it out once.
  */
 export class Statement {
-  readonly blobCount: number;
+  readonly revision: number;
   readonly functions: FunctionTable;
   readonly #nameOfRows: Sql;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
@@ -27,9 +27,9 @@ export class Statement {
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
   readonly #definitions: Sql[] = [];
 
-  constructor(rows: Blobs, blobCount: number, functions: FunctionTable) {
+  constructor(rows: Blobs, revision: number, functions: FunctionTable) {
     requireReadOfTables(rows);
-    this.blobCount = blobCount;
+    this.revision = revision;
     this.functions = functions;
     this.#nameOfRows = this.nameRows(rows);
   }

@@ -5,12 +5,12 @@ import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {
-  blobCountOf,
   type HeldObject,
   mailboxNamed,
   publish,
   queryableHolding,
   recordSecretKey,
+  revisionOf,
   secretKey,
   signatures,
   tasksOver,
@@ -76,23 +76,23 @@ describe("Make Card", () => {
     ["mailbox", { ...request, mailbox: new LinkValue(alice.link) }],
   ])("fails for a link under %s to an object of another schema, and writes nothing", async (_, misfit) => {
     const queryable = await aliceQueryable(mailbox);
-    const blobCount = await blobCountOf(queryable);
+    const revision = await revisionOf(queryable);
     // @ts-expect-error the links of a request say what each is to, and one of these is to something else
     await expect(perform(tasksOver(queryable), makeCard, misfit)).rejects.toThrow();
-    expect(await blobCountOf(queryable)).toBe(blobCount);
+    expect(await revisionOf(queryable)).toBe(revision);
   });
 
   it("fails for a mailbox the store does not hold, and writes nothing", async () => {
     const queryable = await aliceQueryable();
-    const blobCount = await blobCountOf(queryable);
+    const revision = await revisionOf(queryable);
     await expect(perform(tasksOver(queryable), makeCard, request)).rejects.toThrow(mailbox.link);
-    expect(await blobCountOf(queryable)).toBe(blobCount);
+    expect(await revisionOf(queryable)).toBe(revision);
   });
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const queryable = await queryableHolding(alice, mailbox);
-    const blobCount = await blobCountOf(queryable);
+    const revision = await revisionOf(queryable);
     await expect(perform(tasksOver(queryable), makeCard, request)).rejects.toThrow(alice.link);
-    expect(await blobCountOf(queryable)).toBe(blobCount);
+    expect(await revisionOf(queryable)).toBe(revision);
   });
 });

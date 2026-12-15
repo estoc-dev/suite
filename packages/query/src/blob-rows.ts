@@ -10,8 +10,8 @@ export const linkSchema = schema("Link", { link: link() });
 export type LinkData<T = unknown> = { readonly link: LinkValue<T> };
 
 /**
- * must: a queryable gives a blob the count of the blobs held up to it and with it under `place`, so a blob
- * is of each snapshot of at least that many. The store tells it, and the bytes do not.
+ * must: a queryable gives a blob under `place` its place in the order that the store was given its blobs, the
+ * first at 1. The store tells it, and the bytes do not.
  */
 export const placedBlobSchema = schema("Placed Blob", {
   blob: link(),

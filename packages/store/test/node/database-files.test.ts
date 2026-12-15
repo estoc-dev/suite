@@ -16,7 +16,7 @@ import {
   sql,
 } from "../../src/sqlite.ts";
 import { wasmMemoryDatabase } from "../../src/wasm.ts";
-import { blobsOf, firstLinksIn } from "../blobs-backend.ts";
+import { blobsOf, linksInOrderIn } from "../blobs-backend.ts";
 
 interface FilePaths {
   readonly blobsPath: string;
@@ -76,7 +76,7 @@ describe("a backend of blobs with a derived database, given the paths of their f
     await writeTo(files, blobs);
     await Promise.all([access(files.blobsPath), access(files.derivedPath)]);
     const reader = openAt(files);
-    expect(await firstLinksIn(reader)).toEqual(blobs.map(({ link }) => link));
+    expect(await linksInOrderIn(reader)).toEqual(blobs.map(({ link }) => link));
     expect(derivedTextsIn(reader)).toEqual(["derived"]);
   }
 

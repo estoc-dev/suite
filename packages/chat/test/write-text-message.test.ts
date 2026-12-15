@@ -4,7 +4,7 @@ import { readObject } from "@estoc/object";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
-import { blobCountOf, signatures } from "../../correspondence/test/fixtures.ts";
+import { revisionOf, signatures } from "../../correspondence/test/fixtures.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
 import { chatters, identifierOf, textRequestOf } from "./chatters.ts";
 
@@ -56,9 +56,9 @@ describe("Write Text Message", () => {
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     const closure = await bob.queryable.store.closure(bob.card);
     await alice.queryable.store.commit({ roots: [bob.card], blobs: closure.blobs.values() });
-    const blobCount = await blobCountOf(alice.queryable);
+    const revision = await revisionOf(alice.queryable);
     const writing = perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     await expect(writing).rejects.toThrow(identifierOf(bob));
-    expect(await blobCountOf(alice.queryable)).toBe(blobCount);
+    expect(await revisionOf(alice.queryable)).toBe(revision);
   });
 });

@@ -1,5 +1,5 @@
 import { Blob, type Link } from "@estoc/object";
-import { BlobsBackend, firstBlobs } from "../../../src/index.ts";
+import { BlobsBackend, blobsAtRevision } from "../../../src/index.ts";
 import { attachDerivedDatabase, runInTransactionOn, runOn, type SqliteDatabase, sql } from "../../../src/sqlite.ts";
 import { openOriginDirectory, wasmMemoryDatabase } from "../../../src/wasm.ts";
 import type { Attachment, Call, Medium, Put, PutBeside, Reply } from "./calls.ts";
@@ -24,7 +24,7 @@ function blobsWithTablesOn(blobs: SqliteDatabase, tables?: SqliteDatabase): Blob
   const backend = runStepNamed("blobs", () => new BlobsBackend(blobs));
   runStepNamed("tables", () =>
     attachDerivedDatabase(backend.connection, "tables", tables, [
-      sql`CREATE TABLE IF NOT EXISTS tables.filled (definition TEXT PRIMARY KEY, blobCount INTEGER NOT NULL) WITHOUT ROWID`,
+      sql`CREATE TABLE IF NOT EXISTS tables.filled (definition TEXT PRIMARY KEY, revision INTEGER NOT NULL) WITHOUT ROWID`,
     ]),
   );
   return backend;
@@ -63,7 +63,8 @@ async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[])
     const blob = new Blob(new TextEncoder().encode(text));
     await blobs.put([blob]);
   }
-  const held = runOn(blobs.connection, firstBlobs(await blobs.blobCount()));
+  const heldBlobs = blobsAtRevision(await blobs.revision());
+  const held = runOn(blobs.connection, sql`SELECT link FROM (${heldBlobs}) ORDER BY place`);
   return Promise.all(
     held.map(async ({ link }) => new TextDecoder().decode((await blobs.get(link as Link<unknown>))?.bytes)),
   );

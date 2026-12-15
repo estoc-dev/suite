@@ -23,22 +23,22 @@ export async function queryableOfNote(backend = new BlobsBackend(nodeDatabase())
   return queryable;
 }
 
-export function backendWithFailingBlobCounts(): {
+export function backendWithFailingRevisions(): {
   backend: BlobsBackend;
-  failBlobCounts(): void;
-  mendBlobCounts(): void;
+  failRevisions(): void;
+  mendRevisions(): void;
 } {
   let isFailing = false;
   return {
     backend: new (class extends BlobsBackend {
-      override blobCount() {
-        return isFailing ? Promise.reject(new Error("the blobs gave no count")) : super.blobCount();
+      override revision() {
+        return isFailing ? Promise.reject(new Error("the blobs gave no revision")) : super.revision();
       }
     })(nodeDatabase()),
-    failBlobCounts() {
+    failRevisions() {
       isFailing = true;
     },
-    mendBlobCounts() {
+    mendRevisions() {
       isFailing = false;
     },
   };

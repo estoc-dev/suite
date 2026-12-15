@@ -31,16 +31,16 @@ export class TableQueryable implements Queryable {
   readsAt(snapshot: Snapshot): SnapshotReads {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
-    const { blobCount } = snapshot;
+    const { revision } = snapshot;
     return {
-      rowsOf: (rows) => this.#rowsAmongFirst(blobCount, rows),
-      rowCountOf: (rows) => this.#backend.rowCountOf(rows, blobCount),
+      rowsOf: (rows) => this.#rowsAtRevision(revision, rows),
+      rowCountOf: (rows) => this.#backend.rowCountOf(rows, revision),
     };
   }
 
-  async #rowsAmongFirst<F extends ValueMap>(blobCount: number, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
+  async #rowsAtRevision<F extends ValueMap>(revision: number, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
     const { rowSchema } = rowsRead;
-    const rows = await this.#backend.rowsOf(rowsRead, blobCount);
+    const rows = await this.#backend.rowsOf(rowsRead, revision);
     return rows.map(({ source, data }) => {
       const row = encodeObject(rowSchema, rowSchema.validate(data));
       if (row.link !== source) throw new Error(`the row kept under ${source} is another object`);

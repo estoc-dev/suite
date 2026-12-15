@@ -2,7 +2,7 @@ import { Blob, type DataObject, encodeObject, type Link, LinkValue } from "@esto
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, RefusedBatch, recordSchema, Store, sendableBlobs } from "../src/index.ts";
-import { firstLinksIn } from "./blobs-backend.ts";
+import { linksInOrderIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -50,7 +50,7 @@ describe("a store given a batch with statements", () => {
     await store.commit(batchOf([statement], [alice, ...cardSchema.blobs, ...takenSchema.blobs]));
     const record = recordOf(statement);
     expect(await store.get(record.link)).toMatchObject({ bytes: record.bytes });
-    const held = await firstLinksIn(backend);
+    const held = await linksInOrderIn(backend);
     const closure = [...(await store.closure(statement.link)).blobs.keys()];
     expect(held).toContain(record.link);
     expect(held.slice(0, held.indexOf(record.link))).toEqual(expect.arrayContaining(closure));
@@ -62,9 +62,9 @@ describe("a store given a batch with statements", () => {
     await store.commit({ roots: [alice.link], blobs: [alice, ...cardSchema.blobs] });
     const statement = taken(alice, 1);
     await store.commit(batchOf([statement, statement], [...takenSchema.blobs]));
-    const heldCount = await backend.blobCount();
+    const heldRevision = await backend.revision();
     await store.commit(batchOf([statement]));
-    expect(await backend.blobCount()).toBe(heldCount);
+    expect(await backend.revision()).toBe(heldRevision);
     expect(await backend.has(recordOf(statement).link)).toBe(true);
   });
 
@@ -75,7 +75,7 @@ describe("a store given a batch with statements", () => {
     await store.commit(batchOf([bob]));
     await store.commit(batchOf([alice]));
     await store.commit(batchOf([bob]));
-    const records = (await firstLinksIn(backend)).filter(
+    const records = (await linksInOrderIn(backend)).filter(
       (link) => link === recordOf(alice).link || link === recordOf(bob).link,
     );
     expect(records).toEqual([recordOf(bob).link, recordOf(alice).link]);
@@ -119,7 +119,7 @@ describe("a store given a batch with statements", () => {
     });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(`${recordSchema.link} is recorded but is not among the blobs of the batch`);
-    expect(await backend.blobCount()).toBe(0);
+    expect(await backend.revision()).toBe(0);
   });
 
   it("refuses a statement whose blob the batch does not give, though the store holds it", async () => {
@@ -163,7 +163,7 @@ describe("a store given a batch with roots and statements", () => {
     await expect(
       store.commit({ roots: [alice.link], statements: [absent.link], blobs: [...blobs, absent] }),
     ).rejects.toThrow(RefusedBatch);
-    expect(await backend.blobCount()).toBe(0);
+    expect(await backend.revision()).toBe(0);
   });
 });
 
@@ -188,7 +188,7 @@ describe("a store given a batch with a Record among its blobs", () => {
     const refusal = store.commit({ statements: [statement.link], blobs });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(`${record.link} is a Record, which a batch does not give`);
-    expect(await backend.blobCount()).toBe(0);
+    expect(await backend.revision()).toBe(0);
   });
 });
 
@@ -221,7 +221,7 @@ describe("a store given a batch that links to a Record", () => {
     await store.commit(
       batchOf([statement, shown], [alice, ...cardSchema.blobs, ...takenSchema.blobs, ...shownSchema.blobs]),
     );
-    const held = await firstLinksIn(backend);
+    const held = await linksInOrderIn(backend);
     expect(held).toEqual(expect.arrayContaining([recordOf(shown).link, shown.link]));
     expect(held.slice(0, held.indexOf(shown.link))).toContain(record.link);
   });

@@ -1,20 +1,20 @@
 export class GrowthWaits {
   readonly #waits = new Set<{
-    readonly blobCount: number;
-    resolve(blobCount: number): void;
+    readonly revision: number;
+    resolve(revision: number): void;
     reject(error: Error): void;
   }>();
-  #highestBlobCount = Number.NEGATIVE_INFINITY;
+  #latestRevision = Number.NEGATIVE_INFINITY;
   #endError: Error | undefined;
 
-  tell(blobCount: number): void {
-    // why: the highest and not the last, since the count that is read as a page joins can be told after
+  tell(revision: number): void {
+    // why: the highest and not the last told, since the revision that is read as a page joins can be told after
     // that of a batch that was put since.
-    this.#highestBlobCount = Math.max(this.#highestBlobCount, blobCount);
+    this.#latestRevision = Math.max(this.#latestRevision, revision);
     for (const wait of this.#waits) {
-      if (wait.blobCount >= this.#highestBlobCount) continue;
+      if (wait.revision >= this.#latestRevision) continue;
       this.#waits.delete(wait);
-      wait.resolve(this.#highestBlobCount);
+      wait.resolve(this.#latestRevision);
     }
   }
 
@@ -24,9 +24,9 @@ export class GrowthWaits {
     this.#waits.clear();
   }
 
-  async blobCountPast(blobCount: number): Promise<number> {
-    if (this.#highestBlobCount > blobCount) return this.#highestBlobCount;
+  async revisionPast(revision: number): Promise<number> {
+    if (this.#latestRevision > revision) return this.#latestRevision;
     if (this.#endError !== undefined) throw this.#endError;
-    return new Promise((resolve, reject) => this.#waits.add({ blobCount, resolve, reject }));
+    return new Promise((resolve, reject) => this.#waits.add({ revision, resolve, reject }));
   }
 }

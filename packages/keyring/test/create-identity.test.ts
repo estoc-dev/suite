@@ -18,8 +18,8 @@ const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
   new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
-const tasksOver = (queryable: Queryable, tellBlobCount?: (blobCount: number) => void) =>
-  new Tasks(queryable, () => NOW, tellBlobCount);
+const tasksOver = (queryable: Queryable, tellRevision?: (revision: number) => void) =>
+  new Tasks(queryable, () => NOW, tellRevision);
 
 describe("Create Identity", () => {
   it.each(schemes)(
@@ -61,10 +61,10 @@ describe("Create Identity", () => {
 
   it("commits the Signed Identity, the Secret Key of its root and a Written Object of it at once, and nothing else", async () => {
     const queryable = newQueryable();
-    const blobCounts: number[] = [];
-    const tasks = tasksOver(queryable, (blobCount) => blobCounts.push(blobCount));
+    const revisions: number[] = [];
+    const tasks = tasksOver(queryable, (revision) => revisions.push(revision));
     const { result, commits } = await perform(tasks, createIdentity, { scheme: ed25519.name });
-    expect(blobCounts).toHaveLength(1);
+    expect(revisions).toHaveLength(1);
     const { link, identity } = await signedIdentities.read(result.data.signedIdentity.link, queryable.store);
     const [first, ...statements] = commits;
     expect(first).toBe(link);

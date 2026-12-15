@@ -18,15 +18,17 @@ import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf, rowSchemaOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 
+export interface PutBlob {
+  readonly link: Link<unknown>;
+  readonly place: number;
+  readonly revision: number;
+}
+
 export interface FilledTable {
   readonly definition: Link<unknown>;
   readonly name: Sql;
   readonly sqlMaking: Sql;
-  /**
-   * why: `place` is the count of the blob among the blobs in their order and not its rowid, since a
-   * snapshot is of a count of blobs.
-   */
-  sqlKeepingRowsOf(blob: Link<unknown>, place: number, reader: Reader): Promise<Sql[]>;
+  sqlKeepingRowsOf(blob: PutBlob, reader: Reader): Promise<Sql[]>;
 }
 
 const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
@@ -63,15 +65,15 @@ export const placedBlobsTable: FilledTable = {
   sqlMaking: sql`
     CREATE TABLE IF NOT EXISTS ${placedBlobsName} (
       ${columnOf()} TEXT PRIMARY KEY,
-      place INTEGER NOT NULL
+      revision INTEGER NOT NULL
       ${columnsOf(placedBlobSchema)}
     ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf(blob, place, reader) {
+  async sqlKeepingRowsOf({ link: blob, place, revision }, reader) {
     const row = placedBlobOf(await readBlob(reader, blob), place);
     return [
       sql`
-        INSERT OR IGNORE INTO ${placedBlobsName} (${columnOf()}, place ${columnsOf(placedBlobSchema)})
-        VALUES (${row.link}, ${place} ${valuesOf(placedBlobSchema, row)})`,
+        INSERT OR IGNORE INTO ${placedBlobsName} (${columnOf()}, revision ${columnsOf(placedBlobSchema)})
+        VALUES (${row.link}, ${revision} ${valuesOf(placedBlobSchema, row)})`,
     ];
   },
 };
@@ -89,7 +91,7 @@ function tableOfMembersGivenOfEachBlob(
     name,
     // why: a member is kept under the blob it is given of beside its own link, since what reads the members
     // given of some blobs alone tells them by the blob, and a member may be given of more than one.
-    // why: a member is kept with no place of the blob it is given of. What is given of a blob is settled by its
+    // why: a member is kept with no revision of the blob it is given of. What is given of a blob is settled by its
     // link, and the members given are read of the members of a collection read at a snapshot, so they are of
     // that snapshot, whatever the table was filled with since.
     sqlMaking: sql`
@@ -99,7 +101,7 @@ function tableOfMembersGivenOfEachBlob(
         ${columnsOf(rowSchema)},
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
-    async sqlKeepingRowsOf(blob, _place, reader) {
+    async sqlKeepingRowsOf({ link: blob }, reader) {
       const given = await membersGivenOf(blob, reader);
       return given.map(
         (member) => sql`
@@ -150,7 +152,7 @@ const linksOfObjectsName = verbatim("tables.links");
 export const linksOfObjectsTable: FilledTable = {
   definition: encodeObject(schema("Links Of Objects", {}), {}).link,
   name: linksOfObjectsName,
-  // why: a link is kept with no place of the object that holds it. A snapshot holds the closure of each
+  // why: a link is kept with no revision of the object that holds it. A snapshot holds the closure of each
   // of its objects, so what is reached of one of them is of the snapshot, whatever the table was filled with since.
   sqlMaking: sql`
     CREATE TABLE IF NOT EXISTS ${linksOfObjectsName} (
@@ -158,7 +160,7 @@ export const linksOfObjectsTable: FilledTable = {
       link TEXT NOT NULL,
       PRIMARY KEY (object, link)
     ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf(blob, _place, reader) {
+  async sqlKeepingRowsOf({ link: blob }, reader) {
     const links = taggedObjectOf(await readBlob(reader, blob))?.links ?? [];
     return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob}, ${heldLink})`);
   },

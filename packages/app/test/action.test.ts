@@ -75,7 +75,7 @@ describe("a client of a runtime that is given actions", () => {
     assert.exists(secretKey);
     expect((await readObject(client, secretKey, secretKeys.schema)).data.key.link).toBe(key.link);
     const records = await client.page("Records", 0, 10);
-    expect(records.rows.map((bytes) => new DataObject(bytes, recordedStatementSchema).data.statement.link)).toEqual(
+    expect(records.rows.map((row) => new DataObject(row, recordedStatementSchema).data.statement.link)).toEqual(
       commits,
     );
     expect(await queryable.store.get(request.link)).toBeUndefined();

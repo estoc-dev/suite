@@ -71,7 +71,7 @@ describe("a schema object", () => {
 
   it("is not read at compile time of an object of a schema", () => {
     const object = encodeObject(other, { title: "Login" });
-    // @ts-expect-error: the bytes are those of an object of a schema, not of a schema.
+    // @ts-expect-error: the blob is typed as that of an object of a schema, not of a schema.
     expect(() => new SchemaObject(object)).toThrow(/is written to/);
   });
 

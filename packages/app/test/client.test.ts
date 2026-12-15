@@ -43,23 +43,18 @@ import {
   queryableOfNote,
 } from "./fixtures.ts";
 
-const placedBlobsIn = (rows: readonly Blob<never>[]) =>
-  rows.map((bytes) => new DataObject(bytes, placedBlobSchema).data);
+const placedBlobsIn = (rows: readonly Blob<never>[]) => rows.map((row) => new DataObject(row, placedBlobSchema).data);
 
 const recordedStatementsIn = (rows: readonly Blob<never>[]) =>
-  rows.map((bytes) => new DataObject(bytes, recordedStatementSchema).data);
+  rows.map((row) => new DataObject(row, recordedStatementSchema).data);
 
 const placeFirst = [{ field: "place", isDescending: true }];
 
 const linkPairsIn = (rows: readonly Blob<never>[]) =>
-  rows
-    .map((bytes) => new DataObject(bytes, heldLinkSchema).data)
-    .map(({ target, source }) => [target.link, source.link]);
+  rows.map((row) => new DataObject(row, heldLinkSchema).data).map(({ target, source }) => [target.link, source.link]);
 
 const objectPairsIn = (rows: readonly Blob<never>[]) =>
-  rows
-    .map((bytes) => new DataObject(bytes, heldObjectSchema).data)
-    .map(({ schema, object }) => [schema.link, object.link]);
+  rows.map((row) => new DataObject(row, heldObjectSchema).data).map(({ schema, object }) => [schema.link, object.link]);
 
 const sortedPairs = (pairs: [string, string][]) => [...pairs].sort();
 
@@ -474,8 +469,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   const blobCountOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).blobCount;
 
-  const textsIn = (rows: readonly Blob<never>[]) =>
-    rows.map((bytes) => new DataObject(bytes, notedTextSchema).data.text);
+  const textsIn = (rows: readonly Blob<never>[]) => rows.map((row) => new DataObject(row, notedTextSchema).data.text);
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {
     const lists = await clientOf(await queryableRecording(), notesApp).lists();

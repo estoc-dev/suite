@@ -57,9 +57,9 @@ async function clientWithAccount() {
 function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
   return Promise.all(
     links.map(async (link) => {
-      const bytes = await queryable.store.get(link);
-      assert.exists(bytes);
-      return new TaggedObject(bytes).descriptor;
+      const blob = await queryable.store.get(link);
+      assert.exists(blob);
+      return new TaggedObject(blob).descriptor;
     }),
   );
 }

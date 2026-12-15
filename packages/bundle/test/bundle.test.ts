@@ -21,11 +21,11 @@ describe("a bundle", () => {
     );
   });
 
-  it("gives an object back as bytes that do not read as an object of another schema", () => {
+  it("gives an object back as a blob that does not read as an object of another schema", () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, hello]));
-    const bytes = bundle.get(hello.link);
-    assert.exists(bytes);
-    // @ts-expect-error: these bytes are typed for Note, but the schema is Links.
-    expect(() => new DataObject(bytes, links)).toThrow();
+    const blob = bundle.get(hello.link);
+    assert.exists(blob);
+    // @ts-expect-error: the blob is typed as that of a Note, but the schema is Links.
+    expect(() => new DataObject(blob, links)).toThrow();
   });
 });

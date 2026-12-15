@@ -309,7 +309,7 @@ describe("a signer", () => {
 test("a signature's bytes do not read as an object of another schema, nor an object's as a signature", async () => {
   const signature = await sign(hello, signer(ed25519));
   expect(() => new DataObject(blobOf(signature), note)).toThrow();
-  // @ts-expect-error: the bytes are typed as those of a note, not of a signature.
+  // @ts-expect-error: the blob is typed as that of a note, not of a signature.
   expect(() => new DataObject(hello, signatures.schema)).toThrow();
   expect(() => new DataObject(note, signatures.schema)).toThrow();
 });

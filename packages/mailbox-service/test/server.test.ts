@@ -45,7 +45,7 @@ import { SqliteAccounts, SqliteMailboxes } from "../src/sqlite.ts";
 import {
   actorOf,
   actorSigningBy,
-  bytesOf,
+  blobOf,
   dataOf,
   type FixedActor,
   identities,
@@ -213,7 +213,7 @@ describe("a mailbox service", () => {
     const { service } = await memoryService();
     const { signature } = await directAcceptance((await rootOf(service)).offer, wallet);
     const { signedIdentity } = signature;
-    const read = [bytesOf(signature), bytesOf(signedIdentity), ...signedIdentity.identity.blobs];
+    const read = [blobOf(signature), blobOf(signedIdentity), ...signedIdentity.identity.blobs];
     expect((await postAcceptance(service, encodeBundle(signature.link, read))).status).toBe(201);
   });
 
@@ -390,7 +390,7 @@ describe("a mailbox service", () => {
       "whose signature comes without its identity",
       async (service) => {
         const { signature } = await directAcceptance((await rootOf(service)).offer);
-        return encodeBundle(signature.link, [bytesOf(signature)]);
+        return encodeBundle(signature.link, [blobOf(signature)]);
       },
     ],
     [

@@ -1,14 +1,6 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Bytes, type Link } from "./link.ts";
-import {
-  blobsOf,
-  DataObject,
-  fieldsWrittenTo,
-  type Reader,
-  readBlob,
-  type TaggedObject,
-  taggedObjectOf,
-} from "./object.ts";
+import { fieldsWrittenTo, type Reader, readBlob, TaggedObject, taggedObjectOf } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
@@ -45,19 +37,20 @@ class SchemaRoot extends Bytes implements Schema<SchemaDocument> {
 
 export const schemaRoot = new SchemaRoot(new TextEncoder().encode(rootText));
 
-export class SchemaObject<F extends ValueMap = ValueMap> extends DataObject<SchemaDocument> implements Schema<F> {
+export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject implements Schema<F> {
   declare readonly link: Link<SchemaObject>;
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
   constructor(blob: Bytes<SchemaObject>) {
-    super(blob, schemaRoot);
-    this.title = this.data.title;
-    this.fields = this.data.fields;
+    super(blob);
+    const { title, fields } = schemaRoot.validate(schemaRoot.dataOf(this));
+    this.title = title;
+    this.fields = fields;
   }
 
   get blobs(): readonly Bytes<unknown>[] {
-    return blobsOf(this);
+    return [this, schemaRoot];
   }
 
   dataOf(object: TaggedObject): ValueMap {

@@ -32,7 +32,6 @@ describe("a schema object", () => {
     const read = new SchemaObject(new Bytes(login.bytes));
     expect(read).toEqual(login);
     expect(read.link).toBe(login.link);
-    expect(read.data).toEqual(loginDocument);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
     expect(read.descriptor).toBe(schemaRoot.link);
   });
@@ -86,7 +85,6 @@ describe("a schema object", () => {
   });
 
   it("is an object of the schema root alone, which reads its data as its document", () => {
-    expect(login.schema).toBe(schemaRoot);
     expect(new DataObject(new Bytes(login.bytes), schemaRoot).data).toEqual(loginDocument);
     expect(() => new DataObject(new Bytes(login.bytes), other)).toThrow(/is written to/);
   });

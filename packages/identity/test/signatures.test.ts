@@ -311,6 +311,5 @@ test("a signature's bytes do not read as an object of another schema, nor an obj
   expect(() => new DataObject(blobOf(signature), note)).toThrow();
   // @ts-expect-error: the bytes are typed as those of a note, not of a signature.
   expect(() => new DataObject(hello, signatures.schema)).toThrow();
-  // @ts-expect-error: the bytes are typed as those of a schema, not of a signature.
   expect(() => new DataObject(note, signatures.schema)).toThrow();
 });

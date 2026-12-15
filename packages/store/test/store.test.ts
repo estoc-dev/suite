@@ -19,6 +19,9 @@ type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
 
+const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
+const blobOfHex = (hex: string) => new Bytes(Uint8Array.from(Buffer.from(hex, "hex")));
+
 const batchOf = (objects: readonly Bytes<unknown>[], blobs: Iterable<Bytes<unknown>> = []): Batch => ({
   roots: objects.map(({ link }) => link),
   blobs: [...objects, ...blobs],
@@ -49,7 +52,7 @@ describe("a store", () => {
     await expect(store.get(keptObject.link)).rejects.toThrow(`the blob given for ${keptObject.link} is another blob`);
   });
 
-  it("keeps of the blobs of a batch only those in the closures of its roots", async () => {
+  it("keeps only the roots of a batch and the blobs they link to directly or indirectly", async () => {
     const store = newStore();
     const image = utf8("an image");
     const stray = utf8("led to by nothing written");
@@ -108,13 +111,8 @@ describe("a store", () => {
 
   describe("given an object whose data is in many arrays", () => {
     const image = utf8("an image");
-    const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
     const nested = (depth: number) =>
-      new Bytes(
-        Uint8Array.from(
-          Buffer.from(`da656f663f82${linkHex(anything.link)}${"81".repeat(depth)}${linkHex(image.link)}`, "hex"),
-        ),
-      );
+      blobOfHex(`da656f663f82${linkHex(anything.link)}${"81".repeat(depth)}${linkHex(image.link)}`);
 
     it("refuses a batch without what it links to where it reads as an object, and keeps that in its closure", async () => {
       const store = newStore();
@@ -239,7 +237,7 @@ describe("a snapshot of a store", () => {
     expect(await store.get(late.link)).toMatchObject({ bytes: late.bytes });
   });
 
-  it("gives the closure of a blob it holds, and refuses that of one written since", async () => {
+  it("gives the closure of an object it holds, and refuses that of one written since", async () => {
     const store = newStore();
     const image = utf8("an image");
     const early = object({ text: "early", image: new LinkValue(image.link) });
@@ -274,7 +272,7 @@ describe("a snapshot of a store", () => {
 });
 
 describe("the closure of an object", () => {
-  it("holds the blob, the blobs it links to and theirs in turn, its schema and the schema root among them", async () => {
+  it("holds the object, the blobs it links to and theirs in turn, its schema and the schema root among them", async () => {
     const store = newStore();
     const image = utf8("an image");
     const inner = object({ image: new LinkValue(image.link) });
@@ -290,11 +288,10 @@ describe("the closure of an object", () => {
   it("follows no link out of a blob that is not an object", async () => {
     const store = newStore();
     const target = object({ text: "target" });
-    const linkUnderItsTag = Uint8Array.of(0xd9, 0x48, 0x6c, 0x58, 0x20, ...digestOf(target.link));
     const blobs = [
       utf8(`see ${target.link}`),
-      new Bytes(linkUnderItsTag),
-      new Bytes(Uint8Array.of(0x81, ...linkUnderItsTag)),
+      blobOfHex(linkHex(target.link)),
+      blobOfHex(`81${linkHex(target.link)}`),
       new Bytes(Uint8Array.of(...object({ received: new LinkValue(target.link) }).bytes, 0)),
     ];
     const outer = object({ attachments: blobs.map((blob) => new LinkValue(blob.link)) });

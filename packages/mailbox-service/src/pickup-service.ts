@@ -29,9 +29,9 @@ export function pickupServiceOf(mailbox: OpenMailbox, tasks: Tasks, mailboxes: M
     attachments: Reader,
     schema: SchemaObject<F>,
   ) {
-    const received = await receiveSignedRequest(signatureLink.link, attachments, tasks);
+    const receivedRequest = await receiveSignedRequest(signatureLink.link, attachments, tasks);
     const reading = await tasks.reading();
-    const { signature, object } = await received.signedObjectHonoredIn(reading, schema);
+    const { signature, object } = await receivedRequest.signedObjectHonoredIn(reading, schema);
     if (object.data.mailbox.link !== mailbox.request)
       throw new Error(`the request names ${object.data.mailbox.link}, not this mailbox`);
     if (signature.signedIdentity.identity.identifier !== mailbox.identifier)

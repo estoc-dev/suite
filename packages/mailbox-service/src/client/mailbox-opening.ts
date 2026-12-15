@@ -31,7 +31,6 @@ export async function openingOf(
   const { request, pickupId } = (await readObject(reading, object, mailboxAcknowledgementSchema)).data;
   const requestSignature = await signatures.read(request.link, reading);
   const { key: requestedKey } = (await readObject(reading, requestSignature.object, mailboxRequestSchema)).data;
-  // why: the record at this transport is of the mailbox of another key, which leaves this one with none.
   if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at])) return undefined;
   return {
     service: signedIdentity.identity.identifier,

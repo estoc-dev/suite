@@ -95,7 +95,7 @@ const valuesRefused: [string, string][] = [
 ];
 
 describe("an object", () => {
-  it("is the tag of the format, around its descriptor and the map of its fields", () => {
+  it("is written by the field encoder with its descriptor and a map of fields", () => {
     const bytes = encoded({ text: "hello" });
     expect(bytesToHex(bytes)).toBe(
       `da656f663f82da656f66215820${descriptor.slice("sha256:".length)}a164746578746568656c6c6f`,

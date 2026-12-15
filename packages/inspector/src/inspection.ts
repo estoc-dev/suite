@@ -2,7 +2,6 @@ import {
   AbsentBlob,
   type Bytes,
   blobAt,
-  type DataObject,
   type Link,
   type Reader,
   RefusedSchema,
@@ -37,7 +36,7 @@ export type Inspection =
   | {
       readonly kind: "object";
       readonly link: Link<unknown>;
-      readonly blob: Bytes<DataObject>;
+      readonly blob: Bytes<TaggedObject>;
       readonly data: ValueMap | undefined;
       readonly links: readonly Link<unknown>[];
       readonly schema: NamedSchema;

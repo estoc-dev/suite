@@ -1,4 +1,4 @@
-import { assert, describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   AbsentBlob,
   Bytes,
@@ -84,8 +84,7 @@ describe("a schema object", () => {
     expect(encodeSchema({ title: "Chat", fields: { text: { type: "string" } } }).bytes).toHaveLength(83);
   });
 
-  it("is an object of the schema root alone, which reads its data as its document", () => {
-    expect(new DataObject(new Bytes(login.bytes), schemaRoot).data).toEqual(loginDocument);
+  it("is not read as a data object of another schema", () => {
     expect(() => new DataObject(new Bytes(login.bytes), other)).toThrow(/is written to/);
   });
 
@@ -109,12 +108,16 @@ describe("the schema root", () => {
     expect(objectFormat.decode(schemaRoot.bytes)).toBeUndefined();
   });
 
-  it("is the schema of schemas, and gives itself alone as its blobs", () => {
+  it("is the schema of schemas", () => {
     expect(schemaRoot.title).toBe("Estoc Schema");
-    expect(schemaRoot.blobs).toEqual([schemaRoot]);
     expect(schemaRoot.dataOf(login)).toEqual(loginDocument);
     expect(schemaRoot.problemsIn({ title: "Note" })).toEqual(["#/fields: left out"]);
     expect(() => schemaRoot.dataOf(encodeObject(other, { title: "Login" }))).toThrow(/is written to/);
+  });
+
+  it("is the schema of no data object at compile time", () => {
+    expectTypeOf(schemaRoot).not.toExtend<DataObject["schema"]>();
+    expectTypeOf(schemaRoot).not.toExtend<ConstructorParameters<typeof DataObject>[1]>();
   });
 
   it("has the link that Python's hashlib gives the bytes of the text", () => {

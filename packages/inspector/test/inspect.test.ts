@@ -1,5 +1,6 @@
 import {
   Bytes,
+  type DataObject,
   digestOf,
   encodeObject,
   type Link,
@@ -7,11 +8,12 @@ import {
   ObjectValue,
   objectFormat,
   type Reader,
+  SchemaObject,
   schemaRoot,
   type ValueMap,
 } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { inspect } from "../src/index.ts";
 import { readerOf } from "./fixtures.ts";
 
@@ -168,6 +170,12 @@ describe("a schema", () => {
     expect(data).toEqual(noteDocument);
     expect(links).toEqual([schemaRoot.link]);
     expect(schema).toEqual({ kind: "root", link: schemaRoot.link, title: "Estoc Schema", problems: [] });
+  });
+
+  it("is given as a blob of some tagged object, whose link compares to that of a schema object", async () => {
+    const { blob } = await inspectedObject(noteSchema);
+    expect(blob.link === new SchemaObject(new Bytes(noteSchema.bytes)).link).toBe(true);
+    expectTypeOf(blob).not.toExtend<Bytes<DataObject>>();
   });
 
   it("lists what in its data no schema holds, each with its place", async () => {

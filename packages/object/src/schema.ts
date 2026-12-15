@@ -4,22 +4,8 @@ import { fieldsWrittenTo, type Reader, readBlob, TaggedObject, taggedObjectOf } 
 import { objectFormat } from "./object-format.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
-/** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
-export interface Schema<F extends ValueMap = ValueMap> {
-  readonly link: Link<unknown>;
-  readonly title: string;
-  readonly blobs: readonly Bytes<unknown>[];
-  dataOf(object: TaggedObject): ValueMap;
-  problemsIn(data: ValueMap): string[];
-  validate(data: ValueMap): F;
-}
-
-class SchemaRoot extends Bytes implements Schema<SchemaDocument> {
+class SchemaRoot extends Bytes {
   readonly title = rootText;
-
-  get blobs(): readonly Bytes<unknown>[] {
-    return [this];
-  }
 
   dataOf(object: TaggedObject): ValueMap {
     return fieldsWrittenTo(this, object);
@@ -37,7 +23,8 @@ class SchemaRoot extends Bytes implements Schema<SchemaDocument> {
 
 export const schemaRoot = new SchemaRoot(new TextEncoder().encode(rootText));
 
-export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject implements Schema<F> {
+/** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
+export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
   declare readonly link: Link<SchemaObject>;
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
@@ -66,6 +53,8 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject im
     return data as F;
   }
 }
+
+export type Schema = typeof schemaRoot | SchemaObject;
 
 function requireNone(problems: readonly string[]): void {
   if (problems.length > 0) throw new Error(`the data does not fit its schema: ${problems.join("; ")}`);

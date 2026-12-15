@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
 import { ed25519, eip191, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
 import {
-  Bytes,
+  Blob,
   type DataObject,
   encodeObject,
   type Link,
@@ -844,7 +844,7 @@ type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
 interface SignedBlobs {
   readonly signature: Signature["link"];
-  readonly blobs: readonly Bytes<unknown>[];
+  readonly blobs: readonly Blob<unknown>[];
 }
 
 async function signedBlobsOf(object: DataObject, actor: FixedActor): Promise<SignedBlobs> {
@@ -858,7 +858,7 @@ const pickupRequest = (actor: FixedActor, mailbox: Pick<OpenedMailbox, "request"
 function receipt(actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">, ciphertext: Uint8Array) {
   const object = encodeObject(receiptSchema, {
     mailbox: mailbox.request,
-    ciphertext: new LinkValue(new Bytes<Uint8Array>(ciphertext).link),
+    ciphertext: new LinkValue(new Blob<Uint8Array>(ciphertext).link),
   });
   return signedBlobsOf(object, actor);
 }
@@ -936,7 +936,7 @@ async function arrivalCallsAt(
 class WatchedBackend extends BlobsBackend {
   onGet: ((link: Link<unknown>) => void) | undefined;
 
-  override async get(link: Link<unknown>): Promise<Bytes<never> | undefined> {
+  override async get(link: Link<unknown>): Promise<Blob<never> | undefined> {
     this.onGet?.(link);
     return super.get(link);
   }
@@ -1305,7 +1305,7 @@ describe("a mailbox that a service opened", () => {
     ];
     for (const ciphertext of [a, b, c, d]) expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
     // why: compared by link, since a difference between bytes this large takes long to print.
-    const linksOf = (ciphertexts: readonly Uint8Array[]) => ciphertexts.map((ciphertext) => new Bytes(ciphertext).link);
+    const linksOf = (ciphertexts: readonly Uint8Array[]) => ciphertexts.map((ciphertext) => new Blob(ciphertext).link);
     const linksAt = async (receipts: readonly Uint8Array[]) =>
       linksOf(await queueAt(service, mailbox, actor, receipts));
     expect(await linksAt([])).toEqual(linksOf([a, b]));

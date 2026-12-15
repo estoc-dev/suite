@@ -1,5 +1,5 @@
 import {
-  Bytes,
+  Blob,
   type DataObject,
   encodeObject,
   type Link,
@@ -56,7 +56,7 @@ import {
   unnestedRowSchema,
 } from "../src/index.ts";
 
-const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
+const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const [here, there] = [utf8("here"), utf8("there")];
 const [toHere, toThere] = [new LinkValue(here.link), new LinkValue(there.link)];
 
@@ -188,7 +188,7 @@ const orderedRowOf = (index: number, { link }: { readonly link: Link<unknown> })
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const blobsWith = (written: readonly Bytes<unknown>[]) => [
+const blobsWith = (written: readonly Blob<unknown>[]) => [
   ...written,
   here,
   there,
@@ -199,7 +199,7 @@ const blobsWith = (written: readonly Bytes<unknown>[]) => [
   ...route.blobs,
 ];
 
-const hold = (store: Store, ...written: readonly Bytes<unknown>[]) =>
+const hold = (store: Store, ...written: readonly Blob<unknown>[]) =>
   store.commit({ roots: written.map(({ link }) => link), blobs: blobsWith(written) });
 
 const record = (store: Store, ...written: readonly DataObject[]) =>
@@ -253,7 +253,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   describe("the objects of a schema among the blobs held", () => {
     it("are those that name the schema and fit it", async () => {
       const store = newStore();
-      const misfit = new Bytes(objectFormat.encode(new ObjectValue(card.link, { at: "soon" })));
+      const misfit = new Blob(objectFormat.encode(new ObjectValue(card.link, { at: "soon" })));
       await hold(store, ...variedCards.slice(0, 3), encodeObject(other, { at: 1 }), misfit, utf8("none"));
       await hold(store, ...variedCards.slice(3));
       const snapshot = await store.snapshot();
@@ -581,7 +581,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         Array.from({ length: snapshot.blobCount }, (_, at) => at + 1),
       );
       for (const { data } of rows) expect(data.size).toBe((await store.get(data.blob.link))?.bytes.length);
-      const schemaOf = (blob: Bytes<unknown>) => rows.find(({ data }) => data.blob.link === blob.link)?.data.schema;
+      const schemaOf = (blob: Blob<unknown>) => rows.find(({ data }) => data.blob.link === blob.link)?.data.schema;
       expect(schemaOf(sent)).toEqual(new LinkValue(parcel.link));
       expect(schemaOf(parcel)).toEqual(new LinkValue(schemaRoot.link));
       expect(schemaOf(here)).toBeUndefined();
@@ -694,7 +694,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("are found by the schema they name, also one they do not fit", async () => {
       const store = newStore();
       const sent = parcelOf({ at: 1 });
-      const misfit = new Bytes(objectFormat.encode(new ObjectValue(parcel.link, { at: "late" })));
+      const misfit = new Blob(objectFormat.encode(new ObjectValue(parcel.link, { at: "late" })));
       await hold(store, sent, misfit);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
       const ofParcel = heldObjects.objectRows().rowsWhere("schema", new LinkValue(parcel.link));

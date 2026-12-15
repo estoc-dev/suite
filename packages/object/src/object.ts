@@ -1,13 +1,13 @@
 import { LRUCache } from "lru-cache";
 import type { CborItem } from "./cbor.ts";
-import { Bytes, type Link } from "./link.ts";
+import { Blob, type Link } from "./link.ts";
 import { DecodedObject, decodedObjectIn, fieldsIn, objectFormat } from "./object-format.ts";
 import type { Schema, SchemaObject } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
 let fieldsOfObject: (object: TaggedObject) => ValueMap;
 
-export class TaggedObject extends Bytes<TaggedObject> {
+export class TaggedObject extends Blob<TaggedObject> {
   readonly descriptor: Link<unknown>;
   /**
    * why: it gives every link, more than the readers of the object may follow, as a reader checks each
@@ -16,7 +16,7 @@ export class TaggedObject extends Bytes<TaggedObject> {
   readonly links: readonly Link<unknown>[];
   readonly #decoded: DecodedObject;
 
-  constructor(source: Bytes<unknown> | DecodedObject) {
+  constructor(source: Blob<unknown> | DecodedObject) {
     super(source.bytes);
     const decoded =
       source instanceof DecodedObject
@@ -45,7 +45,7 @@ export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap 
   return fieldsOfObject(object);
 }
 
-export function taggedObjectOf(blob: Bytes<unknown>): TaggedObject | undefined {
+export function taggedObjectOf(blob: Blob<unknown>): TaggedObject | undefined {
   return decodedBlobOf(blob) === undefined ? undefined : new TaggedObject(blob);
 }
 
@@ -59,7 +59,7 @@ export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
   readonly data: F;
   readonly schema: SchemaObject<F>;
 
-  constructor(object: Bytes<DataObject<F>> | Bytes<TaggedObject>, schema: SchemaObject<F>) {
+  constructor(object: Blob<DataObject<F>> | Blob<TaggedObject>, schema: SchemaObject<F>) {
     super(object);
     const fields = schema.dataOf(this);
     this.data = validatedData.has(fields) ? (fields as F) : schema.validate(fields);
@@ -70,7 +70,7 @@ export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
 
 /** must: what reads from a reader asks `blobAt` or `readBlob`, which refuse a blob that the link does not name. */
 export interface Reader {
-  get(link: Link<unknown>): Bytes<unknown> | undefined | Promise<Bytes<unknown> | undefined>;
+  get(link: Link<unknown>): Blob<unknown> | undefined | Promise<Blob<unknown> | undefined>;
 }
 
 /**
@@ -79,7 +79,7 @@ export interface Reader {
  */
 const decodedBlobs = new LRUCache<Link<unknown>, DecodedObject>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
 
-function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedObject | undefined {
+function decodedBlobOf({ link, bytes }: Blob<unknown>): DecodedObject | undefined {
   const kept = decodedBlobs.get(link);
   if (kept !== undefined) return kept;
   const object = objectFormat.decode(bytes);
@@ -94,10 +94,10 @@ function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedObject | undefin
 const validatedData = new WeakSet<ValueMap>();
 
 export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): DataObject<F> {
-  return new DataObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
+  return new DataObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
 }
 
-export function blobsOf(object: DataObject): Bytes<unknown>[] {
+export function blobsOf(object: DataObject): Blob<unknown>[] {
   return [object, ...object.schema.blobs];
 }
 
@@ -111,13 +111,13 @@ export class AbsentBlob extends Error {
   }
 }
 
-export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Bytes<never> | undefined> {
+export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Blob<never> | undefined> {
   const blob = await reader.get(link);
   if (blob !== undefined && blob.link !== link) throw new Error(`the blob given for ${link} is another blob`);
-  return blob as Bytes<never> | undefined;
+  return blob as Blob<never> | undefined;
 }
 
-export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Bytes<never>> {
+export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blob<never>> {
   const blob = await blobAt(reader, link);
   if (blob === undefined) throw new AbsentBlob(link);
   return blob;
@@ -141,7 +141,7 @@ export async function readObjectNaming<F extends ValueMap>(
 }
 
 export function objectFitting<F extends ValueMap>(
-  blob: Bytes<unknown>,
+  blob: Blob<unknown>,
   schema: SchemaObject<F>,
 ): DataObject<F> | undefined {
   const object = taggedObjectOf(blob);

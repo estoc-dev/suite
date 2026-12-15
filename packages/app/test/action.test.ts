@@ -3,7 +3,7 @@ import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   DataObject,
   encodeObject,
   LinkValue,
@@ -138,7 +138,7 @@ describe("a client of a runtime that is given actions", () => {
 
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(generateKey)]));
-    const request = new Bytes(objectFormat.encode(new ObjectValue(generateKey.requestSchema.link, { scheme: 25519 })));
+    const request = new Blob(objectFormat.encode(new ObjectValue(generateKey.requestSchema.link, { scheme: 25519 })));
     await expect(client.performEncoded(request)).rejects.toThrow();
     expect((await client.page("Records", 0, 10)).rowCount).toBe(0);
   });

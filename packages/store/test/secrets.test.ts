@@ -1,4 +1,4 @@
-import { Bytes, type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, recordSchema, Store, sendableBlobs } from "../src/index.ts";
@@ -21,7 +21,7 @@ describe("sendableBlobs", () => {
 
   it("gives an object that links to a Secret, the schema of Secrets, and what is no object", () => {
     const key = keyTo(secretOf(7), "a");
-    const image = new Bytes(new TextEncoder().encode("an image"));
+    const image = new Blob(new TextEncoder().encode("an image"));
     const blobs = [key, ...keySchema.blobs, ...secretSchema.blobs, image];
     expect([...sendableBlobs(blobs)]).toEqual(blobs);
     expect(image.link).not.toBe(secretSchema.link);

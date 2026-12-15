@@ -1,12 +1,4 @@
-import {
-  type Bytes,
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  type Reader,
-  readObject,
-} from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader, readObject } from "@estoc/object";
 import { type DataOf, link, schema, secretSchema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
 import { type CurveScheme, isCurveScheme } from "./key/curves.ts";
@@ -22,7 +14,7 @@ export interface SecretKeyObject {
   readonly link: Link<unknown>;
   readonly key: KeyObject;
   readonly signer: Signer;
-  readonly blobs: readonly Bytes<unknown>[];
+  readonly blobs: readonly Blob<unknown>[];
 }
 
 export class SecretKeys {

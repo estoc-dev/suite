@@ -1,8 +1,8 @@
-import { Bytes } from "@estoc/object";
+import { Blob } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { fragmentOf, linkIn } from "../src/address.ts";
 
-const link = new Bytes(Uint8Array.of(1)).link;
+const link = new Blob(Uint8Array.of(1)).link;
 
 describe("the fragment of a link", () => {
   it("names the link", () => {

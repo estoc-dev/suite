@@ -1,12 +1,12 @@
-import { Bytes, schemaRoot } from "@estoc/object";
+import { Blob, schemaRoot } from "@estoc/object";
 import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
 import { sourceOf, sourceWithLinks } from "./fixtures.ts";
 
 describe("a page of a set of links", () => {
-  const target = new Bytes(Uint8Array.of(1)).link;
-  const schema = new Bytes(Uint8Array.of(3)).link;
-  const held = Array.from({ length: 120 }, (_, at) => new Bytes(Uint8Array.of(2, at)).link);
+  const target = new Blob(Uint8Array.of(1)).link;
+  const schema = new Blob(Uint8Array.of(3)).link;
+  const held = Array.from({ length: 120 }, (_, at) => new Blob(Uint8Array.of(2, at)).link);
   const source = sourceWithLinks(sourceOf(), {
     objects: [[target, schema], ...held.map((object) => [schema, object] as const)],
     links: [[schema, target], ...held.slice(0, 30).map((source) => [target, source] as const)],
@@ -45,7 +45,7 @@ describe("a page of a set of links", () => {
   });
 
   it("holds the schemas held, read as one page of the runtime", async () => {
-    const schemaHeld = new Bytes(Uint8Array.of(4)).link;
+    const schemaHeld = new Blob(Uint8Array.of(4)).link;
     const withSchema = sourceWithLinks(sourceOf(), { objects: [[schemaRoot.link, schemaHeld]] });
     const schemas = vi.spyOn(withSchema, "schemas");
     expect(await readLinkSetPage(withSchema, { schemas: "all" }, undefined)).toEqual({

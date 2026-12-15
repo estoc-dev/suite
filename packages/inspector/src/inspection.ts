@@ -1,6 +1,6 @@
 import {
   AbsentBlob,
-  type Bytes,
+  type Blob,
   blobAt,
   type Link,
   type Reader,
@@ -32,11 +32,11 @@ export type NamedSchema =
 
 export type Inspection =
   | { readonly kind: "absent"; readonly link: Link<unknown> }
-  | { readonly kind: "bytes"; readonly link: Link<unknown>; readonly blob: Bytes<unknown> }
+  | { readonly kind: "bytes"; readonly link: Link<unknown>; readonly blob: Blob<unknown> }
   | {
       readonly kind: "object";
       readonly link: Link<unknown>;
-      readonly blob: Bytes<TaggedObject>;
+      readonly blob: Blob<TaggedObject>;
       readonly data: ValueMap | undefined;
       readonly links: readonly Link<unknown>[];
       readonly schema: NamedSchema;

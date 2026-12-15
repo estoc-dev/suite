@@ -1,4 +1,4 @@
-import { type Bytes, blobAt, Closure, type Link, type TaggedObject } from "@estoc/object";
+import { type Blob, blobAt, Closure, type Link, type TaggedObject } from "@estoc/object";
 import { type Batch, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
@@ -10,8 +10,8 @@ import type { SqliteConnection } from "./sqlite.ts";
 export interface Snapshot {
   readonly blobCount: number;
   isOf(store: Store): boolean;
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
+  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
+  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
 }
 
@@ -30,8 +30,8 @@ export interface Snapshot {
  *   same object, with the same link.
  */
 export interface Store {
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
+  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
+  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
   commit(batch: Batch): Promise<number>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   snapshot(): Promise<Snapshot>;
@@ -58,9 +58,9 @@ class SnapshotOfFirst implements Snapshot {
     return store === this.#store;
   }
 
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
+  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
+  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
+  async get(link: Link<unknown>): Promise<Blob<unknown> | undefined> {
     return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.#store.get(link) : undefined;
   }
 
@@ -78,9 +78,9 @@ export class StoreOf implements SqliteStore {
     this.connection = backend.connection;
   }
 
-  get<T>(link: Link<T>): Promise<Bytes<T> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined>;
-  get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
+  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
+  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
+  get(link: Link<unknown>): Promise<Blob<unknown> | undefined> {
     return blobAt(this.#backend, link);
   }
 

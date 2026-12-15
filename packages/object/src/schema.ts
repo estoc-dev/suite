@@ -1,10 +1,10 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
-import { Bytes, type Link } from "./link.ts";
+import { Blob, type Link } from "./link.ts";
 import { fieldsWrittenTo, type Reader, readBlob, TaggedObject, taggedObjectOf } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
-class SchemaRoot extends Bytes {
+class SchemaRoot extends Blob {
   readonly title = rootText;
 
   dataOf(object: TaggedObject): ValueMap {
@@ -29,14 +29,14 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
-  constructor(blob: Bytes<SchemaObject>) {
+  constructor(blob: Blob<SchemaObject>) {
     super(blob);
     const { title, fields } = schemaRoot.validate(schemaRoot.dataOf(this));
     this.title = title;
     this.fields = fields;
   }
 
-  get blobs(): readonly Bytes<unknown>[] {
+  get blobs(): readonly Blob<unknown>[] {
     return [this, schemaRoot];
   }
 
@@ -61,7 +61,7 @@ function requireNone(problems: readonly string[]): void {
 }
 
 export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): SchemaObject<F> {
-  return new SchemaObject<F>(new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
+  return new SchemaObject<F>(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
 }
 
 export class RefusedSchema extends Error {

@@ -1,11 +1,11 @@
-import { type Bytes, blobsOf, type Link, TaggedObject, taggedObjectOf } from "@estoc/object";
+import { type Blob, blobsOf, type Link, TaggedObject, taggedObjectOf } from "@estoc/object";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
 
 export interface Batch {
   readonly roots?: Iterable<Link<unknown>>;
   readonly statements?: Iterable<Link<unknown>>;
-  readonly blobs: Iterable<Bytes<unknown>>;
+  readonly blobs: Iterable<Blob<unknown>>;
 }
 
 export function joinedBatch(...batches: readonly Batch[]): Batch {
@@ -20,8 +20,8 @@ export class RefusedBatch extends Error {
   override readonly name = "RefusedBatch";
 }
 
-export function hashedBlobs(blobs: Iterable<Bytes<unknown>>): Map<Link<unknown>, Bytes<unknown>> {
-  const batchBlobs = new Map<Link<unknown>, Bytes<unknown>>();
+export function hashedBlobs(blobs: Iterable<Blob<unknown>>): Map<Link<unknown>, Blob<unknown>> {
+  const batchBlobs = new Map<Link<unknown>, Blob<unknown>>();
   for (const blob of blobs) {
     const { link } = blob;
     if (isRecord(blob)) throw new RefusedBatch(`${link} is a Record, which a batch does not give`);
@@ -31,13 +31,13 @@ export function hashedBlobs(blobs: Iterable<Bytes<unknown>>): Map<Link<unknown>,
 }
 
 export interface HashedBatch {
-  readonly blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>;
+  readonly blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>;
   readonly records: readonly Link<unknown>[];
 }
 
 export function recordsOf(
   statements: Iterable<Link<unknown>>,
-  givenBlobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>,
+  givenBlobs: ReadonlyMap<Link<unknown>, Blob<unknown>>,
 ): RecordObject[] {
   const records: RecordObject[] = [];
   for (const statement of statements) {
@@ -58,7 +58,7 @@ export function recordsOf(
 
 export function hashedBatchWith(
   records: readonly RecordObject[],
-  givenBlobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>,
+  givenBlobs: ReadonlyMap<Link<unknown>, Blob<unknown>>,
 ): HashedBatch {
   const blobs = new Map(givenBlobs);
   for (const record of records) for (const blob of blobsOf(record)) blobs.set(blob.link, blob);
@@ -71,12 +71,12 @@ export function hashedBatchWith(
  */
 export async function leavesFirst(
   roots: Iterable<Link<unknown>>,
-  blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>,
+  blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>,
   backend: Pick<BlobsBackend, "has">,
-): Promise<Bytes<unknown>[]> {
-  const orderedBlobs = new Map<Link<unknown>, Bytes<unknown>>();
+): Promise<Blob<unknown>[]> {
+  const orderedBlobs = new Map<Link<unknown>, Blob<unknown>>();
   const heldLinks = new Set<Link<unknown>>();
-  const frame = (blob: Bytes<unknown>) => ({ blob, links: (taggedObjectOf(blob)?.links ?? [])[Symbol.iterator]() });
+  const frame = (blob: Blob<unknown>) => ({ blob, links: (taggedObjectOf(blob)?.links ?? [])[Symbol.iterator]() });
   for (const root of roots) {
     if (orderedBlobs.has(root)) continue;
     const rootBlob = blobs.get(root);

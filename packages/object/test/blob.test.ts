@@ -1,20 +1,20 @@
 import { createHash } from "node:crypto";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { AbsentBlob, Bytes, blobAt, type Link, readBlob } from "../src/index.ts";
+import { AbsentBlob, Blob, blobAt, type Link, readBlob } from "../src/index.ts";
 
-const blob = new Bytes(new TextEncoder().encode("a blob"));
-const other = new Bytes(new TextEncoder().encode("another"));
+const blob = new Blob(new TextEncoder().encode("a blob"));
+const other = new Blob(new TextEncoder().encode("another"));
 
-describe("bytes", () => {
-  it("are linked by their SHA-256", () => {
+describe("a blob", () => {
+  it("is linked by the SHA-256 of its bytes", () => {
     expect(blob.link).toBe(`sha256:${createHash("sha256").update(blob.bytes).digest("hex")}`);
   });
 
-  it("are, to the compiler, neither an array alone, nor a link written beside one, nor a value typed `Bytes` spread with another link", () => {
-    expectTypeOf<Uint8Array>().not.toExtend<Bytes<unknown>>();
-    expectTypeOf<{ readonly bytes: Uint8Array; readonly link: Link<never> }>().not.toExtend<Bytes<unknown>>();
+  it("is, to the compiler, neither an array alone, nor a link written beside one, nor a value typed `Blob` spread with another link", () => {
+    expectTypeOf<Uint8Array>().not.toExtend<Blob<unknown>>();
+    expectTypeOf<{ readonly bytes: Uint8Array; readonly link: Link<never> }>().not.toExtend<Blob<unknown>>();
     const spread = { ...blob, link: other.link };
-    expectTypeOf<typeof spread>().not.toExtend<Bytes<unknown>>();
+    expectTypeOf<typeof spread>().not.toExtend<Blob<unknown>>();
   });
 });
 

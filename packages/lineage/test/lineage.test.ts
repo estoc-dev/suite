@@ -1,4 +1,4 @@
-import { type Bytes, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type LineageNodeObject, lineages } from "../src/index.ts";
@@ -7,8 +7,8 @@ const note = schema("Note", { text: string() });
 const first = encodeObject(note, { text: "first" });
 const second = encodeObject(note, { text: "second" });
 const third = encodeObject(note, { text: "third" });
-const byLink = (blobs: readonly Bytes<unknown>[]) =>
-  new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const byLink = (blobs: readonly Blob<unknown>[]) =>
+  new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
 const linksOf = (nodes: readonly LineageNodeObject[]) => nodes.map((node) => node.link);
 
 describe("a lineage started with an item", () => {

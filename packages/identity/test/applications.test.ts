@@ -1,4 +1,4 @@
-import { type Bytes, blobAt, DataObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
+import { type Blob, blobAt, DataObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -41,7 +41,7 @@ async function loggedInIdentity(
   audience: string,
   nonce: string,
   signature: Link<unknown>,
-  blobs: readonly Bytes<unknown>[],
+  blobs: readonly Blob<unknown>[],
 ): Promise<IdentityObject | undefined> {
   const expected = encodeObject(login, { audience, nonce });
   const read = await signatures.read(signature, byLink(blobs));

@@ -1,4 +1,4 @@
-import { Bytes, Closure, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
+import { Blob, Closure, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
@@ -53,7 +53,7 @@ describe("a named function", () => {
 
   it("throws on an object where a row it gives links outside its closure", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const elsewhere = new Bytes(new TextEncoder().encode("elsewhere")).link;
+    const elsewhere = new Blob(new TextEncoder().encode("elsewhere")).link;
     const pointing = new NamedFunction(crypto.randomUUID(), "pointing", pointer, () => [
       { to: new LinkValue(elsewhere) },
     ]);

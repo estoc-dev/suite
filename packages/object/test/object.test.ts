@@ -4,7 +4,7 @@ import { decode, Tag } from "cbor2";
 import { afterEach, assert, describe, expect, it, test, vi } from "vitest";
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   blobsOf,
   Closure,
   cborSequenceIn,
@@ -47,11 +47,11 @@ const namedSchema = encodeSchema({
   fields: { $schema: { type: "string" }, schema: { type: "link" } },
 });
 const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
-const malformed: [string, Bytes<never>][] = [
-  ["of no bytes", new Bytes(new Uint8Array())],
-  ["that is a map under no tag", new Bytes(hexToBytes("a0"))],
-  ["that is a link alone", new Bytes(hexToBytes(`da656f66215820${texts.link.slice("sha256:".length)}`))],
-  ["written in JSON", new Bytes(new TextEncoder().encode(`{"$schema":{"$link":"${texts.link}"},"v":1}`))],
+const malformed: [string, Blob<never>][] = [
+  ["of no bytes", new Blob(new Uint8Array())],
+  ["that is a map under no tag", new Blob(hexToBytes("a0"))],
+  ["that is a link alone", new Blob(hexToBytes(`da656f66215820${texts.link.slice("sha256:".length)}`))],
+  ["written in JSON", new Blob(new TextEncoder().encode(`{"$schema":{"$link":"${texts.link}"},"v":1}`))],
 ];
 
 describe("an object", () => {
@@ -150,8 +150,7 @@ describe("an object read by its link", () => {
 
 describe("what a blob decodes to", () => {
   // why: encoded by the format alone, not by `encodeObject`, so that no decoded object is kept under their link before the test reads them.
-  const written = (nonce: string) =>
-    new Bytes(objectFormat.encode(new ObjectValue(login.link, { ...greeting, nonce })));
+  const written = (nonce: string) => new Blob(objectFormat.encode(new ObjectValue(login.link, { ...greeting, nonce })));
 
   afterEach(() => vi.restoreAllMocks());
 
@@ -169,7 +168,7 @@ describe("what a blob decodes to", () => {
   });
 
   test("a blob whose data does not fit its schema is refused each time it is read", () => {
-    const blob = new Bytes(objectFormat.encode(new ObjectValue(login.link, { audience: 1 })));
+    const blob = new Blob(objectFormat.encode(new ObjectValue(login.link, { audience: 1 })));
     expect(() => new DataObject(blob, login)).toThrow(/does not fit its schema/);
     expect(() => new DataObject(blob, login)).toThrow(/does not fit its schema/);
   });
@@ -181,7 +180,7 @@ describe("what a blob decodes to", () => {
     });
     const MiB = 1024 * 1024;
     const writtenWith = (name: string, length: number) =>
-      new Bytes(objectFormat.encode(new ObjectValue(attachment.link, { name, bytes: new Uint8Array(length) })));
+      new Blob(objectFormat.encode(new ObjectValue(attachment.link, { name, bytes: new Uint8Array(length) })));
 
     it("is kept until the blobs read after it are longer together than what is kept", () => {
       const [first, second, third] = [
@@ -210,7 +209,7 @@ describe("what a blob decodes to", () => {
 describe("a tagged object", () => {
   it("is read without the schema its descriptor names, whether or not the data fits it", () => {
     expect(new TaggedObject(encodeObject(login, greeting)).descriptor).toBe(login.link);
-    const unfit = new TaggedObject(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
+    const unfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
     expect(unfit.descriptor).toBe(login.link);
     expect(login.dataOf(unfit)).toEqual({ v: 1 });
   });
@@ -226,7 +225,7 @@ describe("a tagged object", () => {
   });
 
   it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
-    const blob = new Bytes(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
+    const blob = new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
     const object = new TaggedObject(blob);
     expect(object.links).toEqual([login.link]);
     expect(() => login.dataOf(object)).toThrow(/map of its fields/);
@@ -242,7 +241,7 @@ describe("a tagged object", () => {
 
 describe("a tagged object read from an item of a CBOR sequence", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
-  const photo = new Bytes(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+  const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
   const written = encodeObject(pointer, { to: new LinkValue(photo.link) });
 
   it("links to what its data links to, reads as fields by its schema, and has a closure that holds them", async () => {
@@ -252,7 +251,7 @@ describe("a tagged object read from an item of a CBOR sequence", () => {
     assert.exists(object);
     expect(object.links).toEqual([pointer.link, photo.link]);
     expect(new DataObject(object, pointer).data).toEqual({ to: new LinkValue(photo.link) });
-    const reader = new Map<Link<unknown>, Bytes<unknown>>(
+    const reader = new Map<Link<unknown>, Blob<unknown>>(
       [object, photo, ...pointer.blobs].map((blob) => [blob.link, blob]),
     );
     expect([...(await Closure.readFrom(reader, object.link)).blobs.keys()]).toContain(photo.link);
@@ -279,7 +278,7 @@ describe("the object read that names a schema", () => {
   });
 
   it("is refused where the blob names the schema and its data does not fit it", async () => {
-    const blob = new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 })));
+    const blob = new Blob(objectFormat.encode(new ObjectValue(login.link, { v: 1 })));
     await expect(readObjectNaming({ get: async () => blob }, blob.link, login)).rejects.toThrow(
       "does not fit its schema",
     );
@@ -304,7 +303,7 @@ describe("the object read that fits a schema", () => {
   });
 
   it("is none where the blob names the schema and its data does not fit it", async () => {
-    const blob = new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 })));
+    const blob = new Blob(objectFormat.encode(new ObjectValue(login.link, { v: 1 })));
     expect(await readObjectFitting({ get: async () => blob }, blob.link, login)).toBeUndefined();
   });
 
@@ -316,6 +315,6 @@ describe("the object read that fits a schema", () => {
 
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
-  const schema = new SchemaObject(new Bytes(login.bytes));
+  const schema = new SchemaObject(new Blob(login.bytes));
   expect(new DataObject(object, schema).link).toBe(object.link);
 });

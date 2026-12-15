@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Bytes, blobsOf, encodeObject, LinkValue, readObject, schemaRoot } from "@estoc/object";
+import { type Blob, blobsOf, encodeObject, LinkValue, readObject, schemaRoot } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { secretSchema } from "@estoc/schema";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
@@ -17,7 +17,7 @@ import {
   queryableOfNote,
 } from "./fixtures.ts";
 
-const sortedLinksOf = (blobs: Iterable<Bytes<unknown>>) => Array.from(blobs, (blob) => blob.link).sort();
+const sortedLinksOf = (blobs: Iterable<Blob<unknown>>) => Array.from(blobs, (blob) => blob.link).sort();
 
 const blobCountOf = async (queryable: Queryable) => (await queryable.store.snapshot()).blobCount;
 

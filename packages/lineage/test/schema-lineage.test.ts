@@ -1,4 +1,4 @@
-import { Bytes, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { lineages } from "../src/index.ts";
@@ -24,8 +24,8 @@ const notes = lineages.schemaLineageOf([v1, v2]);
 
 const untitledNote = encodeObject(noteV1, { text: "hello" });
 const titledNote = encodeObject(noteV2, { title: "Greeting", body: "hello" });
-const byLink = (blobs: readonly Bytes<unknown>[]) =>
-  new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const byLink = (blobs: readonly Blob<unknown>[]) =>
+  new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
 
 describe("the schema lineage of versions", () => {
   it("is the lineage of their schemas, in their order", () => {
@@ -75,8 +75,8 @@ describe("reading with a schema lineage", () => {
   });
 
   it("refuses an object of a version whose data does not fit its schema", async () => {
-    const bytes = new Bytes(objectFormat.encode(new ObjectValue(noteV1.link, { body: "hello" })));
-    await expect(notes.read(bytes.link, byLink([bytes]))).rejects.toThrow("the data does not fit its schema");
+    const blob = new Blob(objectFormat.encode(new ObjectValue(noteV1.link, { body: "hello" })));
+    await expect(notes.read(blob.link, byLink([blob]))).rejects.toThrow("the data does not fit its schema");
   });
 
   it("refuses an object the reader does not give", async () => {

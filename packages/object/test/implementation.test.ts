@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   type DataObject,
   encodeObject,
   encodeSchema,
@@ -70,8 +70,8 @@ describe("implementations", () => {
   });
 
   it("refuse an object whose data does not fit its schema", async () => {
-    const bytes = new Bytes(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
-    await expect(texts.read(bytes.link, new Map([[bytes.link, bytes]]))).rejects.toThrow(
+    const blob = new Blob(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
+    await expect(texts.read(blob.link, new Map([[blob.link, blob]]))).rejects.toThrow(
       "the data does not fit its schema",
     );
   });

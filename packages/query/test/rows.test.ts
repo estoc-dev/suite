@@ -1,5 +1,5 @@
 import {
-  Bytes,
+  Blob,
   Closure,
   type DataObject,
   encodeObject,
@@ -1410,10 +1410,8 @@ describe("rows declared", () => {
   });
 
   it("give the blobs in the closure of their object, each once, but for what a link they are compared with leads to", async () => {
-    const closureOf = async ({ query }: RowsOfAnyFields, ...others: readonly Bytes<unknown>[]) => {
-      const blobs = new Map<Link<unknown>, Bytes<unknown>>(
-        [...query.blobs, ...others].map((blob) => [blob.link, blob]),
-      );
+    const closureOf = async ({ query }: RowsOfAnyFields, ...others: readonly Blob<unknown>[]) => {
+      const blobs = new Map<Link<unknown>, Blob<unknown>>([...query.blobs, ...others].map((blob) => [blob.link, blob]));
       expect(query.blobs).toHaveLength(blobs.size - others.length);
       const closure = await Closure.readFrom(blobs, query.object.link);
       return { given: [...blobs.keys()].toSorted(), held: [...closure.blobs.keys()].toSorted() };
@@ -1423,7 +1421,7 @@ describe("rows declared", () => {
     expect(given).toEqual(expect.arrayContaining([parcel.link, receipt.link, moment.link, destination.link]));
     expect(given).not.toContain(joinedRowSchema.link);
 
-    const there = new Bytes(new TextEncoder().encode("there"));
+    const there = new Blob(new TextEncoder().encode("there"));
     const toThere = parcels.rowsWhere("to", new LinkValue(there.link));
     await expect(closureOf(toThere)).rejects.toThrow(`no blob is given for ${there.link}`);
     const withThere = await closureOf(toThere, there);
@@ -1431,22 +1429,22 @@ describe("rows declared", () => {
   });
 
   describe("at a link", () => {
-    const readerOf = (...blobs: readonly Bytes<unknown>[]): Reader => {
-      const held = new Map<Link<unknown>, Bytes<unknown>>(blobs.map((blob) => [blob.link, blob]));
+    const readerOf = (...blobs: readonly Blob<unknown>[]): Reader => {
+      const held = new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
       return { get: (blobLink) => held.get(blobLink) };
     };
     const blobsOf = (...declared: readonly RowsOfAnyFields[]) => declared.flatMap(({ query }) => query.blobs);
     const writtenAs = ({ query }: RowsOfAnyFields, data: ValueMap) =>
-      new Bytes(objectFormat.encode(new ObjectValue(query.object.schema.link, data)));
+      new Blob(objectFormat.encode(new ObjectValue(query.object.schema.link, data)));
     const functionOf = ({ query }: RowsOfAnyFields) => {
       assert(query.of === "membersOf");
       return query.memberFunction;
     };
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
-      new Bytes(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
-    const declaredBy = (blob: Bytes<unknown>, ...others: readonly Bytes<unknown>[]) =>
+      new Blob(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
+    const declaredBy = (blob: Blob<unknown>, ...others: readonly Blob<unknown>[]) =>
       collectionAt(readerOf(blob, ...others), blob.link);
-    const linkOfBlob = ({ link }: Bytes<unknown>) => new LinkValue(link);
+    const linkOfBlob = ({ link }: Blob<unknown>) => new LinkValue(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: new LinkValue(parcel.link), note: "", stops: [] });
     const late = parcels.rowsWhere("note", "late");
@@ -1459,7 +1457,7 @@ describe("rows declared", () => {
     const ofEachGroup = parcels.groupedBy("to").rowsOfEachGroup((group) => group);
 
     it("are those declared by the object there, of each kind, read of the blobs that those give alone", async () => {
-      const toThere = parcels.rowsWhere("to", linkOfBlob(new Bytes(new TextEncoder().encode("there"))));
+      const toThere = parcels.rowsWhere("to", linkOfBlob(new Blob(new TextEncoder().encode("there"))));
       const ofNoFields = heldBlobs.rowsOf(schema("Nothing", {}));
       for (const declared of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
         const { query } = declared;
@@ -1484,7 +1482,7 @@ describe("rows declared", () => {
 
     it("are refused at a blob that is no object of a schema that declares rows, and at a link to no blob at hand", async () => {
       await expect(declaredBy(aParcel, ...parcel.blobs)).rejects.toThrow(`${parcel.link} is not a schema read here`);
-      await expect(declaredBy(new Bytes(new TextEncoder().encode("there")))).rejects.toThrow();
+      await expect(declaredBy(new Blob(new TextEncoder().encode("there")))).rejects.toThrow();
       await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`${schemaRoot.link} is not a schema read here`);
       await expect(collectionAt(readerOf(), light.query.object.link)).rejects.toThrow(
         `no blob is given for ${light.query.object.link}`,

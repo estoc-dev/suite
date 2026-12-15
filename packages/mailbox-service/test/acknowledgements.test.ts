@@ -1,5 +1,5 @@
 import { ed25519 } from "@estoc/identity";
-import { Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
@@ -10,7 +10,7 @@ import { actorOf, dataOf, memoryQueryable, signatures, signer, unverifiedSignatu
 const noteSchema = schema("Note", { text: string() });
 const acceptance = encodeObject(noteSchema, { text: "an acceptance" });
 const acknowledgement = encodeObject(acknowledgementSchema, { acceptance: new LinkValue(acceptance.link), at: 5_000 });
-const misfit = new Bytes(objectFormat.encode(new ObjectValue(acknowledgementSchema.link, { at: 5_000 })));
+const misfit = new Blob(objectFormat.encode(new ObjectValue(acknowledgementSchema.link, { at: 5_000 })));
 const signedBlobs = [
   acceptance,
   acknowledgement,
@@ -22,7 +22,7 @@ const signedBlobs = [
 
 interface HeldSignature {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Bytes<unknown>[];
+  readonly blobs: readonly Blob<unknown>[];
 }
 
 async function queryableRecording(

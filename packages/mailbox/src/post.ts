@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { type Bytes, type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
@@ -34,7 +34,7 @@ export class Post {
   }
 
   async openInbox(
-    makeTransport: (publicKey: Uint8Array) => Bytes<DataObject> | Promise<Bytes<DataObject>>,
+    makeTransport: (publicKey: Uint8Array) => Blob<DataObject> | Promise<Blob<DataObject>>,
   ): Promise<Inbox> {
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
     const key = await MailboxKey.fromSecretKey(secretKey);

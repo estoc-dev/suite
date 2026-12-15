@@ -8,7 +8,7 @@ import {
   signatureSchema,
   solanaOffchain,
 } from "@estoc/identity";
-import { AbsentBlob, Bytes, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { AbsentBlob, Blob, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { readBlobPage } from "../src/blob-page.ts";
@@ -16,10 +16,10 @@ import { bodyReading } from "../src/body-reading.tsx";
 import { signatureReading } from "../src/signature-reading.tsx";
 import { readerOf } from "./fixtures.ts";
 
-const readingAt = async (blob: Bytes<unknown>, others: readonly Bytes<unknown>[] = []) =>
+const readingAt = async (blob: Blob<unknown>, others: readonly Blob<unknown>[] = []) =>
   (await readBlobPage(readerOf(blob, ...others), blob.link)).reading;
 
-function blobOf({ link, blobs }: Signature): Bytes<unknown> {
+function blobOf({ link, blobs }: Signature): Blob<unknown> {
   const found = blobs.find((blob) => blob.link === link);
   if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
   return found;
@@ -47,7 +47,7 @@ describe("the page of a blob", () => {
   });
 
   it("holds no reading for bytes that are not an object, and for a link with no blob", async () => {
-    const blob = new Bytes(Uint8Array.of(0, 10, 255));
+    const blob = new Blob(Uint8Array.of(0, 10, 255));
     expect(await readBlobPage(readerOf(blob), blob.link)).toEqual({
       inspection: { kind: "bytes", link: blob.link, blob },
       reading: undefined,
@@ -79,7 +79,7 @@ describe("the reading of a blob", () => {
   });
 
   it("is what does not fit, for a body whose data does not fit its schema", async () => {
-    const misfit = new Bytes(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     const expectedReading = {
       kind: "unread",
       as: bodyReading,

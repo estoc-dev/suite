@@ -1,6 +1,6 @@
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   DataObject,
   digestOf,
   encodeObject,
@@ -35,26 +35,26 @@ const { keys, identities, signedIdentities, publish } = identityKit;
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
-const written = (data: ValueMap) => new Bytes(objectFormat.encode(new ObjectValue(identities.schema.link, data)));
+const written = (data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(identities.schema.link, data)));
 const writtenSigned = (data: ValueMap) =>
-  new Bytes(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
+  new Blob(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
 // why: a signed identity's identity is read before its root's signature is verified, so one that
 // names an identity that does not read is refused for the identity, whatever its signature.
 const unsignedOf = (identity: Link<unknown>) =>
   writtenSigned({ identity: new LinkValue(identity), signature: new Uint8Array() });
-const readFrom = (bytes: Bytes<never>, ...blobs: Bytes<unknown>[]) => {
-  const signedIdentityBytes = unsignedOf(bytes.link);
-  return signedIdentities.read(signedIdentityBytes.link, byLink([signedIdentityBytes, bytes, ...blobs]));
+const readFrom = (blob: Blob<never>, ...blobs: Blob<unknown>[]) => {
+  const signedIdentityBlob = unsignedOf(blob.link);
+  return signedIdentities.read(signedIdentityBlob.link, byLink([signedIdentityBlob, blob, ...blobs]));
 };
 const signedFrom = async (root: SoftwareSigner, data: ValueMap) => {
-  const bytes = written(data);
-  const signedIdentityBytes = writtenSigned({
-    identity: new LinkValue(bytes.link),
-    signature: await root.sign(digestOf(bytes.link)),
+  const blob = written(data);
+  const signedIdentityBlob = writtenSigned({
+    identity: new LinkValue(blob.link),
+    signature: await root.sign(digestOf(blob.link)),
   });
-  return { link: signedIdentityBytes.link, blobs: [signedIdentityBytes, bytes] };
+  return { link: signedIdentityBlob.link, blobs: [signedIdentityBlob, blob] };
 };
-const linksOf = (blobs: readonly Bytes<unknown>[]) => blobs.map((blob) => blob.link);
+const linksOf = (blobs: readonly Blob<unknown>[]) => blobs.map((blob) => blob.link);
 
 describe("an identity", () => {
   it("names its root by the link of the root's object, and holds its agents and its at", () => {
@@ -132,18 +132,18 @@ describe("an identity", () => {
   it("is refused when the reader gives another blob for its link", async () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
     const other = identities.encode(key(ed25519, 2), { at: 0 });
-    const signedIdentityBytes = unsignedOf(identity.link);
+    const signedIdentityBlob = unsignedOf(identity.link);
     const reader = new Map([
-      [signedIdentityBytes.link, signedIdentityBytes],
+      [signedIdentityBlob.link, signedIdentityBlob],
       [identity.link, blobOf(other)],
     ]);
-    await expect(signedIdentities.read(signedIdentityBytes.link, reader)).rejects.toThrow(/another blob/);
+    await expect(signedIdentities.read(signedIdentityBlob.link, reader)).rejects.toThrow(/another blob/);
   });
 });
 
 describe("a signed identity", () => {
-  const readSignedFrom = (bytes: Bytes<never>, ...blobs: readonly Bytes<unknown>[]) =>
-    signedIdentities.read(bytes.link, byLink([bytes, ...blobs]));
+  const readSignedFrom = (blob: Blob<never>, ...blobs: readonly Blob<unknown>[]) =>
+    signedIdentities.read(blob.link, byLink([blob, ...blobs]));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.key, { at: 0 })) => ({
     identity: new LinkValue(identity.link),
     signature: await by.sign(digestOf(identity.link)),
@@ -188,8 +188,8 @@ describe("a signed identity", () => {
 
   it("is refused when another key signed it", async () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
-    const bytes = writtenSigned(await signedBy(signer(ed25519, 2), identity));
-    await expect(readSignedFrom(bytes, ...identity.blobs)).rejects.toThrow(/did not sign/);
+    const blob = writtenSigned(await signedBy(signer(ed25519, 2), identity));
+    await expect(readSignedFrom(blob, ...identity.blobs)).rejects.toThrow(/did not sign/);
   });
 
   it("is refused when it names another identity than its root signed", async () => {
@@ -211,8 +211,8 @@ describe("a signed identity", () => {
     ["no signature", ({ signature: _, ...fields }) => fields],
   ])("is refused with %s", async (_, change) => {
     const identity = identities.encode(key(ed25519), { at: 0 });
-    const bytes = writtenSigned(change(await signedBy(signer(ed25519))));
-    await expect(readSignedFrom(bytes, ...identity.blobs)).rejects.toThrow(/does not fit/);
+    const blob = writtenSigned(change(await signedBy(signer(ed25519))));
+    await expect(readSignedFrom(blob, ...identity.blobs)).rejects.toThrow(/does not fit/);
   });
 
   it("is at the time it is given", async () => {
@@ -293,24 +293,24 @@ describe("the agents of an identity", () => {
   it("are refused when one is not a key", async () => {
     const root = keys.encode(key(ed25519));
     const other = identities.encode(key(ed25519, 2), { at: 0 });
-    const bytes = written({ root: new LinkValue(root.link), agents: [new LinkValue(other.link)], at: 0 });
-    await expect(readFrom(bytes, ...root.blobs, blobOf(other))).rejects.toThrow(
+    const blob = written({ root: new LinkValue(root.link), agents: [new LinkValue(other.link)], at: 0 });
+    await expect(readFrom(blob, ...root.blobs, blobOf(other))).rejects.toThrow(
       `${identitySchema.link} is not a schema read here`,
     );
   });
 
   it("are refused when they list the root", async () => {
     const root = keys.encode(key(ed25519));
-    const bytes = written({ root: new LinkValue(root.link), agents: [new LinkValue(root.link)], at: 0 });
-    await expect(readFrom(bytes, ...root.blobs)).rejects.toThrow(/lists its root as an agent/);
+    const blob = written({ root: new LinkValue(root.link), agents: [new LinkValue(root.link)], at: 0 });
+    await expect(readFrom(blob, ...root.blobs)).rejects.toThrow(/lists its root as an agent/);
   });
 
   it("are refused when they list one of them twice", async () => {
     const root = keys.encode(key(ed25519));
     const agent = keys.encode(key(ed25519, 2));
     const agents = [new LinkValue(agent.link), new LinkValue(agent.link)];
-    const bytes = written({ root: new LinkValue(root.link), agents, at: 0 });
-    await expect(readFrom(bytes, ...root.blobs, ...agent.blobs)).rejects.toThrow(/lists an agent twice/);
+    const blob = written({ root: new LinkValue(root.link), agents, at: 0 });
+    await expect(readFrom(blob, ...root.blobs, ...agent.blobs)).rejects.toThrow(/lists an agent twice/);
   });
 
   it("can be none", async () => {
@@ -412,8 +412,8 @@ describe("an identity that follows another", () => {
 
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
-  const read = async (bytes: Bytes<never>, blobs: readonly Bytes<unknown>[]) =>
-    signedIdentities.implementation.read(new DataObject(bytes, signedIdentitySchema), byLink(blobs));
+  const read = async (blob: Blob<never>, blobs: readonly Blob<unknown>[]) =>
+    signedIdentities.implementation.read(new DataObject(blob, signedIdentitySchema), byLink(blobs));
 
   it("reads a signed identity as verifying it does", async () => {
     const signedIdentity = await publish(root, { prior: await publish(root, { at: 500 }), at: 1_000 });
@@ -425,11 +425,11 @@ describe("the implementation of the signed identity schema", () => {
 
   it("refuses a signed identity that another key signed", async () => {
     const { identity, blobs } = await publish(root, { at: 1_000 });
-    const forgedBytes = writtenSigned({
+    const forgedBlob = writtenSigned({
       identity: new LinkValue(identity.link),
       signature: await signer(ed25519, 9).sign(digestOf(identity.link)),
     });
-    await expect(read(forgedBytes, blobs)).rejects.toThrow(/did not sign/);
+    await expect(read(forgedBlob, blobs)).rejects.toThrow(/did not sign/);
   });
 
   it("refuses a signed identity without the blob of its identity, by an error that has its link", async () => {

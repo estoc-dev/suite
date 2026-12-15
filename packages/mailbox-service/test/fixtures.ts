@@ -10,7 +10,7 @@ import {
   type Signer,
   SoftwareSigner,
 } from "@estoc/identity";
-import { Bytes, encodeObject, type Link, LinkValue, readObjectNaming, type ValueMap } from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue, readObjectNaming, type ValueMap } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable, type QueryableSnapshot, type Rows } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -32,7 +32,7 @@ export const signer = (scheme: CurveScheme, fill: number) =>
 export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): Queryable =>
   new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
 
-export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Bytes<unknown>[] }) {
+export function bytesOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Blob<unknown>[] }) {
   const bytes = blobs.find((each) => each.link === link);
   if (bytes === undefined) throw new Error(`the blobs of ${link} do not hold it`);
   return bytes;
@@ -75,7 +75,7 @@ export const actorOf = async (by: Signer) => actorSigningBy(by, await publish(by
 
 export async function unverifiedSignatureOver(object: Link<unknown>, by: Signer) {
   const { signedIdentity, signature } = await (await actorOf(by)).sign({
-    link: new Bytes(new TextEncoder().encode("what the bytes sign")).link,
+    link: new Blob(new TextEncoder().encode("what the bytes sign")).link,
   });
   const retargetedSignature = encodeObject(signatures.schema, {
     signedIdentity: new LinkValue(signedIdentity.link),

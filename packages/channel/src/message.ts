@@ -1,6 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
-  type Bytes,
+  type Blob,
   DataObject,
   encodeObject,
   type Link,
@@ -24,7 +24,7 @@ export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: S
  * why: what attaches blobs gives the link to them, and they are not listed apart from the links, so that a
  * field is filled and what it links to is attached in one place.
  */
-export type Attach = <T>(root: Link<T>, blobs: Iterable<Bytes<unknown>>) => LinkValue<T>;
+export type Attach = <T>(root: Link<T>, blobs: Iterable<Blob<unknown>>) => LinkValue<T>;
 
 export function attachObject<F extends ValueMap>(
   attach: Attach,
@@ -36,7 +36,7 @@ export function attachObject<F extends ValueMap>(
 }
 
 export class MessageWriter {
-  readonly #attachments: Bytes<unknown>[] = [];
+  readonly #attachments: Blob<unknown>[] = [];
 
   readonly attach: Attach = (root, blobs) => {
     const attachments = [...blobs];

@@ -1,9 +1,9 @@
 import type { Bundle } from "@estoc/bundle";
 import { type Inspection, inspect } from "@estoc/inspector";
-import type { Bytes, Link } from "@estoc/object";
+import type { Blob, Link } from "@estoc/object";
 
 export interface ListedBlob {
-  readonly blob: Bytes<unknown>;
+  readonly blob: Blob<unknown>;
   readonly inspection: Inspection;
   readonly isRoot: boolean;
   /**

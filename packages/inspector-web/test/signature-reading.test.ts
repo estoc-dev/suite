@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { Bytes } from "@estoc/object";
+import { Blob } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { h } from "../src/dom.ts";
@@ -10,7 +10,7 @@ const { keys, publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
-const photo = { link: new Bytes(Uint8Array.of(0, 10, 255)).link };
+const photo = { link: new Blob(Uint8Array.of(0, 10, 255)).link };
 const signature = await signatures.sign(photo, agent, signedIdentity);
 
 describe("the view of a signature", () => {

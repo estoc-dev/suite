@@ -1,5 +1,5 @@
 import type { Signature } from "@estoc/identity";
-import { type Bytes, blobsOf, type DataObject } from "@estoc/object";
+import { type Blob, blobsOf, type DataObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { batchWriting } from "./batch-writing.ts";
@@ -7,9 +7,9 @@ import { batchWriting } from "./batch-writing.ts";
 export class SignTask implements Task<Signature> {
   readonly #actor: Actor;
   readonly #object: DataObject;
-  readonly #blobs: readonly Bytes<unknown>[];
+  readonly #blobs: readonly Blob<unknown>[];
 
-  constructor(actor: Actor, object: DataObject, blobs: readonly Bytes<unknown>[]) {
+  constructor(actor: Actor, object: DataObject, blobs: readonly Blob<unknown>[]) {
     this.#actor = actor;
     this.#object = object;
     this.#blobs = blobs;

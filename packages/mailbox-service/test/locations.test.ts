@@ -1,5 +1,5 @@
 import { ed25519 } from "@estoc/identity";
-import { Bytes, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -9,10 +9,10 @@ import { actorOf, dataOf, memoryQueryable, publish, signatures, signer, unverifi
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
 const service = encodeObject(serviceSchema, { origin: "https://mail.example", at: 5_000, offers: [] });
-const misfit = new Bytes(objectFormat.encode(new ObjectValue(serviceSchema.link, { at: "soon" })));
+const misfit = new Blob(objectFormat.encode(new ObjectValue(serviceSchema.link, { at: "soon" })));
 const signedBlobs = [note, service, misfit, ...noteSchema.blobs, ...serviceSchema.blobs];
 
-async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Bytes<unknown>[]): Promise<Queryable> {
+async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Blob<unknown>[]): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return queryable;

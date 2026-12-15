@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import type { Bytes } from "@estoc/object";
+import type { Blob } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
@@ -51,7 +51,7 @@ function openOn(blobs: SqliteDatabase, derived: SqliteDatabase): BlobsBackend {
 
 const openAt = ({ blobsPath, derivedPath }: FilePaths) => openOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
 
-function writeTo({ blobsPath, derivedPath }: FilePaths, blobs: Iterable<Bytes<unknown>>): Promise<void> {
+function writeTo({ blobsPath, derivedPath }: FilePaths, blobs: Iterable<Blob<unknown>>): Promise<void> {
   const writer = backendOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
   return writer
     .put(blobs)

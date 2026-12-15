@@ -1,10 +1,10 @@
-import { Bytes, LinkValue, setOf, type Value } from "@estoc/object";
+import { Blob, LinkValue, setOf, type Value } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fieldValueOf, valueKeptAs } from "../src/field-value.ts";
 
-const there = new LinkValue(new Bytes(new TextEncoder().encode("there")).link);
-const elsewhere = new LinkValue(new Bytes(new TextEncoder().encode("elsewhere")).link);
+const there = new LinkValue(new Blob(new TextEncoder().encode("there")).link);
+const elsewhere = new LinkValue(new Blob(new TextEncoder().encode("elsewhere")).link);
 
 const card = schema("Card", {
   at: integer(),

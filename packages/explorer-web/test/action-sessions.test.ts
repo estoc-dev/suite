@@ -1,4 +1,4 @@
-import { Bytes, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, encodeObject, LinkValue } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -20,7 +20,7 @@ const tick: GivenAction = {
 };
 
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-const other = new Bytes(Uint8Array.of(1)).link;
+const other = new Blob(Uint8Array.of(1)).link;
 
 async function sessionOver(source: ActionSource) {
   const [session] = await new ActionSessions(source).all();
@@ -123,7 +123,7 @@ describe("the session of an action", () => {
     session.setText("to", entry.link);
     await session.perform();
     const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
-    expect(session.state()).toEqual({ kind: "performed", result: new Bytes(bytes), commits });
+    expect(session.state()).toEqual({ kind: "performed", result: new Blob(bytes), commits });
   });
 
   it("reads the page of a result that the source has since stopped giving blobs for", async () => {

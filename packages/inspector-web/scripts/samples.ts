@@ -3,7 +3,7 @@ import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
-  Bytes,
+  Blob,
   encodeObject,
   type Link,
   LinkValue,
@@ -29,9 +29,8 @@ const noteSchema = schema("Note", {
   photo: optional(link()),
   summary: optional(string()),
 });
-const written = (schema: Link<unknown>, data: ValueMap) =>
-  new Bytes(objectFormat.encode(new ObjectValue(schema, data)));
-const photo = new Bytes(new TextEncoder().encode("a photo"));
+const written = (schema: Link<unknown>, data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(schema, data)));
+const photo = new Blob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, {
   text: "a reply",
   at: 1763078400001,
@@ -118,7 +117,7 @@ const files: { readonly [name: string]: Uint8Array } = {
     note,
     ...noteSchema.blobs,
     misfit,
-    new Bytes(new TextEncoder().encode("a stray blob")),
+    new Blob(new TextEncoder().encode("a stray blob")),
   ]),
   "schema-absent.eof": encodeBundle(note.link, [note]),
   "schema-refused.eof": encodeBundle(writtenToNote.link, [writtenToNote, note]),

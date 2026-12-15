@@ -1,4 +1,4 @@
-import { Bytes, DataObject, ObjectValue, objectFormat, schemaRoot, type ValueMap } from "@estoc/object";
+import { Blob, DataObject, ObjectValue, objectFormat, schemaRoot, type ValueMap } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
@@ -14,14 +14,14 @@ import {
 import { blobOf, byLink, dataOf, descriptorOf, schemes } from "./fixtures.ts";
 
 const { keys } = identityKit;
-const readKey = (bytes: Bytes<never>) => keys.read(bytes.link, new Map([[bytes.link, bytes]]));
+const readKey = (blob: Blob<never>) => keys.read(blob.link, new Map([[blob.link, blob]]));
 
 const secretKey = new Uint8Array(32).fill(1);
 const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).key.publicKey;
 const ed25519Key = publicKeyOf(ed25519);
 const eip191Key = publicKeyOf(eip191);
 const written = (scheme: CurveScheme, data: ValueMap) =>
-  new Bytes(
+  new Blob(
     objectFormat.encode(
       new ObjectValue(descriptorOf(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key)), data),
     ),
@@ -80,7 +80,7 @@ describe("a key", () => {
 
   it("is refused written to the schema of a scheme it does not support, though shaped the same", async () => {
     const lookalike = schema("ed25519ctx", { publicKey: bytes() });
-    const written = new Bytes(objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })));
+    const written = new Blob(objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })));
     await expect(readKey(written)).rejects.toThrow(`${lookalike.link} is not a schema read here`);
     expect(() => keys.verify(new DataObject(written, lookalike))).toThrow(
       `${lookalike.link} is not a schema read here`,

@@ -10,7 +10,7 @@ export {
   typeNameOf,
 } from "./document.ts";
 export { type Implementation, Implementations } from "./implementation.ts";
-export { Bytes, digestOf, isLink, type Link } from "./link.ts";
+export { Blob, digestOf, isLink, type Link } from "./link.ts";
 export {
   AbsentBlob,
   blobAt,

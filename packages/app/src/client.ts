@@ -1,6 +1,6 @@
 import { Caller, type CallKind, type Channel } from "@estoc/channel";
 import {
-  Bytes,
+  Blob,
   DataObject,
   encodeObject,
   type Link,
@@ -42,7 +42,7 @@ export interface LinkPage {
 }
 
 export interface Page extends Omit<RowPage, "rows"> {
-  readonly rows: readonly Bytes<never>[];
+  readonly rows: readonly Blob<never>[];
 }
 
 export interface ListDescription extends Omit<ListData, "order"> {
@@ -81,9 +81,9 @@ export class Client implements Reader {
     return (await this.#caller.call(kind, () => parameters)).result;
   }
 
-  async get(link: Link<unknown>): Promise<Bytes<unknown> | undefined> {
+  async get(link: Link<unknown>): Promise<Blob<unknown> | undefined> {
     const { bytes } = await this.#call(blobCall, { link: new LinkValue(link) });
-    return bytes && new Bytes(bytes);
+    return bytes && new Blob(bytes);
   }
 
   async bundleFileOf(root: Link<unknown>): Promise<Uint8Array> {
@@ -143,7 +143,7 @@ export class Client implements Reader {
     );
   }
 
-  async performEncoded(request: Bytes<DataObject>): Promise<{ result: Bytes<never>; commits: Link<unknown>[] }> {
+  async performEncoded(request: Blob<DataObject>): Promise<{ result: Blob<never>; commits: Link<unknown>[] }> {
     const { result, attachments } = await this.#caller.call(performCall, (attach) => ({
       request: attach(request.link, [request]),
     }));

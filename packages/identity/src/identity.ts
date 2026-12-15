@@ -1,4 +1,4 @@
-import { type Bytes, type DataObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { distinctBlobsOf } from "./blobs.ts";
@@ -23,7 +23,7 @@ export interface IdentityObject {
   readonly root: KeyObject;
   readonly agents: readonly KeyObject[];
   readonly at: UnixMilliseconds;
-  readonly blobs: readonly Bytes<unknown>[];
+  readonly blobs: readonly Blob<unknown>[];
 }
 
 export interface IdentityContent {

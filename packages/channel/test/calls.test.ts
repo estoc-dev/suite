@@ -1,7 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
-  Bytes,
+  Blob,
   DataObject,
   encodeObject,
   LinkValue,
@@ -30,7 +30,7 @@ const reversalCall = {
   result: schema("Reversal Result", { reversedBlob: link() }),
 };
 
-const reversed = ({ bytes }: Bytes<unknown>) => new Bytes(bytes.toReversed());
+const reversed = ({ bytes }: Blob<unknown>) => new Blob(bytes.toReversed());
 
 const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, attach }) => {
   const reversedBlob = reversed(await readBlob(attachments, blob.link));
@@ -40,7 +40,7 @@ const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, at
 function messageOf<F extends ValueMap>(
   schema: SchemaObject<F>,
   data: NoInfer<F>,
-  attachments: Iterable<Bytes<unknown>> = [],
+  attachments: Iterable<Blob<unknown>> = [],
 ) {
   const object = encodeObject(schema, data);
   return encodeBundle(object.link, [object, ...attachments]);
@@ -83,11 +83,11 @@ describe("a caller", () => {
   it("gives the far end what it attached to a call, and is given with the result what that attached to it", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [reversalAnswer]);
-    const blob = new Bytes(Uint8Array.of(1, 2, 3));
+    const blob = new Blob(Uint8Array.of(1, 2, 3));
     const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
       blob: attach(blob.link, [blob]),
     }));
-    expect(await attachments.get(result.reversedBlob.link)).toEqual(new Bytes(Uint8Array.of(3, 2, 1)));
+    expect(await attachments.get(result.reversedBlob.link)).toEqual(new Blob(Uint8Array.of(3, 2, 1)));
   });
 
   it("gives the far end none of a blob that it links to and does not attach", async () => {
@@ -98,7 +98,7 @@ describe("a caller", () => {
         return { reversedBlob: blob };
       }),
     ]);
-    const blob = new LinkValue(new Bytes(Uint8Array.of(1, 2, 3)).link);
+    const blob = new LinkValue(new Blob(Uint8Array.of(1, 2, 3)).link);
     const { result, attachments } = await new Caller(near).call(reversalCall, () => ({ blob }));
     expect(result.reversedBlob).toEqual(blob);
     expect(await attachments.get(blob.link)).toBeUndefined();
@@ -106,9 +106,9 @@ describe("a caller", () => {
 
   it("fails a call that attaches blobs for a link to none of them", async () => {
     const [near] = channelEnds();
-    const absent = new Bytes(Uint8Array.of(1)).link;
+    const absent = new Blob(Uint8Array.of(1)).link;
     await expect(
-      new Caller(near).call(reversalCall, (attach) => ({ blob: attach(absent, [new Bytes(Uint8Array.of(2))]) })),
+      new Caller(near).call(reversalCall, (attach) => ({ blob: attach(absent, [new Blob(Uint8Array.of(2))]) })),
     ).rejects.toThrow(`the blobs attached for ${absent} do not hold it`);
   });
 
@@ -117,9 +117,9 @@ describe("a caller", () => {
     answerCalls(far, [reversalAnswer]);
     const blobs = Array.from(
       { length: 150_000 },
-      (_, index) => new Bytes(Uint8Array.of(index >> 16, (index >> 8) & 0xff, index & 0xff)),
+      (_, index) => new Blob(Uint8Array.of(index >> 16, (index >> 8) & 0xff, index & 0xff)),
     );
-    const last = blobs.at(-1) as Bytes<never>;
+    const last = blobs.at(-1) as Blob<never>;
     const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
       blob: attach(last.link, blobs),
     }));
@@ -129,7 +129,7 @@ describe("a caller", () => {
   const halfResult = encodeObject(halfCall.result, { half: 2 });
   const pauseResult = encodeObject(pauseCall.result, {});
 
-  it.each<[string, { result?: LinkValue<unknown> }, Bytes<unknown>[], string]>([
+  it.each<[string, { result?: LinkValue<unknown> }, Blob<unknown>[], string]>([
     ["neither a result nor an error", {}, [], "the reply holds neither a result nor an error"],
     [
       "a link to a result that is not attached",
@@ -222,7 +222,7 @@ describe("a caller", () => {
 });
 
 describe("answerCalls", () => {
-  async function replyTo(parameters: Bytes<unknown>, attachments: readonly Bytes<unknown>[]) {
+  async function replyTo(parameters: Blob<unknown>, attachments: readonly Blob<unknown>[]) {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
     return new Promise<ValueMap>((resolve) => {
@@ -235,15 +235,15 @@ describe("answerCalls", () => {
   }
 
   const encodedUnder = (schema: SchemaObject, data: ValueMap) =>
-    new Bytes(objectFormat.encode(new ObjectValue(schema.link, data)));
+    new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
 
-  it.each<[string, Bytes<unknown>, string]>([
+  it.each<[string, Blob<unknown>, string]>([
     [
       "of a kind it has no answer to",
       encodedUnder(pauseCall.parameters, {}),
       `no call takes parameters written to ${pauseCall.parameters.link}`,
     ],
-    ["whose parameters are not an object", new Bytes(Uint8Array.of(1)), "not an object"],
+    ["whose parameters are not an object", new Blob(Uint8Array.of(1)), "not an object"],
     ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), "#/of: left out"],
     ["whose result cannot be written", encodedUnder(halfCall.parameters, { of: 3 }), "a number is an integer"],
   ])("answers a call %s with why it failed", async (_, parameters, reason) => {

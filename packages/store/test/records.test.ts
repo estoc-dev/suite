@@ -1,4 +1,4 @@
-import { Bytes, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, RefusedBatch, recordSchema, Store, sendableBlobs } from "../src/index.ts";
@@ -11,10 +11,10 @@ const shownSchema = schema("Shown", { card: link() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const taken = (of: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(takenSchema, { card: new LinkValue(of.link), at });
-const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
+const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const recordOf = (statement: { readonly link: Link<unknown> }) =>
   encodeObject(recordSchema, { object: new LinkValue(statement.link as Link<DataObject>) });
-const batchOf = (statements: readonly DataObject[], blobs: readonly Bytes<unknown>[] = []) => ({
+const batchOf = (statements: readonly DataObject[], blobs: readonly Blob<unknown>[] = []) => ({
   statements: statements.map(({ link }) => link),
   blobs: [...statements, ...blobs],
 });
@@ -145,7 +145,7 @@ describe("a store given a batch with roots and statements", () => {
   it("keeps the roots and records the statements in one put", async () => {
     let puts = 0;
     const backend = new (class extends BlobsBackend {
-      override put(putBlobs: Iterable<Bytes<unknown>>): Promise<number> {
+      override put(putBlobs: Iterable<Blob<unknown>>): Promise<number> {
         puts += 1;
         return super.put(putBlobs);
       }

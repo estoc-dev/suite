@@ -1,4 +1,4 @@
-import { type Bytes, encodeObject, LinkValue, readObject } from "@estoc/object";
+import { type Blob, encodeObject, LinkValue, readObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -125,7 +125,7 @@ describe("a task", () => {
 
   it("has its batch put once it has answered, and gives its output to what ran it", async () => {
     const queryable = newQueryable();
-    const heldWhileRunning: (Bytes<unknown> | undefined)[] = [];
+    const heldWhileRunning: (Blob<unknown> | undefined)[] = [];
     const output = await new Tasks(queryable, ticking(1000)).run({
       async outcomeAt(reading) {
         const outcome = await taskWritingNote("soup").outcomeAt(reading);

@@ -2,7 +2,7 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   Closure,
   type DataObject,
   encodeObject,
@@ -14,10 +14,10 @@ import {
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
 const pointerTo = (link: Link<unknown>) => encodeObject(pointer, { to: new LinkValue(link) });
-const readerOf = (...blobs: Bytes<unknown>[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+const readerOf = (...blobs: Blob<unknown>[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
 
 const elsewhere = pointerTo(pointer.link);
-const text = new Bytes(new TextEncoder().encode(`see ${elsewhere.link}`));
+const text = new Blob(new TextEncoder().encode(`see ${elsewhere.link}`));
 const inner = pointerTo(text.link);
 const outer = pointerTo(inner.link);
 const reader = readerOf(outer, inner, text, elsewhere, ...pointer.blobs);
@@ -40,7 +40,7 @@ describe("the closure of an object", () => {
   it("follows the links of an object whose data is not a map", async () => {
     // why: written out by hand, as nothing in the package writes data that is not a map of fields.
     const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
-    const listing = new Bytes(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
+    const listing = new Blob(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
     const closure = await Closure.readFrom(readerOf(listing, inner, text, ...pointer.blobs), listing.link);
     expect(new Set(closure.blobs.keys())).toEqual(
       new Set([listing, inner, text, ...pointer.blobs].map(({ link }) => link)),

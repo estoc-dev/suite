@@ -1,5 +1,5 @@
 import {
-  type Bytes,
+  type Blob,
   type DataObject,
   encodeObject,
   LinkValue,
@@ -30,12 +30,12 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract readonly object: DataObject<D>;
   protected abstract get linkedValues(): readonly LinkedValue[];
 
-  get blobs(): Bytes<unknown>[] {
+  get blobs(): Blob<unknown>[] {
     return blobsOfDeclaration(this.object, this.linkedValues);
   }
 
   /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */
-  abstract membersGivenOf(member: Bytes<unknown>): readonly TaggedObject[];
+  abstract membersGivenOf(member: Blob<unknown>): readonly TaggedObject[];
 
   abstract membersOf(collection: Blobs): Blobs;
 }
@@ -51,7 +51,7 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof ObjectOfBlob.schema>> 
   protected readonly linkedValues = [];
   readonly object = encodeObject(ObjectOfBlob.schema, {});
 
-  membersGivenOf(member: Bytes<unknown>): readonly TaggedObject[] {
+  membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {
     const object = taggedObjectOf(member);
     return object === undefined ? [] : [object];
   }
@@ -82,7 +82,7 @@ class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf
     return [this.rowSchema];
   }
 
-  membersGivenOf(member: Bytes<unknown>): readonly TaggedObject[] {
+  membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {
     const row = objectFitting(member, this.rowSchema);
     return row === undefined ? [] : [row];
   }
@@ -107,7 +107,7 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof HeldObjectOfObje
   protected readonly linkedValues = [];
   readonly object = encodeObject(HeldObjectOfObject.schema, {});
 
-  membersGivenOf(member: Bytes<unknown>): readonly TaggedObject[] {
+  membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {
     const object = taggedObjectOf(member);
     if (object === undefined) return [];
     return [

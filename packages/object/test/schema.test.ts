@@ -1,7 +1,7 @@
 import { assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   AbsentBlob,
-  Bytes,
+  Blob,
   cborSequenceIn,
   DataObject,
   encodeObject,
@@ -25,11 +25,11 @@ import { documentHolding, schemaTaking } from "./documents.ts";
 const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
 const other = schemaTaking("title");
-const blobOfDocument = (data: ValueMap) => new Bytes(objectFormat.encode(new ObjectValue(schemaRoot.link, data)));
+const blobOfDocument = (data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, data)));
 
 describe("a schema object", () => {
   it("reads back what encodeSchema wrote, an object of its document whose descriptor is the schema root", () => {
-    const read = new SchemaObject(new Bytes(login.bytes));
+    const read = new SchemaObject(new Blob(login.bytes));
     expect(read).toEqual(login);
     expect(read.link).toBe(login.link);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
@@ -58,11 +58,11 @@ describe("a schema object", () => {
     expect(new SchemaObject(blob).bytes).toEqual(blob.bytes);
   });
 
-  it.each<[string, Bytes<never>, RegExp]>([
-    ["bytes that are no object", new Bytes(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
+  it.each<[string, Blob<never>, RegExp]>([
+    ["bytes that are no object", new Blob(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
     [
       "an object with another descriptor, though its data is a title and fields",
-      new Bytes(objectFormat.encode(new ObjectValue(login.link, loginDocument))),
+      new Blob(objectFormat.encode(new ObjectValue(login.link, loginDocument))),
       /is written to/,
     ],
   ])("is not read of %s", (_, blob, reason) => {
@@ -85,7 +85,7 @@ describe("a schema object", () => {
   });
 
   it("is not read as a data object of another schema", () => {
-    expect(() => new DataObject(new Bytes(login.bytes), other)).toThrow(/is written to/);
+    expect(() => new DataObject(new Blob(login.bytes), other)).toThrow(/is written to/);
   });
 
   it("is one blob however its fields are ordered", () => {
@@ -288,8 +288,8 @@ describe("the name of a type", () => {
 });
 
 describe("the schema of an object", () => {
-  const readerOf = (...blobs: readonly Bytes<unknown>[]) => new Map(blobs.map((blob) => [blob.link, blob]));
-  const image = new Bytes(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+  const readerOf = (...blobs: readonly Blob<unknown>[]) => new Map(blobs.map((blob) => [blob.link, blob]));
+  const image = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
 
   it("is the schema root for a schema, read with no blob for the root", async () => {
     expect(await readSchemaOf(readerOf(), new TaggedObject(login))).toBe(schemaRoot);
@@ -303,11 +303,11 @@ describe("the schema of an object", () => {
     expect(schema).toEqual(login);
   });
 
-  it.each<[string, Bytes<unknown>]>([
+  it.each<[string, Blob<unknown>]>([
     ["bytes", image],
     ["an object of another schema", encodeObject(other, { title: "Login" })],
   ])("is refused where its descriptor links to %s, by an error that has the link", async (_, descriptor) => {
-    const object = new TaggedObject(new Bytes(objectFormat.encode(new ObjectValue(descriptor.link, {}))));
+    const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(descriptor.link, {}))));
     const reading = readSchemaOf(readerOf(descriptor), object);
     await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
     await expect(reading).rejects.toMatchObject({
@@ -317,10 +317,10 @@ describe("the schema of an object", () => {
   });
 
   it("is refused where its descriptor is of the schema root and does not fit it", async () => {
-    const float = new Bytes(
+    const float = new Blob(
       objectFormat.encode(new ObjectValue(schemaRoot.link, { title: "Float", fields: { v: { type: "float" } } })),
     );
-    const object = new TaggedObject(new Bytes(objectFormat.encode(new ObjectValue(float.link, {}))));
+    const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(float.link, {}))));
     const reading = readSchemaOf(readerOf(float), object);
     await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
     await expect(reading).rejects.toThrow(/not one of/);

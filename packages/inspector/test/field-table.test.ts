@@ -1,5 +1,5 @@
 import {
-  Bytes,
+  Blob,
   type Link,
   LinkValue,
   ObjectValue,
@@ -19,15 +19,15 @@ const noteSchema = schema("Note", {
   more: optional(string()),
   at: optional(integer()),
 });
-const photo = new LinkValue(new Bytes(new TextEncoder().encode("a photo")).link);
+const photo = new LinkValue(new Blob(new TextEncoder().encode("a photo")).link);
 
 async function inspectedTableOf(
   data: ValueMap,
   schemaLink: Link<unknown> = noteSchema.link,
-  ...others: readonly Bytes<unknown>[]
+  ...others: readonly Blob<unknown>[]
 ) {
-  const bytes = new Bytes(objectFormat.encode(new ObjectValue(schemaLink, data)));
-  const inspection = await inspect(bytes.link, readerOf(bytes, ...noteSchema.blobs, ...others));
+  const blob = new Blob(objectFormat.encode(new ObjectValue(schemaLink, data)));
+  const inspection = await inspect(blob.link, readerOf(blob, ...noteSchema.blobs, ...others));
   if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
   return { ...fieldTableOf(inspection), schema: inspection.schema };
 }
@@ -248,7 +248,7 @@ describe("the rows of an object", () => {
   });
 
   it("are none when what it names as its schema is not one", async () => {
-    const notSchema = new Bytes(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", replies: [] })));
+    const notSchema = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", replies: [] })));
     const { rows, schema } = await inspectedTableOf({ text: 7 }, notSchema.link, notSchema);
     expect(schema.kind).toBe("refused");
     expect(rows).toBeUndefined();

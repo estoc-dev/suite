@@ -306,14 +306,10 @@ describe("a mailbox that a service opened", () => {
     "is picked up a batch at a time %s, each request done with the batch before",
     async (_, actorFor) => {
       const actor = await actorFor();
-      const { run, queryable, offer } = await withAccount(actor);
+      const { queryable, offer } = await withAccount(actor);
       const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-      const send = new URL(transport.data.url).pathname;
       const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
-      for (const ciphertext of ciphertexts) {
-        const request = new Request(new URL(send, run.origin), { method: "POST", body: ciphertext });
-        expect((await run.service.fetch(request)).status).toBe(204);
-      }
+      for (const ciphertext of ciphertexts) expect((await postTo(transport.data.url, ciphertext)).status).toBe(204);
       expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual(ciphertexts);
       expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([]);
     },

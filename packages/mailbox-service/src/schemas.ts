@@ -1,12 +1,6 @@
 import { Blob, type DataObject, type Link, ObjectValue, objectFormat } from "@estoc/object";
 import { array, bytes, type DataOf, integer, link, schema, string, unixMilliseconds } from "@estoc/schema";
 
-/**
- * why: the id of an offer is the offer's link, so it names that offer for good, wherever and however
- * often the service starts.
- */
-export const ID = /^sha256:[0-9a-f]{64}$/;
-
 export const serviceSchema = schema("Service", {
   origin: string(),
   at: unixMilliseconds(),

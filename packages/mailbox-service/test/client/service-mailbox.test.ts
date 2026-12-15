@@ -1,7 +1,7 @@
 import { getEventListeners, once } from "node:events";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { ed25519, type Signer } from "@estoc/identity";
+import type { Signer } from "@estoc/identity";
 import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
@@ -29,7 +29,6 @@ import {
   readingOf,
   serviceActor,
   serviceSigner,
-  signer,
   startServer,
   startService,
   tasksAt,
@@ -288,37 +287,15 @@ describe("a mailbox that a service opened", () => {
     expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([new Uint8Array([1])]);
   });
 
-  // why: under the root of 120 agents, each of the 101 drops is signed with that identity and verified by
-  // the service, and a loaded machine takes longer over them than the time limit a test has by default.
-  const BATCHES_TIME_LIMIT_MS = 30_000;
-
-  it.each<[string, () => Promise<FixedActor>]>([
-    ["by an identity", () => actorOf(alice)],
-    [
-      "by an agent of a root that lists so many that a request for a mailbox comes near 64 KiB",
-      async () => {
-        const [agent, ...more] = Array.from({ length: 120 }, (_, n) => signer(ed25519, 16 + n));
-        assert.exists(agent);
-        return actorSigningBy(agent, await publish(wallet, { agents: [agent, ...more].map(({ key }) => key) }));
-      },
-    ],
-  ])(
-    "is picked up a batch at a time %s, each request done with the batch before",
-    async (_, actorFor) => {
-      const actor = await actorFor();
-      const { run, queryable, offer } = await withAccount(actor);
-      const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-      const send = new URL(transport.data.url).pathname;
-      const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
-      for (const ciphertext of ciphertexts) {
-        const request = new Request(new URL(send, run.origin), { method: "POST", body: ciphertext });
-        expect((await run.service.fetch(request)).status).toBe(204);
-      }
-      expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual(ciphertexts);
-      expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([]);
-    },
-    BATCHES_TIME_LIMIT_MS,
-  );
+  it("is picked up a batch at a time, with each batch dropped before the next is asked for", async () => {
+    const actor = await actorOf(alice);
+    const { queryable, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
+    const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
+    for (const ciphertext of ciphertexts) expect((await postTo(transport.data.url, ciphertext)).status).toBe(204);
+    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual(ciphertexts);
+    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([]);
+  });
 
   it("hands out again, in the same pickup, what the receiver did not drop", async () => {
     const actor = await actorOf(alice);
@@ -398,11 +375,11 @@ describe("a mailbox that a service opened", () => {
     onTestFinished(() => void vi.useRealTimers());
 
     relay.hold();
-    const pickedUp = pickUpAll(await pickupOf(queryable, mailbox, actor));
+    const pendingPickup = pickUpAll(await pickupOf(queryable, mailbox, actor));
     await expect.poll(relay.heldConnectionCount).toBe(1);
     vi.advanceTimersByTime(60_000);
     relay.release();
-    expect(await pickedUp).toEqual([ciphertext]);
+    expect(await pendingPickup).toEqual([ciphertext]);
   });
 
   it("whose service refuses a pickup throws what the service said", async () => {

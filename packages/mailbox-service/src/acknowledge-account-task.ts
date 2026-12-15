@@ -10,17 +10,17 @@ type AcknowledgedAccount = { readonly identifier: Link<unknown>; readonly acknow
 
 export class AcknowledgeAccountTask implements Task<AcknowledgedAccount> {
   readonly #notary: Notary;
-  readonly #received: ReceivedRequest;
+  readonly #receivedRequest: ReceivedRequest;
   readonly #offer: Link<DataObject>;
 
-  constructor(notary: Notary, received: ReceivedRequest, offer: Link<DataObject>) {
+  constructor(notary: Notary, receivedRequest: ReceivedRequest, offer: Link<DataObject>) {
     this.#notary = notary;
-    this.#received = received;
+    this.#receivedRequest = receivedRequest;
     this.#offer = offer;
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<AcknowledgedAccount>> {
-    const acceptance = await this.#received.signatureHonoredIn(reading);
+    const acceptance = await this.#receivedRequest.signatureHonoredIn(reading);
     if (acceptance.object !== this.#offer)
       throw new Refusal(400, `the acceptance signs ${acceptance.object}, not the offer`);
     const { identifier } = acceptance.signedIdentity.identity;

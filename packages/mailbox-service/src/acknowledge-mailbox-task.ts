@@ -16,25 +16,25 @@ export class AcknowledgeMailboxTask implements Task<AcknowledgedMailbox> {
   readonly #notary: Notary;
   readonly #accounts: Pick<Accounts, "has">;
   readonly #mailboxes: Pick<Mailboxes, "mailboxOpenedBy">;
-  readonly #received: ReceivedRequest;
+  readonly #receivedRequest: ReceivedRequest;
   readonly #offer: DataObject<MailboxOfferData>;
 
   constructor(
     notary: Notary,
     accounts: Pick<Accounts, "has">,
     mailboxes: Pick<Mailboxes, "mailboxOpenedBy">,
-    received: ReceivedRequest,
+    receivedRequest: ReceivedRequest,
     offer: DataObject<MailboxOfferData>,
   ) {
     this.#notary = notary;
     this.#accounts = accounts;
     this.#mailboxes = mailboxes;
-    this.#received = received;
+    this.#receivedRequest = receivedRequest;
     this.#offer = offer;
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<AcknowledgedMailbox>> {
-    const { signature, object } = await this.#received.signedObjectHonoredIn(reading, mailboxRequestSchema);
+    const { signature, object } = await this.#receivedRequest.signedObjectHonoredIn(reading, mailboxRequestSchema);
     if (object.data.offer.link !== this.#offer.link)
       throw new Refusal(400, `the request asks for ${object.data.offer.link}, not the offer`);
     const { identifier } = signature.signedIdentity.identity;

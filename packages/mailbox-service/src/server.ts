@@ -1,6 +1,6 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
-import { type DataObject, type Link, readBlob, readObject, TaggedObject } from "@estoc/object";
+import { type DataObject, isLink, type Link, readBlob, readObject, TaggedObject } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Accounts } from "./accounts.ts";
@@ -17,7 +17,6 @@ import { pickupServiceOf } from "./pickup-service.ts";
 import { type ReceivedRequest, receiveSignedRequest } from "./received-request.ts";
 import {
   accountOfferSchema,
-  ID,
   MAILBOX_ID,
   type MailboxOfferData,
   type MailboxTerms,
@@ -79,7 +78,7 @@ class MailboxService {
       if (mailbox?.sendId !== id) return answer(404);
       return answerTo(request, "POST", () => this.#receive(request, mailbox));
     }
-    if (!ID.test(id)) return answer(404);
+    if (!isLink(id)) return answer(404);
     if (latest.offers.some((offer) => offer === id))
       return answerTo(request, "POST", () => this.#acceptOffer(request, id));
     if (earlier.some(({ offers }) => offers.some((offer) => offer === id))) return answer(410);
@@ -101,8 +100,7 @@ class MailboxService {
       : pickupServiceOf(mailbox, this.#tasks, this.#mailboxes);
   }
 
-  async #acceptOffer(request: Request, id: string): Promise<Response> {
-    const offer = id as Link<DataObject>;
+  async #acceptOffer(request: Request, offer: Link<DataObject>): Promise<Response> {
     const reading = await this.#tasks.reading();
     if (new TaggedObject(await readBlob(reading, offer)).descriptor === accountOfferSchema.link)
       return this.#openAccount(request, offer);
@@ -122,18 +120,18 @@ class MailboxService {
   }
 
   async #openAccount(request: Request, offer: Link<DataObject>): Promise<Response> {
-    const received = await this.#receiveSigned(request);
+    const receivedRequest = await this.#receiveSigned(request);
     const { identifier, acknowledgement } = await this.#tasks.run(
-      new AcknowledgeAccountTask(this.#notary, received, offer),
+      new AcknowledgeAccountTask(this.#notary, receivedRequest, offer),
     );
     const isNew = await this.#accounts.add(identifier, acknowledgement);
     return this.#answerWith(acknowledgement, isNew ? 201 : 200);
   }
 
   async #openMailbox(request: Request, offer: DataObject<MailboxOfferData>): Promise<Response> {
-    const received = await this.#receiveSigned(request);
+    const receivedRequest = await this.#receiveSigned(request);
     const { mailbox, isOpen } = await this.#tasks.run(
-      new AcknowledgeMailboxTask(this.#notary, this.#accounts, this.#mailboxes, received, offer),
+      new AcknowledgeMailboxTask(this.#notary, this.#accounts, this.#mailboxes, receivedRequest, offer),
     );
     // why: requests of one mailbox at once can each sign an acknowledgement, and each is
     // answered with the one that opened it.

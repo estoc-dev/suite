@@ -239,7 +239,7 @@ describe("a snapshot of a store", () => {
     expect(await store.get(late.link)).toMatchObject({ bytes: late.bytes });
   });
 
-  it("gives the closure of a blob it holds, and refuses that of one written since", async () => {
+  it("gives the closure of an object it holds, and refuses that of one written since", async () => {
     const store = newStore();
     const image = utf8("an image");
     const early = object({ text: "early", image: new LinkValue(image.link) });

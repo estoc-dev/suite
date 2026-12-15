@@ -35,8 +35,8 @@ opaque.
 The format requires no particular CBOR encoding. Two encodings of the
 same data item are two objects, each with its own link.
 
-Only an object links to other blobs. The closure of a blob is the blob and
-every blob it links to, directly or through others.
+Only an object links to other blobs. The closure of an object is
+the object and every blob it links to, directly or through others.
 
 ## 3. Bundles
 

@@ -37,7 +37,7 @@ export interface FilledTable {
   sqlKeepingRowsOf(blob: PutBlob, reader: Reader): Promise<Sql[]>;
 }
 
-const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
+export const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
 
 /**
  * why: the column of a field is given no type, so that a number, a string and bytes are each kept as what they

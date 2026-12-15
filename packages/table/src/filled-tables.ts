@@ -16,6 +16,7 @@ import {
   type Blobs,
   committedBlobOf,
   committedBlobSchema,
+  committedBlobs,
   type MemberFunction,
   type NamedFunction,
 } from "@estoc/query";
@@ -60,7 +61,7 @@ function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sq
   );
 }
 
-const committedBlobsDefinition = encodeObject(schema("Committed Blobs", {}), {}).link;
+const committedBlobsDefinition = committedBlobs.query.object.link;
 
 const committedBlobsName = tableUnder(committedBlobsDefinition);
 

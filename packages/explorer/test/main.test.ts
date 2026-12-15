@@ -70,10 +70,10 @@ async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    const committed = await new QueryableSnapshot(new TableQueryable(store), await store.snapshot()).rowsInOrderOf(
+    const blobRows = await new QueryableSnapshot(new TableQueryable(store), await store.snapshot()).rowsInOrderOf(
       committedBlobs.orderedBy(descending("revision"), ascending("blob")),
     );
-    return committed.map(({ data }) => data.blob.link);
+    return blobRows.map(({ data }) => data.blob.link);
   } finally {
     backend.close();
   }

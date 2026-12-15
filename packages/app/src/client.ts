@@ -59,8 +59,8 @@ const readData = <F extends ValueMap>(
   schema: SchemaObject<F>,
 ): Promise<F[]> => Promise.all(links.map(async ({ link }) => (await readObject(reader, link, schema)).data));
 
-const linkPageOf = ({ links, ...counts }: LinkPageData): LinkPage => ({
-  ...counts,
+const linkPageOf = ({ links, ...rest }: LinkPageData): LinkPage => ({
+  ...rest,
   links: links.map(({ link }) => link),
 });
 
@@ -114,8 +114,8 @@ export class Client implements Reader {
     limit?: number,
     revision?: number,
   ): Promise<RowPage<F>> {
-    const { rows, ...counts } = await this.page(list.name, start, limit, revision);
-    return { ...counts, rows: rows.map((row) => new DataObject(row, list.rowSchema)) };
+    const { rows, ...rest } = await this.page(list.name, start, limit, revision);
+    return { ...rest, rows: rows.map((row) => new DataObject(row, list.rowSchema)) };
   }
 
   async objectsOf(schema: Link<SchemaObject>, start: number, limit: number, revision?: number): Promise<LinkPage> {

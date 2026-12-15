@@ -64,9 +64,9 @@ async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[])
     await blobs.put([blob]);
   }
   const heldBlobs = blobsAtRevision(await blobs.revision());
-  const held = runOn(blobs.connection, sql`SELECT link FROM (${heldBlobs}) ORDER BY revision`);
+  const linkRows = runOn(blobs.connection, sql`SELECT link FROM (${heldBlobs}) ORDER BY revision`);
   return Promise.all(
-    held.map(async ({ link }) => new TextDecoder().decode((await blobs.get(link as Link<unknown>))?.bytes)),
+    linkRows.map(async ({ link }) => new TextDecoder().decode((await blobs.get(link as Link<unknown>))?.bytes)),
   );
 }
 

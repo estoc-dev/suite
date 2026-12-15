@@ -512,7 +512,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     expect(textsIn(lastPage.rows)).toEqual(["b"]);
   });
 
-  it("reads the rows of the list it is given as objects of the schema of the list, with the counts of their page", async () => {
+  it("reads the rows of the list it is given as objects of the schema of the list, with the start, the row count and the revision of their page", async () => {
     const queryable = await queryableRecording("b", "c", "a");
     const client = clientOf(queryable, notesApp);
     const page = await client.rowsOf(notesList, -2, 2);

@@ -91,10 +91,15 @@ export function sourceWithLinks<S extends object>(
     limit: number,
     revision: number | undefined,
   ): LinkPage => {
-    const added = pairs.slice(0, revision);
-    const held = added.flatMap(([link, second]) => (link === first ? [second] : []));
-    const page = pageIn(held, start, limit);
-    return { start: page.start, linkCount: held.length, revision: added.length, links: page.items };
+    const pairsAtRevision = pairs.slice(0, revision);
+    const matchingLinks = pairsAtRevision.flatMap(([link, second]) => (link === first ? [second] : []));
+    const page = pageIn(matchingLinks, start, limit);
+    return {
+      start: page.start,
+      linkCount: matchingLinks.length,
+      revision: pairsAtRevision.length,
+      links: page.items,
+    };
   };
   return {
     ...source,

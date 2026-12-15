@@ -153,8 +153,8 @@ export class Runtime {
       answerTo(pageCall, async ({ list: name, start, limit, revision }, { attach }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
-        const { rows, ...counts } = await list.page(await snapshotOf(revision), start, limit);
-        return { ...counts, rows: rows.map((row) => attach(row.link, [row])) };
+        const { rows, ...rest } = await list.page(await snapshotOf(revision), start, limit);
+        return { ...rest, rows: rows.map((row) => attach(row.link, [row])) };
       }),
       answerTo(objectsCall, async ({ schema, start, limit, revision }) => {
         const objects = heldBlobs.rowsOf(new SchemaObject(await readBlob(reader, schema.link)));

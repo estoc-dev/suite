@@ -148,7 +148,7 @@ describe("a task", () => {
     expect(toldRevisions).toEqual([(await queryable.store.snapshot()).revision]);
   });
 
-  it("tells no count as the store refuses its batch", async () => {
+  it("tells no revision as the store refuses its batch", async () => {
     const toldRevisions: number[] = [];
     const tasks = new Tasks(newQueryable(), ticking(1000), (revision) => toldRevisions.push(revision));
     const run = tasks.run({

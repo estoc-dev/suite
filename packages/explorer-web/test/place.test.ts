@@ -70,7 +70,7 @@ describe("the place in a fragment", () => {
   });
 
   it.each(["#list=Blobs&from=3&revision=", "#list=Blobs&from=3&revision=-1", "#list=Blobs&from=3&revision=many"])(
-    "is of all the store holds where %j does not count blobs",
+    "is of all the store holds where %j does not name a revision",
     (fragment) => {
       expect(placeIn(fragment)).toEqual({ list: "Blobs", from: 3 });
     },

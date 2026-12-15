@@ -634,12 +634,12 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
           taking.fieldAt("at", "right", "at"),
           taking.fieldAt("revision", "left", "revision"),
         ]);
-      const committed = await queryable.readsAt(snapshot).rowsOf(committedBlobs);
+      const blobRows = await queryable.readsAt(snapshot).rowsOf(committedBlobs);
 
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(committedParcels))).toEqual(
         sortedLinksOf(
           [first, second].map((sent) =>
-            encodeObject(committedParcel, { at: sent.data.at, revision: revisionOf(committed, sent) ?? 0 }),
+            encodeObject(committedParcel, { at: sent.data.at, revision: revisionOf(blobRows, sent) ?? 0 }),
           ),
         ),
       );

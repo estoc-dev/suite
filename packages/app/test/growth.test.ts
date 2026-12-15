@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import { answerCalls, answerTo, Caller } from "@estoc/channel";
-import { LinkValue, readObject } from "@estoc/object";
+import { DataObject, LinkValue, readObject } from "@estoc/object";
+import { committedBlobSchema } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import { growthCall } from "../src/calls.ts";
 import { Client, Growth, listedAction, Runtime } from "../src/index.ts";
@@ -117,8 +118,10 @@ describe("a runtime", () => {
     const grownRevision = await growth;
     expect(grownRevision).toBe(readRevision + 1);
     expect(await writer.growth.revisionPast(readRevision)).toBe(grownRevision);
-    const blobs = await reader.client.page("Blobs", readRevision, 1, grownRevision);
-    expect(blobs.rows).toHaveLength(1);
+    const newest = await reader.client.page("Blobs", 0, 1, grownRevision);
+    expect(newest.rows.map((row) => new DataObject(row, committedBlobSchema).data)).toMatchObject([
+      { blob: result.data.annotation, revision: grownRevision },
+    ]);
     expect((await readObject(reader.client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
   });
 

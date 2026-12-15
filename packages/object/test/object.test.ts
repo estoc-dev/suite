@@ -8,6 +8,7 @@ import {
   blobsOf,
   Closure,
   cborSequenceIn,
+  DataObject,
   encodeObject,
   encodeSchema,
   type Link,
@@ -19,10 +20,9 @@ import {
   readObjectFitting,
   readObjectNaming,
   SchemaObject,
-  TypedObject,
-  UntypedObject,
-  untypedObjectIn,
-  untypedObjectOf,
+  TaggedObject,
+  taggedObjectIn,
+  taggedObjectOf,
   type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
@@ -78,7 +78,7 @@ describe("an object", () => {
     ],
   ])("holding %s reads back with the same link", (_, schema, data) => {
     const object = encodeObject(schema, data);
-    const read = new TypedObject(object, schema);
+    const read = new DataObject(object, schema);
     expect(read.data).toEqual(data);
     expect(read.link).toBe(object.link);
     expect(read.schema).toBe(schema);
@@ -116,11 +116,11 @@ describe("an object", () => {
   });
 
   it("is refused when read with a schema other than its own, even one its data fits", () => {
-    expect(() => new TypedObject(encodeObject(login, greeting), texts)).toThrow();
+    expect(() => new DataObject(encodeObject(login, greeting), texts)).toThrow();
   });
 
   it.each(malformed)("is refused %s", (_, blob) => {
-    expect(() => new TypedObject(blob, texts)).toThrow();
+    expect(() => new DataObject(blob, texts)).toThrow();
   });
 });
 
@@ -155,14 +155,14 @@ describe("what a blob decodes to", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it("is kept under its link, so that while it is kept the blob is decoded once however it is read, and validated once for both a typed object and readObject", async () => {
+  it("is kept under its link, so that while it is kept the blob is decoded once however it is read, and validated once for both a data object and readObject", async () => {
     const blob = written("read four ways");
     const { link } = blob;
     const decode = vi.spyOn(objectFormat, "decode");
     const validate = vi.spyOn(login, "validate");
-    expect(untypedObjectOf(blob)?.descriptor).toBe(login.link);
-    expect(login.dataOf(new UntypedObject(blob))).toEqual({ ...greeting, nonce: "read four ways" });
-    expect(new TypedObject(blob, login).link).toBe(link);
+    expect(taggedObjectOf(blob)?.descriptor).toBe(login.link);
+    expect(login.dataOf(new TaggedObject(blob))).toEqual({ ...greeting, nonce: "read four ways" });
+    expect(new DataObject(blob, login).link).toBe(link);
     expect((await readObject(new Map([[link, blob]]), link, login)).link).toBe(link);
     expect(decode).toHaveBeenCalledTimes(1);
     expect(validate).toHaveBeenCalledTimes(1);
@@ -170,8 +170,8 @@ describe("what a blob decodes to", () => {
 
   test("a blob whose data does not fit its schema is refused each time it is read", () => {
     const blob = new Bytes(objectFormat.encode(new ObjectValue(login.link, { audience: 1 })));
-    expect(() => new TypedObject(blob, login)).toThrow(/does not fit its schema/);
-    expect(() => new TypedObject(blob, login)).toThrow(/does not fit its schema/);
+    expect(() => new DataObject(blob, login)).toThrow(/does not fit its schema/);
+    expect(() => new DataObject(blob, login)).toThrow(/does not fit its schema/);
   });
 
   describe("of a blob with many bytes in it", () => {
@@ -189,58 +189,58 @@ describe("what a blob decodes to", () => {
         writtenWith("second", 12 * MiB),
         writtenWith("third", 12 * MiB),
       ];
-      for (const blob of [first, second, third]) new TypedObject(blob, attachment);
+      for (const blob of [first, second, third]) new DataObject(blob, attachment);
       const decode = vi.spyOn(objectFormat, "decode");
-      expect(new TypedObject(third, attachment).data.name).toBe("third");
+      expect(new DataObject(third, attachment).data.name).toBe("third");
       expect(decode).not.toHaveBeenCalled();
-      expect(new TypedObject(first, attachment).data.name).toBe("first");
+      expect(new DataObject(first, attachment).data.name).toBe("first");
       expect(decode).toHaveBeenCalledTimes(1);
     });
 
     it("is not kept where the blob alone is longer than that, and is read as any other", () => {
       const blob = writtenWith("alone", 33 * MiB);
       const decode = vi.spyOn(objectFormat, "decode");
-      expect(new TypedObject(blob, attachment).data.name).toBe("alone");
-      expect(new TypedObject(blob, attachment).data.name).toBe("alone");
+      expect(new DataObject(blob, attachment).data.name).toBe("alone");
+      expect(new DataObject(blob, attachment).data.name).toBe("alone");
       expect(decode).toHaveBeenCalledTimes(2);
     });
   });
 });
 
-describe("an untyped object", () => {
+describe("a tagged object", () => {
   it("is read without the schema its descriptor names, whether or not the data fits it", () => {
-    expect(new UntypedObject(encodeObject(login, greeting)).descriptor).toBe(login.link);
-    const unfit = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
+    expect(new TaggedObject(encodeObject(login, greeting)).descriptor).toBe(login.link);
+    const unfit = new TaggedObject(new Bytes(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
     expect(unfit.descriptor).toBe(login.link);
     expect(login.dataOf(unfit)).toEqual({ v: 1 });
   });
 
   it("has its data read as fields by the schema its descriptor names alone", () => {
-    const object = new UntypedObject(encodeObject(login, greeting));
+    const object = new TaggedObject(encodeObject(login, greeting));
     expect(() => texts.dataOf(object)).toThrow(`the object is written to ${login.link}, not to ${texts.link}`);
   });
 
   it.each(malformed)("is not read from a blob %s", (_, blob) => {
-    expect(() => new UntypedObject(blob)).toThrow();
-    expect(untypedObjectOf(blob)).toBeUndefined();
+    expect(() => new TaggedObject(blob)).toThrow();
+    expect(taggedObjectOf(blob)).toBeUndefined();
   });
 
   it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
     const blob = new Bytes(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
-    const object = new UntypedObject(blob);
+    const object = new TaggedObject(blob);
     expect(object.links).toEqual([login.link]);
     expect(() => login.dataOf(object)).toThrow(/map of its fields/);
-    expect(() => new TypedObject(blob, login)).toThrow(/map of its fields/);
+    expect(() => new DataObject(blob, login)).toThrow(/map of its fields/);
     expect(objectFitting(blob, login)).toBeUndefined();
   });
 
   it("links to its descriptor and then to each link in its data", () => {
     const object = encodeObject(namedSchema, { $schema: "named", schema: new LinkValue(login.link) });
-    expect(new UntypedObject(object).links).toEqual([namedSchema.link, login.link]);
+    expect(new TaggedObject(object).links).toEqual([namedSchema.link, login.link]);
   });
 });
 
-describe("an untyped object read from an item of a CBOR sequence", () => {
+describe("a tagged object read from an item of a CBOR sequence", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const photo = new Bytes(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
   const written = encodeObject(pointer, { to: new LinkValue(photo.link) });
@@ -248,10 +248,10 @@ describe("an untyped object read from an item of a CBOR sequence", () => {
   it("links to what its data links to, reads as fields by its schema, and has a closure that holds them", async () => {
     const [item] = cborSequenceIn(written.bytes) ?? [];
     assert.exists(item);
-    const object = untypedObjectIn(item);
+    const object = taggedObjectIn(item);
     assert.exists(object);
     expect(object.links).toEqual([pointer.link, photo.link]);
-    expect(new TypedObject(object, pointer).data).toEqual({ to: new LinkValue(photo.link) });
+    expect(new DataObject(object, pointer).data).toEqual({ to: new LinkValue(photo.link) });
     const reader = new Map<Link<unknown>, Bytes<unknown>>(
       [object, photo, ...pointer.blobs].map((blob) => [blob.link, blob]),
     );
@@ -262,7 +262,7 @@ describe("an untyped object read from an item of a CBOR sequence", () => {
     const tag = decode(written.bytes, { ignoreGlobalTags: true, saveOriginal: true });
     expect(tag).toBeInstanceOf(Tag);
     // @ts-expect-error: a tag is not an item of a sequence read by this package, whose maps keep every entry.
-    expect(() => untypedObjectIn(tag as Tag)).toThrow();
+    expect(() => taggedObjectIn(tag as Tag)).toThrow();
   });
 });
 
@@ -317,5 +317,5 @@ describe("the object read that fits a schema", () => {
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
   const schema = new SchemaObject(new Bytes(login.bytes));
-  expect(new TypedObject(object, schema).link).toBe(object.link);
+  expect(new DataObject(object, schema).link).toBe(object.link);
 });

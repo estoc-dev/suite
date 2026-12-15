@@ -1,7 +1,7 @@
 import type { Bytes, Link } from "./link.ts";
-import { type Reader, readBlob, UntypedObject, untypedObjectOf } from "./object.ts";
+import { type Reader, readBlob, TaggedObject, taggedObjectOf } from "./object.ts";
 
-export class Closure<O extends UntypedObject> implements Reader {
+export class Closure<O extends TaggedObject> implements Reader {
   readonly root: O;
   // why: private, so the compiler takes what `readFrom` made alone for a closure.
   readonly #blobs: ReadonlyMap<Link<unknown>, Bytes<unknown>>;
@@ -19,11 +19,11 @@ export class Closure<O extends UntypedObject> implements Reader {
     return this.#blobs.get(link);
   }
 
-  static async readFrom(reader: Reader, link: Link<unknown>): Promise<Closure<UntypedObject>> {
+  static async readFrom(reader: Reader, link: Link<unknown>): Promise<Closure<TaggedObject>> {
     const rootBlob = await readBlob(reader, link);
-    let root: UntypedObject;
+    let root: TaggedObject;
     try {
-      root = new UntypedObject(rootBlob);
+      root = new TaggedObject(rootBlob);
     } catch (cause) {
       throw new Error(`${link} is not an object, and only an object has a closure`, { cause });
     }
@@ -34,7 +34,7 @@ export class Closure<O extends UntypedObject> implements Reader {
         if (blobs.has(targetLink)) continue;
         const blob = await readBlob(reader, targetLink);
         blobs.set(targetLink, blob);
-        const target = untypedObjectOf(blob);
+        const target = taggedObjectOf(blob);
         if (target !== undefined) pendingObjects.push(target);
       }
     }

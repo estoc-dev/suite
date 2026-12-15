@@ -2,6 +2,7 @@ import { setImmediate } from "node:timers/promises";
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   Bytes,
+  DataObject,
   encodeObject,
   LinkValue,
   ObjectValue,
@@ -9,7 +10,6 @@ import {
   readBlob,
   readObject,
   type SchemaObject,
-  TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
@@ -147,7 +147,7 @@ describe("a caller", () => {
     const [near, far] = channelEnds();
     far.receive(
       (message) => {
-        const { id } = new TypedObject(decodeBundle(message).root, callSchema).data;
+        const { id } = new DataObject(decodeBundle(message).root, callSchema).data;
         far.send(messageOf(replySchema, { id, ...reply }, attachments));
       },
       () => {},
@@ -227,7 +227,7 @@ describe("answerCalls", () => {
     answerCalls(far, [halfAnswer]);
     return new Promise<ValueMap>((resolve) => {
       near.receive(
-        (message) => resolve(new TypedObject(decodeBundle(message).root, replySchema).data),
+        (message) => resolve(new DataObject(decodeBundle(message).root, replySchema).data),
         () => {},
       );
       near.send(messageOf(callSchema, { id: 7, parameters: new LinkValue(parameters.link) }, attachments));
@@ -394,7 +394,7 @@ describe("answerTo", () => {
 describe("attachObject", () => {
   const pairSchema = schema("Pair", { left: integer(), right: integer() });
   const sumCall = {
-    parameters: schema("Sum Parameters", { pair: link<TypedObject>() }),
+    parameters: schema("Sum Parameters", { pair: link<DataObject>() }),
     result: schema("Sum Result", { sum: integer() }),
   };
   const sumAnswer = answerTo(sumCall, async ({ pair }, { attachments }) => {

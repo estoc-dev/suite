@@ -1,10 +1,10 @@
 import {
+  type DataObject,
   encodeObject,
   type Implementation,
   Implementations,
   type Link,
   type Reader,
-  type TypedObject,
 } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "../blobs.ts";
@@ -12,7 +12,7 @@ import type { Key, KeyData, KeyObject, Scheme } from "./interface.ts";
 
 interface KeyImplementation extends Implementation<KeyObject, KeyData> {
   readonly scheme: Scheme;
-  read(object: TypedObject<KeyData>): KeyObject;
+  read(object: DataObject<KeyData>): KeyObject;
 }
 
 /**
@@ -48,7 +48,7 @@ export class Keys {
     return this.#schemesByName.get(name);
   }
 
-  verify(object: TypedObject<KeyData>): KeyObject {
+  verify(object: DataObject<KeyData>): KeyObject {
     const { link } = object.schema;
     const implementation = this.#implementations.implementationOf(link);
     if (implementation === undefined) throw new Error(`${link} is not a schema read here`);

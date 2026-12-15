@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
   Bytes,
+  type DataObject,
   encodeObject,
   encodeSchema,
   type Implementation,
@@ -11,7 +12,6 @@ import {
   ObjectValue,
   objectFormat,
   type SchemaObject,
-  type TypedObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
 
@@ -42,7 +42,7 @@ const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
 const echo = encodeObject(quote, { quotes: new LinkValue(hello.link) });
-const blobs = (...objects: TypedObject[]) => new Map(objects.map((object) => [object.link, object]));
+const blobs = (...objects: DataObject[]) => new Map(objects.map((object) => [object.link, object]));
 
 describe("implementations", () => {
   it("read each object with the implementation of the schema it names", async () => {

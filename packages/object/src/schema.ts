@@ -1,35 +1,13 @@
 import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Bytes, type Link } from "./link.ts";
-import {
-  blobsOf,
-  fieldsWrittenTo,
-  type Reader,
-  readBlob,
-  TypedObject,
-  type UntypedObject,
-  untypedObjectOf,
-} from "./object.ts";
+import { fieldsWrittenTo, type Reader, readBlob, TaggedObject, taggedObjectOf } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
-/** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
-export interface Schema<F extends ValueMap = ValueMap> {
-  readonly link: Link<unknown>;
-  readonly title: string;
-  readonly blobs: readonly Bytes<unknown>[];
-  dataOf(object: UntypedObject): ValueMap;
-  problemsIn(data: ValueMap): string[];
-  validate(data: ValueMap): F;
-}
-
-class SchemaRoot extends Bytes implements Schema<SchemaDocument> {
+class SchemaRoot extends Bytes {
   readonly title = rootText;
 
-  get blobs(): readonly Bytes<unknown>[] {
-    return [this];
-  }
-
-  dataOf(object: UntypedObject): ValueMap {
+  dataOf(object: TaggedObject): ValueMap {
     return fieldsWrittenTo(this, object);
   }
 
@@ -45,22 +23,24 @@ class SchemaRoot extends Bytes implements Schema<SchemaDocument> {
 
 export const schemaRoot = new SchemaRoot(new TextEncoder().encode(rootText));
 
-export class SchemaObject<F extends ValueMap = ValueMap> extends TypedObject<SchemaDocument> implements Schema<F> {
+/** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
+export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
   declare readonly link: Link<SchemaObject>;
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
   constructor(blob: Bytes<SchemaObject>) {
-    super(blob, schemaRoot);
-    this.title = this.data.title;
-    this.fields = this.data.fields;
+    super(blob);
+    const { title, fields } = schemaRoot.validate(schemaRoot.dataOf(this));
+    this.title = title;
+    this.fields = fields;
   }
 
   get blobs(): readonly Bytes<unknown>[] {
-    return blobsOf(this);
+    return [this, schemaRoot];
   }
 
-  dataOf(object: UntypedObject): ValueMap {
+  dataOf(object: TaggedObject): ValueMap {
     return fieldsWrittenTo(this, object);
   }
 
@@ -73,6 +53,8 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TypedObject<Sch
     return data as F;
   }
 }
+
+export type Schema = typeof schemaRoot | SchemaObject;
 
 function requireNone(problems: readonly string[]): void {
   if (problems.length > 0) throw new Error(`the data does not fit its schema: ${problems.join("; ")}`);
@@ -92,11 +74,11 @@ export class RefusedSchema extends Error {
   }
 }
 
-export async function readSchemaOf(reader: Reader, object: UntypedObject): Promise<Schema> {
+export async function readSchemaOf(reader: Reader, object: TaggedObject): Promise<Schema> {
   const { descriptor } = object;
   if (descriptor === schemaRoot.link) return schemaRoot;
   const blob = await readBlob(reader, descriptor);
-  if (untypedObjectOf(blob)?.descriptor !== schemaRoot.link)
+  if (taggedObjectOf(blob)?.descriptor !== schemaRoot.link)
     throw new RefusedSchema(descriptor, `${descriptor} is not a schema`);
   try {
     return new SchemaObject(blob);

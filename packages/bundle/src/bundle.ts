@@ -1,4 +1,4 @@
-import { Bytes, byteStringIn, cborSequenceIn, type Link, UntypedObject, untypedObjectIn } from "@estoc/object";
+import { Bytes, byteStringIn, cborSequenceIn, type Link, TaggedObject, taggedObjectIn } from "@estoc/object";
 import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
@@ -29,7 +29,7 @@ export class Bundle {
 
 function checkRoot(root: Bytes<unknown>): void {
   try {
-    new UntypedObject(root);
+    new TaggedObject(root);
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }
@@ -76,7 +76,7 @@ export function decodeBundle(file: Uint8Array): Bundle {
   const items = cborSequenceIn(file);
   if (items === undefined) throw new Error("a bundle is a CBOR sequence");
   const [first, ...rest] = items;
-  const root = first === undefined ? undefined : untypedObjectIn(first);
+  const root = first === undefined ? undefined : taggedObjectIn(first);
   if (root === undefined) throw new Error("the root of a bundle is an object");
   const blobs = new Map<Link<unknown>, Bytes<unknown>>();
   for (const item of rest) {

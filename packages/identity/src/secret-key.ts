@@ -1,11 +1,11 @@
 import {
   type Bytes,
+  type DataObject,
   encodeObject,
   type Link,
   LinkValue,
   type Reader,
   readObject,
-  type TypedObject,
 } from "@estoc/object";
 import { type DataOf, link, schema, secretSchema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
@@ -70,10 +70,10 @@ function refuseUnlessCurveScheme(scheme: Scheme): asserts scheme is CurveScheme 
 }
 
 function secretKeyOf(
-  object: TypedObject<SecretKeyData>,
+  object: DataObject<SecretKeyData>,
   key: KeyObject,
   signer: Signer,
-  secret: TypedObject,
+  secret: DataObject,
 ): SecretKeyObject {
   return { link: object.link, key, signer, blobs: distinctBlobsOf(object, [...distinctBlobsOf(secret), ...key.blobs]) };
 }

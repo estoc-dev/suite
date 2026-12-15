@@ -1,5 +1,5 @@
 import { identityKit, type SignatureData, type SignedIdentityData } from "@estoc/identity";
-import { LinkValue, readObjectFitting, type SchemaObject, type TypedObject } from "@estoc/object";
+import { type DataObject, LinkValue, readObjectFitting, type SchemaObject } from "@estoc/object";
 import { type Blobs, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, link, schema } from "@estoc/schema";
 
@@ -7,8 +7,8 @@ const { signatures } = identityKit;
 
 export const verifiedSignatureFields = {
   identifier: link(),
-  signedIdentity: link<TypedObject<SignedIdentityData>>(),
-  signature: link<TypedObject<SignatureData>>(),
+  signedIdentity: link<DataObject<SignedIdentityData>>(),
+  signature: link<DataObject<SignatureData>>(),
   object: link(),
   key: link(),
 };

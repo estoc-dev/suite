@@ -1,14 +1,14 @@
 import type { Bundle } from "@estoc/bundle";
-import type { TypedObject } from "@estoc/object";
+import type { DataObject } from "@estoc/object";
 import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/task";
 import type { Delivery } from "./post.ts";
 import type { MailboxData } from "./schema.ts";
 
 export class ReceiveAtMailboxTask implements Task<Delivery> {
-  readonly #mailbox: TypedObject<MailboxData>;
+  readonly #mailbox: DataObject<MailboxData>;
   readonly #bundle: Bundle;
 
-  constructor(mailbox: TypedObject<MailboxData>, bundle: Bundle) {
+  constructor(mailbox: DataObject<MailboxData>, bundle: Bundle) {
     this.#mailbox = mailbox;
     this.#bundle = bundle;
   }

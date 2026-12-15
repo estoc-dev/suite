@@ -1,7 +1,7 @@
 import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
 import { actorFor } from "@estoc/keyring";
 import { heldMailboxKeys, type MailboxData, type MailboxKeyData, receive } from "@estoc/mailbox";
-import { type Link, LinkValue, type TypedObject } from "@estoc/object";
+import { type DataObject, type Link, LinkValue } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import { type ServiceMailbox, serviceMailboxAt } from "./service-mailbox.ts";
 
@@ -31,7 +31,7 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
  */
 async function receiveWhatWaits(
   serviceMailbox: ServiceMailbox,
-  mailboxKey: Link<TypedObject<MailboxKeyData>>,
+  mailboxKey: Link<DataObject<MailboxKeyData>>,
   host: Host,
   signal: AbortSignal,
 ): Promise<void> {
@@ -47,8 +47,8 @@ async function receiveWhatWaits(
  * that fails of one mailbox holds up the receiving at no other.
  */
 async function keepReceivingAt(
-  mailbox: Link<TypedObject<MailboxData>>,
-  mailboxKey: Link<TypedObject<MailboxKeyData>>,
+  mailbox: Link<DataObject<MailboxData>>,
+  mailboxKey: Link<DataObject<MailboxKeyData>>,
   host: Host,
   signal: AbortSignal,
 ): Promise<void> {

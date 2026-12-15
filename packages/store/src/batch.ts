@@ -1,4 +1,4 @@
-import { type Bytes, blobsOf, type Link, UntypedObject, untypedObjectOf } from "@estoc/object";
+import { type Bytes, blobsOf, type Link, TaggedObject, taggedObjectOf } from "@estoc/object";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
 
@@ -45,9 +45,9 @@ export function recordsOf(
     if (blob === undefined) {
       throw new RefusedBatch(`${statement} is recorded but is not among the blobs of the batch`);
     }
-    let object: UntypedObject;
+    let object: TaggedObject;
     try {
-      object = new UntypedObject(blob);
+      object = new TaggedObject(blob);
     } catch (cause) {
       throw new RefusedBatch(`${statement} is recorded but is not an object`, { cause });
     }
@@ -76,7 +76,7 @@ export async function leavesFirst(
 ): Promise<Bytes<unknown>[]> {
   const orderedBlobs = new Map<Link<unknown>, Bytes<unknown>>();
   const heldLinks = new Set<Link<unknown>>();
-  const frame = (blob: Bytes<unknown>) => ({ blob, links: (untypedObjectOf(blob)?.links ?? [])[Symbol.iterator]() });
+  const frame = (blob: Bytes<unknown>) => ({ blob, links: (taggedObjectOf(blob)?.links ?? [])[Symbol.iterator]() });
   for (const root of roots) {
     if (orderedBlobs.has(root)) continue;
     const rootBlob = blobs.get(root);

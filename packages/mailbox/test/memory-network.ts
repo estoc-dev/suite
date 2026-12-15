@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { encodeObject, type TypedObject } from "@estoc/object";
+import { type DataObject, encodeObject } from "@estoc/object";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { hex } from "@scure/base";
 import { type Route, type Transport, UndeliveredMessage } from "../src/index.ts";
@@ -13,7 +13,7 @@ export interface Faults {
 
 export interface Queue {
   readonly name: string;
-  readonly transport: TypedObject;
+  readonly transport: DataObject;
   mailbox(key: Uint8Array): Bundle;
   take(): Uint8Array[];
   takeOne(): Uint8Array;

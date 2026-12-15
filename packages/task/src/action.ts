@@ -1,17 +1,17 @@
 import {
+  type DataObject,
   encodeObject,
   type Link,
   LinkValue,
   readObject,
   type SchemaObject,
-  type TypedObject,
   type Value,
   type ValueMap,
 } from "@estoc/object";
 import { type Reading, settledOutcomeOf, type Task, type Tasks } from "./task.ts";
 
 export interface ActionOutcome<R extends ValueMap> {
-  readonly result: TypedObject<R>;
+  readonly result: DataObject<R>;
   readonly commits: readonly Link<unknown>[];
 }
 
@@ -24,8 +24,8 @@ type Run<Q extends ValueMap, R extends ValueMap, E extends object> = (
 /** why: the schema of a request does not say what its links are to; there a link is to anything. */
 type TargetSchemas<Q extends ValueMap> = {
   readonly [K in keyof Q]?: Exclude<Q[K], undefined> extends
-    | LinkValue<TypedObject<infer F>>
-    | readonly LinkValue<TypedObject<infer F>>[]
+    | LinkValue<DataObject<infer F>>
+    | readonly LinkValue<DataObject<infer F>>[]
     ? SchemaObject<F>
     : never;
 };

@@ -1,14 +1,14 @@
-import { blobsOf, type TypedObject } from "@estoc/object";
+import { blobsOf, type DataObject } from "@estoc/object";
 import { joinedBatch } from "@estoc/store";
 import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 import type { MailboxData, MailboxKeyData } from "./schema.ts";
 
 export class RecordMailboxKeyTask implements Task<void> {
-  readonly #key: TypedObject<MailboxKeyData>;
-  readonly #mailbox: TypedObject<MailboxData>;
-  readonly #parts: readonly TypedObject[];
+  readonly #key: DataObject<MailboxKeyData>;
+  readonly #mailbox: DataObject<MailboxData>;
+  readonly #parts: readonly DataObject[];
 
-  constructor(key: TypedObject<MailboxKeyData>, mailbox: TypedObject<MailboxData>, parts: readonly TypedObject[]) {
+  constructor(key: DataObject<MailboxKeyData>, mailbox: DataObject<MailboxData>, parts: readonly DataObject[]) {
     this.#key = key;
     this.#mailbox = mailbox;
     this.#parts = parts;

@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Bytes, encodeObject, type Link, LinkValue, type TypedObject } from "@estoc/object";
+import { Bytes, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -15,7 +15,7 @@ const letterSchema = schema("Letter", { text: string(), from: link(), enclosedNo
 
 const card = (name: string) => encodeObject(cardSchema, { name });
 const note = (text: string) => encodeObject(noteSchema, { text });
-const letter = (text: string, from: TypedObject, enclosedNote?: TypedObject) =>
+const letter = (text: string, from: DataObject, enclosedNote?: DataObject) =>
   encodeObject(letterSchema, {
     text,
     from: new LinkValue(from.link),
@@ -44,11 +44,11 @@ function sides() {
   return {
     queryable,
     snapshot: () => snapshotOf(queryable),
-    async receive(at: number, root: TypedObject, ...others: readonly Bytes<unknown>[]) {
+    async receive(at: number, root: DataObject, ...others: readonly Bytes<unknown>[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobsWith(...others)]));
       await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle));
     },
-    async record(at: number, root: TypedObject, ...others: readonly TypedObject[]) {
+    async record(at: number, root: DataObject, ...others: readonly DataObject[]) {
       await queryable.store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });
       await queryable.store.commit(writtenObjectsOf([root.link], at));
     },

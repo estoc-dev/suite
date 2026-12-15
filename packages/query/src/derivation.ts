@@ -1,4 +1,4 @@
-import type { Bytes, TypedObject, ValueMap } from "@estoc/object";
+import type { Bytes, DataObject, ValueMap } from "@estoc/object";
 import type { Blobs } from "./collection.ts";
 import type { Grouping } from "./groups.ts";
 import { blobsOfDeclaration, type LinkedValue } from "./linked-values.ts";
@@ -20,7 +20,7 @@ export const distinctGroupingsOf = (groupings: readonly Grouping[]): Grouping[] 
  */
 export abstract class Derivation<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
-  abstract readonly object: TypedObject<D>;
+  abstract readonly object: DataObject<D>;
   protected abstract get linkedValues(): readonly LinkedValue[];
   abstract get dependencies(): readonly (Blobs | Grouping)[];
 

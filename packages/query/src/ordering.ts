@@ -1,4 +1,4 @@
-import { encodeObject, type LinkValue, type Reader, type TypedObject, type ValueMap } from "@estoc/object";
+import { type DataObject, encodeObject, type LinkValue, type Reader, type ValueMap } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
@@ -14,7 +14,7 @@ export const orderedRowSchema = schema("Ordered Row", { index: integer(), row: l
 
 export type OrderedRowData<F extends ValueMap = ValueMap> = {
   readonly index: number;
-  readonly row: LinkValue<TypedObject<F>>;
+  readonly row: LinkValue<DataObject<F>>;
 };
 
 export interface OrderingField<N extends string = string> {
@@ -55,7 +55,7 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends CollectionDerivation<
   readonly of = "rowsOrderedBy";
   readonly rows: Rows<F>;
   readonly by: readonly DirectedField[];
-  readonly object: TypedObject<DataOf<typeof RowsOrderedBy.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsOrderedBy.schema>>;
 
   constructor(rows: Rows<F>, by: readonly DirectedField[]) {
     for (const directedField of by) fieldOf(rows.rowSchema, directedField.object.data.field);

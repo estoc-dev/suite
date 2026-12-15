@@ -1,4 +1,4 @@
-import { Bytes, encodeObject, LinkValue, TypedObject } from "@estoc/object";
+import { Bytes, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
@@ -26,6 +26,6 @@ describe("a bundle", () => {
     const bytes = bundle.get(hello.link);
     assert.exists(bytes);
     // @ts-expect-error: these bytes are typed for Note, but the schema is Links.
-    expect(() => new TypedObject(bytes, links)).toThrow();
+    expect(() => new DataObject(bytes, links)).toThrow();
   });
 });

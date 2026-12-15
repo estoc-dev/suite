@@ -1,12 +1,12 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
+  type DataObject,
   encodeObject,
   type Link,
   LinkValue,
   readObject,
   readObjectNaming,
   type SchemaObject,
-  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
@@ -27,8 +27,8 @@ const contactSchema = schema("Contact", { name: string() });
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
-async function recordsOf<F extends ValueMap>(queryable: Queryable, schema: SchemaObject<F>): Promise<TypedObject<F>[]> {
-  const statements: TypedObject<F>[] = [];
+async function recordsOf<F extends ValueMap>(queryable: Queryable, schema: SchemaObject<F>): Promise<DataObject<F>[]> {
+  const statements: DataObject<F>[] = [];
   for (const link of await recordedStatementsIn(queryable)) {
     const statement = await readObjectNaming(queryable.store, link, schema);
     if (statement !== undefined) statements.push(statement);

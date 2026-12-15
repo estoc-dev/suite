@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Bytes, encodeObject, type Link, LinkValue, type TypedObject, type ValueMap } from "@estoc/object";
+import { Bytes, type DataObject, encodeObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
 import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -21,14 +21,14 @@ const anything = schema("Anything", {
 });
 const utf8 = (text: string) => new Bytes(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
-const bundleOf = (root: TypedObject, blobs: Iterable<Bytes<unknown>> = [...anything.blobs]) =>
+const bundleOf = (root: DataObject, blobs: Iterable<Bytes<unknown>> = [...anything.blobs]) =>
   decodeBundle(encodeBundle(root.link, [root, ...blobs]));
 
 function sides() {
   const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
   return {
     queryable,
-    receive: async (bundle: ReceivedBundle, at: number, via?: TypedObject) =>
+    receive: async (bundle: ReceivedBundle, at: number, via?: DataObject) =>
       tasksAt(queryable, at).run(new ReceiveBundleTask(bundle, via)),
   };
 }

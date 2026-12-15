@@ -4,12 +4,12 @@ import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import {
   type Bytes,
+  type DataObject,
   encodeObject,
   type Link,
   LinkValue,
   readObject,
   readObjectNaming,
-  type TypedObject,
 } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import type { Queryable } from "@estoc/query";
@@ -117,12 +117,12 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabas
   };
 }
 
-async function sendUrlOf(queryable: Queryable, mailbox: Link<TypedObject<MailboxData>>): Promise<URL> {
+async function sendUrlOf(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>): Promise<URL> {
   const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
   return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
 }
 
-async function sendNote(queryable: Queryable, mailbox: Link<TypedObject<MailboxData>>, sentNote = note) {
+async function sendNote(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>, sentNote = note) {
   const sender = memoryQueryable();
   await sender.store.commit({
     roots: [mailbox, sentNote.link],
@@ -132,7 +132,7 @@ async function sendNote(queryable: Queryable, mailbox: Link<TypedObject<MailboxD
   await (await post.outbox(mailbox)).send(sentNote.link);
 }
 
-async function waitingCountAt(mailboxes: Mailboxes, queryable: Queryable, mailbox: Link<TypedObject<MailboxData>>) {
+async function waitingCountAt(mailboxes: Mailboxes, queryable: Queryable, mailbox: Link<DataObject<MailboxData>>) {
   let count = 0;
   for await (const _ of mailboxes.queue((await sendUrlOf(queryable, mailbox)).pathname.slice(1), 0)) count += 1;
   return count;

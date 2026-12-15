@@ -9,7 +9,7 @@ import { makeCard } from "@estoc/correspondence";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { fetchService, openInbox } from "@estoc/mailbox-service";
-import { type Link, readObject, type TypedObject } from "@estoc/object";
+import { type DataObject, type Link, readObject } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -178,7 +178,7 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   assert.exists(offer);
   const { mailbox } = (await client.perform(openInbox, { actor, offer })).result.data;
   const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
-  const cardAt = async (card: Link<unknown>, mailbox: Link<TypedObject<MailboxData>>) => {
+  const cardAt = async (card: Link<unknown>, mailbox: Link<DataObject<MailboxData>>) => {
     const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
     return {
       link: pagesOrigin + cardFragmentOf(await client.bundleFileOf(card)),

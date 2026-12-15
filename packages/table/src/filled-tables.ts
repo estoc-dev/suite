@@ -1,5 +1,6 @@
 import {
   Closure,
+  type DataObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -7,9 +8,8 @@ import {
   type Reader,
   readBlob,
   type SchemaObject,
-  type TypedObject,
-  type UntypedObject,
-  untypedObjectOf,
+  type TaggedObject,
+  taggedObjectOf,
   type ValueMap,
 } from "@estoc/object";
 import { type Blobs, type MemberFunction, type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
@@ -41,7 +41,7 @@ const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
     "",
   );
 
-function valuesOf(rowSchema: SchemaObject | undefined, member: UntypedObject): Sql {
+function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sql {
   if (rowSchema === undefined) return joined([], "");
   const data = rowSchema.dataOf(member);
   return joined(
@@ -76,7 +76,7 @@ export const placedBlobsTable: FilledTable = {
   },
 };
 
-type MembersGivenOfBlob = (blob: Link<unknown>, reader: Reader) => Promise<readonly UntypedObject[]>;
+type MembersGivenOfBlob = (blob: Link<unknown>, reader: Reader) => Promise<readonly TaggedObject[]>;
 
 function tableOfMembersGivenOfEachBlob(
   definition: Link<unknown>,
@@ -121,9 +121,9 @@ export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven
  */
 async function rowsGivenOf<F extends ValueMap>(
   namedFunction: NamedFunction<F>,
-  closure: Closure<UntypedObject>,
-): Promise<TypedObject<F>[]> {
-  const rows: TypedObject<F>[] = [];
+  closure: Closure<TaggedObject>,
+): Promise<DataObject<F>[]> {
+  const rows: DataObject<F>[] = [];
   try {
     for await (const row of namedFunction.rowsOfClosure(closure)) rows.push(row);
   } catch {
@@ -140,7 +140,7 @@ export function tableOfFunction(namedFunction: NamedFunction<ValueMap>): FilledT
     rows: new LinkValue(namedFunction.rows.link),
   }).link;
   return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob, reader) => {
-    if (untypedObjectOf(await readBlob(reader, blob)) === undefined) return [];
+    if (taggedObjectOf(await readBlob(reader, blob)) === undefined) return [];
     return rowsGivenOf(namedFunction, await Closure.readFrom(reader, blob));
   });
 }
@@ -159,7 +159,7 @@ export const linksOfObjectsTable: FilledTable = {
       PRIMARY KEY (object, link)
     ) WITHOUT ROWID`,
   async sqlKeepingRowsOf(blob, _place, reader) {
-    const links = untypedObjectOf(await readBlob(reader, blob))?.links ?? [];
+    const links = taggedObjectOf(await readBlob(reader, blob))?.links ?? [];
     return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob}, ${heldLink})`);
   },
 };

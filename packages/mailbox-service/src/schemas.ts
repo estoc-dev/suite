@@ -1,4 +1,4 @@
-import { Bytes, type Link, ObjectValue, objectFormat, type TypedObject } from "@estoc/object";
+import { Bytes, type DataObject, type Link, ObjectValue, objectFormat } from "@estoc/object";
 import { array, bytes, type DataOf, integer, link, schema, string, unixMilliseconds } from "@estoc/schema";
 
 /**
@@ -64,7 +64,7 @@ export type MailboxTerms = Omit<MailboxOfferData, "identity">;
  * request is one of its own too.
  */
 export const mailboxRequestSchema = schema("Mailbox request", {
-  offer: link<TypedObject<MailboxOfferData>>(),
+  offer: link<DataObject<MailboxOfferData>>(),
   key: bytes(),
 });
 
@@ -80,7 +80,7 @@ export const mailboxAcknowledgementSchema = schema("Mailbox acknowledgement", {
 export type MailboxAcknowledgementData = DataOf<typeof mailboxAcknowledgementSchema>;
 
 export const openedMailboxSchema = schema("Opened mailbox", {
-  transport: link<TypedObject>(),
+  transport: link<DataObject>(),
   acknowledgement: link(),
 });
 

@@ -1,4 +1,4 @@
-import { Bytes, encodeObject, LinkValue, type SchemaObject, type TypedObject, type ValueMap } from "@estoc/object";
+import { Bytes, type DataObject, encodeObject, LinkValue, type SchemaObject, type ValueMap } from "@estoc/object";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "../src/index.ts";
@@ -12,7 +12,7 @@ export async function heldRowsInOrder<F extends ValueMap, N extends keyof F & st
   rowSchema: SchemaObject<F>,
   written: readonly NoInfer<F>[],
   ...by: readonly OrderingField<N>[]
-): Promise<TypedObject<F>[]> {
+): Promise<DataObject<F>[]> {
   const store = new Store(new BlobsBackend(memoryDatabase()));
   const objects = written.map((data) => encodeObject(rowSchema, data));
   await store.commit({

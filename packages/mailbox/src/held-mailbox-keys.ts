@@ -1,11 +1,11 @@
-import type { TypedObject } from "@estoc/object";
+import type { DataObject } from "@estoc/object";
 import { recordedStatements } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { type MailboxData, type MailboxKeyData, mailboxKeySchema } from "./schema.ts";
 
 const heldMailboxKeySchema = schema("Held Mailbox Key", {
-  key: link<TypedObject<MailboxKeyData>>(),
-  mailbox: link<TypedObject<MailboxData>>(),
+  key: link<DataObject<MailboxKeyData>>(),
+  mailbox: link<DataObject<MailboxData>>(),
   secret: link(),
 });
 

@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { encodeObject, type Link, LinkValue, readObject, readObjectNaming, type TypedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import {
   ascending,
   FunctionTable,
@@ -21,10 +21,10 @@ import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 const line = schema("Line", { text: string() });
 
 type Direction = "inbound" | "outbound";
-type Mailbox = Link<TypedObject<MailboxData>>;
+type Mailbox = Link<DataObject<MailboxData>>;
 const delivery = schema("Delivery", {
   direction: string(),
-  mailbox: link<TypedObject>(),
+  mailbox: link<DataObject>(),
   at: integer(),
   bundle: link<never>(),
 });
@@ -225,7 +225,7 @@ describe("a conversation", () => {
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [
         statement,
-        encodeObject(recordSchema, { object: new LinkValue(statement as Link<TypedObject>) }).link,
+        encodeObject(recordSchema, { object: new LinkValue(statement as Link<DataObject>) }).link,
       ]),
     );
     const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));

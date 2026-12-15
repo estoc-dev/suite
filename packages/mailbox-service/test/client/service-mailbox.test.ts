@@ -4,7 +4,7 @@ import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, type Signer } from "@estoc/identity";
 import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
-import { encodeObject, type Link, LinkValue, readObject, type TypedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { ReceiveBundleTask, Tasks } from "@estoc/task";
@@ -56,14 +56,14 @@ import {
 
 const postTo = (url: string, ciphertext: Uint8Array<ArrayBuffer>) => fetch(url, { method: "POST", body: ciphertext });
 
-async function pickupOf(queryable: Queryable, mailbox: Link<TypedObject<MailboxData>>, actor: FixedActor) {
+async function pickupOf(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>, actor: FixedActor) {
   const reading = () => new Tasks(queryable, Date.now).reading();
   const serviceMailbox = await serviceMailboxAt(mailbox, await reading());
   assert.exists(serviceMailbox);
   return serviceMailbox.pickup(actor, reading);
 }
 
-async function heldServiceMailbox(queryable: Queryable, mailbox: Link<TypedObject<MailboxData>>) {
+async function heldServiceMailbox(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>) {
   const serviceMailbox = await serviceMailboxAt(mailbox, await readingOf(queryable));
   assert.exists(serviceMailbox);
   return serviceMailbox;

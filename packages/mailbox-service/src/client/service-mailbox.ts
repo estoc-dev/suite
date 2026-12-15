@@ -1,7 +1,7 @@
 import { answerCalls, answerTo, Caller, channelClosingOnAbort } from "@estoc/channel";
 import type { SignedIdentityObject } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
-import { Bytes, encodeObject, type Link, LinkValue, type TypedObject } from "@estoc/object";
+import { Bytes, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import type { Reading } from "@estoc/task";
 import { socketChannel, socketChannelClosingWithoutSigns } from "@estoc/websocket";
@@ -40,7 +40,7 @@ class PickupCaller {
     await this.#caller.call(dropCall, (attach) => ({ receipt: attach(link, blobs) }));
   }
 
-  async #sign(object: TypedObject) {
+  async #sign(object: DataObject) {
     const signature = await this.#actor.sign(object, await this.#reading());
     return { link: signature.link, blobs: [...signature.blobs, object] };
   }
@@ -145,7 +145,7 @@ export class ServiceMailbox {
 }
 
 export async function serviceMailboxAt(
-  mailbox: Link<TypedObject<MailboxData>>,
+  mailbox: Link<DataObject<MailboxData>>,
   reading: Reading,
 ): Promise<ServiceMailbox | undefined> {
   const opening = await openingOf(mailbox, reading);

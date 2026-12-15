@@ -1,13 +1,13 @@
 import { encodeBundle } from "@estoc/bundle";
 import {
   type Bytes,
+  DataObject,
   type Link,
   type Reader,
   readBlob,
   readObject,
   type SchemaObject,
-  TypedObject,
-  UntypedObject,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
@@ -57,11 +57,11 @@ export interface Options {
 }
 
 export class Mailbox {
-  readonly link: Link<TypedObject<MailboxData>>;
+  readonly link: Link<DataObject<MailboxData>>;
   readonly #key: CryptoKey;
   readonly #route: Route;
 
-  constructor(link: Link<TypedObject<MailboxData>>, key: CryptoKey, route: Route) {
+  constructor(link: Link<DataObject<MailboxData>>, key: CryptoKey, route: Route) {
     this.link = link;
     this.#key = key;
     this.#route = route;
@@ -77,7 +77,7 @@ export class Mailbox {
  * no route to, so it too is turned back as gone.
  */
 export async function mailboxAt(
-  link: Link<TypedObject<MailboxData>>,
+  link: Link<DataObject<MailboxData>>,
   reader: Reader,
   { transports }: Options,
 ): Promise<Mailbox> {
@@ -91,13 +91,13 @@ export async function mailboxAt(
 }
 
 type DecodedTransport =
-  | { readonly descriptor: Link<unknown>; readonly transport: Transport; readonly object: TypedObject }
+  | { readonly descriptor: Link<unknown>; readonly transport: Transport; readonly object: DataObject }
   | { readonly descriptor: Link<unknown>; readonly transport: undefined };
 
-export function decodeTransport(blob: Bytes<TypedObject>, transports: readonly Transport[]): DecodedTransport {
-  const { descriptor } = new UntypedObject(blob);
+export function decodeTransport(blob: Bytes<DataObject>, transports: readonly Transport[]): DecodedTransport {
+  const { descriptor } = new TaggedObject(blob);
   const transport = transports.find((each) => each.schema.link === descriptor);
   return transport === undefined
     ? { descriptor, transport }
-    : { descriptor, transport, object: new TypedObject(blob, transport.schema) };
+    : { descriptor, transport, object: new DataObject(blob, transport.schema) };
 }

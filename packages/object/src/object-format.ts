@@ -87,7 +87,6 @@ export class DecodedObject {
   }
 }
 
-/** why: given to the objects of this package and not exported from it, so that fields are read by a schema alone. */
 export function fieldsIn(object: DecodedObject): ValueMap {
   return fieldsOfDecoded(object);
 }

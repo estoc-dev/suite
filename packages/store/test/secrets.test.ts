@@ -1,4 +1,4 @@
-import { Bytes, encodeObject, type Link, LinkValue, readObject, type TypedObject } from "@estoc/object";
+import { Bytes, type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, recordSchema, Store, sendableBlobs } from "../src/index.ts";
@@ -51,7 +51,7 @@ describe("a store", () => {
       statements: [key.link],
       blobs: [key, secret, ...keySchema.blobs, ...secretSchema.blobs],
     });
-    const record = encodeObject(recordSchema, { object: new LinkValue(key.link as Link<TypedObject>) });
+    const record = encodeObject(recordSchema, { object: new LinkValue(key.link as Link<DataObject>) });
     expect([...(await store.closure(record.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([key.link, secret.link]),
     );

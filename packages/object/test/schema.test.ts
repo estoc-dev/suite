@@ -3,6 +3,7 @@ import {
   AbsentBlob,
   Bytes,
   cborSequenceIn,
+  DataObject,
   encodeObject,
   encodeSchema,
   itemsOf,
@@ -13,10 +14,9 @@ import {
   readSchemaOf,
   SchemaObject,
   schemaRoot,
-  TypedObject,
+  TaggedObject,
+  taggedObjectIn,
   typeNameOf,
-  UntypedObject,
-  untypedObjectIn,
   type Value,
   type ValueMap,
 } from "../src/index.ts";
@@ -87,8 +87,8 @@ describe("a schema object", () => {
 
   it("is an object of the schema root alone, which reads its data as its document", () => {
     expect(login.schema).toBe(schemaRoot);
-    expect(new TypedObject(new Bytes(login.bytes), schemaRoot).data).toEqual(loginDocument);
-    expect(() => new TypedObject(new Bytes(login.bytes), other)).toThrow(/is written to/);
+    expect(new DataObject(new Bytes(login.bytes), schemaRoot).data).toEqual(loginDocument);
+    expect(() => new DataObject(new Bytes(login.bytes), other)).toThrow(/is written to/);
   });
 
   it("is one blob however its fields are ordered", () => {
@@ -291,13 +291,13 @@ describe("the schema of an object", () => {
   const image = new Bytes(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
 
   it("is the schema root for a schema, read with no blob for the root", async () => {
-    expect(await readSchemaOf(readerOf(), new UntypedObject(login))).toBe(schemaRoot);
+    expect(await readSchemaOf(readerOf(), new TaggedObject(login))).toBe(schemaRoot);
   });
 
   it("is the schema its descriptor links to", async () => {
     const schema = await readSchemaOf(
       readerOf(login),
-      new UntypedObject(encodeObject(login, { audience: "a", nonce: "n" })),
+      new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" })),
     );
     expect(schema).toEqual(login);
   });
@@ -306,7 +306,7 @@ describe("the schema of an object", () => {
     ["bytes", image],
     ["an object of another schema", encodeObject(other, { title: "Login" })],
   ])("is refused where its descriptor links to %s, by an error that has the link", async (_, descriptor) => {
-    const object = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(descriptor.link, {}))));
+    const object = new TaggedObject(new Bytes(objectFormat.encode(new ObjectValue(descriptor.link, {}))));
     const reading = readSchemaOf(readerOf(descriptor), object);
     await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
     await expect(reading).rejects.toMatchObject({
@@ -319,34 +319,34 @@ describe("the schema of an object", () => {
     const float = new Bytes(
       objectFormat.encode(new ObjectValue(schemaRoot.link, { title: "Float", fields: { v: { type: "float" } } })),
     );
-    const object = new UntypedObject(new Bytes(objectFormat.encode(new ObjectValue(float.link, {}))));
+    const object = new TaggedObject(new Bytes(objectFormat.encode(new ObjectValue(float.link, {}))));
     const reading = readSchemaOf(readerOf(float), object);
     await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
     await expect(reading).rejects.toThrow(/not one of/);
   });
 
   it("is not read where the blob of its descriptor is absent", async () => {
-    const object = new UntypedObject(encodeObject(login, { audience: "a", nonce: "n" }));
+    const object = new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" }));
     await expect(readSchemaOf(readerOf(), object)).rejects.toThrow(AbsentBlob);
   });
 
   it("is not read, and not refused, where the reader fails, whose error it passes on", async () => {
-    const object = new UntypedObject(encodeObject(login, { audience: "a", nonce: "n" }));
+    const object = new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" }));
     const closed = new Error("the channel closed before the reply");
     await expect(readSchemaOf({ get: () => Promise.reject(closed) }, object)).rejects.toBe(closed);
   });
 });
 
 describe("an object of a schema", () => {
-  it("is read from the untyped object, without reading its bytes again", () => {
+  it("is read from the tagged object, without reading its bytes again", () => {
     // why: written by the format and read of an item, not by `encodeObject`, so that no decoded object is kept under its link and a reading of its bytes decodes them.
     const data = { audience: "a", nonce: "read of an item" };
     const [item] = cborSequenceIn(objectFormat.encode(new ObjectValue(login.link, data))) ?? [];
     assert.exists(item);
-    const object = untypedObjectIn(item);
+    const object = taggedObjectIn(item);
     assert.exists(object);
     const decode = vi.spyOn(objectFormat, "decode");
-    expect(new TypedObject(object, login).data).toEqual(data);
+    expect(new DataObject(object, login).data).toEqual(data);
     expect(decode).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });

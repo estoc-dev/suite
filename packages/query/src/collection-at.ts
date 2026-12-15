@@ -1,4 +1,5 @@
 import {
+  DataObject,
   type Implementation,
   Implementations,
   type Link,
@@ -7,8 +8,7 @@ import {
   readBlob,
   SchemaObject,
   schemaRoot,
-  TypedObject,
-  untypedObjectOf,
+  taggedObjectOf,
   type ValueMap,
 } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
@@ -38,10 +38,10 @@ type SchemasByName = { readonly [name: string]: SchemaObject };
  * field to one type and a string to no choice of values.
  */
 export type VariantOf<S extends SchemasByName> = {
-  readonly [N in keyof S & string]: { readonly of: N; readonly object: TypedObject<DataOf<S[N]>> };
+  readonly [N in keyof S & string]: { readonly of: N; readonly object: DataObject<DataOf<S[N]>> };
 }[keyof S & string];
 
-type ClassesOf<U extends { readonly of: string; readonly object: TypedObject }, T> = {
+type ClassesOf<U extends { readonly of: string; readonly object: DataObject }, T> = {
   readonly [K in U["of"]]: Implementation<T, Extract<U, { readonly of: K }>["object"]["data"]>;
 };
 
@@ -119,7 +119,7 @@ export function functionAt(reader: Reader, link: Link<unknown>): Promise<MemberF
 
 export async function schemaAt(reader: Reader, link: Link<unknown>): Promise<SchemaObject> {
   const blob = await readBlob(reader, link);
-  if (untypedObjectOf(blob)?.descriptor !== schemaRoot.link) throw refusalOf(link, "schema of rows");
+  if (taggedObjectOf(blob)?.descriptor !== schemaRoot.link) throw refusalOf(link, "schema of rows");
   return new SchemaObject(blob);
 }
 
@@ -129,7 +129,7 @@ export async function variantAt<S extends SchemasByName>(
   schemas: S,
 ): Promise<VariantOf<S>> {
   const blob = await readBlob(reader, link);
-  const descriptor = untypedObjectOf(blob)?.descriptor;
+  const descriptor = taggedObjectOf(blob)?.descriptor;
   const named = Object.entries(schemas).find(([, schema]) => schema.link === descriptor);
   if (named === undefined)
     throw refusalOf(
@@ -140,13 +140,13 @@ export async function variantAt<S extends SchemasByName>(
     );
   const [of, schema] = named;
   // why: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
-  return { of, object: new TypedObject(blob, schema) } as VariantOf<S>;
+  return { of, object: new DataObject(blob, schema) } as VariantOf<S>;
 }
 
 export async function objectAt<S extends SchemaObject>(
   reader: Reader,
   link: Link<unknown>,
   schema: S,
-): Promise<TypedObject<DataOf<S>>> {
+): Promise<DataObject<DataOf<S>>> {
   return (await variantAt(reader, link, { schema })).object;
 }

@@ -15,6 +15,7 @@ export {
   AbsentBlob,
   blobAt,
   blobsOf,
+  DataObject,
   encodeObject,
   objectFitting,
   type Reader,
@@ -22,10 +23,9 @@ export {
   readObject,
   readObjectFitting,
   readObjectNaming,
-  TypedObject,
-  UntypedObject,
-  untypedObjectIn,
-  untypedObjectOf,
+  TaggedObject,
+  taggedObjectIn,
+  taggedObjectOf,
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";
 export { encodeSchema, RefusedSchema, readSchemaOf, type Schema, SchemaObject, schemaRoot } from "./schema.ts";

@@ -5,7 +5,7 @@ import {
   readBlob,
   readObject,
   type SchemaObject,
-  UntypedObject,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { type Call, type CallKind, callSchema, replySchema } from "./call.ts";
@@ -87,7 +87,7 @@ export function answerCalls(channel: Channel, answers: Iterable<Answer>): Promis
     answersBySchema.set(parametersSchema, answer);
   }
   return answerEach(channel, async (call, reply) => {
-    const { descriptor } = new UntypedObject(await readBlob(call.attachments, call.data.parameters.link));
+    const { descriptor } = new TaggedObject(await readBlob(call.attachments, call.data.parameters.link));
     const answer = answersBySchema.get(descriptor);
     if (answer === undefined) throw new Error(`no call takes parameters written to ${descriptor}`);
     return answer.attachResult(call, reply);

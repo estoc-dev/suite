@@ -1,10 +1,10 @@
 import {
+  type DataObject,
   encodeObject,
   type LinkValue,
   type Reader,
   type SchemaObject,
   setOf,
-  type TypedObject,
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
@@ -22,8 +22,8 @@ import { comparedTypes } from "./value-objects.ts";
  */
 export const joinedRowSchema = schema("Joined Row", { left: link(), right: link() });
 
-export type JoinedRowData<L extends ValueMap = ValueMap, T = TypedObject> = {
-  readonly left: LinkValue<TypedObject<L>>;
+export type JoinedRowData<L extends ValueMap = ValueMap, T = DataObject> = {
+  readonly left: LinkValue<DataObject<L>>;
   readonly right: LinkValue<T>;
 };
 
@@ -64,7 +64,7 @@ class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<type
 
   readonly of = "rowsJoinedAt";
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof RowsJoinedAt.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsJoinedAt.schema>>;
 
   constructor(left: Rows<F>, field: string, right: Blobs) {
     requireLinkAt(left.rowSchema, field);
@@ -85,7 +85,7 @@ class RowsJoinedAt<F extends ValueMap = ValueMap> extends RowsJoined<DataOf<type
 abstract class RowsReached<F extends ValueMap> extends CollectionDerivation<DataOf<typeof RowsJoinedAtLinksOf.schema>> {
   readonly left: Rows<F>;
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof RowsJoinedAtLinksOf.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsJoinedAtLinksOf.schema>>;
 
   constructor(objectSchema: SchemaObject<DataOf<typeof RowsJoinedAtLinksOf.schema>>, left: Rows<F>, field: string) {
     requireLinkAt(left.rowSchema, field);
@@ -142,14 +142,14 @@ class RowsJoinedAtClosureOf<F extends ValueMap = ValueMap> extends RowsReached<F
  */
 export const leftJoinedRowSchema = schema("Left Joined Row", { left: link(), right: optional(link()) });
 
-export type LeftJoinedRowData<L extends ValueMap = ValueMap, T = TypedObject> = {
-  readonly left: LinkValue<TypedObject<L>>;
+export type LeftJoinedRowData<L extends ValueMap = ValueMap, T = DataObject> = {
+  readonly left: LinkValue<DataObject<L>>;
   readonly right?: LinkValue<T>;
 };
 
 const sameFieldsSchema = schema("Same Fields", { field: string(), rightField: string() });
 
-export type SameFields = TypedObject<DataOf<typeof sameFieldsSchema>>;
+export type SameFields = DataObject<DataOf<typeof sameFieldsSchema>>;
 
 export const fieldsHoldingSame = (field: string, rightField: string): SameFields =>
   encodeObject(sameFieldsSchema, { field, rightField });
@@ -168,7 +168,7 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
   Rows<G>
 > {
   readonly same: readonly SameFields[];
-  readonly object: TypedObject<DataOf<typeof RowsJoinedWhere.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsJoinedWhere.schema>>;
 
   constructor(
     objectSchema: SchemaObject<DataOf<typeof RowsJoinedWhere.schema>>,
@@ -255,12 +255,11 @@ export const rowsJoinedWhere = <F extends ValueMap, G extends ValueMap>(
   left: Rows<F>,
   right: Rows<G>,
   same: readonly SameFields[],
-): Rows<JoinedRowData<F, TypedObject<G>>> =>
-  rowsOfSharedSchema(new RowsJoinedWhere(left, right, same), joinedRowSchema);
+): Rows<JoinedRowData<F, DataObject<G>>> => rowsOfSharedSchema(new RowsJoinedWhere(left, right, same), joinedRowSchema);
 
 export const rowsLeftJoinedWhere = <F extends ValueMap, G extends ValueMap>(
   left: Rows<F>,
   right: Rows<G>,
   same: readonly SameFields[],
-): Rows<LeftJoinedRowData<F, TypedObject<G>>> =>
+): Rows<LeftJoinedRowData<F, DataObject<G>>> =>
   rowsOfSharedSchema(new RowsLeftJoinedWhere(left, right, same), leftJoinedRowSchema);

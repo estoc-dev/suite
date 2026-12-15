@@ -1,10 +1,10 @@
 import {
+  type DataObject,
   encodeObject,
   isInteger,
   type Reader,
   type SchemaObject,
   setOf,
-  type TypedObject,
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
@@ -42,7 +42,7 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof Ro
   readonly of = "rowsWhere";
   readonly field: string;
   readonly value: ValueObject;
-  readonly object: TypedObject<DataOf<typeof RowsWhere.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsWhere.schema>>;
 
   constructor(rows: Rows<F>, field: string, value: ValueObject) {
     requireFieldComparedWith(rows.rowSchema, field, value);
@@ -70,7 +70,7 @@ class RowsUnion extends CollectionDerivation<DataOf<typeof RowsUnion.schema>> {
 
   readonly of = "rowsUnion";
   readonly rows: readonly [Blobs, ...Blobs[]];
-  readonly object: TypedObject<DataOf<typeof RowsUnion.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsUnion.schema>>;
 
   constructor(rows: readonly Blobs[]) {
     const [first, ...others] = inSetOrder(rows, (each) => each.query.object.link);
@@ -134,7 +134,7 @@ class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof R
   readonly field: string;
   readonly start: number;
   readonly end: number;
-  readonly object: TypedObject<DataOf<typeof RowsWithin.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsWithin.schema>>;
 
   constructor(rows: Rows<F>, field: string, start: number, end: number) {
     requireIntegerAt(rows.rowSchema, field);
@@ -172,7 +172,7 @@ class RowsAtMost<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof R
   readonly of = "rowsAtMost";
   readonly field: string;
   readonly boundField: string;
-  readonly object: TypedObject<DataOf<typeof RowsAtMost.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsAtMost.schema>>;
 
   constructor(rows: Rows<F>, field: string, boundField: string) {
     requireFieldsOfOneType(rows.rowSchema, field, boundField);
@@ -197,7 +197,7 @@ class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
 
   readonly of = "rowsLacking";
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof RowsLacking.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsLacking.schema>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireOptionalAt(rows.rowSchema, field);

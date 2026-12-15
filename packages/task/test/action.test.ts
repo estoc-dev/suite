@@ -1,5 +1,5 @@
 import { runInNewContext } from "node:vm";
-import { encodeObject, type Link, LinkValue, type TypedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -390,7 +390,7 @@ describe("an action performed in the tasks of a store", () => {
   });
 });
 
-type Card = TypedObject<DataOf<typeof cardSchema>>;
+type Card = DataObject<DataOf<typeof cardSchema>>;
 
 const dealOfAnything = actionOver(
   schema("Deal", { top: link<Card>(), rest: array(link<Card>()), to: link() }),

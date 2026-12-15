@@ -9,7 +9,7 @@ import {
   SchemaObject,
   schemaRoot,
   setOf,
-  UntypedObject,
+  TaggedObject,
 } from "@estoc/object";
 import { ascending, heldBlobs, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
@@ -175,7 +175,7 @@ export class Runtime {
         actions: actions.map((action) => attachAction(attach, action)),
       })),
       answerTo(performCall, async ({ request }, { attachments, attach }) => {
-        const requestObject = new UntypedObject(await readBlob(attachments, request.link));
+        const requestObject = new TaggedObject(await readBlob(attachments, request.link));
         const action = actionsByRequestSchema.get(requestObject.descriptor);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.descriptor}`);
         const { result, commits } = await action.perform(tasks, action.requestSchema.dataOf(requestObject));

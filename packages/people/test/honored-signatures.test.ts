@@ -6,7 +6,7 @@ import {
   type SignedIdentityData,
   type SignedIdentityObject,
 } from "@estoc/identity";
-import { blobsOf, encodeObject, LinkValue, type TypedObject } from "@estoc/object";
+import { blobsOf, type DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -28,8 +28,8 @@ const honoredSignatures = honoredSignaturesAmong(verifiedSignaturesOver(heldBlob
 
 const signedNoteSchema = schema("Signed Note", {
   identifier: link(),
-  signedIdentity: link<TypedObject<SignedIdentityData>>(),
-  signature: link<TypedObject<SignatureData>>(),
+  signedIdentity: link<DataObject<SignedIdentityData>>(),
+  signature: link<DataObject<SignatureData>>(),
   object: link(),
   key: link(),
   text: string(),

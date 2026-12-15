@@ -1,4 +1,4 @@
-import type { Bytes, LinkValue, SchemaObject, TypedObject, ValueMap } from "@estoc/object";
+import type { Bytes, DataObject, LinkValue, SchemaObject, ValueMap } from "@estoc/object";
 import type { Blobs, classType, MemberOf, memberType } from "./blobs.ts";
 import {
   type CollectionOf,
@@ -32,7 +32,7 @@ import { type LinkedByItemsAt, rowsUnnestedAt, type UnnestedRowData } from "./un
 import type { ComparedValue } from "./value-objects.ts";
 
 export class Rows<out F extends ValueMap> extends Objects {
-  declare readonly [memberType]: TypedObject<F>;
+  declare readonly [memberType]: DataObject<F>;
   declare readonly [classType]: Rows<F>;
   readonly rowSchema: SchemaObject<F>;
 
@@ -94,7 +94,7 @@ export class Rows<out F extends ValueMap> extends Objects {
   rowsJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
-  ): Rows<JoinedRowData<F, TypedObject<G>>> {
+  ): Rows<JoinedRowData<F, DataObject<G>>> {
     const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
     return rowsJoinedWhere(this, right, same);
   }
@@ -102,7 +102,7 @@ export class Rows<out F extends ValueMap> extends Objects {
   rowsLeftJoinedWhere<G extends ValueMap>(
     right: Rows<G>,
     sameFieldsOf: (sides: JoinedSides<F, G>) => readonly [SameFieldsTold, ...SameFieldsTold[]],
-  ): Rows<LeftJoinedRowData<F, TypedObject<G>>> {
+  ): Rows<LeftJoinedRowData<F, DataObject<G>>> {
     const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
     return rowsLeftJoinedWhere(this, right, same);
   }

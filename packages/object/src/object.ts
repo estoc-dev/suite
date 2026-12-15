@@ -5,9 +5,9 @@ import { DecodedObject, decodedObjectIn, fieldsIn, objectFormat } from "./object
 import type { Schema } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
-let fieldsOfObject: (object: UntypedObject) => ValueMap;
+let fieldsOfObject: (object: TaggedObject) => ValueMap;
 
-export class UntypedObject extends Bytes<UntypedObject> {
+export class TaggedObject extends Bytes<TaggedObject> {
   readonly descriptor: Link<unknown>;
   /**
    * why: it gives every link, more than the readers of the object may follow, as a reader checks each
@@ -21,7 +21,7 @@ export class UntypedObject extends Bytes<UntypedObject> {
     const decoded =
       source instanceof DecodedObject
         ? source
-        : source instanceof UntypedObject
+        : source instanceof TaggedObject
           ? source.#decoded
           : decodedBlobOf(source);
     if (decoded === undefined) throw new Error("the bytes are not an object");
@@ -39,27 +39,27 @@ export class UntypedObject extends Bytes<UntypedObject> {
  * why: given to the schemas of this package and not exported from it, so that the data of an object is read as
  * fields by its schema alone.
  */
-export function fieldsWrittenTo(schema: Schema, object: UntypedObject): ValueMap {
+export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap {
   if (object.descriptor !== schema.link)
     throw new Error(`the object is written to ${object.descriptor}, not to ${schema.link}`);
   return fieldsOfObject(object);
 }
 
-export function untypedObjectOf(blob: Bytes<unknown>): UntypedObject | undefined {
-  return decodedBlobOf(blob) === undefined ? undefined : new UntypedObject(blob);
+export function taggedObjectOf(blob: Bytes<unknown>): TaggedObject | undefined {
+  return decodedBlobOf(blob) === undefined ? undefined : new TaggedObject(blob);
 }
 
-export function untypedObjectIn(item: CborItem): UntypedObject | undefined {
+export function taggedObjectIn(item: CborItem): TaggedObject | undefined {
   const decoded = decodedObjectIn(item);
-  return decoded === undefined ? undefined : new UntypedObject(decoded);
+  return decoded === undefined ? undefined : new TaggedObject(decoded);
 }
 
-export class TypedObject<F extends ValueMap = ValueMap> extends UntypedObject {
-  declare readonly link: Link<TypedObject<F>>;
+export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
+  declare readonly link: Link<DataObject<F>>;
   readonly data: F;
   readonly schema: Schema<F>;
 
-  constructor(object: Bytes<TypedObject<F>> | Bytes<UntypedObject>, schema: Schema<F>) {
+  constructor(object: Bytes<DataObject<F>> | Bytes<TaggedObject>, schema: Schema<F>) {
     super(object);
     const fields = schema.dataOf(this);
     this.data = validatedData.has(fields) ? (fields as F) : schema.validate(fields);
@@ -93,11 +93,11 @@ function decodedBlobOf({ link, bytes }: Bytes<unknown>): DecodedObject | undefin
  */
 const validatedData = new WeakSet<ValueMap>();
 
-export function encodeObject<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): TypedObject<F> {
-  return new TypedObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
+export function encodeObject<F extends ValueMap>(schema: Schema<F>, data: NoInfer<F>): DataObject<F> {
+  return new DataObject(new Bytes(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
 }
 
-export function blobsOf(object: TypedObject): Bytes<unknown>[] {
+export function blobsOf(object: DataObject): Bytes<unknown>[] {
   return [object, ...object.schema.blobs];
 }
 
@@ -127,21 +127,21 @@ export async function readObject<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
   schema: Schema<F>,
-): Promise<TypedObject<F>> {
-  return new TypedObject(await readBlob(reader, link), schema);
+): Promise<DataObject<F>> {
+  return new DataObject(await readBlob(reader, link), schema);
 }
 
 export async function readObjectNaming<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
   schema: Schema<F>,
-): Promise<TypedObject<F> | undefined> {
-  const object = untypedObjectOf(await readBlob(reader, link));
-  return object?.descriptor === schema.link ? new TypedObject(object, schema) : undefined;
+): Promise<DataObject<F> | undefined> {
+  const object = taggedObjectOf(await readBlob(reader, link));
+  return object?.descriptor === schema.link ? new DataObject(object, schema) : undefined;
 }
 
-export function objectFitting<F extends ValueMap>(blob: Bytes<unknown>, schema: Schema<F>): TypedObject<F> | undefined {
-  const object = untypedObjectOf(blob);
+export function objectFitting<F extends ValueMap>(blob: Bytes<unknown>, schema: Schema<F>): DataObject<F> | undefined {
+  const object = taggedObjectOf(blob);
   if (object === undefined) return undefined;
   let fields: ValueMap;
   try {
@@ -150,13 +150,13 @@ export function objectFitting<F extends ValueMap>(blob: Bytes<unknown>, schema: 
     return undefined;
   }
   if (schema.problemsIn(fields).length > 0) return undefined;
-  return new TypedObject(object, schema);
+  return new DataObject(object, schema);
 }
 
 export async function readObjectFitting<F extends ValueMap>(
   reader: Reader,
   link: Link<unknown>,
   schema: Schema<F>,
-): Promise<TypedObject<F> | undefined> {
+): Promise<DataObject<F> | undefined> {
   return objectFitting(await readBlob(reader, link), schema);
 }

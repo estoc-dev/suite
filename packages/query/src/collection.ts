@@ -1,4 +1,4 @@
-import type { Bytes, LinkValue, SchemaObject, SetValue, TypedObject, UntypedObject, ValueMap } from "@estoc/object";
+import type { Bytes, DataObject, LinkValue, SchemaObject, SetValue, TaggedObject, ValueMap } from "@estoc/object";
 import { Blobs, type ClassOf, type MemberOf } from "./blobs.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { fieldsHoldingSame, type SameFields } from "./joins.ts";
@@ -33,7 +33,7 @@ export type FieldTaking<G extends ValueMap, T> = {
  *   the field is given to one that may be left out alone.
  */
 export type FieldGivingAt<F extends ValueMap, K extends keyof F, T> =
-  NonNullable<F[K]> extends LinkValue<TypedObject<infer L extends ValueMap>>
+  NonNullable<F[K]> extends LinkValue<DataObject<infer L extends ValueMap>>
     ? { [M in keyof L & string]: [L[M] | Extract<F[K], undefined>] extends [T] ? M : never }[keyof L & string]
     : never;
 
@@ -121,7 +121,7 @@ export type TakenFieldFitting<F extends ValueMap, G extends ValueMap> =
         ];
       }[keyof F & string];
     }[keyof G & string]
-  | readonly [FieldTaking<G, LinkValue<TypedObject<F>>>, { readonly take: "link" }];
+  | readonly [FieldTaking<G, LinkValue<DataObject<F>>>, { readonly take: "link" }];
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
@@ -144,15 +144,15 @@ export class TakenFields<F extends ValueMap, G extends ValueMap> {
     return [rowField, { take: "fieldAt", link, name: field }];
   }
 
-  link<N extends FieldTaking<G, LinkValue<TypedObject<F>>>>(rowField: N): readonly [N, { readonly take: "link" }] {
+  link<N extends FieldTaking<G, LinkValue<DataObject<F>>>>(rowField: N): readonly [N, { readonly take: "link" }] {
     return [rowField, { take: "link" }];
   }
 }
 
 /** why: the members are taken whole and not each of a union apart, as members of two kinds are of the class common to both. */
-export type CollectionOf<M extends Bytes<unknown>> = [M] extends [TypedObject<infer G extends ValueMap>]
+export type CollectionOf<M extends Bytes<unknown>> = [M] extends [DataObject<infer G extends ValueMap>]
   ? Rows<G>
-  : [M] extends [UntypedObject]
+  : [M] extends [TaggedObject]
     ? Objects
     : Blobs;
 

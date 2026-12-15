@@ -1,6 +1,6 @@
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
-import { type Bytes, blobsOf, encodeObject, type Link, LinkValue, type TypedObject } from "@estoc/object";
+import { type Bytes, blobsOf, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -51,7 +51,7 @@ export interface HeldObject {
   readonly blobs: readonly Bytes<unknown>[];
 }
 
-export type HeldSignature = HeldObject & { readonly link: Link<TypedObject<SignatureData>> };
+export type HeldSignature = HeldObject & { readonly link: Link<DataObject<SignatureData>> };
 
 export function heldWith<L extends Link<unknown>>(
   { link, blobs }: HeldObject & { readonly link: L },

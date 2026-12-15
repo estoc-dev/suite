@@ -1,17 +1,17 @@
 import {
   type Closure,
+  type DataObject,
   encodeObject,
   linksIn,
   type SchemaObject,
-  type TypedObject,
-  type UntypedObject,
+  type TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 
-type RowsOfClosure<F extends ValueMap> = (closure: Closure<UntypedObject>) => Iterable<F> | AsyncIterable<F>;
+type RowsOfClosure<F extends ValueMap> = (closure: Closure<TaggedObject>) => Iterable<F> | AsyncIterable<F>;
 
 /**
  * - must: the rows depend on the closure alone, as the rows of an object are kept for wherever it is
@@ -38,7 +38,7 @@ export class NamedFunction<F extends ValueMap> {
     this.#rowsOf = rowsOf;
   }
 
-  async *rowsOfClosure(closure: Closure<UntypedObject>): AsyncIterable<TypedObject<F>> {
+  async *rowsOfClosure(closure: Closure<TaggedObject>): AsyncIterable<DataObject<F>> {
     // why: called apart from `this`, so the function is given the closure and no receiver.
     const rowsOf = this.#rowsOf;
     for await (const row of rowsOf(closure)) {

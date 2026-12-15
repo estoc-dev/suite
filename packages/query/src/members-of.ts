@@ -1,4 +1,4 @@
-import { encodeObject, type Reader, type TypedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type Reader } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
 import { collectionAt, functionAt } from "./collection-at.ts";
@@ -16,7 +16,7 @@ export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.sche
   readonly of = "membersOf";
   readonly collection: Blobs;
   readonly memberFunction: MemberFunction;
-  readonly object: TypedObject<DataOf<typeof MembersOf.schema>>;
+  readonly object: DataObject<DataOf<typeof MembersOf.schema>>;
 
   constructor(collection: Blobs, memberFunction: MemberFunction) {
     super();

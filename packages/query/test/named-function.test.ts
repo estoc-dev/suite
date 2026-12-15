@@ -1,4 +1,4 @@
-import { Bytes, Closure, encodeObject, LinkValue, type UntypedObject } from "@estoc/object";
+import { Bytes, Closure, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
@@ -37,12 +37,12 @@ describe("a named function", () => {
   });
 
   it("is run, to the compiler, on what `Closure.readFrom` made and on no object that holds each public member of one", () => {
-    expectTypeOf<PublicMembersOf<Closure<UntypedObject>>>().not.toExtend<Parameters<Texts["rowsOfClosure"]>[0]>();
+    expectTypeOf<PublicMembersOf<Closure<TaggedObject>>>().not.toExtend<Parameters<Texts["rowsOfClosure"]>[0]>();
   });
 
   it("is run on a closure with no receiver, and gives each row as an object of its rows", async () => {
     const size = schema("Size", { size: integer() });
-    function sizesOfClosure(this: void, { root: { bytes } }: Closure<UntypedObject>) {
+    function sizesOfClosure(this: void, { root: { bytes } }: Closure<TaggedObject>) {
       if (this !== undefined) throw new Error("the function was given a receiver");
       return [{ size: bytes.length }];
     }

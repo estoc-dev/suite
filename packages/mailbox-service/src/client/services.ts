@@ -1,10 +1,10 @@
 import type { SignedIdentityObject } from "@estoc/identity";
 import {
+  type DataObject,
   type Link,
   type LinkValue,
   readObject,
   type SchemaObject,
-  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
@@ -51,11 +51,11 @@ export class Services {
     return this.#latestOf(signedIdentity.identity.identifier, await this.#tasks.reading());
   }
 
-  async accountOffer(link: Link<TypedObject<AccountOfferData>>): Promise<AccountOffer> {
+  async accountOffer(link: Link<DataObject<AccountOfferData>>): Promise<AccountOffer> {
     return this.#listedOffer(link, accountOfferSchema, ({ accountOffers }) => accountOffers);
   }
 
-  async mailboxOffer(link: Link<TypedObject<MailboxOfferData>>): Promise<MailboxOffer> {
+  async mailboxOffer(link: Link<DataObject<MailboxOfferData>>): Promise<MailboxOffer> {
     return this.#listedOffer(link, mailboxOfferSchema, ({ mailboxOffers }) => mailboxOffers);
   }
 
@@ -67,7 +67,7 @@ export class Services {
   async #listedOffer<
     F extends ValueMap & { readonly identity: LinkValue<unknown> },
     O extends AccountOffer | MailboxOffer,
-  >(link: Link<TypedObject<F>>, schema: SchemaObject<F>, offersOf: (service: Service) => readonly O[]): Promise<O> {
+  >(link: Link<DataObject<F>>, schema: SchemaObject<F>, offersOf: (service: Service) => readonly O[]): Promise<O> {
     const reading = await this.#tasks.reading();
     const identifier = (await readObject(reading, link, schema)).data.identity.link;
     const service = await this.#latestOf(identifier, reading);

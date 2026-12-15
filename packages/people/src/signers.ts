@@ -1,5 +1,5 @@
 import { identitySchema } from "@estoc/identity";
-import type { LinkValue, TypedObject } from "@estoc/object";
+import type { DataObject, LinkValue } from "@estoc/object";
 import type { JoinedRowData, Rows } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { identityVersions } from "./identity-versions.ts";
@@ -24,7 +24,7 @@ const signatureWithIdentitySchema = schema("Verified Signature With Identity", {
 
 export function signaturesBySignersAmong(
   signaturesWithIdentities: Rows<
-    JoinedRowData<VerifiedSignatureData, TypedObject<{ readonly identity: LinkValue<unknown> }>>
+    JoinedRowData<VerifiedSignatureData, DataObject<{ readonly identity: LinkValue<unknown> }>>
   >,
 ): Rows<VerifiedSignatureData> {
   return signaturesWithIdentities

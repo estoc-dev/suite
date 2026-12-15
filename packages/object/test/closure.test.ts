@@ -4,12 +4,12 @@ import {
   AbsentBlob,
   Bytes,
   Closure,
+  type DataObject,
   encodeObject,
   encodeSchema,
   type Link,
   LinkValue,
-  type TypedObject,
-  type UntypedObject,
+  type TaggedObject,
 } from "../src/index.ts";
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
@@ -60,10 +60,10 @@ describe("the closure of an object", () => {
   });
 
   it("is, to the compiler, what `readFrom` made and no object that holds each public member of one", () => {
-    expectTypeOf<Pick<Closure<UntypedObject>, keyof Closure<UntypedObject>>>().not.toExtend<Closure<UntypedObject>>();
+    expectTypeOf<Pick<Closure<TaggedObject>, keyof Closure<TaggedObject>>>().not.toExtend<Closure<TaggedObject>>();
   });
 
-  it("of a typed object is, to the compiler, a closure of an untyped one", () => {
-    expectTypeOf<Closure<TypedObject>>().toExtend<Closure<UntypedObject>>();
+  it("of a data object is, to the compiler, a closure of a tagged object", () => {
+    expectTypeOf<Closure<DataObject>>().toExtend<Closure<TaggedObject>>();
   });
 });

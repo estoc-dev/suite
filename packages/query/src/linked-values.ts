@@ -1,4 +1,4 @@
-import { type Bytes, blobsOf, type Link, LinkValue, setOf, type TypedObject } from "@estoc/object";
+import { type Bytes, blobsOf, type DataObject, type Link, LinkValue, setOf } from "@estoc/object";
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
 
@@ -10,9 +10,9 @@ export interface LinkedValue {
  * why: a link that an object linked to holds is taken as that link alone, such as one that rows are compared
  * with, so what it leads to is not gathered by way of the object.
  */
-export const linkedValueOf = (object: TypedObject): LinkedValue => ({ blobs: blobsOf(object) });
+export const linkedValueOf = (object: DataObject): LinkedValue => ({ blobs: blobsOf(object) });
 
-export function blobsOfDeclaration(object: TypedObject, values: readonly LinkedValue[]): Bytes<unknown>[] {
+export function blobsOfDeclaration(object: DataObject, values: readonly LinkedValue[]): Bytes<unknown>[] {
   const blobs = [...blobsOf(object), ...values.flatMap(({ blobs }) => blobs)];
   return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
 }

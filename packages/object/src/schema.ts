@@ -2,12 +2,12 @@ import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } fro
 import { Bytes, type Link } from "./link.ts";
 import {
   blobsOf,
+  DataObject,
   fieldsWrittenTo,
   type Reader,
   readBlob,
-  TypedObject,
-  type UntypedObject,
-  untypedObjectOf,
+  type TaggedObject,
+  taggedObjectOf,
 } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
@@ -17,7 +17,7 @@ export interface Schema<F extends ValueMap = ValueMap> {
   readonly link: Link<unknown>;
   readonly title: string;
   readonly blobs: readonly Bytes<unknown>[];
-  dataOf(object: UntypedObject): ValueMap;
+  dataOf(object: TaggedObject): ValueMap;
   problemsIn(data: ValueMap): string[];
   validate(data: ValueMap): F;
 }
@@ -29,7 +29,7 @@ class SchemaRoot extends Bytes implements Schema<SchemaDocument> {
     return [this];
   }
 
-  dataOf(object: UntypedObject): ValueMap {
+  dataOf(object: TaggedObject): ValueMap {
     return fieldsWrittenTo(this, object);
   }
 
@@ -45,7 +45,7 @@ class SchemaRoot extends Bytes implements Schema<SchemaDocument> {
 
 export const schemaRoot = new SchemaRoot(new TextEncoder().encode(rootText));
 
-export class SchemaObject<F extends ValueMap = ValueMap> extends TypedObject<SchemaDocument> implements Schema<F> {
+export class SchemaObject<F extends ValueMap = ValueMap> extends DataObject<SchemaDocument> implements Schema<F> {
   declare readonly link: Link<SchemaObject>;
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
@@ -60,7 +60,7 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TypedObject<Sch
     return blobsOf(this);
   }
 
-  dataOf(object: UntypedObject): ValueMap {
+  dataOf(object: TaggedObject): ValueMap {
     return fieldsWrittenTo(this, object);
   }
 
@@ -92,11 +92,11 @@ export class RefusedSchema extends Error {
   }
 }
 
-export async function readSchemaOf(reader: Reader, object: UntypedObject): Promise<Schema> {
+export async function readSchemaOf(reader: Reader, object: TaggedObject): Promise<Schema> {
   const { descriptor } = object;
   if (descriptor === schemaRoot.link) return schemaRoot;
   const blob = await readBlob(reader, descriptor);
-  if (untypedObjectOf(blob)?.descriptor !== schemaRoot.link)
+  if (taggedObjectOf(blob)?.descriptor !== schemaRoot.link)
     throw new RefusedSchema(descriptor, `${descriptor} is not a schema`);
   try {
     return new SchemaObject(blob);

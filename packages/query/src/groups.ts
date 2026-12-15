@@ -1,8 +1,8 @@
 import {
+  type DataObject,
   encodeObject,
   type Reader,
   type SchemaObject,
-  type TypedObject,
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
@@ -57,7 +57,7 @@ class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typ
   readonly of = "rowsGroupedBy";
   readonly rows: Rows<F>;
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof RowsGroupedBy.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsGroupedBy.schema>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireKeyAt(rows.rowSchema, field);
@@ -90,7 +90,7 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
 
   readonly of = "rowsOfGroup";
   readonly grouping: Grouping<F>;
-  readonly object: TypedObject<DataOf<typeof RowsOfGroup.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsOfGroup.schema>>;
 
   constructor(grouping: Grouping<F>) {
     super(grouping.query.rows);
@@ -124,7 +124,7 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends CollectionDerivatio
   readonly of = "rowsOfEachGroup";
   readonly grouping: Grouping<F>;
   readonly given: Blobs;
-  readonly object: TypedObject<DataOf<typeof RowsOfEachGroup.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsOfEachGroup.schema>>;
 
   constructor(grouping: Grouping<F>, given: Blobs) {
     super();

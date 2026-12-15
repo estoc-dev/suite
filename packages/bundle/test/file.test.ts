@@ -1,4 +1,4 @@
-import { Bytes, digestOf, type Link, LinkValue, ObjectValue, objectFormat, UntypedObject } from "@estoc/object";
+import { Bytes, digestOf, type Link, LinkValue, ObjectValue, objectFormat, TaggedObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
 
@@ -39,7 +39,7 @@ describe("the file of a bundle", () => {
     const bundle = decodeBundle(encodeBundle(rootLink, [root, hello, image, anything]));
     expect(bundle.root).toEqual(root);
     expect(bundle.link).toBe(rootLink);
-    expect(new UntypedObject(bundle.root).descriptor).toBe(anything.link);
+    expect(new TaggedObject(bundle.root).descriptor).toBe(anything.link);
     for (const blob of [root, hello, image, anything]) expect(bundle.get(blob.link)).toEqual(blob);
     expect([...bundle.blobs()]).toEqual([root, hello, image, anything]);
   });
@@ -148,10 +148,10 @@ describe("the file of a bundle", () => {
     ["an integer equal to 2^53", (link: string) => `821b0020000000000000${link}`],
   ])("reads back a root whose data is %s, as it is written, with its blobs", (_, dataHex) => {
     const written = new Bytes(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link)))));
-    expect(new UntypedObject(written).links).toEqual([anything.link, image.link]);
+    expect(new TaggedObject(written).links).toEqual([anything.link, image.link]);
     const bundle = decodeBundle(encodeBundle(written.link, [written, image]));
     expect(bundle.root).toEqual(written);
-    expect(new UntypedObject(bundle.root).links).toEqual([anything.link, image.link]);
+    expect(new TaggedObject(bundle.root).links).toEqual([anything.link, image.link]);
     expect(bundle.get(image.link)).toEqual(image);
   });
 

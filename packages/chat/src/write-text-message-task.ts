@@ -1,13 +1,13 @@
 import { WriteMessageTask } from "@estoc/correspondence";
 import type { Signature } from "@estoc/identity";
-import { blobsOf, encodeObject, type Link, type TypedObject } from "@estoc/object";
+import { blobsOf, type DataObject, encodeObject, type Link } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { joinedBatch } from "@estoc/store";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { type TextData, textSchema } from "./text.ts";
 
 export class WriteTextMessageTask implements Task<Signature> {
-  readonly #body: TypedObject<TextData>;
+  readonly #body: DataObject<TextData>;
   readonly #message: WriteMessageTask;
 
   constructor(actor: Actor, to: Link<unknown>, text: string) {

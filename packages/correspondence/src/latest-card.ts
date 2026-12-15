@@ -1,15 +1,15 @@
 import type { SignatureData } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
-import type { Link, TypedObject } from "@estoc/object";
+import type { DataObject, Link } from "@estoc/object";
 import type { QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { contacts, type RecordedContactData } from "./contacts.ts";
 import { type GivenCardData, givenCards } from "./given-cards.ts";
 
 export interface CardOfCorrespondent {
-  readonly card: Link<TypedObject<SignatureData>>;
+  readonly card: Link<DataObject<SignatureData>>;
   readonly name: string;
-  readonly mailbox: Link<TypedObject<MailboxData>>;
+  readonly mailbox: Link<DataObject<MailboxData>>;
   readonly at: UnixMilliseconds;
 }
 

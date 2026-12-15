@@ -1,6 +1,7 @@
 import {
   Bytes,
   Closure,
+  type DataObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -10,8 +11,7 @@ import {
   SchemaObject,
   schemaRoot,
   setOf,
-  type TypedObject,
-  type UntypedObject,
+  type TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
@@ -58,7 +58,7 @@ const parcel = schema("Parcel", {
 });
 const parcels = heldBlobs.rowsOf(parcel);
 
-type Parcel = TypedObject<DataOf<typeof parcel>>;
+type Parcel = DataObject<DataOf<typeof parcel>>;
 
 const takenParcel = schema("Taken Parcel", { to: link(), parcel: link() });
 
@@ -66,7 +66,7 @@ const destination = schema("Destination", { to: link() });
 const destinations = parcels.rowsTaking(destination, (taking) => [taking.field("to", "to")]);
 
 const linkedDestination = schema("Linked Destination", {
-  destination: link<TypedObject<DataOf<typeof destination>>>(),
+  destination: link<DataObject<DataOf<typeof destination>>>(),
 });
 
 const receipt = schema("Receipt", { parcel: link<Parcel>(), at: integer() });
@@ -1032,8 +1032,8 @@ describe("the rows given of each group", () => {
 
 describe("rows read that hold an index", () => {
   const [first, second, third] = [1, 2, 3].map((at) => encodeObject(moment, { at }));
-  const orderedRowOf = (index: number, { link }: TypedObject<DataOf<typeof moment>>) =>
-    encodeObject(orderedRowSchema, { index, row: new LinkValue(link) }) as TypedObject<
+  const orderedRowOf = (index: number, { link }: DataObject<DataOf<typeof moment>>) =>
+    encodeObject(orderedRowSchema, { index, row: new LinkValue(link) }) as DataObject<
       OrderedRowData<DataOf<typeof moment>>
     >;
 
@@ -1044,7 +1044,7 @@ describe("rows read that hold an index", () => {
   });
 
   it("are replaced by the rows they link to, in the order of the indexes, which need not start at zero", () => {
-    const moments = [first, second, third] as TypedObject<DataOf<typeof moment>>[];
+    const moments = [first, second, third] as DataObject<DataOf<typeof moment>>[];
     const [one, two, three] = moments as [(typeof moments)[0], (typeof moments)[0], (typeof moments)[0]];
     const orderedRows = [orderedRowOf(21, one), orderedRowOf(20, three)];
     expect(rowsOrderedAs(orderedRows, moments)).toEqual([three, one]);
@@ -1517,7 +1517,7 @@ describe("rows declared", () => {
     it("are refused where a link leads to none of the rows, the function, the schema or the object that their kind reads there", async () => {
       const refusalOf = ({ link }: { readonly link: Link<unknown> }, told: string) =>
         `a query is declared with a link to ${link}, which leads to no ${told}`;
-      const unreadDescriptor = ({ descriptor }: UntypedObject) => `${descriptor} is not a schema read here`;
+      const unreadDescriptor = ({ descriptor }: TaggedObject) => `${descriptor} is not a schema read here`;
       const where = (rows: LinkValue<unknown>, value: LinkValue<unknown>) =>
         writtenAs(light, { rows, field: "weight", value });
       const sameFields = joinedByAt.query.of === "rowsJoinedWhere" ? joinedByAt.query.same[0] : undefined;
@@ -1570,7 +1570,7 @@ describe("rows declared", () => {
 
     it("are refused as those declared here are, by the fields of the rows they read and by what they are told", async () => {
       const noLinks = setOf<LinkValue<unknown>>([]);
-      const where = (field: string, value: TypedObject) =>
+      const where = (field: string, value: DataObject) =>
         declaredBy(
           writtenAs(light, { rows: linkTo(parcels), field, value: new LinkValue(value.link) }),
           ...blobsOf(parcels),

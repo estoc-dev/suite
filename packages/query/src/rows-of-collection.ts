@@ -1,9 +1,9 @@
 import {
+  type DataObject,
   encodeObject,
   type LinkValue,
   type Reader,
   type SchemaObject,
-  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
@@ -52,7 +52,7 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schem
   readonly of = "rowsOfFunction";
   readonly name: string;
   readonly rowSchema: SchemaObject;
-  readonly object: TypedObject<DataOf<typeof RowsOfFunction.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsOfFunction.schema>>;
 
   constructor(collection: Blobs, name: string, rowSchema: SchemaObject) {
     requireFieldIn(rowSchema);
@@ -80,7 +80,7 @@ class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
   }
 
   readonly of = "linkRows";
-  readonly object: TypedObject<DataOf<typeof LinkRows.schema>>;
+  readonly object: DataObject<DataOf<typeof LinkRows.schema>>;
 
   constructor(collection: Blobs) {
     super(collection);

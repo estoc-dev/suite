@@ -2,12 +2,12 @@ import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/i
 import { httpTransport } from "@estoc/mailbox/http";
 import {
   type Bytes,
+  type DataObject,
   encodeObject,
   type Link,
   LinkValue,
   readObject,
   type SchemaObject,
-  type TypedObject,
   type ValueMap,
 } from "@estoc/object";
 import { type Actor, checkHonors, peopleIn } from "@estoc/people";
@@ -78,10 +78,10 @@ export interface Account {
 
 export class AccountOffer {
   readonly service: SignedIdentityObject;
-  readonly link: Link<TypedObject<AccountOfferData>>;
+  readonly link: Link<DataObject<AccountOfferData>>;
   readonly #offeringService: OfferingService;
 
-  constructor(link: Link<TypedObject<AccountOfferData>>, offeringService: OfferingService) {
+  constructor(link: Link<DataObject<AccountOfferData>>, offeringService: OfferingService) {
     this.service = offeringService.signedIdentity;
     this.link = link;
     this.#offeringService = offeringService;
@@ -107,11 +107,11 @@ export class AccountOffer {
 
 export class MailboxOffer {
   readonly service: SignedIdentityObject;
-  readonly link: Link<TypedObject<MailboxOfferData>>;
+  readonly link: Link<DataObject<MailboxOfferData>>;
   readonly terms: MailboxTerms;
   readonly #offeringService: OfferingService;
 
-  constructor(offer: TypedObject<MailboxOfferData>, offeringService: OfferingService) {
+  constructor(offer: DataObject<MailboxOfferData>, offeringService: OfferingService) {
     const { identity: _, ...terms } = offer.data;
     this.service = offeringService.signedIdentity;
     this.link = offer.link;
@@ -119,7 +119,7 @@ export class MailboxOffer {
     this.#offeringService = offeringService;
   }
 
-  async open(actor: Actor, key: Uint8Array): Promise<TypedObject<HttpTransportData>> {
+  async open(actor: Actor, key: Uint8Array): Promise<DataObject<HttpTransportData>> {
     const { origin, tasks } = this.#offeringService;
     const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(this.link), key });
     // why: the service holds the offer and the schemas, so they are left out.

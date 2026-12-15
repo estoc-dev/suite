@@ -2,15 +2,15 @@ import {
   AbsentBlob,
   type Bytes,
   blobAt,
+  type DataObject,
   type Link,
   type Reader,
   RefusedSchema,
   readSchemaOf,
   type Schema,
   SchemaObject,
-  type TypedObject,
-  type UntypedObject,
-  untypedObjectOf,
+  type TaggedObject,
+  taggedObjectOf,
   type ValueMap,
 } from "@estoc/object";
 
@@ -37,7 +37,7 @@ export type Inspection =
   | {
       readonly kind: "object";
       readonly link: Link<unknown>;
-      readonly blob: Bytes<TypedObject>;
+      readonly blob: Bytes<DataObject>;
       readonly data: ValueMap | undefined;
       readonly links: readonly Link<unknown>[];
       readonly schema: NamedSchema;
@@ -51,7 +51,7 @@ export type Inspection =
 export async function inspect(link: Link<unknown>, reader: Reader): Promise<Inspection> {
   const blob = await blobAt(reader, link);
   if (blob === undefined) return { kind: "absent", link };
-  const object = untypedObjectOf(blob);
+  const object = taggedObjectOf(blob);
   if (object === undefined) return { kind: "bytes", link, blob };
   const schemaResult = await schemaOf(object, reader);
   if (!("schema" in schemaResult))
@@ -62,7 +62,7 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
 
 type UnreadSchema = Extract<NamedSchema, { readonly kind: "absent" | "refused" }>;
 
-async function schemaOf(object: UntypedObject, reader: Reader): Promise<{ readonly schema: Schema } | UnreadSchema> {
+async function schemaOf(object: TaggedObject, reader: Reader): Promise<{ readonly schema: Schema } | UnreadSchema> {
   const link = object.descriptor;
   try {
     return { schema: await readSchemaOf(reader, object) };
@@ -73,7 +73,7 @@ async function schemaOf(object: UntypedObject, reader: Reader): Promise<{ readon
   }
 }
 
-function dataRead(object: UntypedObject, schema: Schema): { data: ValueMap | undefined; problems: string[] } {
+function dataRead(object: TaggedObject, schema: Schema): { data: ValueMap | undefined; problems: string[] } {
   try {
     const data = schema.dataOf(object);
     return { data, problems: schema.problemsIn(data) };

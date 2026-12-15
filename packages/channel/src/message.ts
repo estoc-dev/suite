@@ -1,12 +1,12 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   type Bytes,
+  DataObject,
   encodeObject,
   type Link,
   LinkValue,
   type Reader,
   type SchemaObject,
-  TypedObject,
   type ValueMap,
 } from "@estoc/object";
 
@@ -17,7 +17,7 @@ export interface Message<F extends ValueMap> {
 
 export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: SchemaObject<F>): Message<F> {
   const bundle = decodeBundle(message);
-  return { data: new TypedObject(bundle.root, schema).data, attachments: bundle };
+  return { data: new DataObject(bundle.root, schema).data, attachments: bundle };
 }
 
 /**
@@ -30,7 +30,7 @@ export function attachObject<F extends ValueMap>(
   attach: Attach,
   schema: SchemaObject<F>,
   data: NoInfer<F>,
-): LinkValue<TypedObject<F>> {
+): LinkValue<DataObject<F>> {
   const object = encodeObject(schema, data);
   return attach(object.link, [object]);
 }

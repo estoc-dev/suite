@@ -1,10 +1,10 @@
-import type { TypedObject } from "@estoc/object";
+import type { DataObject } from "@estoc/object";
 import { recordedStatements } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { openedMailboxSchema } from "./schemas.ts";
 
 const openedMailboxRowSchema = schema("Opened mailbox row", {
-  transport: link<TypedObject>(),
+  transport: link<DataObject>(),
   acknowledgement: link(),
 });
 

@@ -1,10 +1,10 @@
 import {
+  type DataObject,
   encodeObject,
   type Field,
   type Reader,
   type SchemaObject,
   setOf,
-  type TypedObject,
   typeNameOf,
   type ValueMap,
 } from "@estoc/object";
@@ -83,7 +83,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends CollectionDerivation<Dat
   readonly rows: Rows<F>;
   readonly rowSchema: SchemaObject;
   readonly taken: readonly TakenField[];
-  readonly object: TypedObject<DataOf<typeof RowsTaking.schema>>;
+  readonly object: DataObject<DataOf<typeof RowsTaking.schema>>;
 
   constructor(rows: Rows<F>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
     const takenOnce = inSetOrder(taken, ({ object }) => object.link);
@@ -153,7 +153,7 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends CollectionDerivatio
   readonly of = "membersLinkedAt";
   readonly rows: Rows<F>;
   readonly field: string;
-  readonly object: TypedObject<DataOf<typeof MembersLinkedAt.schema>>;
+  readonly object: DataObject<DataOf<typeof MembersLinkedAt.schema>>;
 
   constructor(rows: Rows<F>, field: string) {
     requireLinkAt(rows.rowSchema, field);

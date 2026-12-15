@@ -1,11 +1,11 @@
 import {
   type Bytes,
+  type DataObject,
   encodeObject,
   type Link,
   LinkValue,
   type Reader,
   readObject,
-  type TypedObject,
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
@@ -46,6 +46,6 @@ export class WalletKeys {
   }
 }
 
-function walletKeyOf(object: TypedObject<WalletKeyData>, key: KeyObject): WalletKeyObject {
+function walletKeyOf(object: DataObject<WalletKeyData>, key: KeyObject): WalletKeyObject {
   return { link: object.link, key, blobs: distinctBlobsOf(object, key.blobs) };
 }

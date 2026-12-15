@@ -24,21 +24,21 @@ function pageOfWorker(runtime: Promise<Runtime>): { client: Client; growth: Grow
 }
 
 describe("a page of a worker that serves a runtime", () => {
-  it("has its actions performed on one channel, and is told on another the count of blobs once they wrote", async () => {
+  it("has its actions performed on one channel, and is told on another the revision of the store once they wrote", async () => {
     const opening = Promise.withResolvers<Runtime>();
     const { client, growth } = pageOfWorker(opening.promise);
     const blobs = client.page("Blobs", 0, 0);
     opening.resolve(new Runtime(await queryableOfNote(), appListing([], [listedAction(annotate)])));
-    const readCount = (await blobs).blobCount;
-    expect(await growth.blobCountPast(-1)).toBe(readCount);
+    const readRevision = (await blobs).revision;
+    expect(await growth.revisionPast(-1)).toBe(readRevision);
 
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    expect(await growth.blobCountPast(readCount)).toBe(readCount + 1);
+    expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 
   it("is refused each call with what failed the runtime, and has the channel it would be told on closed", async () => {
     const { client, growth } = pageOfWorker(Promise.reject(new Error("the files are open elsewhere")));
-    const growthPastNone = expect(growth.blobCountPast(-1)).rejects.toThrow("the channel closed before the store grew");
+    const growthPastNone = expect(growth.revisionPast(-1)).rejects.toThrow("the channel closed before the store grew");
     await expect(client.page("Blobs", 0, 0)).rejects.toThrow("the files are open elsewhere");
     await growthPastNone;
   });

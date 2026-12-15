@@ -1,6 +1,6 @@
 import type { Link, SchemaObject, ValueMap } from "@estoc/object";
 import type { Blobs, FunctionTable, Rows } from "@estoc/query";
-import { firstBlobs, type SqliteStore } from "@estoc/store";
+import { blobsAtRevision, type SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
   runInTransactionOn,
@@ -11,7 +11,7 @@ import {
   sql,
 } from "@estoc/store/sqlite";
 import { columnNameOf } from "./columns.ts";
-import type { FilledTable } from "./filled-tables.ts";
+import type { FilledTable, PutBlob } from "./filled-tables.ts";
 import { dataOf, defineLinkFunctionOn } from "./row-link.ts";
 import { Statement } from "./statement.ts";
 
@@ -27,14 +27,14 @@ const rowOf = (rowSchema: SchemaObject, kept: Record<string, SqliteValue>): Row 
 
 function* sqlFilling(
   { definition, sqlMaking }: FilledTable,
-  blobCount: number,
+  revision: number,
   sqlKeepingRows: Iterable<Sql>,
 ): Iterable<Sql> {
-  // why: the count goes first, so the transaction starts by writing and waits for another connection that
+  // why: the revision goes first, so the transaction starts by writing and waits for another connection that
   // is writing to the file; one that starts by reading is refused as it comes to write.
   yield sql`
-    INSERT INTO tables.filled VALUES (${definition}, ${blobCount})
-    ON CONFLICT (definition) DO UPDATE SET blobCount = max(blobCount, excluded.blobCount)`;
+    INSERT INTO tables.filled VALUES (${definition}, ${revision})
+    ON CONFLICT (definition) DO UPDATE SET revision = max(revision, excluded.revision)`;
   yield sqlMaking;
   yield* sqlKeepingRows;
 }
@@ -51,52 +51,52 @@ export class TablesBackend {
       sql`
         CREATE TABLE IF NOT EXISTS tables.filled (
           definition TEXT PRIMARY KEY,
-          blobCount INTEGER NOT NULL
+          revision INTEGER NOT NULL
         ) WITHOUT ROWID`,
     ]);
   }
 
-  async rowsOf(rows: Rows<ValueMap>, blobCount: number): Promise<Row[]> {
-    const keptRows = await this.#read(rows, blobCount, sql`*`);
+  async rowsOf(rows: Rows<ValueMap>, revision: number): Promise<Row[]> {
+    const keptRows = await this.#read(rows, revision, sql`*`);
     return keptRows.map((row) => rowOf(rows.rowSchema, row));
   }
 
-  async rowCountOf(rows: Blobs, blobCount: number): Promise<number> {
-    const [counted] = await this.#read(rows, blobCount, sql`count(*) AS rowCount`);
+  async rowCountOf(rows: Blobs, revision: number): Promise<number> {
+    const [counted] = await this.#read(rows, revision, sql`count(*) AS rowCount`);
     return counted?.rowCount as number;
   }
 
-  async #read(rows: Blobs, blobCount: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
-    const statement = new Statement(rows, blobCount, this.#functions);
-    for (const table of statement.tables) await this.#fill(table, blobCount);
+  async #read(rows: Blobs, revision: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
+    const statement = new Statement(rows, revision, this.#functions);
+    for (const table of statement.tables) await this.#fill(table, revision);
     return this.#run(statement.sqlReading(columns));
   }
 
   /**
-   * why: the count is read apart from the write, as the blobs between are waited for, and another may fill
-   * the table meanwhile. A row is kept once however often it is given, and the count only grows, so two
+   * why: the revision is read apart from the write, as the blobs between are waited for, and another may fill
+   * the table meanwhile. A row is kept once however often it is given, and the revision only grows, so two
    * that fill the same table leave it whole.
    */
-  async #fill(table: FilledTable, blobCount: number): Promise<void> {
-    const filledBlobCount = this.#blobCountFilledOf(table);
-    if (filledBlobCount !== undefined && filledBlobCount >= blobCount) return;
-    const skippedBlobCount = filledBlobCount ?? 0;
+  async #fill(table: FilledTable, revision: number): Promise<void> {
+    const filledRevision = this.#revisionFilledOf(table);
+    if (filledRevision !== undefined && filledRevision >= revision) return;
     const sqlKeepingEach: Sql[][] = [];
-    for (const [at, blob] of this.#linksAmongFirst(blobCount, skippedBlobCount).entries())
-      sqlKeepingEach.push(await table.sqlKeepingRowsOf(blob, skippedBlobCount + at + 1, this.#store));
-    runInTransactionOn(this.#store.connection, sqlFilling(table, blobCount, sqlKeepingEach.flat()));
+    for (const blob of this.#blobsPutBetween(filledRevision ?? 0, revision))
+      sqlKeepingEach.push(await table.sqlKeepingRowsOf(blob, this.#store));
+    runInTransactionOn(this.#store.connection, sqlFilling(table, revision, sqlKeepingEach.flat()));
   }
 
-  #blobCountFilledOf({ definition }: FilledTable): number | undefined {
-    const [filled] = this.#run(sql`SELECT blobCount FROM tables.filled WHERE definition = ${definition}`);
-    return filled?.blobCount as number | undefined;
+  #revisionFilledOf({ definition }: FilledTable): number | undefined {
+    const [filled] = this.#run(sql`SELECT revision FROM tables.filled WHERE definition = ${definition}`);
+    return filled?.revision as number | undefined;
   }
 
-  #linksAmongFirst(blobCount: number, skippedBlobCount: number): Link<unknown>[] {
-    const blobs = this.#run(
-      sql`SELECT link FROM (${firstBlobs(blobCount)}) ORDER BY place LIMIT -1 OFFSET ${skippedBlobCount}`,
-    );
-    return blobs.map(({ link }) => link as Link<unknown>);
+  #blobsPutBetween(earlierRevision: number, revision: number): PutBlob[] {
+    const blobs = this.#run(sql`SELECT * FROM (${blobsAtRevision(revision)}) WHERE revision > ${earlierRevision}`);
+    return blobs.map((blob) => ({
+      link: blob.link as Link<unknown>,
+      revision: blob.revision as number,
+    }));
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

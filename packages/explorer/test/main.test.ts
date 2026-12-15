@@ -14,7 +14,14 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
 import { blobsOf, DataObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import { ascending, FunctionTable, placedBlobSchema, placedBlobs, QueryableSnapshot } from "@estoc/query";
+import {
+  ascending,
+  committedBlobSchema,
+  committedBlobs,
+  descending,
+  FunctionTable,
+  QueryableSnapshot,
+} from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
@@ -63,10 +70,10 @@ async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    const placed = await new QueryableSnapshot(new TableQueryable(store), await store.snapshot()).rowsInOrderOf(
-      placedBlobs.orderedBy(ascending("place")),
+    const blobRows = await new QueryableSnapshot(new TableQueryable(store), await store.snapshot()).rowsInOrderOf(
+      committedBlobs.orderedBy(descending("revision"), ascending("blob")),
     );
-    return placed.map(({ data }) => data.blob.link);
+    return blobRows.map(({ data }) => data.blob.link);
   } finally {
     backend.close();
   }
@@ -131,10 +138,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
     const page = await new Client(socketChannel(socket)).page("Blobs", 0, 3);
-    expect(page).toMatchObject({ start: 0, rowCount: blobs.length, blobCount: blobs.length });
-    expect(page.rows.map((row) => new DataObject(row, placedBlobSchema).data.blob.link)).toEqual(
-      blobs.slice(-3).toReversed(),
-    );
+    expect(page).toMatchObject({ start: 0, rowCount: blobs.length });
+    expect(page.rows.map((row) => new DataObject(row, committedBlobSchema).data.blob.link)).toEqual(blobs.slice(0, 3));
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
   });
@@ -288,7 +293,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const filledTables = () => {
       const tables = new DatabaseSync(`${database}-tables`, { readOnly: true });
       try {
-        return tables.prepare("SELECT definition, blobCount FROM filled ORDER BY definition").all();
+        return tables.prepare("SELECT definition, revision FROM filled ORDER BY definition").all();
       } finally {
         tables.close();
       }

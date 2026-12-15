@@ -90,7 +90,7 @@ describe("a store", () => {
     await expect(store.commit(batch)).rejects.toThrow(
       `neither the batch nor the store holds ${other.link}, which the batch is to keep`,
     );
-    expect((await store.snapshot()).blobCount).toBe(0);
+    expect((await store.snapshot()).revision).toBe(0);
   });
 
   it("refuses a batch in which a blob links to one that neither the batch nor the store holds, and keeps none of it", async () => {
@@ -106,7 +106,7 @@ describe("a store", () => {
     await expect(store.commit(batchOf([writtenObject]))).rejects.toThrow(
       `${writtenObject.link} links to ${unheldSchema.link}`,
     );
-    expect((await store.snapshot()).blobCount).toBe(0);
+    expect((await store.snapshot()).revision).toBe(0);
   });
 
   describe("given an object whose data is in many arrays", () => {
@@ -145,9 +145,9 @@ describe("a store", () => {
     await expect(store.commit(batchOf([note], [anything]))).rejects.toThrow(
       `${anything.link} links to ${schemaRoot.link}, which neither the batch nor the store holds`,
     );
-    expect((await store.snapshot()).blobCount).toBe(0);
+    expect((await store.snapshot()).revision).toBe(0);
     await store.commit(batchOf([note], [anything, schemaRoot]));
-    expect((await store.snapshot()).blobCount).toBe(3);
+    expect((await store.snapshot()).revision).toBe(1);
   });
 
   it("refuses a batch for what it is with a RefusedBatch, and passes on a backend's own failure as it is", async () => {
@@ -179,13 +179,13 @@ describe("a store", () => {
     expect(await store.get(second.link)).toMatchObject({ bytes: second.bytes });
   });
 
-  it("gives the count of blobs it holds once a batch is put, the same count where it held them all", async () => {
+  it("gives the revision it is at once a batch is put, the same one where it held all the blobs", async () => {
     const store = newStore();
     const first = object({ text: "first" });
-    const heldCount = await store.commit(batchOf([first], anything.blobs));
-    expect(heldCount).toBe((await store.snapshot()).blobCount);
-    expect(await store.commit(batchOf([object({ text: "second" })]))).toBe(heldCount + 1);
-    expect(await store.commit(batchOf([first], anything.blobs))).toBe(heldCount + 1);
+    const revision = await store.commit(batchOf([first], anything.blobs));
+    expect(revision).toBe((await store.snapshot()).revision);
+    expect(await store.commit(batchOf([object({ text: "second" })]))).toBe(revision + 1);
+    expect(await store.commit(batchOf([first], anything.blobs))).toBe(revision + 1);
   });
 
   it("takes a string that is a link as a whole as a string, and does not ask for the blob it names", async () => {
@@ -195,24 +195,6 @@ describe("a store", () => {
     expect([...(await store.closure(commitment.link)).blobs.keys()].sort()).toEqual(
       [commitment.link, anything.link, schemaRoot.link].sort(),
     );
-  });
-
-  it("puts each blob in after the blobs it links to", async () => {
-    let order: Link<unknown>[] = [];
-    const store = newStore(
-      new (class extends BlobsBackend {
-        override put(blobs: Iterable<Blob<unknown>>): Promise<number> {
-          const given = [...blobs];
-          order = given.map(({ link }) => link);
-          return super.put(given);
-        }
-      })(memoryDatabase()),
-    );
-    const image = utf8("an image");
-    const inner = object({ image: new LinkValue(image.link) });
-    const outer = object({ inner: new LinkValue(inner.link) });
-    await store.commit(batchOf([outer], [inner, image, ...anything.blobs]));
-    expect(order).toEqual([schemaRoot.link, anything.link, image.link, inner.link, outer.link]);
   });
 });
 
@@ -228,10 +210,10 @@ describe("a snapshot of a store", () => {
   it("gives the blobs the store held as it was taken, and none written since", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late" })];
-    const earlyCount = await store.commit(batchOf([early], anything.blobs));
+    const earlyRevision = await store.commit(batchOf([early], anything.blobs));
     const snapshot = await store.snapshot();
     await store.commit(batchOf([late]));
-    expect(snapshot.blobCount).toBe(earlyCount);
+    expect(snapshot.revision).toBe(earlyRevision);
     expect(await snapshot.get(early.link)).toMatchObject({ bytes: early.bytes });
     expect(await snapshot.get(late.link)).toBeUndefined();
     expect(await store.get(late.link)).toMatchObject({ bytes: late.bytes });
@@ -249,25 +231,27 @@ describe("a snapshot of a store", () => {
     await expect(snapshot.closure(late.link)).rejects.toThrow(new AbsentBlob(late.link).message);
   });
 
-  it("is of the first so many blobs where it is taken at a count, and of none at 0", async () => {
+  it("is of the blobs written up to the revision it is taken at, and of none at 0", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late" })];
-    const earlyCount = await store.commit(batchOf([early], anything.blobs));
+    const earlyRevision = await store.commit(batchOf([early], anything.blobs));
     await store.commit(batchOf([late]));
-    const earlier = await store.snapshotAt(earlyCount);
+    const earlier = await store.snapshotAt(earlyRevision);
     expect(await earlier.get(early.link)).toMatchObject({ bytes: early.bytes });
     expect(await earlier.get(late.link)).toBeUndefined();
     expect(await (await store.snapshotAt(0)).get(early.link)).toBeUndefined();
   });
 
-  it.each([-1, 1.5, Number.NaN])("is refused at %j, which is no count of blobs", async (blobCount) => {
-    await expect(newStore().snapshotAt(blobCount)).rejects.toThrow("a snapshot is of a count of blobs");
+  it.each([-1, 1.5, Number.NaN])("is refused at %j, which is no revision", async (revision) => {
+    await expect(newStore().snapshotAt(revision)).rejects.toThrow("a snapshot is at a revision");
   });
 
-  it("is refused at a count of more blobs than the store holds", async () => {
+  it("is refused at a revision past that of the store", async () => {
     const store = newStore();
-    const heldCount = await store.commit(batchOf([object({ text: "held" })], anything.blobs));
-    await expect(store.snapshotAt(heldCount + 1)).rejects.toThrow(`it holds ${heldCount}, fewer than ${heldCount + 1}`);
+    const revision = await store.commit(batchOf([object({ text: "held" })], anything.blobs));
+    await expect(store.snapshotAt(revision + 1)).rejects.toThrow(
+      `the store is at revision ${revision}, and has no revision ${revision + 1}`,
+    );
   });
 });
 

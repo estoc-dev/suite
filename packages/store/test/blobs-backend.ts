@@ -1,15 +1,19 @@
 import { Blob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { type BlobsBackend, firstBlobs } from "../src/index.ts";
+import { type BlobsBackend, blobsAtRevision } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 export const blobsOf = (...texts: string[]): Blob<never>[] => texts.map(utf8);
 
-export const firstLinksIn = async (backend: BlobsBackend, blobCount?: number): Promise<Link<unknown>[]> =>
-  runOn(backend.connection, firstBlobs(blobCount ?? (await backend.blobCount()))).map(
-    ({ link }) => link as Link<unknown>,
-  );
+export const sortedLinksOf = (blobs: readonly Blob<unknown>[]) => blobs.map(({ link }) => link).sort();
+
+export async function sortedLinksIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
+  const blobs = blobsAtRevision(revision ?? (await backend.revision()));
+  return runOn(backend.connection, blobs)
+    .map(({ link }) => link as Link<unknown>)
+    .sort();
+}
 
 function* cutShort<T>(items: Iterable<T>, failure: Error): Iterable<T> {
   yield* items;
@@ -31,14 +35,39 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       expect(await backend.has(missingLink)).toBe(false);
     });
 
-    it("gives the first so many blobs put, each once and in the order they were first put", async () => {
+    it("gives at a revision the blobs put up to it, each once and under the revision it was first put at", async () => {
       const backend = await openNew();
-      const [a, b, c] = [utf8("a").link, utf8("b").link, utf8("c").link];
-      await backend.put(blobsOf("a", "b"));
-      await backend.put(blobsOf("c", "a"));
-      expect(await backend.blobCount()).toBe(3);
-      expect(await firstLinksIn(backend, 2)).toEqual([a, b]);
-      expect(await firstLinksIn(backend, 3)).toEqual([a, b, c]);
+      const revisionsAt = (revision: number) =>
+        new Map(runOn(backend.connection, blobsAtRevision(revision)).map(({ link, revision }) => [link, revision]));
+      const [a, b, c, d] = [utf8("a").link, utf8("b").link, utf8("c").link, utf8("d").link];
+      const earlier = await backend.put(blobsOf("a", "b"));
+      const later = await backend.put(blobsOf("d", "a", "c"));
+      expect(await sortedLinksIn(backend, 0)).toEqual([]);
+      expect(await sortedLinksIn(backend, earlier)).toEqual([a, b].sort());
+      expect(await sortedLinksIn(backend, later)).toEqual([a, b, c, d].sort());
+      expect(revisionsAt(later)).toEqual(
+        new Map([
+          [a, earlier],
+          [b, earlier],
+          [c, later],
+          [d, later],
+        ]),
+      );
+      for (const link of [a, b]) expect(await backend.hasAtRevision(earlier, link)).toBe(true);
+      for (const link of [c, d]) {
+        expect(await backend.hasAtRevision(earlier, link)).toBe(false);
+        expect(await backend.hasAtRevision(later, link)).toBe(true);
+      }
+    });
+
+    it("is at revision 0 with no blob, at the next once a put adds blobs, however many, and at the same once it adds none", async () => {
+      const backend = await openNew();
+      expect(await backend.revision()).toBe(0);
+      expect(await backend.put([])).toBe(0);
+      expect(await backend.put(blobsOf("a", "b", "c"))).toBe(1);
+      expect(await backend.put(blobsOf("b", "a"))).toBe(1);
+      expect(await backend.put(blobsOf("a", "d"))).toBe(2);
+      expect(await backend.revision()).toBe(2);
     });
 
     it("leaves nothing of a put that fails partway", async () => {
@@ -47,16 +76,16 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       const failure = new Error("cut short");
       await expect(backend.put(cutShort(blobs, failure))).rejects.toBe(failure);
       for (const { link } of blobs) expect(await backend.has(link)).toBe(false);
-      expect(await backend.blobCount()).toBe(0);
+      expect(await backend.revision()).toBe(0);
     });
 
-    it("counts a blob put after a put that fails partway right after those put before", async () => {
+    it("gives a blob put after a put that fails partway the revision next to that of those put before", async () => {
       const backend = await openNew();
       await backend.put(blobsOf("zero"));
       const failure = new Error("cut short");
       await expect(backend.put(cutShort(blobsOf("one", "two"), failure))).rejects.toBe(failure);
-      await backend.put(blobsOf("three"));
-      expect(await firstLinksIn(backend)).toEqual([utf8("zero").link, utf8("three").link]);
+      expect(await backend.put(blobsOf("three"))).toBe(2);
+      expect(await sortedLinksIn(backend)).toEqual(sortedLinksOf(blobsOf("zero", "three")));
     });
   });
 }

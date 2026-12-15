@@ -1,14 +1,15 @@
 import { type Blob, blobAt, Closure, type Link, type TaggedObject } from "@estoc/object";
-import { type Batch, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
+import { type Batch, blobsReachedFrom, hashedBatchWith, hashedBlobs, recordsOf } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
 
 /**
- * why: a count and not the links, since an object is put after the blobs it links to and none is deleted,
- * so the first so many stay the same whatever is written after, and hold the closure of each object among them.
+ * why: a revision and not the links, since an object is put with the blobs it links to or after them, and none
+ * is deleted, so the blobs held at a revision stay the same whatever is written after, and hold the closure of
+ * each object among them.
  */
 export interface Snapshot {
-  readonly blobCount: number;
+  readonly revision: number;
   isOf(store: Store): boolean;
   get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
   get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
@@ -35,7 +36,7 @@ export interface Store {
   commit(batch: Batch): Promise<number>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   snapshot(): Promise<Snapshot>;
-  snapshotAt(blobCount: number): Promise<Snapshot>;
+  snapshotAt(revision: number): Promise<Snapshot>;
 }
 
 /** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
@@ -43,14 +44,14 @@ export interface SqliteStore extends Store {
   readonly connection: SqliteConnection;
 }
 
-class SnapshotOfFirst implements Snapshot {
-  readonly blobCount: number;
+class StoreSnapshot implements Snapshot {
+  readonly revision: number;
   readonly #store: Store;
   readonly #backend: BlobsBackend;
 
-  constructor(store: Store, blobCount: number, backend: BlobsBackend) {
+  constructor(store: Store, revision: number, backend: BlobsBackend) {
     this.#store = store;
-    this.blobCount = blobCount;
+    this.revision = revision;
     this.#backend = backend;
   }
 
@@ -61,7 +62,7 @@ class SnapshotOfFirst implements Snapshot {
   get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
   get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
   async get(link: Link<unknown>): Promise<Blob<unknown> | undefined> {
-    return (await this.#backend.hasAmongFirst(this.blobCount, link)) ? this.#store.get(link) : undefined;
+    return (await this.#backend.hasAtRevision(this.revision, link)) ? this.#store.get(link) : undefined;
   }
 
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>> {
@@ -87,8 +88,9 @@ export class StoreOf implements SqliteStore {
   async commit({ roots = [], statements = [], blobs }: Batch): Promise<number> {
     const givenBlobs = hashedBlobs(blobs);
     const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
-    // why: each Record goes after the closure of its statement, so the blobs listed up to a Record hold its statement whole.
-    return this.#backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend));
+    return this.#backend.put(
+      await blobsReachedFrom([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend),
+    );
   }
 
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>> {
@@ -96,18 +98,16 @@ export class StoreOf implements SqliteStore {
   }
 
   async snapshot(): Promise<Snapshot> {
-    return new SnapshotOfFirst(this, await this.#backend.blobCount(), this.#backend);
+    return new StoreSnapshot(this, await this.#backend.revision(), this.#backend);
   }
 
-  async snapshotAt(blobCount: number): Promise<Snapshot> {
-    if (!Number.isInteger(blobCount) || blobCount < 0)
-      throw new Error(`a snapshot is of a count of blobs, which ${blobCount} is not`);
-    const heldCount = await this.#backend.blobCount();
-    if (blobCount > heldCount)
-      throw new Error(
-        `a snapshot is of blobs that the store holds, and it holds ${heldCount}, fewer than ${blobCount}`,
-      );
-    return new SnapshotOfFirst(this, blobCount, this.#backend);
+  async snapshotAt(revision: number): Promise<Snapshot> {
+    if (!Number.isInteger(revision) || revision < 0)
+      throw new Error(`a snapshot is at a revision, which ${revision} is not`);
+    const latestRevision = await this.#backend.revision();
+    if (revision > latestRevision)
+      throw new Error(`the store is at revision ${latestRevision}, and has no revision ${revision}`);
+    return new StoreSnapshot(this, revision, this.#backend);
   }
 }
 

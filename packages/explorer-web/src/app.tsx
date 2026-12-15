@@ -148,7 +148,7 @@ export function App(props: { source: Source & ActionSource & LinkSource }) {
                     source={props.source}
                     list={list()}
                     from={listPlace()?.from}
-                    blobCount={listPlace()?.blobCount}
+                    revision={listPlace()?.revision}
                   />
                 )}
               </Match>

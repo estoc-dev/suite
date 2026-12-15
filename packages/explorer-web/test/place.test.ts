@@ -10,18 +10,18 @@ describe("the fragment of a place", () => {
     [{ list: "Blobs" }, "#list=Blobs"],
     [{ list: "Blobs", from: 350 }, "#list=Blobs&from=350"],
     [{ list: "Held Keys & more", from: 0 }, "#list=Held+Keys+%26+more&from=0"],
-    [{ list: "Blobs", from: 350, blobCount: 400 }, "#list=Blobs&from=350&blobCount=400"],
-    [{ list: "Blobs", blobCount: 0 }, "#list=Blobs&blobCount=0"],
+    [{ list: "Blobs", from: 350, revision: 400 }, "#list=Blobs&from=350&revision=400"],
+    [{ list: "Blobs", revision: 0 }, "#list=Blobs&revision=0"],
     [{ objectsOf: blob }, `#objects=${encodeURIComponent(blob)}`],
     [{ objectsOf: blob, from: 50 }, `#objects=${encodeURIComponent(blob)}&from=50`],
     [{ sourcesOf: blob }, `#sources=${encodeURIComponent(blob)}`],
     [{ sourcesOf: blob, from: 0 }, `#sources=${encodeURIComponent(blob)}&from=0`],
-    [{ objectsOf: blob, blobCount: 7 }, `#objects=${encodeURIComponent(blob)}&blobCount=7`],
-    [{ sourcesOf: blob, from: 50, blobCount: 7 }, `#sources=${encodeURIComponent(blob)}&from=50&blobCount=7`],
+    [{ objectsOf: blob, revision: 7 }, `#objects=${encodeURIComponent(blob)}&revision=7`],
+    [{ sourcesOf: blob, from: 50, revision: 7 }, `#sources=${encodeURIComponent(blob)}&from=50&revision=7`],
     [{ blob }, `#${blob}`],
     [{ actions: "all" } as const, "#actions"],
     [{ schemas: "all" } as const, "#schemas"],
-    [{ schemas: "all", from: 50, blobCount: 7 } as const, "#schemas&from=50&blobCount=7"],
+    [{ schemas: "all", from: 50, revision: 7 } as const, "#schemas&from=50&revision=7"],
     [{ action: blob }, `#action=${encodeURIComponent(blob)}`],
     [
       { action: blob, filledField: { name: "sent to", link: other } },
@@ -69,8 +69,8 @@ describe("the place in a fragment", () => {
     expect(placeIn(fragment)).toEqual({ list: "Blobs" });
   });
 
-  it.each(["#list=Blobs&from=3&blobCount=", "#list=Blobs&from=3&blobCount=-1", "#list=Blobs&from=3&blobCount=many"])(
-    "is of all the store holds where %j does not count blobs",
+  it.each(["#list=Blobs&from=3&revision=", "#list=Blobs&from=3&revision=-1", "#list=Blobs&from=3&revision=many"])(
+    "is of all the store holds where %j does not name a revision",
     (fragment) => {
       expect(placeIn(fragment)).toEqual({ list: "Blobs", from: 3 });
     },

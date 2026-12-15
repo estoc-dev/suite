@@ -47,22 +47,22 @@ function pageIn<T>(items: readonly T[], start: number, limit = items.length): { 
   return { start: first, items: items.slice(first, first + Math.max(limit, 0)) };
 }
 
-/** why: each row stands for a blob, so a page at a count of blobs is of the first so many rows. */
+/** why: each row stands for what one revision added, so a page at a revision is of the first so many rows. */
 export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource & LinkSource {
   const blobs = readerOf(...lists.flatMap(({ rowSchema }) => rowSchema.blobs));
-  const noLinks = async () => ({ start: 0, linkCount: 0, blobCount: 0, links: [] });
+  const noLinks = async () => ({ start: 0, linkCount: 0, revision: 0, links: [] });
   return {
     get: async (link) => blobs.get(link),
     lists: async () => lists.map(({ description }) => description),
-    async page(name, start, limit, blobCount) {
+    async page(name, start, limit, revision) {
       const list = lists.find(({ description }) => description.name === name);
       if (list === undefined) throw new Error(`there is no list named ${name}`);
-      const rows = list.rows.slice(0, blobCount);
+      const rows = list.rows.slice(0, revision);
       const page = pageIn(rows, start, limit);
       return {
         start: page.start,
         rowCount: rows.length,
-        blobCount: rows.length,
+        revision: rows.length,
         rows: page.items.map((row) => new Blob(encodeObject(list.rowSchema, row).bytes)),
       };
     },
@@ -79,7 +79,7 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
 export type ObjectPair = readonly [kind: Link<unknown>, object: Link<unknown>];
 type LinkPair = readonly [target: Link<unknown>, source: Link<unknown>];
 
-/** why: each pair stands for a blob, so a page at a count of blobs is of the first so many pairs. */
+/** why: each pair stands for what one revision added, so a page at a revision is of the first so many pairs. */
 export function sourceWithLinks<S extends object>(
   source: S,
   { objects = [], links = [] }: { readonly objects?: readonly ObjectPair[]; readonly links?: readonly LinkPair[] },
@@ -89,18 +89,23 @@ export function sourceWithLinks<S extends object>(
     first: Link<unknown>,
     start: number,
     limit: number,
-    blobCount: number | undefined,
+    revision: number | undefined,
   ): LinkPage => {
-    const counted = pairs.slice(0, blobCount);
-    const held = counted.flatMap(([link, second]) => (link === first ? [second] : []));
-    const page = pageIn(held, start, limit);
-    return { start: page.start, linkCount: held.length, blobCount: counted.length, links: page.items };
+    const pairsAtRevision = pairs.slice(0, revision);
+    const matchingLinks = pairsAtRevision.flatMap(([link, second]) => (link === first ? [second] : []));
+    const page = pageIn(matchingLinks, start, limit);
+    return {
+      start: page.start,
+      linkCount: matchingLinks.length,
+      revision: pairsAtRevision.length,
+      links: page.items,
+    };
   };
   return {
     ...source,
-    objectsOf: async (schema, start, limit, blobCount) => pageUnder(objects, schema, start, limit, blobCount),
-    sourcesOf: async (target, start, limit, blobCount) => pageUnder(links, target, start, limit, blobCount),
-    schemas: async (start, limit, blobCount) => pageUnder(objects, schemaRoot.link, start, limit, blobCount),
+    objectsOf: async (schema, start, limit, revision) => pageUnder(objects, schema, start, limit, revision),
+    sourcesOf: async (target, start, limit, revision) => pageUnder(links, target, start, limit, revision),
+    schemas: async (start, limit, revision) => pageUnder(objects, schemaRoot.link, start, limit, revision),
   };
 }
 

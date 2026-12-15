@@ -6,14 +6,14 @@ import { quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
 export function remainingLinksView(
-  { links, linkCount, blobCount }: Pick<LinkSetPage, "links" | "linkCount" | "blobCount">,
+  { links, linkCount, revision }: Pick<LinkSetPage, "links" | "linkCount" | "revision">,
   set: LinkSet,
 ): JSX.Element {
   return (
     linkCount > links.length && (
       <p class="note remaining">
         The first {links.length} of{" "}
-        <a class="link" href={fragmentOf({ ...set, blobCount })}>
+        <a class="link" href={fragmentOf({ ...set, revision })}>
           {quantityOf(linkCount, "object", "objects")}
         </a>
         .
@@ -23,9 +23,9 @@ export function remainingLinksView(
 }
 
 export function LinksView(props: { source: LinkSource; place: LinksPlace }) {
-  const page = createMemo(() => readLinkSetPage(props.source, props.place, props.place.from, props.place.blobCount));
+  const page = createMemo(() => readLinkSetPage(props.source, props.place, props.place.from, props.place.revision));
   const placeAt = (from: number | undefined): LinksPlace | undefined =>
-    from === undefined ? undefined : { ...props.place, from, blobCount: page().blobCount };
+    from === undefined ? undefined : { ...props.place, from, revision: page().revision };
   return (
     <>
       <h1>{"objectsOf" in props.place ? "Objects" : "sourcesOf" in props.place ? "Linked from" : "Schemas"}</h1>

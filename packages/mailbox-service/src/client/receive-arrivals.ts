@@ -57,7 +57,7 @@ async function keepReceivingAt(
       const reading = await host.reading();
       const serviceMailbox = await serviceMailboxAt(mailbox, reading);
       if (serviceMailbox === undefined) {
-        await host.blobCountPast(reading.snapshot.blobCount);
+        await host.revisionPast(reading.snapshot.revision);
         continue;
       }
       await serviceMailbox.answerArrivalCalls(() => receiveWhatWaits(serviceMailbox, mailboxKey, host, signal), signal);
@@ -82,7 +82,7 @@ export const receiveArrivals = new Trigger(listedAction(receive), async (host, s
         if (receivers.has(data.key.link)) continue;
         receivers.set(data.key.link, keepReceivingAt(data.mailbox.link, data.key.link, host, signal));
       }
-      await host.blobCountPast(reading.snapshot.blobCount);
+      await host.revisionPast(reading.snapshot.revision);
       continue;
     } catch {
       // why: a failure is thrown no further, as the receivers that run are no part of it, and it is done again.

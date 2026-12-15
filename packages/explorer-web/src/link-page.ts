@@ -11,7 +11,7 @@ export interface LinkSetPage {
   readonly links: readonly Link<unknown>[];
   readonly start: number;
   readonly linkCount: number;
-  readonly blobCount: number;
+  readonly revision: number;
   readonly previous?: number;
   readonly next?: number;
 }
@@ -20,20 +20,20 @@ export async function readLinkSetPage(
   source: LinkSource,
   set: LinkSet,
   from: number | undefined,
-  blobCount?: number,
+  revision?: number,
 ): Promise<LinkSetPage> {
   const page = await ("objectsOf" in set
-    ? source.objectsOf(set.objectsOf, from ?? 0, pageSize, blobCount)
+    ? source.objectsOf(set.objectsOf, from ?? 0, pageSize, revision)
     : "sourcesOf" in set
-      ? source.sourcesOf(set.sourcesOf, from ?? 0, pageSize, blobCount)
-      : source.schemas(from ?? 0, pageSize, blobCount));
+      ? source.sourcesOf(set.sourcesOf, from ?? 0, pageSize, revision)
+      : source.schemas(from ?? 0, pageSize, revision));
   const { links, start, linkCount } = page;
   const end = start + links.length;
   return {
     links,
     start,
     linkCount,
-    blobCount: page.blobCount,
+    revision: page.revision,
     ...(start > 0 && { previous: Math.max(start - pageSize, 0) }),
     ...(end < linkCount && { next: end }),
   };

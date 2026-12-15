@@ -32,7 +32,9 @@ import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   ascending,
   type Blobs,
+  type CommittedBlobData,
   collectionAt,
+  committedBlobs,
   descending,
   FunctionTable,
   type HeldObjectData,
@@ -45,8 +47,6 @@ import {
   NamedFunction,
   type OrderingField,
   orderedRowSchema,
-  type PlacedBlobData,
-  placedBlobs,
   type Queryable,
   type Rows,
   recordedStatements,
@@ -482,7 +482,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(rows.map(({ data }) => data.link.link).toSorted()).toEqual(
         linkRows.map(({ data }) => data.link.link).toSorted(),
       );
-      expect(await queryable.readsAt(snapshot).rowCountOf(heldBlobs)).toBe(snapshot.blobCount);
+      expect(await queryable.readsAt(snapshot).rowCountOf(heldBlobs)).toBe(linkRows.length);
     });
 
     it("are those of the snapshot read, also once those written after it were read", async () => {
@@ -500,7 +500,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(sortedLinksOf(await queryable.readsAt(early).rowsOf(heldBlobs.linkRows()))).toEqual(
         sortedLinksOf(await heldLinksOf(store, [first])),
       );
-      expect(await queryable.readsAt(early).rowCountOf(heldBlobs)).toBe(early.blobCount);
+      expect(await queryable.readsAt(early).rowCountOf(heldBlobs)).toBe((await heldLinksOf(store, [first])).length);
     });
 
     it("are the blobs at each link that rows hold under the field, one where two rows hold the same", async () => {
@@ -565,30 +565,29 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
-  describe("the blobs held, each beside its place", () => {
-    const placeOf = (rows: readonly DataObject<PlacedBlobData>[], { link }: { readonly link: Link<unknown> }) =>
-      rows.find(({ data }) => data.blob.link === link)?.data.place;
+  describe("the blobs held, each beside the revision it was committed at", () => {
+    const revisionOf = (rows: readonly DataObject<CommittedBlobData>[], { link }: { readonly link: Link<unknown> }) =>
+      rows.find(({ data }) => data.blob.link === link)?.data.revision;
 
-    it("are a row of Placed Blob for each blob held, which holds its size and the schema its bytes name", async () => {
+    it("are a row of Committed Blob for each blob held, which holds its revision, its size and the schema its bytes name", async () => {
       const store = newStore();
       const sent = parcelOf({ at: 1 });
       await hold(store, sent);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
-      const rows = await queryable.readsAt(snapshot).rowsOf(placedBlobs);
+      const rows = await queryable.readsAt(snapshot).rowsOf(committedBlobs);
+      const heldLinks = await sortedLinksHeldBy(store, [sent]);
 
-      expect(rows.map(({ data }) => data.blob.link).toSorted()).toEqual(await sortedLinksHeldBy(store, [sent]));
-      expect(rows.map(({ data }) => data.place).toSorted((one, other) => one - other)).toEqual(
-        Array.from({ length: snapshot.blobCount }, (_, at) => at + 1),
-      );
+      expect(rows.map(({ data }) => data.blob.link).toSorted()).toEqual(heldLinks);
+      for (const { data } of rows) expect(data.revision).toBe(snapshot.revision);
       for (const { data } of rows) expect(data.size).toBe((await store.get(data.blob.link))?.bytes.length);
       const schemaOf = (blob: Blob<unknown>) => rows.find(({ data }) => data.blob.link === blob.link)?.data.schema;
       expect(schemaOf(sent)).toEqual(new LinkValue(parcel.link));
       expect(schemaOf(parcel)).toEqual(new LinkValue(schemaRoot.link));
       expect(schemaOf(here)).toBeUndefined();
-      expect(await queryable.readsAt(snapshot).rowCountOf(placedBlobs)).toBe(snapshot.blobCount);
+      expect(await queryable.readsAt(snapshot).rowCountOf(committedBlobs)).toBe(heldLinks.length);
     });
 
-    it("are placed after the blobs held before them, and are the same rows in each snapshot that holds them", async () => {
+    it("are at a revision after that of the blobs held before them, and are the same rows in each snapshot that holds them", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
       const [first, second] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
@@ -597,41 +596,28 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await hold(store, second);
       const late = await store.snapshot();
       const [earlyRows, lateRows] = [
-        await queryable.readsAt(early).rowsOf(placedBlobs),
-        await queryable.readsAt(late).rowsOf(placedBlobs),
+        await queryable.readsAt(early).rowsOf(committedBlobs),
+        await queryable.readsAt(late).rowsOf(committedBlobs),
       ];
 
       expect(earlyRows.map(({ data }) => data.blob.link).toSorted()).toEqual(await sortedLinksHeldBy(store, [first]));
-      expect(placeOf(lateRows, second)).toBeGreaterThan(early.blobCount);
-      expect(sortedLinksOf(lateRows.filter(({ data }) => data.place <= early.blobCount))).toEqual(
+      expect(revisionOf(lateRows, second)).toBe(late.revision);
+      expect(sortedLinksOf(lateRows.filter(({ data }) => data.revision <= early.revision))).toEqual(
         sortedLinksOf(earlyRows),
       );
-      expect(await queryable.readsAt(early).rowCountOf(placedBlobs)).toBe(early.blobCount);
+      expect(await queryable.readsAt(early).rowCountOf(committedBlobs)).toBe(earlyRows.length);
     });
 
-    it("are at the place of the blob in the store, which no snapshot of fewer blobs holds", async () => {
-      const store = newStore();
-      await hold(store, parcelOf({ at: 1 }));
-      await hold(store, parcelOf({ at: 2 }));
-      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
-
-      for (const { data } of await queryable.readsAt(snapshot).rowsOf(placedBlobs)) {
-        expect(await (await store.snapshotAt(data.place)).get(data.blob.link)).toBeDefined();
-        expect(await (await store.snapshotAt(data.place - 1)).get(data.blob.link)).toBeUndefined();
-      }
-    });
-
-    it("go by their place where they are put in order by it", async () => {
+    it("go by their revision where they are put in order by it", async () => {
       const store = newStore();
       const [first, second] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
       await hold(store, first);
       await hold(store, second);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
-      const newestFirst = await rowsInOrder(queryable, snapshot, placedBlobs, descending("place"));
+      const newestFirst = await rowsInOrder(queryable, snapshot, committedBlobs, descending("revision"));
 
-      expect(newestFirst.map(({ data }) => data.place)).toEqual(
-        Array.from({ length: snapshot.blobCount }, (_, at) => snapshot.blobCount - at),
-      );
+      const revisions = newestFirst.map(({ data }) => data.revision);
+      expect(revisions).toEqual(revisions.toSorted((one, other) => other - one));
       expect(newestFirst[0]?.data.blob.link).toBe(second.link);
     });
 
@@ -641,19 +627,19 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await hold(store, first);
       await hold(store, second);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
-      const placedParcel = schema("Placed Parcel", { at: integer(), place: integer() });
-      const placedParcels = placedBlobs
+      const committedParcel = schema("Committed Parcel", { at: integer(), revision: integer() });
+      const committedParcels = committedBlobs
         .rowsJoinedAt("blob", parcels)
-        .rowsTaking(placedParcel, (taking) => [
+        .rowsTaking(committedParcel, (taking) => [
           taking.fieldAt("at", "right", "at"),
-          taking.fieldAt("place", "left", "place"),
+          taking.fieldAt("revision", "left", "revision"),
         ]);
-      const placed = await queryable.readsAt(snapshot).rowsOf(placedBlobs);
+      const blobRows = await queryable.readsAt(snapshot).rowsOf(committedBlobs);
 
-      expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(placedParcels))).toEqual(
+      expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(committedParcels))).toEqual(
         sortedLinksOf(
           [first, second].map((sent) =>
-            encodeObject(placedParcel, { at: sent.data.at, place: placeOf(placed, sent) ?? 0 }),
+            encodeObject(committedParcel, { at: sent.data.at, revision: revisionOf(blobRows, sent) ?? 0 }),
           ),
         ),
       );
@@ -2800,7 +2786,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       }
 
       await expectReadAsDeclared(heldBlobs);
-      await expectReadAsDeclared(placedBlobs);
+      await expectReadAsDeclared(committedBlobs);
       await expectReadAsDeclared(parcels);
       await expectReadAsDeclared(labels);
       await expectReadAsDeclared(heldObjects);

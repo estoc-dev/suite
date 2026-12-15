@@ -1,13 +1,14 @@
 import { setImmediate } from "node:timers/promises";
 import { answerCalls, answerTo, Caller } from "@estoc/channel";
-import { LinkValue, readObject } from "@estoc/object";
+import { DataObject, LinkValue, readObject } from "@estoc/object";
+import { committedBlobSchema } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import { growthCall } from "../src/calls.ts";
 import { Client, Growth, listedAction, Runtime } from "../src/index.ts";
 import {
   annotate,
   appListing,
-  backendWithFailingBlobCounts,
+  backendWithFailingRevisions,
   channelEnds,
   emptyQueryable,
   lateNote,
@@ -18,60 +19,60 @@ import {
   writeThenFail,
 } from "./fixtures.ts";
 
-function toldGrowth(): { growth: Growth; tell(blobCount: number): Promise<unknown>; close(): void } {
+function toldGrowth(): { growth: Growth; tell(revision: number): Promise<unknown>; close(): void } {
   const [near, far] = channelEnds();
   const caller = new Caller(far);
   return {
     growth: new Growth(near),
-    tell: (blobCount) => caller.call(growthCall, () => ({ blobCount })),
+    tell: (revision) => caller.call(growthCall, () => ({ revision })),
     close: () => far.close(),
   };
 }
 
 describe("the growth a page is told of", () => {
-  it("gives the count of blobs it was told, to one that asks past a lower count", async () => {
+  it("gives the revision it was told, to one that asks past a lower one", async () => {
     const { growth, tell } = toldGrowth();
     await tell(4);
-    expect(await growth.blobCountPast(3)).toBe(4);
+    expect(await growth.revisionPast(3)).toBe(4);
   });
 
-  it("has one that asks past a count wait until it is told a higher one", async () => {
+  it("has one that asks past a revision wait until it is told a higher one", async () => {
     const { growth, tell } = toldGrowth();
     await tell(4);
-    let passedCount: number | undefined;
-    const wait = growth.blobCountPast(4).then((blobCount) => {
-      passedCount = blobCount;
+    let passedRevision: number | undefined;
+    const wait = growth.revisionPast(4).then((revision) => {
+      passedRevision = revision;
     });
     await tell(4);
     await setImmediate();
-    expect(passedCount).toBeUndefined();
+    expect(passedRevision).toBeUndefined();
     await tell(6);
     await wait;
-    expect(passedCount).toBe(6);
+    expect(passedRevision).toBe(6);
   });
 
-  it("has one that asks before it was told anything wait, whatever count it asks past", async () => {
+  it("has one that asks before it was told anything wait, whatever revision it asks past", async () => {
     const { growth, tell } = toldGrowth();
-    const wait = growth.blobCountPast(-1);
+    const wait = growth.revisionPast(-1);
     await tell(4);
     expect(await wait).toBe(4);
   });
 
-  it("gives the highest count it was told, though it was told a lower one since", async () => {
+  it("gives the highest revision it was told, though it was told a lower one since", async () => {
     const { growth, tell } = toldGrowth();
     await tell(6);
     await tell(4);
-    expect(await growth.blobCountPast(4)).toBe(6);
+    expect(await growth.revisionPast(4)).toBe(6);
   });
 
   it("fails one that waits when its channel closes, and one that asks after past what it was told", async () => {
     const { growth, tell, close } = toldGrowth();
     await tell(4);
-    const wait = growth.blobCountPast(4);
+    const wait = growth.revisionPast(4);
     close();
     await expect(wait).rejects.toThrow("the channel closed before the store grew");
-    await expect(growth.blobCountPast(4)).rejects.toThrow("the channel closed before the store grew");
-    expect(await growth.blobCountPast(3)).toBe(4);
+    await expect(growth.revisionPast(4)).rejects.toThrow("the channel closed before the store grew");
+    expect(await growth.revisionPast(3)).toBe(4);
   });
 });
 
@@ -86,48 +87,50 @@ function pageOf(runtime: Runtime): { client: Client; growth: Growth; isDoneTelli
   };
 }
 
-function countsToldBy(runtime: Runtime): readonly number[] {
+function revisionsToldBy(runtime: Runtime): readonly number[] {
   const [pageEnd, runtimeEnd] = channelEnds();
-  const blobCounts: number[] = [];
+  const revisions: number[] = [];
   answerCalls(pageEnd, [
-    answerTo(growthCall, async ({ blobCount }) => {
-      blobCounts.push(blobCount);
+    answerTo(growthCall, async ({ revision }) => {
+      revisions.push(revision);
       return {};
     }),
   ]);
   runtime.tellOfGrowth(runtimeEnd);
-  return blobCounts;
+  return revisions;
 }
 
-const blobCountOf = async (client: Client) => (await client.page("Blobs", 0, 0)).blobCount;
+const revisionOf = async (client: Client) => (await client.page("Blobs", 0, 0)).revision;
 
 describe("a runtime", () => {
-  it("tells a page that joins the count of blobs the store holds", async () => {
+  it("tells a page that joins the revision the store is at", async () => {
     const { client, growth } = pageOf(new Runtime(await queryableOfNote(), appListing()));
-    expect(await growth.blobCountPast(0)).toBe(await blobCountOf(client));
+    expect(await growth.revisionPast(0)).toBe(await revisionOf(client));
   });
 
-  it("tells each page the count of blobs once an action that another had performed wrote", async () => {
+  it("tells each page the revision of the store once an action that another had performed wrote", async () => {
     const runtime = new Runtime(await queryableOfNote(), appListing([], [listedAction(annotate)]));
     const [writer, reader] = [pageOf(runtime), pageOf(runtime)];
-    const readCount = await blobCountOf(reader.client);
-    const growth = reader.growth.blobCountPast(readCount);
+    const readRevision = await revisionOf(reader.client);
+    const growth = reader.growth.revisionPast(readRevision);
 
     const { result } = await writer.client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    const grownCount = await growth;
-    expect(grownCount).toBe(readCount + 1);
-    expect(await writer.growth.blobCountPast(readCount)).toBe(grownCount);
-    const blobs = await reader.client.page("Blobs", readCount, 1, grownCount);
-    expect(blobs.rows).toHaveLength(1);
+    const grownRevision = await growth;
+    expect(grownRevision).toBe(readRevision + 1);
+    expect(await writer.growth.revisionPast(readRevision)).toBe(grownRevision);
+    const newest = await reader.client.page("Blobs", 0, 1, grownRevision);
+    expect(newest.rows.map((row) => new DataObject(row, committedBlobSchema).data)).toMatchObject([
+      { blob: result.data.annotation, revision: grownRevision },
+    ]);
     expect((await readObject(reader.client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
   });
 
-  it("tells a page the count of blobs once an action wrote and then failed", async () => {
+  it("tells a page the revision of the store once an action wrote and then failed", async () => {
     const runtime = new Runtime(emptyQueryable(), appListing([], [listedAction(writeThenFail)]));
     const { client, growth } = pageOf(runtime);
-    const growthPastNone = growth.blobCountPast(0);
+    const growthPastNone = growth.revisionPast(0);
     await expect(client.perform(writeThenFail, {})).rejects.toThrow("the action failed after it wrote");
-    expect(await growthPastNone).toBe(await blobCountOf(client));
+    expect(await growthPastNone).toBe(await revisionOf(client));
     expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
   });
 
@@ -135,26 +138,26 @@ describe("a runtime", () => {
     const actions = [listedAction(tellTime, { clock: () => 9_000 }), listedAction(annotate)];
     const runtime = new Runtime(await queryableOfNote(), appListing([], actions));
     const { client } = pageOf(runtime);
-    const readCount = await blobCountOf(client);
-    const toldCounts = countsToldBy(runtime);
+    const readRevision = await revisionOf(client);
+    const toldRevisions = revisionsToldBy(runtime);
     await client.perform(tellTime, {});
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    await expect.poll(() => toldCounts).toEqual([readCount, readCount + 1]);
+    await expect.poll(() => toldRevisions).toEqual([readRevision, readRevision + 1]);
   });
 
-  it("closes the channel to a page that joins where the count of blobs is not read, and tells the others once it is", async () => {
-    const { backend, failBlobCounts, mendBlobCounts } = backendWithFailingBlobCounts();
+  it("closes the channel to a page that joins where the revision is not read, and tells the others once it is", async () => {
+    const { backend, failRevisions, mendRevisions } = backendWithFailingRevisions();
     const runtime = new Runtime(await queryableOfNote(backend), appListing([], [listedAction(annotate)]));
-    failBlobCounts();
+    failRevisions();
     const untold = pageOf(runtime);
-    await expect(untold.growth.blobCountPast(0)).rejects.toThrow("the channel closed before the store grew");
+    await expect(untold.growth.revisionPast(0)).rejects.toThrow("the channel closed before the store grew");
     await untold.isDoneTelling;
-    mendBlobCounts();
+    mendRevisions();
 
     const { client, growth } = pageOf(runtime);
-    const readCount = await growth.blobCountPast(0);
+    const readRevision = await growth.revisionPast(0);
     await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    expect(await growth.blobCountPast(readCount)).toBe(readCount + 1);
+    expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 
   it("is done telling a page once the channel to it closes, and performs for the others", async () => {
@@ -162,12 +165,12 @@ describe("a runtime", () => {
     const [pageEnd, runtimeEnd] = channelEnds();
     const isDoneTelling = runtime.tellOfGrowth(runtimeEnd);
     const growth = new Growth(pageEnd);
-    const readCount = await growth.blobCountPast(0);
+    const readRevision = await growth.revisionPast(0);
     pageEnd.close();
     await isDoneTelling;
 
     const page = pageOf(runtime);
     await page.client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
-    expect(await page.growth.blobCountPast(readCount)).toBe(readCount + 1);
+    expect(await page.growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 });

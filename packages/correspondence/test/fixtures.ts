@@ -77,8 +77,7 @@ export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject) 
 export const receive = ({ link, blobs }: HeldObject, queryable: Queryable, at?: number) =>
   tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
 
-export const blobCountOf = async (queryable: Queryable): Promise<number> =>
-  (await queryable.store.snapshot()).blobCount;
+export const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;
 
 export interface ListedContact {
   readonly identifier: Link<unknown>;

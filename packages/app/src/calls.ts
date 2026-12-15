@@ -33,12 +33,12 @@ export const pageCall = {
     list: string(),
     start: integer(),
     limit: optional(integer()),
-    blobCount: optional(integer()),
+    revision: optional(integer()),
   }),
   result: schema("Page Result", {
     start: integer(),
     rowCount: integer(),
-    blobCount: integer(),
+    revision: integer(),
     rows: array(link<DataObject>()),
   }),
 };
@@ -46,7 +46,7 @@ export const pageCall = {
 const linkPageSchema = schema("Link Page", {
   start: integer(),
   linkCount: integer(),
-  blobCount: integer(),
+  revision: integer(),
   links: array(link()),
 });
 
@@ -57,13 +57,13 @@ export const objectsCall = {
     schema: link<SchemaObject>(),
     start: integer(),
     limit: integer(),
-    blobCount: optional(integer()),
+    revision: optional(integer()),
   }),
   result: linkPageSchema,
 };
 
 export const schemasCall = {
-  parameters: schema("Schemas Parameters", { start: integer(), limit: integer(), blobCount: optional(integer()) }),
+  parameters: schema("Schemas Parameters", { start: integer(), limit: integer(), revision: optional(integer()) }),
   result: linkPageSchema,
 };
 
@@ -72,7 +72,7 @@ export const sourcesCall = {
     target: link(),
     start: integer(),
     limit: integer(),
-    blobCount: optional(integer()),
+    revision: optional(integer()),
   }),
   result: linkPageSchema,
 };
@@ -100,6 +100,6 @@ export const performCall = {
 };
 
 export const growthCall = {
-  parameters: schema("Growth Parameters", { blobCount: integer() }),
+  parameters: schema("Growth Parameters", { revision: integer() }),
   result: schema("Growth Result", {}),
 };

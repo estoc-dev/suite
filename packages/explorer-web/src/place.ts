@@ -1,11 +1,11 @@
 import { isLink, type Link, type SchemaObject } from "@estoc/object";
 
 /**
- * why: a link from one page to another of the same list carries the `blobCount` of the page it is on,
+ * why: a link from one page to another of the same list carries the `revision` of the page it is on,
  * so the two are pages of one list, whatever is written between reading them.
  */
 interface PageOfSnapshot {
-  readonly blobCount?: number;
+  readonly revision?: number;
 }
 
 export interface ListPlace extends PageOfSnapshot {
@@ -52,25 +52,25 @@ export function fragmentOf(place: Place): string {
     const fieldParameters = filledField === undefined ? {} : { field: filledField.name, link: filledField.link };
     return `#${new URLSearchParams({ action, ...fieldParameters })}`;
   }
-  const counts = (
+  const start = (
     [
       ["from", place.from],
-      ["blobCount", place.blobCount],
+      ["revision", place.revision],
     ] as const
-  ).flatMap(([counted, count]) => (count === undefined ? [] : [[counted, String(count)]]));
-  if ("schemas" in place) return ["#schemas", ...counts.map((count) => new URLSearchParams([count]))].join("&");
+  ).flatMap(([name, number]) => (number === undefined ? [] : [[name, String(number)]]));
+  if ("schemas" in place) return ["#schemas", ...start.map((parameter) => new URLSearchParams([parameter]))].join("&");
   const [name, value] =
     "list" in place
       ? ["list", place.list]
       : "objectsOf" in place
         ? ["objects", place.objectsOf]
         : ["sources", place.sourcesOf];
-  return `#${new URLSearchParams([[name, value], ...counts])}`;
+  return `#${new URLSearchParams([[name, value], ...start])}`;
 }
 
-function countIn(text: string | null): number | undefined {
-  const count = text !== null && /^\d+$/.test(text) ? Number(text) : undefined;
-  return Number.isSafeInteger(count) ? count : undefined;
+function numberIn(text: string | null): number | undefined {
+  const number = text !== null && /^\d+$/.test(text) ? Number(text) : undefined;
+  return Number.isSafeInteger(number) ? number : undefined;
 }
 
 export function placeIn(fragment: string): Place | undefined {
@@ -85,9 +85,9 @@ export function placeIn(fragment: string): Place | undefined {
     const link = parameters.get("link");
     return name !== null && link !== null && isLink(link) ? { action, filledField: { name, link } } : { action };
   }
-  const from = countIn(parameters.get("from"));
-  const blobCount = countIn(parameters.get("blobCount"));
-  const start = { ...(from !== undefined && { from }), ...(blobCount !== undefined && { blobCount }) };
+  const from = numberIn(parameters.get("from"));
+  const revision = numberIn(parameters.get("revision"));
+  const start = { ...(from !== undefined && { from }), ...(revision !== undefined && { revision }) };
   const list = parameters.get("list");
   if (list !== null) return { list, ...start };
   if (parameters.get("schemas") === "") return { schemas: "all", ...start };

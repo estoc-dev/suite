@@ -6,12 +6,12 @@ import type { OrderedRowData } from "./ordering.ts";
 import type { Queryable, SnapshotReads } from "./queryable.ts";
 
 export class QueryableSnapshot {
-  readonly blobCount: number;
+  readonly revision: number;
   readonly #reads: SnapshotReads;
 
   constructor(queryable: Queryable, snapshot: Snapshot) {
     this.#reads = queryable.readsAt(snapshot);
-    this.blobCount = snapshot.blobCount;
+    this.revision = snapshot.revision;
   }
 
   /** must: the order the rows come in is no part of what is read; ask for one with `orderedBy`, which gives each row its index. */

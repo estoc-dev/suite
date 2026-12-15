@@ -11,7 +11,7 @@ import { TablesBackend } from "./tables-backend.ts";
  *   does nothing here, and no table is set up before it is read.
  * - must: give `database` a file of its own that no queryable of another store fills, since a row says
  *   which blob of its store it came of.
- * - must: which objects a table holds, where each is placed and how far the table is filled are taken
+ * - must: which objects a table holds, the revision of each and how far the table is filled are taken
  *   from the file and checked against nothing, so the file of the tables is trusted as that of the blobs is.
  * - must: nothing in the file says which code filled it. Where the package comes to keep a table
  *   otherwise under the same definition, delete the file while nothing has it open; a table that is
@@ -31,16 +31,16 @@ export class TableQueryable implements Queryable {
   readsAt(snapshot: Snapshot): SnapshotReads {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
-    const { blobCount } = snapshot;
+    const { revision } = snapshot;
     return {
-      rowsOf: (rows) => this.#rowsAmongFirst(blobCount, rows),
-      rowCountOf: (rows) => this.#backend.rowCountOf(rows, blobCount),
+      rowsOf: (rows) => this.#rowsAtRevision(revision, rows),
+      rowCountOf: (rows) => this.#backend.rowCountOf(rows, revision),
     };
   }
 
-  async #rowsAmongFirst<F extends ValueMap>(blobCount: number, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
+  async #rowsAtRevision<F extends ValueMap>(revision: number, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
     const { rowSchema } = rowsRead;
-    const rows = await this.#backend.rowsOf(rowsRead, blobCount);
+    const rows = await this.#backend.rowsOf(rowsRead, revision);
     return rows.map(({ source, data }) => {
       const row = encodeObject(rowSchema, rowSchema.validate(data));
       if (row.link !== source) throw new Error(`the row kept under ${source} is another object`);

@@ -253,8 +253,8 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     let unreadableMailbox: Link<unknown> | undefined;
     let refusedReadCount = 0;
     const backend = new (class extends BlobsBackend {
-      override hasAmongFirst(...[blobCount, link]: Parameters<BlobsBackend["hasAmongFirst"]>): Promise<boolean> {
-        if (link !== unreadableMailbox) return super.hasAmongFirst(blobCount, link);
+      override hasAtRevision(...[revision, link]: Parameters<BlobsBackend["hasAtRevision"]>): Promise<boolean> {
+        if (link !== unreadableMailbox) return super.hasAtRevision(revision, link);
         refusedReadCount += 1;
         return Promise.reject(new Error("the disk does not answer"));
       }

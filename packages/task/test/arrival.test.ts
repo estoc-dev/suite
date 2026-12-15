@@ -164,12 +164,12 @@ describe("when something came to a user's devices, by the records of a store", (
     expect(await timesIn(await snapshot(), ada.link)).toEqual([]);
   });
 
-  it("is read of a snapshot while the store fails to count its blobs", async () => {
-    let isCountable = true;
+  it("is read of a snapshot while the store fails to give its revision", async () => {
+    let isRevisionGiven = true;
     const backend = new (class extends BlobsBackend {
-      override async blobCount() {
-        if (!isCountable) throw new Error("the count is gone");
-        return super.blobCount();
+      override async revision() {
+        if (!isRevisionGiven) throw new Error("the revision is gone");
+        return super.revision();
       }
     })(memoryDatabase());
     const queryable = new TableQueryable(new Store(backend));
@@ -177,7 +177,7 @@ describe("when something came to a user's devices, by the records of a store", (
     await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
     await queryable.store.commit(writtenObjectsOf([ada.link], 7));
     const snapshotBefore = await snapshotOf(queryable);
-    isCountable = false;
+    isRevisionGiven = false;
 
     expect(await timesIn(snapshotBefore, ada.link)).toEqual([7]);
   });

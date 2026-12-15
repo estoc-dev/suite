@@ -1,4 +1,10 @@
-export { type LinkData, linkSchema, type PlacedBlobData, placedBlobOf, placedBlobSchema } from "./blob-rows.ts";
+export {
+  type CommittedBlobData,
+  committedBlobOf,
+  committedBlobSchema,
+  type LinkData,
+  linkSchema,
+} from "./blob-rows.ts";
 export {
   type Blobs,
   type FieldGiving,
@@ -23,8 +29,8 @@ export { collectionAt } from "./collection-at.ts";
 export type { CollectionQuery } from "./collection-query.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping } from "./groups.ts";
-export type { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
-export { heldBlobs, heldObjects, placedBlobs, recordedStatements } from "./held-collections.ts";
+export type { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
+export { committedBlobs, heldBlobs, heldObjects, recordedStatements } from "./held-collections.ts";
 export {
   type JoinedRowData,
   joinedRowSchema,

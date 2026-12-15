@@ -1,7 +1,7 @@
 import type { Link } from "@estoc/object";
 import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
+import { sqlCommittedBlobs, sqlHeldBlobs } from "./blob-rows.ts";
 import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
@@ -19,7 +19,7 @@ import { sqlRowsUnnested } from "./unnesting.ts";
  * works out apart; under one name, SQLite can choose to work it out once.
  */
 export class Statement {
-  readonly blobCount: number;
+  readonly revision: number;
   readonly functions: FunctionTable;
   readonly #nameOfRows: Sql;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
@@ -27,9 +27,9 @@ export class Statement {
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
   readonly #definitions: Sql[] = [];
 
-  constructor(rows: Blobs, blobCount: number, functions: FunctionTable) {
+  constructor(rows: Blobs, revision: number, functions: FunctionTable) {
     requireReadOfTables(rows);
-    this.blobCount = blobCount;
+    this.revision = revision;
     this.functions = functions;
     this.#nameOfRows = this.nameRows(rows);
   }
@@ -80,8 +80,8 @@ function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
   switch (query.of) {
     case "heldBlobs":
       return sqlHeldBlobs(statement);
-    case "placedBlobs":
-      return sqlPlacedBlobs(statement);
+    case "committedBlobs":
+      return sqlCommittedBlobs(statement);
     case "membersOf":
       return sqlMembersOf(query, collection, statement);
     case "rowsOfFunction":

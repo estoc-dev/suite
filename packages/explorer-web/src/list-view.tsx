@@ -14,12 +14,12 @@ export function ListView(props: {
   source: Source;
   list: ListDescription;
   from: number | undefined;
-  blobCount: number | undefined;
+  revision: number | undefined;
 }) {
   const rowSchema = createMemo(() => readRowSchema(props.source, props.list.rows.link));
-  const page = createMemo(() => readListPage(props.source, props.list, rowSchema(), props.from, props.blobCount));
+  const page = createMemo(() => readListPage(props.source, props.list, rowSchema(), props.from, props.revision));
   const placeAt = (from: number | undefined): ListPlace | undefined =>
-    from === undefined ? undefined : { list: props.list.name, from, blobCount: page().blobCount };
+    from === undefined ? undefined : { list: props.list.name, from, revision: page().revision };
   return (
     <>
       <h1>{props.list.name}</h1>

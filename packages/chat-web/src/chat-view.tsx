@@ -397,7 +397,7 @@ function StartedChat(props: {
   );
 }
 
-export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "blobCountPast">; serviceOrigin: string }) {
+export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revisionPast">; serviceOrigin: string }) {
   const [reading, setReading] = createSignal<ChatReading>();
   const [failure, setFailure] = createSignal<Failure>();
   const [fragment, setFragment] = createSignal(location.hash);
@@ -406,7 +406,7 @@ export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "blob
   // ends last may be of the earlier store.
   async function read(): Promise<ChatReading> {
     const chat = await readChat(props.source);
-    setReading((shown) => (shown !== undefined && shown.blobCount > chat.blobCount ? shown : chat));
+    setReading((shown) => (shown !== undefined && shown.revision > chat.revision ? shown : chat));
     return chat;
   }
 
@@ -419,10 +419,10 @@ export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "blob
   });
 
   async function readAsStoreGrows(): Promise<void> {
-    let { blobCount } = await read();
+    let { revision } = await read();
     while (isShown) {
-      await props.growth.blobCountPast(blobCount);
-      ({ blobCount } = await read());
+      await props.growth.revisionPast(revision);
+      ({ revision } = await read());
     }
   }
   readAsStoreGrows().catch((error: unknown) => {

@@ -17,8 +17,8 @@ describe("a backend of blobs that is closed", () => {
     const link = new Blob(new TextEncoder().encode("input")).link;
     await expect(backend.get(link)).rejects.toThrow();
     await expect(backend.has(link)).rejects.toThrow();
-    await expect(backend.hasAmongFirst(1, link)).rejects.toThrow();
+    await expect(backend.hasAtRevision(1, link)).rejects.toThrow();
     await expect(backend.put(blobsOf("one"))).rejects.toThrow();
-    await expect(backend.blobCount()).rejects.toThrow();
+    await expect(backend.revision()).rejects.toThrow();
   });
 });

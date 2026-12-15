@@ -9,20 +9,20 @@ import {
   sql,
 } from "./sqlite.ts";
 
-/**
- * - why: no blob is deleted, so the first `blobCount` by rowid stay the same whatever is put after them.
- * - must: run it on the connection of the backend whose blobs it is to give.
- */
-export const firstBlobs = (blobCount: number): Sql =>
-  sql`SELECT link, rowid AS place FROM blobs ORDER BY rowid LIMIT ${blobCount}`;
+/** must: run it on the connection of the backend whose blobs it is to give. */
+export const blobsAtRevision = (revision: number): Sql =>
+  sql`SELECT link, revision FROM blobs WHERE revision <= ${revision}`;
 
-const countOfBlobs = sql`SELECT count(*) AS blobCount FROM blobs`;
+const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM blobs`;
 
 function* sqlPutting(blobs: Iterable<Blob<unknown>>): Iterable<Sql> {
-  for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs VALUES (${link}, ${bytes})`;
-  // why: counted in the transaction that puts them, so the count is of the blobs held once these
-  // were put, with none that another connection put since, and a count that fails leaves none put.
-  yield countOfBlobs;
+  for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs (link, bytes) VALUES (${link}, ${bytes})`;
+  // why: numbered once all of them are in, as the first one numbered makes its revision the latest. The latest is
+  // not read ahead of them either, as a transaction that starts by reading may be refused as it comes to write.
+  yield sql`UPDATE blobs SET revision = 1 + (${latestRevision}) WHERE revision IS NULL`;
+  // why: read in the transaction that puts them, so it is of no blob that another connection put since, and a
+  // read that fails leaves none put.
+  yield latestRevision;
 }
 
 /**
@@ -43,7 +43,13 @@ export class BlobsBackend {
       this.#run(sql`PRAGMA busy_timeout = 10000`);
       // why: FULL, the default, leaves the journal's removal unsynced, so a write followed closely by a power loss can be rolled back.
       this.#run(sql`PRAGMA main.synchronous = EXTRA`);
-      this.#run(sql`CREATE TABLE IF NOT EXISTS blobs (link TEXT PRIMARY KEY, bytes BLOB NOT NULL)`);
+      this.#run(sql`
+        CREATE TABLE IF NOT EXISTS blobs (
+          link TEXT PRIMARY KEY,
+          bytes BLOB NOT NULL,
+          revision INTEGER
+        )`);
+      this.#run(sql`CREATE INDEX IF NOT EXISTS blobsByRevision ON blobs (revision)`);
     } catch (error) {
       this.connection.close();
       throw error;
@@ -59,22 +65,23 @@ export class BlobsBackend {
     return this.#run(sql`SELECT 1 FROM blobs WHERE link = ${link}`).length > 0;
   }
 
-  async hasAmongFirst(blobCount: number, link: Link<unknown>): Promise<boolean> {
-    return this.#run(sql`SELECT 1 FROM (${firstBlobs(blobCount)}) WHERE link = ${link}`).length > 0;
+  async hasAtRevision(revision: number, link: Link<unknown>): Promise<boolean> {
+    return this.#run(sql`SELECT 1 FROM (${blobsAtRevision(revision)}) WHERE link = ${link}`).length > 0;
   }
 
   /**
-   * must: give each object after the blobs it links to, but for those the file holds already. A
-   * snapshot takes the blobs listed up to an object to hold its closure, and nothing here checks that
-   * they do.
+   * must: give with each object the blobs it links to, but for those the file holds already. A
+   * snapshot takes the blobs put by its revision to hold the closure of each object among them, and
+   * nothing here checks that they do.
    */
   async put(blobs: Iterable<Blob<unknown>>): Promise<number> {
-    const [counted] = runInTransactionOn(this.connection, sqlPutting(blobs));
-    return counted?.blobCount as number;
+    const [latest] = runInTransactionOn(this.connection, sqlPutting(blobs));
+    return latest?.revision as number;
   }
 
-  async blobCount(): Promise<number> {
-    return this.#blobCount();
+  async revision(): Promise<number> {
+    const [latest] = this.#run(latestRevision);
+    return latest?.revision as number;
   }
 
   close(): void {
@@ -83,10 +90,5 @@ export class BlobsBackend {
 
   #run(statement: Sql): Record<string, SqliteValue>[] {
     return runOn(this.connection, statement);
-  }
-
-  #blobCount(): number {
-    const [counted] = this.#run(countOfBlobs);
-    return counted?.blobCount as number;
   }
 }

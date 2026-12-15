@@ -17,7 +17,7 @@ describe("a page of a set of links", () => {
       links: held.slice(0, 50),
       start: 0,
       linkCount: 120,
-      blobCount: 121,
+      revision: 121,
       next: 50,
     });
   });
@@ -27,7 +27,7 @@ describe("a page of a set of links", () => {
       links: held.slice(70),
       start: 70,
       linkCount: 120,
-      blobCount: 121,
+      revision: 121,
       previous: 20,
     });
     expect(await readLinkSetPage(source, { objectsOf: schema }, 30)).toMatchObject({ previous: 0, next: 80 });
@@ -39,7 +39,7 @@ describe("a page of a set of links", () => {
       links: held.slice(0, 30),
       start: 0,
       linkCount: 30,
-      blobCount: 31,
+      revision: 31,
     });
     expect(sourcesOf.mock.calls).toEqual([[target, 0, 50, undefined]]);
   });
@@ -52,17 +52,17 @@ describe("a page of a set of links", () => {
       links: [schemaHeld],
       start: 0,
       linkCount: 1,
-      blobCount: 1,
+      revision: 1,
     });
     expect(schemas.mock.calls).toEqual([[0, 50, undefined]]);
   });
 
-  it("holds, read at a count of blobs, the links of the set as it was at that count", async () => {
+  it("holds, read at a revision, the links of the set as it was at that revision", async () => {
     expect(await readLinkSetPage(source, { objectsOf: schema }, 50, 81)).toEqual({
       links: held.slice(50, 80),
       start: 50,
       linkCount: 80,
-      blobCount: 81,
+      revision: 81,
       previous: 0,
     });
   });
@@ -72,7 +72,7 @@ describe("a page of a set of links", () => {
       links: [],
       start: 0,
       linkCount: 0,
-      blobCount: 31,
+      revision: 31,
     });
   });
 });

@@ -68,16 +68,16 @@ class StoreReading implements Reading {
 class StoreTasks implements Tasks {
   readonly #queryable: Queryable;
   readonly #clock: () => UnixMilliseconds;
-  readonly #tellBlobCount: (blobCount: number) => void;
+  readonly #tellRevision: (revision: number) => void;
 
   constructor(
     queryable: Queryable,
     clock: () => UnixMilliseconds,
-    tellBlobCount: (blobCount: number) => void = () => {},
+    tellRevision: (revision: number) => void = () => {},
   ) {
     this.#queryable = queryable;
     this.#clock = clock;
-    this.#tellBlobCount = tellBlobCount;
+    this.#tellRevision = tellRevision;
   }
 
   async reading(): Promise<Reading> {
@@ -92,17 +92,17 @@ class StoreTasks implements Tasks {
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
     const { output, batch } = await settledOutcomeOf(task, await this.reading());
-    if (batch !== undefined) this.#tellBlobCount(await this.#queryable.store.commit(batch));
+    if (batch !== undefined) this.#tellRevision(await this.#queryable.store.commit(batch));
     return output;
   }
 }
 
 /**
- * must: `tellBlobCount` does not throw. It is called with the count of blobs the store holds once
+ * must: `tellRevision` does not throw. It is called with the revision the store is at once
  * the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
  */
 export const Tasks: new (
   queryable: Queryable,
   clock: () => UnixMilliseconds,
-  tellBlobCount?: (blobCount: number) => void,
+  tellRevision?: (revision: number) => void,
 ) => Tasks = StoreTasks;

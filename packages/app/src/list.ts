@@ -4,7 +4,7 @@ import type { OrderingField, QueryableSnapshot, Rows } from "@estoc/query";
 export interface RowPage<F extends ValueMap = ValueMap> {
   readonly start: number;
   readonly rowCount: number;
-  readonly blobCount: number;
+  readonly revision: number;
   readonly rows: readonly DataObject<F>[];
 }
 
@@ -42,7 +42,7 @@ export function listOf<F extends ValueMap>(
       const pageRows = await snapshot.rowsInOrderOf(
         rows.orderedBy(...order).rowsWithin("index", range.start, range.end),
       );
-      return { start: range.start, rowCount, blobCount: snapshot.blobCount, rows: pageRows };
+      return { start: range.start, rowCount, revision: snapshot.revision, rows: pageRows };
     },
   };
 }

@@ -138,24 +138,24 @@ describe("a task", () => {
     expect(await textsOfNotesListedIn(await new Tasks(queryable, ticking(2000)).reading())).toEqual(["soup"]);
   });
 
-  it("has the count of blobs the store holds told once its batch is put, and nothing told when it gives no batch", async () => {
+  it("has the revision the store is at told once its batch is put, and nothing told when it gives no batch", async () => {
     const queryable = newQueryable();
-    const toldCounts: number[] = [];
-    const tasks = new Tasks(queryable, ticking(1000), (blobCount) => toldCounts.push(blobCount));
+    const toldRevisions: number[] = [];
+    const tasks = new Tasks(queryable, ticking(1000), (revision) => toldRevisions.push(revision));
     await tasks.run({ outcomeAt: async () => ({ output: "soup" }) });
-    expect(toldCounts).toEqual([]);
+    expect(toldRevisions).toEqual([]);
     await tasks.run(taskWritingNote("soup"));
-    expect(toldCounts).toEqual([(await queryable.store.snapshot()).blobCount]);
+    expect(toldRevisions).toEqual([(await queryable.store.snapshot()).revision]);
   });
 
-  it("tells no count as the store refuses its batch", async () => {
-    const toldCounts: number[] = [];
-    const tasks = new Tasks(newQueryable(), ticking(1000), (blobCount) => toldCounts.push(blobCount));
+  it("tells no revision as the store refuses its batch", async () => {
+    const toldRevisions: number[] = [];
+    const tasks = new Tasks(newQueryable(), ticking(1000), (revision) => toldRevisions.push(revision));
     const run = tasks.run({
       outcomeAt: async () => ({ output: "soup", batch: { roots: [note("soup").link], blobs: [] } }),
     });
     await expect(run).rejects.toThrow(RefusedBatch);
-    expect(toldCounts).toEqual([]);
+    expect(toldRevisions).toEqual([]);
   });
 
   it("has nothing put when it gives no batch", async () => {

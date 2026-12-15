@@ -12,7 +12,13 @@ import {
   taggedObjectOf,
   type ValueMap,
 } from "@estoc/object";
-import { type Blobs, type MemberFunction, type NamedFunction, placedBlobOf, placedBlobSchema } from "@estoc/query";
+import {
+  type Blobs,
+  committedBlobOf,
+  committedBlobSchema,
+  type MemberFunction,
+  type NamedFunction,
+} from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf, rowSchemaOf } from "./columns.ts";
@@ -20,7 +26,6 @@ import { fieldValueOf } from "./field-value.ts";
 
 export interface PutBlob {
   readonly link: Link<unknown>;
-  readonly place: number;
   readonly revision: number;
 }
 
@@ -55,25 +60,24 @@ function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sq
   );
 }
 
-const placedBlobsDefinition = encodeObject(schema("Placed Blobs", {}), {}).link;
+const committedBlobsDefinition = encodeObject(schema("Committed Blobs", {}), {}).link;
 
-const placedBlobsName = tableUnder(placedBlobsDefinition);
+const committedBlobsName = tableUnder(committedBlobsDefinition);
 
-export const placedBlobsTable: FilledTable = {
-  definition: placedBlobsDefinition,
-  name: placedBlobsName,
+export const committedBlobsTable: FilledTable = {
+  definition: committedBlobsDefinition,
+  name: committedBlobsName,
   sqlMaking: sql`
-    CREATE TABLE IF NOT EXISTS ${placedBlobsName} (
-      ${columnOf()} TEXT PRIMARY KEY,
-      revision INTEGER NOT NULL
-      ${columnsOf(placedBlobSchema)}
+    CREATE TABLE IF NOT EXISTS ${committedBlobsName} (
+      ${columnOf()} TEXT PRIMARY KEY
+      ${columnsOf(committedBlobSchema)}
     ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf({ link: blob, place, revision }, reader) {
-    const row = placedBlobOf(await readBlob(reader, blob), place);
+  async sqlKeepingRowsOf({ link: blob, revision }, reader) {
+    const row = committedBlobOf(await readBlob(reader, blob), revision);
     return [
       sql`
-        INSERT OR IGNORE INTO ${placedBlobsName} (${columnOf()}, revision ${columnsOf(placedBlobSchema)})
-        VALUES (${row.link}, ${revision} ${valuesOf(placedBlobSchema, row)})`,
+        INSERT OR IGNORE INTO ${committedBlobsName} (${columnOf()} ${columnsOf(committedBlobSchema)})
+        VALUES (${row.link} ${valuesOf(committedBlobSchema, row)})`,
     ];
   },
 };

@@ -11,7 +11,7 @@ import { TablesBackend } from "./tables-backend.ts";
  *   does nothing here, and no table is set up before it is read.
  * - must: give `database` a file of its own that no queryable of another store fills, since a row says
  *   which blob of its store it came of.
- * - must: which objects a table holds, where each is placed and how far the table is filled are taken
+ * - must: which objects a table holds, the revision of each and how far the table is filled are taken
  *   from the file and checked against nothing, so the file of the tables is trusted as that of the blobs is.
  * - must: nothing in the file says which code filled it. Where the package comes to keep a table
  *   otherwise under the same definition, delete the file while nothing has it open; a table that is

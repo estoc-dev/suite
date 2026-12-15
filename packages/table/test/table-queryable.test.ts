@@ -1,12 +1,12 @@
 import { Blob, type DataObject, encodeObject, LinkValue, readObjectFitting, type ValueMap } from "@estoc/object";
 import {
   ascending,
+  committedBlobs,
   descending,
   FunctionTable,
   heldBlobs,
   heldObjects,
   NamedFunction,
-  placedBlobs,
   type Rows,
   recordedStatements,
   rowsInOrderOf,
@@ -594,14 +594,14 @@ describe("the table of the links that blobs hold", () => {
   });
 });
 
-describe("the table of the blobs held, each beside its place", () => {
-  it("is made as rows of Placed Blob are first read", async () => {
+describe("the table of the blobs held, each beside the revision it was committed at", () => {
+  it("is made as rows of Committed Blob are first read", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     await hold(store, ...varied);
     const snapshot = await store.snapshot();
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await queryable.readsAt(snapshot).rowCountOf(placedBlobs)).toBe(await blobCountAt(queryable, snapshot));
+    expect(await queryable.readsAt(snapshot).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, snapshot));
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 
@@ -617,16 +617,16 @@ describe("the table of the blobs held, each beside its place", () => {
       return blobsRead.mock.calls.length;
     };
 
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(placedBlobs))).toBe(
+    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(committedBlobs))).toBe(
       await blobCountAt(queryable, early),
     );
     const late = await store.snapshotAt(await hold(store, second));
-    expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(placedBlobs))).toBe(
+    expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(committedBlobs))).toBe(
       (await blobCountAt(queryable, late)) - (await blobCountAt(queryable, early)),
     );
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(placedBlobs))).toBe(0);
-    expect(await queryable.readsAt(early).rowCountOf(placedBlobs)).toBe(await blobCountAt(queryable, early));
-    expect(await queryable.readsAt(late).rowCountOf(placedBlobs)).toBe(await blobCountAt(queryable, late));
+    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(committedBlobs))).toBe(0);
+    expect(await queryable.readsAt(early).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, early));
+    expect(await queryable.readsAt(late).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, late));
   });
 });
 

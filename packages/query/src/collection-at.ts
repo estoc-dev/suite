@@ -15,7 +15,7 @@ import type { DataOf } from "@estoc/schema";
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
+import { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
 import {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,
@@ -52,7 +52,7 @@ type ClassesOf<U extends { readonly of: string; readonly object: DataObject }, T
 function implementationsOfCollections(): Implementations<Blobs> {
   const classes: ClassesOf<CollectionQuery, Blobs> = {
     heldBlobs: HeldBlobs,
-    placedBlobs: PlacedBlobs,
+    committedBlobs: CommittedBlobs,
     membersOf: MembersOf,
     rowsOfFunction: RowsOfFunction,
     linkRows: LinkRows,

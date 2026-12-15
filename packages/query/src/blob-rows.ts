@@ -10,24 +10,24 @@ export const linkSchema = schema("Link", { link: link() });
 export type LinkData<T = unknown> = { readonly link: LinkValue<T> };
 
 /**
- * must: a queryable gives a blob under `place` its place in the order that the store was given its blobs, the
- * first at 1. The store tells it, and the bytes do not.
+ * must: a queryable gives a blob under `revision` the first revision of the store that holds it. The store
+ * tells it, and the bytes do not.
  */
-export const placedBlobSchema = schema("Placed Blob", {
+export const committedBlobSchema = schema("Committed Blob", {
   blob: link(),
-  place: integer(),
+  revision: integer(),
   size: integer(),
   schema: optional(link()),
 });
 
-export type PlacedBlobData = DataOf<typeof placedBlobSchema>;
+export type CommittedBlobData = DataOf<typeof committedBlobSchema>;
 
-/** must: `place` is the place of `blob` among the blobs of the store that holds it. */
-export function placedBlobOf(blob: Blob<unknown>, place: number): DataObject<PlacedBlobData> {
+/** must: `revision` is the first revision of the store that holds `blob`. */
+export function committedBlobOf(blob: Blob<unknown>, revision: number): DataObject<CommittedBlobData> {
   const descriptor = taggedObjectOf(blob)?.descriptor;
-  return encodeObject(placedBlobSchema, {
+  return encodeObject(committedBlobSchema, {
     blob: new LinkValue(blob.link),
-    place,
+    revision,
     size: blob.bytes.length,
     ...(descriptor === undefined ? {} : { schema: new LinkValue(descriptor) }),
   });

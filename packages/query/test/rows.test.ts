@@ -21,6 +21,7 @@ import {
   type Blobs,
   type CollectionQuery,
   collectionAt,
+  committedBlobs,
   descending,
   type Grouping,
   type HeldObjectData,
@@ -38,7 +39,6 @@ import {
   type Objects,
   type OrderedRowData,
   orderedRowSchema,
-  placedBlobs,
   type Rows,
   type RowsOrderedBy,
   rowsInIndexOrder,
@@ -1228,7 +1228,7 @@ describe("rows declared", () => {
     });
     return [
       heldBlobs,
-      placedBlobs,
+      committedBlobs,
       heldBlobs.rowsOf(parcel),
       heldBlobs.rowsOfFunction(destinationOfObject),
       heldBlobs.objects(),
@@ -1274,7 +1274,7 @@ describe("rows declared", () => {
 
   it("read no rows where they are the blobs, and the rows that hold the links where they are read at links", () => {
     const links = parcels.blobsLinkedAt("to");
-    expect([heldBlobs.query.dependencies, placedBlobs.query.dependencies]).toEqual([[], []]);
+    expect([heldBlobs.query.dependencies, committedBlobs.query.dependencies]).toEqual([[], []]);
     expect(links.rowsOf(parcel).query.dependencies).toEqual([links]);
     expect(links.rowsOfFunction(destinationOfObject).query.dependencies).toEqual([links]);
     expect(links.objects().query.dependencies).toEqual([links]);

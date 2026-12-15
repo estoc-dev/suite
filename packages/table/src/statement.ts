@@ -1,7 +1,7 @@
 import type { Link } from "@estoc/object";
 import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { sqlHeldBlobs, sqlPlacedBlobs } from "./blob-rows.ts";
+import { sqlCommittedBlobs, sqlHeldBlobs } from "./blob-rows.ts";
 import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
@@ -80,8 +80,8 @@ function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
   switch (query.of) {
     case "heldBlobs":
       return sqlHeldBlobs(statement);
-    case "placedBlobs":
-      return sqlPlacedBlobs(statement);
+    case "committedBlobs":
+      return sqlCommittedBlobs(statement);
     case "membersOf":
       return sqlMembersOf(query, collection, statement);
     case "rowsOfFunction":

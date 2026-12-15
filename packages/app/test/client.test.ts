@@ -17,15 +17,15 @@ import {
 } from "@estoc/object";
 import {
   ascending,
+  committedBlobSchema,
   heldObjectSchema,
   NamedFunction,
-  placedBlobSchema,
   type Queryable,
   QueryableSnapshot,
   recordedStatements,
 } from "@estoc/query";
 import { type DataOf, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, recordSchema } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, expectTypeOf, it, test } from "vitest";
@@ -44,12 +44,20 @@ import {
   queryableOfNote,
 } from "./fixtures.ts";
 
-const placedBlobsIn = (rows: readonly Blob<never>[]) => rows.map((row) => new DataObject(row, placedBlobSchema).data);
+const committedBlobsIn = (rows: readonly Blob<never>[]) =>
+  rows.map((row) => new DataObject(row, committedBlobSchema).data);
 
 const recordedStatementsIn = (rows: readonly Blob<never>[]) =>
   rows.map((row) => new DataObject(row, recordedStatementSchema).data);
 
-const placeFirst = [{ field: "place", isDescending: true }];
+const newestThenBy = (field: string) => [
+  { field: "revision", isDescending: true },
+  { field, isDescending: false },
+];
+
+const blobsByLink = (blobs: readonly Blob<unknown>[]) =>
+  blobs.toSorted((one, other) => (one.link < other.link ? -1 : 1));
+const noteBlobsByLink = blobsByLink(noteBlobs);
 
 const linkPairsIn = (rows: readonly Blob<never>[]) =>
   rows.map((row) => new DataObject(row, heldLinkSchema).data).map(({ target, source }) => [target.link, source.link]);
@@ -80,8 +88,8 @@ describe("a client of a runtime", () => {
     const client = clientOf(await queryableOfNote());
     const ascendingBy = (...fields: readonly string[]) => fields.map((field) => ({ field, isDescending: false }));
     expect(await client.lists()).toEqual([
-      { name: "Records", rows: new LinkValue(recordedStatementSchema.link), order: placeFirst },
-      { name: "Blobs", rows: new LinkValue(placedBlobSchema.link), order: placeFirst },
+      { name: "Records", rows: new LinkValue(recordedStatementSchema.link), order: newestThenBy("statement") },
+      { name: "Blobs", rows: new LinkValue(committedBlobSchema.link), order: newestThenBy("blob") },
       { name: "Objects", rows: new LinkValue(heldObjectSchema.link), order: ascendingBy("schema", "object") },
       { name: "Links", rows: new LinkValue(heldLinkSchema.link), order: ascendingBy("target", "source") },
     ]);
@@ -90,27 +98,26 @@ describe("a client of a runtime", () => {
   it("reads the schema that the rows of a list are written to, though the store does not hold it", async () => {
     const queryable = await queryableOfNote();
     const client = clientOf(queryable);
-    for (const rowSchema of [recordedStatementSchema, placedBlobSchema, heldObjectSchema, heldLinkSchema]) {
+    for (const rowSchema of [recordedStatementSchema, committedBlobSchema, heldObjectSchema, heldLinkSchema]) {
       expect(await queryable.store.get(rowSchema.link)).toBeUndefined();
       expect(await client.get(rowSchema.link)).toMatchObject({ bytes: rowSchema.bytes });
     }
   });
 
-  it("reads a page of Blobs as a row for each blob, the last written first, with its place, its size and the schema it names", async () => {
+  it("reads a page of Blobs as a row for each blob, those of the last commit first, with its revision, its size and the schema it names", async () => {
     const client = clientOf(await queryableOfNote());
     const page = await client.page("Blobs", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 4, revision: 1 });
-    expect(placedBlobsIn(page.rows)).toEqual([
-      { blob: new LinkValue(note.link), place: 4, size: note.bytes.length, schema: new LinkValue(noteSchema.link) },
-      { blob: new LinkValue(image.link), place: 3, size: image.bytes.length },
-      {
-        blob: new LinkValue(noteSchema.link),
-        place: 2,
-        size: noteSchema.bytes.length,
-        schema: new LinkValue(schemaRoot.link),
-      },
-      { blob: new LinkValue(schemaRoot.link), place: 1, size: schemaRoot.bytes.length },
+    const schemaNamedBy = new Map<Blob<unknown>, LinkValue<SchemaObject>>([
+      [note, new LinkValue(noteSchema.link)],
+      [noteSchema, new LinkValue(schemaRoot.link)],
     ]);
+    expect(committedBlobsIn(page.rows)).toEqual(
+      noteBlobsByLink.map((blob) => {
+        const schema = schemaNamedBy.get(blob);
+        return { blob: new LinkValue(blob.link), revision: 1, size: blob.bytes.length, ...(schema && { schema }) };
+      }),
+    );
   });
 
   it.each([
@@ -125,8 +132,9 @@ describe("a client of a runtime", () => {
     const client = clientOf(await queryableOfNote());
     const page = await client.page("Blobs", start, limit);
     expect(page).toMatchObject({ start: pageStart, rowCount: 4, revision: 1 });
-    const links = noteBlobs.map((blob) => blob.link).toReversed();
-    expect(placedBlobsIn(page.rows).map(({ blob }) => blob.link)).toEqual(blobs.map((at) => links[at]));
+    expect(committedBlobsIn(page.rows).map(({ blob }) => blob.link)).toEqual(
+      blobs.map((at) => noteBlobsByLink[at]?.link),
+    );
   });
 
   it("reads a page with the blobs written since the one before", async () => {
@@ -137,7 +145,7 @@ describe("a client of a runtime", () => {
     await queryable.store.commit({ roots: [later.link], blobs: [later] });
     const page = await client.page("Blobs", 0, 1);
     expect(page).toMatchObject({ start: 0, rowCount: 5, revision: 2 });
-    expect(placedBlobsIn(page.rows)).toMatchObject([{ blob: new LinkValue(later.link), place: 5 }]);
+    expect(committedBlobsIn(page.rows)).toMatchObject([{ blob: new LinkValue(later.link), revision: 2 }]);
   });
 
   it("reads a page at the revision of an earlier one as that page, whatever was written since", async () => {
@@ -162,12 +170,13 @@ describe("a client of a runtime", () => {
 
   it("reads a page at a revision from where it starts, as it reads one of all the store holds", async () => {
     const queryable = emptyQueryable();
-    await queryable.store.commit({ roots: [noteSchema.link, image.link], blobs: [...noteSchema.blobs, image] });
+    const earlierBlobs = [...noteSchema.blobs, image];
+    await queryable.store.commit({ roots: [noteSchema.link, image.link], blobs: earlierBlobs });
     await queryable.store.commit({ roots: [note.link], blobs: [note] });
     const client = clientOf(queryable);
     const page = await client.page("Blobs", -2, 1, 1);
     expect(page).toMatchObject({ start: 1, rowCount: 3, revision: 1 });
-    expect(placedBlobsIn(page.rows).map(({ blob }) => blob.link)).toEqual([noteSchema.link]);
+    expect(committedBlobsIn(page.rows).map(({ blob }) => blob.link)).toEqual([blobsByLink(earlierBlobs)[1]?.link]);
     const objectsBeforeNote = await client.page("Objects", 0, 10, 1);
     expect(objectsBeforeNote).toMatchObject({ rowCount: 1, revision: 1 });
   });
@@ -184,7 +193,7 @@ describe("a client of a runtime", () => {
     );
   });
 
-  it("reads a page of Records as a row for each statement recorded, the last recorded first, with its schema and the place of its Record", async () => {
+  it("reads a page of Records as a row for each statement recorded, the last recorded first, with its schema and the revision of its Record", async () => {
     const queryable = await queryableOfNote();
     const first = writtenObjectsOf([note.link], 1);
     const second = writtenObjectsOf([image.link], 2);
@@ -193,32 +202,25 @@ describe("a client of a runtime", () => {
     const client = clientOf(queryable);
     const page = await client.page("Records", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 2, revision: 3 });
-    const placeOfRecord = new Map<Link<unknown>, number>();
-    for (const { blob, place, schema } of placedBlobsIn((await client.page("Blobs", 0, 10)).rows)) {
-      if (schema?.link !== recordSchema.link) continue;
-      const { data } = new DataObject(await readBlob(client, blob.link), recordSchema);
-      placeOfRecord.set(data.object.link, place);
-    }
-    expect(recordedStatementsIn(page.rows)).toEqual(
-      [...second.statements, ...first.statements].map((statement) => ({
+    const rowsAt = (revision: number, statements: Iterable<Link<unknown>> = []) =>
+      Array.from(statements, (statement) => ({
         statement: new LinkValue(statement),
         schema: new LinkValue(writtenObjectSchema.link),
-        place: placeOfRecord.get(statement),
-      })),
-    );
+        revision,
+      }));
+    expect(recordedStatementsIn(page.rows)).toEqual([...rowsAt(3, second.statements), ...rowsAt(2, first.statements)]);
     expectTypeOf(recordedStatementsIn(page.rows))
       .items.toHaveProperty("statement")
       .toEqualTypeOf<LinkValue<TaggedObject>>();
   });
 
-  it("reads a page of Records with a statement held before it was recorded at the place of its Record", async () => {
+  it("reads a page of Records with a statement held before it was recorded at the revision of its Record", async () => {
     const queryable = await queryableOfNote();
     await queryable.store.commit({ statements: [note.link], blobs: [note] });
     const client = clientOf(queryable);
     const page = await client.page("Records", 0, 10);
-    const { rowCount: blobCount } = await client.page("Blobs", 0, 0);
     expect(recordedStatementsIn(page.rows)).toEqual([
-      { statement: new LinkValue(note.link), schema: new LinkValue(noteSchema.link), place: blobCount },
+      { statement: new LinkValue(note.link), schema: new LinkValue(noteSchema.link), revision: 2 },
     ]);
   });
 

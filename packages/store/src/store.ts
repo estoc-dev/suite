@@ -1,10 +1,10 @@
 import { type Blob, blobAt, Closure, type Link, type TaggedObject } from "@estoc/object";
-import { type Batch, hashedBatchWith, hashedBlobs, leavesFirst, recordsOf } from "./batch.ts";
+import { type Batch, blobsReachedFrom, hashedBatchWith, hashedBlobs, recordsOf } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
 
 /**
- * why: a revision and not the links, since an object is put after the blobs it links to or with them, and none
+ * why: a revision and not the links, since an object is put with the blobs it links to or after them, and none
  * is deleted, so the blobs held at a revision stay the same whatever is written after, and hold the closure of
  * each object among them.
  */
@@ -88,7 +88,9 @@ export class StoreOf implements SqliteStore {
   async commit({ roots = [], statements = [], blobs }: Batch): Promise<number> {
     const givenBlobs = hashedBlobs(blobs);
     const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
-    return this.#backend.put(await leavesFirst([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend));
+    return this.#backend.put(
+      await blobsReachedFrom([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend),
+    );
   }
 
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>> {

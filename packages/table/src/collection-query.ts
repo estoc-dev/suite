@@ -36,9 +36,9 @@ function givesBlobsTaken({ of }: MemberFunction): boolean {
 }
 
 /**
- * why: a function is run of an object, and the links of an object, the schema it names and the place of a blob are
- * kept of the blobs a store holds. A row given of others may be of the bytes of one, and nothing tells that a
- * snapshot holds it or its closure.
+ * why: a function is run of an object, and the links of an object, the schema it names and the revision of a
+ * blob are kept of the blobs a store holds. A row given of others may be of the bytes of one, and nothing
+ * tells that a snapshot holds it or its closure.
  */
 function isHeldInBlobs(query: CollectionQuery): boolean {
   if (query.rowsKeptOf !== undefined) return isHeldInBlobs(query.rowsKeptOf.query);
@@ -75,7 +75,7 @@ function linksToBlobsAt(rows: CollectionQuery, field: string): boolean {
       const collectionRead = rows.rows.query.collectionLinkedAt(rows.field);
       return collectionRead !== undefined && linksToBlobsAt(collectionRead.query, field);
     }
-    case "placedBlobs":
+    case "committedBlobs":
     case "rowsOfFunction":
       return true;
     case "rowsJoinedAtLinksOf":

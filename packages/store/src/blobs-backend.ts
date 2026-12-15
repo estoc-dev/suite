@@ -11,7 +11,7 @@ import {
 
 /** must: run it on the connection of the backend whose blobs it is to give. */
 export const blobsAtRevision = (revision: number): Sql =>
-  sql`SELECT link, place, revision FROM blobs WHERE revision <= ${revision}`;
+  sql`SELECT link, revision FROM blobs WHERE revision <= ${revision}`;
 
 const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM blobs`;
 
@@ -45,8 +45,7 @@ export class BlobsBackend {
       this.#run(sql`PRAGMA main.synchronous = EXTRA`);
       this.#run(sql`
         CREATE TABLE IF NOT EXISTS blobs (
-          place INTEGER PRIMARY KEY,
-          link TEXT NOT NULL UNIQUE,
+          link TEXT PRIMARY KEY,
           bytes BLOB NOT NULL,
           revision INTEGER
         )`);

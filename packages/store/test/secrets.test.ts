@@ -2,7 +2,7 @@ import { Blob, type DataObject, encodeObject, type Link, LinkValue, readObject }
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, recordSchema, Store, sendableBlobs } from "../src/index.ts";
-import { linksInOrderIn } from "./blobs-backend.ts";
+import { sortedLinksIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const keySchema = schema("Key", { name: string(), secret: link() });
@@ -39,7 +39,7 @@ describe("a store", () => {
       blobs: [key, secret, ...keySchema.blobs, ...secretSchema.blobs],
     });
     expect((await readObject(store, secret.link, secretSchema)).data.bytes).toEqual(Uint8Array.of(7));
-    expect(await linksInOrderIn(backend)).toContain(secret.link);
+    expect(await sortedLinksIn(backend)).toContain(secret.link);
     expect([...(await store.closure(key.link)).blobs.keys()]).toContain(secret.link);
   });
 

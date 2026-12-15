@@ -9,7 +9,7 @@ import { schema, string } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend, Store } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
-import { blobsOf, describeBlobsBackend, linksInOrderIn, utf8 } from "../blobs-backend.ts";
+import { blobsOf, describeBlobsBackend, sortedLinksIn, sortedLinksOf, utf8 } from "../blobs-backend.ts";
 
 const anything = schema("Anything", { text: string() });
 
@@ -36,7 +36,7 @@ describe("a backend of blobs in a file", () => {
     writer.close();
     const reader = openBlobs(path);
     for (const blob of blobs) expect(await reader.get(blob.link)).toEqual(blob);
-    expect(await linksInOrderIn(reader)).toEqual(blobs.map(({ link }) => link));
+    expect(await sortedLinksIn(reader)).toEqual(sortedLinksOf(blobs));
   });
 
   it("gives what another backend open on the same file puts", async () => {
@@ -45,7 +45,7 @@ describe("a backend of blobs in a file", () => {
     const blobs = blobsOf("one");
     await writer.put(blobs);
     expect(await reader.get(utf8("one").link)).toEqual(utf8("one"));
-    expect(await linksInOrderIn(reader)).toEqual(blobs.map(({ link }) => link));
+    expect(await sortedLinksIn(reader)).toEqual(sortedLinksOf(blobs));
   });
 
   it("gives what each of two backends open on the same file puts a revision of its own", async () => {
@@ -55,7 +55,7 @@ describe("a backend of blobs in a file", () => {
     expect(await other.put(blobsOf("two", "three"))).toBe(2);
     expect(await one.revision()).toBe(2);
     expect(await one.put(blobsOf("three"))).toBe(2);
-    expect(await linksInOrderIn(one, 1)).toEqual([utf8("one").link, utf8("two").link]);
+    expect(await sortedLinksIn(one, 1)).toEqual(sortedLinksOf(blobsOf("one", "two")));
   });
 
   it("puts once another connection has committed what it was writing to the file", async () => {
@@ -80,7 +80,7 @@ describe("a backend of blobs in a file", () => {
     await once(writer, "message");
     const blobs = blobsOf("one");
     await backend.put(blobs);
-    expect(await linksInOrderIn(backend)).toEqual(blobs.map(({ link }) => link));
+    expect(await sortedLinksIn(backend)).toEqual(sortedLinksOf(blobs));
   });
 });
 

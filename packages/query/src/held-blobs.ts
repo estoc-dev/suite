@@ -1,6 +1,6 @@
 import { encodeObject } from "@estoc/object";
 import { type DataOf, schema } from "@estoc/schema";
-import { type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
+import { type CommittedBlobData, committedBlobSchema } from "./blob-rows.ts";
 import { Blobs, Rows } from "./collection.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 
@@ -22,22 +22,22 @@ class HeldBlobs extends CollectionDerivation<DataOf<typeof HeldBlobs.schema>> {
   }
 }
 
-class PlacedBlobs extends CollectionDerivation<DataOf<typeof PlacedBlobs.schema>> {
-  static readonly schema = schema("Placed Blobs", {});
+class CommittedBlobs extends CollectionDerivation<DataOf<typeof CommittedBlobs.schema>> {
+  static readonly schema = schema("Committed Blobs", {});
 
-  static async read(): Promise<Rows<PlacedBlobData>> {
-    return new Rows(new PlacedBlobs(), placedBlobSchema);
+  static async read(): Promise<Rows<CommittedBlobData>> {
+    return new Rows(new CommittedBlobs(), committedBlobSchema);
   }
 
-  readonly of = "placedBlobs";
+  readonly of = "committedBlobs";
 
   protected readonly linkedValues = [];
   readonly dependencies = [];
-  readonly object = encodeObject(PlacedBlobs.schema, {});
+  readonly object = encodeObject(CommittedBlobs.schema, {});
 
   collectionLinkedAt(_field: string): undefined {
     return undefined;
   }
 }
 
-export { HeldBlobs, PlacedBlobs };
+export { CommittedBlobs, HeldBlobs };

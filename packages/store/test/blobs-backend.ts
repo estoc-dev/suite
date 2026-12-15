@@ -1,16 +1,18 @@
 import { Blob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { type BlobsBackend, blobsAtRevision } from "../src/index.ts";
-import { runOn, sql } from "../src/sqlite.ts";
+import { runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 export const blobsOf = (...texts: string[]): Blob<never>[] => texts.map(utf8);
 
-export async function linksInOrderIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
+export const sortedLinksOf = (blobs: readonly Blob<unknown>[]) => blobs.map(({ link }) => link).sort();
+
+export async function sortedLinksIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
   const blobs = blobsAtRevision(revision ?? (await backend.revision()));
-  return runOn(backend.connection, sql`SELECT link FROM (${blobs}) ORDER BY place`).map(
-    ({ link }) => link as Link<unknown>,
-  );
+  return runOn(backend.connection, blobs)
+    .map(({ link }) => link as Link<unknown>)
+    .sort();
 }
 
 function* cutShort<T>(items: Iterable<T>, failure: Error): Iterable<T> {
@@ -33,14 +35,24 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       expect(await backend.has(missingLink)).toBe(false);
     });
 
-    it("gives at a revision the blobs put up to it, each once and in the order they were first put", async () => {
+    it("gives at a revision the blobs put up to it, each once and under the revision it was first put at", async () => {
       const backend = await openNew();
+      const revisionsAt = (revision: number) =>
+        new Map(runOn(backend.connection, blobsAtRevision(revision)).map(({ link, revision }) => [link, revision]));
       const [a, b, c, d] = [utf8("a").link, utf8("b").link, utf8("c").link, utf8("d").link];
       const earlier = await backend.put(blobsOf("a", "b"));
       const later = await backend.put(blobsOf("d", "a", "c"));
-      expect(await linksInOrderIn(backend, 0)).toEqual([]);
-      expect(await linksInOrderIn(backend, earlier)).toEqual([a, b]);
-      expect(await linksInOrderIn(backend, later)).toEqual([a, b, d, c]);
+      expect(await sortedLinksIn(backend, 0)).toEqual([]);
+      expect(await sortedLinksIn(backend, earlier)).toEqual([a, b].sort());
+      expect(await sortedLinksIn(backend, later)).toEqual([a, b, c, d].sort());
+      expect(revisionsAt(later)).toEqual(
+        new Map([
+          [a, earlier],
+          [b, earlier],
+          [c, later],
+          [d, later],
+        ]),
+      );
       for (const link of [a, b]) expect(await backend.hasAtRevision(earlier, link)).toBe(true);
       for (const link of [c, d]) {
         expect(await backend.hasAtRevision(earlier, link)).toBe(false);
@@ -67,13 +79,13 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       expect(await backend.revision()).toBe(0);
     });
 
-    it("gives a blob put after a put that fails partway right after those put before, at the next revision", async () => {
+    it("gives a blob put after a put that fails partway the revision next to that of those put before", async () => {
       const backend = await openNew();
       await backend.put(blobsOf("zero"));
       const failure = new Error("cut short");
       await expect(backend.put(cutShort(blobsOf("one", "two"), failure))).rejects.toBe(failure);
       expect(await backend.put(blobsOf("three"))).toBe(2);
-      expect(await linksInOrderIn(backend)).toEqual([utf8("zero").link, utf8("three").link]);
+      expect(await sortedLinksIn(backend)).toEqual(sortedLinksOf(blobsOf("zero", "three")));
     });
   });
 }

@@ -92,12 +92,9 @@ export class TablesBackend {
   }
 
   #blobsPutBetween(earlierRevision: number, revision: number): PutBlob[] {
-    const blobs = this.#run(
-      sql`SELECT * FROM (${blobsAtRevision(revision)}) WHERE revision > ${earlierRevision} ORDER BY place`,
-    );
+    const blobs = this.#run(sql`SELECT * FROM (${blobsAtRevision(revision)}) WHERE revision > ${earlierRevision}`);
     return blobs.map((blob) => ({
       link: blob.link as Link<unknown>,
-      place: blob.place as number,
       revision: blob.revision as number,
     }));
   }

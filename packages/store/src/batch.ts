@@ -65,46 +65,38 @@ export function hashedBatchWith(
   return { blobs, records: records.map(({ link }) => link) };
 }
 
+interface BatchStep {
+  readonly source?: Link<unknown>;
+  readonly target: Link<unknown>;
+}
+
 /**
  * why: `backend` holds the closure of each object it holds, so a blob that `blobs` leaves out is only
  * asked for there and what it links to is not followed.
  */
-export async function leavesFirst(
+export async function blobsReachedFrom(
   roots: Iterable<Link<unknown>>,
   blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>,
   backend: Pick<BlobsBackend, "has">,
-): Promise<Blob<unknown>[]> {
-  const orderedBlobs = new Map<Link<unknown>, Blob<unknown>>();
+): Promise<Iterable<Blob<unknown>>> {
+  const reachedBlobs = new Map<Link<unknown>, Blob<unknown>>();
   const heldLinks = new Set<Link<unknown>>();
-  const frame = (blob: Blob<unknown>) => ({ blob, links: (taggedObjectOf(blob)?.links ?? [])[Symbol.iterator]() });
-  for (const root of roots) {
-    if (orderedBlobs.has(root)) continue;
-    const rootBlob = blobs.get(root);
-    if (rootBlob === undefined) {
-      if (await backend.has(root)) continue;
-      throw new RefusedBatch(`neither the batch nor the store holds ${root}, which the batch is to keep`);
-    }
-    // why: a link is a hash of its blob, so no blob on the path is in the closure of one after it.
-    const path = [frame(rootBlob)];
-    for (let top = path.at(-1); top !== undefined; top = path.at(-1)) {
-      const next = top.links.next();
-      if (next.done) {
-        orderedBlobs.set(top.blob.link, top.blob);
-        path.pop();
-        continue;
-      }
-      const targetLink = next.value;
-      if (orderedBlobs.has(targetLink) || heldLinks.has(targetLink)) continue;
-      const batchBlob = blobs.get(targetLink);
-      if (batchBlob !== undefined) {
-        path.push(frame(batchBlob));
-        continue;
-      }
-      if (!(await backend.has(targetLink))) {
-        throw new RefusedBatch(`${top.blob.link} links to ${targetLink}, which neither the batch nor the store holds`);
-      }
-      heldLinks.add(targetLink);
+  const steps: BatchStep[] = Array.from(roots, (target) => ({ target }));
+  for (const { source, target } of steps) {
+    if (reachedBlobs.has(target) || heldLinks.has(target)) continue;
+    const blob = blobs.get(target);
+    if (blob !== undefined) {
+      reachedBlobs.set(target, blob);
+      for (const linked of taggedObjectOf(blob)?.links ?? []) steps.push({ source: target, target: linked });
+    } else if (await backend.has(target)) {
+      heldLinks.add(target);
+    } else {
+      throw new RefusedBatch(
+        source === undefined
+          ? `neither the batch nor the store holds ${target}, which the batch is to keep`
+          : `${source} links to ${target}, which neither the batch nor the store holds`,
+      );
     }
   }
-  return [...orderedBlobs.values()];
+  return reachedBlobs.values();
 }

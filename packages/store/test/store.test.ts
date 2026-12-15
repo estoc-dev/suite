@@ -196,24 +196,6 @@ describe("a store", () => {
       [commitment.link, anything.link, schemaRoot.link].sort(),
     );
   });
-
-  it("puts each blob in after the blobs it links to", async () => {
-    let order: Link<unknown>[] = [];
-    const store = newStore(
-      new (class extends BlobsBackend {
-        override put(blobs: Iterable<Blob<unknown>>): Promise<number> {
-          const given = [...blobs];
-          order = given.map(({ link }) => link);
-          return super.put(given);
-        }
-      })(memoryDatabase()),
-    );
-    const image = utf8("an image");
-    const inner = object({ image: new LinkValue(image.link) });
-    const outer = object({ inner: new LinkValue(inner.link) });
-    await store.commit(batchOf([outer], [inner, image, ...anything.blobs]));
-    expect(order).toEqual([schemaRoot.link, anything.link, image.link, inner.link, outer.link]);
-  });
 });
 
 describe("a store just made", () => {

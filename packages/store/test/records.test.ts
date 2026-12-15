@@ -2,7 +2,6 @@ import { Blob, type DataObject, encodeObject, type Link, LinkValue } from "@esto
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, RefusedBatch, recordSchema, Store, sendableBlobs } from "../src/index.ts";
-import { linksInOrderIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -43,17 +42,16 @@ describe("a store given a batch with statements", () => {
     await expect(refusal).rejects.toThrow(`${image.link} is recorded but is not an object`);
   });
 
-  it("writes the Record of each statement after the closure of the statement", async () => {
-    const { backend, store } = sides();
+  it("writes the Record of a statement with the closure of the statement", async () => {
+    const { store } = sides();
     const alice = card("Alice");
     const statement = taken(alice, 1);
     await store.commit(batchOf([statement], [alice, ...cardSchema.blobs, ...takenSchema.blobs]));
     const record = recordOf(statement);
     expect(await store.get(record.link)).toMatchObject({ bytes: record.bytes });
-    const held = await linksInOrderIn(backend);
-    const closure = [...(await store.closure(statement.link)).blobs.keys()];
-    expect(held).toContain(record.link);
-    expect(held.slice(0, held.indexOf(record.link))).toEqual(expect.arrayContaining(closure));
+    const snapshot = await store.snapshot();
+    expect(snapshot.revision).toBe(1);
+    expect([...(await snapshot.closure(record.link)).blobs.keys()]).toContain(alice.link);
   });
 
   it("writes one Record of a statement, however often it is recorded", async () => {
@@ -68,17 +66,17 @@ describe("a store given a batch with statements", () => {
     expect(await backend.has(recordOf(statement).link)).toBe(true);
   });
 
-  it("writes the Records in the order the statements are first recorded, whichever of them it held first", async () => {
-    const { backend, store } = sides();
+  it("writes the Record of a statement at the revision it is first recorded at, however early it held the statement", async () => {
+    const { store } = sides();
     const [alice, bob] = [card("Alice"), card("Bob")];
     await store.commit({ roots: [alice.link, bob.link], blobs: [alice, bob, ...cardSchema.blobs] });
-    await store.commit(batchOf([bob]));
-    await store.commit(batchOf([alice]));
-    await store.commit(batchOf([bob]));
-    const records = (await linksInOrderIn(backend)).filter(
-      (link) => link === recordOf(alice).link || link === recordOf(bob).link,
-    );
-    expect(records).toEqual([recordOf(bob).link, recordOf(alice).link]);
+    const revisionOfBob = await store.commit(batchOf([bob]));
+    const revisionOfAlice = await store.commit(batchOf([alice]));
+    expect(await store.commit(batchOf([bob]))).toBe(revisionOfAlice);
+    const atBob = await store.snapshotAt(revisionOfBob);
+    expect(await atBob.get(recordOf(bob).link)).toBeDefined();
+    expect(await atBob.get(recordOf(alice).link)).toBeUndefined();
+    expect(await (await store.snapshotAt(revisionOfAlice)).get(recordOf(alice).link)).toBeDefined();
   });
 
   it("records a statement it held before", async () => {
@@ -212,7 +210,7 @@ describe("a store given a batch that links to a Record", () => {
     expect(await store.get(shown.link)).toMatchObject({ bytes: shown.bytes });
   });
 
-  it("records a statement together with one that links to its Record, which it writes first", async () => {
+  it("records a statement together with one that links to its Record", async () => {
     const { backend, store } = sides();
     const alice = card("Alice");
     const statement = taken(alice, 1);
@@ -221,9 +219,7 @@ describe("a store given a batch that links to a Record", () => {
     await store.commit(
       batchOf([statement, shown], [alice, ...cardSchema.blobs, ...takenSchema.blobs, ...shownSchema.blobs]),
     );
-    const held = await linksInOrderIn(backend);
-    expect(held).toEqual(expect.arrayContaining([recordOf(shown).link, shown.link]));
-    expect(held.slice(0, held.indexOf(shown.link))).toContain(record.link);
+    for (const { link } of [record, shown, recordOf(shown)]) expect(await backend.has(link)).toBe(true);
   });
 
   it("records a statement that links to a Record it holds", async () => {

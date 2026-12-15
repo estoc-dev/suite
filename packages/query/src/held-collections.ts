@@ -1,7 +1,7 @@
 import { recordSchema } from "@estoc/store";
-import { type PlacedBlobData, placedBlobSchema } from "./blob-rows.ts";
+import { type CommittedBlobData, committedBlobSchema } from "./blob-rows.ts";
 import { Blobs, type Objects, Rows } from "./collection.ts";
-import { HeldBlobs, PlacedBlobs } from "./held-blobs.ts";
+import { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
 
 /**
  * - must: take a blob for a statement of the store only where a Record of the store links to it, as a blob
@@ -15,7 +15,7 @@ export const heldBlobs: Blobs = new Blobs(new HeldBlobs());
  * must: take no blob for an object of the schema it names, nor for one of the store's own, since anyone
  * can send a bundle with any blob in it.
  */
-export const placedBlobs: Rows<PlacedBlobData> = new Rows(new PlacedBlobs(), placedBlobSchema);
+export const committedBlobs: Rows<CommittedBlobData> = new Rows(new CommittedBlobs(), committedBlobSchema);
 
 /**
  * must: take no object for one that fits the schema it names, nor for one of the store's own, since

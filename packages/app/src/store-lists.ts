@@ -1,34 +1,34 @@
 import type { TaggedObject } from "@estoc/object";
-import { ascending, descending, heldBlobs, heldObjects, placedBlobs } from "@estoc/query";
+import { ascending, committedBlobs, descending, heldBlobs, heldObjects } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { recordSchema } from "@estoc/store";
 import { type List, listOf } from "./list.ts";
 
 const heldObjectRows = heldObjects.objectRows();
 
-const placedRecordSchema = schema("Placed Record", { object: link<TaggedObject>(), place: integer() });
+const committedRecordSchema = schema("Committed Record", { object: link<TaggedObject>(), revision: integer() });
 
 export const recordedStatementSchema = schema("Recorded Statement", {
   statement: link<TaggedObject>(),
   schema: link(),
-  place: integer(),
+  revision: integer(),
 });
 
 /**
- * why: each statement is placed where its Record is and not where the statement is, since a statement
- * may be held before the runtime records it, as one a stranger sent.
+ * why: each statement is given the revision of its Record and not its own, since a statement may be held
+ * before the runtime records it, as one a stranger sent.
  */
-const recordedStatementRows = placedBlobs
+const recordedStatementRows = committedBlobs
   .rowsJoinedAt("blob", heldBlobs.rowsOf(recordSchema))
-  .rowsTaking(placedRecordSchema, (taking) => [
+  .rowsTaking(committedRecordSchema, (taking) => [
     taking.fieldAt("object", "right", "object"),
-    taking.fieldAt("place", "left", "place"),
+    taking.fieldAt("revision", "left", "revision"),
   ])
   .rowsJoinedWhere(heldObjectRows, (sides) => [sides.same("object", "object")])
   .rowsTaking(recordedStatementSchema, (taking) => [
     taking.fieldAt("statement", "left", "object"),
     taking.fieldAt("schema", "right", "schema"),
-    taking.fieldAt("place", "left", "place"),
+    taking.fieldAt("revision", "left", "revision"),
   ]);
 
 export const heldLinkSchema = schema("Held Link", { target: link(), source: link() });
@@ -41,8 +41,8 @@ export const heldLinks = heldObjectRows
   ]);
 
 export const storeLists: readonly List[] = [
-  listOf(recordedStatementRows, "Records", [descending("place")]),
-  listOf(placedBlobs, "Blobs", [descending("place")]),
+  listOf(recordedStatementRows, "Records", [descending("revision"), ascending("statement")]),
+  listOf(committedBlobs, "Blobs", [descending("revision"), ascending("blob")]),
   listOf(heldObjectRows, "Objects", [ascending("schema"), ascending("object")]),
   listOf(heldLinks, "Links", [ascending("target"), ascending("source")]),
 ];

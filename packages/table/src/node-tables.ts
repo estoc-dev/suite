@@ -81,13 +81,13 @@ class RegroupedTable extends NodeTable {
   }
 
   sqlUpdating(statementReading: StatementReading, filledRevision: number | undefined): Iterable<Sql> {
-    const { grouping, given } = this.#query;
+    const { grouping, membersGiven } = this.#query;
     const { rows: rowsGrouped, field } = grouping.query;
     const keptKey = quoted("group");
     const sqlRowsGiven = (sqlRowsInPlaceOf?: (rows: Blobs) => Sql | undefined): Sql => {
       const statement = statementReading(this.rows, 0, sqlRowsInPlaceOf);
       const columns = [...this.#columns, sql`${statement.keyColumnOf(grouping)} AS ${keptKey}`];
-      return statement.sqlReading(joined(columns, ", "), given);
+      return statement.sqlReading(joined(columns, ", "), membersGiven);
     };
     if (filledRevision === undefined) {
       const indexName = sql`tables.${quoted(`${this.definition} groups`)}`;
@@ -158,7 +158,7 @@ export const growingTableOf = (rows: Blobs): NodeTable | undefined =>
 function isReadOfGroupAlone(dependency: Blobs | Grouping, grouping: Grouping): boolean {
   const { query } = dependency;
   if (query.of === "rowsOfGroup" && isGroupAmong([grouping], query.grouping)) return true;
-  const dependencies: readonly (Blobs | Grouping)[] = query.dependencies;
+  const { dependencies } = query;
   return dependencies.length > 0 && dependencies.every((each) => isReadOfGroupAlone(each, grouping));
 }
 
@@ -169,8 +169,8 @@ function isReadOfGroupAlone(dependency: Blobs | Grouping, grouping: Grouping): b
 export function regroupedTableOf(rows: Blobs): NodeTable | undefined {
   const { query } = rows;
   if (query.of !== "rowsOfEachGroup") return undefined;
-  const { grouping, given } = query;
-  return isEachRowGivenOfOneBlob(grouping.query.rows) && isReadOfGroupAlone(given, grouping)
+  const { grouping, membersGiven } = query;
+  return isEachRowGivenOfOneBlob(grouping.query.rows) && isReadOfGroupAlone(membersGiven, grouping)
     ? new RegroupedTable(rows, query)
     : undefined;
 }

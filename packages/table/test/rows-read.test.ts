@@ -28,7 +28,7 @@ describe("where each collection that reads no group has a table of its rows that
   describeRowsRead();
 });
 
-describe("where each collection that reads no group has a table of its rows, which grows where it can", () => {
+describe("where each collection that reads no group has a table of its rows, which is not rebuilt where it need not be", () => {
   beforeEach(() => {
     vi.mocked(tableOf).mockImplementation(updatedTableOfEachThatCan);
   });

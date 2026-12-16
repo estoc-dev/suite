@@ -43,12 +43,15 @@ const record = async (store: Store, ...statedNotes: readonly Note[]): Promise<Sn
     }),
   );
 
-const latestOfEachThread = notes.groupedBy("thread").rowsOfEachGroup((group) =>
+const latestNoteOf = (group: Rows<DataOf<typeof note>>) =>
   group
     .orderedBy(descending("at"))
     .rowsWithin("index", 0, 1)
-    .rowsTaking(note, (taking) => [taking.fieldAt("thread", "row", "thread"), taking.fieldAt("at", "row", "at")]),
-);
+    .rowsTaking(note, (taking) => [taking.fieldAt("thread", "row", "thread"), taking.fieldAt("at", "row", "at")]);
+
+const latestOfEachThread = notes.groupedBy("thread").rowsOfEachGroup(latestNoteOf);
+
+const latestWhereAtOne = notes.groupedBy("thread").rowsOfEachGroup((group) => latestNoteOf(group).rowsWhere("at", 1));
 
 const moment = schema("Moment", { at: integer() });
 
@@ -200,6 +203,16 @@ describe("the table of what is given of each group of rows that are each given o
     emptyTableOn(store, regroupedTableOf(latestOfEachThread) as NodeTable);
     const late = await hold(store, noteIn(one, 2));
     expect(await rowsReadOf(queryable, late, latestOfEachThread)).toEqual([noteIn(one, 2).link]);
+  });
+
+  it("leaves out the row of a group that gives none any more", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const early = await hold(store, noteIn(one, 1), noteIn(other, 1));
+    expect(await rowsReadOf(queryable, early, latestWhereAtOne)).toEqual(linksOf([noteIn(one, 1), noteIn(other, 1)]));
+    const late = await hold(store, noteIn(one, 2));
+    expect(await rowsReadOf(queryable, late, latestWhereAtOne)).toEqual([noteIn(other, 1).link]);
+    expect(await queryable.readsAt(late).rowCountOf(latestWhereAtOne)).toBe(1);
   });
 
   it("keeps a row that two groups gave where one of them still gives it", async () => {

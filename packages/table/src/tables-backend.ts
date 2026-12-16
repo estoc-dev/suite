@@ -37,7 +37,10 @@ function* sqlStartingByWriting(statements: Iterable<Sql>): Iterable<Sql> {
   yield* statements;
 }
 
-/** why: rows that read a group are told beside its key under a name that the statement gives it, so no table holds them. */
+/**
+ * why: a collection that still reads a group has no table of its own, as its rows are told beside the key of the
+ * group, under a name that each statement gives.
+ */
 const nodeTableOf = (rows: Blobs): NodeTable | undefined =>
   rows.query.groupsRead.length === 0 ? tableOf(rows) : undefined;
 

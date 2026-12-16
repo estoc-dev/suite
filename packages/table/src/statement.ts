@@ -57,7 +57,7 @@ export class Statement {
   }
 
   sqlReading(columns: Sql, rows: Blobs = this.#rows): Sql {
-    const nameOfRows = this.nameRows(rows);
+    const { name: nameOfRows } = this.#namedRows.get(rows.query.object.link) as NamedRows;
     const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} AS (${definition})`);
     return sql`WITH ${joined(definitions, ", ")} SELECT ${columns} FROM ${nameOfRows}`;
   }
@@ -117,7 +117,7 @@ function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
         statement,
       );
     case "rowsOfEachGroup":
-      return sqlRowsPutTogether(query, collection, [statement.nameRows(query.given)], statement);
+      return sqlRowsPutTogether(query, collection, [statement.nameRows(query.membersGiven)], statement);
     case "rowsTaking":
       return sqlLinked(collection, sqlRowsTaken(query, statement));
     case "rowsJoinedAt":

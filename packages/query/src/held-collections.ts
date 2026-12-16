@@ -12,14 +12,16 @@ import { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
 export const heldBlobs: Blobs = new Blobs(new HeldBlobs());
 
 /**
- * must: take no blob for an object of the schema it names, nor for one of the store's own, since anyone
- * can send a bundle with any blob in it.
+ * must: validate a blob against the schema expected before its fields are used, as the link under `schema` is
+ * only what its bytes name, and anyone can send a bundle with any blob in it. Look for a Record that links to
+ * it before it is taken for a statement of the store.
  */
 export const committedBlobs: Rows<CommittedBlobData> = new Rows(new CommittedBlobs(), committedBlobSchema);
 
 /**
- * must: take no object for one that fits the schema it names, nor for one of the store's own, since
- * anyone can send a bundle with an object of any schema in it.
+ * must: validate an object against the schema expected before its fields are used, as its descriptor is only
+ * what its bytes name, and anyone can send a bundle with any object in it. Look for a Record that links to it
+ * before it is taken for a statement of the store.
  */
 export const heldObjects: Objects = heldBlobs.objects();
 

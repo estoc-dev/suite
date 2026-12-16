@@ -341,9 +341,9 @@ describe("the rows a function gives of each member", () => {
   const destinationOfObject = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
 
   it("are of the schema that the function gives rows of, which the types say", () => {
-    const given = heldBlobs.rowsOfFunction(destinationOfObject);
-    expect(given.rowSchema).toBe(destination);
-    expectTypeOf(given).toEqualTypeOf<Rows<DataOf<typeof destination>>>();
+    const destinationsGiven = heldBlobs.rowsOfFunction(destinationOfObject);
+    expect(destinationsGiven.rowSchema).toBe(destination);
+    expectTypeOf(destinationsGiven).toEqualTypeOf<Rows<DataOf<typeof destination>>>();
   });
 
   it("are told by the name of the function, and the query holds nothing else of it", () => {
@@ -366,12 +366,16 @@ describe("the rows a function gives of each member", () => {
   });
 
   it("are rows as those of a schema are: compared, taken of, joined and put together, which the types take", () => {
-    const given = heldBlobs.rowsOfFunction(destinationOfObject);
-    expectTypeOf(given.rowsWhere("to", new LinkValue(parcel.link)).union(destinations)).toEqualTypeOf(destinations);
-    expectTypeOf(given.rowsJoinedAt("to", parcels)).toEqualTypeOf<
+    const destinationsGiven = heldBlobs.rowsOfFunction(destinationOfObject);
+    expectTypeOf(destinationsGiven.rowsWhere("to", new LinkValue(parcel.link)).union(destinations)).toEqualTypeOf(
+      destinations,
+    );
+    expectTypeOf(destinationsGiven.rowsJoinedAt("to", parcels)).toEqualTypeOf<
       Rows<JoinedRowData<DataOf<typeof destination>, Parcel>>
     >();
-    expect(given.rowsTaking(destination, (taking) => [taking.field("to", "to")]).rowSchema).toBe(destination);
+    expect(destinationsGiven.rowsTaking(destination, (taking) => [taking.field("to", "to")]).rowSchema).toBe(
+      destination,
+    );
   });
 });
 
@@ -1308,32 +1312,32 @@ describe("rows declared", () => {
   });
 
   it("read the grouping where they are those of a group, and the grouping and what is given of each group where they are given of each", () => {
-    const given: Rows<DataOf<typeof parcel>>[] = [];
+    const rowsWithinGroup: Rows<DataOf<typeof parcel>>[] = [];
     const grouping = light.groupedBy("to");
     const ofEach = grouping.rowsOfEachGroup((group) => {
-      const kept = group.rowsWhere("at", 1);
-      given.push(group, kept);
-      return kept;
+      const keptRows = group.rowsWhere("at", 1);
+      rowsWithinGroup.push(group, keptRows);
+      return keptRows;
     });
-    const [group, kept] = given;
+    const [group, keptRows] = rowsWithinGroup;
     expect(grouping.query.dependencies).toEqual([light]);
     expect(group?.query.dependencies).toEqual([grouping]);
     expect(ofEach.query.dependencies).toHaveLength(2);
-    expect(new Set(ofEach.query.dependencies)).toEqual(new Set([grouping, kept]));
+    expect(new Set(ofEach.query.dependencies)).toEqual(new Set([grouping, keptRows]));
   });
 
   it("read a group of each grouping whose rows they read once, and not of the grouping that they are given of each group of", () => {
     const groupings: Grouping[] = [];
-    const given: Rows<DataOf<typeof parcel>>[] = [];
+    const rowsWithinGroup: Rows<DataOf<typeof parcel>>[] = [];
     const grouping = light.groupedBy("to");
     const ofEach = grouping.rowsOfEachGroup((outer) => {
       const groupingWithin = outer.groupedBy("at");
       const inner = groupingWithin.rowsOfEachGroup((group) => group.rowsWhere("at", 1).union(group));
       groupings.push(groupingWithin);
-      given.push(outer, inner);
+      rowsWithinGroup.push(outer, inner);
       return inner;
     });
-    const [outer, inner] = given;
+    const [outer, inner] = rowsWithinGroup;
     const [groupingWithin] = groupings;
     expect(light.query.groupsRead).toEqual([]);
     expect(grouping.query.groupsRead).toEqual([]);
@@ -1349,15 +1353,15 @@ describe("rows declared", () => {
       groups.push(group);
       return group;
     });
-    for (const kept of [
+    for (const rows of [
       parcels.rowsWhere("at", 1),
       parcels.rowsWithin("at", 0, 9),
       parcels.rowsAtMost("at", "at"),
       parcels.rowsLacking("weight"),
       ...groups,
     ])
-      expect(kept.query.rowsKeptOf).toBe(parcels);
-    for (const given of [
+      expect(rows.query.rowsKeptOf).toBe(parcels);
+    for (const rows of [
       parcels,
       ofEach,
       parcels.union(light),
@@ -1370,7 +1374,7 @@ describe("rows declared", () => {
         taking.field("from", "from"),
       ]),
     ])
-      expect(given.query.rowsKeptOf).toBeUndefined();
+      expect(rows.query.rowsKeptOf).toBeUndefined();
     expect(parcels.orderedBy(ascending("at")).query.rowsKeptOf).toBeUndefined();
   });
 
@@ -1414,18 +1418,18 @@ describe("rows declared", () => {
       const blobs = new Map<Link<unknown>, Blob<unknown>>([...query.blobs, ...others].map((blob) => [blob.link, blob]));
       expect(query.blobs).toHaveLength(blobs.size - others.length);
       const closure = await Closure.readFrom(blobs, query.object.link);
-      return { given: [...blobs.keys()].toSorted(), held: [...closure.blobs.keys()].toSorted() };
+      return { linksGiven: [...blobs.keys()].toSorted(), linksInClosure: [...closure.blobs.keys()].toSorted() };
     };
-    const { given, held } = await closureOf(firstReceiptOfEach);
-    expect(held).toEqual(given);
-    expect(given).toEqual(expect.arrayContaining([parcel.link, receipt.link, moment.link, destination.link]));
-    expect(given).not.toContain(joinedRowSchema.link);
+    const { linksGiven, linksInClosure } = await closureOf(firstReceiptOfEach);
+    expect(linksInClosure).toEqual(linksGiven);
+    expect(linksGiven).toEqual(expect.arrayContaining([parcel.link, receipt.link, moment.link, destination.link]));
+    expect(linksGiven).not.toContain(joinedRowSchema.link);
 
     const there = new Blob(new TextEncoder().encode("there"));
     const toThere = parcels.rowsWhere("to", new LinkValue(there.link));
     await expect(closureOf(toThere)).rejects.toThrow(`no blob is given for ${there.link}`);
     const withThere = await closureOf(toThere, there);
-    expect(withThere.held).toEqual(withThere.given);
+    expect(withThere.linksInClosure).toEqual(withThere.linksGiven);
   });
 
   describe("at a link", () => {
@@ -1478,6 +1482,17 @@ describe("rows declared", () => {
           query.blobs.map((blob) => blob.link).toSorted(),
         );
       }
+    });
+
+    it("read one group where the rows of a group are joined with themselves, and none once given of each group", async () => {
+      const { query } = parcels
+        .groupedBy("to")
+        .rowsOfEachGroup((group) => group.rowsJoinedWhere(group, (sides) => [sides.same("at", "at")]));
+      const read = await collectionAt(readerOf(...query.blobs), query.object.link);
+      assert(read.query.of === "rowsOfEachGroup");
+      const { grouping, membersGiven } = read.query;
+      expect(membersGiven.query.groupsRead.map(linkTo)).toEqual([linkTo(grouping)]);
+      expect(read.query.groupsRead).toEqual([]);
     });
 
     it("are refused at a blob that is no object of a schema that declares rows, and at a link to no blob at hand", async () => {

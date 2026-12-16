@@ -569,7 +569,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     const revisionOf = (rows: readonly DataObject<CommittedBlobData>[], { link }: { readonly link: Link<unknown> }) =>
       rows.find(({ data }) => data.blob.link === link)?.data.revision;
 
-    it("are a row of Committed Blob for each blob held, which holds its revision, its size and the schema its bytes name", async () => {
+    it("are a row of Committed Blob for each blob held, which holds its revision, its size and, under `schema`, the descriptor of its bytes", async () => {
       const store = newStore();
       const sent = parcelOf({ at: 1 });
       await hold(store, sent);
@@ -646,8 +646,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
-  describe("the objects held, each beside the schema it names", () => {
-    it("are each blob held whose bytes name a schema, and none of the others, and a row of Held Object tells the schema of each", async () => {
+  describe("the objects held, each beside its descriptor", () => {
+    it("are each blob held whose bytes hold a descriptor, and none of the others, and a row of Held Object tells the descriptor of each under `schema`", async () => {
       const store = newStore();
       const sent = parcelOf({ at: 1 });
       await hold(store, sent);
@@ -1835,7 +1835,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     const rowsJoinedAtClosureOf = async (store: Store, left: DataObject, linked: { readonly link: Link<unknown> }) =>
       [...(await store.closure(linked.link)).blobs.keys()].map((link) => joinedRowOf(left, { link }));
 
-    it("are a joined row for each link that the blob linked to holds, that of its schema among them, and none of a blob that is no object", async () => {
+    it("are a joined row for each link that the blob linked to holds, its descriptor among them, and none of a blob that is no object", async () => {
       const { snapshot, queryable } = await receiptStore();
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofLinks))).toEqual(
         sortedLinksOf(rowsJoinedAtLinks),

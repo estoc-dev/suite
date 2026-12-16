@@ -16,6 +16,11 @@ const entries = heldBlobs.rowsOf(entry);
 const entryAt = (at: number) => encodeObject(entry, { at });
 const entriesInOrder = entries.orderedBy(ascending("at"));
 
+const firstOfEachNumber = entries
+  .groupedBy("at")
+  .rowsOfEachGroup((group) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1).blobsLinkedAt("row"))
+  .rowsOf(entry);
+
 async function makeFolder(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "tables-"));
   onTestFinished(() => rm(folder, { recursive: true }));
@@ -43,6 +48,27 @@ const write = (store: Store, ...ats: readonly number[]) =>
     roots: ats.map((at) => entryAt(at).link),
     blobs: [...ats.map(entryAt), ...entry.blobs],
   });
+
+/** why: on another thread, as what waits for the write holds the one it is on. */
+async function startWritingElsewhere(folder: string): Promise<void> {
+  const writer = new Worker(
+    `
+      const { DatabaseSync } = require("node:sqlite");
+      const { parentPort, workerData } = require("node:worker_threads");
+      const database = new DatabaseSync(workerData.path);
+      database.exec("BEGIN IMMEDIATE; INSERT INTO filled VALUES ('of another', 0)");
+      parentPort.postMessage("writing");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+      database.exec("COMMIT");
+      database.close();
+    `,
+    { eval: true, workerData: { path: join(folder, "tables.db") } },
+  );
+  onTestFinished(async () => {
+    await writer.terminate();
+  });
+  await once(writer, "message");
+}
 
 describe("a table kept in a file", () => {
   it("holds what it was filled with once the file is opened again, and is filled with what was written since", async () => {
@@ -72,25 +98,31 @@ describe("a table kept in a file", () => {
     await queryable.readsAt(await store.snapshot()).rowsOf(entries);
     await write(store, 2);
 
-    const writer = new Worker(
-      `
-        const { DatabaseSync } = require("node:sqlite");
-        const { parentPort, workerData } = require("node:worker_threads");
-        const database = new DatabaseSync(workerData.path);
-        database.exec("BEGIN IMMEDIATE; INSERT INTO filled VALUES ('of another', 0)");
-        parentPort.postMessage("writing");
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
-        database.exec("COMMIT");
-        database.close();
-      `,
-      { eval: true, workerData: { path: join(folder, "tables.db") } },
-    );
-    onTestFinished(async () => {
-      await writer.terminate();
-    });
-    await once(writer, "message");
+    await startWritingElsewhere(folder);
 
     const rows = await rowsInOrderOf(queryable.readsAt(await store.snapshot()), entriesInOrder);
     expect(rows.map(({ link }) => link)).toEqual([entryAt(1).link, entryAt(2).link]);
+  });
+
+  it("is rebuilt of the rows given of each group once another connection has committed what it was writing to the file", async () => {
+    const folder = await makeFolder();
+    const { store, queryable } = openUntilFinishedIn(folder);
+    await write(store, 1, 2);
+    const reads = queryable.readsAt(await store.snapshot());
+    await reads.rowsOf(entries);
+    await startWritingElsewhere(folder);
+
+    expect(await reads.rowCountOf(firstOfEachNumber)).toBe(2);
+  });
+
+  it("gives each connection the rows of the snapshot it reads, also where another has filled it past that", async () => {
+    const folder = await makeFolder();
+    const [first, second] = [openUntilFinishedIn(folder), openUntilFinishedIn(folder)];
+    await write(first.store, 1);
+    const early = first.queryable.readsAt(await first.store.snapshot());
+    expect(await early.rowCountOf(firstOfEachNumber)).toBe(1);
+    await write(second.store, 2);
+    expect(await second.queryable.readsAt(await second.store.snapshot()).rowCountOf(firstOfEachNumber)).toBe(2);
+    expect(await early.rowCountOf(firstOfEachNumber)).toBe(1);
   });
 });

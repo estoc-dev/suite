@@ -12,6 +12,7 @@ import {
 } from "@estoc/store/sqlite";
 import { columnNameOf } from "./columns.ts";
 import type { FilledTable, PutBlob } from "./filled-tables.ts";
+import { type NodeTable, tableOf } from "./node-tables.ts";
 import { dataOf, defineLinkFunctionOn } from "./row-link.ts";
 import { Statement } from "./statement.ts";
 
@@ -25,19 +26,20 @@ const rowOf = (rowSchema: SchemaObject, kept: Record<string, SqliteValue>): Row 
   data: dataOf(rowSchema, kept),
 });
 
-function* sqlFilling(
-  { definition, sqlMaking }: FilledTable,
-  revision: number,
-  sqlKeepingRows: Iterable<Sql>,
-): Iterable<Sql> {
-  // why: the revision goes first, so the transaction starts by writing and waits for another connection that
-  // is writing to the file; one that starts by reading is refused as it comes to write.
-  yield sql`
-    INSERT INTO tables.filled VALUES (${definition}, ${revision})
-    ON CONFLICT (definition) DO UPDATE SET revision = max(revision, excluded.revision)`;
-  yield sqlMaking;
-  yield* sqlKeepingRows;
+const sqlNotingFilled = (definition: Link<unknown>, revision: number): Sql => sql`
+  INSERT INTO tables.filled VALUES (${definition}, ${revision})
+  ON CONFLICT (definition) DO UPDATE SET revision = max(revision, excluded.revision)`;
+
+function* sqlStartingByWriting(statements: Iterable<Sql>): Iterable<Sql> {
+  // why: a transaction that starts by writing waits for another connection that is writing to the file, and one
+  // that starts by reading may be refused as it comes to write.
+  yield sql`DELETE FROM tables.filled WHERE false`;
+  yield* statements;
 }
+
+/** why: rows that read a group are told beside its key under a name that the statement gives it, so no table holds them. */
+const nodeTableOf = (rows: Blobs): NodeTable | undefined =>
+  rows.query.groupsRead.length === 0 ? tableOf(rows) : undefined;
 
 export class TablesBackend {
   readonly #store: SqliteStore;
@@ -67,9 +69,9 @@ export class TablesBackend {
   }
 
   async #read(rows: Blobs, revision: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
-    const statement = new Statement(rows, revision, this.#functions);
+    const statement = new Statement(rows, revision, this.#functions, () => undefined);
     for (const table of statement.tables) await this.#fill(table, revision);
-    return this.#run(statement.sqlReading(columns));
+    return this.#runInTransaction(this.#sqlReading(statement.rowsDependenciesFirst, rows, revision, columns));
   }
 
   /**
@@ -78,15 +80,41 @@ export class TablesBackend {
    * that fill the same table leave it whole.
    */
   async #fill(table: FilledTable, revision: number): Promise<void> {
-    const filledRevision = this.#revisionFilledOf(table);
+    const filledRevision = this.#revisionFilledOf(table.definition);
     if (filledRevision !== undefined && filledRevision >= revision) return;
     const sqlKeepingEach: Sql[][] = [];
     for (const blob of this.#blobsPutBetween(filledRevision ?? 0, revision))
       sqlKeepingEach.push(await table.sqlKeepingRowsOf(blob, this.#store));
-    runInTransactionOn(this.#store.connection, sqlFilling(table, revision, sqlKeepingEach.flat()));
+    this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat(), sqlNotingFilled(table.definition, revision)]);
   }
 
-  #revisionFilledOf({ definition }: FilledTable): number | undefined {
+  /** why: read in the transaction that updates the tables, so no other connection takes one past the revision between. */
+  *#sqlReading(dependenciesFirst: readonly Blobs[], rows: Blobs, revision: number, columns: Sql): Iterable<Sql> {
+    for (const each of dependenciesFirst) yield* this.#sqlUpdatingTableOf(each, revision);
+    yield this.#statementReadingTables(rows, revision).sqlReading(columns);
+  }
+
+  *#sqlUpdatingTableOf(rows: Blobs, revision: number): Iterable<Sql> {
+    const table = nodeTableOf(rows);
+    if (table === undefined) return;
+    const filledRevision = this.#revisionFilledOf(table.definition);
+    if (filledRevision !== undefined && filledRevision >= revision) return;
+    yield* table.sqlUpdating(this.#statementReadingTables(rows, revision).sqlReading(sql`*`));
+    yield sqlNotingFilled(table.definition, revision);
+  }
+
+  #statementReadingTables(rows: Blobs, revision: number): Statement {
+    return new Statement(rows, revision, this.#functions, (each) => this.#sqlKeptRowsOf(each, revision));
+  }
+
+  #sqlKeptRowsOf(rows: Blobs, revision: number): Sql | undefined {
+    const table = nodeTableOf(rows);
+    if (table === undefined) return undefined;
+    const filledRevision = this.#revisionFilledOf(table.definition);
+    return filledRevision === undefined ? undefined : table.sqlRowsAt(revision, filledRevision);
+  }
+
+  #revisionFilledOf(definition: Link<unknown>): number | undefined {
     const [filled] = this.#run(sql`SELECT revision FROM tables.filled WHERE definition = ${definition}`);
     return filled?.revision as number | undefined;
   }
@@ -97,6 +125,10 @@ export class TablesBackend {
       link: blob.link as Link<unknown>,
       revision: blob.revision as number,
     }));
+  }
+
+  #runInTransaction(statements: Iterable<Sql>): Record<string, SqliteValue>[] {
+    return runInTransactionOn(this.#store.connection, sqlStartingByWriting(statements));
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

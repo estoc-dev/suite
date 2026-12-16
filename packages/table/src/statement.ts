@@ -13,24 +13,32 @@ import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collecti
 import { sqlMembersLinkedAt, sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
 
-/**
- * why: the rows of each link in the query are written once, at the head of the statement, and the places
- * reading them go by their name. Written into each place, the statement would hold a copy for each, which SQLite
- * works out apart; under one name, SQLite can choose to work it out once.
- */
+interface NamedRows {
+  readonly rows: Blobs;
+  readonly name: Sql;
+  readonly definition: Sql;
+}
+
+/** why: a collection read in several places is named once, so SQLite can work its rows out once for all of them. */
 export class Statement {
   readonly revision: number;
   readonly functions: FunctionTable;
+  readonly #sqlKeptRowsOf: (rows: Blobs) => Sql | undefined;
   readonly #nameOfRows: Sql;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
-  readonly #names = new Map<Link<unknown>, Sql>();
+  readonly #namedRows = new Map<Link<unknown>, NamedRows>();
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
-  readonly #definitions: Sql[] = [];
 
-  constructor(rows: Blobs, revision: number, functions: FunctionTable) {
+  constructor(
+    rows: Blobs,
+    revision: number,
+    functions: FunctionTable,
+    sqlKeptRowsOf: (rows: Blobs) => Sql | undefined,
+  ) {
     requireReadOfTables(rows);
     this.revision = revision;
     this.functions = functions;
+    this.#sqlKeptRowsOf = sqlKeptRowsOf;
     this.#nameOfRows = this.nameRows(rows);
   }
 
@@ -38,8 +46,13 @@ export class Statement {
     return this.#tables.values();
   }
 
+  get rowsDependenciesFirst(): Blobs[] {
+    return [...this.#namedRows.values()].map(({ rows }) => rows);
+  }
+
   sqlReading(columns: Sql): Sql {
-    return sql`WITH ${joined(this.#definitions, ", ")} SELECT ${columns} FROM ${this.#nameOfRows}`;
+    const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} AS (${definition})`);
+    return sql`WITH ${joined(definitions, ", ")} SELECT ${columns} FROM ${this.#nameOfRows}`;
   }
 
   nameTable(table: FilledTable): Sql {
@@ -49,12 +62,11 @@ export class Statement {
 
   nameRows(rows: Blobs): Sql {
     const { link } = rows.query.object;
-    const existingName = this.#names.get(link);
-    if (existingName !== undefined) return existingName;
-    const definition = sqlRowsOf(rows, this);
-    const name = quoted(`_rows${this.#names.size}`);
-    this.#names.set(link, name);
-    this.#definitions.push(sql`${name} AS (${definition})`);
+    const existingRows = this.#namedRows.get(link);
+    if (existingRows !== undefined) return existingRows.name;
+    const definition = this.#sqlKeptRowsOf(rows) ?? sqlRowsOf(rows, this);
+    const name = quoted(`_rows${this.#namedRows.size}`);
+    this.#namedRows.set(link, { rows, name, definition });
     return name;
   }
 

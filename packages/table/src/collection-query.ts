@@ -51,7 +51,7 @@ function isHeldInBlobs(query: CollectionQuery): boolean {
     case "membersLinkedAt":
       return linksToBlobsAt(query.rows.query, query.field);
     case "rowsOfEachGroup":
-      return isHeldInBlobs(query.given.query);
+      return isHeldInBlobs(query.membersGiven.query);
     case "rowsUnion":
       return query.rows.every((rows) => isHeldInBlobs(rows.query));
     default:
@@ -93,7 +93,7 @@ function linksToBlobsAt(rows: CollectionQuery, field: string): boolean {
     case "rowsUnnestedAt":
       return field === "item" && linksToBlobsAt(rows.rows.query, rows.field);
     case "rowsOfEachGroup":
-      return linksToBlobsAt(rows.given.query, field);
+      return linksToBlobsAt(rows.membersGiven.query, field);
     default:
       return false;
   }
@@ -153,8 +153,8 @@ function requireOneGroupingIn(union: RowsUnion, collection: Blobs): void {
     );
 }
 
-function requireGroupRead({ grouping, given }: RowsOfEachGroup, collection: Blobs): void {
-  if (!readsEachOf(given.query, [grouping]))
+function requireGroupRead({ grouping, membersGiven }: RowsOfEachGroup, collection: Blobs): void {
+  if (!readsEachOf(membersGiven.query, [grouping]))
     throw new Error(
       `${membersTold(collection)} are given of each group of ${grouping.query.rows.rowSchema.title} and read none of it, which tables do not read`,
     );
@@ -165,8 +165,8 @@ function requireGroupRead({ grouping, given }: RowsOfEachGroup, collection: Blob
  * of the outer one where its groups are put together. Rows that still read the inner group there would be
  * told beside its key alone, which groups within different outer ones hold alike.
  */
-function requireNoGroupWithinStillRead({ grouping, given }: RowsOfEachGroup, collection: Blobs): void {
-  if (given.query.groupsRead.some((groupRead) => isGroupAmong(groupRead.query.groupsRead, grouping)))
+function requireNoGroupWithinStillRead({ grouping, membersGiven }: RowsOfEachGroup, collection: Blobs): void {
+  if (membersGiven.query.groupsRead.some((groupRead) => isGroupAmong(groupRead.query.groupsRead, grouping)))
     throw new Error(
       `${membersTold(collection)} are given of each group of ${grouping.query.rows.rowSchema.title} and read a group within it of which rows are given elsewhere, which tables do not read`,
     );

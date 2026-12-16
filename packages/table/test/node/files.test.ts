@@ -104,7 +104,7 @@ describe("a table kept in a file", () => {
     expect(rows.map(({ link }) => link)).toEqual([entryAt(1).link, entryAt(2).link]);
   });
 
-  it("is rebuilt of the rows given of each group once another connection has committed what it was writing to the file", async () => {
+  it("is first filled with the rows given of each group once another connection has committed what it was writing to the file", async () => {
     const folder = await makeFolder();
     const { store, queryable } = openUntilFinishedIn(folder);
     await write(store, 1, 2);

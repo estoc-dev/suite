@@ -41,9 +41,9 @@ export class Grouping<out F extends ValueMap = ValueMap> {
    * called once as the rows are declared and for no group in turn.
    */
   rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<F>) => C): ClassOf<C> {
-    const given = membersGivenOf(rowsKeptBy(new RowsOfGroup(this)));
+    const membersGiven = membersGivenOf(rowsKeptBy(new RowsOfGroup(this)));
     // why: the members are those given of a group, which are of the class of `C` or narrower.
-    return collectionLike(given, new RowsOfEachGroup(this, given)) as ClassOf<C>;
+    return collectionLike(membersGiven, new RowsOfEachGroup(this, membersGiven)) as ClassOf<C>;
   }
 }
 
@@ -102,34 +102,35 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
 class RowsOfEachGroup<F extends ValueMap = ValueMap> extends CollectionDerivation<
   DataOf<typeof RowsOfEachGroup.schema>
 > {
-  static readonly schema = schema("Rows Of Each Group", { grouping: link(), given: link() });
+  static readonly schema = schema("Rows Of Each Group", { grouping: link(), membersGiven: link() });
 
   static async read({ data }: RowsOfEachGroup["object"], reader: Reader): Promise<Blobs> {
-    const given = await collectionAt(reader, data.given.link);
-    return collectionLike(given, new RowsOfEachGroup(await groupingAt(reader, data.grouping.link), given));
+    const membersGiven = await collectionAt(reader, data.membersGiven.link);
+    const grouping = await groupingAt(reader, data.grouping.link);
+    return collectionLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
   }
 
   readonly of = "rowsOfEachGroup";
   readonly grouping: Grouping<F>;
-  readonly given: Blobs;
+  readonly membersGiven: Blobs;
   readonly object: DataObject<DataOf<typeof RowsOfEachGroup.schema>>;
 
-  constructor(grouping: Grouping<F>, given: Blobs) {
-    const dependencies = [grouping, given];
+  constructor(grouping: Grouping<F>, membersGiven: Blobs) {
+    const dependencies = [grouping, membersGiven];
     super(
       dependencies,
       groupsReadByAny(dependencies).filter(({ query }) => query.object.link !== grouping.query.object.link),
     );
     this.grouping = grouping;
-    this.given = given;
+    this.membersGiven = membersGiven;
     this.object = encodeObject(RowsOfEachGroup.schema, {
       grouping: linkTo(grouping.query.object),
-      given: linkTo(given.query.object),
+      membersGiven: linkTo(membersGiven.query.object),
     });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
-    return [this.grouping.query, this.given.query];
+    return [this.grouping.query, this.membersGiven.query];
   }
 
   collectionLinkedAt(_field: string): undefined {

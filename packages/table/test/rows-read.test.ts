@@ -2,7 +2,7 @@ import { beforeEach, describe, vi } from "vitest";
 import { describeRowsReadOf } from "../../query/test/rows-read.ts";
 import { TableQueryable } from "../src/index.ts";
 import { tableOf } from "../src/node-tables.ts";
-import { growingTableOfEachThatCan, noTable, rebuiltTableOfEach } from "./table-choices.ts";
+import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
 
 vi.mock(import("../src/node-tables.ts"), { spy: true });
 
@@ -28,9 +28,9 @@ describe("where each collection that reads no group has a table of its rows that
   describeRowsRead();
 });
 
-describe("where each collection that reads no group has a table of its rows, which grows where it can", () => {
+describe("where each collection that reads no group has a table of its rows, which is not rebuilt where it need not be", () => {
   beforeEach(() => {
-    vi.mocked(tableOf).mockImplementation(growingTableOfEachThatCan);
+    vi.mocked(tableOf).mockImplementation(updatedTableOfEachThatCan);
   });
   describeRowsRead();
 });

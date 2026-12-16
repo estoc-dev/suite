@@ -11,7 +11,7 @@ export function sqlRowsOfGroup(query: RowsOfGroup, statement: Statement): Sql {
 
 type RowsPutTogether = RowsUnion | RowsOfEachGroup;
 
-const columnsPutTogetherBy = (query: RowsPutTogether, collection: Blobs): Sql[] => [
+export const columnsPutTogetherBy = (query: RowsPutTogether, collection: Blobs): Sql[] => [
   columnOf(),
   ...fieldNamesOfMembers(collection).flatMap((fieldName) => [
     columnOf(fieldName),

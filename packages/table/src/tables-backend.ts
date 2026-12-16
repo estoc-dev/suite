@@ -12,7 +12,7 @@ import {
 } from "@estoc/store/sqlite";
 import { columnNameOf } from "./columns.ts";
 import type { FilledTable, PutBlob } from "./filled-tables.ts";
-import { type NodeTable, tableOf } from "./node-tables.ts";
+import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
 import { dataOf, defineLinkFunctionOn } from "./row-link.ts";
 import { type RevisionRange, Statement } from "./statement.ts";
 
@@ -37,7 +37,10 @@ function* sqlStartingByWriting(statements: Iterable<Sql>): Iterable<Sql> {
   yield* statements;
 }
 
-/** why: rows that read a group are told beside its key under a name that the statement gives it, so no table holds them. */
+/**
+ * why: a collection that still reads a group has no table of its own, as its rows are told beside the key of the
+ * group, under a name that each statement gives.
+ */
 const nodeTableOf = (rows: Blobs): NodeTable | undefined =>
   rows.query.groupsRead.length === 0 ? tableOf(rows) : undefined;
 
@@ -99,14 +102,23 @@ export class TablesBackend {
     if (table === undefined) return;
     const filledRevision = this.#revisionFilledOf(table.definition);
     if (filledRevision !== undefined && filledRevision >= revision) return;
-    const sqlRowsOfBlobsAfter = (after: number) =>
-      this.#statementReadingTables(rows, { after, upTo: revision }).sqlReading(sql`*`);
-    yield* table.sqlUpdating(sqlRowsOfBlobsAfter, filledRevision);
+    const statementReading: StatementReading = (rowsRead, blobsAfter, sqlRowsInPlaceOf) =>
+      this.#statementReadingTables(rowsRead, { after: blobsAfter, upTo: revision }, sqlRowsInPlaceOf);
+    yield* table.sqlUpdating(statementReading, filledRevision);
     yield sqlNotingFilled(table.definition, revision);
   }
 
-  #statementReadingTables(rows: Blobs, revisions: RevisionRange): Statement {
-    return new Statement(rows, revisions, this.#functions, (each) => this.#sqlKeptRowsOf(each, revisions));
+  #statementReadingTables(
+    rows: Blobs,
+    revisions: RevisionRange,
+    sqlRowsInPlaceOf: (rows: Blobs) => Sql | undefined = () => undefined,
+  ): Statement {
+    return new Statement(
+      rows,
+      revisions,
+      this.#functions,
+      (each) => sqlRowsInPlaceOf(each) ?? this.#sqlKeptRowsOf(each, revisions),
+    );
   }
 
   #sqlKeptRowsOf(rows: Blobs, revisions: RevisionRange): Sql | undefined {

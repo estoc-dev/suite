@@ -1,31 +1,43 @@
 import { encodeObject, type Link, LinkValue } from "@estoc/object";
-import { type Blobs, type Grouping, isGrouping } from "@estoc/query";
+import { type Blobs, type Grouping, isGrouping, type RowsOfEachGroup } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
-import { quoted, type Sql, sql } from "@estoc/store/sqlite";
+import { joined, quoted, type Sql, sql } from "@estoc/store/sqlite";
+import { isGroupAmong } from "./collection-query.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
-import type { RevisionRange } from "./statement.ts";
+import { columnsPutTogetherBy } from "./groups.ts";
+import type { RevisionRange, Statement } from "./statement.ts";
 
 const rebuiltRowsSchema = schema("Rebuilt Rows", { rows: link() });
 const growingRowsSchema = schema("Growing Rows", { rows: link() });
+const regroupedRowsSchema = schema("Regrouped Rows", { rows: link() });
+
+export type StatementReading = (
+  rows: Blobs,
+  blobsAfter: number,
+  sqlRowsInPlaceOf?: (rows: Blobs) => Sql | undefined,
+) => Statement;
 
 export abstract class NodeTable {
   readonly definition: Link<unknown>;
+  protected readonly rows: Blobs;
   protected readonly name: Sql;
 
-  constructor(definitionSchema: typeof rebuiltRowsSchema, { query }: Blobs) {
-    this.definition = encodeObject(definitionSchema, { rows: new LinkValue(query.object.link) }).link;
+  constructor(definitionSchema: typeof rebuiltRowsSchema, rows: Blobs) {
+    this.definition = encodeObject(definitionSchema, { rows: new LinkValue(rows.query.object.link) }).link;
+    this.rows = rows;
     this.name = tableUnder(this.definition);
   }
 
-  abstract sqlUpdating(
-    sqlRowsOfBlobsAfter: (revision: number) => Sql,
-    filledRevision: number | undefined,
-  ): Iterable<Sql>;
+  abstract sqlUpdating(statementReading: StatementReading, filledRevision: number | undefined): Iterable<Sql>;
+
+  protected get sqlRows(): Sql {
+    return sql`SELECT * FROM ${this.name}`;
+  }
 
   /** why: the table does not tell which blobs a row is given of, so it gives the rows of all of them or of none. */
   sqlRowsIn({ after, upTo }: RevisionRange, filledRevision: number): Sql | undefined {
-    return after === 0 && upTo === filledRevision ? sql`SELECT * FROM ${this.name}` : undefined;
+    return after === 0 && upTo === filledRevision ? this.sqlRows : undefined;
   }
 }
 
@@ -34,8 +46,9 @@ export class RebuiltTable extends NodeTable {
     super(rebuiltRowsSchema, rows);
   }
 
-  sqlUpdating(sqlRowsOfBlobsAfter: (revision: number) => Sql): Iterable<Sql> {
-    return [sql`DROP TABLE IF EXISTS ${this.name}`, sql`CREATE TABLE ${this.name} AS ${sqlRowsOfBlobsAfter(0)}`];
+  sqlUpdating(statementReading: StatementReading): Iterable<Sql> {
+    const sqlRows = statementReading(this.rows, 0).sqlReading(sql`*`);
+    return [sql`DROP TABLE IF EXISTS ${this.name}`, sql`CREATE TABLE ${this.name} AS ${sqlRows}`];
   }
 }
 
@@ -44,14 +57,63 @@ class GrowingTable extends NodeTable {
     super(growingRowsSchema, rows);
   }
 
-  sqlUpdating(sqlRowsOfBlobsAfter: (revision: number) => Sql, filledRevision: number | undefined): Iterable<Sql> {
-    if (filledRevision !== undefined)
-      return [sql`INSERT OR IGNORE INTO ${this.name} ${sqlRowsOfBlobsAfter(filledRevision)}`];
+  sqlUpdating(statementReading: StatementReading, filledRevision: number | undefined): Iterable<Sql> {
+    const sqlNewRows = statementReading(this.rows, filledRevision ?? 0).sqlReading(sql`*`);
+    if (filledRevision !== undefined) return [sql`INSERT OR IGNORE INTO ${this.name} ${sqlNewRows}`];
     const indexName = sql`tables.${quoted(`${this.definition} links`)}`;
     return [
-      sql`CREATE TABLE ${this.name} AS ${sqlRowsOfBlobsAfter(0)}`,
+      sql`CREATE TABLE ${this.name} AS ${sqlNewRows}`,
       sql`CREATE UNIQUE INDEX ${indexName} ON ${quoted(this.definition)} (${columnOf()})`,
     ];
+  }
+}
+
+/**
+ * why: a row is kept once for each group that gives it, beside the key of the group, so that the rows of a group
+ * are replaced and those that another group gives as well are left.
+ */
+class RegroupedTable extends NodeTable {
+  readonly #query: RowsOfEachGroup;
+
+  constructor(rows: Blobs, query: RowsOfEachGroup) {
+    super(regroupedRowsSchema, rows);
+    this.#query = query;
+  }
+
+  sqlUpdating(statementReading: StatementReading, filledRevision: number | undefined): Iterable<Sql> {
+    const { grouping, membersGiven } = this.#query;
+    const { rows: rowsGrouped, field } = grouping.query;
+    const keptKey = quoted("group");
+    const sqlRowsGiven = (sqlRowsInPlaceOf?: (rows: Blobs) => Sql | undefined): Sql => {
+      const statement = statementReading(this.rows, 0, sqlRowsInPlaceOf);
+      const columns = [...this.#columns, sql`${statement.keyColumnOf(grouping)} AS ${keptKey}`];
+      return statement.sqlReading(joined(columns, ", "), membersGiven);
+    };
+    if (filledRevision === undefined) {
+      const indexName = sql`tables.${quoted(`${this.definition} groups`)}`;
+      return [
+        sql`CREATE TABLE ${this.name} AS ${sqlRowsGiven()}`,
+        sql`CREATE INDEX ${indexName} ON ${quoted(this.definition)} (${keptKey})`,
+      ];
+    }
+    const key = columnOf(field);
+    const sqlKeysOfNewRows = statementReading(rowsGrouped, filledRevision).sqlReading(key);
+    const sqlRowsGrouped = statementReading(rowsGrouped, 0).sqlReading(sql`*`);
+    const sqlRowsOfGroupsChanged = sql`SELECT * FROM (${sqlRowsGrouped}) WHERE ${key} IN (${sqlKeysOfNewRows})`;
+    const sqlRowsInPlaceOf = ({ query }: Blobs) =>
+      query.object.link === rowsGrouped.query.object.link ? sqlRowsOfGroupsChanged : undefined;
+    return [
+      sql`DELETE FROM ${this.name} WHERE ${keptKey} IN (${sqlKeysOfNewRows})`,
+      sql`INSERT INTO ${this.name} ${sqlRowsGiven(sqlRowsInPlaceOf)}`,
+    ];
+  }
+
+  protected override get sqlRows(): Sql {
+    return sql`SELECT DISTINCT ${joined(this.#columns, ", ")} FROM ${this.name}`;
+  }
+
+  get #columns(): Sql[] {
+    return columnsPutTogetherBy(this.#query, this.rows);
   }
 }
 
@@ -93,11 +155,31 @@ function isEachRowGivenOfOneBlob(dependency: Blobs | Grouping): boolean {
 export const growingTableOf = (rows: Blobs): NodeTable | undefined =>
   isEachRowGivenOfOneBlob(rows) ? new GrowingTable(rows) : undefined;
 
+function isReadOfGroupAlone(dependency: Blobs | Grouping, grouping: Grouping): boolean {
+  const { query } = dependency;
+  if (query.of === "rowsOfGroup" && isGroupAmong([grouping], query.grouping)) return true;
+  const { dependencies } = query;
+  return dependencies.length > 0 && dependencies.every((each) => isReadOfGroupAlone(each, grouping));
+}
+
+/**
+ * why: where the rows grouped only gain rows, and what is given of a group is read of its rows alone, the groups
+ * that a new row is of are all that can give other rows than before.
+ */
+export function regroupedTableOf(rows: Blobs): NodeTable | undefined {
+  const { query } = rows;
+  if (query.of !== "rowsOfEachGroup") return undefined;
+  const { grouping, membersGiven } = query;
+  return isEachRowGivenOfOneBlob(grouping.query.rows) && isReadOfGroupAlone(membersGiven, grouping)
+    ? new RegroupedTable(rows, query)
+    : undefined;
+}
+
 /** why: not a table for each collection, as updating them all can take longer than working the rows out. */
 export function tableOf(rows: Blobs): NodeTable | undefined {
   switch (rows.query.of) {
     case "rowsOfEachGroup":
-      return new RebuiltTable(rows);
+      return regroupedTableOf(rows) ?? new RebuiltTable(rows);
     case "membersOf":
     case "rowsUnion":
       return growingTableOf(rows);

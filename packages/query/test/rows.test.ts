@@ -975,7 +975,7 @@ describe("the rows given of each group", () => {
     expectTypeOf(firstOfEach).toEqualTypeOf<Rows<OrderedRowData<DataOf<typeof parcel>>>>();
     expect(declaredBy(firstOfEach)).toEqual({
       schema: "Rows Of Each Group",
-      data: { grouping: linkTo(grouping), given: linkTo(firstByAt(group)) },
+      data: { grouping: linkTo(grouping), membersGiven: linkTo(firstByAt(group)) },
     });
     expect(groupOf(firstOfEach)).toBe(grouping);
   });
@@ -1462,11 +1462,11 @@ describe("rows declared", () => {
       for (const declared of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
         const { query } = declared;
         const read = await collectionAt(readerOf(...query.blobs), query.object.link);
-        expect(read.query).not.toBe(query);
         expect(read.query.constructor).toBe(query.constructor);
         expect(read.constructor).toBe(declared.constructor);
-        // why: compared by link and not as equal, as equality walks again the whole of what each is declared of,
-        // which takes longer than a test is given.
+        // why: compared with `===` and by link, as `toEqual`, and `toBe` of two that are not the same one, walk
+        // again the whole of what each is declared of, which takes longer than a test is given.
+        expect(read.query === query).toBe(false);
         expect(read.query.object.link).toBe(query.object.link);
         expect("rowSchema" in read ? read.rowSchema : undefined).toEqual(
           "rowSchema" in declared ? declared.rowSchema : undefined,
@@ -1556,7 +1556,7 @@ describe("rows declared", () => {
         `no blob is given for ${parcel.link}`,
       );
 
-      const givenOfParcels = writtenAs(ofEachGroup, { grouping: linkTo(parcels), given: linkTo(parcels) });
+      const givenOfParcels = writtenAs(ofEachGroup, { grouping: linkTo(parcels), membersGiven: linkTo(parcels) });
       await expect(declaredBy(givenOfParcels, ...blobsOf(parcels))).rejects.toThrow(
         refusalOf(parcels.query.object, "object of Rows Grouped By"),
       );

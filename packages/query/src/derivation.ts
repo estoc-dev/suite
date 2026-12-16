@@ -14,7 +14,7 @@ export function groupsReadByAny(dependencies: readonly (Blobs | Grouping)[]): Gr
  * - must: a kind writes its object of the same values that it holds in its fields, as a queryable reads the
  *   fields and goes by the link of the object. It gives among `dependencies` each collection whose rows it
  *   reads and each grouping that it reads a group of, and among `parameterBlobs` the blobs of each other value
- *   that the object links to.
+ *   that the data of the object links to.
  */
 export abstract class Derivation<D extends ValueMap = ValueMap> {
   abstract readonly of: string;

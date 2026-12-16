@@ -58,7 +58,6 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof Ro
     });
   }
 
-  /** why: a link that rows are compared with is taken as that link alone, so what it leads to is not given. */
   protected override get parameterBlobs(): readonly Blob<unknown>[] {
     return blobsOf(this.value.object);
   }

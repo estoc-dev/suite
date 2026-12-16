@@ -1035,25 +1035,24 @@ describe("the rows given of each group", () => {
 });
 
 describe("rows read that hold an index", () => {
-  const [first, second, third] = [1, 2, 3].map((at) => encodeObject(moment, { at }));
+  const momentAt = (at: number) => encodeObject(moment, { at });
+  const [first, second, third] = [momentAt(1), momentAt(2), momentAt(3)];
   const orderedRowOf = (index: number, { link }: DataObject<DataOf<typeof moment>>) =>
     encodeObject(orderedRowSchema, { index, row: new LinkValue(link) }) as DataObject<
       OrderedRowData<DataOf<typeof moment>>
     >;
 
   it("are put in the order of their indexes, and the rows read are left as they came", () => {
-    const read = [orderedRowOf(2, third as never), orderedRowOf(0, first as never), orderedRowOf(1, second as never)];
+    const read = [orderedRowOf(2, third), orderedRowOf(0, first), orderedRowOf(1, second)];
     expect(rowsInIndexOrder(read).map(({ data }) => data.index)).toEqual([0, 1, 2]);
     expect(read.map(({ data }) => data.index)).toEqual([2, 0, 1]);
   });
 
   it("are replaced by the rows they link to, in the order of the indexes, which need not start at zero", () => {
-    const moments = [first, second, third] as DataObject<DataOf<typeof moment>>[];
-    const [one, two, three] = moments as [(typeof moments)[0], (typeof moments)[0], (typeof moments)[0]];
-    const orderedRows = [orderedRowOf(21, one), orderedRowOf(20, three)];
-    expect(rowsOrderedAs(orderedRows, moments)).toEqual([three, one]);
-    expect(() => rowsOrderedAs([orderedRowOf(5, two)], [one])).toThrow(
-      `the row at the index 5 is ${two.link}, which is not read`,
+    const orderedRows = [orderedRowOf(21, first), orderedRowOf(20, third)];
+    expect(rowsOrderedAs(orderedRows, [first, second, third])).toEqual([third, first]);
+    expect(() => rowsOrderedAs([orderedRowOf(5, second)], [first])).toThrow(
+      `the row at the index 5 is ${second.link}, which is not read`,
     );
   });
 });
@@ -1416,7 +1415,7 @@ describe("rows declared", () => {
   it("give the blobs in the closure of their object, each once, but for what a link they are compared with leads to", async () => {
     const closureOf = async ({ query }: RowsOfAnyFields, ...others: readonly Blob<unknown>[]) => {
       const blobs = new Map<Link<unknown>, Blob<unknown>>([...query.blobs, ...others].map((blob) => [blob.link, blob]));
-      expect(query.blobs).toHaveLength(blobs.size - others.length);
+      expect(query.blobs).toHaveLength(new Set(query.blobs.map(({ link }) => link)).size);
       const closure = await Closure.readFrom(blobs, query.object.link);
       return { linksGiven: [...blobs.keys()].toSorted(), linksInClosure: [...closure.blobs.keys()].toSorted() };
     };

@@ -130,15 +130,15 @@ export async function variantAt<S extends SchemasByName>(
 ): Promise<VariantOf<S>> {
   const blob = await readBlob(reader, link);
   const descriptor = taggedObjectOf(blob)?.descriptor;
-  const named = Object.entries(schemas).find(([, schema]) => schema.link === descriptor);
-  if (named === undefined)
+  const schemaEntry = Object.entries(schemas).find(([, schema]) => schema.link === descriptor);
+  if (schemaEntry === undefined)
     throw refusalOf(
       link,
       `object of ${Object.values(schemas)
         .map(({ title }) => title)
         .join(", ")}`,
     );
-  const [of, schema] = named;
+  const [of, schema] = schemaEntry;
   // why: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
   return { of, object: new DataObject(blob, schema) } as VariantOf<S>;
 }

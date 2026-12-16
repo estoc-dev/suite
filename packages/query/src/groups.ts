@@ -10,7 +10,7 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, type Rows } from "./collection.ts";
 import { collectionAt, groupingAt, rowsAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
-import { Derivation, distinctGroupingsOf, groupsReadByAny } from "./derivation.ts";
+import { Derivation, groupsReadByAny } from "./derivation.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
@@ -73,9 +73,8 @@ class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typ
 }
 
 /**
- * why: the rows of a group are declared by the grouping alone, so those of one grouping are of one link.
- * Where what is given of each group of a grouping is given within what is given of each of its groups, the
- * rows of a group read in the inner one are thus those of its own group.
+ * why: declared by the grouping alone, so the rows of a group are of one link wherever the grouping is used.
+ * Where a grouping is used within itself, both references made in the inner use are to the inner group.
  */
 class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsOfGroup.schema>, F> {
   static readonly schema = schema("Rows Of Group", { grouping: link() });
@@ -89,7 +88,7 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
   readonly object: DataObject<DataOf<typeof RowsOfGroup.schema>>;
 
   constructor(grouping: Grouping<F>) {
-    super(grouping.query.rows, [grouping], distinctGroupingsOf([...groupsReadByAny([grouping]), grouping]));
+    super(grouping.query.rows, [grouping], [...grouping.query.groupsRead, grouping]);
     this.grouping = grouping;
     this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.query.object) });
   }

@@ -3,23 +3,17 @@ import type { Blobs } from "./collection.ts";
 import type { Grouping } from "./groups.ts";
 import { blobsOfDeclaration, type LinkedValue } from "./linked-values.ts";
 
-export const distinctGroupingsOf = (groupings: readonly Grouping[]): Grouping[] => [
-  ...new Map(groupings.map((grouping) => [grouping.query.object.link, grouping])).values(),
-];
-
-export const groupsReadByAny = (dependencies: readonly (Blobs | Grouping)[]): Grouping[] =>
-  distinctGroupingsOf(dependencies.flatMap((dependency) => dependency.query.groupsRead));
+export function groupsReadByAny(dependencies: readonly (Blobs | Grouping)[]): Grouping[] {
+  const groupings = dependencies.flatMap((dependency) => dependency.query.groupsRead);
+  return [...new Map(groupings.map((grouping) => [grouping.query.object.link, grouping])).values()];
+}
 
 /**
  * - why: a protected member, and the class of each kind exported as a type alone from the package, so the
  *   compiler takes no object written out for a derivation.
- * - why: made of the collections, groupings, functions and objects it is declared of and of its other fields,
- *   and its object is written of those as it is made, so a derivation holds what its object tells alone. The
- *   class of each kind holds each field that the object names, and a queryable reads them without checking them
- *   again.
- * - must: a kind writes its object once its other fields are set, and gives among `linkedValues` each value
- *   that the data of its object links to, and hands over as `dependencies` each collection whose rows it
- *   reads and each grouping that it reads a group of.
+ * - must: a kind writes its object of the same values that it holds in its fields, as a queryable reads the
+ *   fields and goes by the link of the object. It gives among `linkedValues` each value that the object links
+ *   to, and among `dependencies` each collection whose rows it reads and each grouping that it reads a group of.
  */
 export abstract class Derivation<D extends ValueMap = ValueMap> {
   abstract readonly of: string;

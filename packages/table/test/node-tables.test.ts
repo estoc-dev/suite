@@ -23,15 +23,15 @@ type Note = DataObject<DataOf<typeof note>>;
 
 const thread = schema("Thread", {});
 const [one, other] = [new LinkValue<unknown>(note.link), new LinkValue<unknown>(thread.link)] as const;
-const noteOf = (of: LinkValue<unknown>, at: number): Note => encodeObject(note, { thread: of, at });
+const noteIn = (thread: LinkValue<unknown>, at: number): Note => encodeObject(note, { thread, at });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const hold = async (store: Store, ...written: readonly Note[]): Promise<Snapshot> =>
+const hold = async (store: Store, ...writtenNotes: readonly Note[]): Promise<Snapshot> =>
   store.snapshotAt(
     await store.commit({
-      roots: written.map(({ link }) => link),
-      blobs: [...written, ...note.blobs, ...thread.blobs],
+      roots: writtenNotes.map(({ link }) => link),
+      blobs: [...writtenNotes, ...note.blobs, ...thread.blobs],
     }),
   );
 
@@ -58,29 +58,45 @@ describe("the rows read at a snapshot", () => {
       latestAmongThreads,
       latestAmongThreads.blobsLinkedAt("row").rowsOf(note),
     ];
-    const commits = [[noteOf(one, 1)], [noteOf(one, 3), noteOf(other, 2)], [noteOf(other, 5), noteOf(one, 2)]];
+    const commits = [[noteIn(one, 1)], [noteIn(one, 3), noteIn(other, 2)], [noteIn(other, 5), noteIn(one, 2)]];
 
     async function rowsReadEachTime() {
       const store = newStore();
       const queryable = new TableQueryable(store);
       const snapshots = [await store.snapshot()];
-      const read: unknown[] = [];
+      const results: unknown[] = [];
       const readAllAt = async (snapshot: Snapshot) => {
         const reads = queryable.readsAt(snapshot);
-        for (const rows of collections) read.push([linksOf(await reads.rowsOf(rows)), await reads.rowCountOf(rows)]);
+        for (const rows of collections) results.push([linksOf(await reads.rowsOf(rows)), await reads.rowCountOf(rows)]);
       };
       for (const commit of commits) {
         snapshots.push(await hold(store, ...commit));
         for (const at of [-1, -2, 0, -1]) await readAllAt(snapshots.at(at) as Snapshot);
       }
-      return read;
+      return results;
     }
 
-    const read = await rowsReadEachTime();
+    const expectedResults = await rowsReadEachTime();
     for (const tableChoice of [noTable, rebuiltTableOfEach]) {
       vi.mocked(tableOf).mockImplementation(tableChoice);
-      expect(await rowsReadEachTime()).toEqual(read);
+      expect(await rowsReadEachTime()).toEqual(expectedResults);
     }
+  });
+
+  it("are of that snapshot also where a table that their own is made of has been rebuilt at a later one", async () => {
+    const firstAtEachTime = latestOfEachThread
+      .groupedBy("at")
+      .rowsOfEachGroup((group) =>
+        group.orderedBy(ascending("thread")).rowsWithin("index", 0, 1).collectionLinkedAt("row"),
+      );
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const early = queryable.readsAt(await hold(store, noteIn(one, 1)));
+    const late = queryable.readsAt(await hold(store, noteIn(one, 2)));
+
+    expect(linksOf(await late.rowsOf(latestOfEachThread))).toEqual([noteIn(one, 2).link]);
+    expect(linksOf(await early.rowsOf(firstAtEachTime))).toEqual([noteIn(one, 1).link]);
+    expect(linksOf(await late.rowsOf(latestOfEachThread))).toEqual([noteIn(one, 2).link]);
   });
 });
 
@@ -93,21 +109,21 @@ describe("the table of the rows given of each group", () => {
     const queryable = new TableQueryable(store);
     const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(latestOfEachThread));
 
-    const early = await hold(store, noteOf(one, 1));
-    expect(await rowsAt(early)).toEqual([noteOf(one, 1).link]);
+    const early = await hold(store, noteIn(one, 1));
+    expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
     emptyTableOn(store);
     expect(await rowsAt(early)).toEqual([]);
 
-    const late = await hold(store, noteOf(one, 2));
-    expect(await rowsAt(late)).toEqual([noteOf(one, 2).link]);
+    const late = await hold(store, noteIn(one, 2));
+    expect(await rowsAt(late)).toEqual([noteIn(one, 2).link]);
     emptyTableOn(store);
-    expect(await rowsAt(early)).toEqual([noteOf(one, 1).link]);
+    expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
     expect(await rowsAt(late)).toEqual([]);
   });
 
   it("is read by each collection given of those rows", async () => {
     const store = newStore();
-    const reads = new TableQueryable(store).readsAt(await hold(store, noteOf(one, 1)));
+    const reads = new TableQueryable(store).readsAt(await hold(store, noteIn(one, 1)));
     expect(await reads.rowCountOf(latestOfEachThread.rowsWhere("at", 1))).toBe(1);
     emptyTableOn(store);
     expect(await reads.rowCountOf(latestOfEachThread.orderedBy(ascending("at")))).toBe(0);

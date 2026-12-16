@@ -19,11 +19,7 @@ interface NamedRows {
   readonly definition: Sql;
 }
 
-/**
- * why: the rows of each link in the query are written once, at the head of the statement, and the places
- * reading them go by their name. Written into each place, the statement would hold a copy for each, which SQLite
- * works out apart; under one name, SQLite can choose to work it out once.
- */
+/** why: a collection read in several places is named once, so SQLite can work its rows out once for all of them. */
 export class Statement {
   readonly revision: number;
   readonly functions: FunctionTable;
@@ -66,8 +62,8 @@ export class Statement {
 
   nameRows(rows: Blobs): Sql {
     const { link } = rows.query.object;
-    const existing = this.#namedRows.get(link);
-    if (existing !== undefined) return existing.name;
+    const existingRows = this.#namedRows.get(link);
+    if (existingRows !== undefined) return existingRows.name;
     const definition = this.#sqlKeptRowsOf(rows) ?? sqlRowsOf(rows, this);
     const name = quoted(`_rows${this.#namedRows.size}`);
     this.#namedRows.set(link, { rows, name, definition });

@@ -32,7 +32,7 @@ const sqlNotingFilled = (definition: Link<unknown>, revision: number): Sql => sq
 
 function* sqlStartingByWriting(statements: Iterable<Sql>): Iterable<Sql> {
   // why: a transaction that starts by writing waits for another connection that is writing to the file, and one
-  // that starts by reading is refused as it comes to write.
+  // that starts by reading may be refused as it comes to write.
   yield sql`DELETE FROM tables.filled WHERE false`;
   yield* statements;
 }

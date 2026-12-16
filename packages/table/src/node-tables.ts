@@ -31,10 +31,7 @@ export class RebuiltTable implements NodeTable {
   }
 }
 
-/**
- * why: a table is rebuilt at the first read after a write, and with one for each collection that read takes longer
- * than with none.
- */
+/** why: not a table for each collection, as rebuilding them all can take longer than working the rows out. */
 export function tableOf(rows: Blobs): NodeTable | undefined {
   return rows.query.of === "rowsOfEachGroup" ? new RebuiltTable(rows) : undefined;
 }

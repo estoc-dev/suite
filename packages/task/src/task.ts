@@ -16,10 +16,7 @@ export interface TaskOutcome<O> {
   readonly batch?: Batch | undefined;
 }
 
-/**
- * must: a task is given a reading and nothing else, and still reads what it was made with, as what
- * holds a store reads that store; a task is no boundary on what it reads.
- */
+/** must: run only a task you trust with the store. Beyond the reading, it can use whatever it was made with. */
 export interface Task<O> {
   /**
    * why: a function property and not a method, because TypeScript compares the parameters of a

@@ -30,7 +30,7 @@ async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
 
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
-const ticking = (start: number) => {
+const tickingClock = (start: number) => {
   let at = start;
   return () => at++;
 };
@@ -39,26 +39,26 @@ const note = (text: string) => encodeObject(noteSchema, { text });
 
 const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
   async outcomeAt({ at }) {
-    const written = note(text);
+    const writtenNote = note(text);
     return {
-      output: written,
+      output: writtenNote,
       batch: joinedBatch(
-        { roots: [written.link], blobs: [written, ...noteSchema.blobs] },
-        writtenObjectsOf([written.link], at),
+        { roots: [writtenNote.link], blobs: [writtenNote, ...noteSchema.blobs] },
+        writtenObjectsOf([writtenNote.link], at),
       ),
     };
   },
 });
 
 async function record(queryable: Queryable, text: string, at: number): Promise<void> {
-  const written = note(text);
-  await queryable.store.commit({ roots: [written.link], blobs: [written, ...noteSchema.blobs] });
-  await queryable.store.commit(writtenObjectsOf([written.link], at));
+  const writtenNote = note(text);
+  await queryable.store.commit({ roots: [writtenNote.link], blobs: [writtenNote, ...noteSchema.blobs] });
+  await queryable.store.commit(writtenObjectsOf([writtenNote.link], at));
 }
 
 describe("a reading", () => {
   it("keeps one reading of the clock, however often its time is read", async () => {
-    const clock = ticking(1000);
+    const clock = tickingClock(1000);
     const reading = await new Tasks(newQueryable(), clock).reading();
     expect([reading.at, reading.at]).toEqual([1000, 1000]);
     expect(clock()).toBe(1001);
@@ -67,7 +67,7 @@ describe("a reading", () => {
   it("gives the rows of what the store held when it began, with the objects they name", async () => {
     const queryable = newQueryable();
     await record(queryable, "soup", 1);
-    const reading = await new Tasks(queryable, ticking(1000)).reading();
+    const reading = await new Tasks(queryable, tickingClock(1000)).reading();
     await record(queryable, "salad", reading.at);
     expect(await textsOfNotesListedIn(reading)).toEqual(["soup"]);
     expect(await reading.snapshot.rowCountOf(listedNotes)).toBe(1);
@@ -77,7 +77,7 @@ describe("a reading", () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
     await queryable.store.commit({ roots: [soup.link], blobs: [soup, ...noteSchema.blobs] });
-    const reading = await new Tasks(queryable, ticking(1000)).reading();
+    const reading = await new Tasks(queryable, tickingClock(1000)).reading();
     await queryable.store.commit({ roots: [salad.link], blobs: [salad] });
     expect(await reading.get(soup.link)).toMatchObject({ bytes: soup.bytes });
     expect(await reading.get(salad.link)).toBeUndefined();
@@ -88,7 +88,7 @@ describe("a reading", () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
     await queryable.store.commit({ roots: [soup.link], blobs: [soup, ...noteSchema.blobs] });
-    const reading = await new Tasks(queryable, ticking(1000)).reading();
+    const reading = await new Tasks(queryable, tickingClock(1000)).reading();
     await queryable.store.commit({ roots: [salad.link], blobs: [salad] });
     expect([...(await reading.closure(soup.link)).blobs.keys()].sort()).toEqual(
       [soup.link, ...noteSchema.blobs.map((blob) => blob.link)].sort(),
@@ -98,7 +98,7 @@ describe("a reading", () => {
 
   it("is followed by one at a later time, which reads what a task proposed between them", async () => {
     const queryable = newQueryable();
-    const tasks = new Tasks(queryable, ticking(1000));
+    const tasks = new Tasks(queryable, tickingClock(1000));
     const earlier = await tasks.reading();
     await tasks.run(taskWritingNote("soup"));
     const later = await tasks.reading();
@@ -112,7 +112,7 @@ describe("a task", () => {
   it("reads what the store held when it began, at one reading of the clock", async () => {
     const queryable = newQueryable();
     await record(queryable, "soup", 1);
-    const clock = ticking(1000);
+    const clock = tickingClock(1000);
     const output = await new Tasks(queryable, clock).run({
       async outcomeAt(reading) {
         await record(queryable, "salad", reading.at);
@@ -126,7 +126,7 @@ describe("a task", () => {
   it("has its batch put once it has answered, and gives its output to what ran it", async () => {
     const queryable = newQueryable();
     const heldWhileRunning: (Blob<unknown> | undefined)[] = [];
-    const output = await new Tasks(queryable, ticking(1000)).run({
+    const output = await new Tasks(queryable, tickingClock(1000)).run({
       async outcomeAt(reading) {
         const outcome = await taskWritingNote("soup").outcomeAt(reading);
         heldWhileRunning.push(await queryable.store.get(outcome.output.link));
@@ -135,13 +135,13 @@ describe("a task", () => {
     });
     expect(heldWhileRunning).toEqual([undefined]);
     expect((await queryable.store.get(output.link))?.bytes).toEqual(note("soup").bytes);
-    expect(await textsOfNotesListedIn(await new Tasks(queryable, ticking(2000)).reading())).toEqual(["soup"]);
+    expect(await textsOfNotesListedIn(await new Tasks(queryable, tickingClock(2000)).reading())).toEqual(["soup"]);
   });
 
   it("has the revision the store is at told once its batch is put, and nothing told when it gives no batch", async () => {
     const queryable = newQueryable();
     const toldRevisions: number[] = [];
-    const tasks = new Tasks(queryable, ticking(1000), (revision) => toldRevisions.push(revision));
+    const tasks = new Tasks(queryable, tickingClock(1000), (revision) => toldRevisions.push(revision));
     await tasks.run({ outcomeAt: async () => ({ output: "soup" }) });
     expect(toldRevisions).toEqual([]);
     await tasks.run(taskWritingNote("soup"));
@@ -150,7 +150,7 @@ describe("a task", () => {
 
   it("tells no revision as the store refuses its batch", async () => {
     const toldRevisions: number[] = [];
-    const tasks = new Tasks(newQueryable(), ticking(1000), (revision) => toldRevisions.push(revision));
+    const tasks = new Tasks(newQueryable(), tickingClock(1000), (revision) => toldRevisions.push(revision));
     const run = tasks.run({
       outcomeAt: async () => ({ output: "soup", batch: { roots: [note("soup").link], blobs: [] } }),
     });
@@ -160,13 +160,13 @@ describe("a task", () => {
 
   it("has nothing put when it gives no batch", async () => {
     const queryable = newQueryable();
-    const output = await new Tasks(queryable, ticking(1000)).run({ outcomeAt: async () => ({ output: "soup" }) });
+    const output = await new Tasks(queryable, tickingClock(1000)).run({ outcomeAt: async () => ({ output: "soup" }) });
     expect(output).toBe("soup");
     expect(await heldLinksIn(queryable)).toEqual([]);
   });
 
   it("gives what a promise it gives as its output is fulfilled with", async () => {
-    const tasks = new Tasks(newQueryable(), ticking(1000));
+    const tasks = new Tasks(newQueryable(), tickingClock(1000));
     const run = tasks.run({ outcomeAt: async () => ({ output: Promise.resolve("soup") }) });
     expect(await run.then((output) => output.toUpperCase())).toBe("SOUP");
   });
@@ -174,7 +174,7 @@ describe("a task", () => {
   it("fails as a promise it gives as its output is rejected, which leaves the store as it was", async () => {
     const queryable = newQueryable();
     const failure = new Error("the soup is not read");
-    const run = new Tasks(queryable, ticking(1000)).run({
+    const run = new Tasks(queryable, tickingClock(1000)).run({
       async outcomeAt(reading) {
         const { batch } = await taskWritingNote("soup").outcomeAt(reading);
         return { output: Promise.reject(failure), batch };
@@ -186,7 +186,7 @@ describe("a task", () => {
 
   it("fails as the store refuses its batch, which leaves the store as it was", async () => {
     const queryable = newQueryable();
-    const run = new Tasks(queryable, ticking(1000)).run({
+    const run = new Tasks(queryable, tickingClock(1000)).run({
       outcomeAt: async () => ({ output: "soup", batch: { roots: [note("soup").link], blobs: [] } }),
     });
     await expect(run).rejects.toThrow(RefusedBatch);
@@ -195,7 +195,7 @@ describe("a task", () => {
 
   it("is followed by one that reads what it proposed, at a later time", async () => {
     const queryable = newQueryable();
-    const tasks = new Tasks(queryable, ticking(1000));
+    const tasks = new Tasks(queryable, tickingClock(1000));
     const soup = await tasks.run(taskWritingNote("soup"));
     const next = await tasks.run({
       outcomeAt: async (reading) => ({
@@ -211,7 +211,7 @@ describe("a task", () => {
 
   it("proposes with what another gives it, when it asks that one for its outcome at its own reading", async () => {
     const queryable = newQueryable();
-    const tasks = new Tasks(queryable, ticking(1000));
+    const tasks = new Tasks(queryable, tickingClock(1000));
     const texts = ["soup", "salad"];
     const output = await tasks.run({
       async outcomeAt(reading) {

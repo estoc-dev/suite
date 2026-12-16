@@ -11,7 +11,6 @@ import { memoryDatabase } from "../../store/test/databases.ts";
 import { inboundSchema, ReceiveBundleTask, type ReceivedBundle } from "../src/index.ts";
 import { tasksAt } from "./tasks.ts";
 
-// why: every field these tests write, each optional, so that one schema takes all their objects.
 const anything = schema("Anything", {
   text: optional(string()),
   name: optional(string()),

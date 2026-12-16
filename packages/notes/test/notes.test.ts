@@ -56,7 +56,10 @@ describe("the current notes", () => {
     await revise(queryable, groceries, "milk, eggs", 2000);
     const latestGroceries = await revise(queryable, groceries, "milk, eggs, flour", 3000);
     const firstCalls = encodeObject(noteVersionSchema, { note: new LinkValue(calls), text: "call Bob", at: 1500 });
-    expect(await currentVersions(queryable)).toEqual([latestGroceries, firstCalls.link].sort());
+    const latestVersions = [latestGroceries, firstCalls.link].sort();
+    expect(await currentVersions(queryable)).toEqual(latestVersions);
+    const objectRows = await (await snapshotOf(queryable)).rowsOf(currentNoteVersions.objectRows());
+    expect(objectRows.map(({ data }) => data.object.link).sort()).toEqual(latestVersions);
   });
 
   it("give the version with the latest time where one with an earlier time was recorded after it", async () => {

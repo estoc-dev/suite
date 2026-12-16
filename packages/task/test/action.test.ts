@@ -221,10 +221,9 @@ describe("an action performed in the tasks of a store", () => {
     expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 
-  it("gives the commits of a task run before `perform` took its answer", async () => {
+  it("gives the commits of a task run after it answered and before `perform` took the answer", async () => {
     const tasksUnderWay: Promise<unknown>[] = [];
     const addOnceAnswered = actionOver(schema("Add Once Answered", {}), schema("Answered", {}), async (_, tasks) => {
-      // why: it runs once this has answered, and before `perform` takes the answer.
       queueMicrotask(() => tasksUnderWay.push(tasks.run(taskAddingCard("ace"))));
       return {};
     });
@@ -262,12 +261,12 @@ describe("an action performed in the tasks of a store", () => {
     });
     const queryable = newQueryable();
     const { commits } = await perform(tasksOver(queryable), keepTasks, {});
-    const [given] = tasksGiven;
-    assert.exists(given);
-    await expect(given.run(taskProposing({ statements: [], blobs: [] }))).rejects.toThrow(noBatchAfterAnswer);
-    await expect(given.run(taskAddingCard("ace"))).rejects.toThrow(noBatchAfterAnswer);
-    expect(await given.run({ outcomeAt: async () => ({ output: "ace" }) })).toBe("ace");
-    expect(await cardNamesIn((await given.reading()).snapshot)).toEqual([]);
+    const [givenTasks] = tasksGiven;
+    assert.exists(givenTasks);
+    await expect(givenTasks.run(taskProposing({ statements: [], blobs: [] }))).rejects.toThrow(noBatchAfterAnswer);
+    await expect(givenTasks.run(taskAddingCard("ace"))).rejects.toThrow(noBatchAfterAnswer);
+    expect(await givenTasks.run({ outcomeAt: async () => ({ output: "ace" }) })).toBe("ace");
+    expect(await cardNamesIn((await givenTasks.reading()).snapshot)).toEqual([]);
     expect(commits).toEqual([]);
     expect(await heldLinksIn(queryable)).toEqual([]);
   });
@@ -280,10 +279,12 @@ describe("an action performed in the tasks of a store", () => {
     });
     const queryable = newQueryable();
     await perform(tasksOver(queryable), keepTasks, {});
-    const [given] = tasksGiven;
-    assert.exists(given);
+    const [givenTasks] = tasksGiven;
+    assert.exists(givenTasks);
     const failure = new Error("the card is not read");
-    const run = given.run({ outcomeAt: async () => ({ output: Promise.reject(failure), batch: addingBatch("ace") }) });
+    const run = givenTasks.run({
+      outcomeAt: async () => ({ output: Promise.reject(failure), batch: addingBatch("ace") }),
+    });
     await expect(run).rejects.toBe(failure);
     expect(await heldLinksIn(queryable)).toEqual([]);
   });
@@ -345,7 +346,7 @@ describe("an action performed in the tasks of a store", () => {
   it("fails once the task under way when it threw has ended, with what that task proposed in the store", async () => {
     const failure = new Error("the card is not waited for");
     let release = () => {};
-    const released = new Promise<void>((resolve) => {
+    const releaseSignal = new Promise<void>((resolve) => {
       release = resolve;
     });
     const tasksUnderWay: Promise<unknown>[] = [];
@@ -353,7 +354,7 @@ describe("an action performed in the tasks of a store", () => {
       tasksUnderWay.push(
         tasks.run({
           async outcomeAt(reading) {
-            await released;
+            await releaseSignal;
             return taskAddingCard(name).outcomeAt(reading);
           },
         }),
@@ -362,14 +363,14 @@ describe("an action performed in the tasks of a store", () => {
     });
     const queryable = newQueryable();
     let hasFailed = false;
-    const performed = perform(tasksOver(queryable), addAndFail, { name: "ace" }).catch((error: unknown) => {
+    const pendingFailure = perform(tasksOver(queryable), addAndFail, { name: "ace" }).catch((error: unknown) => {
       hasFailed = true;
       return error;
     });
     await new Promise((resolve) => setTimeout(resolve));
     expect(hasFailed).toBe(false);
     release();
-    expect(await performed).toBe(failure);
+    expect(await pendingFailure).toBe(failure);
     expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
     await Promise.all(tasksUnderWay);
   });
@@ -383,9 +384,9 @@ describe("an action performed in the tasks of a store", () => {
     });
     const queryable = newQueryable();
     await expect(perform(tasksOver(queryable), keepTasksAndFail, {})).rejects.toBe(failure);
-    const [given] = tasksGiven;
-    assert.exists(given);
-    await expect(given.run(taskAddingCard("ace"))).rejects.toThrow(noBatchAfterAnswer);
+    const [givenTasks] = tasksGiven;
+    assert.exists(givenTasks);
+    await expect(givenTasks.run(taskAddingCard("ace"))).rejects.toThrow(noBatchAfterAnswer);
     expect(await heldLinksIn(queryable)).toEqual([]);
   });
 });

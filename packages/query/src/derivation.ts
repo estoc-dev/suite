@@ -7,6 +7,9 @@ export const distinctGroupingsOf = (groupings: readonly Grouping[]): Grouping[] 
   ...new Map(groupings.map((grouping) => [grouping.query.object.link, grouping])).values(),
 ];
 
+export const groupsReadByAny = (dependencies: readonly (Blobs | Grouping)[]): Grouping[] =>
+  distinctGroupingsOf(dependencies.flatMap((dependency) => dependency.query.groupsRead));
+
 /**
  * - why: a protected member, and the class of each kind exported as a type alone from the package, so the
  *   compiler takes no object written out for a derivation.
@@ -15,17 +18,22 @@ export const distinctGroupingsOf = (groupings: readonly Grouping[]): Grouping[] 
  *   class of each kind holds each field that the object names, and a queryable reads them without checking them
  *   again.
  * - must: a kind writes its object once its other fields are set, and gives among `linkedValues` each value
- *   that the data of its object links to, and among `dependencies` each collection whose rows it reads and
- *   each grouping that it reads a group of.
+ *   that the data of its object links to, and hands over as `dependencies` each collection whose rows it
+ *   reads and each grouping that it reads a group of.
  */
 export abstract class Derivation<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly object: DataObject<D>;
   protected abstract get linkedValues(): readonly LinkedValue[];
-  abstract get dependencies(): readonly (Blobs | Grouping)[];
+  readonly dependencies: readonly (Blobs | Grouping)[];
+  readonly groupsRead: readonly Grouping[];
 
-  get groupsRead(): readonly Grouping[] {
-    return distinctGroupingsOf(this.dependencies.flatMap((dependency) => dependency.query.groupsRead));
+  constructor(
+    dependencies: readonly (Blobs | Grouping)[],
+    groupsRead: readonly Grouping[] = groupsReadByAny(dependencies),
+  ) {
+    this.dependencies = dependencies;
+    this.groupsRead = groupsRead;
   }
 
   get blobs(): Blob<unknown>[] {

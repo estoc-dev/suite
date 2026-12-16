@@ -21,12 +21,8 @@ abstract class RowsOfCollection<
   readonly collection: Blobs;
 
   constructor(collection: Blobs) {
-    super();
+    super([collection]);
     this.collection = collection;
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.collection];
   }
 
   collectionLinkedAt(_field: string): Blobs | undefined {

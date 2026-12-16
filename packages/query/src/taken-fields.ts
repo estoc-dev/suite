@@ -88,7 +88,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends CollectionDerivation<Dat
   constructor(rows: Rows<F>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
     const takenOnce = inSetOrder(taken, ({ object }) => object.link);
     requireFieldsTaken(rows, rowSchema, takenOnce);
-    super();
+    super([rows]);
     this.rows = rows;
     this.rowSchema = rowSchema;
     this.taken = takenOnce;
@@ -101,10 +101,6 @@ class RowsTaking<F extends ValueMap = ValueMap> extends CollectionDerivation<Dat
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.rows.query, this.rowSchema, ...this.taken.map(({ object }) => linkedValueOf(object))];
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.rows];
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {
@@ -157,7 +153,7 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends CollectionDerivatio
 
   constructor(rows: Rows<F>, field: string) {
     requireLinkAt(rows.rowSchema, field);
-    super();
+    super([rows]);
     this.rows = rows;
     this.field = field;
     this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.query.object), field });
@@ -165,10 +161,6 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends CollectionDerivatio
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.rows.query];
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.rows];
   }
 
   collectionLinkedAt(_field: string): undefined {

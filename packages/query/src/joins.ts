@@ -36,17 +36,13 @@ abstract class RowsJoined<
   readonly right: R;
 
   constructor(left: Rows<F>, right: R) {
-    super();
+    super([left, right]);
     this.left = left;
     this.right = right;
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.left.query, this.right.query];
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.left, this.right];
   }
 
   collectionLinkedAt(field: string): Rows<F> | R | undefined {
@@ -89,7 +85,7 @@ abstract class RowsReached<F extends ValueMap> extends CollectionDerivation<Data
 
   constructor(objectSchema: SchemaObject<DataOf<typeof RowsJoinedAtLinksOf.schema>>, left: Rows<F>, field: string) {
     requireLinkAt(left.rowSchema, field);
-    super();
+    super([left]);
     this.left = left;
     this.field = field;
     this.object = encodeObject(objectSchema, { left: linkTo(left.query.object), field });
@@ -97,10 +93,6 @@ abstract class RowsReached<F extends ValueMap> extends CollectionDerivation<Data
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.left.query];
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.left];
   }
 
   collectionLinkedAt(field: string): Rows<F> | undefined {

@@ -10,7 +10,7 @@ import { type DataOf, link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, type Rows } from "./collection.ts";
 import { collectionAt, groupingAt, rowsAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
-import { Derivation, distinctGroupingsOf } from "./derivation.ts";
+import { Derivation, distinctGroupingsOf, groupsReadByAny } from "./derivation.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
 import { fieldOf } from "./row-fields.ts";
@@ -61,7 +61,7 @@ class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typ
 
   constructor(rows: Rows<F>, field: string) {
     requireKeyAt(rows.rowSchema, field);
-    super();
+    super([rows]);
     this.rows = rows;
     this.field = field;
     this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.query.object), field });
@@ -69,10 +69,6 @@ class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typ
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.rows.query];
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.rows];
   }
 }
 
@@ -93,21 +89,13 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
   readonly object: DataObject<DataOf<typeof RowsOfGroup.schema>>;
 
   constructor(grouping: Grouping<F>) {
-    super(grouping.query.rows);
+    super(grouping.query.rows, [grouping], distinctGroupingsOf([...groupsReadByAny([grouping]), grouping]));
     this.grouping = grouping;
     this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.query.object) });
   }
 
   protected override get linkedValues(): readonly LinkedValue[] {
     return [this.grouping.query];
-  }
-
-  override get dependencies(): readonly Grouping[] {
-    return [this.grouping];
-  }
-
-  override get groupsRead(): readonly Grouping[] {
-    return distinctGroupingsOf([...super.groupsRead, this.grouping]);
   }
 }
 
@@ -127,7 +115,11 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends CollectionDerivatio
   readonly object: DataObject<DataOf<typeof RowsOfEachGroup.schema>>;
 
   constructor(grouping: Grouping<F>, given: Blobs) {
-    super();
+    const dependencies = [grouping, given];
+    super(
+      dependencies,
+      groupsReadByAny(dependencies).filter(({ query }) => query.object.link !== grouping.query.object.link),
+    );
     this.grouping = grouping;
     this.given = given;
     this.object = encodeObject(RowsOfEachGroup.schema, {
@@ -138,14 +130,6 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends CollectionDerivatio
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.grouping.query, this.given.query];
-  }
-
-  get dependencies(): readonly (Blobs | Grouping)[] {
-    return [this.grouping, this.given];
-  }
-
-  override get groupsRead(): readonly Grouping[] {
-    return super.groupsRead.filter(({ query }) => query.object.link !== this.grouping.query.object.link);
   }
 
   collectionLinkedAt(_field: string): undefined {

@@ -9,7 +9,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
+import { type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { rowsAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { type LinkedValue, linkTo } from "./linked-values.ts";
@@ -48,7 +48,7 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends CollectionDerivation
 
   constructor(rows: Rows<F>, field: string) {
     requireLinksAt(rows.rowSchema, field);
-    super();
+    super([rows]);
     this.rows = rows;
     this.field = field;
     this.object = encodeObject(RowsUnnestedAt.schema, { rows: linkTo(rows.query.object), field });
@@ -56,10 +56,6 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends CollectionDerivation
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.rows.query];
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.rows];
   }
 
   collectionLinkedAt(field: string): Rows<F> | undefined {

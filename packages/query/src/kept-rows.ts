@@ -75,17 +75,13 @@ class RowsUnion extends CollectionDerivation<DataOf<typeof RowsUnion.schema>> {
   constructor(rows: readonly Blobs[]) {
     const [first, ...others] = inSetOrder(rows, (each) => each.query.object.link);
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
-    super();
+    super([first, ...others]);
     this.rows = [first, ...others];
     this.object = encodeObject(RowsUnion.schema, { rows: setOf(this.rows.map((each) => linkTo(each.query.object))) });
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
     return this.rows.map((each) => each.query);
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return this.rows;
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {

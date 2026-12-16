@@ -14,8 +14,11 @@ class HeldBlobs extends CollectionDerivation<DataOf<typeof HeldBlobs.schema>> {
   readonly of = "heldBlobs";
 
   protected readonly linkedValues = [];
-  readonly dependencies = [];
   readonly object = encodeObject(HeldBlobs.schema, {});
+
+  constructor() {
+    super([]);
+  }
 
   collectionLinkedAt(_field: string): undefined {
     return undefined;
@@ -32,8 +35,11 @@ class CommittedBlobs extends CollectionDerivation<DataOf<typeof CommittedBlobs.s
   readonly of = "committedBlobs";
 
   protected readonly linkedValues = [];
-  readonly dependencies = [];
   readonly object = encodeObject(CommittedBlobs.schema, {});
+
+  constructor() {
+    super([]);
+  }
 
   collectionLinkedAt(_field: string): undefined {
     return undefined;

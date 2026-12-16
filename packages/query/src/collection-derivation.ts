@@ -24,17 +24,13 @@ export abstract class CollectionDerivation<D extends ValueMap = ValueMap> extend
 export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends CollectionDerivation<D> {
   readonly rows: Rows<F>;
 
-  constructor(rows: Rows<F>) {
-    super();
+  constructor(rows: Rows<F>, dependencies: readonly (Blobs | Grouping)[] = [rows], groupsRead?: readonly Grouping[]) {
+    super(dependencies, groupsRead);
     this.rows = rows;
   }
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.rows.query];
-  }
-
-  get dependencies(): readonly (Blobs | Grouping)[] {
-    return [this.rows];
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {

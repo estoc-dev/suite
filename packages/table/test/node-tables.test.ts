@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { tableUnder } from "../src/filled-tables.ts";
 import { TableQueryable } from "../src/index.ts";
-import { growingTableOf, type NodeTable, RebuiltTable, tableOf } from "../src/node-tables.ts";
-import { growingTableOfEachThatCan, noTable, rebuiltTableOfEach } from "./table-choices.ts";
+import { growingTableOf, type NodeTable, RebuiltTable, regroupedTableOf, tableOf } from "../src/node-tables.ts";
+import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
 
 vi.mock(import("../src/node-tables.ts"), { spy: true });
 
@@ -50,20 +50,44 @@ const latestOfEachThread = notes.groupedBy("thread").rowsOfEachGroup((group) =>
     .rowsTaking(note, (taking) => [taking.fieldAt("thread", "row", "thread"), taking.fieldAt("at", "row", "at")]),
 );
 
+const moment = schema("Moment", { at: integer() });
+
+const latestMoments = notes.groupedBy("thread").rowsOfEachGroup((group) =>
+  group
+    .orderedBy(descending("at"))
+    .rowsWithin("index", 0, 1)
+    .rowsTaking(moment, (taking) => [taking.fieldAt("at", "row", "at")]),
+);
+
+const firstAtEachTime = latestOfEachThread
+  .groupedBy("at")
+  .rowsOfEachGroup((group) => group.orderedBy(ascending("thread")).rowsWithin("index", 0, 1).collectionLinkedAt("row"));
+
 const linksOf = (rows: readonly DataObject[]) => rows.map(({ link }) => link).toSorted();
 
 describe("the rows read at a snapshot", () => {
   it.each([
     ["no collection has a table", noTable],
     ["each has one that is rebuilt", rebuiltTableOfEach],
-    ["each has one, which grows where it can", growingTableOfEachThatCan],
+    ["each has one, which is not rebuilt where it need not be", updatedTableOfEachThatCan],
   ])("are the same where %s, in whatever order the snapshots are read", async (_, tableChoice) => {
     const besideLatest = notes.rowsLeftJoinedWhere(latestOfEachThread, (sides) => [
       sides.same("thread", "thread"),
       sides.same("at", "at"),
     ]);
     const latestAmongThreads = latestOfEachThread.orderedBy(ascending("at"));
-    const moment = schema("Moment", { at: integer() });
+    const notesWithOthersOfTheirTime = notes
+      .groupedBy("thread")
+      .rowsOfEachGroup((group) => group.rowsJoinedWhere(notes, (sides) => [sides.same("at", "at")]));
+    const latestOfEachTimeOfEachThread = notes
+      .groupedBy("thread")
+      .rowsOfEachGroup((group) =>
+        group
+          .groupedBy("at")
+          .rowsOfEachGroup((within) =>
+            within.orderedBy(descending("at")).rowsWithin("index", 0, 1).collectionLinkedAt("row"),
+          ),
+      );
     const moments = notes.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
     const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
     const recordedNotes = recordedStatements.rowsOf(note);
@@ -80,6 +104,10 @@ describe("the rows read at a snapshot", () => {
       notes.rowsLeftJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
       notes.orderedBy(descending("at")),
       latestOfEachThread,
+      latestMoments,
+      firstAtEachTime,
+      notesWithOthersOfTheirTime,
+      latestOfEachTimeOfEachThread,
       besideLatest,
       besideLatest.rowsLacking("right"),
       latestAmongThreads,
@@ -116,12 +144,7 @@ describe("the rows read at a snapshot", () => {
     expect(await rowsReadEachTime()).toEqual(expectedResults);
   });
 
-  it("are of that snapshot also where a table that their own is made of has been rebuilt at a later one", async () => {
-    const firstAtEachTime = latestOfEachThread
-      .groupedBy("at")
-      .rowsOfEachGroup((group) =>
-        group.orderedBy(ascending("thread")).rowsWithin("index", 0, 1).collectionLinkedAt("row"),
-      );
+  it("are of that snapshot also where a table that their own is made of has been updated at a later one", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const early = queryable.readsAt(await hold(store, noteIn(one, 1)));
@@ -136,13 +159,14 @@ describe("the rows read at a snapshot", () => {
 const emptyTableOn = ({ connection }: SqliteStore, { definition }: NodeTable) =>
   runOn(connection, sql`DELETE FROM ${tableUnder(definition)}`);
 
-describe("the table of the rows given of each group", () => {
-  const table = new RebuiltTable(latestOfEachThread);
-
-  it("is read at the snapshot it was rebuilt at alone, and rebuilt at a later one", async () => {
+describe.each([
+  ["rows that are each given of one blob", latestOfEachThread, regroupedTableOf(latestOfEachThread) as NodeTable],
+  ["other rows", firstAtEachTime, new RebuiltTable(firstAtEachTime)],
+])("the table of the rows given of each group of %s", (_, rows, table) => {
+  it("is read at the snapshot it was updated at alone, and updated at a later one", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(latestOfEachThread));
+    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(rows));
 
     const early = await hold(store, noteIn(one, 1));
     expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
@@ -159,9 +183,33 @@ describe("the table of the rows given of each group", () => {
   it("is read by each collection given of those rows", async () => {
     const store = newStore();
     const reads = new TableQueryable(store).readsAt(await hold(store, noteIn(one, 1)));
-    expect(await reads.rowCountOf(latestOfEachThread.rowsWhere("at", 1))).toBe(1);
+    expect(await reads.rowCountOf(rows.rowsWhere("at", 1))).toBe(1);
     emptyTableOn(store, table);
-    expect(await reads.rowCountOf(latestOfEachThread.orderedBy(ascending("at")))).toBe(0);
+    expect(await reads.rowCountOf(rows.orderedBy(ascending("at")))).toBe(0);
+  });
+});
+
+describe("the table of what is given of each group of rows that are each given of one blob", () => {
+  const rowsReadOf = async (queryable: TableQueryable, snapshot: Snapshot, rows: Rows<ValueMap>) =>
+    linksOf(await queryable.readsAt(snapshot).rowsOf(rows));
+
+  it("replaces the rows of the groups alone that the rows of later blobs are of", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    await rowsReadOf(queryable, await hold(store, noteIn(one, 1), noteIn(other, 1)), latestOfEachThread);
+    emptyTableOn(store, regroupedTableOf(latestOfEachThread) as NodeTable);
+    const late = await hold(store, noteIn(one, 2));
+    expect(await rowsReadOf(queryable, late, latestOfEachThread)).toEqual([noteIn(one, 2).link]);
+  });
+
+  it("keeps a row that two groups gave where one of them still gives it", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const momentAt = (at: number) => encodeObject(moment, { at });
+    const early = await hold(store, noteIn(one, 1), noteIn(other, 1));
+    expect(await rowsReadOf(queryable, early, latestMoments)).toEqual([momentAt(1).link]);
+    const late = await hold(store, noteIn(one, 2));
+    expect(await rowsReadOf(queryable, late, latestMoments)).toEqual(linksOf([momentAt(1), momentAt(2)]));
   });
 });
 

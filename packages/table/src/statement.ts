@@ -29,7 +29,7 @@ export class Statement {
   readonly revisions: RevisionRange;
   readonly functions: FunctionTable;
   readonly #sqlKeptRowsOf: (rows: Blobs) => Sql | undefined;
-  readonly #nameOfRows: Sql;
+  readonly #rows: Blobs;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
   readonly #namedRows = new Map<Link<unknown>, NamedRows>();
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
@@ -44,7 +44,8 @@ export class Statement {
     this.revisions = revisions;
     this.functions = functions;
     this.#sqlKeptRowsOf = sqlKeptRowsOf;
-    this.#nameOfRows = this.nameRows(rows);
+    this.#rows = rows;
+    this.nameRows(rows);
   }
 
   get tables(): Iterable<FilledTable> {
@@ -55,9 +56,10 @@ export class Statement {
     return [...this.#namedRows.values()].map(({ rows }) => rows);
   }
 
-  sqlReading(columns: Sql): Sql {
+  sqlReading(columns: Sql, rows: Blobs = this.#rows): Sql {
+    const nameOfRows = this.nameRows(rows);
     const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} AS (${definition})`);
-    return sql`WITH ${joined(definitions, ", ")} SELECT ${columns} FROM ${this.#nameOfRows}`;
+    return sql`WITH ${joined(definitions, ", ")} SELECT ${columns} FROM ${nameOfRows}`;
   }
 
   nameTable(table: FilledTable): Sql {

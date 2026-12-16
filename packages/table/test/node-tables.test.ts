@@ -164,7 +164,8 @@ describe("the table of the rows given of each group", () => {
 });
 
 describe("the table of rows that are each given of one blob", () => {
-  const notesInEither = notes.union(committedBlobs.blobsLinkedAt("blob").rowsOf(note));
+  const notesOfCommittedBlobs = committedBlobs.blobsLinkedAt("blob").rowsOf(note);
+  const notesInEither = notes.union(notesOfCommittedBlobs);
   const table = growingTableOf(notesInEither) as NodeTable;
 
   it("is read at the snapshot it was filled at alone, and takes in at a later one the rows of the blobs put since", async () => {
@@ -180,5 +181,20 @@ describe("the table of rows that are each given of one blob", () => {
     const late = await hold(store, noteIn(one, 2));
     expect(await rowsAt(late)).toEqual([noteIn(one, 2).link]);
     expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
+  });
+
+  it("takes in the rows of the snapshot read alone where the tables it is made of are filled past that", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(notesInEither));
+    const [first, second, third] = [noteIn(one, 1), noteIn(one, 2), noteIn(one, 3)];
+
+    expect(await rowsAt(await hold(store, first))).toEqual(linksOf([first]));
+    const middle = await hold(store, second);
+    const late = await hold(store, third);
+    for (const rows of [notes, notesOfCommittedBlobs]) await queryable.readsAt(late).rowCountOf(rows);
+
+    expect(await rowsAt(middle)).toEqual(linksOf([first, second]));
+    expect(await rowsAt(late)).toEqual(linksOf([first, second, third]));
   });
 });

@@ -4,6 +4,7 @@ import { link, schema } from "@estoc/schema";
 import { quoted, type Sql, sql } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
+import type { RevisionRange } from "./statement.ts";
 
 const rebuiltRowsSchema = schema("Rebuilt Rows", { rows: link() });
 const growingRowsSchema = schema("Growing Rows", { rows: link() });
@@ -22,8 +23,9 @@ export abstract class NodeTable {
     filledRevision: number | undefined,
   ): Iterable<Sql>;
 
-  sqlRowsAt(revision: number, filledRevision: number): Sql | undefined {
-    return revision === filledRevision ? sql`SELECT * FROM ${this.name}` : undefined;
+  /** why: the table does not tell which blobs a row is given of, so it gives the rows of all of them or of none. */
+  sqlRowsIn({ after, upTo }: RevisionRange, filledRevision: number): Sql | undefined {
+    return after === 0 && upTo === filledRevision ? sql`SELECT * FROM ${this.name}` : undefined;
   }
 }
 

@@ -21,9 +21,9 @@ export interface Row {
   readonly data: ValueMap;
 }
 
-const rowOf = (rowSchema: SchemaObject, kept: Record<string, SqliteValue>): Row => ({
-  source: kept[columnNameOf()] as Link<unknown>,
-  data: dataOf(rowSchema, kept),
+const rowOf = (rowSchema: SchemaObject, keptFields: Record<string, SqliteValue>): Row => ({
+  source: keptFields[columnNameOf()] as Link<unknown>,
+  data: dataOf(rowSchema, keptFields),
 });
 
 const sqlNotingFilled = (definition: Link<unknown>, revision: number): Sql => sql`
@@ -64,8 +64,8 @@ export class TablesBackend {
   }
 
   async rowCountOf(rows: Blobs, revision: number): Promise<number> {
-    const [counted] = await this.#read(rows, revision, sql`count(*) AS rowCount`);
-    return counted?.rowCount as number;
+    const [countRow] = await this.#read(rows, revision, sql`count(*) AS rowCount`);
+    return countRow?.rowCount as number;
   }
 
   async #read(rows: Blobs, revision: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
@@ -109,18 +109,16 @@ export class TablesBackend {
     return new Statement(rows, revisions, this.#functions, (each) => this.#sqlKeptRowsOf(each, revisions));
   }
 
-  #sqlKeptRowsOf(rows: Blobs, { after, upTo }: RevisionRange): Sql | undefined {
-    // why: a table tells the rows of every blob, and not which of them are of the blobs put after a revision.
-    if (after > 0) return undefined;
+  #sqlKeptRowsOf(rows: Blobs, revisions: RevisionRange): Sql | undefined {
     const table = nodeTableOf(rows);
     if (table === undefined) return undefined;
     const filledRevision = this.#revisionFilledOf(table.definition);
-    return filledRevision === undefined ? undefined : table.sqlRowsAt(upTo, filledRevision);
+    return filledRevision === undefined ? undefined : table.sqlRowsIn(revisions, filledRevision);
   }
 
   #revisionFilledOf(definition: Link<unknown>): number | undefined {
-    const [filled] = this.#run(sql`SELECT revision FROM tables.filled WHERE definition = ${definition}`);
-    return filled?.revision as number | undefined;
+    const [revisionRow] = this.#run(sql`SELECT revision FROM tables.filled WHERE definition = ${definition}`);
+    return revisionRow?.revision as number | undefined;
   }
 
   #blobsPutBetween(earlierRevision: number, revision: number): PutBlob[] {

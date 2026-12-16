@@ -40,11 +40,11 @@ export function sqlRowsJoined(query: JoinedRows, statement: Statement): Sql {
     ...columnsLinkedAt("right", right, rightRow),
     ...keys.columns,
   ];
-  const linked = joined([sql`rightRow.${columnOf()} = leftRow.${columnOf(field)}`, ...keys.conditions], " AND ");
+  const joinCondition = joined([sql`rightRow.${columnOf()} = leftRow.${columnOf(field)}`, ...keys.conditions], " AND ");
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(left)} leftRow
-    JOIN ${statement.nameRows(right)} rightRow ON ${linked}`;
+    JOIN ${statement.nameRows(right)} rightRow ON ${joinCondition}`;
 }
 
 export function sqlRowsReached(query: ReachedRows, statement: Statement): Sql {

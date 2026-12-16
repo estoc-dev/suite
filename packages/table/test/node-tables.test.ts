@@ -1,5 +1,5 @@
 import { type DataObject, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
-import { ascending, descending, heldBlobs, type Rows } from "@estoc/query";
+import { ascending, committedBlobs, descending, heldBlobs, type Rows, recordedStatements } from "@estoc/query";
 import { type DataOf, integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { tableUnder } from "../src/filled-tables.ts";
 import { TableQueryable } from "../src/index.ts";
-import { RebuiltTable, tableOf } from "../src/node-tables.ts";
-import { noTable, rebuiltTableOfEach } from "./table-choices.ts";
+import { growingTableOf, type NodeTable, RebuiltTable, tableOf } from "../src/node-tables.ts";
+import { growingTableOfEachThatCan, noTable, rebuiltTableOfEach } from "./table-choices.ts";
 
 vi.mock(import("../src/node-tables.ts"), { spy: true });
 
@@ -35,6 +35,14 @@ const hold = async (store: Store, ...writtenNotes: readonly Note[]): Promise<Sna
     }),
   );
 
+const record = async (store: Store, ...statedNotes: readonly Note[]): Promise<Snapshot> =>
+  store.snapshotAt(
+    await store.commit({
+      statements: statedNotes.map(({ link }) => link),
+      blobs: [...statedNotes, ...note.blobs, ...thread.blobs],
+    }),
+  );
+
 const latestOfEachThread = notes.groupedBy("thread").rowsOfEachGroup((group) =>
   group
     .orderedBy(descending("at"))
@@ -51,14 +59,37 @@ describe("the rows read at a snapshot", () => {
       sides.same("at", "at"),
     ]);
     const latestAmongThreads = latestOfEachThread.orderedBy(ascending("at"));
+    const moment = schema("Moment", { at: integer() });
+    const moments = notes.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
+    const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
+    const recordedNotes = recordedStatements.rowsOf(note);
     const collections: readonly Rows<ValueMap>[] = [
+      notes,
+      moments,
+      notesLinked,
+      recordedNotes,
+      notesLinked.union(recordedNotes),
+      notes.rowsJoinedAtLinksOf("thread"),
+      notes.rowsJoinedAtClosureOf("thread"),
+      notes.rowsJoinedAt("thread", notes),
+      notes.rowsJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
+      notes.rowsLeftJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
+      notes.orderedBy(descending("at")),
       latestOfEachThread,
       besideLatest,
       besideLatest.rowsLacking("right"),
       latestAmongThreads,
       latestAmongThreads.blobsLinkedAt("row").rowsOf(note),
     ];
-    const commits = [[noteIn(one, 1)], [noteIn(one, 3), noteIn(other, 2)], [noteIn(other, 5), noteIn(one, 2)]];
+    const first = noteIn(one, 1);
+    const inFirst = noteIn(new LinkValue(first.link), 3);
+    const commits = [
+      (store: Store) => hold(store, first),
+      (store: Store) => hold(store, noteIn(one, 3), noteIn(other, 2)),
+      (store: Store) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
+      (store: Store) => record(store, first),
+      (store: Store) => hold(store, noteIn(new LinkValue(inFirst.link), 1)),
+    ];
 
     async function rowsReadEachTime() {
       const store = newStore();
@@ -70,14 +101,14 @@ describe("the rows read at a snapshot", () => {
         for (const rows of collections) results.push([linksOf(await reads.rowsOf(rows)), await reads.rowCountOf(rows)]);
       };
       for (const commit of commits) {
-        snapshots.push(await hold(store, ...commit));
+        snapshots.push(await commit(store));
         for (const at of [-1, -2, 0, -1]) await readAllAt(snapshots.at(at) as Snapshot);
       }
       return results;
     }
 
     const expectedResults = await rowsReadEachTime();
-    for (const tableChoice of [noTable, rebuiltTableOfEach]) {
+    for (const tableChoice of [noTable, rebuiltTableOfEach, growingTableOfEachThatCan]) {
       vi.mocked(tableOf).mockImplementation(tableChoice);
       expect(await rowsReadEachTime()).toEqual(expectedResults);
     }
@@ -100,9 +131,11 @@ describe("the rows read at a snapshot", () => {
   });
 });
 
+const emptyTableOn = ({ connection }: SqliteStore, { definition }: NodeTable) =>
+  runOn(connection, sql`DELETE FROM ${tableUnder(definition)}`);
+
 describe("the table of the rows given of each group", () => {
-  const { definition } = new RebuiltTable(latestOfEachThread);
-  const emptyTableOn = ({ connection }: SqliteStore) => runOn(connection, sql`DELETE FROM ${tableUnder(definition)}`);
+  const table = new RebuiltTable(latestOfEachThread);
 
   it("is read at the snapshot it was rebuilt at alone, and rebuilt at a later one", async () => {
     const store = newStore();
@@ -111,12 +144,12 @@ describe("the table of the rows given of each group", () => {
 
     const early = await hold(store, noteIn(one, 1));
     expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
-    emptyTableOn(store);
+    emptyTableOn(store, table);
     expect(await rowsAt(early)).toEqual([]);
 
     const late = await hold(store, noteIn(one, 2));
     expect(await rowsAt(late)).toEqual([noteIn(one, 2).link]);
-    emptyTableOn(store);
+    emptyTableOn(store, table);
     expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
     expect(await rowsAt(late)).toEqual([]);
   });
@@ -125,7 +158,27 @@ describe("the table of the rows given of each group", () => {
     const store = newStore();
     const reads = new TableQueryable(store).readsAt(await hold(store, noteIn(one, 1)));
     expect(await reads.rowCountOf(latestOfEachThread.rowsWhere("at", 1))).toBe(1);
-    emptyTableOn(store);
+    emptyTableOn(store, table);
     expect(await reads.rowCountOf(latestOfEachThread.orderedBy(ascending("at")))).toBe(0);
+  });
+});
+
+describe("the table of rows that are each given of one blob", () => {
+  const notesInEither = notes.union(committedBlobs.blobsLinkedAt("blob").rowsOf(note));
+  const table = growingTableOf(notesInEither) as NodeTable;
+
+  it("is read at the snapshot it was filled at alone, and takes in at a later one the rows of the blobs put since", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store);
+    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(notesInEither));
+
+    const early = await hold(store, noteIn(one, 1));
+    expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
+    emptyTableOn(store, table);
+    expect(await rowsAt(early)).toEqual([]);
+
+    const late = await hold(store, noteIn(one, 2));
+    expect(await rowsAt(late)).toEqual([noteIn(one, 2).link]);
+    expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
   });
 });

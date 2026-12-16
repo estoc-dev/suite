@@ -14,9 +14,17 @@ import {
 import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
+import { tableOf } from "../src/node-tables.ts";
+import { noTable } from "./table-choices.ts";
+
+vi.mock(import("../src/node-tables.ts"), { spy: true });
+
+beforeEach(() => {
+  vi.mocked(tableOf).mockImplementation(noTable);
+});
 
 const card = schema("Card", { at: integer(), to: link(), name: string() });
 const cards = heldBlobs.rowsOf(card);

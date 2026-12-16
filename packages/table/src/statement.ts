@@ -13,6 +13,11 @@ import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collecti
 import { sqlMembersLinkedAt, sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
 
+export interface RevisionRange {
+  readonly after: number;
+  readonly upTo: number;
+}
+
 interface NamedRows {
   readonly rows: Blobs;
   readonly name: Sql;
@@ -21,7 +26,7 @@ interface NamedRows {
 
 /** why: a collection read in several places is named once, so SQLite can work its rows out once for all of them. */
 export class Statement {
-  readonly revision: number;
+  readonly revisions: RevisionRange;
   readonly functions: FunctionTable;
   readonly #sqlKeptRowsOf: (rows: Blobs) => Sql | undefined;
   readonly #nameOfRows: Sql;
@@ -31,12 +36,12 @@ export class Statement {
 
   constructor(
     rows: Blobs,
-    revision: number,
+    revisions: RevisionRange,
     functions: FunctionTable,
     sqlKeptRowsOf: (rows: Blobs) => Sql | undefined,
   ) {
     requireReadOfTables(rows);
-    this.revision = revision;
+    this.revisions = revisions;
     this.functions = functions;
     this.#sqlKeptRowsOf = sqlKeptRowsOf;
     this.#nameOfRows = this.nameRows(rows);

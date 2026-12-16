@@ -39,9 +39,12 @@ async function recordsOf<F extends ValueMap>(queryable: Queryable, schema: Schem
 async function receive(queryable: Queryable, file: Uint8Array) {
   const bundle = decodeBundle(file);
   await queryable.store.commit({ roots: [bundle.link], blobs: [...schemas, ...bundle.blobs()] });
-  const received = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.link) });
-  await queryable.store.commit({ statements: [received.link], blobs: [received, ...receivedSchema.blobs] });
-  return received;
+  const receivedStatement = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.link) });
+  await queryable.store.commit({
+    statements: [receivedStatement.link],
+    blobs: [receivedStatement, ...receivedSchema.blobs],
+  });
+  return receivedStatement;
 }
 
 const replyTo = (object: { readonly link: Link<unknown> }, text: string) =>
@@ -56,13 +59,13 @@ describe("a reply", () => {
     const file = encodeBundle(reply.link, (await aliceQueryable.store.closure(reply.link)).blobs.values());
 
     const bob = newQueryable();
-    const received = await receive(bob, file);
+    const receivedStatement = await receive(bob, file);
 
-    const [readReceived, ...others] = await recordsOf(bob, receivedSchema);
-    assert.exists(readReceived);
-    expect(readReceived.link).toBe(received.link);
+    const [readStatement, ...others] = await recordsOf(bob, receivedSchema);
+    assert.exists(readStatement);
+    expect(readStatement.link).toBe(receivedStatement.link);
     expect(others).toEqual([]);
-    const readReply = await readObject(bob.store, readReceived.data.bundle.link, replySchema);
+    const readReply = await readObject(bob.store, readStatement.data.bundle.link, replySchema);
     expect(readReply.data.text).toBe("hello yourself");
     expect((await readObject(bob.store, readReply.data.inReplyTo.link, noteSchema)).data.text).toBe("hello");
   });

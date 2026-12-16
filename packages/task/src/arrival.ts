@@ -20,8 +20,7 @@ const rootArrivals = recordedStatements
 /**
  * why: the time comes of the records and not of where a store keeps a blob, so the same bytes sent
  * by someone else change no time unless they are recorded as coming in.
- * why: the roots are taken beside their closures, as a blob that is not an object has no closure and is recorded all
- * the same.
+ * why: a Written Object can link to a blob with no closure of its own, so the closure join alone would omit that blob.
  */
 export const earliestArrivals: Rows<ArrivalData> = rootArrivals
   .rowsJoinedAtClosureOf("object")

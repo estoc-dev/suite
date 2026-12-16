@@ -14,7 +14,7 @@ const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
 const namedSchema = schema("Named", { name: string(), at: integer() });
 const card = (name: string) => encodeObject(cardSchema, { name });
-const taken = (of: { readonly link: Link<unknown> }, at: number) =>
+const takenCardAt = (of: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(takenSchema, { card: new LinkValue(of.link), at });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const batchOf = (statements: readonly DataObject[], blobs: readonly Blob<unknown>[] = []) => ({
@@ -26,7 +26,7 @@ const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryD
 
 describe("a store given a batch with roots and statements", () => {
   const [alice, bob] = [card("Alice"), card("Bob")];
-  const statement = taken(bob, 1);
+  const statement = takenCardAt(bob, 1);
 
   it("takes the roots, statements and blobs of each batch joined into it", async () => {
     const queryable = newQueryable();
@@ -49,7 +49,7 @@ describe("an index over records", () => {
     const queryable = newQueryable();
     const alice = card("Alice");
     await queryable.store.commit({ roots: [alice.link], blobs: [alice, ...cardSchema.blobs] });
-    await queryable.store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
+    await queryable.store.commit(batchOf([takenCardAt(alice, 1)], [...takenSchema.blobs]));
     const reading = await readingOf(queryable);
     const rows = await reading.snapshot.rowsInOrderOf(takenStatements.orderedBy(ascending("at")));
     const names = rows.map(async ({ data }) => (await readObject(reading, data.card.link, cardSchema)).data.name);
@@ -78,7 +78,7 @@ describe("an index over written objects", () => {
       roots: [alice.link, bob.link],
       blobs: [alice, bob, ...cardSchema.blobs],
     });
-    await queryable.store.commit(batchOf([taken(bob, 1)], [...takenSchema.blobs]));
+    await queryable.store.commit(batchOf([takenCardAt(bob, 1)], [...takenSchema.blobs]));
     await queryable.store.commit(writtenObjectsOf([alice.link], 1));
     expect(await namesByName(queryable, writtenNames)).toEqual(["Alice"]);
   });
@@ -120,10 +120,10 @@ describe("an index over written objects", () => {
       roots: [alice.link, bob.link],
       blobs: [alice, bob, ...cardSchema.blobs],
     });
-    await queryable.store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
+    await queryable.store.commit(batchOf([takenCardAt(alice, 1)], [...takenSchema.blobs]));
     await queryable.store.commit(writtenObjectsOf([bob.link], 1));
     expect(await namesByName(queryable, index)).toEqual(["Bob"]);
-    await queryable.store.commit(batchOf([taken(bob, 2)]));
+    await queryable.store.commit(batchOf([takenCardAt(bob, 2)]));
     await queryable.store.commit(writtenObjectsOf([alice.link], 2));
     expect(await namesByName(queryable, index)).toEqual(["Alice", "Bob"]);
     expect(readNames.sort()).toEqual(["Alice", "Bob"]);
@@ -161,7 +161,7 @@ describe("the Written Objects among the records", () => {
     const queryable = newQueryable();
     const alice = card("Alice");
     await queryable.store.commit({ roots: [alice.link], blobs: [alice, ...cardSchema.blobs] });
-    await queryable.store.commit(batchOf([taken(alice, 1)], [...takenSchema.blobs]));
+    await queryable.store.commit(batchOf([takenCardAt(alice, 1)], [...takenSchema.blobs]));
     const first = writtenObjectsOf([alice.link], 1);
     const second = writtenObjectsOf([alice.link], 2);
     await queryable.store.commit(first);

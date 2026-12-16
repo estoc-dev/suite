@@ -1,4 +1,6 @@
 import {
+  type Blob,
+  blobsOf,
   type DataObject,
   encodeObject,
   isInteger,
@@ -13,7 +15,7 @@ import { type Blobs, type ClassOf, collectionLike, isRows, Objects, Rows } from 
 import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
 import type { RowsOfGroup } from "./groups.ts";
-import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
+import { inSetOrder, linkTo } from "./links.ts";
 import { fieldOf } from "./row-fields.ts";
 import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
 
@@ -56,8 +58,8 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof Ro
     });
   }
 
-  protected override get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.query, linkedValueOf(this.value.object)];
+  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+    return blobsOf(this.value.object);
   }
 }
 
@@ -79,10 +81,6 @@ class RowsUnion extends CollectionDerivation<DataOf<typeof RowsUnion.schema>> {
     super(inputs);
     this.rows = inputs;
     this.object = encodeObject(RowsUnion.schema, { rows: setOf(this.rows.map((each) => linkTo(each.query.object))) });
-  }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return this.rows.map((each) => each.query);
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {

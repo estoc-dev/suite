@@ -1,4 +1,6 @@
 import {
+  type Blob,
+  blobsOf,
   type DataObject,
   encodeObject,
   type Field,
@@ -12,7 +14,7 @@ import { type DataOf, link, schema, set, string } from "@estoc/schema";
 import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
 import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
+import { inSetOrder, linkTo } from "./links.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
 const takenFieldSchemas = {
@@ -99,8 +101,8 @@ class RowsTaking<F extends ValueMap = ValueMap> extends CollectionDerivation<Dat
     });
   }
 
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.query, this.rowSchema, ...this.taken.map(({ object }) => linkedValueOf(object))];
+  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+    return [...this.rowSchema.blobs, ...this.taken.flatMap(({ object }) => blobsOf(object))];
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {
@@ -157,10 +159,6 @@ class MembersLinkedAt<F extends ValueMap = ValueMap> extends CollectionDerivatio
     this.rows = rows;
     this.field = field;
     this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.query.object), field });
-  }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.query];
   }
 
   collectionLinkedAt(_field: string): undefined {

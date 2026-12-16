@@ -12,7 +12,7 @@ import { type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { rowsAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { type LinkedValue, linkTo } from "./linked-values.ts";
+import { linkTo } from "./links.ts";
 
 /**
  * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
@@ -52,10 +52,6 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends CollectionDerivation
     this.rows = rows;
     this.field = field;
     this.object = encodeObject(RowsUnnestedAt.schema, { rows: linkTo(rows.query.object), field });
-  }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.query];
   }
 
   collectionLinkedAt(field: string): Rows<F> | undefined {

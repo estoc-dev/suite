@@ -1,9 +1,17 @@
-import { type DataObject, encodeObject, type LinkValue, type Reader, type ValueMap } from "@estoc/object";
+import {
+  type Blob,
+  blobsOf,
+  type DataObject,
+  encodeObject,
+  type LinkValue,
+  type Reader,
+  type ValueMap,
+} from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
 import { type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
+import { linkTo } from "./links.ts";
 import { fieldOf } from "./row-fields.ts";
 
 /**
@@ -68,8 +76,8 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends CollectionDerivation<
     });
   }
 
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.query, ...this.by.map(({ object }) => linkedValueOf(object))];
+  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+    return this.by.flatMap(({ object }) => blobsOf(object));
   }
 
   collectionLinkedAt(field: string): Rows<F> | undefined {

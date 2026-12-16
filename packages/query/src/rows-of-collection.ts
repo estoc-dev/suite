@@ -1,4 +1,5 @@
 import {
+  type Blob,
   type DataObject,
   encodeObject,
   type LinkValue,
@@ -11,7 +12,7 @@ import { type LinkData, linkSchema } from "./blob-rows.ts";
 import { type Blobs, type MemberOf, Rows, rowsOfSharedSchema } from "./collection.ts";
 import { collectionAt, schemaAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { type LinkedValue, linkTo } from "./linked-values.ts";
+import { linkTo } from "./links.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
 
@@ -62,8 +63,8 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schem
     });
   }
 
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.collection.query, this.rowSchema];
+  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+    return this.rowSchema.blobs;
   }
 }
 
@@ -81,10 +82,6 @@ class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
   constructor(collection: Blobs) {
     super(collection);
     this.object = encodeObject(LinkRows.schema, { collection: linkTo(collection.query.object) });
-  }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.collection.query];
   }
 
   override collectionLinkedAt(field: string): Blobs | undefined {

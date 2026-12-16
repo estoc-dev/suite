@@ -12,8 +12,6 @@ class HeldBlobs extends CollectionDerivation<DataOf<typeof HeldBlobs.schema>> {
   }
 
   readonly of = "heldBlobs";
-
-  protected readonly linkedValues = [];
   readonly object = encodeObject(HeldBlobs.schema, {});
 
   constructor() {
@@ -33,8 +31,6 @@ class CommittedBlobs extends CollectionDerivation<DataOf<typeof CommittedBlobs.s
   }
 
   readonly of = "committedBlobs";
-
-  protected readonly linkedValues = [];
   readonly object = encodeObject(CommittedBlobs.schema, {});
 
   constructor() {

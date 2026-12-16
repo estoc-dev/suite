@@ -53,7 +53,11 @@ const latestOfEachThread = notes.groupedBy("thread").rowsOfEachGroup((group) =>
 const linksOf = (rows: readonly DataObject[]) => rows.map(({ link }) => link).toSorted();
 
 describe("the rows read at a snapshot", () => {
-  it("are the same whichever collections a table is kept of, and in whatever order the snapshots are read", async () => {
+  it.each([
+    ["no collection has a table", noTable],
+    ["each has one that is rebuilt", rebuiltTableOfEach],
+    ["each has one, which grows where it can", growingTableOfEachThatCan],
+  ])("are the same where %s, in whatever order the snapshots are read", async (_, tableChoice) => {
     const besideLatest = notes.rowsLeftJoinedWhere(latestOfEachThread, (sides) => [
       sides.same("thread", "thread"),
       sides.same("at", "at"),
@@ -108,10 +112,8 @@ describe("the rows read at a snapshot", () => {
     }
 
     const expectedResults = await rowsReadEachTime();
-    for (const tableChoice of [noTable, rebuiltTableOfEach, growingTableOfEachThatCan]) {
-      vi.mocked(tableOf).mockImplementation(tableChoice);
-      expect(await rowsReadEachTime()).toEqual(expectedResults);
-    }
+    vi.mocked(tableOf).mockImplementation(tableChoice);
+    expect(await rowsReadEachTime()).toEqual(expectedResults);
   });
 
   it("are of that snapshot also where a table that their own is made of has been rebuilt at a later one", async () => {

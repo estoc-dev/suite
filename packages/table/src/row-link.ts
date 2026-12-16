@@ -4,9 +4,9 @@ import { joined, type Sql, type SqliteConnection, type SqliteValue, sql, verbati
 import { columnNameOf, columnOf, fieldNamesOf } from "./columns.ts";
 import { valueKeptAs } from "./field-value.ts";
 
-export function dataOf(rowSchema: SchemaObject, kept: Record<string, SqliteValue>): ValueMap {
+export function dataOf(rowSchema: SchemaObject, keptFields: Record<string, SqliteValue>): ValueMap {
   const members = fieldNamesOf(rowSchema).flatMap((fieldName) => {
-    const fieldValue = kept[columnNameOf(fieldName)];
+    const fieldValue = keptFields[columnNameOf(fieldName)];
     if (fieldValue === undefined || fieldValue === null) return [];
     return [[fieldName, valueKeptAs(rowSchema, fieldName, fieldValue)] as const];
   });
@@ -17,10 +17,10 @@ const linkFunctionName = "link_of_object";
 
 function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): SqliteValue {
   const rowSchema = new SchemaObject(new Blob(schemaBytes as Uint8Array));
-  const kept = Object.fromEntries(
+  const keptFields = Object.fromEntries(
     fieldNamesOf(rowSchema).map((fieldName, at) => [columnNameOf(fieldName), fieldValues[at] ?? null]),
   );
-  return encodeObject(rowSchema, dataOf(rowSchema, kept)).link;
+  return encodeObject(rowSchema, dataOf(rowSchema, keptFields)).link;
 }
 
 export const defineLinkFunctionOn = (connection: SqliteConnection): void =>

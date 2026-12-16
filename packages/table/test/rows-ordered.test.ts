@@ -27,8 +27,8 @@ describe("the rows a table queryable puts in order", () => {
     const held = schema("Held", { value: string() });
     const values = ["alice", "\u{1F600}", "Bob", "Al", "Zoë", "￿", "Bobby", "", "Alice"];
     const withU0000 = ["a\u0000b", "a", "a\u0000", "\u0000", "draft", "﻿draft", "﻿"];
-    const written = [...values, ...withU0000].map((value) => ({ value }));
-    const rows = await heldRowsInOrder(queryableOn, held, written, ascending("value"));
+    const writtenData = [...values, ...withU0000].map((value) => ({ value }));
+    const rows = await heldRowsInOrder(queryableOn, held, writtenData, ascending("value"));
     expect(rows.map(({ data }) => data.value)).toEqual([
       "",
       "\u0000",
@@ -89,9 +89,9 @@ describe("the rows a table queryable puts in order", () => {
   it("go first where they hold nothing under a field, last where it is descending, and by a field asked after it where they hold the same", async () => {
     const ranked = schema("Ranked", { rank: optional(integer()), at: integer() });
     const [absent, low, high, alsoHigh] = [{ at: 4 }, { at: 3, rank: 1 }, { at: 1, rank: 2 }, { at: 5, rank: 2 }];
-    const written = [low, alsoHigh, absent, high];
+    const writtenData = [low, alsoHigh, absent, high];
     const dataBy = async (...by: readonly OrderingField<"rank" | "at">[]) =>
-      (await heldRowsInOrder(queryableOn, ranked, written, ...by)).map(({ data }) => data);
+      (await heldRowsInOrder(queryableOn, ranked, writtenData, ...by)).map(({ data }) => data);
 
     expect(await dataBy(ascending("rank"), ascending("at"))).toEqual([absent, low, high, alsoHigh]);
     expect(await dataBy(descending("rank"), ascending("at"))).toEqual([high, alsoHigh, low, absent]);
@@ -123,7 +123,7 @@ describe("the rows a table queryable puts in order", () => {
           taking.fieldAt("tier", "row", "tier"),
           taking.fieldAt("aisle", "row", "aisle"),
         ]);
-    const written = [
+    const writtenCrates = [
       { weight: 2, tier: 9, aisle: "" },
       { weight: 2, tier: 4, aisle: "b" },
       { weight: 2, tier: 4, aisle: "a" },
@@ -131,8 +131,8 @@ describe("the rows a table queryable puts in order", () => {
     ].map((data) => encodeObject(crate, { ...data, from: new LinkValue(crate.link) }));
     const store = new Store(new BlobsBackend(memoryDatabase()));
     await store.commit({
-      roots: written.map(({ link }) => link),
-      blobs: [...written, ...crate.blobs],
+      roots: writtenCrates.map(({ link }) => link),
+      blobs: [...writtenCrates, ...crate.blobs],
     });
     const snapshot = await store.snapshot();
     const queryable = queryableOn(store);

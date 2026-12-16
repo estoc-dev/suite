@@ -38,9 +38,9 @@ function openIn(folder: string) {
 }
 
 function openUntilFinishedIn(folder: string) {
-  const opened = openIn(folder);
-  onTestFinished(() => opened.blobs.close());
-  return opened;
+  const connection = openIn(folder);
+  onTestFinished(() => connection.blobs.close());
+  return connection;
 }
 
 const write = (store: Store, ...ats: readonly number[]) =>

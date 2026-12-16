@@ -107,8 +107,8 @@ function tableOfMembersGivenOfEachBlob(
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
     async sqlKeepingRowsOf({ link: blob }, reader) {
-      const given = await membersGivenOf(blob, reader);
-      return given.map(
+      const members = await membersGivenOf(blob, reader);
+      return members.map(
         (member) => sql`
           INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
           VALUES (${blob}, ${member.link} ${valuesOf(rowSchema, member)})`,

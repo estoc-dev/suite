@@ -25,9 +25,10 @@ export function sqlRowsPutTogether(
   rows: readonly Sql[],
   statement: Statement,
 ): Sql {
-  // why: the columns are named, as a union takes them by their places, and rows taken of others have theirs
-  // in the order they were told. The key of a group whose rows are all put together here is left out, so a
-  // row that two groups give is one row.
+  // why: the columns are named, as a union takes them by their places, and rows of one schema taken of others
+  // may have theirs in different orders.
+  // why: the key of a group whose rows are all put together here is left out, so a row that two groups give is
+  // one row.
   const columns = joined(
     [
       ...columnsPutTogetherBy(query, collection).map((column) => sql`given.${column}`),

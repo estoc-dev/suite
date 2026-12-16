@@ -14,16 +14,16 @@ import { columnNameOf } from "./columns.ts";
 import type { FilledTable, PutBlob } from "./filled-tables.ts";
 import { type NodeTable, tableOf } from "./node-tables.ts";
 import { dataOf, defineLinkFunctionOn } from "./row-link.ts";
-import { Statement } from "./statement.ts";
+import { type RevisionRange, Statement } from "./statement.ts";
 
 export interface Row {
   readonly source: Link<unknown>;
   readonly data: ValueMap;
 }
 
-const rowOf = (rowSchema: SchemaObject, kept: Record<string, SqliteValue>): Row => ({
-  source: kept[columnNameOf()] as Link<unknown>,
-  data: dataOf(rowSchema, kept),
+const rowOf = (rowSchema: SchemaObject, keptFields: Record<string, SqliteValue>): Row => ({
+  source: keptFields[columnNameOf()] as Link<unknown>,
+  data: dataOf(rowSchema, keptFields),
 });
 
 const sqlNotingFilled = (definition: Link<unknown>, revision: number): Sql => sql`
@@ -64,12 +64,12 @@ export class TablesBackend {
   }
 
   async rowCountOf(rows: Blobs, revision: number): Promise<number> {
-    const [counted] = await this.#read(rows, revision, sql`count(*) AS rowCount`);
-    return counted?.rowCount as number;
+    const [countRow] = await this.#read(rows, revision, sql`count(*) AS rowCount`);
+    return countRow?.rowCount as number;
   }
 
   async #read(rows: Blobs, revision: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
-    const statement = new Statement(rows, revision, this.#functions, () => undefined);
+    const statement = new Statement(rows, { after: 0, upTo: revision }, this.#functions, () => undefined);
     for (const table of statement.tables) await this.#fill(table, revision);
     return this.#runInTransaction(this.#sqlReading(statement.rowsDependenciesFirst, rows, revision, columns));
   }
@@ -91,7 +91,7 @@ export class TablesBackend {
   /** why: read in the transaction that updates the tables, so no other connection takes one past the revision between. */
   *#sqlReading(dependenciesFirst: readonly Blobs[], rows: Blobs, revision: number, columns: Sql): Iterable<Sql> {
     for (const each of dependenciesFirst) yield* this.#sqlUpdatingTableOf(each, revision);
-    yield this.#statementReadingTables(rows, revision).sqlReading(columns);
+    yield this.#statementReadingTables(rows, { after: 0, upTo: revision }).sqlReading(columns);
   }
 
   *#sqlUpdatingTableOf(rows: Blobs, revision: number): Iterable<Sql> {
@@ -99,24 +99,26 @@ export class TablesBackend {
     if (table === undefined) return;
     const filledRevision = this.#revisionFilledOf(table.definition);
     if (filledRevision !== undefined && filledRevision >= revision) return;
-    yield* table.sqlUpdating(this.#statementReadingTables(rows, revision).sqlReading(sql`*`));
+    const sqlRowsOfBlobsAfter = (after: number) =>
+      this.#statementReadingTables(rows, { after, upTo: revision }).sqlReading(sql`*`);
+    yield* table.sqlUpdating(sqlRowsOfBlobsAfter, filledRevision);
     yield sqlNotingFilled(table.definition, revision);
   }
 
-  #statementReadingTables(rows: Blobs, revision: number): Statement {
-    return new Statement(rows, revision, this.#functions, (each) => this.#sqlKeptRowsOf(each, revision));
+  #statementReadingTables(rows: Blobs, revisions: RevisionRange): Statement {
+    return new Statement(rows, revisions, this.#functions, (each) => this.#sqlKeptRowsOf(each, revisions));
   }
 
-  #sqlKeptRowsOf(rows: Blobs, revision: number): Sql | undefined {
+  #sqlKeptRowsOf(rows: Blobs, revisions: RevisionRange): Sql | undefined {
     const table = nodeTableOf(rows);
     if (table === undefined) return undefined;
     const filledRevision = this.#revisionFilledOf(table.definition);
-    return filledRevision === undefined ? undefined : table.sqlRowsAt(revision, filledRevision);
+    return filledRevision === undefined ? undefined : table.sqlRowsIn(revisions, filledRevision);
   }
 
   #revisionFilledOf(definition: Link<unknown>): number | undefined {
-    const [filled] = this.#run(sql`SELECT revision FROM tables.filled WHERE definition = ${definition}`);
-    return filled?.revision as number | undefined;
+    const [revisionRow] = this.#run(sql`SELECT revision FROM tables.filled WHERE definition = ${definition}`);
+    return revisionRow?.revision as number | undefined;
   }
 
   #blobsPutBetween(earlierRevision: number, revision: number): PutBlob[] {

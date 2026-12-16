@@ -19,7 +19,7 @@ export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.sche
   readonly object: DataObject<DataOf<typeof MembersOf.schema>>;
 
   constructor(collection: Blobs, memberFunction: MemberFunction) {
-    super();
+    super([collection]);
     this.collection = collection;
     this.memberFunction = memberFunction;
     this.object = encodeObject(MembersOf.schema, {
@@ -30,10 +30,6 @@ export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.sche
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.collection.query, this.memberFunction];
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.collection];
   }
 
   collectionLinkedAt(_field: string): undefined {

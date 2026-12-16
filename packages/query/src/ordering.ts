@@ -1,6 +1,6 @@
 import { type DataObject, encodeObject, type LinkValue, type Reader, type ValueMap } from "@estoc/object";
 import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { type Blobs, type Rows, rowsOfSharedSchema } from "./collection.ts";
+import { type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
@@ -59,7 +59,7 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends CollectionDerivation<
 
   constructor(rows: Rows<F>, by: readonly DirectedField[]) {
     for (const directedField of by) fieldOf(rows.rowSchema, directedField.object.data.field);
-    super();
+    super([rows]);
     this.rows = rows;
     this.by = by;
     this.object = encodeObject(RowsOrderedBy.schema, {
@@ -70,10 +70,6 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends CollectionDerivation<
 
   protected get linkedValues(): readonly LinkedValue[] {
     return [this.rows.query, ...this.by.map(({ object }) => linkedValueOf(object))];
-  }
-
-  get dependencies(): readonly Blobs[] {
-    return [this.rows];
   }
 
   collectionLinkedAt(field: string): Rows<F> | undefined {

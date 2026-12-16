@@ -12,7 +12,7 @@ import { collectionAt, groupingAt, rowsAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
 import { Derivation, groupsReadByAny } from "./derivation.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
-import { type LinkedValue, linkTo } from "./linked-values.ts";
+import { linkTo } from "./links.ts";
 import { fieldOf } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -66,10 +66,6 @@ class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typ
     this.field = field;
     this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.query.object), field });
   }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.query];
-  }
 }
 
 /**
@@ -91,10 +87,6 @@ class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
     super(grouping.query.rows, [grouping], [...grouping.query.groupsRead, grouping]);
     this.grouping = grouping;
     this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.query.object) });
-  }
-
-  protected override get linkedValues(): readonly LinkedValue[] {
-    return [this.grouping.query];
   }
 }
 
@@ -126,10 +118,6 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends CollectionDerivatio
       grouping: linkTo(grouping.query.object),
       membersGiven: linkTo(membersGiven.query.object),
     });
-  }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.grouping.query, this.membersGiven.query];
   }
 
   collectionLinkedAt(_field: string): undefined {

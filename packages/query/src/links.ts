@@ -2,18 +2,8 @@ import { type Blob, blobsOf, type DataObject, type Link, LinkValue, setOf } from
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
 
-export interface LinkedValue {
-  readonly blobs: readonly Blob<unknown>[];
-}
-
-/**
- * why: a link that an object linked to holds is taken as that link alone, such as one that rows are compared
- * with, so what it leads to is not gathered by way of the object.
- */
-export const linkedValueOf = (object: DataObject): LinkedValue => ({ blobs: blobsOf(object) });
-
-export function blobsOfDeclaration(object: DataObject, values: readonly LinkedValue[]): Blob<unknown>[] {
-  const blobs = [...blobsOf(object), ...values.flatMap(({ blobs }) => blobs)];
+export function blobsOfDeclaration(object: DataObject, linkedBlobs: readonly Blob<unknown>[]): Blob<unknown>[] {
+  const blobs = [...blobsOf(object), ...linkedBlobs];
   return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
 }
 

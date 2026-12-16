@@ -2,7 +2,6 @@ import type { ValueMap } from "@estoc/object";
 import type { Blobs, Rows } from "./collection.ts";
 import { Derivation } from "./derivation.ts";
 import type { Grouping } from "./groups.ts";
-import type { LinkedValue } from "./linked-values.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
 export abstract class CollectionDerivation<D extends ValueMap = ValueMap> extends Derivation<D> {
@@ -27,10 +26,6 @@ export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends C
   constructor(rows: Rows<F>, dependencies: readonly (Blobs | Grouping)[] = [rows], groupsRead?: readonly Grouping[]) {
     super(dependencies, groupsRead);
     this.rows = rows;
-  }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rows.query];
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {

@@ -1,4 +1,6 @@
 import {
+  type Blob,
+  blobsOf,
   type DataObject,
   encodeObject,
   type LinkValue,
@@ -12,7 +14,7 @@ import { type DataOf, link, optional, schema, set, string } from "@estoc/schema"
 import { type Blobs, type MemberOf, type Rows, rowsOfSharedSchema } from "./collection.ts";
 import { collectionAt, objectAt, rowsAt, valuesAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { inSetOrder, type LinkedValue, linkedValueOf, linkTo } from "./linked-values.ts";
+import { inSetOrder, linkTo } from "./links.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -39,10 +41,6 @@ abstract class RowsJoined<
     super([left, right]);
     this.left = left;
     this.right = right;
-  }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.left.query, this.right.query];
   }
 
   collectionLinkedAt(field: string): Rows<F> | R | undefined {
@@ -89,10 +87,6 @@ abstract class RowsReached<F extends ValueMap> extends CollectionDerivation<Data
     this.left = left;
     this.field = field;
     this.object = encodeObject(objectSchema, { left: linkTo(left.query.object), field });
-  }
-
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.left.query];
   }
 
   collectionLinkedAt(field: string): Rows<F> | undefined {
@@ -181,8 +175,8 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
     });
   }
 
-  protected override get linkedValues(): readonly LinkedValue[] {
-    return [...super.linkedValues, ...this.same.map(linkedValueOf)];
+  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+    return this.same.flatMap(blobsOf);
   }
 }
 

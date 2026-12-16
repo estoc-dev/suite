@@ -13,7 +13,7 @@ import {
 import { type DataOf, link, schema } from "@estoc/schema";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
 import { schemaAt } from "./collection-at.ts";
-import { blobsOfDeclaration, type LinkedValue, linkTo } from "./linked-values.ts";
+import { blobsOfDeclaration, linkTo } from "./links.ts";
 import { MembersOf } from "./members-of.ts";
 
 /**
@@ -21,17 +21,20 @@ import { MembersOf } from "./members-of.ts";
  *   once and run on any collection whose members it takes.
  * - why: a protected member, and the class of each function exported as a type alone from the package, so the
  *   compiler takes no object written out for a function.
- * - must: a function gives among `linkedValues` each value that the data of its object links to.
+ * - must: a function gives among `parameterBlobs` the blobs of each value that the data of its object links to.
  * - must: `membersOf` refuses a collection of members that the function does not take, as what is read of a store
  *   is of no type that tells.
  */
 abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly object: DataObject<D>;
-  protected abstract get linkedValues(): readonly LinkedValue[];
+
+  protected get parameterBlobs(): readonly Blob<unknown>[] {
+    return [];
+  }
 
   get blobs(): Blob<unknown>[] {
-    return blobsOfDeclaration(this.object, this.linkedValues);
+    return blobsOfDeclaration(this.object, this.parameterBlobs);
   }
 
   /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */
@@ -48,7 +51,6 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof ObjectOfBlob.schema>> 
   }
 
   readonly of = "objectOfBlob";
-  protected readonly linkedValues = [];
   readonly object = encodeObject(ObjectOfBlob.schema, {});
 
   membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {
@@ -78,8 +80,8 @@ class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf
     this.object = encodeObject(RowOfSchema.schema, { rowSchema: linkTo(rowSchema) });
   }
 
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.rowSchema];
+  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+    return this.rowSchema.blobs;
   }
 
   membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {
@@ -104,7 +106,6 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof HeldObjectOfObje
   }
 
   readonly of = "heldObjectOfObject";
-  protected readonly linkedValues = [];
   readonly object = encodeObject(HeldObjectOfObject.schema, {});
 
   membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {

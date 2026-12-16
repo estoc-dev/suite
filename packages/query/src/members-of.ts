@@ -1,9 +1,9 @@
-import { type DataObject, encodeObject, type Reader } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, type Reader } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
 import { collectionAt, functionAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { type LinkedValue, linkTo } from "./linked-values.ts";
+import { linkTo } from "./links.ts";
 import type { MemberFunction } from "./member-functions.ts";
 
 export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.schema>> {
@@ -28,8 +28,8 @@ export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.sche
     });
   }
 
-  protected get linkedValues(): readonly LinkedValue[] {
-    return [this.collection.query, this.memberFunction];
+  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+    return this.memberFunction.blobs;
   }
 
   collectionLinkedAt(_field: string): undefined {

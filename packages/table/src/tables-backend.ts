@@ -23,7 +23,7 @@ export interface Row {
   readonly data: ValueMap;
 }
 
-const rowOf = (rowSchema: SchemaObject, keptFields: Record<string, SqliteValue>): Row => ({
+const readRow = (rowSchema: SchemaObject, keptFields: Record<string, SqliteValue>): Row => ({
   source: readLink(keptFields[columnNameOf()]),
   data: dataOf(rowSchema, keptFields),
 });
@@ -65,7 +65,7 @@ export class TablesBackend {
 
   async rowsOf(rows: Rows<ValueMap>, revision: number): Promise<Row[]> {
     const keptRows = await this.#read(rows, revision, sql`*`);
-    return keptRows.map((row) => rowOf(rows.rowSchema, row));
+    return keptRows.map((row) => readRow(rows.rowSchema, row));
   }
 
   async rowCountOf(rows: Blobs, revision: number): Promise<number> {

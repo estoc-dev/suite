@@ -69,21 +69,21 @@ export class SqliteMailboxes implements Mailboxes {
         ${terms.retentionMilliseconds}, ${terms.quotaBytes}, ${terms.messageLimitBytes})
     `;
     if (changes === 1) return mailbox;
-    const opened = await this.mailboxOpenedBy(request);
-    if (opened === undefined) throw new Error("another mailbox has the send or pickup id");
-    return opened;
+    const existingMailbox = await this.mailboxOpenedBy(request);
+    if (existingMailbox === undefined) throw new Error("another mailbox has the send or pickup id");
+    return existingMailbox;
   }
 
   async mailboxOpenedBy(request: Link<unknown>): Promise<OpenMailbox | undefined> {
     const row = this.#sql.get`SELECT * FROM mailboxes WHERE request = ${request}`;
-    return row && mailboxOf(row);
+    return row && readMailbox(row);
   }
 
   async mailboxNamed(id: string): Promise<OpenMailbox | undefined> {
     const row = this.#sql.get`
       SELECT * FROM mailboxes WHERE send_id = ${id} OR pickup_id = ${id}
     `;
-    return row && mailboxOf(row);
+    return row && readMailbox(row);
   }
 
   async put(
@@ -99,10 +99,10 @@ export class SqliteMailboxes implements Mailboxes {
     return this.#transaction(() => {
       this.#removeExpired(sendId, since);
       if (this.#sql.get`SELECT 1 FROM messages WHERE send_id = ${sendId} AND link = ${link}` !== undefined) return true;
-      const waiting = this.#sql.get`
-        SELECT total(length(ciphertext)) AS bytes FROM messages WHERE send_id = ${sendId}
-      `;
-      if (readNumber(waiting?.bytes) + ciphertext.length > quotaBytes) return false;
+      const waitingBytes = readNumber(
+        this.#sql.get`SELECT total(length(ciphertext)) AS bytes FROM messages WHERE send_id = ${sendId}`?.bytes,
+      );
+      if (waitingBytes + ciphertext.length > quotaBytes) return false;
       this.#sql.run`INSERT INTO messages VALUES (${sendId}, ${link}, ${ciphertext}, ${at})`;
       return true;
     });
@@ -144,7 +144,7 @@ export class SqliteMailboxes implements Mailboxes {
   }
 }
 
-const mailboxOf = (row: Record<string, SQLOutputValue>): OpenMailbox => ({
+const readMailbox = (row: Record<string, SQLOutputValue>): OpenMailbox => ({
   request: readLink(row.request),
   acknowledgement: readLink(row.acknowledgement),
   identifier: readLink(row.identifier),

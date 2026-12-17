@@ -122,7 +122,7 @@ describe("a string that a statement gives", () => {
 });
 
 describe("a value that a statement gives", () => {
-  it("is read as what its column holds, and refused as anything else", () => {
+  it("is read as any type it is of, and refused as one it is not of or where it is missing", () => {
     const connection = memoryDatabase().open();
     onTestFinished(() => connection.close());
     const link = `sha256:${"0".repeat(64)}`;
@@ -134,6 +134,7 @@ describe("a value that a statement gives", () => {
     expect(readText(row?.text)).toBe("draft");
     expect(readBytes(row?.bytes)).toEqual(new Uint8Array([1, 2]));
     expect(readLink(row?.link)).toBe(link);
+    expect(readText(row?.link)).toBe(link);
     expect(() => readNumber(row?.text)).toThrow("no number");
     expect(() => readText(row?.none)).toThrow("no text");
     expect(() => readBytes(row?.text)).toThrow("no bytes");

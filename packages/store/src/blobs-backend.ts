@@ -22,8 +22,8 @@ function* sqlPutting(blobs: Iterable<Blob>): Iterable<Sql> {
   // why: numbered once all of them are in, as the first one numbered makes its revision the latest. The latest is
   // not read ahead of them either, as a transaction that starts by reading may be refused as it comes to write.
   yield sql`UPDATE blobs SET revision = 1 + (${latestRevision}) WHERE revision IS NULL`;
-  // why: read in the transaction that puts them, so it is of no blob that another connection put since, and a
-  // read that fails leaves none put.
+  // why: read in the transaction that puts them, so it is of no blob that another connection put since, and the
+  // statement reading it, where it fails, leaves none put.
   yield latestRevision;
 }
 
@@ -59,8 +59,8 @@ export class BlobsBackend {
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
-    const [kept] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
-    return kept && new Blob(readBytes(kept.bytes));
+    const [blobRow] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
+    return blobRow && new Blob(readBytes(blobRow.bytes));
   }
 
   async has(link: Link<unknown>): Promise<boolean> {

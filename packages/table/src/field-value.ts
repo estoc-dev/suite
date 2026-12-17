@@ -46,7 +46,7 @@ export function valueKeptAs(rowSchema: SchemaObject, name: string, fieldValue: F
   const field = fieldOf(rowSchema, name);
   const items = itemsOf(field);
   if (items !== undefined)
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema tells that the field holds a list, which is kept as JSON text.
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `fieldValueOf` keeps a list as a JSON array of what `jsonItemOf` gives.
     return (JSON.parse(readText(fieldValue)) as JsonItem[]).map((item) => itemOfJson(items, item));
   if (field.type === "boolean") return fieldValue === 1;
   return field.type === "link" ? new LinkValue(readLink(fieldValue)) : fieldValue;

@@ -73,8 +73,9 @@ export const tellTime = actionOver(
 
 export function channelEnds(): [Channel, Channel] {
   const { port1, port2 } = new MessageChannel();
-  onTestFinished(() => port1.close());
-  return [portChannel(port1), portChannel(port2)];
+  const near = portChannel(port1);
+  onTestFinished(() => near.close());
+  return [near, portChannel(port2)];
 }
 
 export const appListing = (

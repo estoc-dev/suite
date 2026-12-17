@@ -36,12 +36,14 @@ function startChatPage(): Page {
     workerData: { calls: calls.port2, growth: growth.port2 },
     transferList: [calls.port2, growth.port2],
   });
+  const callsChannel = portChannel(calls.port1);
+  const growthChannel = portChannel(growth.port1);
   onTestFinished(async () => {
     await thread.terminate();
-    calls.port1.close();
-    growth.port1.close();
+    callsChannel.close();
+    growthChannel.close();
   });
-  return { client: new Client(portChannel(calls.port1)), growth: new Growth(portChannel(growth.port1)) };
+  return { client: new Client(callsChannel), growth: new Growth(growthChannel) };
 }
 
 type Source = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;

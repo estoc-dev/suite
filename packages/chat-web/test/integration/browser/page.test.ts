@@ -74,8 +74,12 @@ const startOf = async (page: Page) => ({
   alerts: await page.getByRole("alert").allTextContents(),
   nameFields: await page
     .getByRole("textbox", { name: "Your name" })
-    .evaluateAll((fields: HTMLInputElement[]) =>
-      fields.map((field) => ({ value: field.value, isDisabled: field.matches(":disabled") })),
+    .evaluateAll((fields) =>
+      fields.map((field) =>
+        field instanceof HTMLInputElement
+          ? { value: field.value, isDisabled: field.matches(":disabled") }
+          : { tagName: field.tagName },
+      ),
     ),
 });
 
@@ -164,12 +168,13 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
     new FunctionTable(chatApp.functions),
   );
   const { port1, port2 } = new MessageChannel();
-  onTestFinished(() => {
-    port1.close();
-    port2.close();
+  const served = new Runtime(queryable, chatApp).serve(portChannel(port1));
+  const channel = portChannel(port2);
+  onTestFinished(async () => {
+    channel.close();
+    await served;
   });
-  void new Runtime(queryable, chatApp).serve(portChannel(port1));
-  const client = new Client(portChannel(port2));
+  const client = new Client(channel);
   await makeCardAtService(client, serviceOrigin, names[0]);
   const [earlier] = (await client.rowsOf(writtenCardsList, 0)).rows;
   assert.exists(earlier);

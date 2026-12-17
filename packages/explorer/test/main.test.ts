@@ -246,13 +246,13 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
     const request = { mailbox: new LinkValue(mailbox.link), root: new LinkValue(note.link) };
-    const posted = new Promise<ServerResponse>((resolve) =>
+    const pendingResponse = new Promise<ServerResponse>((resolve) =>
       mailboxServer.once("request", (_, outgoing) => resolve(outgoing)),
     );
     const reply = expect(new Client(socketChannel(socket)).perform(send, request)).rejects.toThrow(
       "the channel closed before the reply",
     );
-    const outgoing = await posted;
+    const outgoing = await pendingResponse;
     const exitCode = runtime.stop();
     await once(socket, "close");
     outgoing.writeHead(200).end();

@@ -55,7 +55,7 @@ const tablesKeptOn = ({ connection }: SqliteStore) =>
 const blobCountAt = (queryable: TableQueryable, snapshot: Snapshot) =>
   queryable.readsAt(snapshot).rowCountOf(heldBlobs);
 
-const varied: readonly [Card, Card, Card] = [cardOf({ at: 300 }), cardOf({ at: 5 }), cardOf({ at: 23 })];
+const variedCards = [cardOf({ at: 300 }), cardOf({ at: 5 }), cardOf({ at: 23 })] as const;
 
 const pointer = schema("Pointer", { to: link() });
 const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
@@ -234,9 +234,9 @@ describe("the blobs that a table queryable reads", () => {
   it("are read with no table of their own, those held with none at all, as the rows of Link of them are", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await hold(store, ...varied);
+    await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
-    expect(await blobCountAt(queryable, snapshot)).toBe([...varied, here, ...card.blobs].length);
+    expect(await blobCountAt(queryable, snapshot)).toBe([...variedCards, here, ...card.blobs].length);
     const linkOfCard = heldBlobs.linkRows().rowsWhere("link", new LinkValue(card.link));
     expect(await queryable.readsAt(snapshot).rowCountOf(linkOfCard)).toBe(1);
     expect(tablesKeptOn(store)).toEqual([]);
@@ -387,7 +387,7 @@ describe("a table", () => {
   it("is made as it is first read, and not as rows are declared or as an object of its schema is written", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await hold(store, ...varied, encodeObject(other, { at: 1 }));
+    await hold(store, ...variedCards, encodeObject(other, { at: 1 }));
     heldBlobs.rowsOf(other);
     expect(tablesKeptOn(store)).toEqual([]);
     await queryable.readsAt(await store.snapshot()).rowsOf(cards);
@@ -397,7 +397,7 @@ describe("a table", () => {
   it("is one for rows declared again of the same schema", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await hold(store, ...varied);
+    await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     const rows = await rowsInOrderOf(queryable.readsAt(snapshot), cards.orderedBy(ascending("at")));
     expect(await rowsInOrderOf(queryable.readsAt(snapshot), heldBlobs.rowsOf(card).orderedBy(ascending("at")))).toEqual(
@@ -409,7 +409,7 @@ describe("a table", () => {
   it("is made for each schema read, also where rows are taken of those that others link to", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await record(store, ...varied);
+    await record(store, ...variedCards);
     const moment = schema("Moment", { at: integer() });
     const moments = heldBlobs
       .rowsOf(recordSchema)
@@ -423,19 +423,19 @@ describe("a table", () => {
   it("is made for the schema of each of the rows in a union", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await hold(store, ...varied, encodeObject(other, { at: 5 }));
+    await hold(store, ...variedCards, encodeObject(other, { at: 5 }));
     const moment = schema("Moment", { at: integer() });
     const moments = cards
       .rowsTaking(moment, (taking) => [taking.field("at", "at")])
       .union(heldBlobs.rowsOf(other).rowsTaking(moment, (taking) => [taking.field("at", "at")]));
-    expect(await queryable.readsAt(await store.snapshot()).rowCountOf(moments)).toBe(varied.length);
+    expect(await queryable.readsAt(await store.snapshot()).rowCountOf(moments)).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(2);
   });
 
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    const [first, second, third] = varied;
+    const [first, second, third] = variedCards;
     const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
@@ -470,10 +470,10 @@ describe("the table of the rows a function gives", () => {
     const store = newStore();
     const moments = momentsNamed();
     const queryable = new TableQueryable(store, new FunctionTable([moments]));
-    await hold(store, ...varied);
+    await hold(store, ...variedCards);
     const momentRows = heldBlobs.rowsOfFunction(moments);
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await queryable.readsAt(await store.snapshot()).rowCountOf(momentRows)).toBe(varied.length);
+    expect(await queryable.readsAt(await store.snapshot()).rowCountOf(momentRows)).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 
@@ -481,11 +481,11 @@ describe("the table of the rows a function gives", () => {
     const store = newStore();
     const [moments, others] = [momentsNamed(), momentsNamed()];
     const queryable = new TableQueryable(store, new FunctionTable([moments, others]));
-    await hold(store, ...varied);
+    await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     const expectedRowCounts = [
-      [heldBlobs.rowsOfFunction(moments), varied.length],
-      [heldBlobs.rowsOfFunction(others), varied.length],
+      [heldBlobs.rowsOfFunction(moments), variedCards.length],
+      [heldBlobs.rowsOfFunction(others), variedCards.length],
       [recordedStatements.rowsOfFunction(moments), 0],
     ] as const;
     for (const [rows, rowCount] of expectedRowCounts)
@@ -500,7 +500,7 @@ describe("the table of the rows a function gives", () => {
       runCount += 1;
     });
     const queryable = new TableQueryable(store, new FunctionTable([moments]));
-    await hold(store, ...varied);
+    await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     const ofPointers =
       "rows of Other are given of what rows of Ordered Row link to under row, which are rows of Pointer not told to be blobs held, and tables do not read those";
@@ -529,7 +529,7 @@ describe("the table of the rows a function gives", () => {
     });
     const queryable = new TableQueryable(store, new FunctionTable([moments]));
     const momentRows = heldBlobs.rowsOfFunction(moments);
-    const [first, second, third] = varied;
+    const [first, second, third] = variedCards;
     const countRunBy = async (read: () => Promise<unknown>) => {
       runCount = 0;
       await read();
@@ -567,7 +567,7 @@ describe("the table of the links that blobs hold", () => {
   it("is made as rows joined at the links or at the closure of what they link to are first read, and for no other join", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    const [first] = varied;
+    const [first] = variedCards;
     await holdPointers(store, first, pointerTo(first));
     const snapshot = await store.snapshot();
     expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAt("to", cards))).toBe(1);
@@ -589,7 +589,7 @@ describe("the table of the links that blobs hold", () => {
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    const [first, second] = varied;
+    const [first, second] = variedCards;
     const ofLinks = pointers.rowsJoinedAtLinksOf("to");
     const early = await store.snapshotAt(await holdPointers(store, first, pointerTo(first)));
     await queryable.readsAt(early).rowCountOf(pointers);
@@ -619,7 +619,7 @@ describe("the table of the blobs held, each beside the revision it was committed
   it("is made as rows of Committed Blob are first read", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await hold(store, ...varied);
+    await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     expect(tablesKeptOn(store)).toEqual([]);
     expect(await queryable.readsAt(snapshot).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, snapshot));
@@ -629,7 +629,7 @@ describe("the table of the blobs held, each beside the revision it was committed
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    const [first, second] = varied;
+    const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
     const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
@@ -655,23 +655,23 @@ describe("the table of what a function gives of each member", () => {
   it("is one for each function, whichever members it is given, and is made as what it gives is first read", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await hold(store, ...varied);
+    await hold(store, ...variedCards);
     const reads = queryable.readsAt(await store.snapshot());
     const ofCard = heldObjects.objectRows().rowsWhere("schema", new LinkValue(card.link));
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await reads.rowCountOf(ofCard)).toBe(varied.length);
+    expect(await reads.rowCountOf(ofCard)).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(2);
-    expect(await reads.rowCountOf(cards)).toBe(varied.length);
+    expect(await reads.rowCountOf(cards)).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(3);
     expect(await reads.rowCountOf(cards.blobsLinkedAt("to").objects())).toBe(0);
-    expect(await reads.rowCountOf(heldObjects.rowsOf(card).rowsOf(card))).toBe(varied.length);
+    expect(await reads.rowCountOf(heldObjects.rowsOf(card).rowsOf(card))).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(3);
   });
 
   it("is not made where objects are told of the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    await hold(store, ...varied);
+    await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     const ofPointers =
       "objects are given of what rows of Ordered Row link to under row, which are rows of Pointer not told to be blobs held, and tables do not read those";
@@ -694,7 +694,7 @@ describe("the table of what a function gives of each member", () => {
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
-    const [first, second] = varied;
+    const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
     const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {

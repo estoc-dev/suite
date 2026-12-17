@@ -109,7 +109,8 @@ function portCarrier(port: Port): Carrier {
  * - why: a browser gives a port no event when either end closes, so the end that closes sends `null`
  *   first, which is not a message.
  * - must: an end that is ended without closing, as by terminating its worker, sends nothing, so
- *   whoever ends it closes the other end too.
+ *   whoever ends it also calls `close()` on the channel over the other end, which tells its receiver;
+ *   closing that port tells no one.
  */
 export function portChannel(port: Port): Channel {
   return channelOver(portCarrier(port));

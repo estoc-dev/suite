@@ -28,6 +28,7 @@ import {
   acknowledgementSchema,
   acknowledgements,
   locations,
+  type MailboxOfferData,
   type MailboxTerms,
   mailboxAcknowledgementSchema,
   mailboxOfferSchema,
@@ -84,7 +85,7 @@ const post = (service: MailboxService, id: string, body: Uint8Array<ArrayBuffer>
 const bundleOf = async (response: Response) => decodeBundle(new Uint8Array(await response.arrayBuffer()));
 const recordedObjectsOf = async (queryable: Queryable) => (await writtenObjectsIn(queryable)).sort();
 async function recordedSignaturesOf(queryable: Queryable) {
-  const links: Link<never>[] = [];
+  const links: Link<unknown>[] = [];
   for (const link of await recordedObjectsOf(queryable))
     if ((await readObjectNaming(queryable.store, link, signatures.schema)) !== undefined) links.push(link);
   return links;
@@ -807,7 +808,10 @@ const openAccount = async (service: MailboxService, actor: FixedActor) =>
   expect(await acceptAccount(service, actor)).toBe(201);
 
 async function mailboxRequest(actor: FixedActor, offer: { readonly link: Link<unknown> }, key = keyOf(0x11)) {
-  const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(offer.link as Link<never>), key });
+  const request = encodeObject(mailboxRequestSchema, {
+    offer: new LinkValue(offer.link as Link<DataObject<MailboxOfferData>>),
+    key,
+  });
   const signature = await actor.sign(request);
   return {
     signature,

@@ -9,7 +9,9 @@ import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import type { SignatureData } from "@estoc/identity";
 import { fetchService } from "@estoc/mailbox-service";
+import type { DataObject, LinkValue } from "@estoc/object";
 import { render } from "@solidjs/web";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
 import { cardFragmentOf } from "../../src/card-link.ts";
@@ -128,7 +130,7 @@ async function writtenCardAt({ client }: Page) {
 async function recordCardOf(other: Page, { client }: Page) {
   const { file } = await writtenCardAt(other);
   const { root } = (await client.perform(receiveBundleFile, { file })).result.data;
-  await client.perform(recordCard, { card: root });
+  await client.perform(recordCard, { card: root as LinkValue<DataObject<SignatureData>> });
   return root;
 }
 

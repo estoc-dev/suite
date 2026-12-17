@@ -72,7 +72,7 @@ async function writtenCardAt(page: Client): Promise<{ actor: Actor; identifier: 
 
 async function recordCardInFile(file: Uint8Array, page: Client) {
   const { result } = await page.perform(receiveBundleFile, { file });
-  await page.perform(recordCard, { card: result.data.root });
+  await page.perform(recordCard, { card: result.data.root as LinkValue<DataObject<SignatureData>> });
   const { rows } = await page.rowsOf(contactsList, 0);
   const [contact, ...others] = rows;
   assert.exists(contact);

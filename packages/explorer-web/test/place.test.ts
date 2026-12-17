@@ -1,8 +1,9 @@
-import { Blob, type Link } from "@estoc/object";
+import { Blob, type Link, type SchemaObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { fragmentOf, placeIn } from "../src/place.ts";
 
-const blob = new Blob(Uint8Array.of(0, 10, 255)).link as Link<never>;
+const blob = new Blob(Uint8Array.of(0, 10, 255)).link;
+const schema = blob as Link<SchemaObject>;
 const other = new Blob(Uint8Array.of(1)).link;
 
 describe("the fragment of a place", () => {
@@ -12,11 +13,11 @@ describe("the fragment of a place", () => {
     [{ list: "Held Keys & more", from: 0 }, "#list=Held+Keys+%26+more&from=0"],
     [{ list: "Blobs", from: 350, revision: 400 }, "#list=Blobs&from=350&revision=400"],
     [{ list: "Blobs", revision: 0 }, "#list=Blobs&revision=0"],
-    [{ objectsOf: blob }, `#objects=${encodeURIComponent(blob)}`],
-    [{ objectsOf: blob, from: 50 }, `#objects=${encodeURIComponent(blob)}&from=50`],
+    [{ objectsOf: schema }, `#objects=${encodeURIComponent(schema)}`],
+    [{ objectsOf: schema, from: 50 }, `#objects=${encodeURIComponent(schema)}&from=50`],
     [{ sourcesOf: blob }, `#sources=${encodeURIComponent(blob)}`],
     [{ sourcesOf: blob, from: 0 }, `#sources=${encodeURIComponent(blob)}&from=0`],
-    [{ objectsOf: blob, revision: 7 }, `#objects=${encodeURIComponent(blob)}&revision=7`],
+    [{ objectsOf: schema, revision: 7 }, `#objects=${encodeURIComponent(schema)}&revision=7`],
     [{ sourcesOf: blob, from: 50, revision: 7 }, `#sources=${encodeURIComponent(blob)}&from=50&revision=7`],
     [{ blob }, `#${blob}`],
     [{ actions: "all" } as const, "#actions"],

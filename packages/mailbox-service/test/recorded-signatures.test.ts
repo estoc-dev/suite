@@ -1,5 +1,5 @@
 import { signatureSchema } from "@estoc/identity";
-import { Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
@@ -12,7 +12,7 @@ const note = encodeObject(noteSchema, { text: "signed" });
 const signer = encodeObject(noteSchema, { text: "signer" });
 const signature = encodeObject(signatureSchema, {
   signedIdentity: new LinkValue(signer.link),
-  object: new LinkValue(note.link as Link<never>),
+  object: new LinkValue(note.link),
   signature: new Uint8Array(64),
 });
 const blobs = [signature, note, signer, ...signatureSchema.blobs, ...noteSchema.blobs];

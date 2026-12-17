@@ -21,7 +21,7 @@ import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const replySchema = schema("Reply", { text: string(), inReplyTo: link() });
-const receivedSchema = schema("Received", { bundle: link<never>() });
+const receivedSchema = schema("Received", { bundle: link() });
 const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);

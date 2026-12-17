@@ -1,7 +1,8 @@
 import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
-import { type Link, LinkValue } from "@estoc/object";
+import type { SignatureData } from "@estoc/identity";
+import { type DataObject, type Link, LinkValue } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
@@ -441,7 +442,7 @@ export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revi
   async function addCardIn(offeredFragment: string): Promise<RecordedContactData> {
     const file = cardFileIn(offeredFragment);
     const { root } = (await props.source.perform(receiveBundleFile, { file })).result.data;
-    await props.source.perform(recordCard, { card: root });
+    await props.source.perform(recordCard, { card: root as LinkValue<DataObject<SignatureData>> });
     const contact = (await read()).contacts.find(({ card }) => card.link === root.link);
     if (contact === undefined) throw new Error("The link holds no card that the contacts of this store list.");
     return contact;

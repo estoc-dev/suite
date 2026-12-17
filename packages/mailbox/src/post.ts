@@ -13,7 +13,7 @@ import { type MailboxData, type MailboxKeyData, mailboxKeySchema, mailboxSchema 
 
 export interface Delivery {
   readonly direction: "inbound" | "outbound";
-  readonly bundle: Link<never>;
+  readonly bundle: Link<unknown>;
   readonly mailbox: Link<DataObject<MailboxData>>;
   readonly at: UnixMilliseconds;
   readonly link: Link<DataObject>;
@@ -87,7 +87,7 @@ export class Outbox {
   async send(root: Link<unknown>): Promise<Delivery> {
     const closure = await (await this.#tasks.reading()).closure(root);
     await this.#mailbox.send(root, closure.blobs.values());
-    return this.#tasks.run(new RecordOutboundTask(root as Link<never>, this.mailbox));
+    return this.#tasks.run(new RecordOutboundTask(root, this.mailbox));
   }
 }
 

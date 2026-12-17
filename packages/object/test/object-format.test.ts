@@ -264,8 +264,8 @@ describe("encoding", () => {
   });
 
   it("refuses a link that is not one", () => {
-    expect(() => new LinkValue("sha256:ABC" as Link<never>)).toThrow();
-    expect(() => objectFormat.encode(new ObjectValue("note" as Link<never>, {}))).toThrow();
+    expect(() => new LinkValue("sha256:ABC" as Link<unknown>)).toThrow();
+    expect(() => objectFormat.encode(new ObjectValue("note" as Link<unknown>, {}))).toThrow();
   });
 });
 

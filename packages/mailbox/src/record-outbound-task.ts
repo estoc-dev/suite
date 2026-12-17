@@ -4,10 +4,10 @@ import type { Delivery } from "./post.ts";
 import { type MailboxData, outboundSchema } from "./schema.ts";
 
 export class RecordOutboundTask implements Task<Delivery> {
-  readonly #bundle: Link<never>;
+  readonly #bundle: Link<unknown>;
   readonly #mailbox: Link<DataObject<MailboxData>>;
 
-  constructor(bundle: Link<never>, mailbox: Link<DataObject<MailboxData>>) {
+  constructor(bundle: Link<unknown>, mailbox: Link<DataObject<MailboxData>>) {
     this.#bundle = bundle;
     this.#mailbox = mailbox;
   }

@@ -75,7 +75,7 @@ export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject) 
   store.commit({ statements: [link], blobs });
 
 export const receive = ({ link, blobs }: HeldObject, queryable: Queryable, at?: number) =>
-  tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
+  tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link, blobs: () => blobs }));
 
 export const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;
 

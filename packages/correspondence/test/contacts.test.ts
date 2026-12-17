@@ -106,7 +106,7 @@ describe("the contacts of a store", () => {
     const overWorkCard = await signatures.sign(workCard, aliceKey.signer, alice);
     const retargeted = encodeObject(signatures.schema, {
       signedIdentity: new LinkValue(alice.link),
-      object: new LinkValue(homeCard.link as Link<never>),
+      object: new LinkValue(homeCard.link),
       signature: overWorkCard.signature,
     });
     const queryable = await queryableHolding(

@@ -12,7 +12,7 @@ describe("a blob", () => {
 
   it("is, to the compiler, neither an array alone, nor a link written beside one, nor a value typed `Blob` spread with another link", () => {
     expectTypeOf<Uint8Array>().not.toExtend<Blob>();
-    expectTypeOf<{ readonly bytes: Uint8Array; readonly link: Link<never> }>().not.toExtend<Blob>();
+    expectTypeOf<{ readonly bytes: Uint8Array; readonly link: Link<unknown> }>().not.toExtend<Blob>();
     const spread = { ...blob, link: other.link };
     expectTypeOf<typeof spread>().not.toExtend<Blob>();
   });

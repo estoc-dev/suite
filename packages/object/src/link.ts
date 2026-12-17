@@ -26,7 +26,7 @@ export class Blob {
 
 const linkText = /^sha256:[0-9a-f]{64}$/;
 
-export function isLink(value: unknown): value is Link<never> {
+export function isLink(value: unknown): value is Link<unknown> {
   return typeof value === "string" && linkText.test(value);
 }
 

@@ -11,9 +11,8 @@ export class Bundle {
     this.#blobs = indexBlobs(this.root, items.slice(1).map(parseBlob));
   }
 
-  /** why: the root may be any object, a signature included, so its link goes wherever a link to one type is taken. */
-  get link(): Link<never> {
-    return this.root.link as Link<never>;
+  get link(): Link<TaggedObject> {
+    return this.root.link;
   }
 
   get(link: Link<unknown>): Blob | undefined {

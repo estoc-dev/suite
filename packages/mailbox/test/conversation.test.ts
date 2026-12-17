@@ -26,7 +26,7 @@ const delivery = schema("Delivery", {
   direction: string(),
   mailbox: link<DataObject>(),
   at: integer(),
-  bundle: link<never>(),
+  bundle: link(),
 });
 type Delivery = DataOf<typeof delivery>;
 
@@ -50,7 +50,7 @@ const newQueryable = () =>
 
 async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
   const first = async (direction: Direction, mailbox: Mailbox) => {
-    const seenBundles = new Set<Link<never>>();
+    const seenBundles = new Set<Link<unknown>>();
     const selectedRows = deliveries.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox));
     return (await reading.snapshot.rowsInOrderOf(selectedRows.orderedBy(ascending("at"), ascending("bundle"))))
       .map(({ data }) => data)

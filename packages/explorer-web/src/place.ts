@@ -38,7 +38,7 @@ export interface FilledField {
  * place, not on each visit, so a form that was shown is as it was left on going back to it.
  */
 export interface ActionPlace {
-  readonly action: Link<SchemaObject>;
+  readonly action: Link<unknown>;
   readonly filledField?: FilledField;
 }
 
@@ -92,7 +92,7 @@ export function placeIn(fragment: string): Place | undefined {
   if (list !== null) return { list, ...start };
   if (parameters.get("schemas") === "") return { schemas: "all", ...start };
   const schema = parameters.get("objects");
-  if (schema !== null) return isLink(schema) ? { objectsOf: schema, ...start } : undefined;
+  if (schema !== null) return isLink(schema) ? { objectsOf: schema as Link<SchemaObject>, ...start } : undefined;
   const target = parameters.get("sources");
   return target !== null && isLink(target) ? { sourcesOf: target, ...start } : undefined;
 }

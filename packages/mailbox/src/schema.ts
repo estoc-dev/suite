@@ -16,7 +16,7 @@ export const mailboxKeySchema = schema("Mailbox Key", {
 export type MailboxKeyData = DataOf<typeof mailboxKeySchema>;
 
 export const outboundSchema = schema("Outbound", {
-  bundle: link<never>(),
+  bundle: link(),
   mailbox: link<DataObject<MailboxData>>(),
   at: unixMilliseconds(),
 });

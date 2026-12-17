@@ -4,7 +4,7 @@ import { type Mailboxes, MemoryMailboxes, type OpenMailbox } from "../src/mailbo
 import { SqliteMailboxes } from "../src/sqlite.ts";
 import { makeTemporaryPath, terms } from "./fixtures.ts";
 
-const linkNamed = (name: string) => new Blob(new TextEncoder().encode(name)).link as Link<never>;
+const linkNamed = (name: string) => new Blob(new TextEncoder().encode(name)).link;
 const ciphertextOf = (fill: number, length = 4) => new Uint8Array(length).fill(fill);
 const limits = { at: 1, since: 0, quotaBytes: 100 };
 

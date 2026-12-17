@@ -92,7 +92,7 @@ describe("a chat line", () => {
   });
 });
 
-const join = schema("Join", { invitation: link<never>() });
+const join = schema("Join", { invitation: link() });
 
 describe("a one-time invitation", () => {
   const dave = signer(ed25519, 4);

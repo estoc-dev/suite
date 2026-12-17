@@ -28,7 +28,7 @@ const createObject: ObjectCreator = (entries) =>
 const options = { ignoreGlobalTags: true, saveOriginal: true, createObject };
 
 let itemOf: (value: CborValue) => CborItem;
-let valueOfItem: (item: CborItem) => CborValue;
+export let valueOfItem: (item: CborItem) => CborValue;
 
 /**
  * why: an item is made by reading a sequence here alone, so that what reads it gets the maps and tags of this
@@ -39,6 +39,10 @@ export class CborItem {
 
   private constructor(value: CborValue) {
     this.#value = value;
+  }
+
+  get byteString(): Uint8Array | undefined {
+    return this.#value instanceof Uint8Array ? this.#value : undefined;
   }
 
   static {
@@ -58,15 +62,13 @@ export class CborSequence {
       throw new Error("the bytes are not a CBOR sequence", { cause });
     }
   }
-}
 
-export function valueIn(item: CborItem): CborValue {
-  return valueOfItem(item);
-}
-
-export function byteStringIn(item: CborItem): Uint8Array | undefined {
-  const value = valueOfItem(item);
-  return value instanceof Uint8Array ? value : undefined;
+  get onlyItem(): CborItem {
+    const [item] = this.items;
+    if (item === undefined || this.items.length > 1)
+      throw new Error(`the bytes hold ${this.items.length} CBOR items, not one`);
+    return item;
+  }
 }
 
 export function bytesReadFor(tag: Tag): Uint8Array {

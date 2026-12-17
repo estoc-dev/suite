@@ -1,4 +1,4 @@
-import { assert, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   AbsentBlob,
   Blob,
@@ -15,7 +15,6 @@ import {
   SchemaObject,
   schemaRoot,
   TaggedObject,
-  taggedObjectIn,
   typeNameOf,
   type Value,
   type ValueMap,
@@ -342,9 +341,7 @@ describe("an object of a schema", () => {
   it("is read from the tagged object, without reading its bytes again", () => {
     // why: written by the format and read of an item, not by `encodeObject`, so that no decoded object is kept under its link and a reading of its bytes decodes them.
     const data = { audience: "a", nonce: "read of an item" };
-    const [item] = new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).items;
-    assert.exists(item);
-    const object = taggedObjectIn(item);
+    const object = new TaggedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem);
     const decode = vi.spyOn(objectFormat, "decode");
     expect(new DataObject(object, login).data).toEqual(data);
     expect(decode).not.toHaveBeenCalled();

@@ -12,7 +12,7 @@ import {
   type Value,
   type ValueMap,
 } from "../src/index.ts";
-import { fieldsIn } from "../src/object-format.ts";
+import { fieldsOfDecoded } from "../src/object-format.ts";
 
 const descriptor = new Blob(new TextEncoder().encode("descriptor")).link;
 const a = new Blob(new TextEncoder().encode("a")).link;
@@ -26,7 +26,7 @@ const objectHex = (fields: string, descriptorHex = linkHex(descriptor)) => `${ob
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 
 const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
-const fieldsOfHex = (hex: string) => fieldsIn(decodeHex(hex));
+const fieldsOfHex = (hex: string) => fieldsOfDecoded(decodeHex(hex));
 const encoded = (data: ValueMap) => objectFormat.encode(new ObjectValue(descriptor, data));
 
 const valuesWritten: [string, Value, string][] = [
@@ -105,7 +105,7 @@ describe("an object", () => {
 
   it("keeps a member named __proto__ as a member", () => {
     const source = JSON.parse('{"__proto__":{"__proto__":1}}');
-    const fields = fieldsIn(objectFormat.decode(encoded(source)));
+    const fields = fieldsOfDecoded(objectFormat.decode(encoded(source)));
     expect(Object.hasOwn(fields, "__proto__")).toBe(true);
     expect(Object.entries(fields)).toEqual([["__proto__", JSON.parse('{"__proto__":1}')]]);
   });
@@ -143,15 +143,15 @@ describe("the fields of an object", () => {
 
   it("are the same map each time a decoded object is read for them", () => {
     const object = decodeHex(objectHex("a0"));
-    expect(fieldsIn(object)).toBe(fieldsIn(object));
+    expect(fieldsOfDecoded(object)).toBe(fieldsOfDecoded(object));
   });
 });
 
 describe("decoding", () => {
   it.each([
-    ["a byte after the object", `${objectHex("a0")}00`, "an object is one CBOR item"],
-    ["a second object after the first", objectHex("a0").repeat(2), "an object is one CBOR item"],
-    ["no bytes", "", "an object is one CBOR item"],
+    ["a byte after the object", `${objectHex("a0")}00`, "the bytes hold 2 CBOR items, not one"],
+    ["a second object after the first", objectHex("a0").repeat(2), "the bytes hold 2 CBOR items, not one"],
+    ["no bytes", "", "the bytes hold 0 CBOR items, not one"],
     ["a map under no tag", "a0", "not under the tag of one"],
     ["a descriptor and data under no tag", `82${linkHex(descriptor)}a0`, "not under the tag of one"],
     ["a link under no tag of the format", linkHex(descriptor), "not under the tag of one"],
@@ -254,7 +254,7 @@ describe("encoding", () => {
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
     const bytes = encoded({ v: new Uint8Array(length) });
     expect(Buffer.isBuffer(bytes)).toBe(false);
-    expect(fieldsIn(objectFormat.decode(bytes))).toEqual({ v: new Uint8Array(length) });
+    expect(fieldsOfDecoded(objectFormat.decode(bytes))).toEqual({ v: new Uint8Array(length) });
   });
 
   it("refuses a field that nests too deep to be read, and writes one less deep", () => {

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { decode, Tag } from "cbor2";
-import { afterEach, assert, describe, expect, it, test, vi } from "vitest";
+import { afterEach, describe, expect, it, test, vi } from "vitest";
 import {
   AbsentBlob,
   Blob,
@@ -21,7 +21,6 @@ import {
   readObjectNaming,
   SchemaObject,
   TaggedObject,
-  taggedObjectIn,
   taggedObjectOf,
   type ValueMap,
 } from "../src/index.ts";
@@ -245,9 +244,7 @@ describe("a tagged object read from an item of a CBOR sequence", () => {
   const written = encodeObject(pointer, { to: new LinkValue(photo.link) });
 
   it("links to what its data links to, reads as fields by its schema, and has a closure that holds them", async () => {
-    const [item] = new CborSequence(written.bytes).items;
-    assert.exists(item);
-    const object = taggedObjectIn(item);
+    const object = new TaggedObject(new CborSequence(written.bytes).onlyItem);
     expect(object.links).toEqual([pointer.link, photo.link]);
     expect(new DataObject(object, pointer).data).toEqual({ to: new LinkValue(photo.link) });
     const reader = new Map<Link<unknown>, Blob<unknown>>(
@@ -260,7 +257,7 @@ describe("a tagged object read from an item of a CBOR sequence", () => {
     const tag = decode(written.bytes, { ignoreGlobalTags: true, saveOriginal: true });
     expect(tag).toBeInstanceOf(Tag);
     // @ts-expect-error: a tag is not an item of a sequence read by this package, whose maps keep every entry.
-    expect(() => taggedObjectIn(tag as Tag)).toThrow();
+    expect(() => new TaggedObject(tag as Tag)).toThrow();
   });
 });
 

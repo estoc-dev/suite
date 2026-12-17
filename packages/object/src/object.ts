@@ -1,7 +1,7 @@
 import { LRUCache } from "lru-cache";
-import type { CborItem } from "./cbor.ts";
+import { CborItem } from "./cbor.ts";
 import { Blob, type Link } from "./link.ts";
-import { DecodedObject, decodedObjectIn, fieldsIn, objectFormat } from "./object-format.ts";
+import { DecodedObject, fieldsOfDecoded, objectFormat } from "./object-format.ts";
 import type { Schema, SchemaObject } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
@@ -16,21 +16,21 @@ export class TaggedObject extends Blob<TaggedObject> {
   readonly links: readonly Link<unknown>[];
   readonly #decoded: DecodedObject;
 
-  constructor(source: Blob<unknown> | DecodedObject) {
-    super(source.bytes);
+  constructor(source: Blob<unknown> | CborItem) {
     const decoded =
-      source instanceof DecodedObject
-        ? source
+      source instanceof CborItem
+        ? new DecodedObject(source)
         : source instanceof TaggedObject
           ? source.#decoded
           : decodedBlobOf(source);
+    super(decoded.bytes);
     this.#decoded = decoded;
     this.descriptor = decoded.descriptor;
     this.links = decoded.links;
   }
 
   static {
-    fieldsOfObject = (object) => fieldsIn(object.#decoded);
+    fieldsOfObject = (object) => fieldsOfDecoded(object.#decoded);
   }
 }
 
@@ -50,10 +50,6 @@ export function taggedObjectOf(blob: Blob<unknown>): TaggedObject | undefined {
   } catch {
     return undefined;
   }
-}
-
-export function taggedObjectIn(item: CborItem): TaggedObject {
-  return new TaggedObject(decodedObjectIn(item));
 }
 
 export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {

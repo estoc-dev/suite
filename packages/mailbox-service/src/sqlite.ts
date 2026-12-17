@@ -1,6 +1,7 @@
-import { DatabaseSync, type SQLTagStore } from "node:sqlite";
+import { DatabaseSync, type SQLOutputValue, type SQLTagStore } from "node:sqlite";
 import type { Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
+import { readBytes, readLink, readNumber, readText } from "@estoc/store/sqlite";
 import type { Accounts } from "./accounts.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { computeCiphertextLink } from "./schemas.ts";
@@ -68,18 +69,20 @@ export class SqliteMailboxes implements Mailboxes {
         ${terms.retentionMilliseconds}, ${terms.quotaBytes}, ${terms.messageLimitBytes})
     `;
     if (changes === 1) return mailbox;
-    return mailboxOf(this.#sql.get`SELECT * FROM mailboxes WHERE request = ${request}` as MailboxRow);
+    const opened = await this.mailboxOpenedBy(request);
+    if (opened === undefined) throw new Error("another mailbox has the send or pickup id");
+    return opened;
   }
 
   async mailboxOpenedBy(request: Link<unknown>): Promise<OpenMailbox | undefined> {
-    const row = this.#sql.get`SELECT * FROM mailboxes WHERE request = ${request}` as MailboxRow | undefined;
+    const row = this.#sql.get`SELECT * FROM mailboxes WHERE request = ${request}`;
     return row && mailboxOf(row);
   }
 
   async mailboxNamed(id: string): Promise<OpenMailbox | undefined> {
     const row = this.#sql.get`
       SELECT * FROM mailboxes WHERE send_id = ${id} OR pickup_id = ${id}
-    ` as MailboxRow | undefined;
+    `;
     return row && mailboxOf(row);
   }
 
@@ -96,10 +99,10 @@ export class SqliteMailboxes implements Mailboxes {
     return this.#transaction(() => {
       this.#removeExpired(sendId, since);
       if (this.#sql.get`SELECT 1 FROM messages WHERE send_id = ${sendId} AND link = ${link}` !== undefined) return true;
-      const { bytes } = this.#sql.get`
+      const waiting = this.#sql.get`
         SELECT total(length(ciphertext)) AS bytes FROM messages WHERE send_id = ${sendId}
-      ` as { bytes: number };
-      if (bytes + ciphertext.length > quotaBytes) return false;
+      `;
+      if (readNumber(waiting?.bytes) + ciphertext.length > quotaBytes) return false;
       this.#sql.run`INSERT INTO messages VALUES (${sendId}, ${link}, ${ciphertext}, ${at})`;
       return true;
     });
@@ -116,7 +119,7 @@ export class SqliteMailboxes implements Mailboxes {
     // why: read whole, so that no statement holds a read lock on the file while the caller goes
     // through the ciphertexts.
     const rows = this.#sql.all`SELECT ciphertext FROM messages WHERE send_id = ${sendId} ORDER BY rowid`;
-    for (const { ciphertext } of rows) yield ciphertext as Uint8Array;
+    for (const { ciphertext } of rows) yield readBytes(ciphertext);
   }
 
   close(): void {
@@ -141,36 +144,16 @@ export class SqliteMailboxes implements Mailboxes {
   }
 }
 
-type MailboxRow = {
-  readonly request: Link<unknown>;
-  readonly acknowledgement: Link<unknown>;
-  readonly identifier: Link<unknown>;
-  readonly send_id: string;
-  readonly pickup_id: string;
-  readonly retention_milliseconds: number;
-  readonly quota_bytes: number;
-  readonly message_limit_bytes: number;
-};
-
-const mailboxOf = ({
-  request,
-  acknowledgement,
-  identifier,
-  send_id,
-  pickup_id,
-  retention_milliseconds,
-  quota_bytes,
-  message_limit_bytes,
-}: MailboxRow): OpenMailbox => ({
-  request,
-  acknowledgement,
-  identifier,
-  sendId: send_id,
-  pickupId: pickup_id,
+const mailboxOf = (row: Record<string, SQLOutputValue>): OpenMailbox => ({
+  request: readLink(row.request),
+  acknowledgement: readLink(row.acknowledgement),
+  identifier: readLink(row.identifier),
+  sendId: readText(row.send_id),
+  pickupId: readText(row.pickup_id),
   terms: {
-    retentionMilliseconds: retention_milliseconds,
-    quotaBytes: quota_bytes,
-    messageLimitBytes: message_limit_bytes,
+    retentionMilliseconds: readNumber(row.retention_milliseconds),
+    quotaBytes: readNumber(row.quota_bytes),
+    messageLimitBytes: readNumber(row.message_limit_bytes),
   },
 });
 

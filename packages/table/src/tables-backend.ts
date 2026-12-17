@@ -3,6 +3,8 @@ import type { Blobs, FunctionTable, Rows } from "@estoc/query";
 import { blobsAtRevision, type SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
+  readLink,
+  readNumber,
   runInTransactionOn,
   runOn,
   type Sql,
@@ -22,7 +24,7 @@ export interface Row {
 }
 
 const rowOf = (rowSchema: SchemaObject, keptFields: Record<string, SqliteValue>): Row => ({
-  source: keptFields[columnNameOf()] as Link<unknown>,
+  source: readLink(keptFields[columnNameOf()]),
   data: dataOf(rowSchema, keptFields),
 });
 
@@ -68,7 +70,7 @@ export class TablesBackend {
 
   async rowCountOf(rows: Blobs, revision: number): Promise<number> {
     const [countRow] = await this.#read(rows, revision, sql`count(*) AS rowCount`);
-    return countRow?.rowCount as number;
+    return readNumber(countRow?.rowCount);
   }
 
   async #read(rows: Blobs, revision: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
@@ -130,14 +132,14 @@ export class TablesBackend {
 
   #revisionFilledOf(definition: Link<unknown>): number | undefined {
     const [revisionRow] = this.#run(sql`SELECT revision FROM tables.filled WHERE definition = ${definition}`);
-    return revisionRow?.revision as number | undefined;
+    return revisionRow && readNumber(revisionRow.revision);
   }
 
   #blobsPutBetween(earlierRevision: number, revision: number): PutBlob[] {
     const blobs = this.#run(sql`SELECT * FROM (${blobsAtRevision(revision)}) WHERE revision > ${earlierRevision}`);
     return blobs.map((blob) => ({
-      link: blob.link as Link<unknown>,
-      revision: blob.revision as number,
+      link: readLink(blob.link),
+      revision: readNumber(blob.revision),
     }));
   }
 

@@ -42,20 +42,6 @@
           }
         }
       }
-    },
-    {
-      "includes": [
-        "packages/mailbox-service/src/sqlite.ts",
-        "packages/store/src/blobs-backend.ts",
-        "packages/table/src/tables-backend.ts"
-      ],
-      "linter": {
-        "rules": {
-          "nursery": {
-            "noUnsafeTypeAssertion": "off"
-          }
-        }
-      }
     }
   ]
 }

@@ -1,5 +1,7 @@
 import { Blob, type Link } from "@estoc/object";
 import {
+  readBytes,
+  readNumber,
   runInTransactionOn,
   runOn,
   type Sql,
@@ -58,7 +60,7 @@ export class BlobsBackend {
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
     const [kept] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
-    return kept && new Blob(kept.bytes as Uint8Array);
+    return kept && new Blob(readBytes(kept.bytes));
   }
 
   async has(link: Link<unknown>): Promise<boolean> {
@@ -76,12 +78,12 @@ export class BlobsBackend {
    */
   async put(blobs: Iterable<Blob>): Promise<number> {
     const [latest] = runInTransactionOn(this.connection, sqlPutting(blobs));
-    return latest?.revision as number;
+    return readNumber(latest?.revision);
   }
 
   async revision(): Promise<number> {
     const [latest] = this.#run(latestRevision);
-    return latest?.revision as number;
+    return readNumber(latest?.revision);
   }
 
   close(): void {

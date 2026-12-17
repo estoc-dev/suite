@@ -3,6 +3,10 @@ import {
   attachDerivedDatabase,
   joined,
   limitOf,
+  readBytes,
+  readLink,
+  readNumber,
+  readText,
   runInTransactionOn,
   runOn,
   type SqliteConnection,
@@ -114,6 +118,27 @@ describe("a string that a statement gives", () => {
     }
     const kept = runOn(connection, sql`SELECT text FROM notes ORDER BY rowid`);
     expect(kept.map(({ text }) => text)).toEqual(texts);
+  });
+});
+
+describe("a value that a statement gives", () => {
+  it("is read as what its column holds, and refused as anything else", () => {
+    const connection = memoryDatabase().open();
+    onTestFinished(() => connection.close());
+    const link = `sha256:${"0".repeat(64)}`;
+    const [row] = runOn(
+      connection,
+      sql`SELECT 7 AS count, 'draft' AS text, x'0102' AS bytes, ${link} AS link, NULL AS none`,
+    );
+    expect(readNumber(row?.count)).toBe(7);
+    expect(readText(row?.text)).toBe("draft");
+    expect(readBytes(row?.bytes)).toEqual(new Uint8Array([1, 2]));
+    expect(readLink(row?.link)).toBe(link);
+    expect(() => readNumber(row?.text)).toThrow("no number");
+    expect(() => readText(row?.none)).toThrow("no text");
+    expect(() => readBytes(row?.text)).toThrow("no bytes");
+    expect(() => readLink(row?.text)).toThrow("no link");
+    expect(() => readNumber(row?.missing)).toThrow("no number");
   });
 });
 

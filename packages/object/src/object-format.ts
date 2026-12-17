@@ -17,7 +17,7 @@ function refuseUnlessWritten(bytes: Uint8Array, written: Uint8Array): void {
   if (!isSame(written, bytes)) throw new Error("not in the deterministic encoding of RFC 8949");
 }
 
-function isLinkTag(value: CborValue): value is Tag {
+function isLinkTag(value: CborValue): value is Tag & { readonly tag: typeof linkTag } {
   return value instanceof Tag && value.tag === linkTag;
 }
 
@@ -44,7 +44,7 @@ function parseDescriptorAndData({ contents }: Tag): { descriptor: Link<unknown>;
   return { descriptor: linkOf(contents[0].contents), data: contents[1] };
 }
 
-export let fieldsOfDecoded: (object: DecodedObject) => ValueMap;
+export let readFields: (object: DecodedObject) => ValueMap;
 
 /**
  * why: the data is held to deterministic CBOR only once it is read as fields. Until a schema reads it,
@@ -67,13 +67,13 @@ export class DecodedObject {
   }
 
   static {
-    fieldsOfDecoded = (object) => {
-      object.#fields ??= object.#readFields();
+    readFields = (object) => {
+      object.#fields ??= object.#parseFields();
       return object.#fields;
     };
   }
 
-  #readFields(): ValueMap {
+  #parseFields(): ValueMap {
     if (!(this.#data instanceof CborMap))
       throw new Error("the data of an object read by a schema is a map of its fields");
     const fields = dataMapOf(this.#data);

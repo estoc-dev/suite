@@ -95,9 +95,10 @@ type DecodedTransport =
   | { readonly descriptor: Link<unknown>; readonly transport: undefined };
 
 export function decodeTransport(blob: Blob<DataObject>, transports: readonly Transport[]): DecodedTransport {
-  const { descriptor } = new TaggedObject(blob);
+  const object = new TaggedObject(blob);
+  const { descriptor } = object;
   const transport = transports.find((each) => each.schema.link === descriptor);
   return transport === undefined
     ? { descriptor, transport }
-    : { descriptor, transport, object: new DataObject(blob, transport.schema) };
+    : { descriptor, transport, object: new DataObject(object, transport.schema) };
 }

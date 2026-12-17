@@ -29,8 +29,8 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
   readonly title: string;
   readonly fields: SchemaDocument["fields"];
 
-  constructor(blob: Blob<SchemaObject>) {
-    super(blob);
+  constructor(object: TaggedObject) {
+    super(object);
     const { title, fields } = schemaRoot.validate(schemaRoot.dataOf(this));
     this.title = title;
     this.fields = fields;
@@ -61,7 +61,9 @@ function requireNone(problems: readonly string[]): void {
 }
 
 export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): SchemaObject<F> {
-  return new SchemaObject<F>(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
+  return new SchemaObject<F>(
+    new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document)))),
+  );
 }
 
 export class RefusedSchema extends Error {
@@ -77,11 +79,10 @@ export class RefusedSchema extends Error {
 export async function readSchemaOf(reader: Reader, object: TaggedObject): Promise<Schema> {
   const { descriptor } = object;
   if (descriptor === schemaRoot.link) return schemaRoot;
-  const blob = await readBlob(reader, descriptor);
-  if (taggedObjectOf(blob)?.descriptor !== schemaRoot.link)
-    throw new RefusedSchema(descriptor, `${descriptor} is not a schema`);
+  const schema = taggedObjectOf(await readBlob(reader, descriptor));
+  if (schema?.descriptor !== schemaRoot.link) throw new RefusedSchema(descriptor, `${descriptor} is not a schema`);
   try {
-    return new SchemaObject(blob);
+    return new SchemaObject(schema);
   } catch (cause) {
     throw new RefusedSchema(descriptor, cause instanceof Error ? cause.message : String(cause), { cause });
   }

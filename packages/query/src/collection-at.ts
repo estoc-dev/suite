@@ -118,9 +118,9 @@ export function functionAt(reader: Reader, link: Link<unknown>): Promise<MemberF
 }
 
 export async function schemaAt(reader: Reader, link: Link<unknown>): Promise<SchemaObject> {
-  const blob = await readBlob(reader, link);
-  if (taggedObjectOf(blob)?.descriptor !== schemaRoot.link) throw refusalOf(link, "schema of rows");
-  return new SchemaObject(blob);
+  const object = taggedObjectOf(await readBlob(reader, link));
+  if (object?.descriptor !== schemaRoot.link) throw refusalOf(link, "schema of rows");
+  return new SchemaObject(object);
 }
 
 export async function variantAt<S extends SchemasByName>(
@@ -128,10 +128,9 @@ export async function variantAt<S extends SchemasByName>(
   link: Link<unknown>,
   schemas: S,
 ): Promise<VariantOf<S>> {
-  const blob = await readBlob(reader, link);
-  const descriptor = taggedObjectOf(blob)?.descriptor;
-  const schemaEntry = Object.entries(schemas).find(([, schema]) => schema.link === descriptor);
-  if (schemaEntry === undefined)
+  const object = taggedObjectOf(await readBlob(reader, link));
+  const schemaEntry = Object.entries(schemas).find(([, schema]) => schema.link === object?.descriptor);
+  if (object === undefined || schemaEntry === undefined)
     throw refusalOf(
       link,
       `object of ${Object.values(schemas)
@@ -140,7 +139,7 @@ export async function variantAt<S extends SchemasByName>(
     );
   const [of, schema] = schemaEntry;
   // why: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
-  return { of, object: new DataObject(blob, schema) } as VariantOf<S>;
+  return { of, object: new DataObject(object, schema) } as VariantOf<S>;
 }
 
 export async function objectAt<S extends SchemaObject>(

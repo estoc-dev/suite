@@ -1,5 +1,13 @@
 import type { Client, ListDescription } from "@estoc/app";
-import { DataObject, type Field, type Link, memberOf, type SchemaObject, type Value } from "@estoc/object";
+import {
+  DataObject,
+  type Field,
+  type Link,
+  memberOf,
+  type SchemaObject,
+  TaggedObject,
+  type Value,
+} from "@estoc/object";
 import { readSchemaObject } from "./schema.ts";
 
 export type Source = Pick<Client, "get" | "lists" | "page">;
@@ -47,7 +55,7 @@ export async function readListPage(
     ...columns.filter(({ name }) => !fieldsOrdered.includes(name)),
   ];
   const rows = page.rows.map((row) => {
-    const { data } = new DataObject(row, schema);
+    const { data } = new DataObject(new TaggedObject(row), schema);
     return shownColumns.map(({ name }) => memberOf(data, name));
   });
   return {

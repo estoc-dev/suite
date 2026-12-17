@@ -12,7 +12,7 @@ import {
   readObjectNaming,
   type SchemaObject,
   schemaRoot,
-  type TaggedObject,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import {
@@ -45,10 +45,10 @@ import {
 } from "./fixtures.ts";
 
 const committedBlobsIn = (rows: readonly Blob<never>[]) =>
-  rows.map((row) => new DataObject(row, committedBlobSchema).data);
+  rows.map((row) => new DataObject(new TaggedObject(row), committedBlobSchema).data);
 
 const recordedStatementsIn = (rows: readonly Blob<never>[]) =>
-  rows.map((row) => new DataObject(row, recordedStatementSchema).data);
+  rows.map((row) => new DataObject(new TaggedObject(row), recordedStatementSchema).data);
 
 const newestThenBy = (field: string) => [
   { field: "revision", isDescending: true },
@@ -60,10 +60,14 @@ const blobsByLink = (blobs: readonly Blob<unknown>[]) =>
 const noteBlobsByLink = blobsByLink(noteBlobs);
 
 const linkPairsIn = (rows: readonly Blob<never>[]) =>
-  rows.map((row) => new DataObject(row, heldLinkSchema).data).map(({ target, source }) => [target.link, source.link]);
+  rows
+    .map((row) => new DataObject(new TaggedObject(row), heldLinkSchema).data)
+    .map(({ target, source }) => [target.link, source.link]);
 
 const objectPairsIn = (rows: readonly Blob<never>[]) =>
-  rows.map((row) => new DataObject(row, heldObjectSchema).data).map(({ schema, object }) => [schema.link, object.link]);
+  rows
+    .map((row) => new DataObject(new TaggedObject(row), heldObjectSchema).data)
+    .map(({ schema, object }) => [schema.link, object.link]);
 
 const sortedPairs = (pairs: [string, string][]) => [...pairs].sort();
 
@@ -480,7 +484,8 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;
 
-  const textsIn = (rows: readonly Blob<never>[]) => rows.map((row) => new DataObject(row, notedTextSchema).data.text);
+  const textsIn = (rows: readonly Blob<never>[]) =>
+    rows.map((row) => new DataObject(new TaggedObject(row), notedTextSchema).data.text);
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {
     const lists = await clientOf(await queryableRecording(), notesApp).lists();

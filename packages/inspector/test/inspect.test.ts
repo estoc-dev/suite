@@ -10,6 +10,7 @@ import {
   type Reader,
   SchemaObject,
   schemaRoot,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
@@ -174,7 +175,7 @@ describe("a schema", () => {
 
   it("is given as a blob of some tagged object, whose link compares to that of a schema object", async () => {
     const { blob } = await inspectedObject(noteSchema);
-    expect(blob.link === new SchemaObject(new Blob(noteSchema.bytes)).link).toBe(true);
+    expect(blob.link === new SchemaObject(new TaggedObject(new Blob(noteSchema.bytes))).link).toBe(true);
     expectTypeOf(blob).not.toExtend<Blob<DataObject>>();
   });
 

@@ -40,9 +40,9 @@ async function offersOfSchema<F extends ValueMap & { readonly identity: LinkValu
 ): Promise<DataObject<F>[]> {
   const offers: DataObject<F>[] = [];
   for (const { link } of listing.offers) {
-    const blob = await readBlob(reading, link);
-    if (new TaggedObject(blob).descriptor !== schema.link) continue;
-    const offer = new DataObject(blob, schema);
+    const object = new TaggedObject(await readBlob(reading, link));
+    if (object.descriptor !== schema.link) continue;
+    const offer = new DataObject(object, schema);
     if (offer.data.identity.link !== listing.identifier) {
       throw new Error(`the Service of ${listing.identifier} lists an offer that names another identifier: ${link}`);
     }

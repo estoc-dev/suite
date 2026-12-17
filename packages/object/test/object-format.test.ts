@@ -12,7 +12,7 @@ import {
   type Value,
   type ValueMap,
 } from "../src/index.ts";
-import { fieldsOfDecoded } from "../src/object-format.ts";
+import { readFields } from "../src/object-format.ts";
 
 const descriptor = new Blob(new TextEncoder().encode("descriptor")).link;
 const a = new Blob(new TextEncoder().encode("a")).link;
@@ -26,8 +26,8 @@ const objectHex = (fields: string, descriptorHex = linkHex(descriptor)) => `${ob
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 
 const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
-const fieldsOfHex = (hex: string) => fieldsOfDecoded(decodeHex(hex));
-const encoded = (data: ValueMap) => objectFormat.encode(new ObjectValue(descriptor, data));
+const fieldsOfHex = (hex: string) => readFields(decodeHex(hex));
+const encodeFields = (data: ValueMap) => objectFormat.encode(new ObjectValue(descriptor, data));
 
 const valuesWritten: [string, Value, string][] = [
   ["zero", 0, "00"],
@@ -91,7 +91,7 @@ const valuesRefused: [string, string][] = [
 
 describe("an object", () => {
   it("is written by the field encoder with its descriptor and a map of fields", () => {
-    const bytes = encoded({ text: "hello" });
+    const bytes = encodeFields({ text: "hello" });
     expect(bytesToHex(bytes)).toBe(
       `da656f663f82da656f66215820${descriptor.slice("sha256:".length)}a164746578746568656c6c6f`,
     );
@@ -99,13 +99,13 @@ describe("an object", () => {
   });
 
   it.each(valuesWritten)("writes %s one way, and reads it back", (_, value, hex) => {
-    expect(bytesToHex(encoded({ v: value }))).toBe(objectHexHolding(hex));
+    expect(bytesToHex(encodeFields({ v: value }))).toBe(objectHexHolding(hex));
     expect(fieldsOfHex(objectHexHolding(hex))).toEqual({ v: value });
   });
 
   it("keeps a member named __proto__ as a member", () => {
     const source = JSON.parse('{"__proto__":{"__proto__":1}}');
-    const fields = fieldsOfDecoded(objectFormat.decode(encoded(source)));
+    const fields = readFields(objectFormat.decode(encodeFields(source)));
     expect(Object.hasOwn(fields, "__proto__")).toBe(true);
     expect(Object.entries(fields)).toEqual([["__proto__", JSON.parse('{"__proto__":1}')]]);
   });
@@ -143,7 +143,7 @@ describe("the fields of an object", () => {
 
   it("are the same map each time a decoded object is read for them", () => {
     const object = decodeHex(objectHex("a0"));
-    expect(fieldsOfDecoded(object)).toBe(fieldsOfDecoded(object));
+    expect(readFields(object)).toBe(readFields(object));
   });
 });
 
@@ -247,20 +247,20 @@ describe("encoding", () => {
     ["a Map", new Map([["a", 1]])],
     ["an object inside data", new ObjectValue(descriptor, {})],
   ])("refuses %s", (_, value) => {
-    expect(() => encoded({ v: value as Value })).toThrow();
-    expect(() => encoded({ v: [{ nested: value as Value }] })).toThrow();
+    expect(() => encodeFields({ v: value as Value })).toThrow();
+    expect(() => encodeFields({ v: [{ nested: value as Value }] })).toThrow();
   });
 
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
-    const bytes = encoded({ v: new Uint8Array(length) });
+    const bytes = encodeFields({ v: new Uint8Array(length) });
     expect(Buffer.isBuffer(bytes)).toBe(false);
-    expect(fieldsOfDecoded(objectFormat.decode(bytes))).toEqual({ v: new Uint8Array(length) });
+    expect(readFields(objectFormat.decode(bytes))).toEqual({ v: new Uint8Array(length) });
   });
 
   it("refuses a field that nests too deep to be read, and writes one less deep", () => {
     const nested = (levels: number): Value => (levels === 0 ? new LinkValue(a) : [nested(levels - 1)]);
-    expect(objectFormat.decode(encoded({ v: nested(100) })).links).toEqual([descriptor, a]);
-    expect(() => encoded({ v: nested(1000) })).toThrow("nests too deep to be read");
+    expect(objectFormat.decode(encodeFields({ v: nested(100) })).links).toEqual([descriptor, a]);
+    expect(() => encodeFields({ v: nested(1000) })).toThrow("nests too deep to be read");
   });
 
   it("refuses a link that is not one", () => {

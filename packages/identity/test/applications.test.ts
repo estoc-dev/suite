@@ -1,4 +1,13 @@
-import { type Blob, blobAt, DataObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
+import {
+  type Blob,
+  blobAt,
+  DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  type Reader,
+  TaggedObject,
+} from "@estoc/object";
 import { type DataOf, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -95,7 +104,7 @@ async function saleInForce(
 ): Promise<Sale | undefined> {
   const blob = await blobAt(receivedSignatures.blobs, link);
   if (blob === undefined) return undefined;
-  const terms = new DataObject(blob, sale).data;
+  const terms = new DataObject(new TaggedObject(blob), sale).data;
   const signers = await signersOf(link, receivedSignatures);
   const hasSigned = (party: LinkValue<unknown>) => signers.some((identity) => identity.identifier === party.link);
   return hasSigned(terms.buyer) && hasSigned(terms.seller) ? terms : undefined;
@@ -104,7 +113,7 @@ async function saleInForce(
 async function isDeliveryConfirmed(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<boolean> {
   const blob = await blobAt(receivedSignatures.blobs, link);
   if (blob === undefined) return false;
-  const terms = await saleInForce(new DataObject(blob, delivery).data.sale.link, receivedSignatures);
+  const terms = await saleInForce(new DataObject(new TaggedObject(blob), delivery).data.sale.link, receivedSignatures);
   return (
     terms !== undefined &&
     (await signersOf(link, receivedSignatures)).some((identity) => identity.identifier === terms.buyer.link)

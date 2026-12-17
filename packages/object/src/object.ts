@@ -1,7 +1,7 @@
 import { LRUCache } from "lru-cache";
 import type { CborValue } from "./cbor.ts";
 import { Blob, type Link } from "./link.ts";
-import { DecodedObject, fieldsOfDecoded, objectFormat } from "./object-format.ts";
+import { DecodedObject, objectFormat, readFields } from "./object-format.ts";
 import type { Schema, SchemaObject } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
@@ -10,12 +10,13 @@ let fieldsOfObject: (object: TaggedObject) => ValueMap;
 export class TaggedObject extends Blob<TaggedObject> {
   readonly descriptor: Link<unknown>;
   /**
-   * why: it gives every link, more than the readers of the object may follow, as a reader checks each
-   * blob it follows and a blob left out would be missing when it is followed.
+   * why: every link in the bytes is given, not only those in fields, as a store keeps the closure of an object
+   * by them also when it cannot read the data as fields.
    */
   readonly links: readonly Link<unknown>[];
   readonly #decoded: DecodedObject;
 
+  /** must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`. */
   constructor(source: Blob<unknown> | CborValue) {
     const decoded =
       source instanceof TaggedObject
@@ -30,7 +31,7 @@ export class TaggedObject extends Blob<TaggedObject> {
   }
 
   static {
-    fieldsOfObject = (object) => fieldsOfDecoded(object.#decoded);
+    fieldsOfObject = (object) => readFields(object.#decoded);
   }
 }
 
@@ -57,7 +58,7 @@ export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
   readonly data: F;
   readonly schema: SchemaObject<F>;
 
-  constructor(object: Blob<DataObject<F>> | Blob<TaggedObject>, schema: SchemaObject<F>) {
+  constructor(object: TaggedObject, schema: SchemaObject<F>) {
     super(object);
     const fields = schema.dataOf(this);
     this.data = validatedData.has(fields) ? (fields as F) : schema.validate(fields);
@@ -92,7 +93,7 @@ function decodedBlobOf({ link, bytes }: Blob<unknown>): DecodedObject {
 const validatedData = new WeakSet<ValueMap>();
 
 export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): DataObject<F> {
-  return new DataObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
+  return new DataObject(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data)))), schema);
 }
 
 export function blobsOf(object: DataObject): Blob<unknown>[] {
@@ -126,7 +127,7 @@ export async function readObject<F extends ValueMap>(
   link: Link<unknown>,
   schema: SchemaObject<F>,
 ): Promise<DataObject<F>> {
-  return new DataObject(await readBlob(reader, link), schema);
+  return new DataObject(new TaggedObject(await readBlob(reader, link)), schema);
 }
 
 export async function readObjectNaming<F extends ValueMap>(

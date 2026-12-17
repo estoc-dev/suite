@@ -118,7 +118,7 @@ describe("an object", () => {
   });
 
   it.each(malformed)("is refused %s", (_, blob) => {
-    expect(() => new DataObject(blob, texts)).toThrow();
+    expect(() => new DataObject(new TaggedObject(blob), texts)).toThrow();
   });
 });
 
@@ -159,7 +159,7 @@ describe("what a blob decodes to", () => {
     const validate = vi.spyOn(login, "validate");
     expect(taggedObjectOf(blob)?.descriptor).toBe(login.link);
     expect(login.dataOf(new TaggedObject(blob))).toEqual({ ...greeting, nonce: "read four ways" });
-    expect(new DataObject(blob, login).link).toBe(link);
+    expect(new DataObject(new TaggedObject(blob), login).link).toBe(link);
     expect((await readObject(new Map([[link, blob]]), link, login)).link).toBe(link);
     expect(decode).toHaveBeenCalledTimes(1);
     expect(validate).toHaveBeenCalledTimes(1);
@@ -167,8 +167,8 @@ describe("what a blob decodes to", () => {
 
   test("a blob whose data does not fit its schema is refused each time it is read", () => {
     const blob = new Blob(objectFormat.encode(new ObjectValue(login.link, { audience: 1 })));
-    expect(() => new DataObject(blob, login)).toThrow(/does not fit its schema/);
-    expect(() => new DataObject(blob, login)).toThrow(/does not fit its schema/);
+    expect(() => new DataObject(new TaggedObject(blob), login)).toThrow(/does not fit its schema/);
+    expect(() => new DataObject(new TaggedObject(blob), login)).toThrow(/does not fit its schema/);
   });
 
   describe("of a blob with many bytes in it", () => {
@@ -186,19 +186,19 @@ describe("what a blob decodes to", () => {
         writtenWith("second", 12 * MiB),
         writtenWith("third", 12 * MiB),
       ];
-      for (const blob of [first, second, third]) new DataObject(blob, attachment);
+      for (const blob of [first, second, third]) new DataObject(new TaggedObject(blob), attachment);
       const decode = vi.spyOn(objectFormat, "decode");
-      expect(new DataObject(third, attachment).data.name).toBe("third");
+      expect(new DataObject(new TaggedObject(third), attachment).data.name).toBe("third");
       expect(decode).not.toHaveBeenCalled();
-      expect(new DataObject(first, attachment).data.name).toBe("first");
+      expect(new DataObject(new TaggedObject(first), attachment).data.name).toBe("first");
       expect(decode).toHaveBeenCalledTimes(1);
     });
 
     it("is not kept where the blob alone is longer than that, and is read as any other", () => {
       const blob = writtenWith("alone", 33 * MiB);
       const decode = vi.spyOn(objectFormat, "decode");
-      expect(new DataObject(blob, attachment).data.name).toBe("alone");
-      expect(new DataObject(blob, attachment).data.name).toBe("alone");
+      expect(new DataObject(new TaggedObject(blob), attachment).data.name).toBe("alone");
+      expect(new DataObject(new TaggedObject(blob), attachment).data.name).toBe("alone");
       expect(decode).toHaveBeenCalledTimes(2);
     });
   });
@@ -227,7 +227,7 @@ describe("a tagged object", () => {
     const object = new TaggedObject(blob);
     expect(object.links).toEqual([login.link]);
     expect(() => login.dataOf(object)).toThrow(/map of its fields/);
-    expect(() => new DataObject(blob, login)).toThrow(/map of its fields/);
+    expect(() => new DataObject(object, login)).toThrow(/map of its fields/);
     expect(objectFitting(blob, login)).toBeUndefined();
   });
 
@@ -303,6 +303,6 @@ describe("the object read that fits a schema", () => {
 
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
-  const schema = new SchemaObject(new Blob(login.bytes));
+  const schema = new SchemaObject(new TaggedObject(new Blob(login.bytes)));
   expect(new DataObject(object, schema).link).toBe(object.link);
 });

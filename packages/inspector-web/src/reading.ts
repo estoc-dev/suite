@@ -1,5 +1,5 @@
 import type { Inspection } from "@estoc/inspector";
-import { DataObject, type Implementations, type Reader } from "@estoc/object";
+import { DataObject, type Implementations, type Reader, TaggedObject } from "@estoc/object";
 import type { Child } from "./dom.ts";
 
 export interface ReadingAs<T> {
@@ -23,7 +23,7 @@ export async function readingOf(
     const implementation = as.implementations.implementationOf(inspection.schema.link);
     if (implementation === undefined) continue;
     try {
-      const object = new DataObject(inspection.blob, implementation.schema);
+      const object = new DataObject(new TaggedObject(inspection.blob), implementation.schema);
       return { kind: "read", as, value: await implementation.read(object, reader) };
     } catch (error) {
       return { kind: "unread", as, error };

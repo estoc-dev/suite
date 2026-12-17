@@ -9,6 +9,7 @@ import {
   readBlob,
   readObject,
   type SchemaObject,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
@@ -115,7 +116,7 @@ export class Client implements Reader {
     revision?: number,
   ): Promise<RowPage<F>> {
     const { rows, ...rest } = await this.page(list.name, start, limit, revision);
-    return { ...rest, rows: rows.map((row) => new DataObject(row, list.rowSchema)) };
+    return { ...rest, rows: rows.map((row) => new DataObject(new TaggedObject(row), list.rowSchema)) };
   }
 
   async objectsOf(schema: Link<SchemaObject>, start: number, limit: number, revision?: number): Promise<LinkPage> {
@@ -158,6 +159,6 @@ export class Client implements Reader {
     request: NoInfer<Q>,
   ): Promise<ActionOutcome<R>> {
     const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));
-    return { result: new DataObject(result, action.resultSchema), commits };
+    return { result: new DataObject(new TaggedObject(result), action.resultSchema), commits };
   }
 }

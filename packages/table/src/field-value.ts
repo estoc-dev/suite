@@ -1,6 +1,6 @@
 import { type Item, isValueList, itemsOf, type Link, LinkValue, type SchemaObject, type Value } from "@estoc/object";
 import { fieldOf } from "@estoc/query";
-import type { SqliteValue } from "@estoc/store/sqlite";
+import { readLink, readText, type SqliteValue } from "@estoc/store/sqlite";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 export type FieldValue = NonNullable<SqliteValue>;
@@ -46,9 +46,8 @@ export function valueKeptAs(rowSchema: SchemaObject, name: string, fieldValue: F
   const field = fieldOf(rowSchema, name);
   const items = itemsOf(field);
   if (items !== undefined)
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema tells that the field holds a list, which is kept as JSON text.
-    return (JSON.parse(fieldValue as string) as JsonItem[]).map((item) => itemOfJson(items, item));
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `fieldValueOf` keeps a list as a JSON array of what `jsonItemOf` gives.
+    return (JSON.parse(readText(fieldValue)) as JsonItem[]).map((item) => itemOfJson(items, item));
   if (field.type === "boolean") return fieldValue === 1;
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema tells that the field holds a link, which is kept as its text.
-  return field.type === "link" ? new LinkValue(fieldValue as Link<unknown>) : fieldValue;
+  return field.type === "link" ? new LinkValue(readLink(fieldValue)) : fieldValue;
 }

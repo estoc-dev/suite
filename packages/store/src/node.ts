@@ -57,6 +57,5 @@ class NodeConnection implements SqliteConnection {
   }
 }
 
-/** why: with no path it names a database in memory, which each connection that opens or attaches it has to itself. */
 export const nodeDatabase = (path?: string): SqliteDatabase =>
   new NodeDatabase(path === undefined ? memoryName : sqliteNameOf(path));

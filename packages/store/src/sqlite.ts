@@ -1,4 +1,26 @@
+import { isLink, type Link } from "@estoc/object";
+
 export type SqliteValue = number | string | Uint8Array | null;
+
+export function readNumber(value: unknown): number {
+  if (typeof value !== "number") throw new Error(`${typeof value} is no number`);
+  return value;
+}
+
+export function readText(value: unknown): string {
+  if (typeof value !== "string") throw new Error(`${typeof value} is no text`);
+  return value;
+}
+
+export function readBytes(value: unknown): Uint8Array {
+  if (!(value instanceof Uint8Array)) throw new Error(`${typeof value} is no bytes`);
+  return value;
+}
+
+export function readLink(value: unknown): Link<unknown> {
+  if (!isLink(value)) throw new Error(`${typeof value} is no link`);
+  return value;
+}
 
 export interface SqliteConnection {
   /** must: leave the statement holding no read lock on a file when returning, as the caller goes through the rows after. */

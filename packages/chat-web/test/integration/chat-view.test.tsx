@@ -240,6 +240,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await makeCardAtCarrier(bob.client, origin, "Bob");
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
+    await recordCardOf(alice, bob);
     const message = await writeOwnCard(bob, alice);
     const fragment = cardFragmentOf(await bob.client.bundleFileOf(message.link));
     location.hash = fragment;

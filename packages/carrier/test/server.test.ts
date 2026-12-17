@@ -1,7 +1,7 @@
 import { decodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, portChannel } from "@estoc/channel";
 import { decodeMailboxPublicKey, MailboxKey } from "@estoc/mailbox";
-import { readObject } from "@estoc/object";
+import { DataObject } from "@estoc/object";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { mailboxOfferSchema } from "../src/index.ts";
@@ -16,9 +16,9 @@ const request = (path: string, init?: RequestInit) => new Request(new URL(path, 
 const getRoot = (carrier: Carrier) => carrier.fetch(request("/"));
 const post = (carrier: Carrier, id: string, body: Uint8Array<ArrayBuffer>) =>
   carrier.fetch(request(`/${id}`, { method: "POST", body }));
-async function offerOf(carrier: Carrier) {
-  const bundle = decodeBundle(new Uint8Array(await (await getRoot(carrier)).arrayBuffer()));
-  return readObject(bundle, bundle.link, mailboxOfferSchema);
+async function fetchOffer(carrier: Carrier) {
+  const { root } = decodeBundle(new Uint8Array(await (await getRoot(carrier)).arrayBuffer()));
+  return new DataObject(root, mailboxOfferSchema);
 }
 
 const keyOf = (fill: number) => new Uint8Array(32).fill(fill);
@@ -28,7 +28,7 @@ const defaultOrigin = "https://mail.example";
 const ciphertextOf = (fill: number, length = 64) => new Uint8Array(length).fill(fill);
 
 const postKey = async (carrier: Carrier, key: Uint8Array) =>
-  post(carrier, (await offerOf(carrier)).link, new Uint8Array(key));
+  post(carrier, (await fetchOffer(carrier)).link, new Uint8Array(key));
 
 async function openMailbox(carrier: Carrier, key = mailboxKey.publicKey): Promise<string> {
   expect((await postKey(carrier, key)).status).toBe(204);
@@ -41,12 +41,12 @@ describe("a carrier", () => {
     const response = await getRoot(carrier);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/octet-stream");
-    expect((await offerOf(carrier)).data).toEqual({ origin: "https://mail.example", ...terms });
+    expect((await fetchOffer(carrier)).data).toEqual({ origin: "https://mail.example", ...terms });
   });
 
   it("answers 404 at a link that is no offer of its, and at any other path", async () => {
     const { carrier } = memoryCarrier();
-    const offer = await offerOf(carrier);
+    const offer = await fetchOffer(carrier);
     for (const path of [
       `/sha256:${"0".repeat(64)}`,
       `/${offerAt("https://post.example").link}`,
@@ -63,14 +63,14 @@ describe("a carrier", () => {
     const put = await carrier.fetch(request("/", { method: "PUT", body: "x" }));
     expect(put.status).toBe(405);
     expect(put.headers.get("allow")).toBe("GET");
-    const get = await carrier.fetch(request(`/${(await offerOf(carrier)).link}`));
+    const get = await carrier.fetch(request(`/${(await fetchOffer(carrier)).link}`));
     expect(get.status).toBe(405);
     expect(get.headers.get("allow")).toBe("POST");
   });
 
   it("answers a browser's preflight from another origin alike at each path, whether or not something is there", async () => {
     const { carrier } = memoryCarrier();
-    const offer = await offerOf(carrier);
+    const offer = await fetchOffer(carrier);
     const mailbox = await openMailbox(carrier);
     const unopened = hex.encode(otherMailboxKey.publicKey);
     for (const name of ["", offer.link, mailbox, unopened, `sha256:${"0".repeat(64)}`, "offer"]) {
@@ -191,7 +191,7 @@ describe("a carrier's offer of mailboxes", () => {
 
   it("is all that opens a mailbox once the carrier offers other terms, as its former offer answers 404", async () => {
     const { carrier, mailboxes } = memoryCarrier();
-    const formerOffer = await offerOf(carrier);
+    const formerOffer = await fetchOffer(carrier);
     const { carrier: again } = memoryCarrier({ mailboxes, offeredTerms: { ...terms, messageLimitBytes: 100 } });
     expect((await post(again, formerOffer.link, new Uint8Array(mailboxKey.publicKey))).status).toBe(404);
     expect(await mailboxes.mailboxWithKey(hex.encode(mailboxKey.publicKey))).toBeUndefined();

@@ -34,9 +34,9 @@ node packages/carrier/src/main.ts
 The carrier has no identity and signs nothing: what its origin answers over
 TLS is the carrier's. Its offer of mailboxes is made of its origin and of the
 last three settings, so a change of one of them makes another offer, and a
-mailbox opened before stays on the terms it was opened on. A mailbox is
-reached at the origin it was opened at, so a carrier that moves to another
-origin leaves the mailboxes opened before out of reach.
+mailbox opened before stays on the terms it was opened on. A Mailbox names
+the url it was opened at, so when a carrier moves to another origin, those who
+hold a Mailbox opened before still post and pick up at the former one.
 
 Once it serves, it writes a line with its origin and where it listens. It
 speaks plain HTTP, for a proxy in front of it that holds the TLS

@@ -26,7 +26,6 @@ export const openInbox = actionOver(
   }),
   async ({ offer }, tasks) => {
     const mailboxOffer = new MailboxOffer(await readObject(await tasks.reading(), offer.link, mailboxOfferSchema));
-    // why: the transport object that an offer gives is an HTTP one, so the post needs that transport alone.
     const post = new Post(tasks, { transports: [httpTransport] });
     const inbox = await post.openInbox((publicKey) => mailboxOffer.open(publicKey));
     return { mailbox: new LinkValue(inbox.mailbox), mailboxKey: new LinkValue(inbox.key) };

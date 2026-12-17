@@ -1,5 +1,5 @@
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, encodeObject, readObject } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import { hex } from "@scure/base";
 import { CarrierOrigin } from "../carrier-origin.ts";
@@ -28,8 +28,8 @@ export class MailboxOffer {
 }
 
 export async function fetchMailboxOfferAt(origin: CarrierOrigin): Promise<MailboxOffer> {
-  const bundle = await fetchBundle(origin.urlAt("/"));
-  const object = await readObject(bundle, bundle.link, mailboxOfferSchema);
+  const { root } = await fetchBundle(origin.urlAt("/"));
+  const object = new DataObject(root, mailboxOfferSchema);
   if (object.data.origin !== origin.toString())
     throw new Error(`the Mailbox offer at ${origin} names ${object.data.origin}`);
   return new MailboxOffer(object);

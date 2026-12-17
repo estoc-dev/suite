@@ -4,7 +4,7 @@ import { type DataObject, type Link, type LinkValue, readObject, TaggedObject } 
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { recordedStatementsIn } from "../../../query/test/links-read.ts";
+import { heldLinksIn, recordedStatementsIn } from "../../../query/test/links-read.ts";
 import {
   fetchMailboxOffer,
   type MailboxOfferData,
@@ -27,7 +27,7 @@ async function clientAtCarrier() {
   return { origin, mailboxes, close, queryable, offer: await fetchOffer(origin, queryable) };
 }
 
-async function openedUrlBy(offer: LinkValue<DataObject<MailboxOfferData>>, queryable: Queryable): Promise<URL> {
+async function openInboxAndReadUrl(offer: LinkValue<DataObject<MailboxOfferData>>, queryable: Queryable): Promise<URL> {
   const { mailbox } = (await perform(tasksOf(queryable), openInbox, { offer })).result.data;
   const { transport } = (await readObject(queryable.store, mailbox.link, mailboxSchema)).data;
   return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
@@ -85,10 +85,10 @@ describe("Fetch Mailbox Offer", () => {
     const { carrier } = memoryCarrier({ origin: "https://mail.example" });
     const { origin } = await startServer((request) => carrier.fetch(request));
     const queryable = memoryQueryable();
-    const recordedBefore = await recordedStatementsIn(queryable);
+    const heldBefore = await heldLinksIn(queryable);
 
     await expect(fetchOffer(origin, queryable)).rejects.toThrow(/names https:\/\/mail\.example/);
-    expect(await recordedStatementsIn(queryable)).toEqual(recordedBefore);
+    expect(await heldLinksIn(queryable)).toEqual(heldBefore);
   });
 });
 
@@ -110,7 +110,7 @@ describe("Open Inbox", () => {
     const firstOffer = await fetchOffer(first.origin, queryable);
     await fetchOffer(second.origin, queryable);
 
-    const url = await openedUrlBy(firstOffer, queryable);
+    const url = await openInboxAndReadUrl(firstOffer, queryable);
     expect(url.origin).toBe(first.origin);
     expect(await isOpenAt(first.mailboxes, url)).toBe(true);
     expect(await isOpenAt(second.mailboxes, url)).toBe(false);
@@ -139,9 +139,9 @@ describe("Open Inbox", () => {
   it("fails while the carrier is not reached, and commits nothing", async () => {
     const { queryable, close, offer } = await clientAtCarrier();
     await close();
-    const recordedBefore = await recordedStatementsIn(queryable);
+    const heldBefore = await heldLinksIn(queryable);
 
     await expect(perform(tasksOf(queryable), openInbox, { offer })).rejects.toThrow();
-    expect(await recordedStatementsIn(queryable)).toEqual(recordedBefore);
+    expect(await heldLinksIn(queryable)).toEqual(heldBefore);
   });
 });

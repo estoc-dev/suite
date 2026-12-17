@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { access, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { type AddressInfo, createServer } from "node:net";
+import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -45,7 +45,9 @@ async function settingsAtFreePort() {
   const database = await makeTemporaryPath();
   const probe = createServer().listen(0, "127.0.0.1");
   await once(probe, "listening");
-  const { port } = probe.address() as AddressInfo;
+  const address = probe.address();
+  assert(typeof address === "object" && address !== null);
+  const { port } = address;
   probe.close();
   return {
     MAILBOX_ORIGIN: `http://127.0.0.1:${port}`,

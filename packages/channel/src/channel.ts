@@ -84,7 +84,9 @@ export function channelClosingOnAbort(channel: Channel, signal: AbortSignal): Ch
   };
 }
 
-function portCarrier(port: MessagePort): Carrier {
+type Port = Pick<MessagePort, "postMessage" | "close" | "start" | "addEventListener">;
+
+function portCarrier(port: Port): Carrier {
   return {
     send: (message) => port.postMessage(message),
     close() {
@@ -109,7 +111,7 @@ function portCarrier(port: MessagePort): Carrier {
  * - must: an end that is ended without closing, as by terminating its worker, sends nothing, so
  *   whoever ends it closes the other end too.
  */
-export function portChannel(port: MessagePort): Channel {
+export function portChannel(port: Port): Channel {
   return channelOver(portCarrier(port));
 }
 

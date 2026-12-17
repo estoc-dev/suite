@@ -3,7 +3,8 @@ import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "../src/index.ts";
 
-const [here, there] = ["here", "there"].map((text) => new Blob(new TextEncoder().encode(text))) as [Blob, Blob];
+const blobOfText = (text: string) => new Blob(new TextEncoder().encode(text));
+const [here, there] = [blobOfText("here"), blobOfText("there")];
 
 export const [toHere, toThere] = [new LinkValue(here.link), new LinkValue(there.link)];
 

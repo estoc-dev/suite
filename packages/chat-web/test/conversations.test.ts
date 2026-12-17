@@ -6,11 +6,11 @@ import { conversationsOf } from "../src/conversations.ts";
 
 const linkNamed = (name: string): Link<unknown> => new Blob(new TextEncoder().encode(name)).link;
 
-const [self, friend, stranger, third] = ["self", "friend", "stranger", "third"].map(linkNamed) as [
-  Link<unknown>,
-  Link<unknown>,
-  Link<unknown>,
-  Link<unknown>,
+const [self, friend, stranger, third] = [
+  linkNamed("self"),
+  linkNamed("friend"),
+  linkNamed("stranger"),
+  linkNamed("third"),
 ];
 
 let written = 0;

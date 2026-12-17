@@ -74,8 +74,8 @@ const startOf = async (page: Page) => ({
   alerts: await page.getByRole("alert").allTextContents(),
   nameFields: await page
     .getByRole("textbox", { name: "Your name" })
-    .evaluateAll((fields) =>
-      fields.map((field) => ({ value: (field as HTMLInputElement).value, isDisabled: field.matches(":disabled") })),
+    .evaluateAll((fields: HTMLInputElement[]) =>
+      fields.map((field) => ({ value: field.value, isDisabled: field.matches(":disabled") })),
     ),
 });
 

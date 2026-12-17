@@ -1,6 +1,13 @@
 import { Blob, type Link } from "@estoc/object";
 import { BlobsBackend, blobsAtRevision } from "../../../src/index.ts";
-import { attachDerivedDatabase, runInTransactionOn, runOn, type SqliteDatabase, sql } from "../../../src/sqlite.ts";
+import {
+  attachDerivedDatabase,
+  readText,
+  runInTransactionOn,
+  runOn,
+  type SqliteDatabase,
+  sql,
+} from "../../../src/sqlite.ts";
 import { openOriginDirectory, wasmMemoryDatabase } from "../../../src/wasm.ts";
 import type { Attachment, Call, Medium, Put, PutBeside, Reply } from "./calls.ts";
 
@@ -85,7 +92,7 @@ async function putAndReadTextsBeside({ heldTexts, besideTexts }: PutBeside): Pro
       besideTexts.map((text) => sql`INSERT INTO beside.texts VALUES (${text})`),
     );
     const texts = runOn(connection, sql`SELECT text FROM beside.texts ORDER BY rowid`);
-    return [await putAndReadTexts(backend, heldTexts), texts.map(({ text }) => text as string)];
+    return [await putAndReadTexts(backend, heldTexts), texts.map(({ text }) => readText(text))];
   } finally {
     runOn(connection, sql`DETACH DATABASE beside`);
   }

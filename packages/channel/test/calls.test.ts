@@ -13,7 +13,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { callSchema, replySchema } from "../src/call.ts";
 import { answerCalls, answerTo, attachObject, Caller, type Channel, refuseCalls } from "../src/index.ts";
 import { channelEnds, halfCall } from "./fixtures.ts";
@@ -115,7 +115,8 @@ describe("a caller", () => {
       { length: 150_000 },
       (_, index) => new Blob(Uint8Array.of(index >> 16, (index >> 8) & 0xff, index & 0xff)),
     );
-    const last = blobs.at(-1) as Blob;
+    const last = blobs.at(-1);
+    assert.exists(last);
     const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
       blob: attach(last.link, blobs),
     }));

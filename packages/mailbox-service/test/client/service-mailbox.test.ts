@@ -1,5 +1,5 @@
 import { getEventListeners, once } from "node:events";
-import { type AddressInfo, connect, createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import type { Signer } from "@estoc/identity";
 import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
@@ -103,7 +103,8 @@ async function startRelayTo(origin: string) {
     near.pipe(far);
     void (async () => {
       let byteCountSinceHold = 0;
-      for await (const data of far as AsyncIterable<Buffer>) {
+      for await (const data of far) {
+        assert.instanceOf(data, Buffer);
         const unheldByteCount = isHolding ? Math.max(0, UNHELD_BYTE_COUNT - byteCountSinceHold) : data.length;
         near.write(data.subarray(0, unheldByteCount));
         if (isHolding) byteCountSinceHold += data.length;
@@ -121,8 +122,10 @@ async function startRelayTo(origin: string) {
     for (const end of ends) end.destroy();
     relay.close();
   });
+  const address = relay.address();
+  assert(typeof address === "object" && address !== null);
   return {
-    origin: `http://127.0.0.1:${(relay.address() as AddressInfo).port}`,
+    origin: `http://127.0.0.1:${address.port}`,
     hold() {
       isHolding = true;
     },

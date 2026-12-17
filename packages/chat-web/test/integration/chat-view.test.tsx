@@ -1,9 +1,5 @@
 import { join } from "node:path";
-import {
-  Worker as Thread,
-  MessageChannel as ThreadMessageChannel,
-  type MessagePort as ThreadPort,
-} from "node:worker_threads";
+import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:worker_threads";
 import { Client, Growth, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
@@ -30,9 +26,6 @@ interface Page {
   readonly growth: Growth;
 }
 
-// why: a port of a thread of Node takes and gives messages as one of a page does, under a type of its own.
-const threadChannel = (port: ThreadPort) => portChannel(port as unknown as MessagePort);
-
 // why: the runtime is in a thread of its own, as that of a page is in a worker: the `fetch` and the
 // `WebSocket` that the actions and the trigger reach the service by are then those of Node and not of the DOM
 // that this file runs with.
@@ -48,7 +41,7 @@ function startChatPage(): Page {
     calls.port1.close();
     growth.port1.close();
   });
-  return { client: new Client(threadChannel(calls.port1)), growth: new Growth(threadChannel(growth.port1)) };
+  return { client: new Client(portChannel(calls.port1)), growth: new Growth(portChannel(growth.port1)) };
 }
 
 type Source = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;
@@ -420,10 +413,8 @@ describe("the page of a chat with a contact", () => {
     };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
     let areListsRead = true;
-    const rowsOf = ((...parameters: Parameters<Client["rowsOf"]>) =>
-      areListsRead
-        ? alice.client.rowsOf(...parameters)
-        : Promise.reject(new Error("the list is not read"))) as Client["rowsOf"];
+    const rowsOf: Client["rowsOf"] = (...parameters) =>
+      areListsRead ? alice.client.rowsOf(...parameters) : Promise.reject(new Error("the list is not read"));
     const root = show(alice, origin, {
       rowsOf,
       perform: (action, request) => alice.client.perform(action, request),
@@ -463,10 +454,8 @@ describe("the page of a chat with a contact", () => {
     await makeCardAtService(alice.client, origin, "Alice");
     await addContact(bob, alice);
     let areListsRead = true;
-    const rowsOf = ((...parameters: Parameters<Client["rowsOf"]>) =>
-      areListsRead
-        ? alice.client.rowsOf(...parameters)
-        : Promise.reject(new Error("the list is not read"))) as Client["rowsOf"];
+    const rowsOf: Client["rowsOf"] = (...parameters) =>
+      areListsRead ? alice.client.rowsOf(...parameters) : Promise.reject(new Error("the list is not read"));
     const root = show(alice, origin, {
       rowsOf,
       perform: (action, request) => alice.client.perform(action, request),
@@ -544,11 +533,9 @@ describe("the page of a chat with two contacts", () => {
       first: bob,
       second: carol,
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
-      rowsOf: ((...parameters: Parameters<Client["rowsOf"]>) => client.rowsOf(...parameters)) as Client["rowsOf"],
-      perform: ((action, request) =>
-        action === writeTextMessage && isWritingHeld
-          ? heldWriting.promise
-          : client.perform(action, request)) as Client["perform"],
+      rowsOf: (...parameters) => client.rowsOf(...parameters),
+      perform: (action, request) =>
+        action === writeTextMessage && isWritingHeld ? heldWriting.promise : client.perform(action, request),
       bundleFileOf: (card) => client.bundleFileOf(card),
     }));
     contactNamed(root, "Bob")?.click();
@@ -586,9 +573,9 @@ describe("the page of a chat with two contacts", () => {
       first: bob,
       second: carol,
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
-      rowsOf: ((...parameters: Parameters<Client["rowsOf"]>) => client.rowsOf(...parameters)) as Client["rowsOf"],
-      perform: ((action, request) =>
-        action === sendMessage && isSendHeld ? heldSend.promise : client.perform(action, request)) as Client["perform"],
+      rowsOf: (...parameters) => client.rowsOf(...parameters),
+      perform: (action, request) =>
+        action === sendMessage && isSendHeld ? heldSend.promise : client.perform(action, request),
       bundleFileOf: (card) => client.bundleFileOf(card),
     }));
     contactNamed(root, "Bob")?.click();

@@ -1,5 +1,5 @@
 import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
-import { encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import { encodeObject, LinkValue, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -71,7 +71,9 @@ describe("Create Identity", () => {
     expect(statements.toSorted()).toEqual(await recordedStatementsIn(queryable));
     expect(statements).toHaveLength(2);
 
-    const [secretKey, written] = statements as [Link<unknown>, Link<unknown>];
+    const [secretKey, written] = statements;
+    assert.exists(secretKey);
+    assert.exists(written);
     const secretKeyObject = await readObjectNaming(queryable.store, secretKey, secretKeys.schema);
     assert.exists(secretKeyObject);
     expect(secretKeyObject.data.key.link).toBe(identity.root.link);

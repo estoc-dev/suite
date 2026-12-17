@@ -14,7 +14,7 @@ import {
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
 import { ActionSessions } from "../src/action-sessions.ts";
 import { BlobView } from "../src/blob-view.tsx";
@@ -245,7 +245,11 @@ describe("what links to a blob, under its view", () => {
     sourceWithLinks(sourceOf(), {
       links: [[new Blob(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
     });
-  const sectionOf = (view: HTMLElement) => view.querySelector("section:last-of-type") as HTMLElement;
+  const sectionOf = (view: HTMLElement) => {
+    const section = view.querySelector("section:last-of-type");
+    assert.instanceOf(section, HTMLElement);
+    return section;
+  };
 
   it("is each object that links to it, as a link to that object", async () => {
     const sources = sourcesOf(2);
@@ -304,7 +308,8 @@ describe("the actions that take an object, under its view", () => {
   it("are listed with each field that takes it, each leading to the form with that field filled in", async () => {
     const view = await viewOver(holding(send, keep), note.link);
     await vi.waitFor(() => expect(textsOf(view, "h2")).toEqual(["Actions", "Linked from"]));
-    const table = view.querySelector("h2 + section") as HTMLElement;
+    const table = view.querySelector("h2 + section");
+    assert.instanceOf(table, HTMLElement);
     expect(textsOf(table, "th")).toEqual(["Action", "Field"]);
     expect(textsOf(table, "tbody tr")).toEqual(["Sendnote", "Sendabout", "Keepkept"]);
     expect(hrefsOf(table, "a")).toEqual([placeOf(send, "note"), placeOf(send, "about"), placeOf(keep, "kept")]);

@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { buffer } from "node:stream/consumers";
 import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -22,14 +22,12 @@ interface Request {
 const answers: Readonly<Record<string, number>> = { "/inbox": 202, "/moved": 307, "/late-once": 202 };
 const requests: Request[] = [];
 const server = createServer(async (request, response) => {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
   const path = request.url;
   requests.push({
     method: request.method,
     path,
     type: request.headers["content-type"],
-    body: new Uint8Array(Buffer.concat(chunks)),
+    body: new Uint8Array(await buffer(request)),
   });
   const isTimedOut = path === "/late-once" && requests.filter((each) => each.path === path).length === 1;
   const status = isTimedOut
@@ -41,8 +39,11 @@ const port = await listen(server);
 afterAll(() => close(server));
 beforeEach(() => void requests.splice(0));
 
-function listen(server: Server): Promise<number> {
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)));
+async function listen(server: Server): Promise<number> {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert(typeof address === "object" && address !== null);
+  return address.port;
 }
 
 function close(server: Server): Promise<void> {

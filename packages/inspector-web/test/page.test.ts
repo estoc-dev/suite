@@ -1,12 +1,12 @@
+import { createServer } from "node:http";
 import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { assert, describe, expect, it } from "vitest";
-import { fragmentOf } from "../src/address.ts";
+import { afterAll, assert, describe, expect, it } from "vitest";
 import { latestOnly } from "../src/latest.ts";
-import { type Page, pageOf, readFile } from "../src/page.ts";
+import { fetchFile, type Page, pageOf, readFile } from "../src/page.ts";
 
 const photoBytes = Uint8Array.of(0, 10, 255);
 const photo = new Blob(photoBytes);
@@ -57,13 +57,58 @@ describe("reading a file", () => {
   });
 });
 
+describe("fetching a file", async () => {
+  const albumBytes = new Uint8Array(await albumFile.arrayBuffer());
+  const site = createServer(({ url }, response) => {
+    if (url === "/album.eof") response.end(albumBytes);
+    else if (url === "/photo.jpg") response.end(photoBytes);
+    else if (url === "/cut.eof") response.destroy();
+    else response.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+  const address = site.address();
+  if (address === null || typeof address === "string") throw new Error("the site has no port");
+  const origin = `http://127.0.0.1:${address.port}`;
+  afterAll(() => void site.close());
+
+  it("gives the bundle at the URL, named by it", async () => {
+    const file = await fetchFile(`${origin}/album.eof`);
+    expect(file).toMatchObject({
+      kind: "open",
+      name: `${origin}/album.eof`,
+      bytes: albumBytes,
+      bundle: { link: album.link },
+    });
+  });
+
+  it("gives a refusal for bytes that are not a bundle", async () => {
+    expect(await fetchFile(`${origin}/photo.jpg`)).toMatchObject({ kind: "refused", name: `${origin}/photo.jpg` });
+  });
+
+  it("gives the status of a site that has no file there", async () => {
+    expect(await fetchFile(`${origin}/lost.eof`)).toEqual({
+      kind: "unserved",
+      name: `${origin}/lost.eof`,
+      status: 404,
+    });
+  });
+
+  it("gives the failure of a request that gets no answer, and does not throw it", async () => {
+    expect(await fetchFile(`${origin}/cut.eof`)).toMatchObject({
+      kind: "unfetched",
+      name: `${origin}/cut.eof`,
+      error: expect.any(Error),
+    });
+  });
+});
+
 describe("the page of a file", () => {
   it("is closed where no file was chosen", async () => {
-    expect(await pageOf(undefined, "")).toEqual({ kind: "closed" });
+    expect(await pageOf(undefined, {})).toEqual({ kind: "closed" });
   });
 
   it("is at the root for a fragment that names no link", async () => {
-    const page = await pageOf(readFile(albumFile), "");
+    const page = await pageOf(readFile(albumFile), {});
     expect(page).toMatchObject({
       kind: "open",
       link: album.link,
@@ -72,12 +117,12 @@ describe("the page of a file", () => {
   });
 
   it("is at the link that the fragment names", async () => {
-    const page = await pageOf(readFile(albumFile), fragmentOf(photo.link));
+    const page = await pageOf(readFile(albumFile), { link: photo.link });
     expect(page).toMatchObject({ kind: "open", link: photo.link, inspection: photo });
   });
 
   it("has the body the page reads an object as, at the link of the object", async () => {
-    const page = await pageOf(readFile(postFile), fragmentOf(body.link));
+    const page = await pageOf(readFile(postFile), { link: body.link });
     expect(page).toMatchObject({
       link: body.link,
       reading: { kind: "read", value: { link: body.link, html: "<h2>Identity</h2>\n" } },
@@ -86,7 +131,7 @@ describe("the page of a file", () => {
 
   it("has why the page could not read a body, where the file leaves out the blob of its schema", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    const page = await pageOf(readFile(new File([encodeBundle(misfit.link, [misfit])], "misfit.eof")), "");
+    const page = await pageOf(readFile(new File([encodeBundle(misfit.link, [misfit])], "misfit.eof")), {});
     expect(page).toMatchObject({
       inspection: { schema: { link: markdownBodySchema.link } },
       reading: { kind: "unread" },
@@ -94,16 +139,16 @@ describe("the page of a file", () => {
   });
 
   it("has no more than the fields of an object of a schema the page does not read", async () => {
-    const page = await pageOf(readFile(postFile), "");
+    const page = await pageOf(readFile(postFile), {});
     expect(page).toMatchObject({ link: post.link, reading: undefined });
   });
 
   it("is read from its file alone, though a file opened before gives what it lacks", async () => {
-    expect(await pageOf(readFile(signatureFile), "")).toMatchObject({
+    expect(await pageOf(readFile(signatureFile), {})).toMatchObject({
       reading: { kind: "read", value: { link: signature.link } },
     });
     const alone = new File([encodeBundle(signature.link, [signatureBlob])], "signature-alone.eof");
-    expect(await pageOf(readFile(alone), "")).toMatchObject({
+    expect(await pageOf(readFile(alone), {})).toMatchObject({
       reading: { kind: "unread", error: { link: signature.signedIdentity.link } },
     });
   });
@@ -112,8 +157,8 @@ describe("the page of a file", () => {
     const lost = lostFile("lost.eof");
     lost.fail();
     const fileTask = readFile(lost.file);
-    expect(await pageOf(fileTask, "")).toEqual({ kind: "unread", name: "lost.eof", error: removal });
-    expect(await pageOf(fileTask, fragmentOf(album.link))).toEqual({
+    expect(await pageOf(fileTask, {})).toEqual({ kind: "unread", name: "lost.eof", error: removal });
+    expect(await pageOf(fileTask, { link: album.link })).toEqual({
       kind: "unread",
       name: "lost.eof",
       error: removal,
@@ -125,9 +170,9 @@ describe("the pages shown as files are chosen", () => {
   it("have the failure of the file chosen last, in place of the file before it", async () => {
     const shownPages: Page[] = [];
     const show = latestOnly<Page>((page) => shownPages.push(page));
-    await show(pageOf(readFile(albumFile), ""));
+    await show(pageOf(readFile(albumFile), {}));
     const lost = lostFile("lost.eof");
-    const lastPage = show(pageOf(readFile(lost.file), ""));
+    const lastPage = show(pageOf(readFile(lost.file), {}));
     lost.fail();
     await lastPage;
     expect(shownPages.map(({ kind }) => kind)).toEqual(["open", "unread"]);
@@ -137,8 +182,8 @@ describe("the pages shown as files are chosen", () => {
     const shownPages: Page[] = [];
     const show = latestOnly<Page>((page) => shownPages.push(page));
     const lost = lostFile("lost.eof");
-    const earlierPage = show(pageOf(readFile(lost.file), ""));
-    await show(pageOf(readFile(albumFile), ""));
+    const earlierPage = show(pageOf(readFile(lost.file), {}));
+    await show(pageOf(readFile(albumFile), {}));
     lost.fail();
     await earlierPage;
     expect(shownPages.map(({ kind }) => kind)).toEqual(["open"]);

@@ -3,37 +3,80 @@ import { AbsentBlob } from "@estoc/object";
 import { blobListView } from "./blob-list-view.ts";
 import { type Child, h, mono, muted } from "./dom.ts";
 import { inspectionView } from "./inspection-view.ts";
-import type { Page, ReadFailure, Refusal, ShownFile } from "./page.ts";
+import { bundleLinkView } from "./link-view.ts";
+import type { FileFailure, Page, ShownFile } from "./page.ts";
 import { messageOf, sizeOf } from "./text.ts";
 
-type Open = (file: File) => void;
+export interface PageActions {
+  openFile(file: File): void;
+  openAddress(text: string): void;
+}
 
-function filePicker(label: string, open: Open): HTMLElement {
+function filePicker(label: string, { openFile }: PageActions): HTMLElement {
   const input = h("input", {
     type: "file",
     onChange: () => {
       const file = input.files?.[0];
-      if (file !== undefined) open(file);
+      if (file !== undefined) openFile(file);
     },
   });
   return h("label", { class: "button" }, label, input);
 }
 
-function failureView({ kind, name, error }: ReadFailure | Refusal): HTMLElement {
-  const cause = error instanceof Error ? error.cause : undefined;
+function addressForm({ openAddress }: PageActions): HTMLElement {
+  const input = h("input", {
+    type: "url",
+    required: true,
+    pattern: "https?://.+",
+    title: "An address that starts with https:// or http://",
+    placeholder: `https://example.com/post${bundleExtension}`,
+    "aria-label": `Address of an ${bundleExtension} file`,
+  });
   return h(
-    "div",
-    { class: "failure", role: "alert" },
-    kind === "unread"
-      ? [h("p", null, mono(name), " could not be read."), h("p", { class: "note" }, messageOf(error))]
-      : [
-          h("p", null, mono(name), " is not a bundle: ", messageOf(error), "."),
-          cause !== undefined && h("p", { class: "note" }, messageOf(cause)),
-        ],
+    "form",
+    {
+      class: "address",
+      onSubmit: (event) => {
+        event.preventDefault();
+        openAddress(input.value);
+      },
+    },
+    input,
+    h("button", { class: "button" }, "Open"),
   );
 }
 
-function openView(open: Open, above: Child): HTMLElement {
+function failureTexts(failure: FileFailure): Child {
+  const name = mono(failure.name);
+  switch (failure.kind) {
+    case "unread":
+      return [h("p", null, name, " could not be read."), h("p", { class: "note" }, messageOf(failure.error))];
+    case "unfetched":
+      return [
+        h("p", null, name, " could not be fetched."),
+        h(
+          "p",
+          { class: "note" },
+          "Either the site could not be reached, or it does not let other pages read the file, which it does with the header ",
+          mono("access-control-allow-origin"),
+          ". A browser does not tell the page which.",
+        ),
+        h("p", { class: "note" }, messageOf(failure.error)),
+      ];
+    case "unserved":
+      return h("p", null, name, ` could not be fetched: the site answered with status ${failure.status}.`);
+    case "refused": {
+      const { error } = failure;
+      const cause = error instanceof Error ? error.cause : undefined;
+      return [
+        h("p", null, name, " is not a bundle: ", messageOf(error), "."),
+        cause !== undefined && h("p", { class: "note" }, messageOf(cause)),
+      ];
+    }
+  }
+}
+
+function openView(actions: PageActions, above: Child): HTMLElement {
   return h(
     "main",
     null,
@@ -42,19 +85,27 @@ function openView(open: Open, above: Child): HTMLElement {
       "section",
       { class: "drop" },
       h("p", null, "Drop an ", mono(bundleExtension), " file anywhere on the page, or choose one."),
-      filePicker("Choose a file…", open),
+      filePicker("Choose a file…", actions),
       h("p", { class: "note" }, "The file is read in this page, and is sent nowhere."),
+    ),
+    h(
+      "section",
+      { class: "remote" },
+      h("p", null, "Or open one by its address on a site."),
+      addressForm(actions),
+      h("p", { class: "note" }, "This page fetches it from that site, which has to let other pages read it."),
     ),
   );
 }
 
-function fileView({ bundle, blobs, link, inspection, reading }: ShownFile): HTMLElement {
+function fileView({ bundle, bundleUrl, blobs, link, inspection, reading }: ShownFile): HTMLElement {
   const isAbsent = inspection instanceof AbsentBlob;
+  const linkView = bundleLinkView(bundleUrl);
   return h(
     "main",
     null,
     h("h1", null, link === bundle.link ? "Root" : isAbsent ? "Absent" : "Blob"),
-    inspectionView(inspection, reading),
+    inspectionView(inspection, linkView, reading),
     isAbsent &&
       h(
         "p",
@@ -62,20 +113,34 @@ function fileView({ bundle, blobs, link, inspection, reading }: ShownFile): HTML
         "A bundle need not be complete: it can leave out a blob that its reader already holds.",
       ),
     h("h2", null, "Blobs in the file ", muted(`· ${blobs.length}`)),
-    blobListView(blobs, link),
+    blobListView(blobs, link, linkView),
   );
 }
 
-export function pageView(page: Page, open: Open): HTMLElement[] {
-  const isOpen = page.kind === "open";
+function mainView(page: Page, actions: PageActions): HTMLElement {
+  switch (page.kind) {
+    case "open":
+      return fileView(page);
+    case "fetching":
+      return h("main", null, h("p", { role: "status" }, "Fetching ", mono(page.name), "…"));
+    case "closed":
+      return openView(actions, undefined);
+    default:
+      return openView(actions, h("div", { class: "failure", role: "alert" }, failureTexts(page)));
+  }
+}
+
+export function pageView(page: Page, actions: PageActions): HTMLElement[] {
   return [
-    h(
-      "header",
-      null,
-      h("span", { class: "brand" }, "Inspector"),
-      isOpen && h("span", null, mono(page.name), muted(` · ${sizeOf(page.bytes)}`)),
-      isOpen && filePicker("Open another…", open),
-    ),
-    isOpen ? fileView(page) : openView(open, page.kind !== "closed" && failureView(page)),
+    page.kind === "open"
+      ? h(
+          "header",
+          null,
+          h("a", { class: "brand", href: "." }, "Inspector"),
+          h("span", null, mono(page.name), muted(` · ${sizeOf(page.bytes)}`)),
+          filePicker("Open another…", actions),
+        )
+      : h("header", null, h("span", { class: "brand" }, "Inspector")),
+    mainView(page, actions),
   ];
 }

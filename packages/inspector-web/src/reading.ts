@@ -1,10 +1,11 @@
 import { DataObject, type Implementations, type Reader, type TaggedObject } from "@estoc/object";
 import type { Child } from "./dom.ts";
+import type { LinkView } from "./link-view.ts";
 
 export interface ReadingAs<T> {
   readonly name: string;
   readonly implementations: Implementations<T>;
-  viewOf(value: T): Child;
+  viewOf(value: T, linkView: LinkView): Child;
 }
 
 export type Reading<T = unknown> =

@@ -17,9 +17,12 @@ import { array, schema, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { bodyReading } from "../src/body-reading.ts";
+import { bundleLinkView } from "../src/link-view.ts";
 import { objectView } from "../src/object-view.ts";
 import type { Reading } from "../src/reading.ts";
 import { signatureReading } from "../src/signature-reading.ts";
+
+const linkView = bundleLinkView(undefined);
 
 async function viewOf(
   objectSchema: SchemaObject | typeof schemaRoot,
@@ -29,7 +32,7 @@ async function viewOf(
   const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))));
   const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
   const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-  return objectView(await inspectObject(object, reader), reading);
+  return objectView(await inspectObject(object, reader), linkView, reading);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -102,7 +105,7 @@ describe("the view of an object", () => {
     );
     const viewOver = async (...blobs: Blob[]) => {
       const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-      return objectView(await inspectObject(object, reader));
+      return objectView(await inspectObject(object, reader), linkView);
     };
 
     it.each([
@@ -126,7 +129,10 @@ describe("the view of an object", () => {
       const titleHex = Buffer.from("title").toString("hex");
       const bytes = Buffer.from(`da656f663f82${linkHex(album.link)}a165${titleHex}82${linkHex(photo.link)}f6`, "hex");
       const reader = new Map<Link<unknown>, Blob>(album.blobs.map((blob) => [blob.link, blob]));
-      const view = objectView(await inspectObject(new TaggedObject(new Blob(Uint8Array.from(bytes))), reader));
+      const view = objectView(
+        await inspectObject(new TaggedObject(new Blob(Uint8Array.from(bytes))), reader),
+        linkView,
+      );
       expect(textsOf(view, ".head .problem")).toEqual([
         'The data does not fit it: ["title","1"]: not a value of the fields of an object.',
       ]);
@@ -173,7 +179,7 @@ describe("the view of an object", () => {
       "Not read by this page as a signature",
       `No blob is given for ${link}.`,
     ]);
-    expect(view.querySelector(".reading a")?.getAttribute("href")).toBe(fragmentOf(link));
+    expect(view.querySelector(".reading a")?.getAttribute("href")).toBe(fragmentOf({ link }));
     expect(view.querySelector(".reading .problem")).toBeNull();
   });
 

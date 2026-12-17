@@ -2,11 +2,11 @@ import { isObjectInspection, type LinkInspection, schemaOf, UncheckedObject } fr
 import { AbsentBlob, type Link, MalformedObject, MisfitObject } from "@estoc/object";
 import type { ListedBlob } from "./blob-list.ts";
 import { type Child, h, muted } from "./dom.ts";
-import { linkView } from "./link-view.ts";
+import type { LinkView } from "./link-view.ts";
 import { sizeOf } from "./text.ts";
 
 // why: a title is the one the schema gave itself, so the link of the schema stands beside it here too.
-function summaryOf(inspection: LinkInspection): Child {
+function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
   if (inspection instanceof AbsentBlob) return muted("absent");
   if (inspection instanceof MalformedObject) return muted("malformed object");
   if (!isObjectInspection(inspection)) return muted("bytes");
@@ -29,7 +29,11 @@ function summaryOf(inspection: LinkInspection): Child {
   ];
 }
 
-function blobView({ blob, inspection, isRoot, isReachedFromRoot }: ListedBlob, isShown: boolean): HTMLElement {
+function blobView(
+  { blob, inspection, isRoot, isReachedFromRoot }: ListedBlob,
+  isShown: boolean,
+  linkView: LinkView,
+): HTMLElement {
   return h(
     "li",
     { "aria-current": isShown && "true" },
@@ -43,20 +47,20 @@ function blobView({ blob, inspection, isRoot, isReachedFromRoot }: ListedBlob, i
     h(
       "div",
       { class: "line" },
-      h("span", null, summaryOf(inspection)),
+      h("span", null, summaryOf(inspection, linkView)),
       h("span", { class: "muted size" }, sizeOf(blob.bytes)),
     ),
   );
 }
 
-export function blobListView(blobs: readonly ListedBlob[], shownLink: Link<unknown>): HTMLElement {
+export function blobListView(blobs: readonly ListedBlob[], shownLink: Link<unknown>, linkView: LinkView): HTMLElement {
   return h(
     "section",
     { class: "card" },
     h(
       "ul",
       { class: "blobs" },
-      blobs.map((listedBlob) => blobView(listedBlob, listedBlob.blob.link === shownLink)),
+      blobs.map((listedBlob) => blobView(listedBlob, listedBlob.blob.link === shownLink, linkView)),
     ),
   );
 }

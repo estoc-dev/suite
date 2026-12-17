@@ -159,15 +159,20 @@ describe("a carrier", () => {
     expect(get.headers.get("allow")).toBe("POST");
   });
 
-  it("answers a browser's preflight for posting a public key from another origin", async () => {
+  it("answers a browser's preflight from another origin alike at each path, whether or not something is there", async () => {
     const { service } = await memoryCarrier();
-    const response = await service.fetch(request(`/${(await rootOf(service)).offer.link}`, { method: "OPTIONS" }));
-    expect(response.status).toBe(204);
-    expect(Object.fromEntries(response.headers)).toMatchObject({
-      "access-control-allow-origin": "*",
-      "access-control-allow-methods": "POST",
-      "access-control-allow-headers": "content-type",
-    });
+    const { offer } = await rootOf(service);
+    const mailbox = await openMailbox(service);
+    const unopened = hex.encode(otherMailboxKey.publicKey);
+    for (const name of ["", offer.link, mailbox, unopened, `sha256:${"0".repeat(64)}`, "offer"]) {
+      const response = await service.fetch(request(`/${name}`, { method: "OPTIONS" }));
+      expect(response.status).toBe(204);
+      expect(Object.fromEntries(response.headers)).toMatchObject({
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, POST",
+        "access-control-allow-headers": "content-type",
+      });
+    }
   });
 
   it("answers 410 at the id of an offer that only an earlier Service of its lists", async () => {
@@ -768,19 +773,10 @@ describe("a mailbox that a carrier opened", () => {
       expect(await service.channelServiceAt(`/${name}`)).toBeUndefined();
   });
 
-  it("answers 404 to a ciphertext for a key that no mailbox is opened for", async () => {
+  it("answers 404, which a page of another origin may read, to a ciphertext for a key that no mailbox is opened for", async () => {
     const { service } = await serviceWithMailbox();
-    expect((await post(service, hex.encode(otherMailboxKey.publicKey), ciphertextOf(1))).status).toBe(404);
-  });
-
-  it("answers a browser's preflight for posting a ciphertext to it from another origin", async () => {
-    const { service, mailbox } = await serviceWithMailbox();
-    const response = await service.fetch(request(`/${mailbox}`, { method: "OPTIONS" }));
-    expect(response.status).toBe(204);
-    expect(Object.fromEntries(response.headers)).toMatchObject({
-      "access-control-allow-origin": "*",
-      "access-control-allow-methods": "POST",
-      "access-control-allow-headers": "content-type",
-    });
+    const response = await post(service, hex.encode(otherMailboxKey.publicKey), ciphertextOf(1));
+    expect(response.status).toBe(404);
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
   });
 });

@@ -11,7 +11,7 @@ export interface WaitingCiphertext {
   readonly ciphertext: Uint8Array;
   /**
    * why: drops these bytes wherever they wait at the mailbox, and not the one time they were put, as a
-   * reply to them says that the receiver holds them, however often they came to wait.
+   * reply to them says that the receiver is done with them, however often they came to wait.
    */
   drop(): Promise<void>;
 }

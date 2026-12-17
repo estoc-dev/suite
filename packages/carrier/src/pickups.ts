@@ -19,7 +19,7 @@ class Pickup {
     this.#wakeup.resolve();
   }
 
-  async isProvenAt(origin: string): Promise<boolean> {
+  async verifyMailboxKey(origin: string): Promise<boolean> {
     const { challenge, isAnsweredBy } = await sealChallenge(hex.decode(this.mailbox.hexKey), origin);
     const { result } = await this.#caller.call(proveMailboxKeyCall, () => ({ challenge }));
     return isAnsweredBy(result.nonce);
@@ -70,7 +70,7 @@ export class Pickups {
     return async (channel) => {
       const pickup = new Pickup(mailbox, channel);
       try {
-        if (!(await pickup.isProvenAt(this.#origin))) return;
+        if (!(await pickup.verifyMailboxKey(this.#origin))) return;
         this.#provenPickups.add(pickup);
         await pickup.handOverUntilClosed(this.#mailboxes, this.#now);
       } catch {

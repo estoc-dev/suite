@@ -44,6 +44,14 @@ class Carrier {
 
   /** why: it answers any origin, since no request carries credentials. */
   async fetch(request: Request): Promise<Response> {
+    // why: a browser sends a post to another origin only after a preflight that is answered ok, so a 404 to the
+    // preflight would keep from its page that no mailbox is there.
+    if (request.method === "OPTIONS") {
+      return answer(204, null, {
+        "access-control-allow-methods": "GET, POST",
+        "access-control-allow-headers": "content-type",
+      });
+    }
     const { pathname } = new URL(request.url);
     const name = pathname.slice(1);
     const mailbox = await this.#mailboxes.mailboxWithKey(name);
@@ -117,13 +125,6 @@ async function answerWithClosure(link: Link<unknown>, reading: Reading): Promise
 }
 
 async function answerTo(request: Request, method: string, handle: () => Promise<Response>): Promise<Response> {
-  // why: a browser asks before it posts a public key, or a ciphertext, to another origin.
-  if (request.method === "OPTIONS") {
-    return answer(204, null, {
-      "access-control-allow-methods": method,
-      "access-control-allow-headers": "content-type",
-    });
-  }
   if (request.method !== method) return answer(405, null, { allow: method });
   return handle();
 }

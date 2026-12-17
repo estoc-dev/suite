@@ -5,7 +5,7 @@ import { computeCiphertextLink, type MailboxTerms } from "./schemas.ts";
 export interface OpenMailbox {
   readonly request: Link<unknown>;
   readonly acknowledgement: Link<unknown>;
-  readonly identifier: Link<unknown>;
+  readonly key: Uint8Array;
   readonly sendId: string;
   readonly pickupId: string;
   readonly terms: MailboxTerms;

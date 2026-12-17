@@ -80,15 +80,7 @@ export const openedMailboxSchema = schema("Opened mailbox", {
 
 export type OpenedMailboxData = DataOf<typeof openedMailboxSchema>;
 
-export const pickupRequestSchema = schema("Pickup request", { mailbox: link() });
-
-export type PickupRequestData = DataOf<typeof pickupRequestSchema>;
-
-export const receiptSchema = schema("Receipt", { mailbox: link(), ciphertext: link<Uint8Array>() });
-
 export function computeCiphertextLink(ciphertext: Uint8Array): Link<Uint8Array> {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the link is that of a blob of the ciphertext, which the type of `Blob` does not carry.
   return new Blob(ciphertext).link as Link<Uint8Array>;
 }
-
-export type ReceiptData = DataOf<typeof receiptSchema>;

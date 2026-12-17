@@ -43,7 +43,7 @@ async function socketEnds(nearChannelOf = socketChannel): Promise<ChannelEnds> {
 describeChannel("a socket", socketEnds);
 describeChannel("a socket that closes without signs", () => socketEnds(socketChannelClosingWithoutSigns));
 
-const SIGN_INTERVAL_MILLISECONDS = 10_000;
+const SIGN_INTERVAL_MILLISECONDS = 30_000;
 
 /** why: the time of the sign requests is advanced by hand, which a socket of `ws` does not wait for. */
 function openFakeSocket(channelOf = socketChannelClosingWithoutSigns) {

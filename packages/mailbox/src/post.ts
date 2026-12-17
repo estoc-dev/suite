@@ -1,17 +1,9 @@
 import type { Bundle } from "@estoc/bundle";
-import {
-  type Blob,
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  readObject,
-  type TaggedObject,
-} from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
-import { heldMailboxKeys } from "./held-mailbox-keys.ts";
+import { readMailboxKey } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, mailboxAt, type Options, type Transport } from "./mailbox.ts";
 import { ReceiveAtMailboxTask } from "./receive-at-mailbox-task.ts";
@@ -61,17 +53,8 @@ export class Post {
   }
 
   async inbox(key: Link<DataObject<MailboxKeyData>>): Promise<Inbox> {
-    const reading = await this.#tasks.reading();
-    const keys = heldMailboxKeys.rowsWhere("key", new LinkValue(key));
-    for (const { data } of await reading.snapshot.rowsOf(keys)) {
-      const mailbox = await readObject(reading, data.mailbox.link, mailboxSchema);
-      const secret = await readObject(reading, data.secret.link, secretSchema);
-      const opener = await MailboxKey.fromSecretKey(secret.data.bytes);
-      if (!opener.hasPublicKey(mailbox.data.key))
-        throw new Error(`${mailbox.link} names another key than ${key} holds`);
-      return this.#inbox(mailbox, key, opener);
-    }
-    throw new Error(`${key} is not a Mailbox Key among the records of the store`);
+    const { mailbox, opener } = await readMailboxKey(key, await this.#tasks.reading());
+    return this.#inbox(mailbox, key, opener);
   }
 
   #inbox(mailbox: DataObject<MailboxData>, key: Link<DataObject<MailboxKeyData>>, opener: MailboxKey) {

@@ -28,7 +28,6 @@ import {
   receiveArrivals,
 } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
-import { ARRIVALS_SUFFIX } from "../../src/pickup-calls.ts";
 import { memoryCarrier, memoryQueryable, serviceRoot, startServer, terms } from "../fixtures.ts";
 import { personWithRootSecretKey } from "./fixtures.ts";
 
@@ -49,15 +48,15 @@ const app: App = {
   functions: peopleFunctions,
 };
 
-// why: the channel of the arrivals is opened again a second after it closed.
+// why: the channel of a mailbox is opened again a second after it closed.
 const PAST_REOPEN_DELAY_MILLISECONDS = 1500;
 const pastReopening = { timeout: 5000 };
 
-/** why: the carrier closes the first channels that open for arrivals, as where it or the network fails. */
-async function startCarrier({ closedArrivalChannelCount = 0 } = {}) {
-  let channelsLeftToClose = closedArrivalChannelCount;
-  let arrivalChannelCount = 0;
-  const arrivalChannels = new Set<Channel>();
+/** why: the carrier closes the first channels that open, as where it or the network fails. */
+async function startCarrier({ closedChannelCount = 0 } = {}) {
+  let channelsLeftToClose = closedChannelCount;
+  let channelCount = 0;
+  const channels = new Set<Channel>();
   let run: Awaited<ReturnType<typeof memoryCarrier>> | undefined;
   const server = await startServer(
     async (request) => {
@@ -65,17 +64,15 @@ async function startCarrier({ closedArrivalChannelCount = 0 } = {}) {
       return run.service.fetch(request);
     },
     async (pathname) => {
-      if (pathname.endsWith(ARRIVALS_SUFFIX)) {
-        arrivalChannelCount += 1;
-        if (channelsLeftToClose > 0) {
-          channelsLeftToClose -= 1;
-          return async (channel) => channel.close();
-        }
-      }
       const service = await run?.service.channelServiceAt(pathname);
-      if (service === undefined || !pathname.endsWith(ARRIVALS_SUFFIX)) return service;
+      if (service === undefined) return service;
+      channelCount += 1;
+      if (channelsLeftToClose > 0) {
+        channelsLeftToClose -= 1;
+        return async (channel) => channel.close();
+      }
       return (channel) => {
-        arrivalChannels.add(channel);
+        channels.add(channel);
         return service(channel);
       };
     },
@@ -84,9 +81,9 @@ async function startCarrier({ closedArrivalChannelCount = 0 } = {}) {
   return {
     mailboxes: run.mailboxes,
     origin: server.origin,
-    arrivalChannelCount: () => arrivalChannelCount,
-    closeArrivalChannels() {
-      for (const channel of arrivalChannels) channel.close();
+    channelCount: () => channelCount,
+    closeChannels() {
+      for (const channel of channels) channel.close();
     },
   };
 }
@@ -188,8 +185,8 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await expect.poll(() => queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
   });
 
-  it("receives at each mailbox that a carrier opened, and opens one channel of arrivals for each", async () => {
-    const { origin, mailboxes, arrivalChannelCount } = await startCarrier();
+  it("receives at each mailbox that a carrier opened, and opens one channel for each", async () => {
+    const { origin, mailboxes, channelCount } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const [first, second] = [await openInbox(), await openInbox()];
     runTriggers();
@@ -200,11 +197,11 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await expect.poll(() => queryable.store.get(laterNote.link)).toMatchObject({ bytes: laterNote.bytes });
     for (const mailbox of [first, second])
       await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
-    expect(arrivalChannelCount()).toBe(2);
+    expect(channelCount()).toBe(2);
   });
 
   it("passes over a mailbox whose key the store holds with no record of a carrier opening it", async () => {
-    const { origin, arrivalChannelCount } = await startCarrier();
+    const { origin, channelCount } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const elsewhere = encodeObject(httpTransport.schema, { url: `https://elsewhere.example/${"1".repeat(32)}` });
     await new Post(new Tasks(queryable, Date.now), { transports: [httpTransport] }).openInbox(() => elsewhere);
@@ -213,7 +210,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
 
     await sendNote(queryable, mailbox);
     await expect.poll(() => queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
-    expect(arrivalChannelCount()).toBe(1);
+    expect(channelCount()).toBe(1);
   });
 
   it("is done with what does not open with the key of the mailbox, which leaves no record", async () => {
@@ -312,7 +309,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await expect.poll(() => queryable.store.get(note.link), pastReopening).toMatchObject({ bytes: note.bytes });
   });
 
-  it("has what it was receiving received and dropped, once, though the channel of the arrivals closed meanwhile", async () => {
+  it("has what it was receiving as the channel closed handed over again on the channel it opens after, which leaves none of it at the carrier", async () => {
     const taking = Promise.withResolvers<void>();
     let isHeld = false;
     let heldPutCount = 0;
@@ -325,7 +322,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
         return super.put(blobs);
       }
     })(nodeDatabase());
-    const { origin, mailboxes, arrivalChannelCount, closeArrivalChannels } = await startCarrier();
+    const { origin, mailboxes, channelCount, closeChannels } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const mailbox = await openInbox();
     await sendNote(queryable, mailbox);
@@ -333,28 +330,28 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     isHeld = true;
     runTriggers();
     await expect.poll(() => heldPutCount).toBe(1);
-    closeArrivalChannels();
+    closeChannels();
     await new Promise((resolve) => setTimeout(resolve, PAST_REOPEN_DELAY_MILLISECONDS));
-    expect(arrivalChannelCount()).toBe(1);
+    expect(channelCount()).toBe(1);
     taking.resolve();
-    await expect.poll(arrivalChannelCount, pastReopening).toBe(2);
+    await expect.poll(channelCount, pastReopening).toBe(2);
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
-    expect(await inboundCountOf(queryable, note.link)).toBe(1);
+    expect(await inboundCountOf(queryable, note.link)).toBe(2);
   });
 
-  it("opens the channel of the arrivals at a mailbox again once it closed, and has what waits received", async () => {
-    const { origin, arrivalChannelCount } = await startCarrier({ closedArrivalChannelCount: 1 });
+  it("opens the channel of a mailbox again once it closed, and has what waits received", async () => {
+    const { origin, channelCount } = await startCarrier({ closedChannelCount: 1 });
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
     await sendNote(queryable, mailbox);
 
     runTriggers();
     await expect.poll(() => queryable.store.get(note.link), pastReopening).toMatchObject({ bytes: note.bytes });
-    expect(arrivalChannelCount()).toBe(2);
+    expect(channelCount()).toBe(2);
   });
 
   it("ends once its signal aborts, and leaves at the carrier what comes to wait after", async () => {
-    const { origin, mailboxes, arrivalChannelCount } = await startCarrier();
+    const { origin, mailboxes, channelCount } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
     const { stop } = runTriggers();
@@ -366,6 +363,6 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await sendNote(queryable, mailbox, laterNote);
     expect(await waitingCountAt(mailboxes, queryable, mailbox)).toBe(1);
     expect(await queryable.store.get(laterNote.link)).toBeUndefined();
-    expect(arrivalChannelCount()).toBe(1);
+    expect(channelCount()).toBe(1);
   });
 });

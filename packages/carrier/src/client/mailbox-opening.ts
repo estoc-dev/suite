@@ -1,4 +1,4 @@
-import { identityKit, type SignedIdentityObject } from "@estoc/identity";
+import { identityKit } from "@estoc/identity";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { type DataObject, type Link, readObject } from "@estoc/object";
 import type { Reading } from "@estoc/task";
@@ -9,8 +9,6 @@ const { signatures } = identityKit;
 
 export interface MailboxOpening {
   readonly service: Link<unknown>;
-  readonly opener: SignedIdentityObject;
-  readonly request: Link<unknown>;
   readonly pickupId: Uint8Array;
 }
 
@@ -32,10 +30,5 @@ export async function openingOf(
   const requestSignature = await signatures.read(request.link, reading);
   const { key: requestedKey } = (await readObject(reading, requestSignature.object, mailboxRequestSchema)).data;
   if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at])) return undefined;
-  return {
-    service: signedIdentity.identity.identifier,
-    opener: requestSignature.signedIdentity,
-    request: request.link,
-    pickupId,
-  };
+  return { service: signedIdentity.identity.identifier, pickupId };
 }

@@ -1,5 +1,5 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { mailboxSchema } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema } from "@estoc/mailbox";
 import { encodeObject, LinkValue } from "@estoc/object";
 import { actorSigningWith, peopleFunctions } from "@estoc/people";
 import { FunctionTable } from "@estoc/query";
@@ -12,15 +12,18 @@ import { Services } from "./client/services.ts";
 import { KeepMailboxTask } from "./keep-mailbox-task.ts";
 import { WriteIdentityVersionTask } from "./write-identity-version-task.ts";
 
-// why: anyone who reads this can sign as the test identity, which is all right for an account that
-// only tests a carrier. Nothing here opens what is sealed to the mailbox's key, so any 32 bytes do
-// for it.
+// why: anyone who reads this can sign as the test identity and take what waits at its mailbox, which is
+// all right for an account and a mailbox that only test a carrier.
 const IDENTITY_KEY = new Uint8Array(32).fill(1);
-const MAILBOX_KEY = new Uint8Array(32).fill(2);
+const MAILBOX_SECRET_KEY = new Uint8Array(32).fill(2);
+
+const TAKE_TIMEOUT_MILLISECONDS = 10_000;
+
+const isSameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, at) => byte === b[at]);
 
 export interface TestMailbox {
   readonly url: string;
-  pickUp(): Promise<Uint8Array[]>;
+  takeUntil(ciphertext: Uint8Array): Promise<void>;
 }
 
 /**
@@ -43,20 +46,30 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
   if (accountOffer === undefined || mailboxOffer === undefined)
     throw new Error(`${origin} offers no account or no mailboxes`);
   await accountOffer.accept(actor);
-  const transport = await mailboxOffer.open(actor, MAILBOX_KEY);
-  const mailbox = encodeObject(mailboxSchema, { key: MAILBOX_KEY, transport: new LinkValue(transport.link) });
+  const key = await MailboxKey.fromSecretKey(MAILBOX_SECRET_KEY);
+  const transport = await mailboxOffer.open(actor, key.publicKey);
+  const mailbox = encodeObject(mailboxSchema, { key: key.publicKey, transport: new LinkValue(transport.link) });
   await tasks.run(new KeepMailboxTask(mailbox));
   return {
     url: transport.data.url,
-    async pickUp() {
-      const ciphertexts: Uint8Array[] = [];
+    /**
+     * why: the channel is closed in a later turn than the one in which `take` is done, by when the reply that
+     * has the carrier drop the ciphertext is sent.
+     */
+    async takeUntil(awaited) {
       const serviceMailbox = await serviceMailboxAt(mailbox.link, await tasks.reading());
       if (serviceMailbox === undefined) throw new Error(`the store has no record of opening ${mailbox.link}`);
-      for await (const arrival of serviceMailbox.pickup(actor, () => tasks.reading()).arrivals()) {
-        ciphertexts.push(arrival.ciphertext);
-        await arrival.drop();
-      }
-      return ciphertexts;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TAKE_TIMEOUT_MILLISECONDS);
+      let isTaken = false;
+      const take = async (ciphertext: Uint8Array) => {
+        if (!isSameBytes(ciphertext, awaited)) return;
+        isTaken = true;
+        setTimeout(() => controller.abort());
+      };
+      await serviceMailbox.takeCiphertexts(key, take, controller.signal);
+      clearTimeout(timer);
+      if (!isTaken) throw new Error(`${origin} handed over no such ciphertext in ${TAKE_TIMEOUT_MILLISECONDS} ms`);
     },
   };
 }
@@ -66,9 +79,7 @@ export async function smoke(origin: string): Promise<void> {
   const message = new TextEncoder().encode(`smoke test at ${new Date().toISOString()}`);
   const response = await fetch(mailbox.url, { method: "POST", body: message });
   if (response.status !== 204) throw new Error(`${mailbox.url} answered ${response.status}: ${await response.text()}`);
-  const ciphertexts = await mailbox.pickUp();
-  if (!ciphertexts.some((ciphertext) => Buffer.from(ciphertext).equals(message)))
-    throw new Error(`the pickup at ${origin} did not bring the message`);
+  await mailbox.takeUntil(message);
 }
 
 if (import.meta.main) {

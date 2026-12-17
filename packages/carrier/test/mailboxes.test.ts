@@ -12,7 +12,7 @@ const limits = { at: 1, since: 0, quotaBytes: 100 };
 const mailboxRequested = (name: string): OpenMailbox => ({
   request: linkNamed(`request ${name}`),
   acknowledgement: linkNamed(`acknowledgement ${name}`),
-  identifier: linkNamed("alice"),
+  key: new TextEncoder().encode(`key ${name}`),
   sendId: `send ${name}`,
   pickupId: `pickup ${name}`,
   terms,

@@ -42,7 +42,7 @@ export class SqliteMailboxes implements Mailboxes {
       CREATE TABLE IF NOT EXISTS mailboxes (
         request TEXT PRIMARY KEY,
         acknowledgement TEXT NOT NULL,
-        identifier TEXT NOT NULL,
+        key BLOB NOT NULL,
         send_id TEXT NOT NULL UNIQUE,
         pickup_id TEXT NOT NULL UNIQUE,
         retention_milliseconds INTEGER NOT NULL,
@@ -62,10 +62,10 @@ export class SqliteMailboxes implements Mailboxes {
   }
 
   async open(mailbox: OpenMailbox): Promise<OpenMailbox> {
-    const { request, acknowledgement, identifier, sendId, pickupId, terms } = mailbox;
+    const { request, acknowledgement, key, sendId, pickupId, terms } = mailbox;
     const { changes } = this.#sql.run`
       INSERT OR IGNORE INTO mailboxes
-      VALUES (${request}, ${acknowledgement}, ${identifier}, ${sendId}, ${pickupId},
+      VALUES (${request}, ${acknowledgement}, ${key}, ${sendId}, ${pickupId},
         ${terms.retentionMilliseconds}, ${terms.quotaBytes}, ${terms.messageLimitBytes})
     `;
     if (changes === 1) return mailbox;
@@ -147,7 +147,7 @@ export class SqliteMailboxes implements Mailboxes {
 const readMailbox = (row: Record<string, SQLOutputValue>): OpenMailbox => ({
   request: readLink(row.request),
   acknowledgement: readLink(row.acknowledgement),
-  identifier: readLink(row.identifier),
+  key: readBytes(row.key),
   sendId: readText(row.send_id),
   pickupId: readText(row.pickup_id),
   terms: {

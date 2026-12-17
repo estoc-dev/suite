@@ -48,11 +48,11 @@ it does not hold the Secret Key of the root. Once it
 serves, it writes a line with its origin, where it listens and the
 identifier of its identity. It speaks plain
 HTTP, for a proxy in front of it that holds the TLS certificate. A mailbox
-is picked up over a WebSocket at its pickup id, and the carrier calls a
-WebSocket opened at that id followed by `/arrivals` as ciphertexts arrive, so
-the proxy has to pass an upgrade through, as Caddy's `reverse_proxy` does.
-One process has to take both the posts to a mailbox and the WebSockets of
-its arrivals, as a process calls only the WebSockets that it serves. It
+is picked up over a WebSocket at its pickup id, on which the carrier hands
+each ciphertext over as it arrives, so the proxy has to pass an upgrade
+through, as Caddy's `reverse_proxy` does. One process has to take both the
+posts to a mailbox and the WebSockets that pick up there, as a process calls
+only the WebSockets that it serves. It
 writes a line
 for each request it answers, with its method, its status and how long it
 took, and none for a WebSocket or for the calls on it. On
@@ -118,14 +118,14 @@ node packages/carrier/src/smoke.ts https://mail.example
 ```
 
 It opens a mailbox there under the account of a test identity, sends it a
-message, and picks the message up. The identity and the mailbox's key are
-fixed, so each run reaches the same account. While the carrier offers
+message, and picks the message up, with what else waits there. The identity
+and the mailbox's secret key are fixed, so each run reaches the same account. While the carrier offers
 mailboxes on the same terms, each run reaches the same mailbox too. A change
 to `CARRIER_RETENTION_MILLISECONDS`, `CARRIER_QUOTA_BYTES` or
 `CARRIER_MESSAGE_LIMIT_BYTES` makes another offer,
 under which the next run opens another mailbox. Anyone who reads `smoke.ts`
-can sign as that identity, which is all right for an account that only tests
-a carrier.
+can sign as that identity and pick up at that mailbox, which is all right for
+an account that only tests a carrier.
 
 ## Running in Docker
 

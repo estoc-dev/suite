@@ -1,8 +1,9 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { answerCalls, answerTo, Caller, portChannel } from "@estoc/channel";
-import { ed25519, eip191, type Signature, type SignedIdentityObject, type Signer } from "@estoc/identity";
+import { answerCalls, answerTo, portChannel } from "@estoc/channel";
+import { ed25519, eip191, type SignedIdentityObject, type Signer } from "@estoc/identity";
+import { MailboxKey } from "@estoc/mailbox";
 import {
-  Blob,
+  type Blob,
   type DataObject,
   encodeObject,
   type Link,
@@ -33,14 +34,11 @@ import {
   mailboxAcknowledgementSchema,
   mailboxOfferSchema,
   mailboxRequestSchema,
-  pickupRequestSchema,
-  receiptSchema,
   recordedIdentityVersions,
   serviceSchema,
 } from "../src/index.ts";
-import { MemoryMailboxes } from "../src/mailboxes.ts";
-import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../src/pickup-calls.ts";
-import { computeCiphertextLink } from "../src/schemas.ts";
+import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
+import { proveMailboxKeyCall, takeCiphertextCall } from "../src/pickup-calls.ts";
 import { type Carrier, type CarrierOptions, loadCarrier } from "../src/server.ts";
 import { SignCurrentServiceTask } from "../src/sign-current-service-task.ts";
 import { SqliteAccounts, SqliteMailboxes } from "../src/sqlite.ts";
@@ -718,7 +716,8 @@ describe("a carrier started again", () => {
     expect(await people.honors(after.signature)).toBe(true);
     await openMailbox(again, actor, keyOf(0x22));
     expect((await post(again, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    expect(await queueAt(again, mailbox, actor)).toEqual([ciphertextOf(1)]);
+    const pickup = await pickupAt(again, mailbox);
+    await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1)]);
   });
 
   it("once its root signed a later identity version, answers an acceptance and a request posted again with the acknowledgements it signed before, and writes nothing", async () => {
@@ -745,7 +744,8 @@ describe("a carrier started again", () => {
     const repeatedMailboxAcknowledgement = await mailboxAcknowledgementIn(repeatedRequestResponse);
     expect(repeatedMailboxAcknowledgement.signature.link).toBe(firstMailboxAcknowledgement.signature.link);
     expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
-    expect(await queueAt(again, openedMailboxOf(repeatedMailboxAcknowledgement), actor)).toEqual([ciphertextOf(1)]);
+    const pickup = await pickupAt(again, openedMailboxOf(repeatedMailboxAcknowledgement));
+    await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1)]);
   });
 
   it("at another origin with its clock behind signs a Service earlier than the one before, which stays the latest", async () => {
@@ -778,7 +778,8 @@ describe("a carrier started again", () => {
     const { file } = await mailboxRequest(actor, (await rootOf(again)).mailbox.offer);
     expect((await postMailboxRequest(again, file)).status).toBe(200);
     expect((await post(again, mailbox.sendId, ciphertextOf(2))).status).toBe(204);
-    expect(await queueAt(again, mailbox, actor)).toEqual([ciphertextOf(1), ciphertextOf(2)]);
+    const pickup = await pickupAt(again, mailbox);
+    await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1), ciphertextOf(2)]);
   });
 });
 
@@ -799,8 +800,10 @@ function sqliteParts(path: string) {
   };
 }
 
-const bob = signer(ed25519, 6);
 const keyOf = (fill: number) => new Uint8Array(32).fill(fill);
+const mailboxKey = await MailboxKey.fromSecretKey(keyOf(0x11));
+const otherMailboxKey = await MailboxKey.fromSecretKey(keyOf(0x22));
+const defaultOrigin = "https://mail.example";
 const ciphertextOf = (fill: number, length = 64) => new Uint8Array(length).fill(fill);
 
 async function acceptAccount(service: Carrier, actor: FixedActor) {
@@ -814,7 +817,7 @@ const openAccount = async (service: Carrier, actor: FixedActor) =>
 async function mailboxRequest(
   actor: FixedActor,
   offer: { readonly link: Link<DataObject<MailboxOfferData>> },
-  key = keyOf(0x11),
+  key = mailboxKey.publicKey,
 ) {
   const request = encodeObject(mailboxRequestSchema, {
     offer: new LinkValue(offer.link),
@@ -840,7 +843,7 @@ async function mailboxAcknowledgementIn(response: Response) {
   };
 }
 
-async function openMailbox(service: Carrier, actor: FixedActor, key = keyOf(0x11)) {
+async function openMailbox(service: Carrier, actor: FixedActor, key = mailboxKey.publicKey) {
   const { file } = await mailboxRequest(actor, (await rootOf(service)).mailbox.offer, key);
   const response = await postMailboxRequest(service, file);
   expect(response.status).toBe(201);
@@ -854,94 +857,51 @@ function openedMailboxOf({ signature, acknowledgement }: Awaited<ReturnType<type
 
 type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
-interface SignedBlobs {
-  readonly signature: Signature["link"];
-  readonly blobs: readonly Blob[];
+async function waitingAt(mailboxes: Mailboxes, { sendId }: OpenedMailbox) {
+  const ciphertexts: Uint8Array[] = [];
+  for await (const ciphertext of mailboxes.queue(sendId, 0)) ciphertexts.push(ciphertext);
+  return ciphertexts;
 }
 
-async function signedBlobsOf(object: DataObject, actor: FixedActor): Promise<SignedBlobs> {
-  const signature = await actor.sign(object);
-  return { signature: signature.link, blobs: [...signature.blobs, object] };
+/** why: each ciphertext is replied to once the test releases it, so what waits for a reply is told apart. */
+function heldReplies() {
+  const releases: (() => void)[] = [];
+  return {
+    take: () => new Promise<void>((release) => releases.push(release)),
+    release: () => releases.shift()?.(),
+  };
 }
 
-const pickupRequest = (actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">) =>
-  signedBlobsOf(encodeObject(pickupRequestSchema, { mailbox: mailbox.request }), actor);
-
-function receipt(actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">, ciphertext: Uint8Array) {
-  const object = encodeObject(receiptSchema, {
-    mailbox: mailbox.request,
-    ciphertext: new LinkValue(computeCiphertextLink(ciphertext)),
-  });
-  return signedBlobsOf(object, actor);
-}
-
-async function pickupCallerAt(service: Carrier, { pickupId }: OpenedMailbox) {
+/** why: the carrier's end is closed once it is served, as the server of its channels does. */
+async function pickupAt(
+  service: Carrier,
+  { pickupId }: Pick<OpenedMailbox, "pickupId">,
+  {
+    nonceOf = (challenge) => mailboxKey.openChallenge(challenge, defaultOrigin),
+    take = async () => {},
+  }: {
+    readonly nonceOf?: (challenge: Uint8Array) => Promise<Uint8Array>;
+    readonly take?: (ciphertext: Uint8Array) => Promise<void>;
+  } = {},
+) {
   const serve = await service.channelServiceAt(`/${pickupId}`);
   assert.exists(serve);
   const { port1, port2 } = new MessageChannel();
-  const channel = portChannel(port1);
-  onTestFinished(() => channel.close());
-  void serve(portChannel(port2));
-  return new Caller(channel);
-}
-
-const pickUp = (caller: Caller, { signature, blobs }: SignedBlobs) =>
-  caller.call(pickUpCall, (attach) => ({ request: attach(signature, blobs) }));
-
-const drop = (caller: Caller, { signature, blobs }: SignedBlobs) =>
-  caller.call(dropCall, (attach) => ({ receipt: attach(signature, blobs) }));
-
-async function queueAt(
-  service: Carrier,
-  mailbox: OpenedMailbox,
-  actor: FixedActor,
-  receipts: readonly Uint8Array[] = [],
-) {
-  const caller = await pickupCallerAt(service, mailbox);
-  for (const ciphertext of receipts) await drop(caller, await receipt(actor, mailbox, ciphertext));
-  return (await pickUp(caller, await pickupRequest(actor, mailbox))).result.ciphertexts;
-}
-
-async function arrivalCallsAt(
-  service: Carrier,
-  { pickupId }: OpenedMailbox,
-  answer: () => Promise<Record<string, never>> = async () => ({}),
-) {
-  const serve = await service.channelServiceAt(`/${pickupId}${ARRIVALS_SUFFIX}`);
-  assert.exists(serve);
-  const { port1, port2 } = new MessageChannel();
-  const [answeringEnd, callingEnd] = [portChannel(port1), portChannel(port2)];
-  onTestFinished(() => answeringEnd.close());
-  let count = 0;
-  const isDoneAnswering = answerCalls(answeringEnd, [
-    answerTo(arrivalCall, () => {
-      count += 1;
-      return answer();
+  const [receivingEnd, carrierEnd] = [portChannel(port1), portChannel(port2)];
+  onTestFinished(() => receivingEnd.close());
+  const taken: Uint8Array[] = [];
+  void answerCalls(receivingEnd, [
+    answerTo(proveMailboxKeyCall, async ({ challenge }) => ({ nonce: await nonceOf(challenge) })),
+    answerTo(takeCiphertextCall, async ({ ciphertext }) => {
+      taken.push(ciphertext);
+      await take(ciphertext);
+      return {};
     }),
   ]);
-  let replyCount = 0;
-  const isDoneServing = serve({
-    send: (message) => callingEnd.send(message),
-    receive: (onMessage, onClose) =>
-      callingEnd.receive((reply) => {
-        replyCount += 1;
-        onMessage(reply);
-      }, onClose),
-    close: () => callingEnd.close(),
-  });
   return {
-    isDoneServing,
-    close: () => answeringEnd.close(),
-    // why: a test goes on once the carrier was given a reply, and not once the call of it came, as the
-    // carrier makes its next call by then: a call it makes for a reply is made in the turn that gave it.
-    waitForReplies: (expectedCount: number) => expect.poll(() => replyCount).toBe(expectedCount),
-    // why: the end that calls is closed, rather than the one that answers, as a channel gives an end
-    // what the other sent before it closed, so that each call made by then is counted.
-    async countOnceClosed() {
-      callingEnd.close();
-      await isDoneAnswering;
-      return count;
-    },
+    taken,
+    isDoneServing: serve(carrierEnd).finally(() => carrierEnd.close()),
+    close: () => receivingEnd.close(),
   };
 }
 
@@ -1014,8 +974,8 @@ describe("a carrier whose store holds a later identity version than a request ca
     expect((await mailboxAcknowledgementIn(mailbox)).acknowledgement.data.at).toBe(6_000);
   });
 
-  it("throws when reading that version fails, or fails a pickup with what the read threw, and answers the same request once it is read", async () => {
-    const { service, actor, holdLaterVersion, postHoldingLaterVersion, root } = await serviceHoldingLaterVersion();
+  it("throws when reading that version fails, and answers the same request once it is read", async () => {
+    const { service, actor, postHoldingLaterVersion, root } = await serviceHoldingLaterVersion();
     const failingRead = () => {
       throw new Error("the read failed");
     };
@@ -1030,12 +990,6 @@ describe("a carrier whose store holds a later identity version than a request ca
     const request = await mailboxRequest(actor, root.mailbox.offer);
     const opened = await postAfterFailedRead(root.mailbox.acceptId, request.file);
     expect(opened.status).toBe(201);
-    const mailbox = openedMailboxOf(await mailboxAcknowledgementIn(opened));
-    const caller = await pickupCallerAt(service, mailbox);
-    const pickup = await pickupRequest(actor, mailbox);
-    await holdLaterVersion(failingRead);
-    await expect(pickUp(caller, pickup)).rejects.toThrow("the read failed");
-    expect((await pickUp(caller, pickup)).result).toEqual({ ciphertexts: [] });
   });
 });
 
@@ -1059,7 +1013,7 @@ describe("a carrier's offer of mailboxes", () => {
     expect(sendId).not.toEqual(pickupId);
     const read = await signatureIn(bundle, signature.link);
     const request = await readObject(bundle, read.object, mailboxRequestSchema);
-    expect(request.data).toEqual({ offer: new LinkValue(mailbox.offer.link), key: keyOf(0x11) });
+    expect(request.data).toEqual({ offer: new LinkValue(mailbox.offer.link), key: mailboxKey.publicKey });
     expect((await readObject(bundle, request.data.offer.link, mailboxOfferSchema)).data).toEqual(mailbox.offer.data);
   });
 
@@ -1236,57 +1190,68 @@ describe("a mailbox that a carrier opened", () => {
     return { ...run, actor, mailbox: await openMailbox(run.service, actor) };
   }
 
-  it("keeps a ciphertext posted to its send id, answering 204, which waits until a receipt for it comes", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
+  it("keeps a ciphertext posted to its send id, answering 204, and hands what waits over one at a time, the earliest first, dropping each at the reply to it", async () => {
+    const { service, mailboxes, mailbox } = await serviceWithMailbox();
     const [first, second] = [ciphertextOf(1), ciphertextOf(2)];
     for (const ciphertext of [first, second])
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
-    expect(await queueAt(service, mailbox, actor)).toEqual([first, second]);
-    expect(await queueAt(service, mailbox, actor, [first])).toEqual([second]);
-    expect(await queueAt(service, mailbox, actor)).toEqual([second]);
-    expect(await queueAt(service, mailbox, actor, [second])).toEqual([]);
+    const replies = heldReplies();
+    const pickup = await pickupAt(service, mailbox, replies);
+    await expect.poll(() => pickup.taken).toEqual([first]);
+    expect(await waitingAt(mailboxes, mailbox)).toEqual([first, second]);
+    replies.release();
+    await expect.poll(() => pickup.taken).toEqual([first, second]);
+    expect(await waitingAt(mailboxes, mailbox)).toEqual([second]);
+    replies.release();
+    await expect.poll(() => waitingAt(mailboxes, mailbox)).toEqual([]);
   });
 
   it("keeps a ciphertext that arrives twice once, and takes it again when what waits is at its quota", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
+    const { service, mailboxes, mailbox } = await serviceWithMailbox();
     const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
     for (const ciphertext of [...ciphertextsFillingQuota, ...ciphertextsFillingQuota])
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
-    expect(await queueAt(service, mailbox, actor)).toEqual(ciphertextsFillingQuota);
+    expect(await waitingAt(mailboxes, mailbox)).toEqual(ciphertextsFillingQuota);
   });
 
   it("answers 413 to a ciphertext over the size its offer names, and keeps nothing of it", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
+    const { service, mailboxes, mailbox } = await serviceWithMailbox();
     expect((await post(service, mailbox.sendId, ciphertextOf(1, terms.messageLimitBytes))).status).toBe(204);
     expect((await post(service, mailbox.sendId, ciphertextOf(2, terms.messageLimitBytes + 1))).status).toBe(413);
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1, terms.messageLimitBytes)]);
+    expect(await waitingAt(mailboxes, mailbox)).toEqual([ciphertextOf(1, terms.messageLimitBytes)]);
   });
 
-  it("answers 429 once what waits would come to more than its quota, and takes ciphertexts again once receipts for some come", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
+  it("answers 429 once what waits would come to more than its quota, and takes ciphertexts again once some were replied to", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
     const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
     for (const ciphertext of ciphertextsFillingQuota)
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
     const over = await post(service, mailbox.sendId, ciphertextOf(5));
     expect(over.status).toBe(429);
     expect(await over.text()).toMatch(/holds at most 4096 bytes/);
-    await queueAt(service, mailbox, actor, ciphertextsFillingQuota.slice(0, 1));
+    const replies = heldReplies();
+    const pickup = await pickupAt(service, mailbox, replies);
+    await expect.poll(() => pickup.taken).toHaveLength(1);
+    expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(429);
+    replies.release();
+    await expect.poll(() => pickup.taken).toHaveLength(2);
     expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(204);
   });
 
-  it("lets what waited longer than the retention its offer names wait no more", async () => {
+  it("lets what waited longer than the retention its offer names wait no more, and hands it over on no channel", async () => {
     const clock = { now: 1_000 };
-    const { service, actor, mailbox } = await serviceWithMailbox({ clock });
+    const { service, mailbox } = await serviceWithMailbox({ clock });
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    clock.now += terms.retentionMilliseconds;
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
     clock.now += 1;
-    expect(await queueAt(service, mailbox, actor)).toEqual([]);
+    expect((await post(service, mailbox.sendId, ciphertextOf(2))).status).toBe(204);
+    clock.now += terms.retentionMilliseconds;
+    const pickup = await pickupAt(service, mailbox);
+    await expect.poll(() => pickup.taken).toEqual([ciphertextOf(2)]);
   });
 
   it("does not count what waited longer than the retention its offer names toward its quota", async () => {
     const clock = { now: 1_000 };
-    const { service, actor, mailbox } = await serviceWithMailbox({ clock });
+    const { service, mailboxes, mailbox } = await serviceWithMailbox({ clock });
     const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
     for (const ciphertext of ciphertextsFillingQuota)
       expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
@@ -1294,285 +1259,131 @@ describe("a mailbox that a carrier opened", () => {
     expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(429);
     clock.now += 1;
     expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(204);
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(5)]);
+    expect(await waitingAt(mailboxes, mailbox)).toEqual([ciphertextOf(5)]);
   });
 
-  it("answers a pickup with 100 ciphertexts at most, the earliest first", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox({
-      offeredTerms: { ...terms, messageLimitBytes: 2, quotaBytes: 2 * 101 },
-    });
-    const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n >> 8, n & 0xff]));
-    for (const ciphertext of ciphertexts) expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
-    const first = await queueAt(service, mailbox, actor);
-    expect(first).toEqual(ciphertexts.slice(0, 100));
-    expect(await queueAt(service, mailbox, actor, ciphertexts.slice(0, 100))).toEqual(ciphertexts.slice(100));
-  });
-
-  it("answers a pickup with ciphertexts that come to 1 MiB at most, but with the earliest alone when it is larger", async () => {
-    const KiB = 1024;
-    const { service, actor, mailbox } = await serviceWithMailbox({
-      offeredTerms: { ...terms, messageLimitBytes: 1_536 * KiB, quotaBytes: 4_096 * KiB },
-    });
-    const [a, b, c, d] = [
-      ciphertextOf(1, 600 * KiB),
-      ciphertextOf(2, 300 * KiB),
-      ciphertextOf(3, 200 * KiB),
-      ciphertextOf(4, 1_536 * KiB),
-    ];
-    for (const ciphertext of [a, b, c, d]) expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
-    // why: compared by link, since a difference between bytes this large takes long to print.
-    const linksOf = (ciphertexts: readonly Uint8Array[]) => ciphertexts.map((ciphertext) => new Blob(ciphertext).link);
-    const linksAt = async (receipts: readonly Uint8Array[]) =>
-      linksOf(await queueAt(service, mailbox, actor, receipts));
-    expect(await linksAt([])).toEqual(linksOf([a, b]));
-    expect(await linksAt([a, b])).toEqual(linksOf([c]));
-    expect(await linksAt([c])).toEqual(linksOf([d]));
-  });
-
-  it("answers a pickup by an agent that an identity version of the root lists which it has not seen, by the identity version that the request carries", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    const listedAgent = actorSigningBy(
-      phone,
-      await publish(alice, { prior: actor.signedIdentity, agents: [phone.key], at: 2_000 }),
-    );
+  it.each<[string, (challenge: Uint8Array) => Promise<Uint8Array>]>([
+    ["with bytes that are not the nonce", async () => new Uint8Array(32)],
+    ["by opening it with another key", (challenge) => otherMailboxKey.openChallenge(challenge, defaultOrigin)],
+    ["by opening it at another origin", (challenge) => mailboxKey.openChallenge(challenge, "https://other.example")],
+  ])("hands nothing over on a channel that answers the challenge %s, and ends it", async (_, nonceOf) => {
+    const { service, mailboxes, mailbox } = await serviceWithMailbox();
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    expect(await queueAt(service, mailbox, listedAgent)).toEqual([ciphertextOf(1)]);
+    const pickup = await pickupAt(service, mailbox, { nonceOf });
+    await pickup.isDoneServing;
+    expect(pickup.taken).toEqual([]);
+    expect(await waitingAt(mailboxes, mailbox)).toEqual([ciphertextOf(1)]);
   });
 
-  it("refuses a pickup, and a receipt, signed for another identifier, and drops nothing", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    const other = await actorOf(bob);
-    await openAccount(service, other);
-    const caller = await pickupCallerAt(service, mailbox);
-    await expect(pickUp(caller, await pickupRequest(other, mailbox))).rejects.toThrow(/another identifier/);
-    await expect(drop(caller, await receipt(other, mailbox, ciphertextOf(1)))).rejects.toThrow(/another identifier/);
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
-  });
-
-  it("refuses a pickup by an agent on a channel that it picked up on before, once it has seen a later identity version of the root take the agent out", async () => {
-    const { service } = await memoryCarrier();
-    const removedAgent = actorSigningBy(device, await publish(wallet, { agents: [device.key], at: 1_000 }));
-    await openAccount(service, removedAgent);
-    const mailbox = await openMailbox(service, removedAgent);
-    const caller = await pickupCallerAt(service, mailbox);
-    const request = await pickupRequest(removedAgent, mailbox);
-    expect((await pickUp(caller, request)).result).toEqual({ ciphertexts: [] });
-    const listedAgent = actorSigningBy(
-      phone,
-      await publish(wallet, { prior: removedAgent.signedIdentity, agents: [phone.key], at: 2_000 }),
-    );
-    expect(await acceptAccount(service, listedAgent)).toBe(200);
-    await expect(pickUp(caller, request)).rejects.toThrow(/is not honored/);
-    expect(await queueAt(service, mailbox, listedAgent)).toEqual([]);
-  });
-
-  it("refuses, as not honored, a pickup naming another mailbox that a removed agent signs", async () => {
-    const { service } = await memoryCarrier();
-    const removedAgent = actorSigningBy(device, await publish(wallet, { agents: [device.key], at: 1_000 }));
-    await openAccount(service, removedAgent);
-    const mailbox = await openMailbox(service, removedAgent);
-    const other = await openMailbox(service, removedAgent, keyOf(0x22));
-    const listedAgent = actorSigningBy(
-      phone,
-      await publish(wallet, { prior: removedAgent.signedIdentity, agents: [phone.key], at: 2_000 }),
-    );
-    expect(await acceptAccount(service, listedAgent)).toBe(200);
-    const caller = await pickupCallerAt(service, mailbox);
-    await expect(pickUp(caller, await pickupRequest(removedAgent, other))).rejects.toThrow(/is not honored/);
-  });
-
-  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<SignedBlobs>, string]>([
-    ["that names another mailbox", (actor, _, other) => pickupRequest(actor, other), "not this mailbox"],
-    [
-      "that names the mailbox by its acknowledgement",
-      (actor, mailbox) => pickupRequest(actor, { request: new LinkValue(mailbox.link) }),
-      "not this mailbox",
-    ],
-    [
-      "whose signature is over a receipt",
-      (actor, mailbox) => receipt(actor, mailbox, ciphertextOf(1)),
-      `the object is written to ${receiptSchema.link}, not to ${pickupRequestSchema.link}`,
-    ],
-    [
-      "whose signature is over a request that it does not attach",
-      async (actor, mailbox) => {
-        const signature = await actor.sign(encodeObject(pickupRequestSchema, { mailbox: mailbox.request }));
-        return { signature: signature.link, blobs: signature.blobs };
-      },
-      "no blob is given for",
-    ],
-    [
-      "that links to the request itself and not to a signature of it",
-      async (_, mailbox) => {
-        const request = encodeObject(pickupRequestSchema, { mailbox: mailbox.request });
-        // biome-ignore lint/nursery/noUnsafeTypeAssertion: a client can send a request in place of its signature.
-        return { signature: request.link as Link<never>, blobs: [request] };
-      },
-      `the object is written to ${pickupRequestSchema.link}`,
-    ],
-  ])("refuses a pickup %s, and answers the pickup after it on the same channel", async (_, request, reason) => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    const other = await openMailbox(service, actor, keyOf(0x22));
-    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    const caller = await pickupCallerAt(service, mailbox);
-    await expect(pickUp(caller, await request(actor, mailbox, other))).rejects.toThrow(reason);
-    expect((await pickUp(caller, await pickupRequest(actor, mailbox))).result).toEqual({
-      ciphertexts: [ciphertextOf(1)],
-    });
-  });
-
-  it.each<[string, (actor: FixedActor, mailbox: OpenedMailbox, other: OpenedMailbox) => Promise<SignedBlobs>, string]>([
-    ["that names another mailbox", (actor, _, other) => receipt(actor, other, ciphertextOf(1)), "not this mailbox"],
-    [
-      "whose signature is over a pickup request",
-      (actor, mailbox) => pickupRequest(actor, mailbox),
-      `the object is written to ${pickupRequestSchema.link}, not to ${receiptSchema.link}`,
-    ],
-  ])("refuses a receipt %s, and drops nothing at either mailbox", async (_, givenReceipt, reason) => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    const other = await openMailbox(service, actor, keyOf(0x22));
-    for (const { sendId } of [mailbox, other]) expect((await post(service, sendId, ciphertextOf(1))).status).toBe(204);
-    const caller = await pickupCallerAt(service, mailbox);
-    await expect(drop(caller, await givenReceipt(actor, mailbox, other))).rejects.toThrow(reason);
-    for (const each of [mailbox, other]) expect(await queueAt(service, each, actor)).toEqual([ciphertextOf(1)]);
-  });
-
-  it("calls a channel opened at its pickup id followed by /arrivals once as it opens, and once as each ciphertext arrives after the call before was replied to", async () => {
+  it("hands over on a channel what waits as it opens, and each ciphertext that arrives after", async () => {
     const { service, mailbox } = await serviceWithMailbox();
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    const calls = await arrivalCallsAt(service, mailbox);
+    const pickup = await pickupAt(service, mailbox);
     for (const fill of [2, 3]) {
-      await calls.waitForReplies(fill - 1);
+      await expect.poll(() => pickup.taken).toHaveLength(fill - 1);
       expect((await post(service, mailbox.sendId, ciphertextOf(fill))).status).toBe(204);
     }
-    await calls.waitForReplies(3);
-    expect(await calls.countOnceClosed()).toBe(3);
+    await expect.poll(() => pickup.taken).toEqual([1, 2, 3].map((fill) => ciphertextOf(fill)));
   });
 
-  it("calls a channel of its arrivals as a ciphertext that waits arrives again, and keeps it once", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    const calls = await arrivalCallsAt(service, mailbox);
-    for (const replyCount of [1, 2]) {
-      await calls.waitForReplies(replyCount);
-      expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    }
-    await calls.waitForReplies(3);
-    expect(await calls.countOnceClosed()).toBe(3);
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
-  });
-
-  it("calls a channel of its arrivals for no ciphertext that it does not keep", async () => {
+  it("hands a ciphertext over once though it arrives again while its call waits for the reply", async () => {
     const { service, mailbox } = await serviceWithMailbox();
-    const calls = await arrivalCallsAt(service, mailbox);
-    await calls.waitForReplies(1);
-    expect((await post(service, mailbox.sendId, ciphertextOf(1, terms.messageLimitBytes + 1))).status).toBe(413);
-    const ciphertextsFillingQuota = [1, 2, 3, 4].map((fill) => ciphertextOf(fill, terms.quotaBytes / 4));
-    for (const [index, ciphertext] of ciphertextsFillingQuota.entries()) {
-      expect((await post(service, mailbox.sendId, ciphertext)).status).toBe(204);
-      await calls.waitForReplies(index + 2);
-    }
-    expect((await post(service, mailbox.sendId, ciphertextOf(5))).status).toBe(429);
-    expect(await calls.countOnceClosed()).toBe(1 + ciphertextsFillingQuota.length);
-  });
-
-  it("calls each channel of its arrivals that is open, and none of the arrivals of another mailbox", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    const other = await openMailbox(service, actor, keyOf(0x22));
-    const [first, second] = [await arrivalCallsAt(service, mailbox), await arrivalCallsAt(service, mailbox)];
-    const callsOfOther = await arrivalCallsAt(service, other);
-    for (const calls of [first, second, callsOfOther]) await calls.waitForReplies(1);
+    const replies = heldReplies();
+    const pickup = await pickupAt(service, mailbox, replies);
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    for (const calls of [first, second]) {
-      await calls.waitForReplies(2);
-      expect(await calls.countOnceClosed()).toBe(2);
-    }
-    expect(await callsOfOther.countOnceClosed()).toBe(1);
+    await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1)]);
+    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+    replies.release();
+    expect((await post(service, mailbox.sendId, ciphertextOf(2))).status).toBe(204);
+    await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1), ciphertextOf(2)]);
   });
 
-  it("calls a channel of its arrivals no more while a call on it waits for its reply, and takes ciphertexts and calls the others meanwhile", async () => {
-    const { service, mailbox } = await serviceWithMailbox();
-    const reply = Promise.withResolvers<Record<string, never>>();
-    const waiting = await arrivalCallsAt(service, mailbox, () => reply.promise);
-    const others = await arrivalCallsAt(service, mailbox);
-    for (const fill of [1, 2]) {
-      await others.waitForReplies(fill);
-      expect((await post(service, mailbox.sendId, ciphertextOf(fill))).status).toBe(204);
-    }
-    await others.waitForReplies(3);
-    const countOfWaiting = waiting.countOnceClosed();
-    reply.resolve({});
-    expect(await countOfWaiting).toBe(1);
-    expect(await others.countOnceClosed()).toBe(3);
-  });
-
-  it("calls a channel of its arrivals once for the ciphertexts that arrived while a call on it waited, once that is replied to", async () => {
-    const { service, mailbox } = await serviceWithMailbox();
-    const reply = Promise.withResolvers<Record<string, never>>();
-    const calls = await arrivalCallsAt(service, mailbox, () => reply.promise);
-    for (const fill of [1, 2]) expect((await post(service, mailbox.sendId, ciphertextOf(fill))).status).toBe(204);
-    reply.resolve({});
-    await calls.waitForReplies(2);
-    expect(await calls.countOnceClosed()).toBe(2);
-  });
-
-  it("calls a channel of its arrivals again, once it was given a reply that refused the call before", async () => {
-    const { service, mailbox } = await serviceWithMailbox();
-    const calls = await arrivalCallsAt(service, mailbox, async () => {
-      throw new Error("the page takes no call");
+  it("hands a ciphertext over on each channel open at its mailbox, and on none at another", async () => {
+    const { service, actor, mailbox } = await serviceWithMailbox();
+    const other = await openMailbox(service, actor, otherMailboxKey.publicKey);
+    const [first, second] = [
+      await pickupAt(service, mailbox, heldReplies()),
+      await pickupAt(service, mailbox, heldReplies()),
+    ];
+    const atOther = await pickupAt(service, other, {
+      nonceOf: (challenge) => otherMailboxKey.openChallenge(challenge, defaultOrigin),
     });
-    for (const fill of [1, 2]) {
-      await calls.waitForReplies(fill);
-      expect((await post(service, mailbox.sendId, ciphertextOf(fill))).status).toBe(204);
-    }
-    await calls.waitForReplies(3);
-    expect(await calls.countOnceClosed()).toBe(3);
-  });
-
-  it("keeps a ciphertext once a channel of its arrivals closed, and calls the one that is still open", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    const [closed, open] = [await arrivalCallsAt(service, mailbox), await arrivalCallsAt(service, mailbox)];
-    closed.close();
-    await open.waitForReplies(1);
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    await open.waitForReplies(2);
-    expect(await open.countOnceClosed()).toBe(2);
-    expect(await queueAt(service, mailbox, actor)).toEqual([ciphertextOf(1)]);
+    for (const pickup of [first, second]) await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1)]);
+    expect((await post(service, other.sendId, ciphertextOf(2))).status).toBe(204);
+    await expect.poll(() => atOther.taken).toEqual([ciphertextOf(2)]);
   });
 
-  it("serves a channel of its arrivals until that closes, as it waits for a ciphertext to arrive", async () => {
+  it("hands a channel nothing more while a call on it waits for its reply, and takes ciphertexts meanwhile", async () => {
     const { service, mailbox } = await serviceWithMailbox();
-    const calls = await arrivalCallsAt(service, mailbox);
-    await calls.waitForReplies(1);
-    calls.close();
-    await expect(calls.isDoneServing).resolves.toBeUndefined();
-  });
-
-  it("serves a channel of its arrivals until that closes, as a call on it waits for its reply after a ciphertext arrived", async () => {
-    const { service, mailbox } = await serviceWithMailbox();
-    const calls = await arrivalCallsAt(service, mailbox, () => new Promise(() => {}));
+    const replies = heldReplies();
+    const pickup = await pickupAt(service, mailbox, replies);
     expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
-    calls.close();
-    await expect(calls.isDoneServing).resolves.toBeUndefined();
+    await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1)]);
+    for (const fill of [2, 3]) expect((await post(service, mailbox.sendId, ciphertextOf(fill))).status).toBe(204);
+    expect(pickup.taken).toEqual([ciphertextOf(1)]);
+    replies.release();
+    await expect.poll(() => pickup.taken).toHaveLength(2);
+    replies.release();
+    await expect.poll(() => pickup.taken).toEqual([1, 2, 3].map((fill) => ciphertextOf(fill)));
   });
 
-  it("serves no channel at a send id, nor at an id it did not make up, nor at either followed by /arrivals", async () => {
+  it.each<[string, (pickup: Awaited<ReturnType<typeof pickupAt>>) => void, () => Promise<void>]>([
+    [
+      "its receiver refused it",
+      () => {},
+      async () => {
+        throw new Error("the disk is full");
+      },
+    ],
+    ["the channel closed before the reply", (pickup) => pickup.close(), () => new Promise(() => {})],
+  ])(
+    "keeps a ciphertext once %s, ends serving that channel, and hands the ciphertext over on one opened after",
+    async (_, end, take) => {
+      const { service, mailboxes, mailbox } = await serviceWithMailbox();
+      expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+      const ended = await pickupAt(service, mailbox, { take });
+      await expect.poll(() => ended.taken).toEqual([ciphertextOf(1)]);
+      end(ended);
+      await ended.isDoneServing;
+      expect(await waitingAt(mailboxes, mailbox)).toEqual([ciphertextOf(1)]);
+      const next = await pickupAt(service, mailbox);
+      await expect.poll(() => waitingAt(mailboxes, mailbox)).toEqual([]);
+      expect(next.taken).toEqual([ciphertextOf(1)]);
+    },
+  );
+
+  it("serves a channel until it closes, as the challenge waits for its answer", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
+    const pickup = await pickupAt(service, mailbox, { nonceOf: () => new Promise(() => {}) });
+    pickup.close();
+    await expect(pickup.isDoneServing).resolves.toBeUndefined();
+  });
+
+  it("serves a channel until it closes, as it waits for a ciphertext to arrive", async () => {
+    const { service, mailbox } = await serviceWithMailbox();
+    const pickup = await pickupAt(service, mailbox);
+    expect((await post(service, mailbox.sendId, ciphertextOf(1))).status).toBe(204);
+    await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1)]);
+    pickup.close();
+    await expect(pickup.isDoneServing).resolves.toBeUndefined();
+  });
+
+  it("serves no channel at a send id, nor at an id it did not make up", async () => {
     const { service, mailbox } = await serviceWithMailbox();
     for (const id of [mailbox.sendId, "0".repeat(32), ""])
-      for (const suffix of ["", ARRIVALS_SUFFIX])
-        expect(await service.channelServiceAt(`/${id}${suffix}`)).toBeUndefined();
+      expect(await service.channelServiceAt(`/${id}`)).toBeUndefined();
   });
 
-  it("serves no channel at a pickup id followed by a path other than /arrivals", async () => {
+  it("serves no channel at a pickup id followed by a path", async () => {
     const { service, mailbox } = await serviceWithMailbox();
-    for (const suffix of ["/", "/pickups", `${ARRIVALS_SUFFIX}/`, `${ARRIVALS_SUFFIX}${ARRIVALS_SUFFIX}`])
+    for (const suffix of ["/", "/arrivals"])
       expect(await service.channelServiceAt(`/${mailbox.pickupId}${suffix}`)).toBeUndefined();
   });
 
   it("answers 404 to a post at a pickup id", async () => {
-    const { service, actor, mailbox } = await serviceWithMailbox();
-    const { signature, blobs } = await pickupRequest(actor, mailbox);
-    expect((await post(service, mailbox.pickupId, encodeBundle(signature, blobs))).status).toBe(404);
+    const { service, mailbox } = await serviceWithMailbox();
+    expect((await post(service, mailbox.pickupId, ciphertextOf(1))).status).toBe(404);
   });
 
   it("answers 404 at a mailbox id it did not make up", async () => {

@@ -23,10 +23,6 @@ export {
   type OriginData,
   openedMailboxSchema,
   originSchema,
-  type PickupRequestData,
-  pickupRequestSchema,
-  type ReceiptData,
-  receiptSchema,
   type ServiceData,
   serviceSchema,
 } from "./schemas.ts";

@@ -55,7 +55,7 @@ export class AcknowledgeMailboxTask implements Task<AcknowledgedMailbox> {
     const mailbox = {
       request: signature.link,
       acknowledgement: acknowledgement.link,
-      identifier,
+      key: object.data.key,
       sendId,
       pickupId,
       terms,

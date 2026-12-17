@@ -2,7 +2,7 @@ import { getEventListeners, once } from "node:events";
 import { connect, createServer } from "node:net";
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import type { Signer } from "@estoc/identity";
-import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
+import { type MailboxData, MailboxKey, mailboxSchema, Post, readMailboxKey } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
@@ -10,13 +10,14 @@ import { schema, string } from "@estoc/schema";
 import { ReceiveBundleTask, Tasks } from "@estoc/task";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
-import { type ServicePickup, serviceMailboxAt } from "../../src/client/service-mailbox.ts";
+import { serviceMailboxAt } from "../../src/client/service-mailbox.ts";
 import {
   accountOfferSchema,
   mailboxAcknowledgementSchema,
   mailboxOfferSchema,
   mailboxRequestSchema,
 } from "../../src/index.ts";
+import type { Mailboxes } from "../../src/mailboxes.ts";
 import type { Carrier } from "../../src/server.ts";
 import {
   actorOf,
@@ -36,12 +37,12 @@ import {
 } from "../fixtures.ts";
 import {
   alice,
-  bob,
   client,
   firstOffersOf,
   inboundRowsOf,
   keyOf,
   laptop,
+  mailboxKey,
   mallory,
   openMailbox,
   phone,
@@ -55,31 +56,39 @@ import {
 
 const postTo = (url: string, ciphertext: Uint8Array<ArrayBuffer>) => fetch(url, { method: "POST", body: ciphertext });
 
-async function pickupOf(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>, actor: FixedActor) {
-  const reading = () => new Tasks(queryable, Date.now).reading();
-  const serviceMailbox = await serviceMailboxAt(mailbox, await reading());
-  assert.exists(serviceMailbox);
-  return serviceMailbox.pickup(actor, reading);
-}
-
 async function heldServiceMailbox(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>) {
   const serviceMailbox = await serviceMailboxAt(mailbox, await readingOf(queryable));
   assert.exists(serviceMailbox);
   return serviceMailbox;
 }
 
-function closeOnceTestFinished() {
+/** why: the signal aborts once the test finished, so no channel that a test leaves open outlives it. */
+async function takeCiphertextsAt(
+  queryable: Queryable,
+  mailbox: Link<DataObject<MailboxData>>,
+  {
+    key = mailboxKey,
+    take = async () => {},
+  }: { key?: MailboxKey; take?: (ciphertext: Uint8Array) => Promise<void> } = {},
+) {
+  const serviceMailbox = await heldServiceMailbox(queryable, mailbox);
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
-  return controller.signal;
+  const taken: Uint8Array[] = [];
+  const isDone = serviceMailbox.takeCiphertexts(
+    key,
+    async (ciphertext) => {
+      taken.push(ciphertext);
+      await take(ciphertext);
+    },
+    controller.signal,
+  );
+  return { taken, isDone, signal: controller.signal, abort: () => controller.abort() };
 }
 
-async function pickUpAll(pickup: ServicePickup, signal?: AbortSignal) {
+async function waitingAt(mailboxes: Mailboxes, sendUrl: string) {
   const ciphertexts: Uint8Array[] = [];
-  for await (const arrival of pickup.arrivals(signal)) {
-    ciphertexts.push(arrival.ciphertext);
-    await arrival.drop();
-  }
+  for await (const ciphertext of mailboxes.queue(new URL(sendUrl).pathname.slice(1), 0)) ciphertexts.push(ciphertext);
   return ciphertexts;
 }
 
@@ -151,16 +160,16 @@ async function startServiceBehindRelay(options: Parameters<typeof memoryCarrier>
   );
   const relay = await startRelayTo(server.origin);
   run = await memoryCarrier({ ...options, origin: relay.origin });
-  return relay;
+  return { relay, mailboxes: run.mailboxes };
 }
 
 describe("a mailbox that a carrier opened", () => {
-  it("receives what a sender's post sends there, which its inbox keeps once it is picked up", async () => {
+  it("has what a sender's post sends there handed over to whoever holds its key, which its inbox receives", async () => {
     const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
+    const { run, queryable, offer } = await withAccount(actor);
     const options = { transports: [http] };
-    const post = new Post(new Tasks(queryable, Date.now), options);
-    const inbox = await post.openInbox((publicKey) => offer.open(actor, publicKey));
+    const tasks = new Tasks(queryable, Date.now);
+    const inbox = await new Post(tasks, options).openInbox((publicKey) => offer.open(actor, publicKey));
     const sender = memoryQueryable();
     const noteSchema = schema("Note", { text: string() });
     const note = encodeObject(noteSchema, { text: "hello, Alice" });
@@ -168,19 +177,21 @@ describe("a mailbox that a carrier opened", () => {
       roots: [inbox.mailbox, note.link],
       blobs: [...(await queryable.store.closure(inbox.mailbox)).blobs.values(), note, ...noteSchema.blobs],
     });
-    const senderPost = new Post(new Tasks(sender, Date.now), options);
-    const outbox = await senderPost.outbox(inbox.mailbox);
+    const outbox = await new Post(new Tasks(sender, Date.now), options).outbox(inbox.mailbox);
     await outbox.send(note.link);
-    const [ciphertext, ...more] = await pickUpAll(await pickupOf(queryable, inbox.mailbox, actor));
-    expect(more).toEqual([]);
-    assert.exists(ciphertext);
-    expect(await inbox.receive(ciphertext)).toMatchObject({
-      direction: "inbound",
-      bundle: note.link,
-      mailbox: inbox.mailbox,
+    const { opener } = await readMailboxKey(inbox.key, await tasks.reading());
+    const receivedDeliveries: unknown[] = [];
+    await takeCiphertextsAt(queryable, inbox.mailbox, {
+      key: opener,
+      take: async (ciphertext) => void receivedDeliveries.push(await inbox.receive(ciphertext)),
     });
+    await expect
+      .poll(() => receivedDeliveries)
+      .toMatchObject([{ direction: "inbound", bundle: note.link, mailbox: inbox.mailbox }]);
     expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
-    expect(await pickUpAll(await pickupOf(queryable, inbox.mailbox, actor))).toEqual([]);
+    const { transport } = (await readObject(queryable.store, inbox.mailbox, mailboxSchema)).data;
+    const { url } = (await readObject(queryable.store, transport.link, http.schema)).data;
+    await expect.poll(() => waitingAt(run.mailboxes, url)).toEqual([]);
   });
 
   it("is read from the store by the key that its request named, while a mailbox of another key at its transport object is not", async () => {
@@ -194,26 +205,6 @@ describe("a mailbox that a carrier opened", () => {
 
     assert.exists(await serviceMailboxAt(inbox.mailbox, await readingOf(queryable)));
     expect(await serviceMailboxAt(other.mailbox, await readingOf(queryable))).toBeUndefined();
-  });
-
-  it("is picked up by any agent that the root of its account lists", async () => {
-    const signedIdentity = await publish(wallet, { agents: [laptop.key, phone.key] });
-    const opener = actorSigningBy(laptop, signedIdentity);
-    const { queryable, offer } = await withAccount(opener);
-    const { transport, mailbox } = await openMailbox(queryable, offer, opener);
-    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actorSigningBy(phone, signedIdentity)))).toEqual([
-      new Uint8Array([1]),
-    ]);
-  });
-
-  it("is read from the store with the Signed Identity that opened it, though the store holds a later identity version", async () => {
-    const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const { queryable, offer } = await withAccount(actorSigningBy(laptop, earlier));
-    const { mailbox } = await openMailbox(queryable, offer, actorSigningBy(laptop, earlier));
-    const later = await publish(wallet, { prior: earlier, agents: [phone.key], at: 2_000 });
-    await queryable.store.commit({ roots: [later.link], blobs: later.blobs });
-    expect((await serviceMailboxAt(mailbox, await readingOf(queryable)))?.opener.link).toBe(earlier.link);
   });
 
   it("is not read from the store while the latest Service that the store holds is refused for an offer that it lists, as that Service is when found by its identifier", async () => {
@@ -230,7 +221,7 @@ describe("a mailbox that a carrier opened", () => {
     await expect(serviceMailboxAt(mailbox, await readingOf(queryable))).rejects.toThrow(refusal);
   });
 
-  it("is picked up where the latest Service that the store holds says, once the carrier moved", async () => {
+  it("is taken from where the latest Service that the store holds says, once the carrier moved", async () => {
     const actor = await actorOf(alice);
     const { run, queryable, services, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(queryable, offer, actor);
@@ -243,10 +234,11 @@ describe("a mailbox that a carrier opened", () => {
     });
     await services.fetch(movedService.origin);
     await run.close();
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([new Uint8Array([1])]);
+    const { taken } = await takeCiphertextsAt(queryable, mailbox);
+    await expect.poll(() => taken).toEqual([new Uint8Array([1])]);
   });
 
-  it("is opened again by the same request, and picked up, once the root of its carrier signed a later identity version and the carrier started again", async () => {
+  it("is opened again by the same request, and taken from, once the root of its carrier signed a later identity version and the carrier started again", async () => {
     let current: Carrier | undefined;
     const server = await startServer(
       async (request) => {
@@ -276,10 +268,11 @@ describe("a mailbox that a carrier opened", () => {
     const offersAfter = firstOffersOf(await services.fetch(server.origin));
     expect((await offersAfter.accountOffer.accept(actor)).service.link).toBe(before.signedIdentity.link);
     expect((await openMailbox(queryable, offersAfter.mailboxOffer, actor)).transport.link).toBe(transport.link);
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([new Uint8Array([1])]);
+    const { taken } = await takeCiphertextsAt(queryable, mailbox);
+    await expect.poll(() => taken).toEqual([new Uint8Array([1])]);
   });
 
-  it("is picked up where the carrier is, however late a Service by a key taken out is", async () => {
+  it("is taken from where the carrier is, however late a Service by a key taken out is", async () => {
     const actor = await actorOf(alice);
     const { queryable, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(queryable, offer, actor);
@@ -287,85 +280,79 @@ describe("a mailbox that a carrier opened", () => {
     const removedActor = await removeAgent(queryable);
     const lateServiceBundle = await signedService("https://elsewhere.example", [], removedActor, 9_000);
     await receiveAtMailbox(queryable, decodeBundle(lateServiceBundle));
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([new Uint8Array([1])]);
+    const { taken } = await takeCiphertextsAt(queryable, mailbox);
+    await expect.poll(() => taken).toEqual([new Uint8Array([1])]);
   });
 
-  it("is picked up a batch at a time, with each batch dropped before the next is asked for", async () => {
+  it("has what waits handed over as the channel opens, and each ciphertext as it arrives after", async () => {
     const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-    const ciphertexts = Array.from({ length: 101 }, (_, n) => new Uint8Array([n]));
-    for (const ciphertext of ciphertexts) expect((await postTo(transport.data.url, ciphertext)).status).toBe(204);
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual(ciphertexts);
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([]);
-  });
-
-  it("hands out again, in the same pickup, what the receiver did not drop", async () => {
-    const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-    for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
-    const fills: (number | undefined)[] = [];
-    for await (const arrival of (await pickupOf(queryable, mailbox, actor)).arrivals()) {
-      fills.push(arrival.ciphertext[0]);
-      if (fills.length === 2) await arrival.drop();
-      if (fills.length === 4) break;
-    }
-    expect(fills).toEqual([1, 2, 1, 1]);
-  });
-
-  it("no longer holds what a receiver dropped, though the pickup ends with that drop", async () => {
-    const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
+    const { run, queryable, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(queryable, offer, actor);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    for await (const arrival of (await pickupOf(queryable, mailbox, actor)).arrivals()) {
-      await arrival.drop();
-      break;
-    }
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([]);
+    const { taken } = await takeCiphertextsAt(queryable, mailbox);
+    await expect.poll(() => taken).toEqual([new Uint8Array([1])]);
+    expect((await postTo(transport.data.url, new Uint8Array([2]))).status).toBe(204);
+    await expect.poll(() => taken).toEqual([new Uint8Array([1]), new Uint8Array([2])]);
+    await expect.poll(() => waitingAt(run.mailboxes, transport.data.url)).toEqual([]);
   });
 
-  it("keeps what a receiver drops after its signal aborted, and has that drop throw", async () => {
+  it("has a ciphertext that the receiver failed to take handed over again on a channel opened after, as the carrier ends the one it failed on", async () => {
     const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
+    const { run, queryable, offer } = await withAccount(actor);
     const { transport, mailbox } = await openMailbox(queryable, offer, actor);
     expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    const controller = new AbortController();
-    for await (const arrival of (await pickupOf(queryable, mailbox, actor)).arrivals(controller.signal)) {
-      controller.abort();
-      await expect(arrival.drop()).rejects.toThrow("the channel is closed");
-    }
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([new Uint8Array([1])]);
+    const failed = await takeCiphertextsAt(queryable, mailbox, {
+      take: async () => {
+        throw new Error("the disk is full");
+      },
+    });
+    await failed.isDone;
+    expect(failed.taken).toEqual([new Uint8Array([1])]);
+    expect(await waitingAt(run.mailboxes, transport.data.url)).toEqual([new Uint8Array([1])]);
+    const { taken } = await takeCiphertextsAt(queryable, mailbox);
+    await expect.poll(() => taken).toEqual([new Uint8Array([1])]);
+    await expect.poll(() => waitingAt(run.mailboxes, transport.data.url)).toEqual([]);
   });
 
-  it("is not picked up while its carrier serves no channel, which throws that the channel closed", async () => {
+  it("keeps at the carrier what the receiver was taking as the signal aborted, and leaves nothing listening to the signal", async () => {
+    const actor = await actorOf(alice);
+    const { run, queryable, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    const taking = await takeCiphertextsAt(queryable, mailbox, { take: async () => taking.abort() });
+    await taking.isDone;
+    expect(taking.taken).toEqual([new Uint8Array([1])]);
+    expect(getEventListeners(taking.signal, "abort")).toEqual([]);
+    expect((await postTo(transport.data.url, new Uint8Array([2]))).status).toBe(204);
+    expect(await waitingAt(run.mailboxes, transport.data.url)).toEqual([new Uint8Array([1]), new Uint8Array([2])]);
+    expect(taking.taken).toEqual([new Uint8Array([1])]);
+  });
+
+  it("is taken from by none but whoever holds its key, and its carrier ends the channel of another", async () => {
+    const actor = await actorOf(alice);
+    const { run, queryable, offer } = await withAccount(actor);
+    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
+    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
+    const other = await takeCiphertextsAt(queryable, mailbox, { key: await MailboxKey.fromSecretKey(keyOf(8)) });
+    await other.isDone;
+    expect(other.taken).toEqual([]);
+    expect(await waitingAt(run.mailboxes, transport.data.url)).toEqual([new Uint8Array([1])]);
+  });
+
+  it("is taken from no more once its carrier serves no channel, which takes nothing and throws nothing", async () => {
     const actor = await actorOf(alice);
     const { run, queryable, offer } = await withAccount(actor);
     const { mailbox } = await openMailbox(queryable, offer, actor);
     await run.close();
-    await expect(pickUpAll(await pickupOf(queryable, mailbox, actor))).rejects.toThrow(
-      "the channel closed before the reply",
-    );
+    const taking = await takeCiphertextsAt(queryable, mailbox);
+    await expect(taking.isDone).resolves.toBeUndefined();
+    expect(taking.taken).toEqual([]);
+    expect(getEventListeners(taking.signal, "abort")).toEqual([]);
   });
 
-  it("is picked up until the signal aborts", async () => {
+  it("is taken from though what its carrier sends is on its way for half a minute", async () => {
     const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-    for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
-    const controller = new AbortController();
-    const ciphertexts: Uint8Array[] = [];
-    for await (const arrival of (await pickupOf(queryable, mailbox, actor)).arrivals(controller.signal)) {
-      ciphertexts.push(arrival.ciphertext);
-      controller.abort();
-    }
-    expect(ciphertexts).toEqual([new Uint8Array([1])]);
-  });
-
-  it("is picked up though what its carrier sends is on its way for long", async () => {
-    const actor = await actorOf(alice);
-    const relay = await startServiceBehindRelay({
+    const { relay, mailboxes } = await startServiceBehindRelay({
       offeredTerms: { ...terms, quotaBytes: 1024 ** 2, messageLimitBytes: 64 * 1024 },
     });
     const { queryable, services } = client();
@@ -378,37 +365,15 @@ describe("a mailbox that a carrier opened", () => {
     onTestFinished(() => void vi.useRealTimers());
 
     relay.hold();
-    const pendingPickup = pickUpAll(await pickupOf(queryable, mailbox, actor));
+    const { taken } = await takeCiphertextsAt(queryable, mailbox);
     await expect.poll(relay.heldConnectionCount).toBe(1);
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(30_000);
     relay.release();
-    expect(await pendingPickup).toEqual([ciphertext]);
+    await expect.poll(() => taken).toEqual([ciphertext]);
+    await expect.poll(() => waitingAt(mailboxes, transport.data.url)).toEqual([]);
   });
 
-  it("whose carrier refuses a pickup throws what the carrier said", async () => {
-    const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const { queryable, offer } = await withAccount(actorSigningBy(laptop, earlier));
-    const { mailbox } = await openMailbox(queryable, offer, actorSigningBy(laptop, earlier));
-    const later = await publish(wallet, { prior: earlier, agents: [laptop.key], at: 2_000 });
-    await openMailbox(queryable, offer, actorSigningBy(laptop, later), keyOf(8));
-    await expect(pickUpAll(await pickupOf(queryable, mailbox, actorSigningBy(phone, earlier)))).rejects.toThrow(
-      /is not honored/,
-    );
-  });
-
-  it("is picked up by an agent that the root lists, once a later identity version takes out the key that opened it", async () => {
-    const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const { queryable, offer } = await withAccount(actorSigningBy(laptop, earlier));
-    const { transport, mailbox } = await openMailbox(queryable, offer, actorSigningBy(laptop, earlier));
-    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    const later = await publish(wallet, { prior: earlier, agents: [phone.key], at: 2_000 });
-    await openMailbox(queryable, offer, actorSigningBy(phone, later), keyOf(8));
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actorSigningBy(phone, later)))).toEqual([
-      new Uint8Array([1]),
-    ]);
-  });
-
-  it("is picked up where its carrier is, though an acknowledgement at its send id and key, of a request by a key taken out, came in at a mailbox", async () => {
+  it("is taken from where its carrier is, though an acknowledgement at its send id and key, of a request by a key taken out, came in at a mailbox", async () => {
     const earlier = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
     const later = await publish(wallet, { prior: earlier, agents: [phone.key], at: 2_000 });
     const actor = actorSigningBy(phone, later);
@@ -433,16 +398,8 @@ describe("a mailbox that a carrier opened", () => {
       );
     } while (other.link >= acknowledgement);
     await receiveAtMailbox(queryable, other);
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([new Uint8Array([1])]);
-  });
-
-  it("is not picked up for another identifier than the one whose request opened it", async () => {
-    const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
-    const { mailbox } = await openMailbox(queryable, offer, actor);
-    await expect(pickUpAll(await pickupOf(queryable, mailbox, await actorOf(bob)))).rejects.toThrow(
-      /the request is signed for another identifier/,
-    );
+    const { taken } = await takeCiphertextsAt(queryable, mailbox);
+    await expect.poll(() => taken).toEqual([new Uint8Array([1])]);
   });
 
   it("is none of a carrier's to pick up when the store has no record of opening it", async () => {
@@ -463,7 +420,10 @@ async function mailboxAcknowledgementBy(
 ) {
   const root = keys.encode(offerer.key);
   const mailboxOffer = encodeObject(mailboxOfferSchema, { identity: new LinkValue(root.link), ...terms });
-  const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(mailboxOffer.link), key: keyOf(7) });
+  const request = encodeObject(mailboxRequestSchema, {
+    offer: new LinkValue(mailboxOffer.link),
+    key: mailboxKey.publicKey,
+  });
   const requestSignature = await requester.sign(request);
   const acknowledgement = encodeObject(mailboxAcknowledgementSchema, {
     request: new LinkValue(requestSignature.link),
@@ -484,90 +444,6 @@ async function mailboxAcknowledgementBy(
   ];
   return decodeBundle(encodeBundle(signature.link, [...signature.blobs, ...blobs]));
 }
-
-describe("the calls of the arrivals at a mailbox that a carrier opened", () => {
-  it("are answered by the receiver as the channel opens, and again as a ciphertext arrives", async () => {
-    const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-    const receiver = vi.fn(async () => {});
-
-    void (await heldServiceMailbox(queryable, mailbox)).answerArrivalCalls(receiver, closeOnceTestFinished());
-    await expect.poll(() => receiver.mock.calls.length).toBe(1);
-    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    await expect.poll(() => receiver.mock.calls.length).toBe(2);
-  });
-
-  it("are replied to once the receiver is done, so the carrier calls once more for what arrived meanwhile", async () => {
-    const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-    const firstAnswer = Promise.withResolvers<void>();
-    let answerCount = 0;
-    const receiver = async () => {
-      answerCount += 1;
-      if (answerCount === 1) await firstAnswer.promise;
-    };
-
-    void (await heldServiceMailbox(queryable, mailbox)).answerArrivalCalls(receiver, closeOnceTestFinished());
-    await expect.poll(() => answerCount).toBe(1);
-    for (const fill of [1, 2]) expect((await postTo(transport.data.url, new Uint8Array([fill]))).status).toBe(204);
-    expect(answerCount).toBe(1);
-    firstAnswer.resolve();
-    await expect.poll(() => answerCount).toBe(2);
-    expect((await postTo(transport.data.url, new Uint8Array([3]))).status).toBe(204);
-    await expect.poll(() => answerCount).toBe(3);
-  });
-
-  it("are answered no more once the receiver threw, which is thrown once the channel closed", async () => {
-    const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-    let answerCount = 0;
-    const receiver = async () => {
-      answerCount += 1;
-      throw new Error("the disk is full");
-    };
-
-    const serviceMailbox = await heldServiceMailbox(queryable, mailbox);
-    await expect(serviceMailbox.answerArrivalCalls(receiver, closeOnceTestFinished())).rejects.toThrow(
-      "the disk is full",
-    );
-    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([new Uint8Array([1])]);
-    expect(answerCount).toBe(1);
-  });
-
-  it("are answered until the signal aborts, which leaves nothing listening to it", async () => {
-    const actor = await actorOf(alice);
-    const { queryable, offer } = await withAccount(actor);
-    const { transport, mailbox } = await openMailbox(queryable, offer, actor);
-    const controller = new AbortController();
-    const receiver = vi.fn(async () => {});
-
-    const arrivalCalls = (await heldServiceMailbox(queryable, mailbox)).answerArrivalCalls(receiver, controller.signal);
-    await expect.poll(() => receiver.mock.calls.length).toBe(1);
-    controller.abort();
-    await arrivalCalls;
-    expect(getEventListeners(controller.signal, "abort")).toEqual([]);
-    expect((await postTo(transport.data.url, new Uint8Array([1]))).status).toBe(204);
-    expect(await pickUpAll(await pickupOf(queryable, mailbox, actor))).toEqual([new Uint8Array([1])]);
-    expect(receiver.mock.calls.length).toBe(1);
-  });
-
-  it("are none while its carrier serves no channel, which has the receiver answer nothing and throws nothing", async () => {
-    const actor = await actorOf(alice);
-    const { run, queryable, offer } = await withAccount(actor);
-    const { mailbox } = await openMailbox(queryable, offer, actor);
-    await run.close();
-    const receiver = vi.fn(async () => {});
-
-    const signal = closeOnceTestFinished();
-    await (await heldServiceMailbox(queryable, mailbox)).answerArrivalCalls(receiver, signal);
-    expect(receiver.mock.calls.length).toBe(0);
-    expect(getEventListeners(signal, "abort")).toEqual([]);
-  });
-});
 
 describe("a mailbox acknowledgement that came in at a mailbox", () => {
   const sendId = "1".repeat(32);

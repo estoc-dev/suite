@@ -3,9 +3,9 @@ import { AbsentBlob, type Link, MalformedObject, MisfitObject } from "@estoc/obj
 import type { ListedBlob } from "./blob-list.ts";
 import { type Child, h, muted } from "./dom.ts";
 import type { LinkView } from "./link-view.ts";
+import { schemaView } from "./schema-view.ts";
 import { sizeOf } from "./text.ts";
 
-// why: a title is the one the schema gave itself, so the link of the schema stands beside it here too.
 function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
   if (inspection instanceof AbsentBlob) return muted("absent");
   if (inspection instanceof MalformedObject) return muted("malformed object");
@@ -20,11 +20,8 @@ function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
           : ", which is not a schema of Estoc Schema",
       ),
     ];
-  const { title, link } = schemaOf(inspection);
   return [
-    h("span", { class: "title" }, title),
-    " ",
-    linkView(link),
+    schemaView(schemaOf(inspection), linkView),
     inspection instanceof MisfitObject && muted(", which its data does not fit"),
   ];
 }

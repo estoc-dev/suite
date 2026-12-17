@@ -1,33 +1,16 @@
 import { type Address, fragmentOf, parseAddress, parseFragment } from "./address.ts";
-import { latestOnly } from "./latest.ts";
-import { type FileFailure, fetchFile, type OpenFile, type Page, pageOf, readFile } from "./page.ts";
+import type { Page } from "./page.ts";
 import { pageView } from "./page-view.ts";
+import { ShownPages } from "./shown-pages.ts";
 
 const appFound = document.querySelector("#app");
 if (appFound === null) throw new Error("the page holds no element #app");
 const app = appFound;
 
-type FileTask = Promise<OpenFile | FileFailure>;
-
-let chosenFileTask: FileTask | undefined;
-let fetchedFile: { readonly bundleUrl: string; readonly fileTask: FileTask } | undefined;
-
-const drawLatest = latestOnly(draw);
-
-// why: a site can put another file at the same URL, so the links of a bundle are followed in the file
-// that was fetched, until the URL is opened again.
-function fileTaskAt(bundleUrl: string | undefined): FileTask | undefined {
-  if (bundleUrl === undefined) return chosenFileTask;
-  if (fetchedFile?.bundleUrl !== bundleUrl) {
-    fetchedFile = { bundleUrl, fileTask: fetchFile(bundleUrl) };
-    draw({ kind: "fetching", name: bundleUrl });
-  }
-  return fetchedFile.fileTask;
-}
+const pages = new ShownPages(draw);
 
 function show(): void {
-  const address = parseFragment(location.hash);
-  void drawLatest(pageOf(fileTaskAt(address.bundleUrl), address));
+  void pages.show(parseFragment(location.hash));
 }
 
 function go(address: Address): void {
@@ -39,12 +22,12 @@ function go(address: Address): void {
 
 // why: the links of one file are mostly absent from the next, so a file opens at its root.
 function openFile(file: File): void {
-  chosenFileTask = readFile(file);
+  pages.chooseFile(file);
   go({});
 }
 
 function openAddress(text: string): void {
-  fetchedFile = undefined;
+  pages.dropFetchedFile();
   go(parseAddress(text));
 }
 

@@ -57,9 +57,9 @@ function failureTexts(failure: FileFailure): Child {
         h(
           "p",
           { class: "note" },
-          "Either the site could not be reached, or it does not let other pages read the file, which it does with the header ",
+          "A browser does not tell the page what stopped it. If the site can be reached, check that it lets other pages read the file, which it does with the header ",
           mono("access-control-allow-origin"),
-          ". A browser does not tell the page which.",
+          ".",
         ),
         h("p", { class: "note" }, messageOf(failure.error)),
       ];

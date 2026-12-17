@@ -63,7 +63,10 @@ describe("fetching a file", async () => {
     if (url === "/album.eof") response.end(albumBytes);
     else if (url === "/photo.jpg") response.end(photoBytes);
     else if (url === "/cut.eof") response.destroy();
-    else response.writeHead(404).end();
+    else if (url === "/half.eof") {
+      response.writeHead(200, { "content-length": albumBytes.length });
+      response.write(albumBytes.subarray(0, 1), () => response.destroy());
+    } else response.writeHead(404).end();
   });
   await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
   const address = site.address();
@@ -93,10 +96,13 @@ describe("fetching a file", async () => {
     });
   });
 
-  it("gives the failure of a request that gets no answer, and does not throw it", async () => {
-    expect(await fetchFile(`${origin}/cut.eof`)).toMatchObject({
+  it.each([
+    ["a request that gets no answer", "/cut.eof"],
+    ["an answer that ends before the whole file", "/half.eof"],
+  ])("gives the failure of %s, and does not throw it", async (_, path) => {
+    expect(await fetchFile(`${origin}${path}`)).toMatchObject({
       kind: "unfetched",
-      name: `${origin}/cut.eof`,
+      name: `${origin}${path}`,
       error: expect.any(Error),
     });
   });

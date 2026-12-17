@@ -14,7 +14,8 @@
     "@estoc/identity": "workspace:*",
     "@estoc/inspector": "workspace:*",
     "@estoc/object": "workspace:*",
-    "@estoc/schema": "workspace:*"
+    "@estoc/schema": "workspace:*",
+    "@noble/hashes": "^2.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",

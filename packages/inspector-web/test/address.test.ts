@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type Address, fragmentOf, parseAddress, parseFragment } from "../src/address.ts";
 
 const { link } = new Blob(Uint8Array.of(1));
-const bundleUrl = "https://example.com/a%20post.eof?version=2";
+const bundleUrl = "https://example.com/a%23b.eof?tag=C%26D";
 
 describe("the fragment of an address", () => {
   it.each<[string, Address]>([
@@ -27,11 +27,9 @@ describe("the fragment of an address", () => {
 });
 
 describe("the address in a fragment", () => {
-  it("is read from a URL that was written without encoding it", () => {
-    expect(parseFragment(`#https://example.com/post.eof#${link}`)).toEqual({
-      bundleUrl: "https://example.com/post.eof",
-      link,
-    });
+  it("is read from a URL that was written without encoding it, whose escapes stay as they are", () => {
+    expect(parseFragment(`#${bundleUrl}#${link}`)).toEqual({ bundleUrl, link });
+    expect(parseFragment(`#${bundleUrl}`)).toEqual({ bundleUrl });
   });
 
   it.each(["#", "#blobs", `#${link.toUpperCase()}`, `#${link}0`, "#post.eof", "#https%3A%2F%2Fexample.com%2"])(

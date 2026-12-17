@@ -9,16 +9,18 @@ import {
   UncheckedObject,
 } from "@estoc/inspector";
 import { AbsentBlob, isValueMap, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { type Child, h, mono, muted } from "./dom.ts";
 import type { LinkView } from "./link-view.ts";
 import type { Reading } from "./reading.ts";
-import { hexOf, messageOf, sizeOf } from "./text.ts";
+import { schemaView } from "./schema-view.ts";
+import { messageOf, sizeOf } from "./text.ts";
 
 const quantityOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 function valueView(value: Value, partCount: number, linkView: LinkView): HTMLElement {
   if (typeof value === "string") return mono(JSON.stringify(value), "string");
-  if (value instanceof Uint8Array) return h("span", null, muted(`${sizeOf(value)} `), mono(hexOf(value), "bytes"));
+  if (value instanceof Uint8Array) return h("span", null, muted(`${sizeOf(value)} `), mono(bytesToHex(value), "bytes"));
   if (value instanceof LinkValue) return linkView(value.link);
   if (Array.isArray(value)) return muted(`array · ${quantityOf(partCount, "item", "items")}`);
   if (isValueMap(value)) return muted(`map · ${quantityOf(partCount, "member", "members")}`);
@@ -83,9 +85,7 @@ function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<
   );
 }
 
-// why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
-// is what tells one schema from another of the same title.
-function schemaView(inspection: ObjectInspection, linkView: LinkView): Child[] {
+function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
   if (inspection instanceof UncheckedObject) {
     const { object, schema } = inspection;
     return [
@@ -95,11 +95,8 @@ function schemaView(inspection: ObjectInspection, linkView: LinkView): Child[] {
         : h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${schema.reason}`),
     ];
   }
-  const { title, link } = schemaOf(inspection);
   return [
-    h("span", { class: "title" }, title),
-    " ",
-    linkView(link),
+    schemaView(schemaOf(inspection), linkView),
     inspection instanceof MisfitObject
       ? h("p", { class: "problem" }, `The data does not fit it: ${misfitText(inspection)}.`)
       : h("p", { class: "note" }, "The data fits it."),
@@ -143,7 +140,7 @@ export function objectView(inspection: ObjectInspection, linkView: LinkView, rea
       h("dt", null, "Size"),
       h("dd", null, sizeOf(object.bytes)),
       h("dt", null, "Schema"),
-      h("dd", null, schemaView(inspection, linkView)),
+      h("dd", null, checkView(inspection, linkView)),
     ),
     reading !== undefined && readingView(reading, linkView),
     fieldTableView(fieldTableOf(inspection), object.links.slice(1), linkView),

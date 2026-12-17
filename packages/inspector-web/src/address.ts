@@ -15,8 +15,12 @@ export function parseAddress(text: string): Address {
 }
 
 export function parseFragment(fragment: string): Address {
+  const text = fragment.slice(1);
+  // why: an address written without encoding it holds the escapes of its own URL, which are not to be
+  // decoded; encoded, it holds no colon and so is not a URL.
+  if (URL.canParse(text)) return parseAddress(text);
   try {
-    return parseAddress(decodeURIComponent(fragment.slice(1)));
+    return parseAddress(decodeURIComponent(text));
   } catch {
     return {};
   }

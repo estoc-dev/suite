@@ -48,11 +48,11 @@ describe("the view of a page", () => {
     expect(textsOf(viewOf({ kind: "fetching", name: albumUrl }), "[role=status]")).toEqual([`Fetching ${albumUrl}…`]);
   });
 
-  it("says of a file that could not be fetched both what can stop it, and what the browser said", () => {
+  it("says of a file that could not be fetched how a site lets a page read it, and what the browser said", () => {
     const view = viewOf({ kind: "unfetched", name: albumUrl, error: new TypeError("Failed to fetch") });
     expect(textsOf(view, "[role=alert] p")).toEqual([
       `${albumUrl} could not be fetched.`,
-      "Either the site could not be reached, or it does not let other pages read the file, which it does with the header access-control-allow-origin. A browser does not tell the page which.",
+      "A browser does not tell the page what stopped it. If the site can be reached, check that it lets other pages read the file, which it does with the header access-control-allow-origin.",
       "Failed to fetch",
     ]);
   });

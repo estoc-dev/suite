@@ -1,10 +1,8 @@
-import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import type { Signature } from "@estoc/identity";
-import type { Blob } from "@estoc/object";
-import { BUNDLE_TYPE, readBody } from "../http.ts";
+import { type Bundle, decodeBundle } from "@estoc/bundle";
+import { readBody } from "../http.ts";
 
-// why: the answers hold an acceptance and a few blobs of the carrier's, and the client chose the
-// carrier, so this only bounds what it reads.
+// why: an answer holds a few blobs of the carrier's, and the client chose the carrier, so this only
+// bounds what it reads.
 const ANSWER_LIMIT = 1024 * 1024;
 
 // why: a redirect would take the request to another origin than the one the client chose, or the
@@ -16,21 +14,20 @@ const REQUEST = {
 } as const satisfies RequestInit;
 
 export async function fetchBundle(url: URL): Promise<Bundle> {
-  return bundleIn(await fetch(url, REQUEST), [200]);
-}
-
-export async function postSigned(url: URL, signature: Signature, blobs: readonly Blob[]): Promise<Bundle> {
-  const body = encodeBundle(signature.link, [...signature.blobs, ...blobs]);
-  const init = { ...REQUEST, method: "POST", headers: { "content-type": BUNDLE_TYPE }, body };
-  return bundleIn(await fetch(url, init), [200, 201]);
-}
-
-async function bundleIn(response: Response, statuses: readonly number[]): Promise<Bundle> {
-  if (!statuses.includes(response.status)) {
-    const reason = await response.text();
-    throw new Error(`the carrier answered ${response.status}${reason === "" ? "" : `: ${reason}`}`);
-  }
+  const response = await fetch(url, REQUEST);
+  await checkStatus(response, 200);
   const file = await readBody(response.body, ANSWER_LIMIT);
   if (file === undefined) throw new Error(`the carrier answered more than ${ANSWER_LIMIT} bytes`);
   return decodeBundle(file);
+}
+
+export async function postPublicKey(url: URL, publicKey: Uint8Array): Promise<void> {
+  const headers = { "content-type": "application/octet-stream" };
+  await checkStatus(await fetch(url, { ...REQUEST, method: "POST", headers, body: new Uint8Array(publicKey) }), 204);
+}
+
+async function checkStatus(response: Response, status: number): Promise<void> {
+  if (response.status === status) return;
+  const reason = await response.text();
+  throw new Error(`the carrier answered ${response.status}${reason === "" ? "" : `: ${reason}`}`);
 }

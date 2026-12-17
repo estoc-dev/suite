@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, type OrderingFieldData } from "@estoc/app";
-import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/carrier";
+import { fetchService, openInbox, recordedSignatures, Services } from "@estoc/carrier";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring";
+import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { blobsOf, DataObject, encodeObject, type Link, LinkValue, readObjectNaming, TaggedObject } from "@estoc/object";
@@ -106,21 +106,17 @@ async function writeSignedNote(database: string) {
   return { agentKey, signedIdentity, signature };
 }
 
-async function openInboxAt(origin: string, database: string, signedIdentity: Link<unknown>) {
+async function openInboxAt(origin: string, database: string) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const queryable = new TableQueryable(new Store(backend), new FunctionTable(explorerApp.functions));
     const tasks = new Tasks(queryable, Date.now);
     const {
-      accountOffers: [accountOffer],
       mailboxOffers: [mailboxOffer],
     } = await new Services(tasks).fetch(origin);
-    assert.exists(accountOffer);
     assert.exists(mailboxOffer);
-    const actor = await actorFor(signedIdentity, await tasks.reading());
-    await accountOffer.accept(actor);
     const post = new Post(tasks, { transports: [httpTransport] });
-    const { mailbox } = await post.openInbox((publicKey) => mailboxOffer.open(actor, publicKey));
+    const { mailbox } = await post.openInbox((publicKey) => mailboxOffer.open(publicKey));
     return { mailbox, blobs: [...(await queryable.store.closure(mailbox)).blobs.values()] };
   } finally {
     backend.close();
@@ -165,8 +161,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Recorded Outbounds", ["at", "bundle", "mailbox"]],
       ["Earliest Arrivals", ["object"]],
       ["Locations", ["identifier", "at", "service"]],
-      ["Acknowledgements", ["acceptance", "acknowledgement"]],
-      ["Opened Mailboxes", ["transport", "acknowledgement"]],
       ["Recorded Identity Versions", ["identifier", "signedIdentity"]],
       ["Recorded Signatures", ["object", "signature"]],
     ]);
@@ -177,8 +171,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Locations", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    expect(await client.page("Acknowledgements", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    expect(await client.page("Opened Mailboxes", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     const recorded = await client.page("Recorded Signatures", 0, 10);
     expect(
@@ -206,9 +198,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
     expect((await client.actions()).map(({ request }) => request.link)).toEqual(
-      [generateKey, createIdentity, send, fetchService, acceptAccountOffer, openInbox].map(
-        ({ requestSchema }) => requestSchema.link,
-      ),
+      [generateKey, createIdentity, send, fetchService, openInbox].map(({ requestSchema }) => requestSchema.link),
     );
 
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });
@@ -272,8 +262,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("receives what is posted to a mailbox that a carrier opened for its store, with no page asking for it, and stops while its channels to the carrier are open", async () => {
     const { database, pages } = await makePaths();
-    const { signedIdentity } = await writeSignedNote(database);
-    const { mailbox, blobs } = await openInboxAt((await startCarrier()).origin, database, signedIdentity.link);
+    const { mailbox, blobs } = await openInboxAt((await startCarrier()).origin, database);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
     const sender = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));

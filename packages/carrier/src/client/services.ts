@@ -1,17 +1,10 @@
 import type { SignedIdentityObject } from "@estoc/identity";
-import {
-  type DataObject,
-  type Link,
-  type LinkValue,
-  readObject,
-  type SchemaObject,
-  type ValueMap,
-} from "@estoc/object";
+import { type DataObject, type Link, readObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { type Reading, ReceiveBundleTask, type Tasks } from "@estoc/task";
-import { type AccountOfferData, accountOfferSchema, type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
+import { ReceiveBundleTask, type Tasks } from "@estoc/task";
+import { type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
 import { ServiceOrigin } from "../service-origin.ts";
-import { AccountOffer, MailboxOffer, OfferingService } from "./offers.ts";
+import { MailboxOffer } from "./mailbox-offer.ts";
 import { fetchBundle } from "./requests.ts";
 import { type HeldService, latestServiceOf, readService } from "./service.ts";
 
@@ -20,7 +13,6 @@ export interface Service {
   readonly origin: string;
   readonly at: UnixMilliseconds;
   readonly link: Link<unknown>;
-  readonly accountOffers: readonly AccountOffer[];
   readonly mailboxOffers: readonly MailboxOffer[];
 }
 
@@ -42,51 +34,32 @@ export class Services {
     const fetchedOrigin = new ServiceOrigin(origin);
     const bundle = await fetchBundle(fetchedOrigin.urlAt("/"));
     await this.#tasks.run(new ReceiveBundleTask(bundle, fetchedOrigin.object));
-    const service = this.#serviceOf(await readService(bundle.link, await this.#tasks.reading()));
+    const service = serviceOf(await readService(bundle.link, await this.#tasks.reading()));
     if (service.origin !== origin) throw new Error(`the Service at ${origin} names ${service.origin}`);
     return service;
   }
 
   async latestOf(signedIdentity: SignedIdentityObject): Promise<Service | undefined> {
-    return this.#latestOf(signedIdentity.identity.identifier, await this.#tasks.reading());
-  }
-
-  async accountOffer(link: Link<DataObject<AccountOfferData>>): Promise<AccountOffer> {
-    return this.#listedOffer(link, accountOfferSchema, ({ accountOffers }) => accountOffers);
+    const latest = await latestServiceOf(signedIdentity.identity.identifier, await this.#tasks.reading());
+    return latest === undefined ? undefined : serviceOf(latest);
   }
 
   async mailboxOffer(link: Link<DataObject<MailboxOfferData>>): Promise<MailboxOffer> {
-    return this.#listedOffer(link, mailboxOfferSchema, ({ mailboxOffers }) => mailboxOffers);
-  }
-
-  async #latestOf(identifier: Link<unknown>, reading: Reading): Promise<Service | undefined> {
-    const latest = await latestServiceOf(identifier, reading);
-    return latest === undefined ? undefined : this.#serviceOf(latest);
-  }
-
-  async #listedOffer<
-    F extends ValueMap & { readonly identity: LinkValue<unknown> },
-    O extends AccountOffer | MailboxOffer,
-  >(link: Link<DataObject<F>>, schema: SchemaObject<F>, offersOf: (service: Service) => readonly O[]): Promise<O> {
     const reading = await this.#tasks.reading();
-    const identifier = (await readObject(reading, link, schema)).data.identity.link;
-    const service = await this.#latestOf(identifier, reading);
+    const identifier = (await readObject(reading, link, mailboxOfferSchema)).data.identity.link;
+    const service = await latestServiceOf(identifier, reading);
     if (service === undefined) throw new Error(`the store holds no Service of ${identifier}`);
-    const offer = offersOf(service).find((listed) => listed.link === link);
+    const offer = serviceOf(service).mailboxOffers.find((listed) => listed.link === link);
     if (offer === undefined)
       throw new Error(`the latest Service of ${identifier} that the store holds does not offer ${link}`);
     return offer;
   }
+}
 
-  #serviceOf({ signedIdentity, origin, at, link, accountOffers, mailboxOffers }: HeldService): Service {
-    const offeringService = new OfferingService(signedIdentity, origin, this.#tasks);
-    return {
-      signedIdentity,
-      origin: origin.toString(),
-      at,
-      link,
-      accountOffers: accountOffers.map((offer) => new AccountOffer(offer.link, offeringService)),
-      mailboxOffers: mailboxOffers.map((offer) => new MailboxOffer(offer, offeringService)),
-    };
-  }
+function serviceOf({ origin, mailboxOffers, ...held }: HeldService): Service {
+  return {
+    ...held,
+    origin: origin.toString(),
+    mailboxOffers: mailboxOffers.map((offer) => new MailboxOffer(offer, origin)),
+  };
 }

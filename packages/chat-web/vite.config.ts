@@ -35,8 +35,8 @@ export default defineConfig(({ command }) => ({
           include: ["test/integration/browser/*.test.ts"],
           testTimeout: 180_000,
           hookTimeout: 60_000,
-          // why: a start is five actions and the readings of the lists as the store grows, all in one worker,
-          // which took 6 seconds on an idle machine and 19 while the other tests of the workspace ran.
+          // why: the actions of a start and the readings of the lists as the store grows all run in one worker,
+          // so what a page shows next can wait on all of them.
           expect: { poll: { timeout: 60_000 } },
         },
       },

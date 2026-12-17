@@ -108,7 +108,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await second.stop()).toBe(0);
   });
 
-  it("keeps the store, the accounts and the mailboxes in the one file that CARRIER_DATABASE names, where the name starts with `file:`", async () => {
+  it("keeps the store and the mailboxes in the one file that CARRIER_DATABASE names, where the name starts with `file:`", async () => {
     const settings = { ...(await settingsAtFreePort()), CARRIER_DATABASE: "file:service.db" };
     const folder = dirname(await makeTemporaryPath());
     expect((await run(main, ["setup"], settings, folder)).code).toBe(0);
@@ -120,7 +120,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const database = new DatabaseSync(join(folder, settings.CARRIER_DATABASE), { readOnly: true });
     onTestFinished(() => database.close());
     const tables = database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
-    expect(tables.map(({ name }) => name)).toEqual(["accounts", "blobs", "mailboxes", "messages"]);
+    expect(tables.map(({ name }) => name)).toEqual(["blobs", "mailboxes", "messages"]);
     expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 1 });
   });
 

@@ -3,11 +3,7 @@ import type { UnixMilliseconds } from "@estoc/schema";
 import { computeCiphertextLink, type MailboxTerms } from "./schemas.ts";
 
 export interface OpenMailbox {
-  readonly request: Link<unknown>;
-  readonly acknowledgement: Link<unknown>;
-  readonly key: Uint8Array;
-  readonly sendId: string;
-  readonly pickupId: string;
+  readonly hexKey: string;
   readonly terms: MailboxTerms;
 }
 
@@ -15,7 +11,7 @@ export interface WaitingCiphertext {
   readonly ciphertext: Uint8Array;
   /**
    * why: drops these bytes wherever they wait at the mailbox, and not the one time they were put, as a
-   * reply to them says that the receiver holds them, however often they came to wait.
+   * reply to them says that the receiver is done with them, however often they came to wait.
    */
   drop(): Promise<void>;
 }
@@ -27,52 +23,41 @@ export interface WaitingCiphertext {
  */
 export interface Mailboxes {
   /**
-   * must: an implementation keeps `mailbox` unless one is kept for its request in one step, so that of
-   * two requests at once only one is kept.
+   * must: an implementation keeps `mailbox` unless one is kept for its key in one step, so that of two
+   * opened at once only one is kept.
    */
-  open(mailbox: OpenMailbox): Promise<OpenMailbox>;
-  mailboxOpenedBy(request: Link<unknown>): Promise<OpenMailbox | undefined>;
-  mailboxNamed(id: string): Promise<OpenMailbox | undefined>;
+  open(mailbox: OpenMailbox): Promise<void>;
+  mailboxWithKey(hexKey: string): Promise<OpenMailbox | undefined>;
   /**
-   * - must: an implementation keeps `ciphertext` waiting at the mailbox `sendId` unless the bytes that
+   * - must: an implementation keeps `ciphertext` waiting at the mailbox of `hexKey` unless the bytes that
    *   wait there and it would come to more than `quotaBytes`, in one step.
    * - must: a ciphertext that waits already waits once, and `put` gives true for it.
    */
   put(
-    sendId: string,
+    hexKey: string,
     ciphertext: Uint8Array,
     limits: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean>;
   /** must: an implementation gives what waits the earliest put first. */
-  waitingCiphertexts(sendId: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]>;
+  waitingCiphertexts(hexKey: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]>;
 }
 
 type HeldMessage = { readonly ciphertext: Uint8Array; readonly at: UnixMilliseconds };
+type MessageQueue = Map<Link<Uint8Array>, HeldMessage>;
 
 export class MemoryMailboxes implements Mailboxes {
-  readonly #byRequest = new Map<Link<unknown>, OpenMailbox>();
-  readonly #byId = new Map<string, OpenMailbox>();
-  readonly #queues = new Map<string, Map<Link<Uint8Array>, HeldMessage>>();
+  readonly #entries = new Map<string, { readonly mailbox: OpenMailbox; readonly queue: MessageQueue }>();
 
-  async open(mailbox: OpenMailbox): Promise<OpenMailbox> {
-    const existingMailbox = this.#byRequest.get(mailbox.request);
-    if (existingMailbox !== undefined) return existingMailbox;
-    this.#byRequest.set(mailbox.request, mailbox);
-    this.#byId.set(mailbox.sendId, mailbox).set(mailbox.pickupId, mailbox);
-    this.#queues.set(mailbox.sendId, new Map());
-    return mailbox;
+  async open(mailbox: OpenMailbox): Promise<void> {
+    if (!this.#entries.has(mailbox.hexKey)) this.#entries.set(mailbox.hexKey, { mailbox, queue: new Map() });
   }
 
-  async mailboxOpenedBy(request: Link<unknown>): Promise<OpenMailbox | undefined> {
-    return this.#byRequest.get(request);
-  }
-
-  async mailboxNamed(id: string): Promise<OpenMailbox | undefined> {
-    return this.#byId.get(id);
+  async mailboxWithKey(hexKey: string): Promise<OpenMailbox | undefined> {
+    return this.#entries.get(hexKey)?.mailbox;
   }
 
   async put(
-    sendId: string,
+    hexKey: string,
     ciphertext: Uint8Array,
     {
       at,
@@ -80,7 +65,7 @@ export class MemoryMailboxes implements Mailboxes {
       quotaBytes,
     }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
-    const queue = this.#removeExpired(sendId, since);
+    const queue = this.#removeExpired(hexKey, since);
     const link = computeCiphertextLink(ciphertext);
     if (queue.has(link)) return true;
     let bytes = ciphertext.length;
@@ -90,14 +75,14 @@ export class MemoryMailboxes implements Mailboxes {
     return true;
   }
 
-  async waitingCiphertexts(sendId: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]> {
-    const queue = this.#removeExpired(sendId, since);
+  async waitingCiphertexts(hexKey: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]> {
+    const queue = this.#removeExpired(hexKey, since);
     return [...queue].map(([link, { ciphertext }]) => ({ ciphertext, drop: async () => void queue.delete(link) }));
   }
 
-  #removeExpired(sendId: string, since: UnixMilliseconds): Map<Link<Uint8Array>, HeldMessage> {
-    const queue = this.#queues.get(sendId);
-    if (queue === undefined) throw new Error(`no mailbox is opened at ${sendId}`);
+  #removeExpired(hexKey: string, since: UnixMilliseconds): MessageQueue {
+    const queue = this.#entries.get(hexKey)?.queue;
+    if (queue === undefined) throw new Error(`no mailbox is opened for the key ${hexKey}`);
     for (const [link, { at }] of queue) if (at < since) queue.delete(link);
     return queue;
   }

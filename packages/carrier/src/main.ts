@@ -9,7 +9,7 @@ import { TableQueryable } from "@estoc/table";
 import { Tasks } from "@estoc/task";
 import { serve } from "./node.ts";
 import { loadCarrier } from "./server.ts";
-import { SqliteAccounts, SqliteMailboxes } from "./sqlite.ts";
+import { SqliteMailboxes } from "./sqlite.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MIB = 1024 * 1024;
@@ -34,13 +34,11 @@ async function start(): Promise<void> {
   // why: SQLite makes a file that is missing, which would be a carrier that is not set up.
   await access(database);
   const backend = new BlobsBackend(nodeDatabase(database));
-  const accounts = new SqliteAccounts(database);
   const mailboxes = new SqliteMailboxes(database);
   const queryable = new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
   const carrier = await loadCarrier({
     origin,
     tasks: new Tasks(queryable, Date.now),
-    accounts,
     mailboxes,
     terms,
   });
@@ -64,7 +62,7 @@ async function start(): Promise<void> {
   );
   const stop = async () => {
     await server.close();
-    for (const file of [backend, accounts, mailboxes]) file.close();
+    for (const file of [backend, mailboxes]) file.close();
   };
   process.once("SIGTERM", stop).once("SIGINT", stop);
   // why: whoever waits for this line can ask it to stop from then on, so it comes once the signals are heard.

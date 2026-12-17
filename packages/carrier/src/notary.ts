@@ -6,10 +6,6 @@ import type { Reading, Task } from "@estoc/task";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
 import { SignTask } from "./sign-task.ts";
 
-/**
- * why: a signature that a task of its makes comes with the batch that records it as written, which is
- * how a carrier tells its own signatures from ones that only came to its store.
- */
 class Notary {
   readonly #actor: Actor;
 

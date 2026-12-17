@@ -19,19 +19,22 @@ signature verifies, is left to verifiers: each works it out from the
 object and the objects it links to, and gives a value, such as a
 `Signature`, that only it can make.
 
-What one program asks of another, and what the other answers, is a
-bundle: an object as the root, and blobs carried with it. Who asks is
+What one program asks of another in objects, and what the other answers,
+is a bundle: an object as the root, and blobs carried with it. Who asks is
 whoever stands behind the root, read with the same verifiers as any
 object, so neither side rests on a session or a credential. The same bundle
-can go over HTTP, through a mailbox, or as a file. Picking up at a mailbox
-rests on a connection: the key of a mailbox does not sign, so whoever picks
-up shows that they hold it by opening what the carrier seals to it, and
-that shows it for that connection alone.
+can go over HTTP, through a mailbox, or as a file.
+
+A mailbox at a carrier is opened and picked up at by its key, not by an
+object. Opening one posts the bytes of the public key, and posting them
+again leaves the mailbox as it is. Picking up rests on a connection: the key
+of a mailbox does not sign, so whoever picks up shows that they hold it by
+opening what the carrier seals to it, and that shows it for that connection
+alone.
 
 A signature does not say when it was made, and whoever holds a bundle can
-send it again. So a request either does no harm when it comes again, as
-opening an account at a carrier does not, or its object holds
-what makes it fresh, such as a nonce.
+send it again. So a request made in an object either does no harm when it
+comes again, or the object holds what makes it fresh, such as a nonce.
 
 ## Packages
 
@@ -112,8 +115,8 @@ semantics written elsewhere could not.
 - `@estoc/mailbox`: where messages to someone can be sent, sealed to the
   receiver's key, and the records of what came in and went out.
 - `@estoc/carrier`: a service that keeps messages for receivers
-  who are not online, reached by its identity, and opening an account
-  there by signing its offer.
+  who are not online, at mailboxes that it opens for anyone, each for a
+  public key, and hands them over to whoever holds the secret key.
 
 ## Development
 

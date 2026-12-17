@@ -24,7 +24,7 @@ export default defineConfig(({ command }) => ({
           environment: "happy-dom",
           include: ["test/integration/*.test.{ts,tsx}"],
           testTimeout: 30_000,
-          // why: what a page shows next waits on a service in another process, which a busy machine takes more
+          // why: what a page shows next waits on a carrier in another process, which a busy machine takes more
           // than the second of the default for.
           expect: { poll: { timeout: 10_000 } },
         },

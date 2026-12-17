@@ -21,7 +21,7 @@ const environment: Options = { transports: [httpTransport] };
 
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
- * request: `send` delivers closures that the store holds, and the actions of the service sign as a Signed
+ * request: `send` delivers closures that the store holds, and `acceptAccountOffer` and `openInbox` sign as a Signed
  * Identity that the store holds, where the store records a Secret Key of the root or of an agent of its
  * current version.
  */

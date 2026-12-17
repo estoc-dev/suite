@@ -27,7 +27,7 @@ interface Page {
 }
 
 // why: the runtime is in a thread of its own, as that of a page is in a worker: the `fetch` and the
-// `WebSocket` that the actions and the trigger reach the service by are then those of Node and not of the DOM
+// `WebSocket` that the actions and the trigger reach the carrier by are then those of Node and not of the DOM
 // that this file runs with.
 function startChatPage(): Page {
   const calls = new ThreadMessageChannel();
@@ -197,7 +197,7 @@ afterEach(() => {
 });
 
 describe("the page of a chat whose store has written no card", () => {
-  it("asks for a name, and shows the name and a link of the card that it makes at the service once it starts", async () => {
+  it("asks for a name, and shows the name and a link of the card that it makes once it starts", async () => {
     const { origin } = await startTestCarrier();
     const page = startChatPage();
     const root = show(page, origin);
@@ -208,7 +208,7 @@ describe("the page of a chat whose store has written no card", () => {
     expect(buttonNamed(root, "Start")).toBeUndefined();
   });
 
-  it("says that the service was not reached and asks for the name again, with no card written", async () => {
+  it("shows an alert when the carrier is not reached, and asks for the name again with no card written", async () => {
     const { origin, stop } = await startTestCarrier();
     await stop();
     const page = startChatPage();

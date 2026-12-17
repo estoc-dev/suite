@@ -270,7 +270,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(outbounds).toMatchObject([{ bundle: { link: note.link } }]);
   });
 
-  it("receives what is posted to a mailbox that a service opened for its store, with no page asking for it, and stops while its channels to the service are open", async () => {
+  it("receives what is posted to a mailbox that a carrier opened for its store, with no page asking for it, and stops while its channels to the carrier are open", async () => {
     const { database, pages } = await makePaths();
     const { signedIdentity } = await writeSignedNote(database);
     const { mailbox, blobs } = await openInboxAt((await startCarrier()).origin, database, signedIdentity.link);

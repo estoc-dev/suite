@@ -5,7 +5,7 @@ import { ed25519 } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
 
 /**
- * why: the Service is fetched before the identity is created, so a service that is not reached or that
+ * why: the Service is fetched before the identity is created, so a carrier that is not reached or that
  * offers no account or no mailbox leaves no identity in the store. A start that fails once the identity
  * is created leaves one that makes no card, and the next start creates another.
  */

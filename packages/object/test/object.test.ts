@@ -7,7 +7,7 @@ import {
   blobsOf,
   CborSequence,
   Closure,
-  checkedObjectOf,
+  checkObject,
   DataObject,
   encodeObject,
   encodeSchema,
@@ -102,7 +102,7 @@ describe("an object", () => {
     const typedLogin = encodeSchema<typeof greeting>(loginDocument);
     const dataWithoutNonce = { audience: "https://app.estoc.dev" };
     // @ts-expect-error: the schema holds `nonce`, which this data leaves out.
-    expect(() => encodeObject(typedLogin, dataWithoutNonce)).toThrow("#/nonce: left out");
+    expect(() => encodeObject(typedLogin, dataWithoutNonce)).toThrow('["nonce"]: left out');
   });
 
   it("takes no link to anything for a field whose link is to one kind, which the compiler checks", () => {
@@ -184,7 +184,7 @@ describe("a tagged object", () => {
   });
 
   it.each(malformed)("is given as malformed, with its blob and why, when checked of a blob %s", (_, blob) => {
-    const malformedObject = checkedObjectOf(blob);
+    const malformedObject = checkObject(blob);
     assert.instanceOf(malformedObject, MalformedObject);
     expect(malformedObject.blob).toBe(blob);
     expect(() => new TaggedObject(blob)).toThrow(malformedObject.reason);
@@ -192,7 +192,7 @@ describe("a tagged object", () => {
 
   it("is given as it is when checked of the blob of one", () => {
     const object = encodeObject(login, greeting);
-    expect(checkedObjectOf(new Blob(object.bytes))).toEqual(new TaggedObject(object));
+    expect(checkObject(new Blob(object.bytes))).toEqual(new TaggedObject(object));
   });
 
   it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
@@ -222,7 +222,7 @@ describe("the tag of an object", () => {
     ["is followed by another item", new Blob(Uint8Array.of(...encodeObject(login, greeting).bytes, 0))],
   ])("starts a blob that is malformed, as what is under it %s", (_, blob) => {
     expect(hasObjectTag(blob)).toBe(true);
-    expect(checkedObjectOf(blob)).toBeInstanceOf(MalformedObject);
+    expect(checkObject(blob)).toBeInstanceOf(MalformedObject);
   });
 
   it.each([...malformed, ["that is the number of the tag under no tag", new Blob(hexToBytes("1a656f663f"))] as const])(

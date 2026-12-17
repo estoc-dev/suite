@@ -168,7 +168,7 @@ describe("an object without a schema to check it", () => {
     [
       "written to the root whose document does not fit",
       objectOf(schemaRoot.link, { title: "Float", fields: { value: { type: "float" } } }),
-      "#/fields/value/type: not one of",
+      '["fields","value","type"]: not one of',
     ],
   ])("has the misfit of the schema root that it names as its schema, %s", async (_, named, reason) => {
     const { schema } = await uncheckedObject(objectOf(named.link, { text: "a note" }), named);

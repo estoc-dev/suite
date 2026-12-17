@@ -1,3 +1,4 @@
+import type { Problem } from "./problem.ts";
 import { encodedOrderOf } from "./set.ts";
 import {
   hasLoneSurrogate,
@@ -61,17 +62,6 @@ export type SchemaDocument = {
  *   comes with another name.
  */
 export const rootText = "Estoc Schema";
-
-export interface Problem {
-  readonly path: readonly string[];
-  readonly message: string;
-}
-
-export function describeProblems(problems: readonly Problem[]): string {
-  return problems
-    .map(({ path, message }) => (path.length === 0 ? message : `#/${path.join("/")}: ${message}`))
-    .join("; ");
-}
 
 const messageOf: { readonly [T in Field["type"]]: (value: Value) => string | undefined } = {
   array: (value) => (Array.isArray(value) ? undefined : "not an array"),

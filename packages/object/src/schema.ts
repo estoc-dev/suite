@@ -1,20 +1,14 @@
-import {
-  describeProblems,
-  type Problem,
-  problemsOfData,
-  problemsOfDocument,
-  rootText,
-  type SchemaDocument,
-} from "./document.ts";
+import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Blob, type Link } from "./link.ts";
 import { DataObject, fieldsWrittenTo, type MisfitObject, misfitOf, TaggedObject } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
+import { describeProblems, type Problem } from "./problem.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
 class SchemaRoot extends Blob {
   readonly title = rootText;
 
-  checkedObjectOf(object: TaggedObject): SchemaObject | MisfitObject {
+  checkObject(object: TaggedObject): SchemaObject | MisfitObject {
     return misfitOf(object, this, problemsOfDocument) ?? new SchemaObject(object);
   }
 
@@ -44,7 +38,7 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
     return [this, schemaRoot];
   }
 
-  checkedObjectOf(object: TaggedObject): DataObject<F> | MisfitObject {
+  checkObject(object: TaggedObject): DataObject<F> | MisfitObject {
     return misfitOf(object, this, (data) => problemsOfData(data, this.fields)) ?? new DataObject(object, this);
   }
 

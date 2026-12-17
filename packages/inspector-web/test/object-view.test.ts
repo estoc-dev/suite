@@ -121,6 +121,17 @@ describe("the view of an object", () => {
         "The data does not fit it: the data of an object read by a schema is a map of its fields.",
       ]);
     });
+
+    it("says under its schema where the value is that no field holds, and still links to what the data links to", async () => {
+      const titleHex = Buffer.from("title").toString("hex");
+      const bytes = Buffer.from(`da656f663f82${linkHex(album.link)}a165${titleHex}82${linkHex(photo.link)}f6`, "hex");
+      const reader = new Map<Link<unknown>, Blob>(album.blobs.map((blob) => [blob.link, blob]));
+      const view = objectView(await inspectObject(new TaggedObject(new Blob(Uint8Array.from(bytes))), reader));
+      expect(textsOf(view, ".head .problem")).toEqual([
+        'The data does not fit it: ["title","1"]: not a value of the fields of an object.',
+      ]);
+      expect(textsOf(view, ".data-links a")).toEqual([photo.link]);
+    });
   });
 
   it("lists no links apart from its fields where the data is read as fields", async () => {
@@ -144,7 +155,7 @@ describe("the view of an object", () => {
   });
 
   it("says above its fields why the page could not read the object as a body", async () => {
-    const error = new Error("the data does not fit its schema: #/text: not a string");
+    const error = new Error('the data does not fit its schema: ["text"]: not a string');
     const view = await viewOf(markdownBodySchema, { text: 7 }, { kind: "unread", as: bodyReading, error });
     expect(textsOf(view, ".reading p")).toEqual(["Not read by this page as the body of a post", error.message]);
     expect(view.querySelector(".rendered")).toBeNull();

@@ -2,7 +2,7 @@ import {
   AbsentBlob,
   type Blob,
   blobAt,
-  checkedObjectOf,
+  checkObject,
   DataObject,
   hasObjectTag,
   type Link,
@@ -52,9 +52,9 @@ export const schemaOf = (inspection: CheckedObject): Schema =>
  * signature verifies, is for the caller to settle.
  */
 export async function inspectObject(object: TaggedObject, reader: Reader): Promise<ObjectInspection> {
-  if (object.descriptor === schemaRoot.link) return schemaRoot.checkedObjectOf(object);
+  if (object.descriptor === schemaRoot.link) return schemaRoot.checkObject(object);
   const schema = await readSchema(object.descriptor, reader);
-  return schema instanceof SchemaObject ? schema.checkedObjectOf(object) : new UncheckedObject(object, schema);
+  return schema instanceof SchemaObject ? schema.checkObject(object) : new UncheckedObject(object, schema);
 }
 
 async function readSchema(
@@ -63,14 +63,14 @@ async function readSchema(
 ): Promise<SchemaObject | UncheckedObject["schema"]> {
   const blob = await blobAt(reader, descriptor);
   if (blob === undefined) return new AbsentBlob(descriptor);
-  const object = checkedObjectOf(blob);
-  return object instanceof MalformedObject ? object : schemaRoot.checkedObjectOf(object);
+  const object = checkObject(blob);
+  return object instanceof MalformedObject ? object : schemaRoot.checkObject(object);
 }
 
 export async function inspectLink(link: Link<unknown>, reader: Reader): Promise<LinkInspection> {
   const blob = await blobAt(reader, link);
   if (blob === undefined) return new AbsentBlob(link);
   if (!hasObjectTag(blob)) return blob;
-  const object = checkedObjectOf(blob);
+  const object = checkObject(blob);
   return object instanceof MalformedObject ? object : inspectObject(object, reader);
 }

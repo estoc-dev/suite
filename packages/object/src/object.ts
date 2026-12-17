@@ -1,10 +1,10 @@
 import { type CborValue, startsWithTag } from "./cbor.ts";
-import { describeProblems, type Problem } from "./document.ts";
 import { Blob, type Link } from "./link.ts";
 import { DecodedObject, objectFormat, readFields } from "./object-format.ts";
+import { describeProblems, type Problem } from "./problem.ts";
 import type { Schema, SchemaObject } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
-import { objectTag } from "./value-encoding.ts";
+import { objectTag, UnreadableData } from "./value-encoding.ts";
 
 let fieldsOfObject: (object: TaggedObject) => ValueMap;
 
@@ -86,7 +86,8 @@ export function misfitOf(
   try {
     data = fieldsWrittenTo(schema, object);
   } catch (error) {
-    return new MisfitObject(object, schema, undefined, [{ path: [], message: reasonOf(error) }]);
+    const problem = error instanceof UnreadableData ? error.problem : { path: [], message: reasonOf(error) };
+    return new MisfitObject(object, schema, undefined, [problem]);
   }
   const problems = Array.from(problemsOf(data));
   return problems.length === 0 ? undefined : new MisfitObject(object, schema, data, problems);
@@ -94,7 +95,7 @@ export function misfitOf(
 
 export const hasObjectTag = (blob: Blob): boolean => startsWithTag(blob.bytes, objectTag);
 
-export function checkedObjectOf(blob: Blob): TaggedObject | MalformedObject {
+export function checkObject(blob: Blob): TaggedObject | MalformedObject {
   try {
     return new TaggedObject(blob);
   } catch (error) {
@@ -103,7 +104,7 @@ export function checkedObjectOf(blob: Blob): TaggedObject | MalformedObject {
 }
 
 export function taggedObjectOf(blob: Blob): TaggedObject | undefined {
-  const object = checkedObjectOf(blob);
+  const object = checkObject(blob);
   return object instanceof TaggedObject ? object : undefined;
 }
 
@@ -174,7 +175,7 @@ export async function readObjectNaming<F extends ValueMap>(
 export function objectFitting<F extends ValueMap>(blob: Blob, schema: SchemaObject<F>): DataObject<F> | undefined {
   const object = taggedObjectOf(blob);
   if (object === undefined) return undefined;
-  const checkedObject = schema.checkedObjectOf(object);
+  const checkedObject = schema.checkObject(object);
   return checkedObject instanceof DataObject ? checkedObject : undefined;
 }
 

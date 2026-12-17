@@ -41,7 +41,7 @@ describe.each<[string, Field, readonly Value[], readonly Value[]]>([
   });
 
   it.each(refused.map(named))("does not take %s", (_, value) => {
-    expect(() => holder.validate({ value })).toThrow("#/value: ");
+    expect(() => holder.validate({ value })).toThrow('["value"]: ');
   });
 });
 
@@ -51,7 +51,7 @@ describe.each([
 ])("%s", (_, holding) => {
   it("says which of its items does not fit", () => {
     const holder = schema("Holder", { counts: holding(integer) });
-    expect(() => holder.validate({ counts: [1, "2"] })).toThrow("#/counts/1: not an integer");
+    expect(() => holder.validate({ counts: [1, "2"] })).toThrow('["counts","1"]: not an integer');
   });
 
   it("says every item that does not fit, however many they are", () => {
@@ -149,27 +149,27 @@ describe("the data of an object", () => {
   });
 
   it("does not fit with a field left out that is not optional", () => {
-    expect(() => note.validate({ text: "" })).toThrow("#/at: left out");
+    expect(() => note.validate({ text: "" })).toThrow('["at"]: left out');
   });
 
   it("does not fit with a member that is no field", () => {
-    expect(() => note.validate({ text: "", at: 0, more: 1 })).toThrow("#/more: not a field of the schema");
+    expect(() => note.validate({ text: "", at: 0, more: 1 })).toThrow('["more"]: not a field of the schema');
   });
 
   it("does not fit with an optional field that holds another type", () => {
-    expect(() => note.validate({ text: "", at: 0, isDraft: 0 })).toThrow("#/isDraft: not a boolean");
+    expect(() => note.validate({ text: "", at: 0, isDraft: 0 })).toThrow('["isDraft"]: not a boolean');
   });
 
   it("is told everything that does not fit, each member that is no field and then the fields in the order the schema lists them", () => {
     expect(() => note.validate({ text: 1, more: 1 })).toThrow(
-      "#/more: not a field of the schema; #/at: left out; #/text: not a string",
+      '["more"]: not a field of the schema; ["at"]: left out; ["text"]: not a string',
     );
   });
 });
 
 test("a name every object inherits is a field or a member only where it is written", () => {
   const note = schema("Note", { text: string });
-  expect(() => note.validate({ text: "", constructor: "" })).toThrow("#/constructor: not a field");
+  expect(() => note.validate({ text: "", constructor: "" })).toThrow('["constructor"]: not a field');
   const named = schema("Named", { constructor: string });
-  expect(() => named.validate({})).toThrow("#/constructor: left out");
+  expect(() => named.validate({})).toThrow('["constructor"]: left out');
 });

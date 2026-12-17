@@ -4,7 +4,6 @@ export {
   type Field,
   type Item,
   itemsOf,
-  type Problem,
   rootText,
   type SchemaDocument,
   typeNameOf,
@@ -15,7 +14,7 @@ export {
   AbsentBlob,
   blobAt,
   blobsOf,
-  checkedObjectOf,
+  checkObject,
   DataObject,
   encodeObject,
   hasObjectTag,
@@ -31,6 +30,7 @@ export {
   taggedObjectOf,
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";
+export type { Problem } from "./problem.ts";
 export { encodeSchema, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
 export {

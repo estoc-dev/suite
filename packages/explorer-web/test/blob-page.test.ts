@@ -78,7 +78,7 @@ describe("the reading of a blob", () => {
     const expectedReading = {
       kind: "unread",
       as: bodyReading,
-      error: new Error("the data does not fit its schema: #/text: not a string"),
+      error: new Error('the data does not fit its schema: ["text"]: not a string'),
     };
     expect(await readingAt(misfit, markdownBodySchema.blobs)).toEqual(expectedReading);
     expect(await readingAt(misfit)).toEqual(expectedReading);

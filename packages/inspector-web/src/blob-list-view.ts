@@ -1,5 +1,5 @@
 import { isObjectInspection, type LinkInspection, schemaOf, UncheckedObject } from "@estoc/inspector";
-import { AbsentBlob, type Link, MalformedObject } from "@estoc/object";
+import { AbsentBlob, type Link, MalformedObject, MisfitObject } from "@estoc/object";
 import type { ListedBlob } from "./blob-list.ts";
 import { type Child, h, muted } from "./dom.ts";
 import { linkView } from "./link-view.ts";
@@ -21,7 +21,12 @@ function summaryOf(inspection: LinkInspection): Child {
       ),
     ];
   const { title, link } = schemaOf(inspection);
-  return [h("span", { class: "title" }, title), " ", linkView(link)];
+  return [
+    h("span", { class: "title" }, title),
+    " ",
+    linkView(link),
+    inspection instanceof MisfitObject && muted(", which its data does not fit"),
+  ];
 }
 
 function blobView({ blob, inspection, isRoot, isReachedFromRoot }: ListedBlob, isShown: boolean): HTMLElement {

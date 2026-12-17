@@ -2,6 +2,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { cdeEncodeOptions, encode, Tag } from "cbor2";
 import { CborMap, type CborValue } from "./cbor.ts";
 import { digestOf, type Link } from "./link.ts";
+import { describeProblems, type Problem } from "./problem.ts";
 import { hasLoneSurrogate, isInteger, isMap, LinkValue, type Value, type ValueMap } from "./value.ts";
 
 // why: "eof?" in ASCII, so that the bytes of every object this package writes start with the name of the format.
@@ -47,21 +48,38 @@ export function linkOf(digest: unknown): Link<unknown> {
   return `sha256:${bytesToHex(digest)}` as const;
 }
 
-function dataValueOf(value: CborValue): Value {
+export class UnreadableData extends Error {
+  readonly problem: Problem;
+
+  constructor(problem: Problem, options?: ErrorOptions) {
+    super(describeProblems([problem]), options);
+    this.problem = problem;
+  }
+}
+
+function dataValueOf(value: CborValue, path: Problem["path"]): Value {
+  if (Array.isArray(value)) return value.map((item, index) => dataValueOf(item, [...path, String(index)]));
+  if (value instanceof CborMap) return dataMapOf(value, path);
+  try {
+    return singleValueOf(value);
+  } catch (cause) {
+    throw new UnreadableData({ path, message: cause instanceof Error ? cause.message : String(cause) }, { cause });
+  }
+}
+
+function singleValueOf(value: CborValue): Value {
   if (typeof value === "boolean" || typeof value === "string" || value instanceof Uint8Array) return value;
   if (typeof value === "number" || typeof value === "bigint") return integerOf(value);
-  if (Array.isArray(value)) return value.map(dataValueOf);
-  if (value instanceof CborMap) return dataMapOf(value);
   if (value instanceof Tag && value.tag === linkTag) return new LinkValue(linkOf(value.contents));
   if (value instanceof Tag) throw new Error("the fields of an object hold no tag but that of a link");
   throw new Error("not a value of the fields of an object");
 }
 
-export function dataMapOf(map: CborMap): ValueMap {
+export function dataMapOf(map: CborMap, path: Problem["path"] = []): ValueMap {
   return Object.fromEntries(
     map.entries.map(([key, value]) => {
-      if (typeof key !== "string") throw new Error("the keys of a map are strings");
-      return [key, dataValueOf(value)];
+      if (typeof key !== "string") throw new UnreadableData({ path, message: "the keys of a map are strings" });
+      return [key, dataValueOf(value, [...path, key])];
     }),
   );
 }

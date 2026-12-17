@@ -230,7 +230,7 @@ describe("the view of a blob", () => {
     const view = await viewOf(markdownBodySchema, { text: 7 });
     expect(textsOf(view, ".reading p")).toEqual([
       "Not read by this page as the body of a post",
-      "the data does not fit its schema: #/text: not a string",
+      'the data does not fit its schema: ["text"]: not a string',
     ]);
     expect(view.querySelector(".rendered")).toBeNull();
     expect(partsOf(view)).toEqual(["head", "reading", "fields"]);

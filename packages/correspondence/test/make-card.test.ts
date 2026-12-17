@@ -16,8 +16,8 @@ import {
   tasksOver,
 } from "./fixtures.ts";
 
-const aliceKey = secretKey(1);
-const alice = await publish(aliceKey.signer, { at: 0 });
+const [aliceKey, bobKey] = [secretKey(1), secretKey(2)];
+const [alice, bob] = [await publish(aliceKey.signer, { at: 0 }), await publish(bobKey.signer, { at: 0 })];
 const mailbox = mailboxNamed("alice");
 const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(mailbox.link) };
 
@@ -86,6 +86,22 @@ describe("Make Card", () => {
     const queryable = await aliceQueryable();
     const revision = await revisionOf(queryable);
     await expect(perform(tasksOver(queryable), makeCard, request)).rejects.toThrow(mailbox.link);
+    expect(await revisionOf(queryable)).toBe(revision);
+  });
+
+  it("gives another Signature by the actor at a mailbox that a card the store made of the actor names", async () => {
+    const queryable = await aliceQueryable(mailbox);
+    const first = (await perform(tasksOver(queryable), makeCard, request)).result.data.card.link;
+    const { result } = await perform(tasksOver(queryable), makeCard, { ...request, name: "Alice at home" });
+    expect(result.data.card.link).not.toBe(first);
+  });
+
+  it("fails for a mailbox that a card the store made of another identity names, and writes nothing", async () => {
+    const queryable = await aliceQueryable(bob, mailbox);
+    await recordSecretKey(queryable.store, bobKey);
+    await perform(tasksOver(queryable), makeCard, { ...request, actor: new LinkValue(bob.link), name: "Bob" });
+    const revision = await revisionOf(queryable);
+    await expect(perform(tasksOver(queryable), makeCard, request)).rejects.toThrow(bob.identity.identifier);
     expect(await revisionOf(queryable)).toBe(revision);
   });
 

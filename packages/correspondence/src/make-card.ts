@@ -6,6 +6,7 @@ import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { MakeCardTask } from "./make-card-task.ts";
 
+/** must: the function table of the queryable holds the `peopleFunctions` of `@estoc/people`. */
 export const makeCard = actionOver(
   schema("Make Card", {
     actor: link<DataObject<SignedIdentityData>>(),

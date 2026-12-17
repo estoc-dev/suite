@@ -23,6 +23,7 @@ import {
   identityKit,
   isSameKey,
   type Signature,
+  type SignatureData,
   type SignedIdentityObject,
   type Signer,
   SoftwareSigner,
@@ -108,8 +109,8 @@ describe("a signature", () => {
     await expect(verifySignature(blobOf(signature))).rejects.toThrow(/no blob is given/);
   });
 
-  it.each<[string, (fields: ValueMap) => ValueMap]>([
-    ["its signature in hex, which is a string", (f) => ({ ...f, signature: bytesToHex(f.signature as Uint8Array) })],
+  it.each<[string, (fields: SignatureData) => ValueMap]>([
+    ["its signature in hex, which is a string", (f) => ({ ...f, signature: bytesToHex(f.signature) })],
     ["its object named by the bytes of its hash, which are no link", (f) => ({ ...f, object: digestOf(hello.link) })],
     ["its object's link as a bare string", (f) => ({ ...f, object: hello.link })],
     ["a field besides signedIdentity, object and signature", (f) => ({ ...f, role: "buyer" })],
@@ -125,9 +126,8 @@ describe("a signature", () => {
     ],
   ])("is refused with %s", async (_, change) => {
     const signature = await sign(hello, signer(ed25519));
-    await expect(async () =>
-      verifySignature(encodeSignature(signature, change(dataOf(signature))), identityOf(signature)),
-    ).rejects.toThrow();
+    const fields = new DataObject(new TaggedObject(blobOf(signature)), signatureSchema).data;
+    await expect(verifySignature(encodeSignature(signature, change(fields)), identityOf(signature))).rejects.toThrow();
   });
 
   it.each<[string, (signature: Signature) => Blob]>([

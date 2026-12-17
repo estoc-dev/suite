@@ -247,8 +247,10 @@ describe("encoding", () => {
     ["a Map", new Map([["a", 1]])],
     ["an object inside data", new ObjectValue(descriptor, {})],
   ])("refuses %s", (_, value) => {
-    expect(() => encodeFields({ v: value as Value })).toThrow();
-    expect(() => encodeFields({ v: [{ nested: value as Value }] })).toThrow();
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can give a value that is no `Value`.
+    const invalidValue = value as Value;
+    expect(() => encodeFields({ v: invalidValue })).toThrow();
+    expect(() => encodeFields({ v: [{ nested: invalidValue }] })).toThrow();
   });
 
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
@@ -264,7 +266,8 @@ describe("encoding", () => {
   });
 
   it("refuses a link that is not one", () => {
-    expect(() => new LinkValue("sha256:ABC" as Link<unknown>)).toThrow();
+    expect(() => new LinkValue("sha256:ABC")).toThrow();
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can give text that is no link.
     expect(() => objectFormat.encode(new ObjectValue("note" as Link<unknown>, {}))).toThrow();
   });
 });

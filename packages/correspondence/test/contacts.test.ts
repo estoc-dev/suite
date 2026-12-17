@@ -120,6 +120,7 @@ describe("the contacts of a store", () => {
   it("list no card whose Card links under mailbox to what is not a Mailbox, beside one that links to a Mailbox", async () => {
     const misfit = encodeObject(cardSchema, {
       name: "Alice",
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a card written elsewhere can link under mailbox to an object of another schema.
       mailbox: new LinkValue(alice.link as Link<never>),
       at: 0,
     });

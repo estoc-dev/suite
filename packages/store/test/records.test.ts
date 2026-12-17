@@ -1,4 +1,4 @@
-import { Blob, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, RefusedBatch, recordSchema, Store, sendableBlobs } from "../src/index.ts";
@@ -11,8 +11,7 @@ const card = (name: string) => encodeObject(cardSchema, { name });
 const taken = (of: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(takenSchema, { card: new LinkValue(of.link), at });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
-const recordOf = (statement: { readonly link: Link<unknown> }) =>
-  encodeObject(recordSchema, { object: new LinkValue(statement.link as Link<DataObject>) });
+const recordOf = (statement: TaggedObject) => encodeObject(recordSchema, { object: new LinkValue(statement.link) });
 const batchOf = (statements: readonly DataObject[], blobs: readonly Blob[] = []) => ({
   statements: statements.map(({ link }) => link),
   blobs: [...statements, ...blobs],

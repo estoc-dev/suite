@@ -31,17 +31,5 @@
         "organizeImports": "on"
       }
     }
-  },
-  "overrides": [
-    {
-      "includes": ["packages/*/test/**"],
-      "linter": {
-        "rules": {
-          "nursery": {
-            "noUnsafeTypeAssertion": "off"
-          }
-        }
-      }
-    }
-  ]
+  }
 }

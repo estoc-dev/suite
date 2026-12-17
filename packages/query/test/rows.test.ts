@@ -1038,9 +1038,7 @@ describe("rows read that hold an index", () => {
   const momentAt = (at: number) => encodeObject(moment, { at });
   const [first, second, third] = [momentAt(1), momentAt(2), momentAt(3)];
   const orderedRowOf = (index: number, { link }: DataObject<DataOf<typeof moment>>) =>
-    encodeObject(orderedRowSchema, { index, row: new LinkValue(link) }) as DataObject<
-      OrderedRowData<DataOf<typeof moment>>
-    >;
+    encodeObject(orderedRowSchema, { index, row: new LinkValue(link) });
 
   it("are put in the order of their indexes, and the rows read are left as they came", () => {
     const read = [orderedRowOf(2, third), orderedRowOf(0, first), orderedRowOf(1, second)];

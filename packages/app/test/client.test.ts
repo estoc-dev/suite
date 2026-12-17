@@ -331,6 +331,7 @@ describe("a client of a runtime", () => {
     await queryable.store.commit({ roots: [misfit.link], blobs: [misfit] });
     const client = clientOf(queryable);
     expect((await client.schemas(0, 10)).links).toEqual([misfit.link, noteSchema.link].sort());
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a link read from data can name an object that does not fit the schema of schemas.
     await expect(client.objectsOf(misfit.link as Link<SchemaObject>, 0, 10)).rejects.toThrow(
       "the data does not fit its schema",
     );
@@ -363,6 +364,7 @@ describe("a client of a runtime", () => {
   it("is refused the objects of a schema that the runtime gives no blob for, or that is no schema object", async () => {
     const client = clientOf(await queryableOfNote());
     await expect(client.objectsOf(schema("Unused", {}).link, 0, 10)).rejects.toThrow("no blob is given for");
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a link read from data can name an object that is no schema object.
     await expect(client.objectsOf(schemaRoot.link as Link<SchemaObject>, 0, 10)).rejects.toThrow();
   });
 

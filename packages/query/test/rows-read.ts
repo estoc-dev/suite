@@ -146,6 +146,7 @@ const parcelOfReceipt = schema("Parcel Of Receipt", { parcel: link<Parcel>() });
 const receipts = heldBlobs.rowsOf(receipt);
 
 const receiptOf = ({ link }: { readonly link: Link<unknown> }, at: number) =>
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: some receipts here link under parcel to a blob that is no parcel, as one written elsewhere can.
   encodeObject(receipt, { parcel: new LinkValue(link as Link<Parcel>), at });
 
 const joinedRowOf = (left: DataObject, right: { readonly link: Link<unknown> }) =>

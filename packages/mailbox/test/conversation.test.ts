@@ -3,6 +3,7 @@ import { type DataObject, encodeObject, type Link, LinkValue, readObject, readOb
 import {
   ascending,
   FunctionTable,
+  heldBlobs,
   NamedFunction,
   type Queryable,
   QueryableSnapshot,
@@ -14,7 +15,7 @@ import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { heldLinksIn, recordedStatementsIn } from "../../query/test/links-read.ts";
+import { heldLinksIn } from "../../query/test/links-read.ts";
 import { type Inbox, type MailboxData, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 
@@ -221,16 +222,14 @@ describe("a conversation", () => {
 
     // why: the copy writes its own Records, so those of Alice's store are left out of what it is given.
     const copy = newQueryable();
-    const statements = await recordedStatementsIn(alice.queryable);
-    const written = new Set<Link<unknown>>(
-      statements.flatMap((statement) => [
-        statement,
-        encodeObject(recordSchema, { object: new LinkValue(statement as Link<DataObject>) }).link,
-      ]),
+    const records = await new QueryableSnapshot(alice.queryable, await alice.queryable.store.snapshot()).rowsOf(
+      heldBlobs.rowsOf(recordSchema),
     );
+    const statements = records.map(({ data }) => data.object.link).sort();
+    const written = new Set<Link<unknown>>([...statements, ...records.map(({ link }) => link)]);
     const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));
-    const heldBlobs = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
-    await copy.store.commit({ roots: heldLinks, blobs: heldBlobs.filter((blob) => blob !== undefined) });
+    const blobsToCopy = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
+    await copy.store.commit({ roots: heldLinks, blobs: blobsToCopy.filter((blob) => blob !== undefined) });
     for (const statement of [...statements, ...statements].reverse()) {
       const blob = await alice.queryable.store.get(statement);
       assert.exists(blob);

@@ -160,6 +160,7 @@ describe("a backend of blobs with a derived database, each in a file", () => {
     open(): SqliteConnection {
       const connection = new DatabaseSync(this.name);
       const run = (statement: string, values: readonly SqliteValue[]) =>
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: an integer comes back as a bigint only from a statement set to read them so.
         connection.prepare(statement).all(...values) as Record<string, SqliteValue>[];
       return {
         run,
@@ -169,6 +170,7 @@ describe("a backend of blobs with a derived database, each in a file", () => {
           run("ATTACH DATABASE ? AS ?", [database?.name ?? ":memory:", schemaName]);
         },
         defineFunctionNamed(name, resultOf) {
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: an integer comes to the function as a bigint only where it is told to take them so.
           connection.function(name, { varargs: true }, (...values) => resultOf(values as SqliteValue[]));
         },
         get isInTransaction() {

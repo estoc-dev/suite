@@ -1,7 +1,7 @@
 import { Blob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { type BlobsBackend, blobsAtRevision } from "../src/index.ts";
-import { runOn } from "../src/sqlite.ts";
+import { readLink, runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 export const blobsOf = (...texts: string[]): Blob[] => texts.map(utf8);
@@ -11,7 +11,7 @@ export const sortedLinksOf = (blobs: readonly Blob[]) => blobs.map(({ link }) =>
 export async function sortedLinksIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
   const blobs = blobsAtRevision(revision ?? (await backend.revision()));
   return runOn(backend.connection, blobs)
-    .map(({ link }) => link as Link<unknown>)
+    .map(({ link }) => readLink(link))
     .sort();
 }
 

@@ -48,8 +48,10 @@ describe("GenerateKeyTask", () => {
     const queryable = newQueryable();
     const key = await keysOver(queryable).generate(ed25519);
     const statements = await recordedStatementsIn(queryable);
-    expect(statements).toHaveLength(1);
-    const { data } = await readObject(queryable.store, statements[0] as Link<unknown>, secretKeys.schema);
+    const [statement, ...others] = statements;
+    assert.exists(statement);
+    expect(others).toEqual([]);
+    const { data } = await readObject(queryable.store, statement, secretKeys.schema);
     expect(data.key.link).toBe(key.link);
     expect(await queryable.store.get(data.secret.link)).toBeDefined();
   });

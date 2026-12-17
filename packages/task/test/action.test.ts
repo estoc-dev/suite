@@ -26,7 +26,7 @@ async function cardNamesIn(snapshot: QueryableSnapshot): Promise<string[]> {
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
-const OtherRealmPromise = runInNewContext("Promise") as PromiseConstructor;
+const OtherRealmPromise: PromiseConstructor = runInNewContext("Promise");
 
 const noBatchAfterAnswer = "a task run after the action answered proposes no batch";
 

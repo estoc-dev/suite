@@ -203,15 +203,9 @@ describe("a signed identity", () => {
     await expect(readSignedFrom(writtenSigned(await signedBy(signer(ed25519))))).rejects.toThrow(/no blob is given/);
   });
 
-  it.each<[string, (fields: ValueMap) => ValueMap]>([
+  it.each<[string, (fields: SignedIdentityData) => ValueMap]>([
     ["a field besides identity and signature", (fields) => ({ ...fields, at: 0 })],
-    [
-      "its signature in hex, which is a string",
-      ({ signature, ...fields }) => {
-        assert.instanceOf(signature, Uint8Array);
-        return { ...fields, signature: bytesToHex(signature) };
-      },
-    ],
+    ["its signature in hex, which is a string", (fields) => ({ ...fields, signature: bytesToHex(fields.signature) })],
     ["no signature", ({ signature: _, ...fields }) => fields],
   ])("is refused with %s", async (_, change) => {
     const identity = identities.encode(key(ed25519), { at: 0 });

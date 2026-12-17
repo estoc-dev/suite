@@ -42,7 +42,7 @@ export class Grouping<out F extends ValueMap = ValueMap> {
    */
   rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<F>) => C): ClassOf<C> {
     const membersGiven = membersGivenOf(rowsKeptBy(new RowsOfGroup(this)));
-    // why: the members are those given of a group, which are of the class of `C` or narrower.
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the members are those given of a group, which are of the class of `C` or narrower.
     return collectionLike(membersGiven, new RowsOfEachGroup(this, membersGiven)) as ClassOf<C>;
   }
 }

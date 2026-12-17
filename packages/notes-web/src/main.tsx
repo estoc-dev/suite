@@ -7,4 +7,6 @@ import { NotesView } from "./notes-view.tsx";
 const worker = new ServingWorker(new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
 // why: the page does not wait for the worker to open the store, as what is sent before that waits in the port.
 const client = new Client(callsChannel(worker));
-render(() => <NotesView source={client} />, document.querySelector("#app") as HTMLElement);
+const app = document.querySelector("#app");
+if (app === null) throw new Error("the page holds no element #app");
+render(() => <NotesView source={client} />, app);

@@ -61,6 +61,7 @@ function channelOfSocket(socket: Socket, isRequestingSigns: boolean): Channel {
       socket.addEventListener("message", ({ data }) => {
         isAwaitingSign = false;
         // why: `instanceof ArrayBuffer` is false of what a socket of another window brings, so text is told by its type.
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the socket is set to bring bytes as an `ArrayBuffer`.
         if (typeof data !== "string") return onMessage(new Uint8Array(data as ArrayBuffer));
         if (data === SIGN) return;
         if (data === SIGN_REQUEST) return socket.send(SIGN);

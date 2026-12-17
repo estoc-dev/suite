@@ -8,7 +8,6 @@ const worker = new ServingWorker(new Worker(new URL("./worker.ts", import.meta.u
 // why: the page does not wait for the worker to open the store, as what is sent before that waits in the port.
 const client = new Client(callsChannel(worker));
 const growth = new Growth(growthChannel(worker));
-render(
-  () => <ChatView source={client} growth={growth} serviceOrigin={MAILBOX_SERVICE_ORIGIN} />,
-  document.querySelector("#app") as HTMLElement,
-);
+const app = document.querySelector("#app");
+if (app === null) throw new Error("the page holds no element #app");
+render(() => <ChatView source={client} growth={growth} serviceOrigin={MAILBOX_SERVICE_ORIGIN} />, app);

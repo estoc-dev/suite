@@ -69,7 +69,7 @@ export class FunctionTable {
       throw new Error(
         `rows of ${rows.title} are given by the function named ${name}, and the table of functions holds none`,
       );
-    // why: two schemas of one link are one schema, which the compiler cannot tell.
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: two schemas of one link are one schema, which the compiler cannot tell.
     return namedFunction as NamedFunction<F>;
   }
 }

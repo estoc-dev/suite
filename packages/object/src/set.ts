@@ -10,7 +10,9 @@ declare const marksSet: unique symbol;
  */
 export type SetValue<T> = readonly T[] & { readonly [marksSet]: true };
 
-function encodeItem<T extends Value>(item: T): [item: T, value: undefined, bytes: Uint8Array] {
+type EncodedItem<T> = [item: T, value: undefined, bytes: Uint8Array];
+
+function encodeItem<T extends Value>(item: T): EncodedItem<T> {
   return [item, undefined, encodeValue(item)];
 }
 
@@ -24,10 +26,11 @@ export function encodedOrderOf(a: Value, b: Value): number {
 }
 
 export function setOf<T extends Value>(items: Iterable<T>): SetValue<T> {
-  const encodedItems = Array.from(items, encodeItem).sort(sortCoreDeterministic);
-  const uniqueItems = encodedItems.filter(
-    (encodedItem, at) =>
-      at === 0 || sortCoreDeterministic(encodedItems[at - 1] as (typeof encodedItems)[number], encodedItem) !== 0,
-  );
+  const uniqueItems: EncodedItem<T>[] = [];
+  for (const encodedItem of Array.from(items, encodeItem).sort(sortCoreDeterministic)) {
+    const last = uniqueItems.at(-1);
+    if (last === undefined || sortCoreDeterministic(last, encodedItem) !== 0) uniqueItems.push(encodedItem);
+  }
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the items are put in order here, which is what the mark tells.
   return uniqueItems.map(([item]) => item) as readonly T[] as SetValue<T>;
 }

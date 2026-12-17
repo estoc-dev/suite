@@ -23,6 +23,7 @@ function isLinkTag(value: CborValue): value is Tag & { readonly tag: typeof link
 
 function* parseLinks(value: CborValue): Generator<Link<unknown>> {
   if (isLinkTag(value)) yield linkOf(value.contents);
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: cbor2 gives the contents of a tag as unknown, which is a `CborValue` it decoded.
   else if (value instanceof Tag) yield* parseLinks(value.contents as CborValue);
   else if (Array.isArray(value)) for (const item of value) yield* parseLinks(item);
   else if (value instanceof CborMap)

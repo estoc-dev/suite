@@ -212,8 +212,7 @@ export const rowsWhere = <F extends ValueMap>(rows: Rows<F>, field: string, valu
   rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value)));
 
 export const rowsUnion = <C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> =>
-  // why: each collection put together is of the class of `C` or narrower, and so is the class common to them,
-  // which the types do not work out.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: each collection put together is of the class of `C` or narrower, and so is the class common to them, which the types do not work out.
   collectionPutTogether(rows) as ClassOf<C>;
 
 export const rowsWithin = <F extends ValueMap>(rows: Rows<F>, field: string, start: number, end: number): Rows<F> =>

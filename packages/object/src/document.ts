@@ -1,5 +1,14 @@
 import { encodedOrderOf } from "./set.ts";
-import { hasLoneSurrogate, isInteger, isValueMap, LinkValue, memberOf, type Value, type ValueMap } from "./value.ts";
+import {
+  hasLoneSurrogate,
+  isInteger,
+  isValueList,
+  isValueMap,
+  LinkValue,
+  memberOf,
+  type Value,
+  type ValueMap,
+} from "./value.ts";
 
 const itemTypes = ["link", "bytes", "integer", "string", "boolean"] as const;
 
@@ -77,10 +86,9 @@ function* problemsAt(value: Value, type: Field, path: string): Generator<string>
   const problem = problemOf[type.type](value);
   const itemType = itemsOf(type);
   if (problem !== undefined) yield `${path}: ${problem}`;
-  else if (itemType !== undefined) {
-    const items = value as readonly Value[];
-    for (const [index, item] of items.entries()) yield* problemsAt(item, itemType, `${path}/${index}`);
-    if (type.type === "set") yield* problemsOfOrder(items, itemType, path);
+  else if (itemType !== undefined && isValueList(value)) {
+    for (const [index, item] of value.entries()) yield* problemsAt(item, itemType, `${path}/${index}`);
+    if (type.type === "set") yield* problemsOfOrder(value, itemType, path);
   }
 }
 

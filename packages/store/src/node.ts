@@ -33,7 +33,7 @@ class NodeConnection implements SqliteConnection {
   }
 
   run(statement: string, values: readonly SqliteValue[]): Record<string, SqliteValue>[] {
-    // why: an integer comes back as a bigint only from a statement set to read them so.
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: an integer comes back as a bigint only from a statement set to read them so.
     return this.#database.prepare(statement).all(...values) as Record<string, SqliteValue>[];
   }
 
@@ -44,7 +44,7 @@ class NodeConnection implements SqliteConnection {
   }
 
   defineFunctionNamed(name: string, resultOf: (values: readonly SqliteValue[]) => SqliteValue): void {
-    // why: an integer comes to the function as a bigint only where it is told to take them so.
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: an integer comes to the function as a bigint only where it is told to take them so.
     this.#database.function(name, { varargs: true }, (...values) => resultOf(values as SqliteValue[]));
   }
 

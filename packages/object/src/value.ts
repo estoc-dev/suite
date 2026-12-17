@@ -22,6 +22,7 @@ class UntypedLinkValue {
  */
 export type LinkValue<T> = UntypedLinkValue & { readonly link: Link<T> };
 
+// biome-ignore lint/nursery/noUnsafeTypeAssertion: the class takes no type parameter, so its constructor is given the one of `LinkValue<T>`.
 export const LinkValue = UntypedLinkValue as new <T>(link: Link<T>) => LinkValue<T>;
 
 export class ObjectValue {
@@ -43,6 +44,10 @@ export type Value = boolean | number | string | Uint8Array | readonly Value[] | 
 export function isMap(value: object): value is ValueMap {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
+}
+
+export function isValueList(value: Value): value is readonly Value[] {
+  return Array.isArray(value);
 }
 
 export function isValueMap(value: Value): value is ValueMap {

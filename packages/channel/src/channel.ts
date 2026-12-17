@@ -93,6 +93,7 @@ function portCarrier(port: MessagePort): Carrier {
     },
     listen(onMessage, onClose) {
       port.addEventListener("message", ({ data }) => {
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: the other end of the port sends bytes, or null as it closes.
         if (data !== null) return onMessage(data as Uint8Array);
         port.close();
         onClose();
@@ -177,6 +178,7 @@ export function serveWorkerChannels(
 ): void {
   const servicesByName = new Map(services);
   scope.addEventListener("message", (event) => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the scope is a worker, to which `ServingWorker` sends named ports.
     const { name, port } = (event as MessageEvent<NamedPort>).data;
     const channel = portChannel(port);
     // why: a channel whose service ended, or whose name has none, is left with no receiver at this end,

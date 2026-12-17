@@ -1,4 +1,4 @@
-import { type Item, itemsOf, type Link, LinkValue, type SchemaObject, type Value } from "@estoc/object";
+import { type Item, isValueList, itemsOf, type Link, LinkValue, type SchemaObject, type Value } from "@estoc/object";
 import { fieldOf } from "@estoc/query";
 import type { SqliteValue } from "@estoc/store/sqlite";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
@@ -22,7 +22,9 @@ function jsonItemOf(rowSchema: SchemaObject, name: string, item: Value): JsonIte
 }
 
 function itemOfJson(items: Item, item: JsonItem): Value {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema tells that the item is a link, which the type of a JSON item does not.
   if (items.type === "link") return new LinkValue(item as Link<unknown>);
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema tells that the item is bytes, which JSON holds as hex text.
   return items.type === "bytes" ? hexToBytes(item as string) : item;
 }
 
@@ -36,15 +38,17 @@ export function fieldValueOf(rowSchema: SchemaObject, name: string, value: Value
   if (typeof value === "boolean") return value ? 1 : 0;
   if (value instanceof LinkValue) return value.link;
   if (value instanceof Uint8Array) return value;
-  if (!Array.isArray(value)) return refuse(rowSchema, name);
-  return JSON.stringify(value.map((item: Value) => jsonItemOf(rowSchema, name, item)));
+  if (!isValueList(value)) return refuse(rowSchema, name);
+  return JSON.stringify(value.map((item) => jsonItemOf(rowSchema, name, item)));
 }
 
 export function valueKeptAs(rowSchema: SchemaObject, name: string, fieldValue: FieldValue): Value {
   const field = fieldOf(rowSchema, name);
   const items = itemsOf(field);
   if (items !== undefined)
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema tells that the field holds a list, which is kept as JSON text.
     return (JSON.parse(fieldValue as string) as JsonItem[]).map((item) => itemOfJson(items, item));
   if (field.type === "boolean") return fieldValue === 1;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema tells that the field holds a link, which is kept as its text.
   return field.type === "link" ? new LinkValue(fieldValue as Link<unknown>) : fieldValue;
 }

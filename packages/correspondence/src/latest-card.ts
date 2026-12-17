@@ -45,9 +45,10 @@ export async function readLatestCardGivenBy(
   recipient: Link<unknown>,
   snapshot: QueryableSnapshot,
 ): Promise<CardOfCorrespondent> {
-  const cards = { contacts: [] as RecordedContactData[], givenCards: [] as GivenCardData[] };
-  for (const { data } of await snapshot.rowsOf(contacts)) cards.contacts.push(data);
-  for (const { data } of await snapshot.rowsOf(givenCards)) cards.givenCards.push(data);
+  const cards = {
+    contacts: (await snapshot.rowsOf(contacts)).map(({ data }) => data),
+    givenCards: (await snapshot.rowsOf(givenCards)).map(({ data }) => data),
+  };
   const latest = latestCardGivenBy(correspondent, recipient, cards);
   if (latest === undefined)
     throw new Error(`the store recorded no card of ${correspondent}, and took none that it gave to ${recipient}`);

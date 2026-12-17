@@ -23,6 +23,7 @@ export type CborValue =
   | CborMap;
 
 const createObject: ObjectCreator = (entries) =>
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: cbor2 gives what it decoded as unknown, which with these options is a `CborValue`.
   new CborMap(entries.map(([key, value]) => [key as CborValue, value as CborValue]));
 
 const options = { ignoreGlobalTags: true, saveOriginal: true, createObject };

@@ -138,7 +138,7 @@ export async function variantAt<S extends SchemasByName>(
         .join(", ")}`,
     );
   const [of, schema] = schemaEntry;
-  // why: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
   return { of, object: new DataObject(object, schema) } as VariantOf<S>;
 }
 

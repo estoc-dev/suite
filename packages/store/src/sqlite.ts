@@ -34,17 +34,9 @@ export class Sql {
 }
 
 export function sql(texts: TemplateStringsArray, ...parts: readonly (Sql | SqliteValue)[]): Sql {
-  const values: SqliteValue[] = [];
-  const text = texts.reduce((before, after, at) => {
-    const part = parts[at - 1] as Sql | SqliteValue;
-    if (part instanceof Sql) {
-      values.push(...part.values);
-      return `${before}${part.text}${after}`;
-    }
-    values.push(part);
-    return `${before}?${after}`;
-  });
-  return new Sql(text, values);
+  const holes = parts.map((part) => (part instanceof Sql ? part.text : "?"));
+  const values = parts.flatMap((part) => (part instanceof Sql ? part.values : [part]));
+  return new Sql(String.raw({ raw: texts }, ...holes), values);
 }
 
 export const verbatim = (text: string): Sql => new Sql(text, []);

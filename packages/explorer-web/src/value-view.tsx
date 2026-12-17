@@ -1,5 +1,5 @@
 import { meaningOf } from "@estoc/inspector";
-import { type Field, isValueMap, itemsOf, type Link, LinkValue, type Value } from "@estoc/object";
+import { type Field, isValueList, isValueMap, itemsOf, type Link, LinkValue, type Value } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 import { fragmentOf } from "./place.ts";
@@ -27,11 +27,11 @@ export function valueView(value: Value | undefined, type?: Field): JSX.Element {
         <span class="mono bytes">{hexOf(value)}</span>
       </span>
     );
-  if (Array.isArray(value)) {
+  if (isValueList(value)) {
     const itemType = type && itemsOf(type);
     return (
       <ul class="items">
-        <For each={value as readonly Value[]}>{(item) => <li>{valueView(item, itemType)}</li>}</For>
+        <For each={value}>{(item) => <li>{valueView(item, itemType)}</li>}</For>
       </ul>
     );
   }

@@ -57,7 +57,7 @@ export class Statement {
   }
 
   sqlReading(columns: Sql, rows: Blobs = this.#rows): Sql {
-    const { name: nameOfRows } = this.#namedRows.get(rows.query.object.link) as NamedRows;
+    const nameOfRows = this.nameRows(rows);
     const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} AS (${definition})`);
     return sql`WITH ${joined(definitions, ", ")} SELECT ${columns} FROM ${nameOfRows}`;
   }

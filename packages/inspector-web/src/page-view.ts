@@ -11,7 +11,7 @@ function filePicker(label: string, open: Open): HTMLElement {
   const input = h("input", {
     type: "file",
     onChange: () => {
-      const file = (input as HTMLInputElement).files?.[0];
+      const file = input.files?.[0];
       if (file !== undefined) open(file);
     },
   });

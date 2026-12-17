@@ -18,7 +18,7 @@ describe("the view of a blob list", () => {
   it("has a blob an item, with what it reads as and its size", async () => {
     const bundle = decodeBundle(encodeBundle(album.link, [album, photo, ...albumSchema.blobs, stray]));
     const view = blobListView(await blobListOf(bundle), photo.link);
-    const sizeOf = ({ bytes }: Blob<unknown>) => `${bytes.length} bytes`;
+    const sizeOf = ({ bytes }: Blob) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` + `Album ${albumSchema.link}${sizeOf(album)}`,
       `${photo.link}bytes3 bytes`,

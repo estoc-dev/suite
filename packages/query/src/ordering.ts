@@ -76,7 +76,7 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends CollectionDerivation<
     });
   }
 
-  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+  protected override get parameterBlobs(): readonly Blob[] {
     return this.by.flatMap(({ object }) => blobsOf(object));
   }
 

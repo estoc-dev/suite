@@ -23,7 +23,7 @@ export interface IdentityObject {
   readonly root: KeyObject;
   readonly agents: readonly KeyObject[];
   readonly at: UnixMilliseconds;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 export interface IdentityContent {

@@ -1,6 +1,14 @@
 import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
-import { type Blob, blobsOf, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import {
+  type Blob,
+  blobsOf,
+  type DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  type TaggedObject,
+} from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -47,13 +55,13 @@ export const cardOf = (name: string, mailbox: ReturnType<typeof mailboxNamed>, a
 };
 
 export interface HeldObject {
-  readonly link: Link<unknown>;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly link: Link<TaggedObject>;
+  readonly blobs: readonly Blob[];
 }
 
 export type HeldSignature = HeldObject & { readonly link: Link<DataObject<SignatureData>> };
 
-export function heldWith<L extends Link<unknown>>(
+export function heldWith<L extends Link<TaggedObject>>(
   { link, blobs }: HeldObject & { readonly link: L },
   ...others: readonly HeldObject[]
 ): HeldObject & { readonly link: L } {
@@ -75,7 +83,7 @@ export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject) 
   store.commit({ statements: [link], blobs });
 
 export const receive = ({ link, blobs }: HeldObject, queryable: Queryable, at?: number) =>
-  tasksOver(queryable, at).run(new ReceiveBundleTask({ link: link as Link<never>, blobs: () => blobs }));
+  tasksOver(queryable, at).run(new ReceiveBundleTask({ link, blobs: () => blobs }));
 
 export const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;
 
@@ -124,7 +132,7 @@ export async function writtenCardsIn(queryable: Queryable, rows: Rows<WrittenCar
 
 export interface ListedMessage {
   readonly from: Link<unknown>;
-  readonly message: Link<unknown>;
+  readonly message: Link<DataObject<SignatureData>>;
   readonly to: Link<unknown>;
   readonly body: Link<unknown>;
   readonly at: number;

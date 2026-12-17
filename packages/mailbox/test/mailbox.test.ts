@@ -1,11 +1,10 @@
-import type { Bundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxAt, mailboxSchema, UndeliveredMessage } from "../src/index.ts";
 import { decodeTransport } from "../src/mailbox.ts";
-import { mailboxBundle } from "./mailbox-bundle.ts";
+import { type MailboxBundle, mailboxBundle } from "./mailbox-bundle.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 
 const { identities, signatures, publish } = identityKit;
@@ -19,7 +18,7 @@ const otherTransportSchema = schema("Other transport", { place: string() });
 const otherTransport = encodeObject(otherTransportSchema, { place: "elsewhere" });
 const hello = encodeObject(note, { text: "hello, Bob" });
 const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
-const mailboxIn = (bundle: Bundle) => mailboxAt(bundle.link, bundle, options);
+const mailboxIn = (bundle: MailboxBundle) => mailboxAt(bundle.link, bundle, options);
 
 describe("a mailbox", () => {
   it("carries a bundle to the queue it names, sealed so that its key opens it", async () => {
@@ -64,8 +63,8 @@ describe("a mailbox", () => {
   });
 });
 
-const readerOf = (...blobs: Blob<unknown>[]) => {
-  const byLink = new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const readerOf = (...blobs: Blob[]) => {
+  const byLink = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
   return { get: (link: Link<unknown>) => byLink.get(link) };
 };
 
@@ -98,7 +97,7 @@ describe("a mailbox at a link", () => {
     );
   });
 
-  it.each<[string, () => Bundle]>([
+  it.each<[string, () => MailboxBundle]>([
     ["no transport given takes its transport object", () => mailboxBundle(bob.publicKey, otherTransport)],
     ["its transport has no route to it", () => new MemoryNetwork().queue().mailbox(bob.publicKey)],
   ])("is refused as undelivered to a mailbox that is gone when %s", async (_, mailbox) => {

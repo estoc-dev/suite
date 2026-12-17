@@ -28,6 +28,7 @@ import {
   acknowledgementSchema,
   acknowledgements,
   locations,
+  type MailboxOfferData,
   type MailboxTerms,
   mailboxAcknowledgementSchema,
   mailboxOfferSchema,
@@ -39,6 +40,7 @@ import {
 } from "../src/index.ts";
 import { MemoryMailboxes } from "../src/mailboxes.ts";
 import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../src/pickup-calls.ts";
+import { computeCiphertextLink } from "../src/schemas.ts";
 import { loadMailboxService, type MailboxService, type ServiceOptions } from "../src/server.ts";
 import { SignCurrentServiceTask } from "../src/sign-current-service-task.ts";
 import { SqliteAccounts, SqliteMailboxes } from "../src/sqlite.ts";
@@ -84,7 +86,7 @@ const post = (service: MailboxService, id: string, body: Uint8Array<ArrayBuffer>
 const bundleOf = async (response: Response) => decodeBundle(new Uint8Array(await response.arrayBuffer()));
 const recordedObjectsOf = async (queryable: Queryable) => (await writtenObjectsIn(queryable)).sort();
 async function recordedSignaturesOf(queryable: Queryable) {
-  const links: Link<never>[] = [];
+  const links: Link<unknown>[] = [];
   for (const link of await recordedObjectsOf(queryable))
     if ((await readObjectNaming(queryable.store, link, signatures.schema)) !== undefined) links.push(link);
   return links;
@@ -807,7 +809,10 @@ const openAccount = async (service: MailboxService, actor: FixedActor) =>
   expect(await acceptAccount(service, actor)).toBe(201);
 
 async function mailboxRequest(actor: FixedActor, offer: { readonly link: Link<unknown> }, key = keyOf(0x11)) {
-  const request = encodeObject(mailboxRequestSchema, { offer: new LinkValue(offer.link as Link<never>), key });
+  const request = encodeObject(mailboxRequestSchema, {
+    offer: new LinkValue(offer.link as Link<DataObject<MailboxOfferData>>),
+    key,
+  });
   const signature = await actor.sign(request);
   return {
     signature,
@@ -844,7 +849,7 @@ type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
 interface SignedBlobs {
   readonly signature: Signature["link"];
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 async function signedBlobsOf(object: DataObject, actor: FixedActor): Promise<SignedBlobs> {
@@ -858,7 +863,7 @@ const pickupRequest = (actor: FixedActor, mailbox: Pick<OpenedMailbox, "request"
 function receipt(actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">, ciphertext: Uint8Array) {
   const object = encodeObject(receiptSchema, {
     mailbox: mailbox.request,
-    ciphertext: new LinkValue(new Blob<Uint8Array>(ciphertext).link),
+    ciphertext: new LinkValue(computeCiphertextLink(ciphertext)),
   });
   return signedBlobsOf(object, actor);
 }
@@ -936,7 +941,7 @@ async function arrivalCallsAt(
 class WatchedBackend extends BlobsBackend {
   onGet: ((link: Link<unknown>) => void) | undefined;
 
-  override async get(link: Link<unknown>): Promise<Blob<never> | undefined> {
+  override async get(link: Link<unknown>): Promise<Blob | undefined> {
     this.onGet?.(link);
     return super.get(link);
   }

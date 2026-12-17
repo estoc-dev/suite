@@ -19,7 +19,7 @@ export async function fetchBundle(url: URL): Promise<Bundle> {
   return bundleIn(await fetch(url, REQUEST), [200]);
 }
 
-export async function postSigned(url: URL, signature: Signature, blobs: readonly Blob<unknown>[]): Promise<Bundle> {
+export async function postSigned(url: URL, signature: Signature, blobs: readonly Blob[]): Promise<Bundle> {
   const body = encodeBundle(signature.link, [...signature.blobs, ...blobs]);
   const init = { ...REQUEST, method: "POST", headers: { "content-type": BUNDLE_TYPE }, body };
   return bundleIn(await fetch(url, init), [200, 201]);

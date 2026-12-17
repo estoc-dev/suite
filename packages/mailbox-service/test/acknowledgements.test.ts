@@ -22,7 +22,7 @@ const signedBlobs = [
 
 interface HeldSignature {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 async function queryableRecording(

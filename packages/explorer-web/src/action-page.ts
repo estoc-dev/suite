@@ -107,13 +107,7 @@ export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>):
  * why: the result and its schema are held here, as the form holds the result schema, so what the result
  * holds is shown from the blob of the reply with no read of the source.
  */
-export function readResultPage(
-  source: Pick<ActionSource, "get">,
-  form: ActionForm,
-  result: Blob<unknown>,
-): Promise<BlobPage> {
-  const resultBlobs = new Map<Link<unknown>, Blob<unknown>>(
-    [result, ...form.result.blobs].map((blob) => [blob.link, blob]),
-  );
+export function readResultPage(source: Pick<ActionSource, "get">, form: ActionForm, result: Blob): Promise<BlobPage> {
+  const resultBlobs = new Map<Link<unknown>, Blob>([result, ...form.result.blobs].map((blob) => [blob.link, blob]));
   return readBlobPage({ get: async (link) => resultBlobs.get(link) ?? source.get(link) }, result.link);
 }

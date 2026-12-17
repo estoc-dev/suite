@@ -28,7 +28,7 @@ export type KeyData = { readonly publicKey: Uint8Array };
 
 export interface KeyObject extends Key {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 export function verify(key: Key, digest: Uint8Array, signature: Uint8Array, signedIdentity?: Uint8Array): boolean {

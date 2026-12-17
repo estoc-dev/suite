@@ -13,7 +13,7 @@ const taken = (of: { readonly link: Link<unknown> }, at: number) =>
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const recordOf = (statement: { readonly link: Link<unknown> }) =>
   encodeObject(recordSchema, { object: new LinkValue(statement.link as Link<DataObject>) });
-const batchOf = (statements: readonly DataObject[], blobs: readonly Blob<unknown>[] = []) => ({
+const batchOf = (statements: readonly DataObject[], blobs: readonly Blob[] = []) => ({
   statements: statements.map(({ link }) => link),
   blobs: [...statements, ...blobs],
 });
@@ -143,7 +143,7 @@ describe("a store given a batch with roots and statements", () => {
   it("keeps the roots and records the statements in one put", async () => {
     let puts = 0;
     const backend = new (class extends BlobsBackend {
-      override put(putBlobs: Iterable<Blob<unknown>>): Promise<number> {
+      override put(putBlobs: Iterable<Blob>): Promise<number> {
         puts += 1;
         return super.put(putBlobs);
       }

@@ -22,7 +22,7 @@ const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "at
 const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
 const blobOfHex = (hex: string) => new Blob(Uint8Array.from(Buffer.from(hex, "hex")));
 
-const batchOf = (objects: readonly Blob<unknown>[], blobs: Iterable<Blob<unknown>> = []): Batch => ({
+const batchOf = (objects: readonly Blob[], blobs: Iterable<Blob> = []): Batch => ({
   roots: objects.map(({ link }) => link),
   blobs: [...objects, ...blobs],
 });

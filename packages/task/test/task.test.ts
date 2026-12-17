@@ -125,7 +125,7 @@ describe("a task", () => {
 
   it("has its batch put once it has answered, and gives its output to what ran it", async () => {
     const queryable = newQueryable();
-    const heldWhileRunning: (Blob<unknown> | undefined)[] = [];
+    const heldWhileRunning: (Blob | undefined)[] = [];
     const output = await new Tasks(queryable, tickingClock(1000)).run({
       async outcomeAt(reading) {
         const outcome = await taskWritingNote("soup").outcomeAt(reading);

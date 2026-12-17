@@ -4,42 +4,42 @@ import { Blob, type Link, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { conversationsOf } from "../src/conversations.ts";
 
-const linkNamed = (name: string): Link<never> => new Blob(new TextEncoder().encode(name)).link as Link<never>;
+const linkNamed = (name: string): Link<unknown> => new Blob(new TextEncoder().encode(name)).link;
 
 const [self, friend, stranger, third] = ["self", "friend", "stranger", "third"].map(linkNamed) as [
-  Link<never>,
-  Link<never>,
-  Link<never>,
-  Link<never>,
+  Link<unknown>,
+  Link<unknown>,
+  Link<unknown>,
+  Link<unknown>,
 ];
 
 let written = 0;
 
-function text(from: Link<never>, to: Link<never>): ChatMessageData {
+function text(from: Link<unknown>, to: Link<unknown>): ChatMessageData {
   written += 1;
   return {
     from: new LinkValue(from),
-    message: new LinkValue(linkNamed(`message ${written}`)),
+    message: new LinkValue(linkNamed(`message ${written}`)) as ChatMessageData["message"],
     to: new LinkValue(to),
     at: written,
     text: `text ${written}`,
   };
 }
 
-const cardOf = (identifier: Link<never>, name: string, at = 1): RecordedContactData => ({
+const cardOf = (identifier: Link<unknown>, name: string, at = 1): RecordedContactData => ({
   identifier: new LinkValue(identifier),
-  card: new LinkValue(linkNamed(`card ${name} ${at}`)),
+  card: new LinkValue(linkNamed(`card ${name} ${at}`)) as RecordedContactData["card"],
   name,
-  mailbox: new LinkValue(linkNamed(`mailbox ${name} ${at}`)),
+  mailbox: new LinkValue(linkNamed(`mailbox ${name} ${at}`)) as RecordedContactData["mailbox"],
   at,
 });
 
-function given({ identifier, ...card }: RecordedContactData, to: Link<never>): GivenCardData {
+function given({ identifier, ...card }: RecordedContactData, to: Link<unknown>): GivenCardData {
   written += 1;
   return {
     from: identifier,
     to: new LinkValue(to),
-    message: new LinkValue(linkNamed(`message ${written}`)),
+    message: new LinkValue(linkNamed(`message ${written}`)) as GivenCardData["message"],
     ...card,
   };
 }

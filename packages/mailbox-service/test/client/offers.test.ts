@@ -235,7 +235,7 @@ describe("a service's offer of mailboxes", () => {
     const [[acknowledgement, from] = []] = newRows;
     assert.exists(acknowledgement);
     expect(from).toBe(run.origin);
-    const signature = await signatures.read(acknowledgement as Link<never>, queryable.store);
+    const signature = await signatures.read(acknowledgement, queryable.store);
     const { sendId } = (await readObject(queryable.store, signature.object, mailboxAcknowledgementSchema)).data;
     expect(pathname).toBe(`/${hex.encode(sendId)}`);
   });

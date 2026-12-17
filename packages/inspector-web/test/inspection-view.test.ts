@@ -8,9 +8,7 @@ import { inspectionView } from "../src/inspection-view.ts";
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
-const reader = new Map<Link<unknown>, Blob<unknown>>(
-  [album, photo, ...albumSchema.blobs].map((blob) => [blob.link, blob]),
-);
+const reader = new Map<Link<unknown>, Blob>([album, photo, ...albumSchema.blobs].map((blob) => [blob.link, blob]));
 
 const viewOf = async (link: Link<unknown>) => inspectionView(await inspect(link, reader));
 

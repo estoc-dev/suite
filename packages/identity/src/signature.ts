@@ -22,7 +22,7 @@ import type { Signer } from "./signer.ts";
  */
 export const signatureSchema = schema("Signature", {
   signedIdentity: link(),
-  object: link<never>(),
+  object: link(),
   signature: bytes(),
 });
 
@@ -33,9 +33,9 @@ export interface Signature {
   readonly link: Link<DataObject<SignatureData>>;
   readonly signedIdentity: SignedIdentityObject;
   readonly key: KeyObject;
-  readonly object: Link<never>;
+  readonly object: Link<unknown>;
   readonly signature: Uint8Array;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 /**
@@ -73,7 +73,7 @@ export class Signatures {
     if (sign === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
     const data = {
       signedIdentity: new LinkValue(signedIdentity.link),
-      object: new LinkValue(object.link as Link<never>),
+      object: new LinkValue(object.link),
       signature: await sign(digestOf(object.link), digestOf(signedIdentity.link)),
     };
     return this.#signatureOf(encodeObject(this.schema, data), signedIdentity);

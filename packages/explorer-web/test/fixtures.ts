@@ -20,8 +20,8 @@ export const entrySchema = schema("Entry", { name: string(), count: integer(), t
 export const entriesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `entry ${index}`, count: index }));
 
-export function readerOf(...blobs: readonly Blob<unknown>[]): Reader {
-  return new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+export function readerOf(...blobs: readonly Blob[]): Reader {
+  return new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 }
 
 export interface GivenList {
@@ -109,7 +109,7 @@ export function sourceWithLinks<S extends object>(
   };
 }
 
-export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Blob<unknown>[]): S {
+export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Blob[]): S {
   const held = readerOf(...blobs);
   return { ...source, get: async (link) => (await held.get(link)) ?? source.get(link) };
 }

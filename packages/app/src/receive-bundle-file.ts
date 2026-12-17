@@ -1,5 +1,5 @@
 import { decodeBundle } from "@estoc/bundle";
-import { LinkValue } from "@estoc/object";
+import { LinkValue, type TaggedObject } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
 import { actionOver, type InboundObject, ReceiveBundleTask } from "@estoc/task";
 
@@ -9,7 +9,7 @@ import { actionOver, type InboundObject, ReceiveBundleTask } from "@estoc/task";
  */
 export const receiveBundleFile = actionOver(
   schema("Receive Bundle File", { file: bytes() }),
-  schema("Received Bundle File", { root: link<never>(), inbound: link<InboundObject>() }),
+  schema("Received Bundle File", { root: link<TaggedObject>(), inbound: link<InboundObject>() }),
   async ({ file }, tasks) => {
     const bundle = decodeBundle(file);
     const inbound = await tasks.run(new ReceiveBundleTask(bundle));

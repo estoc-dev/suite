@@ -9,7 +9,7 @@ import { dataOf, keys, memoryQueryable, publish, signedIdentities, signer } from
 async function queryableRecording(
   recordedLinks: readonly Link<unknown>[],
   roots: readonly Link<unknown>[],
-  blobs: readonly Blob<unknown>[],
+  blobs: readonly Blob[],
 ): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });

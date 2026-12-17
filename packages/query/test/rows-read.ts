@@ -188,7 +188,7 @@ const orderedRowOf = (index: number, { link }: { readonly link: Link<unknown> })
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const blobsWith = (written: readonly Blob<unknown>[]) => [
+const blobsWith = (written: readonly Blob[]) => [
   ...written,
   here,
   there,
@@ -199,7 +199,7 @@ const blobsWith = (written: readonly Blob<unknown>[]) => [
   ...route.blobs,
 ];
 
-const hold = (store: Store, ...written: readonly Blob<unknown>[]) =>
+const hold = (store: Store, ...written: readonly Blob[]) =>
   store.commit({ roots: written.map(({ link }) => link), blobs: blobsWith(written) });
 
 const record = (store: Store, ...written: readonly DataObject[]) =>
@@ -580,7 +580,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(rows.map(({ data }) => data.blob.link).toSorted()).toEqual(heldLinks);
       for (const { data } of rows) expect(data.revision).toBe(snapshot.revision);
       for (const { data } of rows) expect(data.size).toBe((await store.get(data.blob.link))?.bytes.length);
-      const schemaOf = (blob: Blob<unknown>) => rows.find(({ data }) => data.blob.link === blob.link)?.data.schema;
+      const schemaOf = (blob: Blob) => rows.find(({ data }) => data.blob.link === blob.link)?.data.schema;
       expect(schemaOf(sent)).toEqual(new LinkValue(parcel.link));
       expect(schemaOf(parcel)).toEqual(new LinkValue(schemaRoot.link));
       expect(schemaOf(here)).toBeUndefined();

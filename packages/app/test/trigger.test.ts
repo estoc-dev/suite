@@ -140,7 +140,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("gives a trigger a reading that holds what an action that a page had performed wrote", async () => {
     const annotation = annotationOf("seen");
-    const readBlobs: (Blob<unknown> | undefined)[] = [];
+    const readBlobs: (Blob | undefined)[] = [];
     const readingTrigger = new Trigger(listedAction(annotate), async (host) => {
       readBlobs.push(await (await host.reading()).get(annotation.link));
     });

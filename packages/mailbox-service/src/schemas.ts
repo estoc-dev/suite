@@ -86,4 +86,8 @@ export type PickupRequestData = DataOf<typeof pickupRequestSchema>;
 
 export const receiptSchema = schema("Receipt", { mailbox: link(), ciphertext: link<Uint8Array>() });
 
+export function computeCiphertextLink(ciphertext: Uint8Array): Link<Uint8Array> {
+  return new Blob(ciphertext).link as Link<Uint8Array>;
+}
+
 export type ReceiptData = DataOf<typeof receiptSchema>;

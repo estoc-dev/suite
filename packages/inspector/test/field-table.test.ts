@@ -24,7 +24,7 @@ const photo = new LinkValue(new Blob(new TextEncoder().encode("a photo")).link);
 async function inspectedTableOf(
   data: ValueMap,
   schemaLink: Link<unknown> = noteSchema.link,
-  ...others: readonly Blob<unknown>[]
+  ...others: readonly Blob[]
 ) {
   const blob = new Blob(objectFormat.encode(new ObjectValue(schemaLink, data)));
   const inspection = await inspect(blob.link, readerOf(blob, ...noteSchema.blobs, ...others));

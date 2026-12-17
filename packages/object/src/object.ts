@@ -6,31 +6,32 @@ import { ObjectValue, type ValueMap } from "./value.ts";
 
 let fieldsOfObject: (object: TaggedObject) => ValueMap;
 
-export class TaggedObject extends Blob<TaggedObject> {
+export class TaggedObject extends Blob {
+  declare readonly link: Link<TaggedObject>;
   readonly descriptor: Link<unknown>;
   /**
    * why: every link in the bytes is given, not only those in fields, as a store keeps the closure of an object
    * by them also when it cannot read the data as fields.
    */
   readonly links: readonly Link<unknown>[];
-  readonly #decoded: DecodedObject;
+  readonly #decodedObject: DecodedObject;
 
   /** must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`. */
-  constructor(source: Blob<unknown> | CborValue) {
-    const decoded =
+  constructor(source: Blob | CborValue) {
+    const decodedObject =
       source instanceof TaggedObject
-        ? source.#decoded
+        ? source.#decodedObject
         : source instanceof Blob
           ? objectFormat.decode(source.bytes)
           : new DecodedObject(source);
-    super(decoded.bytes);
-    this.#decoded = decoded;
-    this.descriptor = decoded.descriptor;
-    this.links = decoded.links;
+    super(decodedObject.bytes);
+    this.#decodedObject = decodedObject;
+    this.descriptor = decodedObject.descriptor;
+    this.links = decodedObject.links;
   }
 
   static {
-    fieldsOfObject = (object) => readFields(object.#decoded);
+    fieldsOfObject = (object) => readFields(object.#decodedObject);
   }
 }
 
@@ -44,7 +45,7 @@ export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap 
   return fieldsOfObject(object);
 }
 
-export function taggedObjectOf(blob: Blob<unknown>): TaggedObject | undefined {
+export function taggedObjectOf(blob: Blob): TaggedObject | undefined {
   try {
     return new TaggedObject(blob);
   } catch {
@@ -66,14 +67,14 @@ export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
 
 /** must: what reads from a reader asks `blobAt` or `readBlob`, which refuse a blob that the link does not name. */
 export interface Reader {
-  get(link: Link<unknown>): Blob<unknown> | undefined | Promise<Blob<unknown> | undefined>;
+  get(link: Link<unknown>): Blob | undefined | Promise<Blob | undefined>;
 }
 
 export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): DataObject<F> {
   return new DataObject(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data)))), schema);
 }
 
-export function blobsOf(object: DataObject): Blob<unknown>[] {
+export function blobsOf(object: DataObject): Blob[] {
   return [object, ...object.schema.blobs];
 }
 
@@ -87,13 +88,13 @@ export class AbsentBlob extends Error {
   }
 }
 
-export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Blob<unknown> | undefined> {
+export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Blob | undefined> {
   const blob = await reader.get(link);
   if (blob !== undefined && blob.link !== link) throw new Error(`the blob given for ${link} is another blob`);
   return blob;
 }
 
-export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blob<unknown>> {
+export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
   const blob = await blobAt(reader, link);
   if (blob === undefined) throw new AbsentBlob(link);
   return blob;
@@ -116,10 +117,7 @@ export async function readObjectNaming<F extends ValueMap>(
   return object?.descriptor === schema.link ? new DataObject(object, schema) : undefined;
 }
 
-export function objectFitting<F extends ValueMap>(
-  blob: Blob<unknown>,
-  schema: SchemaObject<F>,
-): DataObject<F> | undefined {
+export function objectFitting<F extends ValueMap>(blob: Blob, schema: SchemaObject<F>): DataObject<F> | undefined {
   const object = taggedObjectOf(blob);
   if (object === undefined) return undefined;
   let fields: ValueMap;

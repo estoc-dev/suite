@@ -67,7 +67,7 @@ export class Mailbox {
     this.#route = route;
   }
 
-  async send(root: Link<unknown>, blobs: Iterable<Blob<unknown>>): Promise<void> {
+  async send(root: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
     await this.#route.deliver(await seal(this.#key, encodeBundle(root, sendableBlobs(blobs))));
   }
 }
@@ -94,7 +94,7 @@ type DecodedTransport =
   | { readonly descriptor: Link<unknown>; readonly transport: Transport; readonly object: DataObject }
   | { readonly descriptor: Link<unknown>; readonly transport: undefined };
 
-export function decodeTransport(blob: Blob<unknown>, transports: readonly Transport[]): DecodedTransport {
+export function decodeTransport(blob: Blob, transports: readonly Transport[]): DecodedTransport {
   const object = new TaggedObject(blob);
   const { descriptor } = object;
   const transport = transports.find((each) => each.schema.link === descriptor);

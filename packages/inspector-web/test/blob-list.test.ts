@@ -10,7 +10,7 @@ const reply = encodeObject(noteSchema, { text: "a reply", replies: [new LinkValu
 const note = encodeObject(noteSchema, { text: "a note", replies: [new LinkValue(reply.link)] });
 const stray = new Blob(new TextEncoder().encode("a stray blob"));
 
-const listOf = (root: DataObject, blobs: Iterable<Blob<unknown>>) =>
+const listOf = (root: DataObject, blobs: Iterable<Blob>) =>
   blobListOf(decodeBundle(encodeBundle(root.link, [root, ...blobs])));
 
 describe("the blob list of a bundle", () => {

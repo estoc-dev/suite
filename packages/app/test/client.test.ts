@@ -44,10 +44,10 @@ import {
   queryableOfNote,
 } from "./fixtures.ts";
 
-const committedBlobsIn = (rows: readonly Blob<unknown>[]) =>
+const committedBlobsIn = (rows: readonly Blob[]) =>
   rows.map((row) => new DataObject(new TaggedObject(row), committedBlobSchema).data);
 
-const recordedStatementsIn = (rows: readonly Blob<unknown>[]) =>
+const recordedStatementsIn = (rows: readonly Blob[]) =>
   rows.map((row) => new DataObject(new TaggedObject(row), recordedStatementSchema).data);
 
 const newestThenBy = (field: string) => [
@@ -55,16 +55,15 @@ const newestThenBy = (field: string) => [
   { field, isDescending: false },
 ];
 
-const blobsByLink = (blobs: readonly Blob<unknown>[]) =>
-  blobs.toSorted((one, other) => (one.link < other.link ? -1 : 1));
+const blobsByLink = (blobs: readonly Blob[]) => blobs.toSorted((one, other) => (one.link < other.link ? -1 : 1));
 const noteBlobsByLink = blobsByLink(noteBlobs);
 
-const linkPairsIn = (rows: readonly Blob<unknown>[]) =>
+const linkPairsIn = (rows: readonly Blob[]) =>
   rows
     .map((row) => new DataObject(new TaggedObject(row), heldLinkSchema).data)
     .map(({ target, source }) => [target.link, source.link]);
 
-const objectPairsIn = (rows: readonly Blob<unknown>[]) =>
+const objectPairsIn = (rows: readonly Blob[]) =>
   rows
     .map((row) => new DataObject(new TaggedObject(row), heldObjectSchema).data)
     .map(({ schema, object }) => [schema.link, object.link]);
@@ -112,7 +111,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(await queryableOfNote());
     const page = await client.page("Blobs", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 4, revision: 1 });
-    const schemaNamedBy = new Map<Blob<unknown>, LinkValue<SchemaObject>>([
+    const schemaNamedBy = new Map<Blob, LinkValue<unknown>>([
       [note, new LinkValue(noteSchema.link)],
       [noteSchema, new LinkValue(schemaRoot.link)],
     ]);
@@ -332,7 +331,9 @@ describe("a client of a runtime", () => {
     await queryable.store.commit({ roots: [misfit.link], blobs: [misfit] });
     const client = clientOf(queryable);
     expect((await client.schemas(0, 10)).links).toEqual([misfit.link, noteSchema.link].sort());
-    await expect(client.objectsOf(misfit.link, 0, 10)).rejects.toThrow("the data does not fit its schema");
+    await expect(client.objectsOf(misfit.link as Link<SchemaObject>, 0, 10)).rejects.toThrow(
+      "the data does not fit its schema",
+    );
   });
 
   it("reads the objects held that fit a schema, and leaves out those written to it that do not", async () => {
@@ -362,7 +363,7 @@ describe("a client of a runtime", () => {
   it("is refused the objects of a schema that the runtime gives no blob for, or that is no schema object", async () => {
     const client = clientOf(await queryableOfNote());
     await expect(client.objectsOf(schema("Unused", {}).link, 0, 10)).rejects.toThrow("no blob is given for");
-    await expect(client.objectsOf(schemaRoot.link, 0, 10)).rejects.toThrow();
+    await expect(client.objectsOf(schemaRoot.link as Link<SchemaObject>, 0, 10)).rejects.toThrow();
   });
 
   it("reads what links to a blob, and nothing for a blob that nothing held links to", async () => {
@@ -484,7 +485,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;
 
-  const textsIn = (rows: readonly Blob<unknown>[]) =>
+  const textsIn = (rows: readonly Blob[]) =>
     rows.map((row) => new DataObject(new TaggedObject(row), notedTextSchema).data.text);
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {

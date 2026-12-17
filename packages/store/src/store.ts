@@ -11,8 +11,7 @@ import type { SqliteConnection } from "./sqlite.ts";
 export interface Snapshot {
   readonly revision: number;
   isOf(store: Store): boolean;
-  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
-  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
+  get(link: Link<unknown>): Promise<Blob | undefined>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
 }
 
@@ -31,8 +30,7 @@ export interface Snapshot {
  *   same object, with the same link.
  */
 export interface Store {
-  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
-  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
+  get(link: Link<unknown>): Promise<Blob | undefined>;
   commit(batch: Batch): Promise<number>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   snapshot(): Promise<Snapshot>;
@@ -59,9 +57,7 @@ class StoreSnapshot implements Snapshot {
     return store === this.#store;
   }
 
-  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
-  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
-  async get(link: Link<unknown>): Promise<Blob<unknown> | undefined> {
+  async get(link: Link<unknown>): Promise<Blob | undefined> {
     return (await this.#backend.hasAtRevision(this.revision, link)) ? this.#store.get(link) : undefined;
   }
 
@@ -79,9 +75,7 @@ export class StoreOf implements SqliteStore {
     this.connection = backend.connection;
   }
 
-  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
-  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
-  get(link: Link<unknown>): Promise<Blob<unknown> | undefined> {
+  get(link: Link<unknown>): Promise<Blob | undefined> {
     return blobAt(this.#backend, link);
   }
 

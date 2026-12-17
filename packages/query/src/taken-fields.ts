@@ -101,7 +101,7 @@ class RowsTaking<F extends ValueMap = ValueMap> extends CollectionDerivation<Dat
     });
   }
 
-  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+  protected override get parameterBlobs(): readonly Blob[] {
     return [...this.rowSchema.blobs, ...this.taken.flatMap(({ object }) => blobsOf(object))];
   }
 

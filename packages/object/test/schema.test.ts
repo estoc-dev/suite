@@ -54,7 +54,7 @@ describe("a schema object", () => {
     expect(new SchemaObject(object).bytes).toEqual(object.bytes);
   });
 
-  it.each<[string, Blob<never>, RegExp]>([
+  it.each<[string, Blob, RegExp]>([
     ["bytes that are no object", new Blob(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
     [
       "an object with another descriptor, though its data is a title and fields",
@@ -278,7 +278,7 @@ describe("the name of a type", () => {
 });
 
 describe("the schema of an object", () => {
-  const readerOf = (...blobs: readonly Blob<unknown>[]) => new Map(blobs.map((blob) => [blob.link, blob]));
+  const readerOf = (...blobs: readonly Blob[]) => new Map(blobs.map((blob) => [blob.link, blob]));
   const image = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
 
   it("is the schema root for a schema, read with no blob for the root", async () => {
@@ -293,7 +293,7 @@ describe("the schema of an object", () => {
     expect(schema).toEqual(login);
   });
 
-  it.each<[string, Blob<unknown>]>([
+  it.each<[string, Blob]>([
     ["bytes", image],
     ["an object of another schema", encodeObject(other, { title: "Login" })],
   ])("is refused where its descriptor links to %s, by an error that has the link", async (_, descriptor) => {
@@ -329,7 +329,7 @@ describe("the schema of an object", () => {
 });
 
 describe("an object of a schema", () => {
-  it("is read from the tagged object, without reading its bytes again", () => {
+  it("is read from the tagged object, without decoding its bytes again", () => {
     const data = { audience: "a", nonce: "read of an item" };
     const object = new TaggedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem);
     const decode = vi.spyOn(objectFormat, "decode");

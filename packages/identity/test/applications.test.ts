@@ -50,7 +50,7 @@ async function loggedInIdentity(
   audience: string,
   nonce: string,
   signature: Link<unknown>,
-  blobs: readonly Blob<unknown>[],
+  blobs: readonly Blob[],
 ): Promise<IdentityObject | undefined> {
   const expected = encodeObject(login, { audience, nonce });
   const read = await signatures.read(signature, byLink(blobs));

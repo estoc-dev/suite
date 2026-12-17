@@ -49,7 +49,7 @@ const envelopeSchema = schema("Envelope", { enclosed: link() });
 
 interface HeldObject {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 const emptyQueryable = () =>

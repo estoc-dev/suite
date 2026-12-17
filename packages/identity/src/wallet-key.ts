@@ -16,7 +16,7 @@ export type WalletKeyData = DataOf<typeof walletKeySchema>;
 export interface WalletKeyObject {
   readonly link: Link<unknown>;
   readonly key: KeyObject;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 export class WalletKeys {

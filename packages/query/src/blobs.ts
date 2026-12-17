@@ -32,7 +32,7 @@ export type ClassOf<C extends Blobs> = C[typeof classType];
  *   alone tells which members the query gives, and nothing checks it against the query.
  */
 export class Blobs {
-  declare readonly [memberType]: Blob<unknown>;
+  declare readonly [memberType]: Blob;
   declare readonly [classType]: Blobs;
   readonly query: CollectionQuery;
 

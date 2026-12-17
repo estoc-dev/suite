@@ -28,7 +28,7 @@ export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.sche
     });
   }
 
-  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+  protected override get parameterBlobs(): readonly Blob[] {
     return this.memberFunction.blobs;
   }
 

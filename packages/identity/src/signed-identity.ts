@@ -26,7 +26,7 @@ export interface SignedIdentityObject {
   readonly link: Link<DataObject<SignedIdentityData>>;
   readonly identity: IdentityObject;
   readonly signature: Uint8Array;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 export class SignedIdentities {

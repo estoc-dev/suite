@@ -32,17 +32,17 @@ export const signer = (scheme: CurveScheme, fill: number) =>
 export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): Queryable =>
   new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
 
-export function blobOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Blob<unknown>[] }) {
+export function blobOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Blob[] }) {
   const found = blobs.find((blob) => blob.link === link);
   if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
   return found;
 }
 
-export async function writtenObjectsIn(queryable: Queryable): Promise<Link<never>[]> {
-  const links: Link<never>[] = [];
+export async function writtenObjectsIn(queryable: Queryable): Promise<Link<unknown>[]> {
+  const links: Link<unknown>[] = [];
   for (const statement of await recordedStatementsIn(queryable)) {
     const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
-    if (writtenObject !== undefined) links.push(writtenObject.data.object.link as Link<never>);
+    if (writtenObject !== undefined) links.push(writtenObject.data.object.link);
   }
   return links;
 }
@@ -79,7 +79,7 @@ export async function unverifiedSignatureOver(object: Link<unknown>, by: Signer)
   });
   const retargetedSignature = encodeObject(signatures.schema, {
     signedIdentity: new LinkValue(signedIdentity.link),
-    object: new LinkValue(object as Link<never>),
+    object: new LinkValue(object),
     signature,
   });
   return { link: retargetedSignature.link, blobs: [retargetedSignature, ...signedIdentity.blobs] };

@@ -30,11 +30,11 @@ export abstract class Derivation<D extends ValueMap = ValueMap> {
     this.groupsRead = groupsRead;
   }
 
-  protected get parameterBlobs(): readonly Blob<unknown>[] {
+  protected get parameterBlobs(): readonly Blob[] {
     return [];
   }
 
-  get blobs(): Blob<unknown>[] {
+  get blobs(): Blob[] {
     const blobsOfDependencies = this.dependencies.flatMap(({ query }) => query.blobs);
     return blobsOfDeclaration(this.object, [...blobsOfDependencies, ...this.parameterBlobs]);
   }

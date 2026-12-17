@@ -1,4 +1,4 @@
-import { type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { acknowledgementOfAcceptance } from "./acknowledgements.ts";
 import { Refusal } from "./answer.ts";
@@ -11,9 +11,9 @@ type AcknowledgedAccount = { readonly identifier: Link<unknown>; readonly acknow
 export class AcknowledgeAccountTask implements Task<AcknowledgedAccount> {
   readonly #notary: Notary;
   readonly #receivedRequest: ReceivedRequest;
-  readonly #offer: Link<DataObject>;
+  readonly #offer: Link<unknown>;
 
-  constructor(notary: Notary, receivedRequest: ReceivedRequest, offer: Link<DataObject>) {
+  constructor(notary: Notary, receivedRequest: ReceivedRequest, offer: Link<unknown>) {
     this.#notary = notary;
     this.#receivedRequest = receivedRequest;
     this.#offer = offer;

@@ -30,18 +30,14 @@ const reversalCall = {
   result: schema("Reversal Result", { reversedBlob: link() }),
 };
 
-const reversed = ({ bytes }: Blob<unknown>) => new Blob(bytes.toReversed());
+const reversed = ({ bytes }: Blob) => new Blob(bytes.toReversed());
 
 const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, attach }) => {
   const reversedBlob = reversed(await readBlob(attachments, blob.link));
   return { reversedBlob: attach(reversedBlob.link, [reversedBlob]) };
 });
 
-function messageOf<F extends ValueMap>(
-  schema: SchemaObject<F>,
-  data: NoInfer<F>,
-  attachments: Iterable<Blob<unknown>> = [],
-) {
+function messageOf<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>, attachments: Iterable<Blob> = []) {
   const object = encodeObject(schema, data);
   return encodeBundle(object.link, [object, ...attachments]);
 }
@@ -119,7 +115,7 @@ describe("a caller", () => {
       { length: 150_000 },
       (_, index) => new Blob(Uint8Array.of(index >> 16, (index >> 8) & 0xff, index & 0xff)),
     );
-    const last = blobs.at(-1) as Blob<never>;
+    const last = blobs.at(-1) as Blob;
     const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
       blob: attach(last.link, blobs),
     }));
@@ -129,7 +125,7 @@ describe("a caller", () => {
   const halfResult = encodeObject(halfCall.result, { half: 2 });
   const pauseResult = encodeObject(pauseCall.result, {});
 
-  it.each<[string, { result?: LinkValue<unknown> }, Blob<unknown>[], string]>([
+  it.each<[string, { result?: LinkValue<unknown> }, Blob[], string]>([
     ["neither a result nor an error", {}, [], "the reply holds neither a result nor an error"],
     [
       "a link to a result that is not attached",
@@ -222,7 +218,7 @@ describe("a caller", () => {
 });
 
 describe("answerCalls", () => {
-  async function replyTo(parameters: Blob<unknown>, attachments: readonly Blob<unknown>[]) {
+  async function replyTo(parameters: Blob, attachments: readonly Blob[]) {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
     return new Promise<ValueMap>((resolve) => {
@@ -237,7 +233,7 @@ describe("answerCalls", () => {
   const encodedUnder = (schema: SchemaObject, data: ValueMap) =>
     new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
 
-  it.each<[string, Blob<unknown>, string]>([
+  it.each<[string, Blob, string]>([
     [
       "of a kind it has no answer to",
       encodedUnder(pauseCall.parameters, {}),

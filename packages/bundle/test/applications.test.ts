@@ -11,7 +11,7 @@ import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type Bundle, decodeBundle, encodeBundle } from "../src/index.ts";
 
-const handOver = (root: Link<unknown>, blobs: Blob<unknown>[]) => decodeBundle(encodeBundle(root, blobs));
+const handOver = (root: Link<unknown>, blobs: Blob[]) => decodeBundle(encodeBundle(root, blobs));
 
 const card = schema("Card", { mailbox: link(), name: link() });
 const contact = schema("Contact", { displayName: link(), inbox: link() });

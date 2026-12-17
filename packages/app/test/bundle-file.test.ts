@@ -17,7 +17,7 @@ import {
   queryableOfNote,
 } from "./fixtures.ts";
 
-const sortedLinksOf = (blobs: Iterable<Blob<unknown>>) => Array.from(blobs, (blob) => blob.link).sort();
+const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link).sort();
 
 const revisionOf = async (queryable: Queryable) => (await queryable.store.snapshot()).revision;
 

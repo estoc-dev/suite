@@ -1,11 +1,11 @@
-import { Blob, schemaRoot } from "@estoc/object";
+import { Blob, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
 import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
 import { sourceOf, sourceWithLinks } from "./fixtures.ts";
 
 describe("a page of a set of links", () => {
   const target = new Blob(Uint8Array.of(1)).link;
-  const schema = new Blob(Uint8Array.of(3)).link;
+  const schema = new Blob(Uint8Array.of(3)).link as Link<SchemaObject>;
   const held = Array.from({ length: 120 }, (_, at) => new Blob(Uint8Array.of(2, at)).link);
   const source = sourceWithLinks(sourceOf(), {
     objects: [[target, schema], ...held.map((object) => [schema, object] as const)],

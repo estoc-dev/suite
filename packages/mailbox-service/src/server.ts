@@ -100,7 +100,7 @@ class MailboxService {
       : pickupServiceOf(mailbox, this.#tasks, this.#mailboxes);
   }
 
-  async #acceptOffer(request: Request, offer: Link<DataObject>): Promise<Response> {
+  async #acceptOffer(request: Request, offer: Link<unknown>): Promise<Response> {
     const reading = await this.#tasks.reading();
     if (new TaggedObject(await readBlob(reading, offer)).descriptor === accountOfferSchema.link)
       return this.#openAccount(request, offer);
@@ -119,7 +119,7 @@ class MailboxService {
     return receiveSignedRequest(bundle.link, bundle, this.#tasks);
   }
 
-  async #openAccount(request: Request, offer: Link<DataObject>): Promise<Response> {
+  async #openAccount(request: Request, offer: Link<unknown>): Promise<Response> {
     const receivedRequest = await this.#receiveSigned(request);
     const { identifier, acknowledgement } = await this.#tasks.run(
       new AcknowledgeAccountTask(this.#notary, receivedRequest, offer),

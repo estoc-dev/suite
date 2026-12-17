@@ -21,7 +21,7 @@ class Notary {
     return this.#actor.identifier;
   }
 
-  signTask(object: DataObject, blobs: readonly Blob<unknown>[] = []): Task<Signature> {
+  signTask(object: DataObject, blobs: readonly Blob[] = []): Task<Signature> {
     return new SignTask(this.#actor, object, blobs);
   }
 }

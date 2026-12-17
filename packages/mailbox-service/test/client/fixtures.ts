@@ -41,7 +41,7 @@ export const agentOf = async (agent: Signer, root: Signer) =>
   actorSigningBy(agent, await publish(root, { agents: [agent.key] }));
 
 export async function inboundRowsOf(queryable: Queryable) {
-  const rows: (readonly [Link<never>, string])[] = [];
+  const rows: (readonly [Link<unknown>, string])[] = [];
   for (const statement of await recordedStatementsIn(queryable)) {
     const inbound = await readObjectNaming(queryable.store, statement, inboundSchema);
     if (inbound === undefined) continue;

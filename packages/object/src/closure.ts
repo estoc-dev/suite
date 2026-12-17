@@ -4,18 +4,18 @@ import { type Reader, readBlob, TaggedObject, taggedObjectOf } from "./object.ts
 export class Closure<O extends TaggedObject> implements Reader {
   readonly root: O;
   // why: private, so the compiler takes what `readFrom` made alone for a closure.
-  readonly #blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>;
+  readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
 
-  private constructor(root: O, blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>) {
+  private constructor(root: O, blobs: ReadonlyMap<Link<unknown>, Blob>) {
     this.root = root;
     this.#blobs = blobs;
   }
 
-  get blobs(): ReadonlyMap<Link<unknown>, Blob<unknown>> {
+  get blobs(): ReadonlyMap<Link<unknown>, Blob> {
     return this.#blobs;
   }
 
-  get(link: Link<unknown>): Blob<unknown> | undefined {
+  get(link: Link<unknown>): Blob | undefined {
     return this.#blobs.get(link);
   }
 
@@ -27,7 +27,7 @@ export class Closure<O extends TaggedObject> implements Reader {
     } catch (cause) {
       throw new Error(`${link} is not an object, and only an object has a closure`, { cause });
     }
-    const blobs = new Map<Link<unknown>, Blob<unknown>>([[link, rootBlob]]);
+    const blobs = new Map<Link<unknown>, Blob>([[link, rootBlob]]);
     const pendingObjects = [root];
     for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop()) {
       for (const targetLink of object.links) {

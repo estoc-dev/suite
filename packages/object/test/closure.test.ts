@@ -14,7 +14,7 @@ import {
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
 const pointerTo = (link: Link<unknown>) => encodeObject(pointer, { to: new LinkValue(link) });
-const readerOf = (...blobs: Blob<unknown>[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
 
 const elsewhere = pointerTo(pointer.link);
 const text = new Blob(new TextEncoder().encode(`see ${elsewhere.link}`));

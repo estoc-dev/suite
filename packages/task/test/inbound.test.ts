@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, type DataObject, encodeObject, type Link, LinkValue, type ValueMap } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
 import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -20,7 +20,7 @@ const anything = schema("Anything", {
 });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
-const bundleOf = (root: DataObject, blobs: Iterable<Blob<unknown>> = [...anything.blobs]) =>
+const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [...anything.blobs]) =>
   decodeBundle(encodeBundle(root.link, [root, ...blobs]));
 
 function sides() {
@@ -55,6 +55,15 @@ describe("inboundSchema", () => {
 });
 
 describe("ReceiveBundleTask", () => {
+  it("is refused by the compiler where the root it is given is the link of a blob, which may hold no object", () => {
+    const note = object({ text: "a note" });
+    const image = utf8("an image");
+    new ReceiveBundleTask(bundleOf(note));
+    new ReceiveBundleTask({ link: note.link, blobs: () => [note, ...anything.blobs] });
+    // @ts-expect-error: the link of a blob says nothing of what its bytes hold.
+    new ReceiveBundleTask({ link: image.link, blobs: () => [image] });
+  });
+
   it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
     const { queryable, receive } = sides();
     const image = utf8("an image");
@@ -142,7 +151,7 @@ describe("ReceiveBundleTask", () => {
 });
 
 describe("what ReceiveBundleTask records", () => {
-  const arrivalSchema = schema("Arrival", { bundle: link<never>(), at: integer() });
+  const arrivalSchema = schema("Arrival", { bundle: link(), at: integer() });
   const cameIn = rowsOverObjects(recordedStatements, inboundSchema, arrivalSchema, ({ data }) => [
     { bundle: data.bundle, at: data.at },
   ]);
@@ -161,7 +170,7 @@ describe("what ReceiveBundleTask records", () => {
   it("are the only Inbound an index reads: one that someone sends is a blob of the store", async () => {
     const { queryable, receive } = sides();
     const note = object({ text: "hello" });
-    const sentInbound = encodeObject(inboundSchema, { bundle: new LinkValue(note.link as Link<never>), at: 0 });
+    const sentInbound = encodeObject(inboundSchema, { bundle: new LinkValue(note.link), at: 0 });
     await receive(bundleOf(sentInbound, [note, ...anything.blobs, ...inboundSchema.blobs]), 1000);
     expect(await queryable.store.get(sentInbound.link)).toMatchObject({ bytes: sentInbound.bytes });
     const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(

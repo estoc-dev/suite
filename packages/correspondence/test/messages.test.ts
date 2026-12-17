@@ -1,6 +1,6 @@
 import type { SignedIdentityObject } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
-import { blobsOf, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { blobsOf, encodeObject, LinkValue, readObject } from "@estoc/object";
 import type { Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
@@ -98,7 +98,7 @@ describe("the messages of a store", () => {
     const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob, laptop)];
     const retargeted = encodeObject(signatures.schema, {
       signedIdentity: new LinkValue(alice.link),
-      object: new LinkValue(toBob.link as Link<never>),
+      object: new LinkValue(toBob.link),
       signature: overHello.signature,
     });
     const queryable = await queryableHolding(

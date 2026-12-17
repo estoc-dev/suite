@@ -7,7 +7,7 @@ import { blobListOf } from "../src/blob-list.ts";
 import { blobListView } from "../src/blob-list-view.ts";
 import { bundleLinkView } from "../src/link-view.ts";
 
-const linkView = bundleLinkView(undefined);
+const linkView = bundleLinkView(undefined, () => {});
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });

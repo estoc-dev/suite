@@ -1,15 +1,16 @@
 import { bundleExtension } from "@estoc/bundle";
-import { AbsentBlob } from "@estoc/object";
+import { AbsentBlob, type Link } from "@estoc/object";
 import { blobListView } from "./blob-list-view.ts";
 import { type Child, h, mono, muted } from "./dom.ts";
 import { inspectionView } from "./inspection-view.ts";
 import { bundleLinkView } from "./link-view.ts";
-import type { FileFailure, Page, ShownFile } from "./page.ts";
+import type { FileFailure, Load, Page, ShownFile } from "./page.ts";
 import { messageOf, sizeOf } from "./text.ts";
 
 export interface PageActions {
   openFile(file: File): void;
   openAddress(text: string): void;
+  followLink(load: Load, link: Link<unknown>): void;
 }
 
 function filePicker(label: string, { openFile }: PageActions): HTMLElement {
@@ -57,7 +58,7 @@ function failureTexts(failure: FileFailure): Child {
         h(
           "p",
           { class: "note" },
-          "A browser does not tell the page what stopped it. If the site can be reached, check that it lets other pages read the file, which it does with the header ",
+          "If the site can be reached, check that it lets other pages read the file, which it does with the header ",
           mono("access-control-allow-origin"),
           ".",
         ),
@@ -98,9 +99,12 @@ function openView(actions: PageActions, above: Child): HTMLElement {
   );
 }
 
-function fileView({ bundle, bundleUrl, blobs, link, inspection, reading }: ShownFile): HTMLElement {
+function fileView(
+  { load, bundle, blobs, link, inspection, reading }: ShownFile,
+  { followLink }: PageActions,
+): HTMLElement {
   const isAbsent = inspection instanceof AbsentBlob;
-  const linkView = bundleLinkView(bundleUrl);
+  const linkView = bundleLinkView(load.bundleUrl, (followedLink) => followLink(load, followedLink));
   return h(
     "main",
     null,
@@ -120,7 +124,9 @@ function fileView({ bundle, bundleUrl, blobs, link, inspection, reading }: Shown
 function mainView(page: Page, actions: PageActions): HTMLElement {
   switch (page.kind) {
     case "open":
-      return fileView(page);
+      return fileView(page, actions);
+    case "reading":
+      return h("main", null, h("p", { role: "status" }, "Reading ", mono(page.name), "…"));
     case "fetching":
       return h("main", null, h("p", { role: "status" }, "Fetching ", mono(page.name), "…"));
     case "closed":

@@ -5,7 +5,8 @@ import { link, schema } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { h } from "../src/dom.ts";
-import { type Page, pageOf, readFile } from "../src/page.ts";
+import { Loads } from "../src/loads.ts";
+import { Load, type Page, pageOf, readFile } from "../src/page.ts";
 import { type PageActions, pageView } from "../src/page-view.ts";
 
 const photoBytes = Uint8Array.of(0, 10, 255);
@@ -14,9 +15,10 @@ const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
 const albumFile = new File([encodeBundle(album.link, [album, photo])], "album.eof");
 const albumUrl = "https://example.com/album.eof";
+const loads = new Loads();
 
 const viewOf = (page: Page, actions: Partial<PageActions> = {}) =>
-  h("div", null, pageView(page, { openFile: () => {}, openAddress: () => {}, ...actions }));
+  h("div", null, pageView(page, { openFile: () => {}, openAddress: () => {}, followLink: () => {}, ...actions }));
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);
@@ -44,6 +46,12 @@ describe("the view of a page", () => {
     expect(openedAddresses).toEqual([albumUrl]);
   });
 
+  it("names the file being read, and leaves no link of the file before it to follow", () => {
+    const view = viewOf({ kind: "reading", name: "album.eof" });
+    expect(textsOf(view, "[role=status]")).toEqual(["Reading album.eof…"]);
+    expect(view.querySelectorAll("a")).toHaveLength(0);
+  });
+
   it("names the file being fetched", () => {
     expect(textsOf(viewOf({ kind: "fetching", name: albumUrl }), "[role=status]")).toEqual([`Fetching ${albumUrl}…`]);
   });
@@ -52,7 +60,7 @@ describe("the view of a page", () => {
     const view = viewOf({ kind: "unfetched", name: albumUrl, error: new TypeError("Failed to fetch") });
     expect(textsOf(view, "[role=alert] p")).toEqual([
       `${albumUrl} could not be fetched.`,
-      "A browser does not tell the page what stopped it. If the site can be reached, check that it lets other pages read the file, which it does with the header access-control-allow-origin.",
+      "If the site can be reached, check that it lets other pages read the file, which it does with the header access-control-allow-origin.",
       "Failed to fetch",
     ]);
   });
@@ -72,14 +80,14 @@ describe("the view of a page", () => {
   });
 
   it("names a file that is not a bundle, with why it is refused", async () => {
-    const view = viewOf(await pageOf(readFile(new File([photoBytes], "photo.jpg")), {}));
+    const view = viewOf(await pageOf(loads.readFile(new File([photoBytes], "photo.jpg"))));
     expect(textsOf(view, "[role=alert] p:first-child")).toEqual([
       "photo.jpg is not a bundle: the bytes are not a CBOR sequence.",
     ]);
   });
 
   it("shows the root of an open file under its name and size, then its blobs", async () => {
-    const view = viewOf(await pageOf(readFile(albumFile), {}));
+    const view = viewOf(await pageOf(loads.readFile(albumFile)));
     expect(textsOf(view, "header")).toEqual([`Inspector${`album.eof · ${albumFile.size} bytes`}Open another…`]);
     expect(textsOf(view, "h1")).toEqual(["Root"]);
     expect(textsOf(view, ".head dd:first-of-type")).toEqual([album.link]);
@@ -87,7 +95,7 @@ describe("the view of a page", () => {
   });
 
   it("says of a link the file has no blob for that a bundle can leave blobs out", async () => {
-    const view = viewOf(await pageOf(readFile(albumFile), { link: albumSchema.link }));
+    const view = viewOf(await pageOf(loads.readFile(albumFile), albumSchema.link));
     expect(textsOf(view, "h1")).toEqual(["Absent"]);
     expect(textsOf(view, "main > .note")).toEqual([
       "A bundle need not be complete: it can leave out a blob that its reader already holds.",
@@ -95,11 +103,33 @@ describe("the view of a page", () => {
   });
 
   it("leads from a blob of a fetched bundle to the others at the URL of that bundle", async () => {
-    const view = viewOf(await pageOf(readFile(albumFile), { bundleUrl: albumUrl }));
+    const load = new Load({ kind: "fetching", name: albumUrl }, readFile(albumFile), albumUrl);
+    const view = viewOf(await pageOf(load));
     expect(Array.from(view.querySelectorAll("main a"), (anchor) => anchor.getAttribute("href"))).toEqual(
       [albumSchema.link, photo.link, album.link, albumSchema.link, photo.link].map((link) =>
         fragmentOf({ bundleUrl: albumUrl, link }),
       ),
     );
+  });
+
+  it("follows a link in the load of the page it is on", async () => {
+    const load = loads.readFile(albumFile);
+    const followedLinks: unknown[] = [];
+    const view = viewOf(await pageOf(load), { followLink: (...followed) => followedLinks.push(followed) });
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    view.querySelector(`main a[href="#${photo.link}"]`)?.dispatchEvent(click);
+    expect(followedLinks).toEqual([[load, photo.link]]);
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  it("leaves to the browser a click that opens a link in another tab", async () => {
+    const followedLinks: unknown[] = [];
+    const view = viewOf(await pageOf(loads.readFile(albumFile)), {
+      followLink: (...followed) => followedLinks.push(followed),
+    });
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+    view.querySelector(`main a[href="#${photo.link}"]`)?.dispatchEvent(click);
+    expect(followedLinks).toEqual([]);
+    expect(click.defaultPrevented).toBe(false);
   });
 });

@@ -1,7 +1,6 @@
 import { type Bundle, decodeBundle } from "@estoc/bundle";
 import { inspectedObjectOf, inspectLink, isObjectInspection, type LinkInspection } from "@estoc/inspector";
 import type { Link } from "@estoc/object";
-import type { Address } from "./address.ts";
 import { blobListOf, type ListedBlob } from "./blob-list.ts";
 import { type Reading, readingOf } from "./reading.ts";
 import { readings } from "./readings.ts";
@@ -40,18 +39,41 @@ export interface OpenFile {
 
 export type FileFailure = ReadFailure | FetchFailure | StatusFailure | Refusal;
 
-export interface ShownFile extends OpenFile {
+export interface WaitingPage {
+  readonly kind: "reading" | "fetching";
+  readonly name: string;
+}
+
+/**
+ * why: each reading or fetch keeps its own file, which the one chosen or fetched after it does not replace,
+ * so that a link is followed, and an address gone back to is read, in the file it was drawn from.
+ */
+export class Load {
+  // why: the history keeps a key through a reload, which the loads do not outlive, so a key is one that
+  // no later load is given.
+  readonly key: string = crypto.randomUUID();
+  readonly waitingPage: WaitingPage;
   readonly bundleUrl: string | undefined;
+  readonly fileTask: Promise<OpenFile | FileFailure>;
+  hasEnded = false;
+
+  constructor(waitingPage: WaitingPage, fileTask: Promise<OpenFile | FileFailure>, bundleUrl?: string) {
+    this.waitingPage = waitingPage;
+    this.bundleUrl = bundleUrl;
+    this.fileTask = fileTask.finally(() => {
+      this.hasEnded = true;
+    });
+  }
+}
+
+export interface ShownFile extends OpenFile {
+  readonly load: Load;
   readonly link: Link<unknown>;
   readonly inspection: LinkInspection;
   readonly reading: Reading | undefined;
 }
 
-export type Page =
-  | { readonly kind: "closed" }
-  | { readonly kind: "fetching"; readonly name: string }
-  | FileFailure
-  | ShownFile;
+export type Page = { readonly kind: "closed" } | WaitingPage | FileFailure | ShownFile;
 
 async function openBundle(name: string, bytes: Uint8Array): Promise<OpenFile | Refusal> {
   let bundle: Bundle;
@@ -90,17 +112,14 @@ export async function fetchFile(bundleUrl: string): Promise<OpenFile | Refusal |
   return openBundle(bundleUrl, bytes);
 }
 
-export async function pageOf(
-  fileTask: Promise<OpenFile | FileFailure> | undefined,
-  { bundleUrl, link: addressedLink }: Address,
-): Promise<Page> {
-  const file = await fileTask;
-  if (file === undefined) return { kind: "closed" };
+export async function pageOf(load: Load | undefined, addressedLink?: Link<unknown>): Promise<Page> {
+  if (load === undefined) return { kind: "closed" };
+  const file = await load.fileTask;
   if (file.kind !== "open") return file;
   const link = addressedLink ?? file.bundle.link;
   const inspection = await inspectLink(link, file.bundle);
   const reading = isObjectInspection(inspection)
     ? await readingOf(inspectedObjectOf(inspection), file.bundle, readings)
     : undefined;
-  return { ...file, bundleUrl, link, inspection, reading };
+  return { ...file, load, link, inspection, reading };
 }

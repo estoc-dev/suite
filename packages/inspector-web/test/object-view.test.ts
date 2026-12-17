@@ -22,7 +22,7 @@ import { objectView } from "../src/object-view.ts";
 import type { Reading } from "../src/reading.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
-const linkView = bundleLinkView(undefined);
+const linkView = bundleLinkView(undefined, () => {});
 
 async function viewOf(
   objectSchema: SchemaObject | typeof schemaRoot,

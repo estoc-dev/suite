@@ -15,7 +15,14 @@ const photo = { link: new Blob(Uint8Array.of(0, 10, 255)).link };
 const signature = await signatures.sign(photo, agent, signedIdentity);
 
 describe("the view of a signature", () => {
-  const view = h("div", null, signatureReading.viewOf(signature, bundleLinkView(undefined)));
+  const view = h(
+    "div",
+    null,
+    signatureReading.viewOf(
+      signature,
+      bundleLinkView(undefined, () => {}),
+    ),
+  );
 
   it("names who signed, the key that signed and the object, each as a link to follow", () => {
     expect(Array.from(view.querySelectorAll("dt"), (node) => node.textContent)).toEqual([

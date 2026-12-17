@@ -2,11 +2,13 @@ import {
   type FieldRow,
   type FieldTable,
   fieldTableOf,
-  type InspectedObject,
-  type NamedSchema,
+  inspectedObjectOf,
+  type ObjectInspection,
   type Slot,
+  schemaOf,
+  UncheckedObject,
 } from "@estoc/inspector";
-import { AbsentBlob, isValueMap, type Link, LinkValue, typeNameOf, type Value } from "@estoc/object";
+import { AbsentBlob, isValueMap, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
 import { type Child, h, mono, muted } from "./dom.ts";
 import { linkView } from "./link-view.ts";
 import type { Reading } from "./reading.ts";
@@ -47,8 +49,8 @@ function typeCell({ field }: FieldRow): HTMLElement {
   return h("td", null, mono(typeNameOf(field)), field.optional === true && muted(" · optional"));
 }
 
-function fieldTableView({ rows, isTyped }: FieldTable, dataLinks: readonly Link<unknown>[]): Child {
-  if (rows === undefined)
+function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<unknown>[]): Child {
+  if (table === undefined)
     return [
       h("p", { class: "note" }, "The data is not read as fields."),
       dataLinks.length > 0 &&
@@ -58,6 +60,7 @@ function fieldTableView({ rows, isTyped }: FieldTable, dataLinks: readonly Link<
           dataLinks.map((link) => h("li", null, linkView(link))),
         ),
     ];
+  const { rows, isTyped } = table;
   if (rows.length === 0) return h("p", { class: "note" }, "The object has no fields.");
   return h(
     "table",
@@ -81,27 +84,29 @@ function fieldTableView({ rows, isTyped }: FieldTable, dataLinks: readonly Link<
 
 // why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
 // is what tells one schema from another of the same title.
-function schemaView(schema: NamedSchema, { unplacedProblems }: FieldTable): Child[] {
-  const link = linkView(schema.link);
-  if (schema.kind === "absent") return [link, h("p", { class: "note" }, "No blob is given for it.")];
-  if (schema.kind === "refused")
-    return [link, h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${messageOf(schema.error)}`)];
-  const { length } = schema.problems;
+function schemaView(inspection: ObjectInspection): Child[] {
+  if (inspection instanceof UncheckedObject) {
+    const { object, schema } = inspection;
+    return [
+      linkView(object.descriptor),
+      schema instanceof AbsentBlob
+        ? h("p", { class: "note" }, "No blob is given for it.")
+        : h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${schema.reason}`),
+    ];
+  }
+  const { title, link } = schemaOf(inspection);
   return [
-    h("span", { class: "title" }, schema.title),
+    h("span", { class: "title" }, title),
     " ",
-    link,
-    h(
-      "p",
-      { class: length === 0 ? "note" : "problem" },
-      length === 0 ? "The data fits it." : `The data does not fit it: ${quantityOf(length, "problem", "problems")}.`,
-    ),
-    unplacedProblems.length > 0 && [
-      h("p", { class: "note" }, "Not marked in the table, since none reads as a problem of one value there:"),
-      unplacedProblems.map((problem) => h("p", { class: "mono problem" }, problem)),
-    ],
+    linkView(link),
+    inspection instanceof MisfitObject
+      ? h("p", { class: "problem" }, `The data does not fit it: ${misfitText(inspection)}.`)
+      : h("p", { class: "note" }, "The data fits it."),
   ];
 }
+
+const misfitText = ({ data, problems, reason }: MisfitObject) =>
+  data === undefined ? reason : quantityOf(problems.length, "problem", "problems");
 
 // why: a bundle can leave out a blob that its reader already holds, so a blob the reading lacks is not
 // shown as a fault of the file.
@@ -124,8 +129,8 @@ function readingView(reading: Reading): HTMLElement {
   );
 }
 
-export function objectView(object: InspectedObject, reading?: Reading): HTMLElement {
-  const table = fieldTableOf(object);
+export function objectView(inspection: ObjectInspection, reading?: Reading): HTMLElement {
+  const object = inspectedObjectOf(inspection);
   return h(
     "section",
     { class: "card" },
@@ -135,11 +140,11 @@ export function objectView(object: InspectedObject, reading?: Reading): HTMLElem
       h("dt", null, "Link"),
       h("dd", null, mono(object.link)),
       h("dt", null, "Size"),
-      h("dd", null, sizeOf(object.blob.bytes)),
+      h("dd", null, sizeOf(object.bytes)),
       h("dt", null, "Schema"),
-      h("dd", null, schemaView(object.schema, table)),
+      h("dd", null, schemaView(inspection)),
     ),
     reading !== undefined && readingView(reading),
-    fieldTableView(table, object.blob.links.slice(1)),
+    fieldTableView(fieldTableOf(inspection), object.links.slice(1)),
   );
 }

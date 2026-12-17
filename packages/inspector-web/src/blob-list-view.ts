@@ -1,21 +1,27 @@
-import type { Inspection } from "@estoc/inspector";
-import type { Link } from "@estoc/object";
+import { isObjectInspection, type LinkInspection, schemaOf, UncheckedObject } from "@estoc/inspector";
+import { AbsentBlob, type Link, MalformedObject } from "@estoc/object";
 import type { ListedBlob } from "./blob-list.ts";
 import { type Child, h, muted } from "./dom.ts";
 import { linkView } from "./link-view.ts";
 import { sizeOf } from "./text.ts";
 
 // why: a title is the one the schema gave itself, so the link of the schema stands beside it here too.
-function summaryOf(inspection: Inspection): Child {
-  if (inspection.kind === "absent") return muted("absent");
-  if (inspection.kind === "bytes") return muted("bytes");
-  const { schema } = inspection;
-  if ("title" in schema) return [h("span", { class: "title" }, schema.title), " ", linkView(schema.link)];
-  return [
-    muted("object written to "),
-    linkView(schema.link),
-    muted(schema.kind === "absent" ? ", for which no blob is given" : ", which is not a schema of Estoc Schema"),
-  ];
+function summaryOf(inspection: LinkInspection): Child {
+  if (inspection instanceof AbsentBlob) return muted("absent");
+  if (inspection instanceof MalformedObject) return muted("malformed object");
+  if (!isObjectInspection(inspection)) return muted("bytes");
+  if (inspection instanceof UncheckedObject)
+    return [
+      muted("object written to "),
+      linkView(inspection.object.descriptor),
+      muted(
+        inspection.schema instanceof AbsentBlob
+          ? ", for which no blob is given"
+          : ", which is not a schema of Estoc Schema",
+      ),
+    ];
+  const { title, link } = schemaOf(inspection);
+  return [h("span", { class: "title" }, title), " ", linkView(link)];
 }
 
 function blobView({ blob, inspection, isRoot, isReachedFromRoot }: ListedBlob, isShown: boolean): HTMLElement {
@@ -25,7 +31,7 @@ function blobView({ blob, inspection, isRoot, isReachedFromRoot }: ListedBlob, i
     h(
       "div",
       { class: "line" },
-      linkView(inspection.link),
+      linkView(blob.link),
       isRoot && h("span", { class: "mark" }, "root"),
       !isReachedFromRoot && h("span", { class: "mark" }, "not reached from the root"),
     ),
@@ -45,7 +51,7 @@ export function blobListView(blobs: readonly ListedBlob[], shownLink: Link<unkno
     h(
       "ul",
       { class: "blobs" },
-      blobs.map((blob) => blobView(blob, blob.inspection.link === shownLink)),
+      blobs.map((listedBlob) => blobView(listedBlob, listedBlob.blob.link === shownLink)),
     ),
   );
 }

@@ -139,7 +139,7 @@ describe("the session of an action", () => {
     isClosed = true;
     const result = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
     expect(await session.readPageOf(result)).toMatchObject({
-      inspection: { kind: "object", link: result.link, schema: { kind: "schema", problems: [] } },
+      inspection: result,
     });
   });
 

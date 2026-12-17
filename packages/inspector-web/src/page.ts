@@ -1,5 +1,6 @@
 import { type Bundle, decodeBundle } from "@estoc/bundle";
-import { type Inspection, inspect } from "@estoc/inspector";
+import { inspectedObjectOf, inspectLink, isObjectInspection, type LinkInspection } from "@estoc/inspector";
+import type { Link } from "@estoc/object";
 import { linkIn } from "./address.ts";
 import { blobListOf, type ListedBlob } from "./blob-list.ts";
 import { type Reading, readingOf } from "./reading.ts";
@@ -25,7 +26,11 @@ export interface OpenFile {
   readonly blobs: readonly ListedBlob[];
 }
 
-export type ShownFile = OpenFile & { readonly inspection: Inspection; readonly reading: Reading | undefined };
+export interface ShownFile extends OpenFile {
+  readonly link: Link<unknown>;
+  readonly inspection: LinkInspection;
+  readonly reading: Reading | undefined;
+}
 
 export type Page = { readonly kind: "closed" } | ReadFailure | Refusal | ShownFile;
 
@@ -54,6 +59,10 @@ export async function pageOf(fileTask: ReturnType<typeof readFile> | undefined, 
   const file = await fileTask;
   if (file === undefined) return { kind: "closed" };
   if (file.kind !== "open") return file;
-  const inspection = await inspect(linkIn(fragment) ?? file.bundle.link, file.bundle);
-  return { ...file, inspection, reading: await readingOf(inspection, file.bundle, readings) };
+  const link = linkIn(fragment) ?? file.bundle.link;
+  const inspection = await inspectLink(link, file.bundle);
+  const reading = isObjectInspection(inspection)
+    ? await readingOf(inspectedObjectOf(inspection), file.bundle, readings)
+    : undefined;
+  return { ...file, link, inspection, reading };
 }

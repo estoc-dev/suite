@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { inspect } from "@estoc/inspector";
+import { inspectLink } from "@estoc/inspector";
 import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -10,7 +10,7 @@ const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
 const reader = new Map<Link<unknown>, Blob>([album, photo, ...albumSchema.blobs].map((blob) => [blob.link, blob]));
 
-const viewOf = async (link: Link<unknown>) => inspectionView(await inspect(link, reader));
+const viewOf = async (link: Link<unknown>) => inspectionView(await inspectLink(link, reader));
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);
@@ -32,8 +32,18 @@ describe("the view of an inspection", () => {
   it("shows bytes that are text as that text", async () => {
     const text = "a line\nand another";
     const blob = new Blob(new TextEncoder().encode(text));
-    const view = inspectionView(await inspect(blob.link, new Map([[blob.link, blob]])));
+    const view = inspectionView(await inspectLink(blob.link, new Map([[blob.link, blob]])));
     expect(textsOf(view, ".dump")).toEqual([text]);
+  });
+
+  it("says why a blob that starts as an object is not one, and shows its size and bytes", async () => {
+    const cutShort = new Blob(album.bytes.slice(0, 6));
+    const view = inspectionView(await inspectLink(cutShort.link, new Map([[cutShort.link, cutShort]])));
+    expect(textsOf(view, "dd")).toEqual([cutShort.link, "6 bytes"]);
+    expect(textsOf(view, ".problem")).toEqual([
+      "Starts as an object of the Estoc Object Format, and is not one: the bytes are not a CBOR sequence.",
+    ]);
+    expect(textsOf(view, ".dump")).toEqual(["da656f663f82"]);
   });
 
   it("leads from an object to the schema it names and to each link in its data", async () => {

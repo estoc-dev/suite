@@ -1,5 +1,4 @@
-import type { Inspection } from "@estoc/inspector";
-import { DataObject, type Implementations, type Reader } from "@estoc/object";
+import { DataObject, type Implementations, type Reader, type TaggedObject } from "@estoc/object";
 import type { Child } from "./dom.ts";
 
 export interface ReadingAs<T> {
@@ -14,17 +13,16 @@ export type Reading<T = unknown> =
 
 /** why: the object is decoded with the schema the page holds, so it is read whether or not the reader gives it. */
 export async function readingOf(
-  inspection: Inspection,
+  object: TaggedObject,
   reader: Reader,
   readings: readonly ReadingAs<unknown>[],
 ): Promise<Reading | undefined> {
-  if (inspection.kind !== "object") return undefined;
   for (const as of readings) {
-    const implementation = as.implementations.implementationOf(inspection.schema.link);
+    const implementation = as.implementations.implementationOf(object.descriptor);
     if (implementation === undefined) continue;
     try {
-      const object = new DataObject(inspection.blob, implementation.schema);
-      return { kind: "read", as, value: await implementation.read(object, reader) };
+      const value = await implementation.read(new DataObject(object, implementation.schema), reader);
+      return { kind: "read", as, value };
     } catch (error) {
       return { kind: "unread", as, error };
     }

@@ -1,6 +1,7 @@
 import type { LinkPage, ListDescription, OrderingFieldData } from "@estoc/app";
 import {
   Blob,
+  DataObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -143,9 +144,7 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
       const requestObject = new TaggedObject(request);
       const action = actions.find(({ requestSchema }) => requestSchema.link === requestObject.descriptor);
       if (action === undefined) throw new Error("no action takes that request");
-      const { result, commits } = await action.perform(
-        action.requestSchema.validate(action.requestSchema.dataOf(requestObject)),
-      );
+      const { result, commits } = await action.perform(new DataObject(requestObject, action.requestSchema).data);
       return { result: new Blob(encodeObject(action.resultSchema, result).bytes), commits };
     },
   };

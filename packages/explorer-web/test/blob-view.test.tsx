@@ -75,6 +75,15 @@ describe("the view of a blob", () => {
     expect(textsOf(view, ".dump")).toEqual([text]);
   });
 
+  it("says why a blob that starts as an object is not one", async () => {
+    const cutShort = new Blob(noteSchema.bytes.slice(0, 6));
+    const view = await viewAt(cutShort.link, cutShort);
+    expect(textsOf(view, "section:first-of-type .problem")).toEqual([
+      "Starts as an object of the Estoc Object Format, and is not one: the bytes are not a CBOR sequence.",
+    ]);
+    expect(textsOf(view, ".dump")).toEqual(["da656f663f82"]);
+  });
+
   it("leads from an object to the schema it names and to each link in its data", async () => {
     const albumSchema = schema("Album", { cover: link(), more: array(link()) });
     const other = new Blob(Uint8Array.of(1)).link;
@@ -141,7 +150,7 @@ describe("the view of a blob", () => {
     ]);
   });
 
-  it("lists once, under the schema, a problem that reads as that of more than one value", async () => {
+  it("marks a problem at its own value, where the name of a field reads as the place of another", async () => {
     const named = schema("Named", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
     const view = await viewOf(named, {
       a: ["valid nested text"],
@@ -149,11 +158,12 @@ describe("the view of a blob", () => {
       label: "valid field text",
       "label: detail": 8,
     });
-    expect(textsOf(view, "table .problem")).toEqual([]);
-    expect(textsOf(view, ".head .problem")).toEqual([
-      "The data does not fit it: 2 problems.",
-      "#/a/0: not a string",
-      "#/label: detail: not a string",
+    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 2 problems."]);
+    expect(textsOf(view, "tbody tr")).toEqual([
+      "a" + "array · 1 item" + '0"valid nested text"' + "array of string",
+      "a/0" + "7" + "not a string" + "string",
+      "label" + '"valid field text"' + "string",
+      "label: detail" + "8" + "not a string" + "string",
     ]);
   });
 
@@ -187,6 +197,13 @@ describe("the view of a blob", () => {
       expect(textsOf(view, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
       expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
       expect(view.querySelector("table.fields")).toBeNull();
+    });
+
+    it("says why under its schema, where its data is not a map", async () => {
+      const view = await viewAt(object.link, object, ...album.blobs);
+      expect(textsOf(view, ".head .problem")).toEqual([
+        "The data does not fit it: the data of an object read by a schema is a map of its fields.",
+      ]);
     });
   });
 

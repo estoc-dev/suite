@@ -2,91 +2,75 @@ import {
   AbsentBlob,
   type Blob,
   blobAt,
+  checkedObjectOf,
+  DataObject,
+  hasObjectTag,
   type Link,
+  MalformedObject,
+  MisfitObject,
   type Reader,
-  RefusedSchema,
-  readSchemaOf,
   type Schema,
   SchemaObject,
-  type TaggedObject,
-  taggedObjectOf,
-  type ValueMap,
+  schemaRoot,
+  TaggedObject,
 } from "@estoc/object";
 
-export type NamedSchema =
-  | { readonly kind: "absent"; readonly link: Link<unknown> }
-  | { readonly kind: "refused"; readonly link: Link<unknown>; readonly error: unknown }
-  | {
-      readonly kind: "root";
-      readonly link: Link<unknown>;
-      readonly title: string;
-      readonly problems: readonly string[];
-    }
-  | {
-      readonly kind: "schema";
-      readonly link: Link<SchemaObject>;
-      readonly title: string;
-      readonly fields: SchemaObject["fields"];
-      readonly problems: readonly string[];
-    };
+export class UncheckedObject {
+  readonly object: TaggedObject;
+  readonly schema: AbsentBlob | MalformedObject | MisfitObject;
 
-export type Inspection =
-  | { readonly kind: "absent"; readonly link: Link<unknown> }
-  | { readonly kind: "bytes"; readonly link: Link<unknown>; readonly blob: Blob }
-  | {
-      readonly kind: "object";
-      readonly link: Link<unknown>;
-      readonly blob: TaggedObject;
-      readonly data: ValueMap | undefined;
-      readonly schema: NamedSchema;
-    };
+  constructor(object: TaggedObject, schema: UncheckedObject["schema"]) {
+    this.object = object;
+    this.schema = schema;
+  }
+}
+
+export type CheckedObject = MisfitObject | DataObject | SchemaObject;
+
+export type ObjectInspection = UncheckedObject | CheckedObject;
+
+export type LinkInspection = AbsentBlob | Blob | MalformedObject | ObjectInspection;
+
+export function isObjectInspection(inspection: LinkInspection): inspection is ObjectInspection {
+  return (
+    inspection instanceof UncheckedObject ||
+    inspection instanceof MisfitObject ||
+    inspection instanceof DataObject ||
+    inspection instanceof SchemaObject
+  );
+}
+
+export const inspectedObjectOf = (inspection: ObjectInspection): TaggedObject =>
+  inspection instanceof TaggedObject ? inspection : inspection.object;
+
+export const schemaOf = (inspection: CheckedObject): Schema =>
+  inspection instanceof SchemaObject ? schemaRoot : inspection.schema;
 
 /**
- * must: this reads whatever is there by the schema the blob names, so a title is the one its schema gave
+ * must: this reads whatever is there by the schema the object names, so a title is the one its schema gave
  * itself and data that fits says only that its shape is right; whose the object is, and whether a
  * signature verifies, is for the caller to settle.
  */
-export async function inspect(link: Link<unknown>, reader: Reader): Promise<Inspection> {
+export async function inspectObject(object: TaggedObject, reader: Reader): Promise<ObjectInspection> {
+  if (object.descriptor === schemaRoot.link) return schemaRoot.checkedObjectOf(object);
+  const schema = await readSchema(object.descriptor, reader);
+  return schema instanceof SchemaObject ? schema.checkedObjectOf(object) : new UncheckedObject(object, schema);
+}
+
+async function readSchema(
+  descriptor: Link<unknown>,
+  reader: Reader,
+): Promise<SchemaObject | UncheckedObject["schema"]> {
+  const blob = await blobAt(reader, descriptor);
+  if (blob === undefined) return new AbsentBlob(descriptor);
+  const object = checkedObjectOf(blob);
+  return object instanceof MalformedObject ? object : schemaRoot.checkedObjectOf(object);
+}
+
+export async function inspectLink(link: Link<unknown>, reader: Reader): Promise<LinkInspection> {
   const blob = await blobAt(reader, link);
-  if (blob === undefined) return { kind: "absent", link };
-  const object = taggedObjectOf(blob);
-  if (object === undefined) return { kind: "bytes", link, blob };
-  const schemaResult = await schemaOf(object, reader);
-  if (!("schema" in schemaResult)) return { kind: "object", link, blob: object, data: undefined, schema: schemaResult };
-  const { data, problems } = dataRead(object, schemaResult.schema);
-  return {
-    kind: "object",
-    link,
-    blob: object,
-    data,
-    schema: namedSchema(schemaResult.schema, problems),
-  };
-}
-
-type UnreadSchema = Extract<NamedSchema, { readonly kind: "absent" | "refused" }>;
-
-async function schemaOf(object: TaggedObject, reader: Reader): Promise<{ readonly schema: Schema } | UnreadSchema> {
-  const link = object.descriptor;
-  try {
-    return { schema: await readSchemaOf(reader, object) };
-  } catch (error) {
-    if (error instanceof AbsentBlob && error.link === link) return { kind: "absent", link };
-    if (error instanceof RefusedSchema) return { kind: "refused", link, error };
-    throw error;
-  }
-}
-
-function dataRead(object: TaggedObject, schema: Schema): { data: ValueMap | undefined; problems: string[] } {
-  try {
-    const data = schema.dataOf(object);
-    return { data, problems: schema.problemsIn(data) };
-  } catch (error) {
-    return { data: undefined, problems: [`#: ${error instanceof Error ? error.message : String(error)}`] };
-  }
-}
-
-function namedSchema(schema: Schema, problems: readonly string[]): NamedSchema {
-  return schema instanceof SchemaObject
-    ? { kind: "schema", link: schema.link, title: schema.title, fields: schema.fields, problems }
-    : { kind: "root", link: schema.link, title: schema.title, problems };
+  if (blob === undefined) return new AbsentBlob(link);
+  if (!hasObjectTag(blob)) return blob;
+  const object = checkedObjectOf(blob);
+  return object instanceof MalformedObject ? object : inspectObject(object, reader);
 }

@@ -2,11 +2,13 @@ import {
   type FieldRow,
   type FieldTable,
   fieldTableOf,
-  type InspectedObject,
-  type NamedSchema,
+  inspectedObjectOf,
+  type ObjectInspection,
   type Slot,
+  schemaOf,
+  UncheckedObject,
 } from "@estoc/inspector";
-import { type Link, LinkValue, typeNameOf, type Value } from "@estoc/object";
+import { AbsentBlob, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import type { Reading } from "./reading.ts";
 import { messageOf, quantityOf } from "./text.ts";
@@ -49,8 +51,8 @@ function typeCell({ field }: FieldRow): JSX.Element {
   );
 }
 
-function fieldTableView({ rows, isTyped }: FieldTable, dataLinks: readonly Link<unknown>[]): JSX.Element {
-  if (rows === undefined)
+function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<unknown>[]): JSX.Element {
+  if (table === undefined)
     return (
       <>
         <p class="note">The data is not read as fields.</p>
@@ -63,6 +65,7 @@ function fieldTableView({ rows, isTyped }: FieldTable, dataLinks: readonly Link<
         )}
       </>
     );
+  const { rows, isTyped } = table;
   if (rows.length === 0) return <p class="note">The object has no fields.</p>;
   return (
     <table class="fields">
@@ -90,39 +93,35 @@ function fieldTableView({ rows, isTyped }: FieldTable, dataLinks: readonly Link<
 
 // why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
 // is what tells one schema from another of the same title.
-function schemaView(schema: NamedSchema, { unplacedProblems }: FieldTable): JSX.Element {
-  if (schema.kind === "absent")
+function schemaView(inspection: ObjectInspection): JSX.Element {
+  if (inspection instanceof UncheckedObject) {
+    const { object, schema } = inspection;
     return (
       <>
-        {linkView(schema.link)}
-        <p class="note">The runtime gives no blob for it.</p>
+        {linkView(object.descriptor)}
+        {schema instanceof AbsentBlob ? (
+          <p class="note">The runtime gives no blob for it.</p>
+        ) : (
+          <p class="problem">Not a schema of Estoc Schema: {schema.reason}</p>
+        )}
       </>
     );
-  if (schema.kind === "refused")
-    return (
-      <>
-        {linkView(schema.link)}
-        <p class="problem">Not a schema of Estoc Schema: {messageOf(schema.error)}</p>
-      </>
-    );
-  const { length } = schema.problems;
+  }
+  const { title, link } = schemaOf(inspection);
   return (
     <>
-      <span class="title">{schema.title}</span> {linkView(schema.link)}
-      <p class={length === 0 ? "note" : "problem"}>
-        {length === 0 ? "The data fits it." : `The data does not fit it: ${quantityOf(length, "problem", "problems")}.`}
-      </p>
-      {unplacedProblems.length > 0 && (
-        <>
-          <p class="note">Not marked in the table, since none reads as a problem of one value there:</p>
-          {unplacedProblems.map((problem) => (
-            <p class="mono problem">{problem}</p>
-          ))}
-        </>
+      <span class="title">{title}</span> {linkView(link)}
+      {inspection instanceof MisfitObject ? (
+        <p class="problem">The data does not fit it: {misfitText(inspection)}.</p>
+      ) : (
+        <p class="note">The data fits it.</p>
       )}
     </>
   );
 }
+
+const misfitText = ({ data, problems, reason }: MisfitObject) =>
+  data === undefined ? reason : quantityOf(problems.length, "problem", "problems");
 
 // why: what the page reads the object as stands above its fields and does not take their place, as the
 // fields are what the blob says of itself.
@@ -144,20 +143,20 @@ function readingView(reading: Reading): JSX.Element {
   );
 }
 
-export function objectView(object: InspectedObject, reading: Reading | undefined): JSX.Element {
-  const table = fieldTableOf(object);
+export function objectView(inspection: ObjectInspection, reading: Reading | undefined): JSX.Element {
+  const object = inspectedObjectOf(inspection);
   return (
     <>
       <dl class="head">
         <dt>Link</dt>
         <dd class="mono">{object.link}</dd>
         <dt>Size</dt>
-        <dd>{quantityOf(object.blob.bytes.length, "byte", "bytes")}</dd>
+        <dd>{quantityOf(object.bytes.length, "byte", "bytes")}</dd>
         <dt>Schema</dt>
-        <dd>{schemaView(object.schema, table)}</dd>
+        <dd>{schemaView(inspection)}</dd>
       </dl>
       {reading !== undefined && readingView(reading)}
-      {fieldTableView(table, object.blob.links.slice(1))}
+      {fieldTableView(fieldTableOf(inspection), object.links.slice(1))}
     </>
   );
 }

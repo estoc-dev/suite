@@ -1,6 +1,6 @@
 import type { Client } from "@estoc/app";
-import { textOf } from "@estoc/inspector";
-import type { Link } from "@estoc/object";
+import { isObjectInspection, textOf } from "@estoc/inspector";
+import { AbsentBlob, DataObject, type Link, MalformedObject } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Errored, For, Loading, Show } from "solid-js";
 import { fieldsTaking } from "./action-page.ts";
@@ -14,8 +14,8 @@ import { hexOf, messageOf, quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
 export function blobPageView({ inspection, reading }: BlobPage): JSX.Element {
-  if (inspection.kind === "object") return objectView(inspection, reading);
-  if (inspection.kind === "absent")
+  if (isObjectInspection(inspection)) return objectView(inspection, reading);
+  if (inspection instanceof AbsentBlob)
     return (
       <>
         <dl class="head">
@@ -25,17 +25,22 @@ export function blobPageView({ inspection, reading }: BlobPage): JSX.Element {
         <p class="note">The runtime gives no blob for it.</p>
       </>
     );
-  const { bytes } = inspection.blob;
+  const isMalformed = inspection instanceof MalformedObject;
+  const { link, bytes } = isMalformed ? inspection.blob : inspection;
   const text = textOf(bytes);
   return (
     <>
       <dl class="head">
         <dt>Link</dt>
-        <dd class="mono">{inspection.link}</dd>
+        <dd class="mono">{link}</dd>
         <dt>Size</dt>
         <dd>{quantityOf(bytes.length, "byte", "bytes")}</dd>
       </dl>
-      <p class="note">Not an object of the Estoc Object Format: bytes, which link to nothing.</p>
+      {isMalformed ? (
+        <p class="problem">Starts as an object of the Estoc Object Format, and is not one: {inspection.reason}.</p>
+      ) : (
+        <p class="note">Not an object of the Estoc Object Format: bytes, which link to nothing.</p>
+      )}
       {bytes.length > 0 &&
         (text === undefined ? <p class="mono bytes dump">{hexOf(bytes)}</p> : <p class="mono string dump">{text}</p>)}
     </>
@@ -106,9 +111,7 @@ export function BlobView(props: {
   const page = createMemo(() => readBlobPage(props.source, props.link));
   const fittingObject = createMemo(() => {
     const { inspection } = page();
-    if (inspection.kind !== "object") return undefined;
-    const { schema } = inspection;
-    return schema.kind === "schema" && schema.problems.length === 0 ? { link: inspection.link, schema } : undefined;
+    return inspection instanceof DataObject ? inspection : undefined;
   });
   return (
     <>

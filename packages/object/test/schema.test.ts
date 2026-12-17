@@ -1,6 +1,6 @@
+import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
-  AbsentBlob,
   Blob,
   CborSequence,
   DataObject,
@@ -8,10 +8,10 @@ import {
   encodeSchema,
   itemsOf,
   LinkValue,
+  MisfitObject,
   ObjectValue,
   objectFormat,
-  RefusedSchema,
-  readSchemaOf,
+  type Schema,
   SchemaObject,
   schemaRoot,
   TaggedObject,
@@ -100,9 +100,8 @@ describe("the schema root", () => {
 
   it("is the schema of schemas", () => {
     expect(schemaRoot.title).toBe("Estoc Schema");
-    expect(schemaRoot.dataOf(login)).toEqual(loginDocument);
-    expect(schemaRoot.problemsIn({ title: "Note" })).toEqual(["#/fields: left out"]);
-    expect(() => schemaRoot.dataOf(encodeObject(other, { title: "Login" }))).toThrow(/is written to/);
+    expect(schemaRoot.checkedObjectOf(login)).toEqual(login);
+    expect(schemaRoot.checkedObjectOf(login)).toBeInstanceOf(SchemaObject);
   });
 
   it("is the schema of no data object at compile time", () => {
@@ -241,16 +240,6 @@ describe("the document of a schema object", () => {
   });
 });
 
-describe("the problems in data", () => {
-  it("are none where the data fits, and one for each member or field that does not", () => {
-    expect(login.problemsIn({ audience: "https://app.estoc.dev", nonce: "6f1c" })).toEqual([]);
-    expect(login.problemsIn({ audience: "https://app.estoc.dev", more: 1 })).toEqual([
-      "#/more: not a field of the schema",
-      "#/nonce: left out",
-    ]);
-  });
-});
-
 describe("the items of a field", () => {
   it("are what an array or a set holds", () => {
     expect(itemsOf({ type: "array", items: { type: "string" } })).toEqual({ type: "string" });
@@ -277,54 +266,55 @@ describe("the name of a type", () => {
   });
 });
 
-describe("the schema of an object", () => {
-  const readerOf = (...blobs: readonly Blob[]) => new Map(blobs.map((blob) => [blob.link, blob]));
-  const image = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+describe("an object checked against a schema", () => {
+  const taggedObjectHolding = (schema: Schema, data: ValueMap) =>
+    new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))));
 
-  it("is the schema root for a schema, read with no blob for the root", async () => {
-    expect(await readSchemaOf(readerOf(), new TaggedObject(login))).toBe(schemaRoot);
+  it("is a data object of the schema where its data fits", () => {
+    const data = { audience: "https://app.estoc.dev", nonce: "6f1c" };
+    const object = login.checkedObjectOf(taggedObjectHolding(login, data));
+    expect(object).toBeInstanceOf(DataObject);
+    expect(object).toMatchObject({ data, schema: login });
   });
 
-  it("is the schema its descriptor links to", async () => {
-    const schema = await readSchemaOf(
-      readerOf(login),
-      new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" })),
+  it("is a misfit that holds its data and a problem for each member or field that does not fit", () => {
+    const object = taggedObjectHolding(login, { audience: "https://app.estoc.dev", more: 1 });
+    const misfit = login.checkedObjectOf(object);
+    expect(misfit).toEqual(
+      new MisfitObject(object, login, { audience: "https://app.estoc.dev", more: 1 }, [
+        { path: ["more"], message: "not a field of the schema" },
+        { path: ["nonce"], message: "left out" },
+      ]),
     );
-    expect(schema).toEqual(login);
+    expect(misfit).toHaveProperty("reason", "#/more: not a field of the schema; #/nonce: left out");
   });
 
-  it.each<[string, Blob]>([
-    ["bytes", image],
-    ["an object of another schema", encodeObject(other, { title: "Login" })],
-  ])("is refused where its descriptor links to %s, by an error that has the link", async (_, descriptor) => {
-    const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(descriptor.link, {}))));
-    const reading = readSchemaOf(readerOf(descriptor), object);
-    await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
-    await expect(reading).rejects.toMatchObject({
-      link: descriptor.link,
-      message: `${descriptor.link} is not a schema`,
+  it("is a misfit without data where it is written to another schema, though it fits that one", () => {
+    const object = encodeObject(other, { title: "Login" });
+    const reason = `the object is written to ${other.link}, not to ${login.link}`;
+    const misfit = login.checkedObjectOf(object);
+    expect(misfit).toEqual(new MisfitObject(object, login, undefined, [{ path: [], message: reason }]));
+    expect(misfit).toHaveProperty("reason", reason);
+    expect(other.checkedObjectOf(object)).toEqual(object);
+  });
+
+  it("is a misfit without data where its data is not a map of fields", () => {
+    const listing = new TaggedObject(
+      new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}80`)),
+    );
+    expect(login.checkedObjectOf(listing)).toMatchObject({
+      data: undefined,
+      problems: [{ path: [], message: expect.stringContaining("map of its fields") }],
     });
   });
 
-  it("is refused where its descriptor is of the schema root and does not fit it", async () => {
-    const float = new Blob(
-      objectFormat.encode(new ObjectValue(schemaRoot.link, { title: "Float", fields: { v: { type: "float" } } })),
-    );
-    const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(float.link, {}))));
-    const reading = readSchemaOf(readerOf(float), object);
-    await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
-    await expect(reading).rejects.toThrow(/not one of/);
-  });
-
-  it("is not read where the blob of its descriptor is absent", async () => {
-    const object = new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" }));
-    await expect(readSchemaOf(readerOf(), object)).rejects.toThrow(AbsentBlob);
-  });
-
-  it("is not read, and not refused, where the reader fails, whose error it passes on", async () => {
-    const object = new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" }));
-    const closed = new Error("the channel closed before the reply");
-    await expect(readSchemaOf({ get: () => Promise.reject(closed) }, object)).rejects.toBe(closed);
+  it("is a misfit of the schema root where it is written to it and its document does not fit", () => {
+    const float = taggedObjectHolding(schemaRoot, { title: "Float", fields: { v: { type: "float" } } });
+    expect(schemaRoot.checkedObjectOf(float)).toMatchObject({
+      schema: schemaRoot,
+      data: { title: "Float" },
+      problems: [{ path: ["fields", "v", "type"], message: expect.stringContaining("not one of") }],
+    });
   });
 });
 

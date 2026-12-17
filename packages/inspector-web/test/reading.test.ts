@@ -8,8 +8,16 @@ import {
   signatureSchema,
   solanaOffchain,
 } from "@estoc/identity";
-import { inspect } from "@estoc/inspector";
-import { AbsentBlob, Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import {
+  AbsentBlob,
+  Blob,
+  encodeObject,
+  type Link,
+  LinkValue,
+  ObjectValue,
+  objectFormat,
+  TaggedObject,
+} from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodyReading } from "../src/body-reading.ts";
@@ -19,10 +27,8 @@ import { signatureReading } from "../src/signature-reading.ts";
 
 const readerOf = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 
-async function readingAt(blob: Blob, others: readonly Blob[] = []) {
-  const reader = readerOf([blob, ...others]);
-  return readingOf(await inspect(blob.link, reader), reader, readings);
-}
+const readingAt = (blob: Blob, others: readonly Blob[] = []) =>
+  readingOf(new TaggedObject(blob), readerOf([blob, ...others]), readings);
 
 function blobOf({ link, blobs }: Signature): Blob {
   const found = blobs.find((blob) => blob.link === link);
@@ -40,7 +46,7 @@ const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
 const signature = await signatures.sign(body, agent, signedIdentity);
 
-describe("the reading of what a link reads as", () => {
+describe("the reading of an object", () => {
   it("is the body that a Markdown body reads as", async () => {
     expect(await readingAt(body, markdownBodySchema.blobs)).toEqual({
       kind: "read",
@@ -68,12 +74,6 @@ describe("the reading of what a link reads as", () => {
     };
     expect(await readingAt(misfit, markdownBodySchema.blobs)).toEqual(expectedReading);
     expect(await readingAt(misfit)).toEqual(expectedReading);
-  });
-
-  it("is nothing for bytes that are not an object, and for a link with no blob", async () => {
-    expect(await readingAt(new Blob(Uint8Array.of(0, 10, 255)))).toBeUndefined();
-    const reader = readerOf([]);
-    expect(await readingOf(await inspect(body.link, reader), reader, readings)).toBeUndefined();
   });
 
   it.each(schemes)(

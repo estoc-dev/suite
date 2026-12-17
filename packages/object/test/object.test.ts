@@ -1,17 +1,20 @@
 import { createHash } from "node:crypto";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, it, test } from "vitest";
+import { assert, describe, expect, it, test } from "vitest";
 import {
   AbsentBlob,
   Blob,
   blobsOf,
   CborSequence,
   Closure,
+  checkedObjectOf,
   DataObject,
   encodeObject,
   encodeSchema,
+  hasObjectTag,
   type Link,
   LinkValue,
+  MalformedObject,
   ObjectValue,
   objectFitting,
   objectFormat,
@@ -148,11 +151,10 @@ describe("an object read by its link", () => {
 
 describe("what a blob decodes to", () => {
   it("is the same however the blob is read", async () => {
-    const data = { ...greeting, nonce: "read four ways" };
+    const data = { ...greeting, nonce: "read three ways" };
     const blob = new Blob(objectFormat.encode(new ObjectValue(login.link, data)));
     const { link } = blob;
     expect(taggedObjectOf(blob)?.descriptor).toBe(login.link);
-    expect(login.dataOf(new TaggedObject(blob))).toEqual(data);
     expect(new DataObject(new TaggedObject(blob), login).data).toEqual(data);
     expect((await readObject(new Map([[link, blob]]), link, login)).data).toEqual(data);
   });
@@ -169,12 +171,11 @@ describe("a tagged object", () => {
     expect(new TaggedObject(encodeObject(login, greeting)).descriptor).toBe(login.link);
     const unfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
     expect(unfit.descriptor).toBe(login.link);
-    expect(login.dataOf(unfit)).toEqual({ v: 1 });
   });
 
   it("has its data read as fields by the schema its descriptor names alone", () => {
     const object = new TaggedObject(encodeObject(login, greeting));
-    expect(() => texts.dataOf(object)).toThrow(`the object is written to ${login.link}, not to ${texts.link}`);
+    expect(() => new DataObject(object, texts)).toThrow(`the object is written to ${login.link}, not to ${texts.link}`);
   });
 
   it.each(malformed)("is not read from a blob %s", (_, blob) => {
@@ -182,11 +183,22 @@ describe("a tagged object", () => {
     expect(taggedObjectOf(blob)).toBeUndefined();
   });
 
+  it.each(malformed)("is given as malformed, with its blob and why, when checked of a blob %s", (_, blob) => {
+    const malformedObject = checkedObjectOf(blob);
+    assert.instanceOf(malformedObject, MalformedObject);
+    expect(malformedObject.blob).toBe(blob);
+    expect(() => new TaggedObject(blob)).toThrow(malformedObject.reason);
+  });
+
+  it("is given as it is when checked of the blob of one", () => {
+    const object = encodeObject(login, greeting);
+    expect(checkedObjectOf(new Blob(object.bytes))).toEqual(new TaggedObject(object));
+  });
+
   it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
     const blob = new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
     const object = new TaggedObject(blob);
     expect(object.links).toEqual([login.link]);
-    expect(() => login.dataOf(object)).toThrow(/map of its fields/);
     expect(() => new DataObject(object, login)).toThrow(/map of its fields/);
     expect(objectFitting(blob, login)).toBeUndefined();
   });
@@ -195,6 +207,30 @@ describe("a tagged object", () => {
     const object = encodeObject(namedSchema, { $schema: "named", schema: new LinkValue(login.link) });
     expect(new TaggedObject(object).links).toEqual([namedSchema.link, login.link]);
   });
+});
+
+describe("the tag of an object", () => {
+  const tagged = (hex: string) => new Blob(hexToBytes(`da656f663f${hex}`));
+
+  it("starts the blob of an object", () => {
+    expect(hasObjectTag(encodeObject(login, greeting))).toBe(true);
+  });
+
+  it.each([
+    ["holds no descriptor", tagged("80")],
+    ["is cut short", tagged("82")],
+    ["is followed by another item", new Blob(Uint8Array.of(...encodeObject(login, greeting).bytes, 0))],
+  ])("starts a blob that is malformed, as what is under it %s", (_, blob) => {
+    expect(hasObjectTag(blob)).toBe(true);
+    expect(checkedObjectOf(blob)).toBeInstanceOf(MalformedObject);
+  });
+
+  it.each([...malformed, ["that is the number of the tag under no tag", new Blob(hexToBytes("1a656f663f"))] as const])(
+    "does not start a blob %s",
+    (_, blob) => {
+      expect(hasObjectTag(blob)).toBe(false);
+    },
+  );
 });
 
 describe("a tagged object read from an item of a CBOR sequence", () => {

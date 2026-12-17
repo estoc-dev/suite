@@ -1,6 +1,16 @@
 import { inspect } from "node:util";
 import { describe, expect, it, test } from "vitest";
-import { encodeSchema, type Field, type Item, LinkValue, setOf, type Value } from "../src/index.ts";
+import { problemsOfData } from "../src/document.ts";
+import {
+  encodeSchema,
+  type Field,
+  type Item,
+  LinkValue,
+  type SchemaObject,
+  setOf,
+  type Value,
+  type ValueMap,
+} from "../src/index.ts";
 
 const schema = (title: string, fields: { readonly [name: string]: Field }) => encodeSchema({ title, fields });
 const integer: Item = { type: "integer" };
@@ -8,6 +18,8 @@ const string: Item = { type: "string" };
 const boolean: Item = { type: "boolean" };
 const arrayOf = (items: Item): Field => ({ type: "array", items });
 const setHolding = (items: Item): Field => ({ type: "set", items });
+
+const problemsOfHeld = ({ fields }: SchemaObject, data: ValueMap) => Array.from(problemsOfData(data, fields));
 
 const blob = new LinkValue(`sha256:${"0f".repeat(32)}` as const);
 const digest = new Uint8Array(32).fill(0x0f);
@@ -44,9 +56,12 @@ describe.each([
 
   it("says every item that does not fit, however many they are", () => {
     const holder = schema("Holder", { rows: holding(string) });
-    const problems = holder.problemsIn({ rows: new Array<number>(200_000).fill(0) });
+    const problems = problemsOfHeld(holder, { rows: new Array<number>(200_000).fill(0) });
     expect(problems).toHaveLength(200_000);
-    expect([problems[0], problems.at(-1)]).toEqual(["#/rows/0: not a string", "#/rows/199999: not a string"]);
+    expect([problems[0], problems.at(-1)]).toEqual([
+      { path: ["rows", "0"], message: "not a string" },
+      { path: ["rows", "199999"], message: "not a string" },
+    ]);
   });
 });
 
@@ -65,36 +80,36 @@ describe("a set", () => {
     ["links as their text is ordered", { type: "link" }, [blob, later]],
   ])("holds %s", (_, items, held) => {
     const holder = schema("Holder", { value: setHolding(items) });
-    expect(holder.problemsIn({ value: held })).toEqual([]);
+    expect(problemsOfHeld(holder, { value: held })).toEqual([]);
     expect(setOf(held.toReversed())).toEqual(held);
     for (const [at, item] of held.entries()) {
       const before = held[at - 1];
       if (before !== undefined)
-        expect(holder.problemsIn({ value: held.with(at - 1, item).with(at, before) })).toEqual([
-          `#/value/${at}: held after an item that its bytes come before`,
+        expect(problemsOfHeld(holder, { value: held.with(at - 1, item).with(at, before) })).toEqual([
+          { path: ["value", String(at)], message: "held after an item that its bytes come before" },
         ]);
     }
   });
 
   it("holds an item once", () => {
     const holder = schema("Holder", { value: setHolding(string) });
-    expect(holder.problemsIn({ value: ["a", "b", "b", "c", "c"] })).toEqual([
-      "#/value/2: held twice, and a set holds each item once",
-      "#/value/4: held twice, and a set holds each item once",
+    expect(problemsOfHeld(holder, { value: ["a", "b", "b", "c", "c"] })).toEqual([
+      { path: ["value", "2"], message: "held twice, and a set holds each item once" },
+      { path: ["value", "4"], message: "held twice, and a set holds each item once" },
     ]);
     expect(setOf(["c", "b", "a", "b", "c"])).toEqual(["a", "b", "c"]);
   });
 
   it("holds an item that does not fit apart from the order of the others", () => {
     const holder = schema("Holder", { value: setHolding(string) });
-    expect(holder.problemsIn({ value: ["b", "a", "a", 7] })).toEqual([
-      "#/value/3: not a string",
-      "#/value/1: held after an item that its bytes come before",
-      "#/value/2: held twice, and a set holds each item once",
+    expect(problemsOfHeld(holder, { value: ["b", "a", "a", 7] })).toEqual([
+      { path: ["value", "3"], message: "not a string" },
+      { path: ["value", "1"], message: "held after an item that its bytes come before" },
+      { path: ["value", "2"], message: "held twice, and a set holds each item once" },
     ]);
-    expect(holder.problemsIn({ value: ["b", 7, "a"] })).toEqual([
-      "#/value/1: not a string",
-      "#/value/2: held after an item that its bytes come before",
+    expect(problemsOfHeld(holder, { value: ["b", 7, "a"] })).toEqual([
+      { path: ["value", "1"], message: "not a string" },
+      { path: ["value", "2"], message: "held after an item that its bytes come before" },
     ]);
   });
 
@@ -108,9 +123,15 @@ describe("a set", () => {
     ["a string", string, "\ud800", "holds a lone surrogate, which no string of an object does"],
   ])("says where %s that has no encoding is, alone or among others", (_, items, unheld, problem) => {
     const holder = schema("Holder", { value: setHolding(items), more: string });
-    expect(holder.problemsIn({ value: [unheld] })).toEqual(["#/more: left out", `#/value/0: ${problem}`]);
+    expect(problemsOfHeld(holder, { value: [unheld] })).toEqual([
+      { path: ["more"], message: "left out" },
+      { path: ["value", "0"], message: problem },
+    ]);
     const fitting = items.type === "integer" ? 0 : "";
-    expect(holder.problemsIn({ value: [fitting, unheld] })).toEqual(["#/more: left out", `#/value/1: ${problem}`]);
+    expect(problemsOfHeld(holder, { value: [fitting, unheld] })).toEqual([
+      { path: ["more"], message: "left out" },
+      { path: ["value", "1"], message: problem },
+    ]);
   });
 
   it("holds each of two bytes that are equal once, though they are two arrays", () => {

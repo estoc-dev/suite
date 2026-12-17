@@ -1,5 +1,4 @@
-import type { InspectedObject } from "@estoc/inspector";
-import { DataObject, type Implementations, type Reader } from "@estoc/object";
+import { DataObject, type Implementations, type Reader, type TaggedObject } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 
 export interface ReadingAs<T> {
@@ -14,19 +13,16 @@ export type Reading<T = unknown> =
 
 /** why: the object is decoded with the schema the page holds, so it is read whether or not the reader gives it. */
 export async function readingOf(
-  object: InspectedObject,
+  object: TaggedObject,
   reader: Reader,
   readings: readonly ReadingAs<unknown>[],
 ): Promise<Reading | undefined> {
   for (const as of readings) {
-    const implementation = as.implementations.implementationOf(object.schema.link);
+    const implementation = as.implementations.implementationOf(object.descriptor);
     if (implementation === undefined) continue;
     try {
-      return {
-        kind: "read",
-        as,
-        value: await implementation.read(new DataObject(object.blob, implementation.schema), reader),
-      };
+      const value = await implementation.read(new DataObject(object, implementation.schema), reader);
+      return { kind: "read", as, value };
     } catch (error) {
       return { kind: "unread", as, error };
     }

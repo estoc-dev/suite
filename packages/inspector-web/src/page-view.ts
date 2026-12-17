@@ -1,4 +1,5 @@
 import { bundleExtension } from "@estoc/bundle";
+import { AbsentBlob } from "@estoc/object";
 import { blobListView } from "./blob-list-view.ts";
 import { type Child, h, mono, muted } from "./dom.ts";
 import { inspectionView } from "./inspection-view.ts";
@@ -47,12 +48,12 @@ function openView(open: Open, above: Child): HTMLElement {
   );
 }
 
-function fileView({ bundle, blobs, inspection, reading }: ShownFile): HTMLElement {
-  const isAbsent = inspection.kind === "absent";
+function fileView({ bundle, blobs, link, inspection, reading }: ShownFile): HTMLElement {
+  const isAbsent = inspection instanceof AbsentBlob;
   return h(
     "main",
     null,
-    h("h1", null, inspection.link === bundle.link ? "Root" : isAbsent ? "Absent" : "Blob"),
+    h("h1", null, link === bundle.link ? "Root" : isAbsent ? "Absent" : "Blob"),
     inspectionView(inspection, reading),
     isAbsent &&
       h(
@@ -61,7 +62,7 @@ function fileView({ bundle, blobs, inspection, reading }: ShownFile): HTMLElemen
         "A bundle need not be complete: it can leave out a blob that its reader already holds.",
       ),
     h("h2", null, "Blobs in the file ", muted(`· ${blobs.length}`)),
-    blobListView(blobs, inspection.link),
+    blobListView(blobs, link),
   );
 }
 

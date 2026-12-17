@@ -62,7 +62,18 @@ export type SchemaDocument = {
  */
 export const rootText = "Estoc Schema";
 
-const problemOf: { readonly [T in Field["type"]]: (value: Value) => string | undefined } = {
+export interface Problem {
+  readonly path: readonly string[];
+  readonly message: string;
+}
+
+export function describeProblems(problems: readonly Problem[]): string {
+  return problems
+    .map(({ path, message }) => (path.length === 0 ? message : `#/${path.join("/")}: ${message}`))
+    .join("; ");
+}
+
+const messageOf: { readonly [T in Field["type"]]: (value: Value) => string | undefined } = {
   array: (value) => (Array.isArray(value) ? undefined : "not an array"),
   set: (value) => (Array.isArray(value) ? undefined : "not a set"),
   link: (value) => (value instanceof LinkValue ? undefined : "not a link"),
@@ -82,12 +93,12 @@ const problemOf: { readonly [T in Field["type"]]: (value: Value) => string | und
   boolean: (value) => (typeof value === "boolean" ? undefined : "not a boolean"),
 };
 
-function* problemsAt(value: Value, type: Field, path: string): Generator<string> {
-  const problem = problemOf[type.type](value);
+function* problemsAt(value: Value, type: Field, path: Problem["path"]): Generator<Problem> {
+  const message = messageOf[type.type](value);
   const itemType = itemsOf(type);
-  if (problem !== undefined) yield `${path}: ${problem}`;
+  if (message !== undefined) yield { path, message };
   else if (itemType !== undefined && isValueList(value)) {
-    for (const [index, item] of value.entries()) yield* problemsAt(item, itemType, `${path}/${index}`);
+    for (const [index, item] of value.entries()) yield* problemsAt(item, itemType, [...path, String(index)]);
     if (type.type === "set") yield* problemsOfOrder(value, itemType, path);
   }
 }
@@ -96,14 +107,15 @@ function* problemsAt(value: Value, type: Field, path: string): Generator<string>
  * why: an item that does not fit is passed over, and the one after it is held against the last that
  * fits, since whatever takes its place leaves those two in the order they are in.
  */
-function* problemsOfOrder(items: readonly Value[], itemType: Item, path: string): Generator<string> {
+function* problemsOfOrder(items: readonly Value[], itemType: Item, path: Problem["path"]): Generator<Problem> {
   let last: Value | undefined;
   for (const [index, item] of items.entries()) {
-    if (problemOf[itemType.type](item) !== undefined) continue;
+    if (messageOf[itemType.type](item) !== undefined) continue;
     if (last !== undefined) {
       const order = encodedOrderOf(last, item);
-      if (order === 0) yield `${path}/${index}: held twice, and a set holds each item once`;
-      else if (order > 0) yield `${path}/${index}: held after an item that its bytes come before`;
+      const itemPath = [...path, String(index)];
+      if (order === 0) yield { path: itemPath, message: "held twice, and a set holds each item once" };
+      else if (order > 0) yield { path: itemPath, message: "held after an item that its bytes come before" };
     }
     last = item;
   }
@@ -113,52 +125,56 @@ function* problemsOfOrder(items: readonly Value[], itemType: Item, path: string)
  * why: what fits is answered from the fields and the data alone, so the link of a schema fixes all
  * that its data is checked against.
  */
-export function* problemsOfData(data: ValueMap, fields: SchemaDocument["fields"]): Generator<string> {
-  for (const name of Object.keys(data)) if (!Object.hasOwn(fields, name)) yield `#/${name}: not a field of the schema`;
+export function* problemsOfData(data: ValueMap, fields: SchemaDocument["fields"]): Generator<Problem> {
+  for (const name of Object.keys(data))
+    if (!Object.hasOwn(fields, name)) yield { path: [name], message: "not a field of the schema" };
   for (const [name, field] of Object.entries(fields)) {
     const value = memberOf(data, name);
-    if (value !== undefined) yield* problemsAt(value, field, `#/${name}`);
-    else if (field.optional !== true) yield `#/${name}: left out`;
+    if (value !== undefined) yield* problemsAt(value, field, [name]);
+    else if (field.optional !== true) yield { path: [name], message: "left out" };
   }
 }
 
 /** why: no type of a field takes a map of fields by name, so what a document holds is checked here and by no schema of fields. */
-export function* problemsOfDocument({ fields, ...others }: ValueMap): Generator<string> {
+export function* problemsOfDocument({ fields, ...others }: ValueMap): Generator<Problem> {
   yield* problemsOfData(others, { title: { type: "string" } });
-  if (fields === undefined) yield "#/fields: left out";
-  else if (!isValueMap(fields)) yield "#/fields: not a map";
-  else for (const [name, field] of Object.entries(fields)) yield* problemsOfField(field, `#/fields/${name}`);
+  if (fields === undefined) yield { path: ["fields"], message: "left out" };
+  else if (!isValueMap(fields)) yield { path: ["fields"], message: "not a map" };
+  else for (const [name, field] of Object.entries(fields)) yield* problemsOfField(field, ["fields", name]);
 }
 
-function* problemsOfField(field: Value, path: string): Generator<string> {
+function* problemsOfField(field: Value, path: Problem["path"]): Generator<Problem> {
   if (!isValueMap(field)) {
-    yield `${path}: not a map`;
+    yield { path, message: "not a map" };
     return;
   }
   const { optional, items, ...type } = field;
   yield* problemsOfType(type, types, path);
   if (typesWithItems.some((each) => each === type.type)) {
-    if (items === undefined) yield `${path}: does not say what its items are`;
-    else if (!isValueMap(items)) yield `${path}/items: not a map`;
-    else yield* problemsOfType(items, itemTypes, `${path}/items`);
-    if (optional !== undefined) yield `${path}/optional: an array or a set may hold no items, so it is not optional`;
+    if (items === undefined) yield { path, message: "does not say what its items are" };
+    else if (!isValueMap(items)) yield { path: [...path, "items"], message: "not a map" };
+    else yield* problemsOfType(items, itemTypes, [...path, "items"]);
+    if (optional !== undefined)
+      yield { path: [...path, "optional"], message: "an array or a set may hold no items, so it is not optional" };
   } else {
-    if (items !== undefined) yield `${path}/items: only an array or a set has items`;
-    if (optional !== undefined && optional !== true) yield `${path}/optional: not true`;
+    if (items !== undefined) yield { path: [...path, "items"], message: "only an array or a set has items" };
+    if (optional !== undefined && optional !== true) yield { path: [...path, "optional"], message: "not true" };
   }
 }
 
 function* problemsOfType(
   { type, format, ...others }: ValueMap,
   taken: readonly string[],
-  path: string,
-): Generator<string> {
-  if (type === undefined) yield `${path}: holds no type`;
-  else if (!taken.some((each) => each === type)) yield `${path}/type: not one of ${taken.join(", ")}`;
+  path: Problem["path"],
+): Generator<Problem> {
+  if (type === undefined) yield { path, message: "holds no type" };
+  else if (!taken.some((each) => each === type))
+    yield { path: [...path, "type"], message: `not one of ${taken.join(", ")}` };
   if (format !== undefined) {
     const formatsTaken = typeof type === "string" ? memberOf<readonly Value[]>(formats, type) : undefined;
-    if (formatsTaken === undefined) yield `${path}/format: its type has no format`;
-    else if (!formatsTaken.includes(format)) yield `${path}/format: not one of ${formatsTaken.join(", ")}`;
+    if (formatsTaken === undefined) yield { path: [...path, "format"], message: "its type has no format" };
+    else if (!formatsTaken.includes(format))
+      yield { path: [...path, "format"], message: `not one of ${formatsTaken.join(", ")}` };
   }
-  for (const name of Object.keys(others)) yield `${path}/${name}: not a member of a type`;
+  for (const name of Object.keys(others)) yield { path: [...path, name], message: "not a member of a type" };
 }

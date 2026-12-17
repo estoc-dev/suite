@@ -152,7 +152,7 @@ describe("the page of a result", () => {
       throw new Error("the channel is closed");
     };
     expect(await readResultPage({ get }, await formOf(greet), result)).toMatchObject({
-      inspection: { kind: "object", link: result.link, schema: { kind: "schema", problems: [] } },
+      inspection: result,
       reading: undefined,
     });
   });

@@ -55,7 +55,12 @@ const misfit = written(noteSchema.link, {
   title: "Hello",
 });
 const pathSchema = schema("Paths", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
-const unplacedExample = written(pathSchema.link, { a: ["a string"], "a/0": 7, label: "a string", "label: detail": 8 });
+const misfitWithPathNames = written(pathSchema.link, {
+  a: ["a string"],
+  "a/0": 7,
+  label: "a string",
+  "label: detail": 8,
+});
 const misfitSchema = written(schemaRoot.link, {
   title: "Float",
   fields: { value: { type: "float" }, tags: { type: "array" }, text: "string" },
@@ -112,7 +117,8 @@ const files: { readonly [name: string]: Uint8Array } = {
     ...signedPost,
   ]),
   "misfit.eof": encodeBundle(misfit.link, [misfit, reply, ...noteSchema.blobs]),
-  "unplaced.eof": encodeBundle(unplacedExample.link, [unplacedExample, ...pathSchema.blobs]),
+  "misfit-path-names.eof": encodeBundle(misfitWithPathNames.link, [misfitWithPathNames, ...pathSchema.blobs]),
+  "malformed.eof": encodeBundle(note.link, [note, new Blob(reply.bytes.slice(0, -1)), ...noteSchema.blobs]),
   "left-out.eof": encodeBundle(note.link, [
     note,
     ...noteSchema.blobs,

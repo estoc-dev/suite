@@ -16,7 +16,7 @@
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@estoc/mailbox": "workspace:*",
-    "@estoc/mailbox-service": "workspace:*",
+    "@estoc/carrier": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/people": "workspace:*",
     "@estoc/query": "workspace:*",

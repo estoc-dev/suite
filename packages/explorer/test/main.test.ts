@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, type OrderingFieldData } from "@estoc/app";
+import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/carrier";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
 import { blobsOf, DataObject, encodeObject, type Link, LinkValue, readObjectNaming, TaggedObject } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import {
@@ -28,7 +28,7 @@ import { earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
-import { startService } from "../../mailbox-service/test/fixtures.ts";
+import { startCarrier } from "../../carrier/test/fixtures.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { explorerApp } from "../src/app.ts";
 import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";
@@ -273,7 +273,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
   it("receives what is posted to a mailbox that a service opened for its store, with no page asking for it, and stops while its channels to the service are open", async () => {
     const { database, pages } = await makePaths();
     const { signedIdentity } = await writeSignedNote(database);
-    const { mailbox, blobs } = await openInboxAt((await startService()).origin, database, signedIdentity.link);
+    const { mailbox, blobs } = await openInboxAt((await startCarrier()).origin, database, signedIdentity.link);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
     const sender = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));

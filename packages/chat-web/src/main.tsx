@@ -10,4 +10,4 @@ const client = new Client(callsChannel(worker));
 const growth = new Growth(growthChannel(worker));
 const app = document.querySelector("#app");
 if (app === null) throw new Error("the page holds no element #app");
-render(() => <ChatView source={client} growth={growth} serviceOrigin={MAILBOX_SERVICE_ORIGIN} />, app);
+render(() => <ChatView source={client} growth={growth} carrierOrigin={CARRIER_ORIGIN} />, app);

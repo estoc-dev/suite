@@ -27,7 +27,7 @@ The same bundle can go over HTTP, through a mailbox, or as a file.
 
 A signature does not say when it was made, and whoever holds a bundle can
 send it again. So a request either does no harm when it comes again, as
-opening an account at a mailbox service does not, or its object holds
+opening an account at a carrier does not, or its object holds
 what makes it fresh, such as a nonce.
 
 ## Packages
@@ -108,7 +108,7 @@ semantics written elsewhere could not.
   program reads as HTML by the schema a body names.
 - `@estoc/mailbox`: where messages to someone can be sent, sealed to the
   receiver's key, and the records of what came in and went out.
-- `@estoc/mailbox-service`: a service that keeps messages for receivers
+- `@estoc/carrier`: a service that keeps messages for receivers
   who are not online, reached by its identity, and opening an account
   there by signing its offer.
 
@@ -128,7 +128,7 @@ The tests of the pages open them in Chromium, which the second
 line installs once.
 
 `pnpm test` leaves out the test projects named `integration`, which run a
-page against a mailbox service started as a process of its own and take
+page against a carrier started as a process of its own and take
 the longest. `pnpm test:all` runs them as well, as CI does.
 
 Biome formats and lints the code; `pnpm fix` applies what it can.

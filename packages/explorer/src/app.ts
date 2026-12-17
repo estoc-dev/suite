@@ -1,7 +1,4 @@
 import { type App, listedAction, listOf, storeLists } from "@estoc/app";
-import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
-import { heldMailboxKeys, type Options, recordedOutbounds, send } from "@estoc/mailbox";
-import { httpTransport } from "@estoc/mailbox/http";
 import {
   acceptAccountOffer,
   acknowledgements,
@@ -12,7 +9,10 @@ import {
   receiveArrivals,
   recordedIdentityVersions,
   recordedSignatures,
-} from "@estoc/mailbox-service";
+} from "@estoc/carrier";
+import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
+import { heldMailboxKeys, type Options, recordedOutbounds, send } from "@estoc/mailbox";
+import { httpTransport } from "@estoc/mailbox/http";
 import { identityVersions, peopleFunctions } from "@estoc/people";
 import { ascending } from "@estoc/query";
 import { earliestArrivals } from "@estoc/task";

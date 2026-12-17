@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client, Runtime } from "@estoc/app";
+import { fetchService, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { chatApp, writtenCardsList } from "@estoc/chat/app";
 import { makeCard } from "@estoc/correspondence";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { fetchService, openInbox } from "@estoc/mailbox-service";
 import { type DataObject, type Link, readObject } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -18,30 +18,30 @@ import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { cardFragmentOf } from "../../../src/card-link.ts";
-import { makeCardAtService } from "../../../src/start.ts";
-import { startMailboxService } from "../service.ts";
+import { makeCardAtCarrier } from "../../../src/start.ts";
+import { startCarrier } from "../carrier.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 
-let serviceOrigin: string;
+let carrierOrigin: string;
 let builtPages: string;
 let browser: Browser;
 
 beforeAll(async () => {
-  const service = await startMailboxService();
-  serviceOrigin = service.origin;
+  const carrier = await startCarrier();
+  carrierOrigin = carrier.origin;
   builtPages = await mkdtemp(join(tmpdir(), "chat-web-"));
   await build({
     root,
     logLevel: "error",
-    define: { MAILBOX_SERVICE_ORIGIN: JSON.stringify(service.origin) },
+    define: { CARRIER_ORIGIN: JSON.stringify(carrier.origin) },
     build: { outDir: builtPages },
   });
   browser = await chromium.launch();
   return async () => {
     await browser.close();
     await rm(builtPages, { recursive: true });
-    await service.stop();
+    await carrier.stop();
   };
 });
 
@@ -175,11 +175,11 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
     await served;
   });
   const client = new Client(channel);
-  await makeCardAtService(client, serviceOrigin, names[0]);
+  await makeCardAtCarrier(client, carrierOrigin, names[0]);
   const [earlier] = (await client.rowsOf(writtenCardsList, 0)).rows;
   assert.exists(earlier);
   const actor = earlier.data.signedIdentity;
-  const [offer] = (await client.perform(fetchService, { origin: serviceOrigin })).result.data.mailboxOffers;
+  const [offer] = (await client.perform(fetchService, { origin: carrierOrigin })).result.data.mailboxOffers;
   assert.exists(offer);
   const { mailbox } = (await client.perform(openInbox, { actor, offer })).result.data;
   const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
@@ -204,7 +204,7 @@ describe("the page of a chat that added two cards of one identity, each of a mai
     await start(alice, "Alice");
     const posts: string[] = [];
     let postsToTurnBack = 0;
-    await alice.context().route(`${serviceOrigin}/**`, (route) => {
+    await alice.context().route(`${carrierOrigin}/**`, (route) => {
       const request = route.request();
       if (request.method() !== "POST" || ![home.mailboxAddress, work.mailboxAddress].includes(request.url()))
         return route.continue();

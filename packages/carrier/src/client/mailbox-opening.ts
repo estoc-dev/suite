@@ -1,0 +1,41 @@
+import { identityKit, type SignedIdentityObject } from "@estoc/identity";
+import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
+import { type DataObject, type Link, readObject } from "@estoc/object";
+import type { Reading } from "@estoc/task";
+import { acknowledgementOpening } from "../acknowledgements.ts";
+import { mailboxAcknowledgementSchema, mailboxRequestSchema } from "../schemas.ts";
+
+const { signatures } = identityKit;
+
+export interface MailboxOpening {
+  readonly service: Link<unknown>;
+  readonly opener: SignedIdentityObject;
+  readonly request: Link<unknown>;
+  readonly pickupId: Uint8Array;
+}
+
+/**
+ * why: a store holds mailboxes that it did not open at a carrier, as those of others are, so one with
+ * no record of its opening is answered with none rather than thrown.
+ */
+export async function openingOf(
+  mailbox: Link<DataObject<MailboxData>>,
+  reading: Reading,
+): Promise<MailboxOpening | undefined> {
+  const { key, transport } = (await readObject(reading, mailbox, mailboxSchema)).data;
+  const link = await acknowledgementOpening(transport.link, reading);
+  if (link === undefined) return undefined;
+  // why: the signature is verified, and not held to the current identity version of the carrier: what
+  // the store recorded as opened stays so, though a later version takes out the key that signed it.
+  const { signedIdentity, object } = await signatures.read(link, reading);
+  const { request, pickupId } = (await readObject(reading, object, mailboxAcknowledgementSchema)).data;
+  const requestSignature = await signatures.read(request.link, reading);
+  const { key: requestedKey } = (await readObject(reading, requestSignature.object, mailboxRequestSchema)).data;
+  if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at])) return undefined;
+  return {
+    service: signedIdentity.identity.identifier,
+    opener: requestSignature.signedIdentity,
+    request: request.link,
+    pickupId,
+  };
+}

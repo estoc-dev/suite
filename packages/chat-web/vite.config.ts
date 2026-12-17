@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig(({ command }) => ({
   plugins: [solid()],
   define: {
-    MAILBOX_SERVICE_ORIGIN: JSON.stringify(command === "serve" ? "http://127.0.0.1:4755" : "https://mailbox.estoc.dev"),
+    CARRIER_ORIGIN: JSON.stringify(command === "serve" ? "http://127.0.0.1:4755" : "https://mailbox.estoc.dev"),
   },
   server: { host: "127.0.0.1", port: 4754, strictPort: true },
   test: {

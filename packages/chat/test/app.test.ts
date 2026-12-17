@@ -1,8 +1,4 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
-import { portChannel } from "@estoc/channel";
-import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
-import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
-import { createIdentity } from "@estoc/keyring";
 import {
   acceptAccountOffer,
   accountOfferSchema,
@@ -10,14 +6,18 @@ import {
   type MailboxTerms,
   mailboxOfferSchema,
   openInbox,
-} from "@estoc/mailbox-service";
+} from "@estoc/carrier";
+import { portChannel } from "@estoc/channel";
+import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
+import { createIdentity } from "@estoc/keyring";
 import { type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
-import { serviceRoot, startService, terms } from "../../mailbox-service/test/fixtures.ts";
+import { serviceRoot, startCarrier, terms } from "../../carrier/test/fixtures.ts";
 import { chatApp, chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "../src/app.ts";
 import { writeTextMessage } from "../src/index.ts";
 
@@ -132,7 +132,7 @@ describe("a client of the chat app", () => {
 
 describe("two pages of the chat app that each opened a mailbox at one service and recorded the card file of the other", () => {
   it("each read in Written Cards the identity to write as and the card to hand over, and in Chat Messages the texts that the two wrote and sent to each other, which the trigger of the app received", async () => {
-    const { origin } = await startService({ offeredTerms });
+    const { origin } = await startCarrier({ offeredTerms });
     const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
     await makeCardAt(origin, alicePage, "Alice");
     await makeCardAt(origin, bobPage, "Bob");
@@ -161,7 +161,7 @@ describe("two pages of the chat app that each opened a mailbox at one service an
 
 describe("two pages of the chat app that each opened a mailbox at one service, of which one recorded the card file of the other", () => {
   it("each read in Given Cards the card that the one gave the other in a message, and in Chat Messages the texts that the two then wrote and sent to each other", async () => {
-    const { origin } = await startService({ offeredTerms });
+    const { origin } = await startCarrier({ offeredTerms });
     const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
     await makeCardAt(origin, alicePage, "Alice");
     await makeCardAt(origin, bobPage, "Bob");

@@ -9,7 +9,7 @@ import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
 import { type Conversation, conversationsOf } from "./conversations.ts";
 import { MessageTime } from "./message-time.tsx";
-import { makeCardAtService } from "./start.ts";
+import { makeCardAtCarrier } from "./start.ts";
 
 type ChatSource = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;
 
@@ -44,7 +44,7 @@ function createSubmission<A extends readonly unknown[]>(run: (...parameters: A) 
   };
 }
 
-function StartForm(props: { serviceOrigin: string; onStart: (name: string) => Promise<void> }) {
+function StartForm(props: { carrierOrigin: string; onStart: (name: string) => Promise<void> }) {
   const start = createSubmission((name: string) => props.onStart(name));
   let field!: HTMLInputElement;
   return (
@@ -69,7 +69,7 @@ function StartForm(props: { serviceOrigin: string; onStart: (name: string) => Pr
         <Show when={start.failure()}>{(failure) => failureView(failure())}</Show>
       </form>
       <p class="note">
-        Starting creates an identity that this browser keeps, opens a mailbox at {props.serviceOrigin} and makes a card
+        Starting creates an identity that this browser keeps, opens a mailbox at {props.carrierOrigin} and makes a card
         of the name.
       </p>
     </main>
@@ -398,7 +398,7 @@ function StartedChat(props: {
   );
 }
 
-export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revisionPast">; serviceOrigin: string }) {
+export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revisionPast">; carrierOrigin: string }) {
   const [reading, setReading] = createSignal<ChatReading>();
   const [failure, setFailure] = createSignal<Failure>();
   const [fragment, setFragment] = createSignal(location.hash);
@@ -465,9 +465,9 @@ export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revi
             when={chat().writtenCard}
             fallback={
               <StartForm
-                serviceOrigin={props.serviceOrigin}
+                carrierOrigin={props.carrierOrigin}
                 onStart={async (name) => {
-                  await makeCardAtService(props.source, props.serviceOrigin, name);
+                  await makeCardAtCarrier(props.source, props.carrierOrigin, name);
                   await read();
                 }}
               />

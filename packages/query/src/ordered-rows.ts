@@ -1,6 +1,7 @@
 import type { DataObject, Link, ValueMap } from "@estoc/object";
+import type { DataOf } from "@estoc/schema";
 import { membersTold, type Rows } from "./collection.ts";
-import type { OrderedRowData } from "./ordering.ts";
+import type { OrderedRowData, orderedRowSchema } from "./ordering.ts";
 import type { SnapshotReads } from "./queryable.ts";
 
 export type IndexedRow = ValueMap & { readonly index: number };
@@ -9,7 +10,7 @@ export const rowsInIndexOrder = <F extends IndexedRow>(rows: readonly DataObject
   rows.toSorted((one, other) => one.data.index - other.data.index);
 
 export function rowsOrderedAs<F extends ValueMap>(
-  orderedRows: readonly DataObject<OrderedRowData<F>>[],
+  orderedRows: readonly DataObject<DataOf<typeof orderedRowSchema>>[],
   rows: readonly DataObject<F>[],
 ): DataObject<F>[] {
   const rowsByLink = new Map<Link<unknown>, DataObject<F>>(rows.map((row) => [row.link, row]));

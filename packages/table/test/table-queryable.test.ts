@@ -86,7 +86,11 @@ describe("the rows a table queryable reads", () => {
       ...["VALUE", "value", "\\u0056ALUE"],
     ];
     const named = schema("Named", Object.fromEntries(fieldNames.map((name) => [name, integer()])));
-    const nameAfter = (name: string) => fieldNames[(fieldNames.indexOf(name) + 1) % fieldNames.length] as string;
+    const nameAfter = (name: string) => {
+      const next = fieldNames[(fieldNames.indexOf(name) + 1) % fieldNames.length];
+      assert.exists(next);
+      return next;
+    };
     const rowHolding = (numberUnder: (name: string) => number) =>
       encodeObject(named, Object.fromEntries(fieldNames.map((name) => [name, numberUnder(name)])));
     const greatestUnder = (greatest: string) =>
@@ -127,7 +131,8 @@ describe("the rows a table queryable reads", () => {
       const reads = await readsOf();
       for (const name of fieldNames) {
         const [greatest, greatestUnderNext] = [greatestUnder(name), greatestUnder(nameAfter(name))];
-        const numberOfGreatest = greatest.data[name] as number;
+        const numberOfGreatest = greatest.data[name];
+        assert.exists(numberOfGreatest);
         expect(linksOf(await reads.rowsOf(namedRows.rowsWhere(name, numberOfGreatest)))).toEqual([greatest.link]);
         const [first] = await rowsInOrderOf(reads, namedRows.orderedBy(descending(name)));
         expect(first?.link).toBe(greatest.link);
@@ -145,7 +150,13 @@ describe("the rows a table queryable reads", () => {
       const [firstName, ...otherNames] = fieldNames;
       assert.exists(firstName);
       const expectedLinks = linksOf(
-        namedObjects.map(({ data }) => rowHolding((name) => data[nameAfter(name)] as number)),
+        namedObjects.map(({ data }) =>
+          rowHolding((name) => {
+            const number = data[nameAfter(name)];
+            assert.exists(number);
+            return number;
+          }),
+        ),
       );
       const shiftedRows = namedRows.rowsTaking(named, (taking) => [
         taking.field(firstName, nameAfter(firstName)),

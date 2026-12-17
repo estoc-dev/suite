@@ -247,7 +247,9 @@ describe("encoding", () => {
     ["a Map", new Map([["a", 1]])],
     ["an object inside data", new ObjectValue(descriptor, {})],
   ])("refuses %s", (_, value) => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can give a value that is no `Value`.
     expect(() => encodeFields({ v: value as Value })).toThrow();
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can give a value that is no `Value`.
     expect(() => encodeFields({ v: [{ nested: value as Value }] })).toThrow();
   });
 
@@ -264,7 +266,9 @@ describe("encoding", () => {
   });
 
   it("refuses a link that is not one", () => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can give text that is no link.
     expect(() => new LinkValue("sha256:ABC" as Link<unknown>)).toThrow();
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can give text that is no link.
     expect(() => objectFormat.encode(new ObjectValue("note" as Link<unknown>, {}))).toThrow();
   });
 });

@@ -81,6 +81,7 @@ describe("reading a lineage", () => {
 
   it("refuses a lineage whose previous names an object of another schema", async () => {
     const head = encodeObject(lineages.schema, {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a lineage written elsewhere can name under previous an object of another schema.
       previous: new LinkValue(first.link as Link<never>),
       item: new LinkValue(second.link),
     });

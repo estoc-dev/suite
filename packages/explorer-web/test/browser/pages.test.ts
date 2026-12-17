@@ -114,8 +114,9 @@ describe("the page of a store that a runtime of the machine holds", () => {
       if (runtime.exitCode === null) await Promise.all([once(runtime, "exit"), runtime.kill()]);
       await rm(folder, { recursive: true });
     });
-    const [line] = await once(runtime.stdout.setEncoding("utf8"), "data");
-    const [address] = (line as string).match(/http:\S+/) ?? [];
+    const [line]: string[] = await once(runtime.stdout.setEncoding("utf8"), "data");
+    assert.exists(line);
+    const [address] = line.match(/http:\S+/) ?? [];
     assert.exists(address);
     const page = await openPage(address);
     await expect.poll(() => page.getByRole("link", { name: "Held Keys", exact: true }).count()).toBe(1);

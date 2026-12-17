@@ -1,5 +1,5 @@
 import { ed25519, eip191, identityKit, solanaOffchain, verify } from "@estoc/identity";
-import { type Link, readObject } from "@estoc/object";
+import { readObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -34,8 +34,10 @@ describe("Generate Key", () => {
     const queryable = newQueryable();
     const { result, commits } = await perform(tasksOver(queryable), generateKey, { scheme: ed25519.name });
     expect(commits).toEqual(await recordedStatementsIn(queryable));
-    expect(commits).toHaveLength(1);
-    const { data } = await readObject(queryable.store, commits[0] as Link<unknown>, secretKeys.schema);
+    const [commit, ...others] = commits;
+    assert.exists(commit);
+    expect(others).toEqual([]);
+    const { data } = await readObject(queryable.store, commit, secretKeys.schema);
     expect(data.key.link).toBe(result.data.key.link);
   });
 

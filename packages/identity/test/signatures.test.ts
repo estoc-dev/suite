@@ -15,7 +15,7 @@ import {
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { describe, expect, it, test } from "vitest";
+import { assert, describe, expect, it, test } from "vitest";
 import {
   type CurveScheme,
   ed25519,
@@ -109,7 +109,13 @@ describe("a signature", () => {
   });
 
   it.each<[string, (fields: ValueMap) => ValueMap]>([
-    ["its signature in hex, which is a string", (f) => ({ ...f, signature: bytesToHex(f.signature as Uint8Array) })],
+    [
+      "its signature in hex, which is a string",
+      ({ signature, ...f }) => {
+        assert.instanceOf(signature, Uint8Array);
+        return { ...f, signature: bytesToHex(signature) };
+      },
+    ],
     ["its object named by the bytes of its hash, which are no link", (f) => ({ ...f, object: digestOf(hello.link) })],
     ["its object's link as a bare string", (f) => ({ ...f, object: hello.link })],
     ["a field besides signedIdentity, object and signature", (f) => ({ ...f, role: "buyer" })],

@@ -1,19 +1,20 @@
-import { Blob, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
+import { Blob, schemaRoot } from "@estoc/object";
+import { schema } from "@estoc/schema";
 import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
 import { sourceOf, sourceWithLinks } from "./fixtures.ts";
 
 describe("a page of a set of links", () => {
   const target = new Blob(Uint8Array.of(1)).link;
-  const schema = new Blob(Uint8Array.of(3)).link as Link<SchemaObject>;
+  const noteSchema = schema("Note", {}).link;
   const held = Array.from({ length: 120 }, (_, at) => new Blob(Uint8Array.of(2, at)).link);
   const source = sourceWithLinks(sourceOf(), {
-    objects: [[target, schema], ...held.map((object) => [schema, object] as const)],
-    links: [[schema, target], ...held.slice(0, 30).map((source) => [target, source] as const)],
+    objects: [[target, noteSchema], ...held.map((object) => [noteSchema, object] as const)],
+    links: [[noteSchema, target], ...held.slice(0, 30).map((source) => [target, source] as const)],
   });
 
   it("holds the first of the objects written to a schema, and where the next page begins", async () => {
-    expect(await readLinkSetPage(source, { objectsOf: schema }, undefined)).toEqual({
+    expect(await readLinkSetPage(source, { objectsOf: noteSchema }, undefined)).toEqual({
       links: held.slice(0, 50),
       start: 0,
       linkCount: 120,
@@ -23,14 +24,14 @@ describe("a page of a set of links", () => {
   });
 
   it("holds the links from where it is read, and where the pages before and after it begin", async () => {
-    expect(await readLinkSetPage(source, { objectsOf: schema }, 70)).toEqual({
+    expect(await readLinkSetPage(source, { objectsOf: noteSchema }, 70)).toEqual({
       links: held.slice(70),
       start: 70,
       linkCount: 120,
       revision: 121,
       previous: 20,
     });
-    expect(await readLinkSetPage(source, { objectsOf: schema }, 30)).toMatchObject({ previous: 0, next: 80 });
+    expect(await readLinkSetPage(source, { objectsOf: noteSchema }, 30)).toMatchObject({ previous: 0, next: 80 });
   });
 
   it("holds what links to a blob, read as one page of the runtime", async () => {
@@ -58,7 +59,7 @@ describe("a page of a set of links", () => {
   });
 
   it("holds, read at a revision, the links of the set as it was at that revision", async () => {
-    expect(await readLinkSetPage(source, { objectsOf: schema }, 50, 81)).toEqual({
+    expect(await readLinkSetPage(source, { objectsOf: noteSchema }, 50, 81)).toEqual({
       links: held.slice(50, 80),
       start: 50,
       linkCount: 80,

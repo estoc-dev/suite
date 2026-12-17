@@ -17,6 +17,7 @@ const app: App = {
 
 async function recordCardInFile(file: Uint8Array, page: Client): Promise<void> {
   const { result } = await page.perform(receiveBundleFile, { file });
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
   await page.perform(recordCard, { card: result.data.root as LinkValue<DataObject<SignatureData>> });
 }
 

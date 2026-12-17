@@ -4,7 +4,9 @@ import { Blob, type Link, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { conversationsOf } from "../src/conversations.ts";
 
-const linkNamed = (name: string): Link<unknown> => new Blob(new TextEncoder().encode(name)).link;
+const linkNamed = <T>(name: string): Link<T> =>
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the conversations are told from the links alone, and what they name is not read.
+  new Blob(new TextEncoder().encode(name)).link as Link<T>;
 
 const [self, friend, stranger, third] = [
   linkNamed("self"),
@@ -19,7 +21,7 @@ function text(from: Link<unknown>, to: Link<unknown>): ChatMessageData {
   written += 1;
   return {
     from: new LinkValue(from),
-    message: new LinkValue(linkNamed(`message ${written}`)) as ChatMessageData["message"],
+    message: new LinkValue(linkNamed(`message ${written}`)),
     to: new LinkValue(to),
     at: written,
     text: `text ${written}`,
@@ -28,9 +30,9 @@ function text(from: Link<unknown>, to: Link<unknown>): ChatMessageData {
 
 const cardOf = (identifier: Link<unknown>, name: string, at = 1): RecordedContactData => ({
   identifier: new LinkValue(identifier),
-  card: new LinkValue(linkNamed(`card ${name} ${at}`)) as RecordedContactData["card"],
+  card: new LinkValue(linkNamed(`card ${name} ${at}`)),
   name,
-  mailbox: new LinkValue(linkNamed(`mailbox ${name} ${at}`)) as RecordedContactData["mailbox"],
+  mailbox: new LinkValue(linkNamed(`mailbox ${name} ${at}`)),
   at,
 });
 
@@ -39,7 +41,7 @@ function given({ identifier, ...card }: RecordedContactData, to: Link<unknown>):
   return {
     from: identifier,
     to: new LinkValue(to),
-    message: new LinkValue(linkNamed(`message ${written}`)) as GivenCardData["message"],
+    message: new LinkValue(linkNamed(`message ${written}`)),
     ...card,
   };
 }

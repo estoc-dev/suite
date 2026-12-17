@@ -42,6 +42,7 @@ describe("Revise Note", () => {
       at: 1000,
     });
     const records = await recordedStatementsIn(queryable);
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can name a version where a note is asked for.
     const request = { note: new LinkValue(version.link as Link<never>), text: "eggs" };
     await expect(perform(tasksAt(queryable, 2000), reviseNote, request)).rejects.toThrow();
     expect(await recordedStatementsIn(queryable)).toEqual(records);

@@ -811,9 +811,13 @@ async function acceptAccount(service: MailboxService, actor: FixedActor) {
 const openAccount = async (service: MailboxService, actor: FixedActor) =>
   expect(await acceptAccount(service, actor)).toBe(201);
 
-async function mailboxRequest(actor: FixedActor, offer: { readonly link: Link<unknown> }, key = keyOf(0x11)) {
+async function mailboxRequest(
+  actor: FixedActor,
+  offer: { readonly link: Link<DataObject<MailboxOfferData>> },
+  key = keyOf(0x11),
+) {
   const request = encodeObject(mailboxRequestSchema, {
-    offer: new LinkValue(offer.link as Link<DataObject<MailboxOfferData>>),
+    offer: new LinkValue(offer.link),
     key,
   });
   const signature = await actor.sign(request);
@@ -1143,7 +1147,11 @@ describe("a mailbox service's offer of mailboxes", () => {
   it.each<[string, (service: MailboxService, actor: FixedActor) => Promise<Uint8Array<ArrayBuffer>>]>([
     [
       "for the offer of an account",
-      async (service, actor) => (await mailboxRequest(actor, (await rootOf(service)).offer)).file,
+      async (service, actor) => {
+        const { offer } = await rootOf(service);
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: a client can name the offer of an account where the offer of a mailbox is asked for.
+        return (await mailboxRequest(actor, { link: offer.link as Link<never> })).file;
+      },
     ],
     [
       "for another service's offer of mailboxes",
@@ -1398,6 +1406,7 @@ describe("a mailbox that a service opened", () => {
       "that links to the request itself and not to a signature of it",
       async (_, mailbox) => {
         const request = encodeObject(pickupRequestSchema, { mailbox: mailbox.request });
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: a client can send a request in place of its signature.
         return { signature: request.link as Link<never>, blobs: [request] };
       },
       `the object is written to ${pickupRequestSchema.link}`,

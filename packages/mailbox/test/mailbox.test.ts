@@ -77,6 +77,7 @@ describe("a mailbox at a link", () => {
   });
 
   it("is refused when it is not a Mailbox", async () => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a link read from data can name an object that is no Mailbox.
     await expect(mailboxAt(hello.link as Link<never>, readerOf(hello), options)).rejects.toThrow(/is written to/);
   });
 

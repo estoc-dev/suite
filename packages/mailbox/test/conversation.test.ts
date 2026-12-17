@@ -1,5 +1,13 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type DataObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import {
+  type DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  readObject,
+  readObjectNaming,
+  type TaggedObject,
+} from "@estoc/object";
 import {
   ascending,
   FunctionTable,
@@ -225,7 +233,8 @@ describe("a conversation", () => {
     const written = new Set<Link<unknown>>(
       statements.flatMap((statement) => [
         statement,
-        encodeObject(recordSchema, { object: new LinkValue(statement as Link<DataObject>) }).link,
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: what the store records is an object.
+        encodeObject(recordSchema, { object: new LinkValue(statement as Link<TaggedObject>) }).link,
       ]),
     );
     const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));

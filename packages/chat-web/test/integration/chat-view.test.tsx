@@ -125,6 +125,7 @@ async function writtenCardAt({ client }: Page) {
 async function recordCardOf(other: Page, { client }: Page) {
   const { file } = await writtenCardAt(other);
   const { root } = (await client.perform(receiveBundleFile, { file })).result.data;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
   await client.perform(recordCard, { card: root as LinkValue<DataObject<SignatureData>> });
   return root;
 }

@@ -1,6 +1,6 @@
-import { Blob, DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { fieldsTaking, readActionForms, readResultPage, requestOf } from "../src/action-page.ts";
 import { entrySchema, type GivenAction, sourceOf, sourceWithActions } from "./fixtures.ts";
 
@@ -110,8 +110,10 @@ describe("the request of a form", () => {
   it("holds the links of a set once each, in the order of a set", async () => {
     const gather = { ...greet, requestSchema: schema("Gather", { all: set(link()) }) };
     const [first, second] = [other, entry.link].sort();
+    assert.exists(first);
+    assert.exists(second);
     expect(await dataOf(gather, { all: `${second} ${first}\n${second}` })).toEqual({
-      all: [new LinkValue(first as Link<unknown>), new LinkValue(second as Link<unknown>)],
+      all: [new LinkValue(first), new LinkValue(second)],
     });
   });
 

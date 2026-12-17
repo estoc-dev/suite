@@ -1,6 +1,6 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { Tag } from "cbor2";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { bytesReadFor, CborMap, CborSequence } from "../src/cbor.ts";
 
 const valuesOfHex = (hex: string) => new CborSequence(hexToBytes(hex)).items;
@@ -16,8 +16,8 @@ describe("a CBOR sequence", () => {
 
   it("keeps both entries of a map under 1 and 1.0, in their order", () => {
     const [map] = valuesOfHex("a201f5f93c00f4");
-    expect(map).toBeInstanceOf(CborMap);
-    expect((map as CborMap).entries).toEqual([
+    assert.instanceOf(map, CborMap);
+    expect(map.entries).toEqual([
       [1, true],
       [1, false],
     ]);
@@ -70,7 +70,8 @@ describe("a byte string in a CBOR sequence", () => {
 describe("the bytes read for a tag", () => {
   it("are those of the tag in the sequence it is read from", () => {
     const [, tag] = valuesOfHex("01c1820203f7");
-    expect(bytesReadFor(tag as Tag)).toEqual(hexToBytes("c1820203"));
+    assert.instanceOf(tag, Tag);
+    expect(bytesReadFor(tag)).toEqual(hexToBytes("c1820203"));
   });
 
   it("are not given for a tag that is not read from bytes", () => {

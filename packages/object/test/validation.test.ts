@@ -67,11 +67,13 @@ describe("a set", () => {
     const holder = schema("Holder", { value: setHolding(items) });
     expect(holder.problemsIn({ value: held })).toEqual([]);
     expect(setOf(held.toReversed())).toEqual(held);
-    for (const at of held.keys())
-      if (at > 0)
-        expect(
-          holder.problemsIn({ value: held.with(at - 1, held[at] as Value).with(at, held[at - 1] as Value) }),
-        ).toEqual([`#/value/${at}: held after an item that its bytes come before`]);
+    for (const [at, item] of held.entries()) {
+      const before = held[at - 1];
+      if (before !== undefined)
+        expect(holder.problemsIn({ value: held.with(at - 1, item).with(at, before) })).toEqual([
+          `#/value/${at}: held after an item that its bytes come before`,
+        ]);
+    }
   });
 
   it("holds an item once", () => {

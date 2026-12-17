@@ -140,6 +140,7 @@ describe("a client of a runtime that is given actions", () => {
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(generateKey)]));
     const request = new Blob(objectFormat.encode(new ObjectValue(generateKey.requestSchema.link, { scheme: 25519 })));
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send a blob that is no object of the action's schema.
     await expect(client.performEncoded(request as DataObject)).rejects.toThrow();
     expect((await client.page("Records", 0, 10)).rowCount).toBe(0);
   });
@@ -172,6 +173,7 @@ describe("a client of a runtime that is given actions", () => {
 
   it("is refused a request that is not an object, and is answered after it", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(annotate)]));
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send a blob that is no object.
     await expect(client.performEncoded(image as DataObject)).rejects.toThrow();
     expect(await client.actions()).toHaveLength(1);
   });

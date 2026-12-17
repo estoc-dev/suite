@@ -113,13 +113,13 @@ describe("an identity", () => {
 
   it.each<[string, (root: LinkValue<unknown>) => ValueMap]>([
     ["a field besides prior, root, agents and at", (root) => ({ root, agents: [], at: 0, name: "alice" })],
-    ["its root as a bare string", (root) => ({ root: root.link as string, agents: [], at: 0 })],
+    ["its root as a bare string", (root) => ({ root: root.link, agents: [], at: 0 })],
     ["no root", () => ({ agents: [], at: 0 })],
     ["no agents", (root) => ({ root, at: 0 })],
     ["no at", (root) => ({ root, agents: [] })],
     ["an at that is a string", (root) => ({ root, agents: [], at: "0" })],
     ["a crisis", (root) => ({ root, agents: [], crisis: true, at: 0 })],
-    ["its prior as a bare string", (root) => ({ prior: root.link as string, root, agents: [], at: 0 })],
+    ["its prior as a bare string", (root) => ({ prior: root.link, root, agents: [], at: 0 })],
   ])("is refused with %s", async (_, data) => {
     const root = keys.encode(key(ed25519));
     await expect(readFrom(written(data(new LinkValue(root.link))), ...root.blobs)).rejects.toThrow(/does not fit/);
@@ -207,7 +207,10 @@ describe("a signed identity", () => {
     ["a field besides identity and signature", (fields) => ({ ...fields, at: 0 })],
     [
       "its signature in hex, which is a string",
-      (fields) => ({ ...fields, signature: bytesToHex(fields.signature as Uint8Array) }),
+      ({ signature, ...fields }) => {
+        assert.instanceOf(signature, Uint8Array);
+        return { ...fields, signature: bytesToHex(signature) };
+      },
     ],
     ["no signature", ({ signature: _, ...fields }) => fields],
   ])("is refused with %s", async (_, change) => {

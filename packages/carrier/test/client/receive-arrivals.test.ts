@@ -49,10 +49,10 @@ async function startCarrier({ closedChannelCount = 0 } = {}) {
   const server = await startServer(
     async (request) => {
       if (run === undefined) throw new Error("the carrier is asked before it is loaded");
-      return run.service.fetch(request);
+      return run.carrier.fetch(request);
     },
     async (pathname) => {
-      const service = await run?.service.channelServiceAt(pathname);
+      const service = await run?.carrier.channelServiceAt(pathname);
       if (service === undefined) return service;
       channelCount += 1;
       if (channelsLeftToClose > 0) {

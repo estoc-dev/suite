@@ -58,8 +58,8 @@ describe("a carrier reached at its origin", () => {
   });
 
   it("refuses a Service that names another origin, which the store keeps as come in from the origin that gave it", async () => {
-    const { service } = await memoryCarrier({ origin: "https://mail.example" });
-    const { origin } = await startServer((request) => service.fetch(request));
+    const { carrier } = await memoryCarrier({ origin: "https://mail.example" });
+    const { origin } = await startServer((request) => carrier.fetch(request));
     const { queryable, services } = client();
     await expect(services.fetch(origin)).rejects.toThrow(`the Service at ${origin} names https://mail.example`);
     const [[link, via] = []] = await inboundRowsOf(queryable);

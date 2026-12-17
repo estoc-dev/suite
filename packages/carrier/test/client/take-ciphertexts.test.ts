@@ -105,16 +105,16 @@ async function startRelayTo(origin: string) {
   };
 }
 
-async function startServiceBehindRelay(options: Parameters<typeof memoryCarrier>[0]) {
+async function startCarrierBehindRelay(options: Parameters<typeof memoryCarrier>[0]) {
   let run: Awaited<ReturnType<typeof memoryCarrier>> | undefined;
   const server = await startServer(
     async (request) => {
       assert.exists(run);
-      return run.service.fetch(request);
+      return run.carrier.fetch(request);
     },
     async (pathname) => {
       assert.exists(run);
-      return run.service.channelServiceAt(pathname);
+      return run.carrier.channelServiceAt(pathname);
     },
   );
   const relay = await startRelayTo(server.origin);
@@ -214,7 +214,7 @@ describe("a mailbox that a carrier opened", () => {
   });
 
   it("is taken from though what its carrier sends is on its way for half a minute", async () => {
-    const { relay, mailboxes } = await startServiceBehindRelay({
+    const { relay, mailboxes } = await startCarrierBehindRelay({
       offeredTerms: { ...terms, quotaBytes: 1024 ** 2, messageLimitBytes: 64 * 1024 },
     });
     const url = await openMailboxAt(relay.origin);

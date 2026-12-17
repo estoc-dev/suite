@@ -166,13 +166,13 @@ export async function memoryCarrier({
   if (!(await recordsIdentityVersion(queryable))) await setUpService({ start, by, queryable });
   let now = start;
   const tasks = new Tasks(queryable, clock === undefined ? () => now++ : () => clock.now);
-  const service = await loadCarrier({
+  const carrier = await loadCarrier({
     origin,
     tasks: holder === undefined ? tasks : holder.tasksOver(tasks),
     mailboxes,
     terms: offeredTerms,
   });
-  return { service, queryable, mailboxes };
+  return { carrier, queryable, mailboxes };
 }
 
 export async function startServer(
@@ -186,19 +186,19 @@ export async function startServer(
 
 export async function startCarrier(
   options: Parameters<typeof memoryCarrier>[0] = {},
-  answer?: (service: Carrier, request: Request) => Promise<Response>,
+  answer?: (carrier: Carrier, request: Request) => Promise<Response>,
 ) {
   let run: Awaited<ReturnType<typeof memoryCarrier>> | undefined;
   const server = await startServer(
     async (request) => {
       assert.exists(run);
       return answer !== undefined && request.method === "POST"
-        ? answer(run.service, request)
-        : run.service.fetch(request);
+        ? answer(run.carrier, request)
+        : run.carrier.fetch(request);
     },
     async (pathname) => {
       assert.exists(run);
-      return run.service.channelServiceAt(pathname);
+      return run.carrier.channelServiceAt(pathname);
     },
   );
   run = await memoryCarrier({ ...options, origin: server.origin });

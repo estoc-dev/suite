@@ -88,9 +88,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
   it("serves the carrier that the environment sets up, which passes the smoke test", async () => {
     const settings = await settingsAtFreePort();
     expect((await run(main, ["setup"], settings)).code).toBe(0);
-    const service = await start(settings);
+    const carrier = await start(settings);
     expect(await run(smoke, [settings.CARRIER_ORIGIN])).toMatchObject({ code: 0, stderr: "" });
-    expect(await service.stop()).toBe(0);
+    expect(await carrier.stop()).toBe(0);
   });
 
   it("keeps its root, and what waits at a mailbox, when started again", async () => {
@@ -112,10 +112,10 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const settings = { ...(await settingsAtFreePort()), CARRIER_DATABASE: "file:service.db" };
     const folder = dirname(await makeTemporaryPath());
     expect((await run(main, ["setup"], settings, folder)).code).toBe(0);
-    const service = await start(settings, folder);
+    const carrier = await start(settings, folder);
     const mailbox = await openTestMailbox(settings.CARRIER_ORIGIN);
     expect((await fetch(mailbox.url, { method: "POST", body: new Uint8Array([1]) })).status).toBe(204);
-    expect(await service.stop()).toBe(0);
+    expect(await carrier.stop()).toBe(0);
     expect(await readdir(folder)).toEqual([settings.CARRIER_DATABASE]);
     const database = new DatabaseSync(join(folder, settings.CARRIER_DATABASE), { readOnly: true });
     onTestFinished(() => database.close());
@@ -127,9 +127,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
   it("listens at the address that CARRIER_HOST names", async () => {
     const settings = await settingsAtFreePort();
     await run(main, ["setup"], settings);
-    const service = await start({ ...settings, CARRIER_HOST: "::1" });
-    expect(service.line).toContain(`is served at http://[::1]:${settings.CARRIER_PORT} as`);
-    expect(await service.stop()).toBe(0);
+    const carrier = await start({ ...settings, CARRIER_HOST: "::1" });
+    expect(carrier.line).toContain(`is served at http://[::1]:${settings.CARRIER_PORT} as`);
+    expect(await carrier.stop()).toBe(0);
   });
 
   it("refuses to start before it is set up, and does not make its database", async () => {
